@@ -13,6 +13,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/project/projecttest"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -33,7 +35,7 @@ func (g *githubQueries) last() string {
 func referenceHarness(t *testing.T) (*harness, *githubQueries) {
 	t.Helper()
 	hn := newHarness(t)
-	solo := services.NewSoloService(hn.db, nil, hn.h.Agents, services.NewProjectService(hn.db))
+	solo := services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil))
 	gh := &githubQueries{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("q"); q != "" {
@@ -189,7 +191,9 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 
 func TestWorkflowReferenceSearchAndLaunch(t *testing.T) {
 	hn, gh := referenceHarness(t)
-	hn.db.Create(&models.Project{ID: "p-web", Name: "web", RepoURL: "https://github.com/acme/web.git"})
+	if err := projecttest.Create(hn.db, &projecttest.Row{ID: "p-web", Name: "web", RepoURL: "https://github.com/acme/web.git"}); err != nil {
+		t.Fatal(err)
+	}
 	hn.db.Create(&models.WorkflowDef{ID: "wf-ref", Name: "ref", Version: 1, PublishedVersion: 1, Defaults: &models.WorkflowDefaults{Repos: []models.RepoChoice{{ProjectID: "p-web"}}}, Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 		Edges: []models.Edge{{ID: "e1", Source: "in", Target: "out"}},

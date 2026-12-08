@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -56,7 +57,7 @@ func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
 			"page": {"<!doctype html><html><body><h1>v2</h1></body></html>"},
 		},
 	}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
 	cleanupEngineDB(t, eng, db)
 
 	run, err := eng.StartRun("vr-sync", nil, "test")
@@ -365,7 +366,7 @@ func TestReviewReplyFailureDoesNotSyncOutputs(t *testing.T) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host, reviseErr: errReviseBoom, reviseSkipWrite: true}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
 	cleanupEngineDB(t, eng, db)
 
 	run, err := eng.StartRun("vr-fail", nil, "test")

@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -161,7 +162,7 @@ func TestPublicLiveChatBeginUsesSharePermission(t *testing.T) {
 				h.db.Create(&models.LiveSession{ID: "chat01", RunID: run.ID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
 					Variants: []models.LiveVariant{{N: 1}}})
 				provider := &livePermissionProvider{reports: make(chan error, 1)}
-				eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db))
+				eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil))
 				provider.eng = eng
 				h.h.Eng = eng
 				t.Cleanup(eng.Close)
@@ -264,7 +265,7 @@ func TestChatLiveGenerateThroughAuthenticatedAndEmbedReplies(t *testing.T) {
 				h.db.Save(&run)
 				seedDirectPreview(t, h, runID, nodeID)
 				provider := &chatLiveProvider{calls: make(chan chatLiveCall, 1)}
-				eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db))
+				eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil))
 				eng.SetBlobStore(blob.NewMemory())
 				provider.eng = eng
 				h.h.Eng = eng

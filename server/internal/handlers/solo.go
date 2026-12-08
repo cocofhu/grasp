@@ -13,6 +13,7 @@ import (
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/services"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
@@ -71,8 +72,7 @@ func (h *Handlers) GetProject(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	active, _ := h.Solo.Projects().ActiveSessions(p.ID)
-	c.JSON(http.StatusOK, gin.H{"project": p, "activeSessions": len(active)})
+	c.JSON(http.StatusOK, gin.H{"project": p, "activeSessions": h.Solo.ActiveProjectSessionCount(p.ID)})
 }
 
 // CreateProject handles POST /api/projects.
@@ -81,7 +81,7 @@ func (h *Handlers) CreateProject(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in services.ProjectInput
+	var in projectapi.Input
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -100,7 +100,7 @@ func (h *Handlers) UpdateProject(c *gin.Context) {
 	if _, ok := h.soloReady(c); !ok {
 		return
 	}
-	var in services.ProjectInput
+	var in projectapi.Input
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return

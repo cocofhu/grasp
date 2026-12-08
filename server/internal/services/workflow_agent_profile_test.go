@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 )
 
 type fakeAgentLookup map[string]agentapi.Agent
@@ -56,7 +57,7 @@ func TestValidateAgentProfiles(t *testing.T) {
 
 func TestWorkflowServiceSavePublishAgentProfileGate(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 	s.SetAgents(fakeAgentLookup{
 		"ok-agent": {Name: "ok-agent"},
 	})

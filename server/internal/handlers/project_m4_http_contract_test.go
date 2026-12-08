@@ -11,13 +11,15 @@ import (
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/project/projecttest"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/google/uuid"
 )
 
 func TestM4ProjectHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	projects := services.NewProjectService(hn.db)
+	projects := project.New(hn.db, nil)
 	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, projects)
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/projects"
@@ -49,11 +51,15 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 	contract.request("empty_after_rejected_writes", http.MethodGet, path, nil, http.StatusOK)
 
 	usedAt := mark.Add(2 * time.Hour)
-	seedM4HTTPRows(t, hn,
-		&models.Project{ID: recent, Name: "Recently used", RepoURL: "https://example.com/recent.git", LastUsedAt: &usedAt, CreatedAt: mark, UpdatedAt: mark},
-		&models.Project{ID: other, Name: "Updated", RepoURL: "https://example.com/updated.git", CreatedAt: mark, UpdatedAt: mark.Add(time.Hour)},
-		&models.Project{ID: "project-earlier", Name: "Earlier", RepoURL: "https://example.com/earlier.git", CreatedAt: mark, UpdatedAt: mark},
-	)
+	for _, row := range []projecttest.Row{
+		{ID: recent, Name: "Recently used", RepoURL: "https://example.com/recent.git", LastUsedAt: &usedAt, CreatedAt: mark, UpdatedAt: mark},
+		{ID: other, Name: "Updated", RepoURL: "https://example.com/updated.git", CreatedAt: mark, UpdatedAt: mark.Add(time.Hour)},
+		{ID: "project-earlier", Name: "Earlier", RepoURL: "https://example.com/earlier.git", CreatedAt: mark, UpdatedAt: mark},
+	} {
+		if err := projecttest.Create(hn.db, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
 	contract.request("sorted_projects", http.MethodGet, path, nil, http.StatusOK)
 	contract.request("duplicate_name", http.MethodPost, path, map[string]string{"name": "Recently used", "repoUrl": "https://example.com/other.git", "credentialId": "missing"}, http.StatusConflict)
 
@@ -68,10 +74,10 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 		t.Fatalf("project ID %q: %v", createdID, err)
 	}
 	item := path + "/" + createdID
-	current := func() models.Project {
+	current := func() projecttest.Row {
 		t.Helper()
-		var row models.Project
-		if err := hn.db.First(&row, "id = ?", createdID).Error; err != nil {
+		var row projecttest.Row
+		if err := projecttest.First(hn.db.Where("id = ?", createdID), &row); err != nil {
 			t.Fatal(err)
 		}
 		return row
@@ -166,7 +172,7 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 	contract.assertGolden("project_m4_contract.json")
 }
 
-func m4NormalizeProject(t *testing.T, body any, row models.Project, started time.Time) {
+func m4NormalizeProject(t *testing.T, body any, row projecttest.Row, started time.Time) {
 	t.Helper()
 	fields := body.(map[string]any)
 	if fields["id"] != row.ID || fields["createdBy"] != row.CreatedBy {

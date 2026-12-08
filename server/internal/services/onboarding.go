@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/envauth"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -94,13 +95,20 @@ type CreateBaselineWorkflowRequest struct {
 	Repos []models.RepoChoice `json:"repos"`
 }
 
+type onboardingProjects interface {
+	List() ([]projectapi.Project, error)
+	Update(string, projectapi.Input) (*projectapi.Project, error)
+	Create(projectapi.Input, string) (*projectapi.Project, error)
+	NameTaken(name, exceptID string) bool
+}
+
 // OnboardingService configures the built-in team, a role-free Solo Agent and 默认工作流.
 type OnboardingService struct {
 	Skills      *agentcatalog.Service
 	SharedAgent *agentcatalog.Shared
 	WF          *WorkflowService
 	Credentials *CredentialService
-	Projects    *ProjectService
+	Projects    onboardingProjects
 }
 
 // NewOnboardingService wires dependencies. Credentials are resolved by reference.
@@ -659,7 +667,7 @@ func (s *OnboardingService) onboardingRepo(req OnboardingBootstrapRequest) (stri
 	if s.Projects == nil {
 		return "", errors.New("project service unavailable")
 	}
-	in := ProjectInput{
+	in := projectapi.Input{
 		RepoURL: url, DefaultBranch: req.RepoBranch,
 		CredentialID: req.RepoCredentialID, CommitName: req.CommitName, CommitEmail: req.CommitEmail,
 	}
@@ -686,7 +694,7 @@ func (s *OnboardingService) onboardingRepo(req OnboardingBootstrapRequest) (stri
 		base = "repo"
 	}
 	in.Name = base
-	for suffix := 2; s.Projects.nameTaken(in.Name, ""); suffix++ {
+	for suffix := 2; s.Projects.NameTaken(in.Name, ""); suffix++ {
 		in.Name = fmt.Sprintf("%s-%d", base, suffix)
 	}
 	created, err := s.Projects.Create(in, "")

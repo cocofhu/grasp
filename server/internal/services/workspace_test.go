@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/workspace"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
@@ -37,7 +38,7 @@ func TestWorkflowCatalogNeverLoadsGraphOrDefaults(t *testing.T) {
 	if err = db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
-	rows := NewWorkflowService(db).Catalog()
+	rows := NewWorkflowService(db, project.New(db, nil)).Catalog()
 	if len(rows) != 1 || rows[0].Status() != "draft" || len(rows[0].Graph.Variables) != 0 || rows[0].Defaults != nil {
 		t.Fatalf("catalog = %+v", rows)
 	}
@@ -48,7 +49,7 @@ func TestWorkflowDefaultsCannotExposeMaskedSecretWhenClearingFlag(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewWorkflowService(db)
+	svc := NewWorkflowService(db, project.New(db, nil))
 	wf := models.WorkflowDef{ID: "secret-defaults", Name: "Secret defaults", Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Type: "string", Secret: true, Value: "private-token"}}}}
 	if err := svc.Save(&wf); err != nil {
 		t.Fatal(err)

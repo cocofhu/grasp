@@ -93,7 +93,7 @@ type Options struct {
 	GitCredential GitCredentialFunc
 	// Project reads a repository's current credential and commit author by id.
 	// Nil or a miss clones the run's snapshot without either.
-	Project func(id string) (*models.Project, bool)
+	Project func(id string) (name, email, credentialID string, ok bool)
 	// RunSandboxEnvForRun, when set, returns the immutable StartRun sandbox env
 	// snapshot for this Run (plaintext). Applied in acpProvider.spec after Agent
 	// env and before mergeAuthEnv / mcpVars / passwords / CONFIG_ROOT so run-level

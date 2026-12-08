@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
@@ -95,7 +96,7 @@ func setupVisitorEngine(t *testing.T) (*Engine, *gorm.DB, *visitorFake) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	p := &visitorFake{fakeProvider: &fakeProvider{host: host}}
-	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
+	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 

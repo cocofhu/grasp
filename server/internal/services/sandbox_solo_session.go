@@ -21,8 +21,10 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/soloflow"
 
 	"github.com/google/uuid"
@@ -123,7 +125,7 @@ type SoloService struct {
 
 	sbx      *SandboxService
 	agents   soloAgentCatalog
-	projects *ProjectService
+	projects projectapi.Repositories
 	chat     soloChatter
 	// modelAlign overrides the sandbox when tests need to record or fail a
 	// switch without calling the bridge. Nil uses the sandbox service.
@@ -163,7 +165,7 @@ type soloTurn = soloflow.Turn
 
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
-func NewSoloService(db *gorm.DB, sbx *SandboxService, agents soloAgentCatalog, projects *ProjectService) *SoloService {
+func NewSoloService(db *gorm.DB, sbx *SandboxService, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
 	s := &SoloService{soloRows: soloRows{db: db}, sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
 	s.referenceSources = newReferenceModule(s, nil)
 	s.runtime = s.newSoloRuntime()
@@ -200,8 +202,14 @@ func (s *SoloService) SetChatterForTest(c soloChatter) { s.chat = c }
 // SetModelAlignerForTest replaces the sandbox model switch.
 func (s *SoloService) SetModelAlignerForTest(a soloModelAligner) { s.modelAlign = a }
 
-// Projects exposes the project store.
-func (s *SoloService) Projects() *ProjectService { return s.projects }
+// Projects returns the repository catalog used by Solo.
+func (s *SoloService) Projects() projectapi.Repositories { return s.projects }
+
+// ActiveProjectSessionCount counts active Solo sessions with this repository.
+func (s *SoloService) ActiveProjectSessionCount(id string) int {
+	active, _ := workspaceowner.ActiveProjectSessions(s.db, id)
+	return len(active)
+}
 
 // ResourceSandbox resolves the current artifact namespace of an owned session.
 func (s *SoloService) ResourceSandbox(id, user string) (models.Sandbox, error) {

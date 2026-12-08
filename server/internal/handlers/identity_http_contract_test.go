@@ -22,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
@@ -159,7 +160,7 @@ func TestIdentityHTTPContracts(t *testing.T) {
 	authModule := identity.NewAuth(db, configForRequest)
 	httpHandlers := &handlers.Handlers{
 		Auth:    auth.NewHTTP(authModule.Ports),
-		WF:      services.NewWorkflowService(db),
+		WF:      services.NewWorkflowService(db, project.New(db, nil)),
 		Runs:    services.NewRunService(db),
 		APIKeys: identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		SSHKeys: identity.NewSSHKeys(db, configForRequest),

@@ -8,6 +8,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 )
 
 func projectErrCode(err error) apperr.Code {
@@ -19,23 +21,23 @@ func projectErrCode(err error) apperr.Code {
 }
 
 func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
-	s := NewProjectService(newTestDB(t))
-	base := ProjectInput{Name: "web", RepoURL: "https://github.com/team/web.git"}
-	if _, err := s.Create(ProjectInput{Name: "x", RepoURL: base.RepoURL, CredentialID: "gh"}, ""); projectErrCode(err) != "credential_unavailable" {
+	s := project.New(newTestDB(t), nil)
+	base := projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}
+	if _, err := s.Create(projectapi.Input{Name: "x", RepoURL: base.RepoURL, CredentialID: "gh"}, ""); projectErrCode(err) != "credential_unavailable" {
 		t.Fatalf("missing resolver = %v", err)
 	}
 	s.SetGitCredentialResolver(serviceGitValue)
 	for _, tc := range []struct {
-		in   ProjectInput
+		in   projectapi.Input
 		code apperr.Code
 	}{
-		{ProjectInput{CredentialID: "gone"}, "credential_missing"},
-		{ProjectInput{CredentialID: "gl"}, "credential_host_mismatch"},
-		{ProjectInput{CommitName: "Ada <ada@example.com>"}, "commit_name_invalid"},
-		{ProjectInput{CommitName: "Ada\nLovelace"}, "commit_name_invalid"},
-		{ProjectInput{CommitName: strings.Repeat("a", 121)}, "commit_name_invalid"},
-		{ProjectInput{CommitEmail: "not-an-email"}, "commit_email_invalid"},
-		{ProjectInput{CommitEmail: "a b@example.com"}, "commit_email_invalid"},
+		{projectapi.Input{CredentialID: "gone"}, "credential_missing"},
+		{projectapi.Input{CredentialID: "gl"}, "credential_host_mismatch"},
+		{projectapi.Input{CommitName: "Ada <ada@example.com>"}, "commit_name_invalid"},
+		{projectapi.Input{CommitName: "Ada\nLovelace"}, "commit_name_invalid"},
+		{projectapi.Input{CommitName: strings.Repeat("a", 121)}, "commit_name_invalid"},
+		{projectapi.Input{CommitEmail: "not-an-email"}, "commit_email_invalid"},
+		{projectapi.Input{CommitEmail: "a b@example.com"}, "commit_email_invalid"},
 	} {
 		in := base
 		in.CredentialID, in.CommitName, in.CommitEmail = tc.in.CredentialID, tc.in.CommitName, tc.in.CommitEmail
@@ -64,13 +66,13 @@ func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
 
 func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 	db := newTestDB(t)
-	projects := NewProjectService(db)
-	workflows := NewWorkflowService(db)
-	web, err := projects.Create(ProjectInput{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
+	projects := project.New(db, nil)
+	workflows := NewWorkflowService(db, project.New(db, nil))
+	web, err := projects.Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := projects.Create(ProjectInput{Name: "api", RepoURL: "https://github.com/team/api.git"}, "")
+	api, err := projects.Create(projectapi.Input{Name: "api", RepoURL: "https://github.com/team/api.git"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,9 +97,9 @@ func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 
 func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 	db := newTestDB(t)
-	projects := NewProjectService(db)
-	workflows := NewWorkflowService(db)
-	web, err := projects.Create(ProjectInput{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
+	projects := project.New(db, nil)
+	workflows := NewWorkflowService(db, project.New(db, nil))
+	web, err := projects.Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

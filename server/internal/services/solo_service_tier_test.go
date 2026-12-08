@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 )
 
 func serviceTierFixture(t *testing.T) *SoloService {
@@ -28,7 +29,7 @@ func serviceTierFixture(t *testing.T) *SoloService {
 	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	return NewSoloService(db, nil, base.agents, NewProjectService(db))
+	return NewSoloService(db, nil, base.agents, project.New(db, nil))
 }
 
 func TestSoloServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {

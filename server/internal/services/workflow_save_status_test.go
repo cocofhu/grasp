@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 )
 
 func versionCount(t *testing.T, s *WorkflowService, id string) int {
@@ -15,7 +16,7 @@ func versionCount(t *testing.T, s *WorkflowService, id string) int {
 
 func TestSaveIdenticalContentIsNoop(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{ID: "wf-same", Name: "S", Graph: validGraph()}
 	if err := s.Save(wf); err != nil {
@@ -45,7 +46,7 @@ func TestSaveIdenticalContentIsNoop(t *testing.T) {
 
 func TestSaveContentChangeAppendsVersion(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{ID: "wf-graph", Name: "G", Graph: validGraph()}
 	if err := s.Save(wf); err != nil {
@@ -86,7 +87,7 @@ func TestSaveContentChangeAppendsVersion(t *testing.T) {
 
 func TestSaveSettingsOnlyKeepsVersion(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{ID: "wf-meta", Name: "M", Graph: validGraph()}
 	if err := s.Save(wf); err != nil {
@@ -110,7 +111,7 @@ func TestSaveSettingsOnlyKeepsVersion(t *testing.T) {
 
 func TestSaveAsRecordsSource(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{ID: "wf-src", Name: "P", Graph: validGraph()}
 	if err := s.SaveAs(wf, models.VersionSourceImport); err != nil {
@@ -130,7 +131,7 @@ func TestSaveAsRecordsSource(t *testing.T) {
 
 func TestPublishStampsVersionRow(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{ID: "wf-pub", Name: "P", Graph: validGraph()}
 	if err := s.Save(wf); err != nil {
@@ -162,7 +163,7 @@ func TestPublishStampsVersionRow(t *testing.T) {
 
 func TestRestoreAppendsVersion(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{ID: "wf-r", Name: "R", Graph: validGraph()}
 	if err := s.Save(wf); err != nil {
@@ -192,7 +193,7 @@ func TestRestoreAppendsVersion(t *testing.T) {
 
 func TestPruneKeepsPublishedAndRunReferencedVersions(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{ID: "wf-prune", Name: "P", Graph: validGraph()}
 	if err := s.Save(wf); err != nil {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 )
 
 func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
@@ -48,7 +49,8 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 }
 
 func TestSaveAcceptsLegacySandboxModeDefaults(t *testing.T) {
-	s := NewWorkflowService(newTestDB(t))
+	db := newTestDB(t)
+	s := NewWorkflowService(db, project.New(db, nil))
 	var defaults models.WorkflowDefaults
 	if err := json.Unmarshal([]byte(`{"inheritWorkspace":true,"variables":[],"sandbox":{"mode":"per_node"}}`), &defaults); err != nil {
 		t.Fatal(err)
