@@ -2794,6 +2794,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional request origin. A supplied HTTP or HTTPS origin must match the endpoint host. */
+                Origin?: string;
+            };
+            path: {
+                runId: components["parameters"]["ArtifactRunID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the run's MCP tool notification stream
+         * @description Send `Accept: text/event-stream` and the MCP session ID. Changes to the available tools can trigger stream notifications.
+         */
+        get: operations["openMcpRunEventStream"];
+        put?: never;
+        /**
+         * Send one JSON-RPC message to the run-scoped MCP server
+         * @description Sessionless messages are accepted. An initialize response creates a session for stream notifications and termination.
+         */
+        post: operations["postMcpRunMessage"];
+        /** End an MCP session for this run */
+        delete: operations["deleteMcpRunSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mcp/runs/{runId}/embed-origin": {
         parameters: {
             query?: never;
@@ -4093,6 +4123,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{id}/nodes/{nodeId}/queue/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Drop one waiting turn from a node or approval-gate queue */
+        post: operations["removeRunNodeQueueItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/queue/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reorder the waiting turns in a node or approval-gate queue */
+        post: operations["reorderRunNodeQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/queue/steer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a waiting turn into the active turn or move it to the front of the queue */
+        post: operations["steerRunNodeQueueItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{id}/nodes/{nodeId}/decision": {
         parameters: {
             query?: never;
@@ -4319,6 +4409,40 @@ export interface paths {
         delete?: never;
         /** Preflight for public Live discard requests */
         options: operations["preflightPublicLiveDiscardAll"];
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/page-control.js": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the browser executor for approved page control */
+        get: operations["getPageControlScript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/preview-pick.js": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the cooperative script for preview page picking */
+        get: operations["getPreviewPickScript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
         head?: never;
         patch?: never;
         trace?: never;
@@ -4572,6 +4696,47 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        NodeQueueItemInput: {
+            /** @description ID of an item in this queue. */
+            itemId: string;
+        };
+        NodeQueueReorderInput: {
+            /** @description IDs of the waiting items in their complete new order. */
+            itemIds: string[];
+        };
+        NodeQueueResult: {
+            /** @enum {string} */
+            status: "ok";
+            /** @description Upstream producer node ID returned for an approval-gate queue. */
+            producerNodeId?: string;
+        };
+        NodeQueueSteerResult: components["schemas"]["NodeQueueResult"] & {
+            /**
+             * @description The item joined the active turn, became the next turn, or waits at the front until the active turn finishes.
+             * @enum {string}
+             */
+            steer: "joined" | "next" | "queued";
+        };
+        McpRunRequest: {
+            jsonrpc?: string;
+            /** @description JSON-RPC request ID. A missing or null ID identifies a notification. */
+            id?: unknown;
+            method?: string;
+            /** @description Parameters for the requested MCP method. */
+            params?: unknown;
+        };
+        McpRunResponse: {
+            /** @enum {string} */
+            jsonrpc: "2.0";
+            /** @description JSON-RPC request ID, when available. */
+            id?: unknown;
+            /** @description Result value for the requested method. */
+            result?: unknown;
+            error?: {
+                code: number;
+                message: string;
+            };
+        };
         WorkflowCatalogItem: {
             id: string;
             name: string;
@@ -7420,6 +7585,55 @@ export interface components {
         };
     };
     responses: {
+        /** @description The request body, session, queued item or requested order was rejected. The application error code identifies the reason. */
+        NodeQueueRejected: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable. */
+        McpRunUnauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The supplied Origin is invalid for this endpoint. */
+        McpRunInvalidOrigin: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description The session could not be found or adopted for this run. */
+        McpRunSessionNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description Public browser script served as JavaScript with UTF-8 charset. */
+        PageBridgeScript: {
+            headers: {
+                "Cache-Control"?: "public, max-age=300";
+                "Access-Control-Allow-Origin"?: "*";
+                "Cross-Origin-Resource-Policy"?: "cross-origin";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/javascript": string;
+            };
+        };
         /** @description Malformed request JSON or missing feedback text and images (invalid_request_body, feedback_content_required). */
         PreviewFeedbackInvalid: {
             headers: {
@@ -16143,6 +16357,145 @@ export interface operations {
             };
         };
     };
+    openMcpRunEventStream: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional request origin. A supplied HTTP or HTTPS origin must match the endpoint host. */
+                Origin?: string;
+                /** @description MCP session ID. */
+                "Mcp-Session-Id": string;
+            };
+            path: {
+                runId: components["parameters"]["ArtifactRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events for this MCP session. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-cache";
+                    "X-Accel-Buffering"?: "no";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Mcp-Session-Id header is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["McpRunUnauthorized"];
+            403: components["responses"]["McpRunInvalidOrigin"];
+            404: components["responses"]["McpRunSessionNotFound"];
+            /** @description Accept does not permit text/event-stream. */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    postMcpRunMessage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional request origin. A supplied HTTP or HTTPS origin must match the endpoint host. */
+                Origin?: string;
+                /** @description Session ID returned by initialize, when available. */
+                "Mcp-Session-Id"?: string;
+            };
+            path: {
+                runId: components["parameters"]["ArtifactRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpRunRequest"];
+            };
+        };
+        responses: {
+            /** @description JSON-RPC result or error. */
+            200: {
+                headers: {
+                    /** @description Session ID returned for initialize. */
+                    "Mcp-Session-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpRunResponse"];
+                };
+            };
+            /** @description Notification accepted with an empty response body. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description JSON-RPC parse error, or a plain-text transport error when the body could not be read. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpRunResponse"];
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["McpRunUnauthorized"];
+            403: components["responses"]["McpRunInvalidOrigin"];
+            404: components["responses"]["McpRunSessionNotFound"];
+        };
+    };
+    deleteMcpRunSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional request origin. A supplied HTTP or HTTPS origin must match the endpoint host. */
+                Origin?: string;
+                /** @description MCP session ID. */
+                "Mcp-Session-Id": string;
+            };
+            path: {
+                runId: components["parameters"]["ArtifactRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session was closed or already absent. The response body is empty. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mcp-Session-Id header is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["McpRunUnauthorized"];
+            403: components["responses"]["McpRunInvalidOrigin"];
+        };
+    };
     getMcpShareEmbedOrigin: {
         parameters: {
             query: {
@@ -20888,6 +21241,99 @@ export interface operations {
             };
         };
     };
+    removeRunNodeQueueItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeQueueItemInput"];
+            };
+        };
+        responses: {
+            /** @description The queue was updated. An approval-gate response includes its upstream producer node ID. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeQueueResult"];
+                };
+            };
+            400: components["responses"]["NodeQueueRejected"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    reorderRunNodeQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeQueueReorderInput"];
+            };
+        };
+        responses: {
+            /** @description The queue was updated. An approval-gate response includes its upstream producer node ID. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeQueueResult"];
+                };
+            };
+            400: components["responses"]["NodeQueueRejected"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    steerRunNodeQueueItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeQueueItemInput"];
+            };
+        };
+        responses: {
+            /** @description The steering result. An approval-gate response includes its upstream producer node ID. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeQueueSteerResult"];
+                };
+            };
+            400: components["responses"]["NodeQueueRejected"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
     resolveRunGate: {
         parameters: {
             query?: never;
@@ -21391,6 +21837,30 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: components["responses"]["SharePublicPreflight"];
+        };
+    };
+    getPageControlScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["PageBridgeScript"];
+        };
+    };
+    getPreviewPickScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["PageBridgeScript"];
         };
     };
     getLiveOverlayScript: {
