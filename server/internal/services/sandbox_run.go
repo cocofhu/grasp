@@ -340,10 +340,3 @@ func (s *SandboxService) archiveLog(ctx context.Context, name string) {
 		log.Warn().Err(err).Str("name", name).Msg("archive sandbox log failed")
 	}
 }
-
-// RunSandboxLogs returns all archived sandbox log snapshots for a run, ordered
-// by node then capture time. Used by the run log export to bundle the raw
-// container stdout/stderr (docker logs) alongside the agent event logs.
-func (s *SandboxService) RunSandboxLogs(runID string) []models.SandboxLog {
-	return sandboxrecords.NewRecords(s.db).RunArchives(runID)
-}

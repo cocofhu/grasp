@@ -18,8 +18,6 @@
   "history -> SoloSession": "The history query currently assembles persisted session and run rows; use module APIs in #1472.",
   "http -> ReactConversation": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "http -> Run": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
-  "http -> Sandbox": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
-  "http -> SandboxLog": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "http -> StateRun": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "inbox -> Gate": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
   "inbox -> ReactConversation": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",

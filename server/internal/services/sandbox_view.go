@@ -363,6 +363,20 @@ func (s *SandboxService) Get(id uint) (*models.Sandbox, error) {
 	return row, nil
 }
 
+// ConnectionRecord loads the persisted details needed by desktop and proxy
+// authorization without asking the gateway to observe the sandbox.
+func (s *SandboxService) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error) {
+	row, err := s.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	return &sandboxapi.ConnectionRecord{
+		ID: row.ID, Name: row.Name, ThreadID: row.ThreadID, Status: string(row.Status),
+		Solo: row.Purpose == models.SandboxPurposeSolo, Running: row.Status == models.SandboxStatusRunning,
+		CodeServerPort: row.CodeServerPort, ACPPort: row.ACPPort, Token: row.Token,
+	}, nil
+}
+
 // GetView returns one sandbox with live-derived status (used by the UI to poll
 // a "creating" sandbox until it turns running/error). It also lazily attaches
 // gateway Endpoints for the detail modal; gateway failures degrade to an empty

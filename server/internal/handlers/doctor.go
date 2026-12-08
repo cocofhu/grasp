@@ -11,8 +11,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -81,7 +81,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 			writeErrorStatus(c, http.StatusBadGateway, err)
 			return
 		}
-		c.JSON(http.StatusCreated, gin.H{"id": sb.ID})
+		c.JSON(http.StatusCreated, sandboxapi.DoctorSandboxCreated{ID: sb.ID})
 	case http.MethodDelete:
 		id := strings.TrimSpace(c.Param("id"))
 		if id == "" {

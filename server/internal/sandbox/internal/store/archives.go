@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"gorm.io/gorm"
 )
 
@@ -52,11 +53,18 @@ func (s *Records) SaveArchive(name, content string) error {
 		}).FirstOrCreate(&models.SandboxLog{}).Error
 }
 
-func (s *Records) RunArchives(runID string) []models.SandboxLog {
+func (s *Records) RunArchives(runID string) []sandboxapi.ArchivedLog {
 	var rows []models.SandboxLog
 	if err := s.db.Where("run_id = ?", runID).
 		Order("node_id asc, updated_at asc").Find(&rows).Error; err != nil {
 		return nil
 	}
-	return rows
+	logs := make([]sandboxapi.ArchivedLog, len(rows))
+	for i, row := range rows {
+		logs[i] = sandboxapi.ArchivedLog{
+			ID: row.ID, Name: row.Name, RunID: row.RunID, NodeID: row.NodeID,
+			Profile: row.Profile, Content: row.Content, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		}
+	}
+	return logs
 }

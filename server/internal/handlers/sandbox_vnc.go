@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/gin-gonic/gin"
 )
@@ -22,7 +22,7 @@ func (h *Handlers) SandboxVNC(c *gin.Context) {
 	h.serveDesktopVNC(c, row.Name, ip, h.desktopClipboardOptions(row, sessionUsername(c)))
 }
 
-func (h *Handlers) desktopClipboardOptions(row *models.Sandbox, username string) desktopVNCOptions {
+func (h *Handlers) desktopClipboardOptions(row *sandboxapi.ConnectionRecord, username string) desktopVNCOptions {
 	if !h.canWriteSandboxClipboard(row, username) {
 		return desktopVNCOptions{}
 	}
@@ -62,7 +62,7 @@ func (h *Handlers) SandboxAudio(c *gin.Context) {
 // desktopViewerSandbox authorizes the viewer and resolves the sandbox desktop host,
 // recovering a stopped sandbox when wake is set. On failure it has already
 // written the response.
-func (h *Handlers) desktopViewerSandbox(c *gin.Context, wake bool) (*models.Sandbox, string) {
+func (h *Handlers) desktopViewerSandbox(c *gin.Context, wake bool) (*sandboxapi.ConnectionRecord, string) {
 	if h.Auth != nil {
 		if _, ok := h.Auth.RequireSession(c); !ok {
 			return nil, ""
@@ -82,12 +82,12 @@ func (h *Handlers) desktopViewerSandbox(c *gin.Context, wake bool) (*models.Sand
 		return nil, ""
 	}
 
-	row, err := h.Sbx.Get(id)
+	row, err := h.Sbx.ConnectionRecord(id)
 	if err != nil || row == nil || row.Name == "" {
 		c.String(http.StatusNotFound, "sandbox not found")
 		return nil, ""
 	}
-	if row.Status != models.SandboxStatusRunning && wake {
+	if !row.Running && wake {
 		if _, _, err := h.Sbx.EnsureRunning(c.Request.Context(), id); err != nil {
 			c.String(http.StatusConflict, "sandbox recovery unavailable: %v", err)
 			return nil, ""
