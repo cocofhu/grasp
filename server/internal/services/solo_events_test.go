@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -46,8 +47,8 @@ func longSoloTurn() []json.RawMessage {
 	return frames
 }
 
-func foldSoloFrames(frames []json.RawMessage) *soloEventLog {
-	var l soloEventLog
+func foldSoloFrames(frames []json.RawMessage) *acpchunk.EventLog {
+	var l acpchunk.EventLog
 	for _, f := range frames {
 		l.Add(f)
 	}
@@ -156,7 +157,7 @@ func TestSoloSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 }
 
 func TestSoloEventLogSnapshotIncludesTheOpenChunk(t *testing.T) {
-	var l soloEventLog
+	var l acpchunk.EventLog
 	if !l.Empty() || l.Frames() != nil {
 		t.Fatal("new log is not empty")
 	}

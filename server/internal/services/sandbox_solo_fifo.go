@@ -1,0 +1,233 @@
+package services
+
+import (
+	"context"
+
+	"github.com/cocofhu/grasp/internal/acpchunk"
+	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/models"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/soloflow"
+)
+
+func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
+	ports := soloflow.RuntimePorts[soloChat]{
+		NewChat:   s.newChat,
+		QueueOf:   func(c *soloChat) *chatsession.Session[*soloTurn] { return c.sess },
+		ChatReady: func() bool { return s.chat != nil },
+		IngestImages: func(ctx context.Context, images []models.PromptImage) ([]models.PromptImage, error) {
+			return blob.IngestPromptImages(ctx, s.blobs, images)
+		},
+		LoadSession: func(id string) (soloflow.RestoreTarget, error) {
+			row, err := s.load(id)
+			if err != nil {
+				return soloflow.RestoreTarget{}, err
+			}
+			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID}, nil
+		},
+		SessionIDs: s.sessionsUsingSandbox,
+		Settle:     s.settleInterruptedTurn,
+	}
+	if s.sbx != nil {
+		ports.SandboxState = func(id uint) (models.SandboxStatus, error) {
+			row, err := s.sbx.Get(id)
+			if err != nil {
+				var status models.SandboxStatus
+				return status, err
+			}
+			return row.Status, nil
+		}
+	}
+	return soloflow.NewRuntime(&s.mu, chatsession.NewPendingStore(s.db), ports)
+}
+
+const soloPendingSurface = soloflow.PendingSurface
+
+func (s *SoloService) lookup(id string) *soloChat {
+	return s.runtime.Lookup(id)
+}
+
+func (s *SoloService) acquire(id string) *soloChat {
+	return s.runtime.Acquire(id)
+}
+
+// RestoreQueuedTurns restores previously unfinished turns once the sandbox hooks are wired.
+func (s *SoloService) RestoreQueuedTurns() {
+	s.runtime.RestoreQueuedTurns()
+}
+
+func (s *SoloService) retryDeferredRestores(sandboxID uint) {
+	s.runtime.RetryDeferredRestores(sandboxID)
+}
+
+func (s *SoloService) clearDeferredQueue(id string) {
+	s.runtime.ClearDeferred(id)
+}
+
+func (s *SoloService) newChat(id string) *soloChat {
+	c := &soloChat{svc: s, id: id}
+	c.sess, c.stream = soloflow.NewQueue(id, s.sessionLanguage(id), s.runtime.PendingStore(), soloflow.QueueHooks{
+		Execute: c.execute,
+		Publish: c.publish,
+		BeforeTurn: func(q *soloTurn, _ <-chan struct{}) {
+			c.mu.Lock()
+			c.turnID = q.ID
+			c.phase = SoloPhasePreparing
+			c.reply = sandbox.Reply{}
+			c.events = acpchunk.EventLog{}
+			c.execution = nil
+			c.mu.Unlock()
+		},
+		CancelTurn: func() {
+			c.mu.Lock()
+			sid := c.sandboxID
+			c.mu.Unlock()
+			if s.chat != nil && sid != 0 {
+				s.chat.Cancel(sid)
+			}
+		},
+		SteerTarget: func() (uint, bool) {
+			c.mu.Lock()
+			sid, running := c.sandboxID, c.phase == SoloPhaseRunning
+			c.mu.Unlock()
+			return sid, running
+		},
+		Backend: func() any { return s.chat },
+	})
+	return c
+}
+
+func (s *SoloService) findQueue(id string) *chatsession.Session[*soloTurn] {
+	if c := s.lookup(id); c != nil {
+		return c.sess
+	}
+	return nil
+}
+
+// SendWithReferences queues a user turn with explicit @ picks and returns the
+// number of turns ahead of it. References only come from refs; the text is
+// never parsed for @.
+func (s *SoloService) SendWithReferences(id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
+	row, err := s.Require(id, user)
+	if err != nil {
+		return 0, err
+	}
+	return s.sendSoloTurn(row, &soloTurn{Text: text, Images: images, Annotations: picks}, refs)
+}
+
+// SendPreview queues a share turn with references already validated without the owner's credentials.
+func (s *SoloService) SendPreview(id, user, text string, images []models.PromptImage, refs []models.MessageReference, picks []models.ReactAnnotation) error {
+	row, err := s.Require(id, user)
+	if err != nil {
+		return err
+	}
+	_, err = s.sendSoloTurn(row, &soloTurn{Text: text, Images: images, References: refs, Annotations: picks, PreviewShared: true}, nil)
+	return err
+}
+
+func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inputs []ReferenceInput) (int, error) {
+	submitter := soloflow.Submitter{
+		Reload: func() (soloflow.SubmitTarget, error) {
+			if err := s.db.First(row, "id = ?", row.ID).Error; err != nil {
+				return soloflow.SubmitTarget{}, err
+			}
+			return soloSubmitTarget(row), nil
+		},
+		PrepareCommand: s.prepareSoloCommand,
+		PrepareReferences: func(ctx context.Context, inputs []ReferenceInput) ([]models.MessageReference, error) {
+			return s.prepareReferences(ctx, row, inputs)
+		},
+		Enqueue: s.runtime.Enqueue,
+	}
+	if s.sbx != nil {
+		submitter.LockResident = s.sbx.lockSoloRecovery
+	}
+	return submitter.Send(soloSubmitTarget(row), turn, inputs)
+}
+
+func soloSubmitTarget(row *models.SoloSession) soloflow.SubmitTarget {
+	return soloflow.SubmitTarget{ID: row.ID, SandboxID: row.SandboxID, Status: row.Status, AgentName: row.AgentName}
+}
+
+func (s *SoloService) queueActions() soloflow.QueueActions {
+	return soloflow.QueueActions{
+		RequireOwner: func(id, user string) error {
+			_, err := s.Require(id, user)
+			return err
+		},
+		Lookup:        s.findQueue,
+		ClearDeferred: s.runtime.ClearDeferred,
+	}
+}
+
+// Cancel stops the active turn and drops queued ones.
+func (s *SoloService) Cancel(id, user string) error {
+	return s.queueActions().Cancel(id, user)
+}
+
+// CancelPreviewTurn preserves Solo's clear-queue policy, but refuses stale
+// public requests before either the queue or the runtime can be affected.
+func (s *SoloService) CancelPreviewTurn(id, user, turnID string) error {
+	return s.queueActions().CancelPreview(id, user, turnID)
+}
+
+// SendAndSteer queues a user turn and handles it at once (SteerQueued).
+func (s *SoloService) SendAndSteer(ctx context.Context, id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error) {
+	row, err := s.Require(id, user)
+	if err != nil {
+		return chatsession.SteerOutcomeUnset, err
+	}
+	turn := &soloTurn{Text: text, Images: images, Annotations: picks}
+	if _, err := s.sendSoloTurn(row, turn, refs); err != nil {
+		return chatsession.SteerOutcomeUnset, err
+	}
+	return soloflow.SteerPending(ctx, s.findQueue(id), turn.ID)
+}
+
+// SteerQueued handles a pending turn now: the running turn takes it when the
+// agent supports that, otherwise the running turn is interrupted and this one
+// runs next.
+func (s *SoloService) SteerQueued(ctx context.Context, id, user, turnID string) (chatsession.SteerOutcome, error) {
+	return s.queueActions().Steer(ctx, id, user, turnID)
+}
+
+// RemoveQueued drops one pending turn.
+func (s *SoloService) RemoveQueued(id, user, turnID string) error {
+	return s.queueActions().Remove(id, user, turnID)
+}
+
+// ReorderQueued reorders pending turns.
+func (s *SoloService) ReorderQueued(id, user string, ids []string) error {
+	return s.queueActions().Reorder(id, user, ids)
+}
+
+// Subscribe streams a session: queue_state snapshot, the active turn, then
+// live frames. The returned func unsubscribes.
+func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsession.Event, func(), error) {
+	if _, err := s.Require(id, user); err != nil {
+		return nil, nil, err
+	}
+	c := s.acquire(id)
+	// KeepNone status and model frames use the row from subscription time.
+	row, rowErr := s.load(id)
+	ch, unsub := soloflow.Subscribe(c.sess, c.stream, afterSeq, func(qs map[string]any, busy bool) {
+		c.mu.Lock()
+		if busy && c.phase != SoloPhaseIdle {
+			qs["phase"] = string(c.phase)
+			qs["userMsgId"] = c.turnID
+			if c.execution != nil {
+				qs["execution"] = c.execution
+			}
+		}
+		c.mu.Unlock()
+	}, func(qs map[string]any) {
+		if rowErr == nil {
+			applySoloResumeSnapshot(qs, row)
+			if s.sbx != nil && row.SandboxID != 0 {
+				qs["steerable"] = s.sbx.SupportsSteer(row.SandboxID)
+			}
+		}
+	})
+	return ch, unsub, nil
+}

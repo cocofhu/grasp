@@ -55,7 +55,7 @@ func (c *restoreChat) seen() []string {
 
 func pendingTurnCount(t *testing.T, solo *SoloService, id string) (total int, started int) {
 	t.Helper()
-	sessions, _, err := solo.pending.Load(soloPendingSurface)
+	sessions, _, err := solo.runtime.PendingStore().Load(soloPendingSurface)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestSoloRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(&soloTurn{ID: "turn-unwritten", Text: "never written"})
-	if err := solo.pending.Save(soloPendingSurface, row.ID, []chatsession.PendingTurn{{ID: "turn-unwritten", Started: true, Payload: payload}}); err != nil {
+	if err := solo.runtime.PendingStore().Save(soloPendingSurface, row.ID, []chatsession.PendingTurn{{ID: "turn-unwritten", Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
 	solo = NewSoloService(db, solo.sbx, solo.agents, solo.projects)
@@ -210,7 +210,7 @@ func TestSoloRestoreDropsTurnsOfEndedSessions(t *testing.T) {
 	}
 	payload, _ := json.Marshal(&soloTurn{ID: "q", Text: "queued"})
 	for _, id := range []string{"solo-closed", "solo-error", "solo-deleted"} {
-		if err := solo.pending.Save(soloPendingSurface, id, []chatsession.PendingTurn{{ID: id + "-q", Payload: payload}}); err != nil {
+		if err := solo.runtime.PendingStore().Save(soloPendingSurface, id, []chatsession.PendingTurn{{ID: id + "-q", Payload: payload}}); err != nil {
 			t.Fatal(err)
 		}
 	}

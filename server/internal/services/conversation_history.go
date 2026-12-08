@@ -337,10 +337,14 @@ func replyOf(l lang.Tag, events []json.RawMessage) *sandbox.Reply {
 }
 
 func soloHistoryContent(l lang.Tag, row models.SoloMessage) string {
-	if len(row.Annotations) == 0 {
-		return row.Content
+	return historyContent(l, row.Content, row.Annotations)
+}
+
+func historyContent(l lang.Tag, text string, annotations []models.ReactAnnotation) string {
+	if len(annotations) == 0 {
+		return text
 	}
-	return models.RenderAnnotatedPrompt(l, row.Content, row.Annotations)
+	return models.RenderAnnotatedPrompt(l, text, annotations)
 }
 
 // conversationTools reads a reply's tool calls as the transcript showed them,
@@ -405,7 +409,7 @@ func historyExcerpt(l lang.Tag, content string, budget int, via string) string {
 func renderContextBrief(l lang.Tag, title string, anchors []models.SoloMessage, via string) string {
 	var b strings.Builder
 	b.WriteString(prompts.Text(l, prompts.HistorySummaryTask, prompts.Args{"Title": title}))
-	b.WriteString(renderUserInstructions(l, anchors, historySummaryRunes, via))
+	b.WriteString(renderUserInstructions(l, soloInstructions(anchors), historySummaryRunes, via))
 	b.WriteString(prompts.Text(l, prompts.HistorySummaryFooter, nil))
 	return b.String()
 }
@@ -413,7 +417,7 @@ func renderContextBrief(l lang.Tag, title string, anchors []models.SoloMessage, 
 // Include corrections from the entire conversation, not just its beginning.
 // When a ledger itself exceeds budget, retain later user decisions first and
 // disclose the missing range instead of silently presenting stale constraints.
-func renderUserInstructions(l lang.Tag, rows []models.SoloMessage, budget int, via string) string {
+func renderUserInstructions(l lang.Tag, rows []soloInstruction, budget int, via string) string {
 	var parts []string
 	omitted := 0
 	for i := len(rows) - 1; i >= 0; i-- {
@@ -422,7 +426,7 @@ func renderUserInstructions(l lang.Tag, rows []models.SoloMessage, budget int, v
 			omitted = i + 1
 			break
 		}
-		part := prompts.Text(l, prompts.HistoryLedgerItem, prompts.Args{"ID": row.ID, "Content": historyExcerpt(l, soloHistoryContent(l, row), min(2000, budget-200), via)})
+		part := prompts.Text(l, prompts.HistoryLedgerItem, prompts.Args{"ID": row.ID, "Content": historyExcerpt(l, historyContent(l, row.Content, row.Annotations), min(2000, budget-200), via)})
 		parts = append(parts, part)
 		budget -= len([]rune(part))
 	}
@@ -500,8 +504,12 @@ func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID,
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString(prompts.Text(l, prompts.SoloPreambleIntro, nil))
-	b.WriteString(renderUserInstructions(l, anchors, instructionBudget, ownHistoryTool))
-	referenceIndex := s.renderReferenceIndex(l, anchors)
+	b.WriteString(renderUserInstructions(l, soloInstructions(anchors), instructionBudget, ownHistoryTool))
+	var references []models.MessageReference
+	for _, row := range anchors {
+		references = append(references, row.References...)
+	}
+	referenceIndex := s.renderReferenceIndex(l, references)
 	if compact && len([]rune(referenceIndex)) > 3000 {
 		referenceIndex = historyExcerpt(l, referenceIndex, 3000, ownHistoryTool) + "\n\n"
 	}

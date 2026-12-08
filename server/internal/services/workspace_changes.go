@@ -27,25 +27,6 @@ func (s *SandboxService) initializeSoloWorkspaceChanges(ctx context.Context, sb 
 	}
 }
 
-func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPrep, turnID string) func(bool) {
-	if s.sbx == nil || s.sbx.changes == nil {
-		return func(bool) {}
-	}
-	scope := workspacechanges.SoloScope(prep.row.ID, prep.row.Restarts, prep.row.Repos)
-	if len(scope.Repos) == 0 {
-		return func(bool) {}
-	}
-	sb, err := s.sbx.soloHandle(ctx, prep.sandboxID)
-	if err != nil {
-		return func(bool) {}
-	}
-	scope.Workspace = sb.Name
-	before := s.sbx.changes.For(sb).Begin(ctx, scope)
-	return func(interrupted bool) {
-		s.sbx.changes.For(sb).Finish(ctx, scope, turnID, before, interrupted)
-	}
-}
-
 func (s *SandboxService) changesScope(ctx context.Context, row *models.Sandbox) changesapi.Scope {
 	switch row.Purpose {
 	case models.SandboxPurposeSolo:
