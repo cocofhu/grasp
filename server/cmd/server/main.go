@@ -56,6 +56,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/notification"
+	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/project"
@@ -594,6 +595,7 @@ func main() {
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
 	githubDevice := services.NewGitHubDeviceFlowService(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
 	credentialSvc.SetGitHubLoginLookup(githubDevice.LookupLogin)
+	onboardingModels := onboarding.NewModelSelection(modelConfigurationSvc, modelConnectionSvc.Resolve)
 	h := &handlers.Handlers{
 		WF:              wfSvc,
 		WorkflowEdit:    wfSvc,
@@ -644,8 +646,8 @@ func main() {
 		FrameAncestors:      frameAncestors,
 		InjectBundles:       injectStore,
 		Blobs:               blobStore,
-		Onboarding:          services.NewOnboardingService(agentSvc, sharedAgentSvc, wfSvc, wfSvc, credentialSvc),
-		Team:                services.NewTeamService(workspaceSvc, agentSvc),
+		Onboarding:          onboarding.New(agentSvc, sharedAgentSvc, wfSvc, wfSvc, onboardingModels, projectSvc),
+		Team:                onboarding.NewTeam(workspaceSvc, agentSvc, onboardingModels),
 	}
 	var maintenancePrepared atomic.Bool
 	var maintenanceMu sync.Mutex
@@ -672,8 +674,6 @@ func main() {
 		}
 		return state, nil
 	}
-	h.Team.Credentials = credentialSvc
-	h.Onboarding.Projects = projectSvc
 	sshKeys := identity.NewSSHKeys(db, config.GetConfig)
 	h.SSHKeys = sshKeys
 	sbxSvc.SetSSHAdminLookup(func(username string) bool {

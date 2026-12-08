@@ -28,6 +28,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
+	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
@@ -84,7 +85,7 @@ type Handlers struct {
 	CodexDevice         *services.CodexDeviceFlowService
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
-	Onboarding          *services.OnboardingService
+	Onboarding          onboardingapi.Onboarding
 	GateShare           *shareapi.Links
 	GateShareNonces     shareapi.Nonces
 	GateShareTickets    shareapi.Tickets
@@ -103,7 +104,7 @@ type Handlers struct {
 	PreviewExpose previewapi.Selector
 	// FrameAncestors are the origins allowed to embed workspace pages.
 	FrameAncestors []string
-	Team           *services.TeamService
+	Team           onboardingapi.Team
 	SSHKeys        identityapi.SSHKeys
 	// SSHGateway is nil when the SSH gateway is disabled.
 	SSHGateway *SSHGatewayInfo

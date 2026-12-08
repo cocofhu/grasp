@@ -5,18 +5,6 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 )
 
-// TeamSessionStatus tracks the lifecycle of a team bootstrap session.
-//
-//grasp:enum
-type TeamSessionStatus string
-
-const (
-	TeamSessionStarting TeamSessionStatus = "starting"
-	TeamSessionRunning  TeamSessionStatus = "running"
-	TeamSessionReady    TeamSessionStatus = "ready"
-	TeamSessionFailed   TeamSessionStatus = "failed"
-)
-
 // SoloPhase tracks a live Solo turn's progress.
 //
 //grasp:enum
@@ -64,16 +52,6 @@ const (
 const referenceHintNoRepo = conversationwire.NoRepository
 
 const referenceSearchSourceSearch = conversationwire.ReferenceSearchSourceSearch
-
-// TeamResourceKind identifies a workspace or agent reported by team setup.
-//
-//grasp:enum
-type TeamResourceKind string
-
-const (
-	TeamResourceKindAgent     TeamResourceKind = "agent"
-	TeamResourceKindWorkspace TeamResourceKind = "workspace"
-)
 
 const (
 	// SoloListFilter selects which Solo session statuses to list.

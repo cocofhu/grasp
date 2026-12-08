@@ -2,11 +2,11 @@
 
 ## Context
 
-Queries and onboarding.
+Queries and onboarding for first installation and Agent team provisioning.
 
 ## Responsibilities
 
-Create and update the existing onboarding team, baseline workflow, and Solo setup.
+Configure the built-in Agents, publish the default workflow, create workflows from the baseline, and report provisioning progress for teams.
 
 ## Owned tables
 
@@ -16,13 +16,12 @@ None.
 
 ## Public API
 
-Onboarding uses Agent catalog templates and the existing workflow and model configuration entry points.
+The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) and [team contract](api/team.go) to the existing Agent, model configuration, workflow, workspace and project owners.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
-- `credential`
 - `modelconfig`
 - `project`
 - `runtime`
@@ -32,12 +31,12 @@ Onboarding uses Agent catalog templates and the existing workflow and model conf
 
 ## Invariants
 
-Restarts and repeated setup use the existing Agent identity and workflow state. A baseline workflow requires the configured role set.
+Repeated setup reuses the existing Agents and workflow. A baseline workflow requires the configured role set. Publication and its compensation retain their original order.
 
 ## In-process state
 
-Setup persists its Agents and workflow through their owners.
+The team service owns provisioning sessions, progress events and retry requests behind its mutex. The Agent and workflow owners persist the resources created during setup.
 
 ## Tests
 
-Run `go test ./internal/services -run 'Test.*Onboarding|Test.*Baseline'` from `server/`.
+Run `go test ./internal/onboarding/...` from `server/`. The HTTP contracts run with the handler suite.

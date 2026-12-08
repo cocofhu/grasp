@@ -4,7 +4,6 @@
   "CONNECT /sandbox-bridge/{id}/{path}": "Existing Gin Any proxy method. OpenAPI 3.0.3 has no CONNECT operation field. Tracked by #1473.",
   "CONNECT /sandbox/{id}/{path}": "Existing Gin Any proxy method. OpenAPI 3.0.3 has no CONNECT operation field. Tracked by #1473.",
   "DELETE /_internal/doctor/artifact-sessions/{id}": "Existing root route. Document its HTTP contract as tracked by #1473.",
-  "GET /api/agent-teams/bootstrap/{id}": "Existing onboarding route. Document its HTTP contract as tracked by #1473.",
   "GET /api/health": "Existing root route. Document its HTTP contract as tracked by #1473.",
   "GET /api/live": "Existing root route. Document its HTTP contract as tracked by #1473.",
   "GET /api/pending-nodes": "Existing inbox route. Document its HTTP contract as tracked by #1473.",
@@ -13,12 +12,9 @@
   "GET /api/stats/token/pricing": "Existing reporting route. Document its HTTP contract as tracked by #1473.",
   "GET /api/workspace/maintenance": "Existing root route. Document its HTTP contract as tracked by #1473.",
   "POST /_internal/doctor/artifact-sessions": "Existing root route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/agent-teams/bootstrap": "Existing onboarding route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/agent-teams/bootstrap/{id}/retry": "Existing onboarding route. Document its HTTP contract as tracked by #1473.",
   "POST /api/runs/{id}/nodes/{nodeId}/cancel": "Existing engine route. Document its HTTP contract as tracked by #1473.",
   "POST /api/runs/{id}/nodes/{nodeId}/reply": "Existing engine route. Document its HTTP contract as tracked by #1473.",
   "POST /api/runs/{id}/nodes/{nodeId}/takeover": "Existing engine route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/workspace/bootstrap-onboarding": "Existing onboarding route. Document its HTTP contract as tracked by #1473.",
   "POST /api/workspace/maintenance": "Existing root route. Document its HTTP contract as tracked by #1473.",
   "PUT /api/stats/token/pricing": "Existing reporting route. Document its HTTP contract as tracked by #1473."
 }

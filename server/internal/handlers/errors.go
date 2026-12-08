@@ -18,6 +18,7 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
+	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/services"
@@ -58,9 +59,9 @@ var serviceErrorCodes = []struct {
 	{artifact.ErrRunNotTerminal, apperr.ArtifactDeleteRunActive},
 	{runmodule.ErrRunNotDeletable, apperr.RunDeleteActive},
 	{workflowapi.ErrWorkflowVersionNotFound, apperr.WorkflowVersionNotFound},
-	{services.ErrTeamValidation, apperr.TeamSetupInvalid},
-	{services.ErrTeamAgentConflict, apperr.AgentNameTaken},
-	{services.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},
+	{onboardingapi.ErrTeamValidation, apperr.TeamSetupInvalid},
+	{onboardingapi.ErrTeamAgentConflict, apperr.AgentNameTaken},
+	{onboardingapi.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},
 	{agentcatalog.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
 	{workspaceapi.ErrWorkspaceMissing, apperr.WorkspaceMissing},
 	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
@@ -82,7 +83,7 @@ var serviceErrorCodes = []struct {
 	{reporting.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
 	{notificationapi.ErrRunIDRequired, apperr.NotificationRunRequired},
 	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
-	{services.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},
+	{onboardingapi.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},
 	{models.ErrInvalidRunTag, apperr.RunTagInvalid},
 }
 
