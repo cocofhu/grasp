@@ -209,17 +209,6 @@ const (
 
 const referenceHintNoRepo = conversationwire.NoRepository
 
-// notificationFilter selects the unread, read, or unfiltered notifications.
-//
-//grasp:enum
-type notificationFilter string
-
-const (
-	notificationFilterAll    notificationFilter = "all"
-	notificationFilterUnread notificationFilter = "unread"
-	notificationFilterRead   notificationFilter = "read"
-)
-
 // settingSource identifies the effective source of an application setting.
 //
 //grasp:enum

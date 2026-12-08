@@ -8,7 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/services"
+	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,6 +17,10 @@ var errNotificationsUnavailable = apperr.New(http.StatusServiceUnavailable, appe
 
 type markNotificationReadBody struct {
 	RunID string `json:"runId"`
+}
+
+type notificationStatusResponse struct {
+	Status string `json:"status"`
 }
 
 func (h *Handlers) notificationUsername(c *gin.Context) (string, bool) {
@@ -45,7 +49,7 @@ func (h *Handlers) ListNotifications(c *gin.Context) {
 	}
 
 	page := 1
-	pageSize := services.DefaultNotificationPageSize
+	pageSize := notificationapi.DefaultPageSize
 	filter := strings.TrimSpace(strings.ToLower(c.Query("filter")))
 	if filter == "" {
 		filter = "all"
@@ -63,7 +67,7 @@ func (h *Handlers) ListNotifications(c *gin.Context) {
 
 	result, err := h.Notifications.ListPage(username, filter, page, pageSize)
 	if err != nil {
-		if errors.Is(err, services.ErrNotificationUsernameRequired) {
+		if errors.Is(err, notificationapi.ErrUsernameRequired) {
 			writeError(c, errAuthenticationRequired)
 			return
 		}
@@ -71,7 +75,7 @@ func (h *Handlers) ListNotifications(c *gin.Context) {
 		return
 	}
 	if result.Items == nil {
-		result.Items = []services.NotificationItemDTO{}
+		result.Items = []notificationapi.Item{}
 	}
 	c.JSON(http.StatusOK, result)
 }
@@ -92,18 +96,18 @@ func (h *Handlers) MarkNotificationRead(c *gin.Context) {
 		return
 	}
 	if err := h.Notifications.MarkRead(username, body.RunID); err != nil {
-		if errors.Is(err, services.ErrNotificationRunIDRequired) {
+		if errors.Is(err, notificationapi.ErrRunIDRequired) {
 			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
-		if errors.Is(err, services.ErrNotificationUsernameRequired) {
+		if errors.Is(err, notificationapi.ErrUsernameRequired) {
 			writeError(c, errAuthenticationRequired)
 			return
 		}
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, notificationStatusResponse{Status: apiStatusOK})
 }
 
 // MarkAllNotificationsRead marks every unread terminal run as read for the user.
@@ -118,12 +122,12 @@ func (h *Handlers) MarkAllNotificationsRead(c *gin.Context) {
 		return
 	}
 	if err := h.Notifications.MarkAllRead(username); err != nil {
-		if errors.Is(err, services.ErrNotificationUsernameRequired) {
+		if errors.Is(err, notificationapi.ErrUsernameRequired) {
 			writeError(c, errAuthenticationRequired)
 			return
 		}
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, notificationStatusResponse{Status: apiStatusOK})
 }

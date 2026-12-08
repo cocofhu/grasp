@@ -56,7 +56,6 @@
   "mcp -> StateRun": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "modelconfig -> Credential": "Model routing and visit tracking directly access credential and dialogue rows; isolate in #1472.",
   "modelconfig -> ReactConversation": "Model routing and visit tracking directly access credential and dialogue rows; isolate in #1472.",
-  "notification -> Run": "Notification queries still join against run data; split the boundary in #1472.",
   "onboarding -> WorkflowDef": "Onboarding reads or writes workflow definitions directly; route through workflow in #1472.",
   "platform -> ArtifactDelivery": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
   "platform -> LiveSession": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
