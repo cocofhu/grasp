@@ -211,7 +211,7 @@ func (s *SandboxService) AcquireRunSandbox(ctx context.Context, name string) (fu
 // found=false means no recovery environment exists; transient errors never
 // authorize destroying a saved environment and silently creating a new one.
 func (s *SandboxService) ResumeRunSandbox(ctx context.Context, runID, nodeID string) (*sandbox.Sandbox, bool, bool, error) {
-	row, err := runNodeSandboxRow(s.db, runID, nodeID)
+	row, err := sandboxrecords.ReadRunNode(s.db, runID, nodeID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, false, false, nil
 	}

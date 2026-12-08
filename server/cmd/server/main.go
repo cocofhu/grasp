@@ -609,7 +609,7 @@ func main() {
 		Changes:         changes.Reader(),
 		Preview:         previewSvc,
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
-			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+			return sandboxops.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
 		},
 		Issues:              issueSvc,
 		Notifications:       notificationSvc,

@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/preview"
@@ -23,7 +24,7 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 
 	own := runtimeInfo("grasp-sb-own")
 	s.RegisterRunRegistration(own)
-	if _, err := runNodeSandboxRow(db, own.RunID, "other"); err == nil {
+	if _, err := sandboxrecords.ReadRunNode(db, own.RunID, "other"); err == nil {
 		t.Fatal("per-node run fell back to another node's sandbox")
 	}
 
@@ -35,14 +36,14 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 	if !row.Shared || row.NodeID != "n2" {
 		t.Fatalf("shared row = %+v", row)
 	}
-	got, err := runNodeSandboxRow(db, "run-shared", "n1")
+	got, err := sandboxrecords.ReadRunNode(db, "run-shared", "n1")
 	if err != nil || got.Name != shared.Name {
 		t.Fatalf("fallback = %+v, %v", got, err)
 	}
 	if name, ok := previewtest.New(db, nil, preview.Options{}).SandboxForRunNode("run-shared", "n1"); !ok || name != shared.Name {
 		t.Fatalf("preview lookup = %q %v", name, ok)
 	}
-	if _, err := runNodeSandboxRow(db, "", "n1"); err == nil {
+	if _, err := sandboxrecords.ReadRunNode(db, "", "n1"); err == nil {
 		t.Fatal("empty run id matched")
 	}
 
