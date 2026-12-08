@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"testing"
 	"time"
 
@@ -73,10 +74,10 @@ func TestExternalSessionBlocksIdleReclaimAndTrim(t *testing.T) {
 	}
 
 	release()
-	if since := f.sbx.reclaimIdleSince(f.recovery(t)); !since.After(old) {
+	if since := f.sbx.reclaimIdleSince(residentRecord(f.recovery(t))); !since.After(old) {
 		t.Fatal("closing the last connection must restart the reclaim countdown")
 	}
-	if since := f.sbx.modelIdleSince(f.recovery(t)); !since.Equal(old) {
+	if since := f.sbx.modelIdleSince(residentRecord(f.recovery(t))); !since.Equal(old) {
 		t.Fatal("an IDE disconnect is not model activity")
 	}
 	view, err = f.sbx.GetView(context.Background(), row.ID)
@@ -138,7 +139,7 @@ func TestDialSSHRefusesMissingAndUserStoppedSandboxes(t *testing.T) {
 			t.Fatalf("%s session = %v", status, err)
 		}
 	}
-	if err := f.sbx.resumeForAccess(context.Background(), &models.Sandbox{ID: row.ID, Name: row.Name, Purpose: models.SandboxPurposeSolo}); hasCode(err, apperr.SessionClosed) {
+	if err := f.sbx.resumeForAccess(context.Background(), &sandboxapi.Resident{ID: row.ID, Name: row.Name, Purpose: models.SandboxPurposeSolo}); hasCode(err, apperr.SessionClosed) {
 		t.Fatal("the web IDE path must keep its previous closed-session behavior")
 	}
 	noMgr := &SandboxService{db: f.db}
@@ -151,20 +152,20 @@ func TestExternalSessionOpenedDuringSaveAbortsAutomaticRelease(t *testing.T) {
 	f := newStopFixture(t)
 	f.fg.Driver = "e2b"
 	row := f.recovery(t)
-	idleSince := f.sbx.modelIdleSince(row)
+	idleSince := f.sbx.modelIdleSince(residentRecord(row))
 	sb, err := f.sbx.soloHandle(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.sbx.recheckBeforeRelease(context.Background(), row, sb, idleSince, true); err != nil {
+	if err := f.sbx.recheckBeforeRelease(context.Background(), residentRecord(row), sb, idleSince, true); err != nil {
 		t.Fatalf("idle recheck failed without a connection: %v", err)
 	}
 	release := f.sbx.AcquireExternalSession(row.ID)
 	defer release()
-	if err := f.sbx.recheckBeforeRelease(context.Background(), row, sb, idleSince, true); err == nil {
+	if err := f.sbx.recheckBeforeRelease(context.Background(), residentRecord(row), sb, idleSince, true); err == nil {
 		t.Fatal("a connection opened while saving must abort the automatic release")
 	}
-	if err := f.sbx.recheckBeforeRelease(context.Background(), row, sb, idleSince, false); err != nil {
+	if err := f.sbx.recheckBeforeRelease(context.Background(), residentRecord(row), sb, idleSince, false); err != nil {
 		t.Fatalf("manual stop must not be blocked by a connection: %v", err)
 	}
 }
@@ -174,14 +175,14 @@ func TestManualStopSucceedsWhenTheLastIDEDisconnectsDuringSave(t *testing.T) {
 	f.fg.Driver = "e2b"
 	row := f.recovery(t)
 	release := f.sbx.AcquireExternalSession(row.ID)
-	idleSince := f.sbx.modelIdleSince(row)
+	idleSince := f.sbx.modelIdleSince(residentRecord(row))
 	sb, err := f.sbx.soloHandle(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(5 * time.Millisecond)
 	release() // the user closes the IDE while the archive is written
-	if err := f.sbx.recheckBeforeRelease(context.Background(), row, sb, idleSince, false); err != nil {
+	if err := f.sbx.recheckBeforeRelease(context.Background(), residentRecord(row), sb, idleSince, false); err != nil {
 		t.Fatalf("closing an IDE failed the manual stop: %v", err)
 	}
 }

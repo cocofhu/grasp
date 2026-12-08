@@ -64,7 +64,7 @@ func TestSandboxLanguageFollowsTheAgentItServes(t *testing.T) {
 		"shared, disagreeing": {models.Sandbox{RunID: "mixed"}, lang.ZH},
 		"missing run":         {models.Sandbox{RunID: "gone", NodeID: "en"}, lang.ZH},
 	} {
-		if got := s.rowLanguage(&tc.row); got != tc.want {
+		if got := s.rowLanguage(residentRecord(&tc.row)); got != tc.want {
 			t.Errorf("%s: language %q, want %q", name, got, tc.want)
 		}
 		preview := sandboxops.PreviewAgentLanguage(db, tc.row.Purpose == models.SandboxPurposeSolo, tc.row.ThreadID, tc.row.RunID, tc.row.NodeID)

@@ -160,7 +160,7 @@ type SandboxOptions struct {
 
 // SandboxView is the API shape: the persisted record plus live-derived flags.
 type SandboxView struct {
-	models.Sandbox
+	sandboxapi.Resident
 	ContainerStatus models.SandboxObservationStatus `json:"containerStatus"`
 	Busy            bool                            `json:"busy"`
 	Connected       bool                            `json:"connected"`

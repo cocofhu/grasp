@@ -160,7 +160,7 @@ func (f *stopFixture) recovery(t *testing.T) *models.Sandbox {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return row
+	return (*models.Sandbox)(row)
 }
 
 func TestSoloStopSavesBeforeReleaseAndRestoresLatest(t *testing.T) {
@@ -251,7 +251,7 @@ func TestSoloRestoreCorruptionKeepsRecoveryAndDoesNotStart(t *testing.T) {
 	f.stop(t)
 	row := f.recovery(t)
 	row.RecoveryPoints[0].SHA256 = strings.Repeat("0", 64)
-	if err := f.sbx.persistRecoveryPoints(row); err != nil {
+	if err := f.sbx.persistRecoveryPoints(residentRecord(row)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.solo.Resume(context.Background(), f.id, "alice"); err != nil {
@@ -365,7 +365,7 @@ func TestContainerSandboxesAreNeverIdleReclaimed(t *testing.T) {
 				if got.Status != "running" || len(got.RecoveryPoints) != 0 || len(f.exec.restoredArchives()) != 0 {
 					t.Fatalf("idle %s %s was reclaimed: %+v", driver, purpose, got)
 				}
-				if f.sbx.view(context.Background(), got).DestroyAt != nil {
+				if f.sbx.view(context.Background(), residentRecord(got)).DestroyAt != nil {
 					t.Fatal("container sandbox must not show a reclaim deadline")
 				}
 				if err := f.sbx.reclaimLocked(context.Background(), row.ID, true); err == nil {

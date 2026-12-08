@@ -20,7 +20,7 @@ func (s *SandboxService) SetRunRecoveryPreparer(preparer runRecoveryPreparation)
 	s.runRecoveryPreparer = preparer
 }
 
-func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spec, error) {
+func (s *SandboxService) prepareRecoveryInputs(row *sandboxapi.Resident) (sandbox.Spec, error) {
 	switch row.Purpose {
 	case models.SandboxPurposeRun:
 		return s.prepareRunRecoveryInputs(row)
@@ -62,7 +62,7 @@ func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spe
 	return prepared.spec, nil
 }
 
-func (s *SandboxService) prepareRunRecoveryInputs(row *models.Sandbox) (sandbox.Spec, error) {
+func (s *SandboxService) prepareRunRecoveryInputs(row *sandboxapi.Resident) (sandbox.Spec, error) {
 	if s.runRecoveryPreparer == nil {
 		return sandbox.Spec{}, errors.New("workflow recovery configuration builder is unavailable")
 	}

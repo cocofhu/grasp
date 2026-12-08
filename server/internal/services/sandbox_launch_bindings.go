@@ -1,6 +1,7 @@
 package services
 
 import (
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"strings"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -31,7 +32,7 @@ func (s *SandboxService) currentSandboxBindings(agent agentapi.Agent, repos []mo
 	return sandboxBindings{model: model, git: git}, err
 }
 
-func checkAppliedBindings(bindings sandboxBindings, row *models.Sandbox, live *liveSandbox) error {
+func checkAppliedBindings(bindings sandboxBindings, row *sandboxapi.Resident, live *liveSandbox) error {
 	appliedModel, appliedGit := "", ""
 	if live != nil {
 		appliedModel, appliedGit = live.modelBindingFingerprint, live.gitBindingsFingerprint

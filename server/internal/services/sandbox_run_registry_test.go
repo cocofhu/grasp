@@ -35,8 +35,8 @@ func TestRunSandboxRegistryAdoptsReservedRow(t *testing.T) {
 	if err := db.Where("name = ?", info.Name).First(&reserved).Error; err != nil {
 		t.Fatal(err)
 	}
-	if reserved.Status != models.SandboxStatusCreating || !svc.isBusyRow(&reserved) {
-		t.Fatalf("reservation status = %q, active = %v", reserved.Status, svc.isBusyRow(&reserved))
+	if reserved.Status != models.SandboxStatusCreating || !svc.isBusyRow(residentRecord(&reserved)) {
+		t.Fatalf("reservation status = %q, active = %v", reserved.Status, svc.isBusyRow(residentRecord(&reserved)))
 	}
 	if err := begin.BeginRunSandbox(runtimeInfo("reserved-capacity-follower")); !errors.Is(err, runtime.ErrSandboxCapacity) {
 		t.Fatalf("admission during reservation = %v", err)
@@ -51,8 +51,8 @@ func TestRunSandboxRegistryAdoptsReservedRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	if active.Name != info.Name || active.Status != models.SandboxStatusRunning ||
-		active.Token != reserved.Token || !active.Shared || !svc.isBusyRow(&active) || svc.isBusyRow(&reserved) {
+		active.Token != reserved.Token || !active.Shared || !svc.isBusyRow(residentRecord(&active)) || svc.isBusyRow(residentRecord(&reserved)) {
 		t.Fatalf("adopted sandbox id=%d name=%q status=%q shared=%v active=%v placeholderActive=%v tokenRetained=%v",
-			active.ID, active.Name, active.Status, active.Shared, svc.isBusyRow(&active), svc.isBusyRow(&reserved), active.Token == reserved.Token)
+			active.ID, active.Name, active.Status, active.Shared, svc.isBusyRow(residentRecord(&active)), svc.isBusyRow(residentRecord(&reserved)), active.Token == reserved.Token)
 	}
 }

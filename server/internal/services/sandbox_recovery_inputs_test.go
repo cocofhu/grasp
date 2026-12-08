@@ -167,7 +167,7 @@ func TestColdRecoveryResolvesCurrentPrivateGitAndMCPWithoutCloning(t *testing.T)
 	f.sbx.gitCredential = func(id string) (runtime.GitCredentialValue, bool) {
 		return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "rotated-private-token", Host: "https://github.com"}, id == "cred-proj"
 	}
-	spec, err := f.sbx.prepareRecoveryInputs(row)
+	spec, err := f.sbx.prepareRecoveryInputs(residentRecord(row))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestWorkflowColdRecoveryReadsDurableAppliedRouteAndFrozenGraph(t *testing.T
 	}
 	recorder := &recoverySpecRecorder{}
 	f.sbx.SetRunRecoveryPreparer(sandboxops.NewRunRecovery(sandboxrecovery.New(f.db), f.sbx.RunRecoveryAgent, recorder))
-	if _, err := f.sbx.prepareRecoveryInputs(row); err != nil {
+	if _, err := f.sbx.prepareRecoveryInputs(residentRecord(row)); err != nil {
 		t.Fatal(err)
 	}
 	req := recorder.req
@@ -244,7 +244,7 @@ func TestWorkflowColdRecoveryReadsDurableAppliedRouteAndFrozenGraph(t *testing.T
 		t.Fatalf("frozen run inputs changed: workflow=%q caps=%+v repos=%+v", req.WorkflowName, req.Caps, req.Repos)
 	}
 	f.db.Model(&models.Run{}).Where("id = ?", run.ID).Update("status", "cancelled")
-	if _, err := f.sbx.prepareRecoveryInputs(row); err == nil || recorder.calls != 1 {
+	if _, err := f.sbx.prepareRecoveryInputs(residentRecord(row)); err == nil || recorder.calls != 1 {
 		t.Fatal("cancelled run recreated its environment")
 	}
 }
@@ -265,7 +265,7 @@ func TestWorkflowColdRecoveryWithoutAppliedVisitKeepsDefaultRoute(t *testing.T) 
 	f.sbx.skills = nil
 	recorder := &recoverySpecRecorder{}
 	f.sbx.SetRunRecoveryPreparer(sandboxops.NewRunRecovery(sandboxrecovery.New(f.db), f.sbx.RunRecoveryAgent, recorder))
-	if _, err := f.sbx.prepareRecoveryInputs(row); err != nil {
+	if _, err := f.sbx.prepareRecoveryInputs(residentRecord(row)); err != nil {
 		t.Fatal(err)
 	}
 	if req := recorder.req; recorder.calls != 1 || req.ChatRoute != nil || req.AppliedRoute != nil || req.NodeID != row.NodeID || req.Repos != nil || req.Caps != nil {

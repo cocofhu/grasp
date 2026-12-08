@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func TestIdleSweepReadsLatestActivityNotStaleCandidate(t *testing.T) {
 	old := expireModelIdle(t, f.sbx, row.ID)
 	row.ModelActiveAt = &old
 	f.sbx.MarkModelActivity(row.ID)
-	f.sbx.sweepRows(context.Background(), []models.Sandbox{*row})
+	f.sbx.sweepRows(context.Background(), []sandboxapi.Resident{*residentRecord(row)})
 	if fresh := f.recovery(t); fresh.Status != "running" {
 		t.Fatal("stale sweep reclaimed active sandbox")
 	}
@@ -150,14 +151,14 @@ func TestSharedRunStaysBusyUntilEveryTaskReleases(t *testing.T) {
 	}
 	releaseA()
 	row.Purpose = "run"
-	if !f.sbx.isBusyRow(row) {
+	if !f.sbx.isBusyRow(residentRecord(row)) {
 		t.Fatal("one completing node hid another active task")
 	}
 	if err := f.sbx.Reclaim(context.Background(), row.ID); err == nil {
 		t.Fatal("shared active task was reclaimed")
 	}
 	releaseB()
-	if f.sbx.isBusyRow(row) {
+	if f.sbx.isBusyRow(residentRecord(row)) {
 		t.Fatal("released tasks stayed busy")
 	}
 }

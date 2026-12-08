@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"net/url"
 	"strings"
 
@@ -43,7 +44,7 @@ type SoloSandboxOpts struct {
 // OpenSoloSandbox creates a resident sandbox for a Solo session. It returns
 // the "creating" row immediately; the container starts in the background and
 // OnReady / OnFail report the outcome.
-func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOpts) (*models.Sandbox, error) {
+func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOpts) (*sandboxapi.Resident, error) {
 	profile := strings.TrimSpace(opts.Profile)
 	sessionID := strings.TrimSpace(opts.SessionID)
 	if profile == "" || sessionID == "" {
@@ -83,7 +84,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 		})
 	}
 	name := sandbox.NewContainerName()
-	row := &models.Sandbox{
+	row := &sandboxapi.Resident{
 		ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint,
 		Name: name, Profile: profile, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusCreating,
 		RunID: runID, Token: token, ThreadID: sessionID, RepoURL: firstRepoURL(snapshots), Repos: snapshots,

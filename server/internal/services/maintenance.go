@@ -6,14 +6,14 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 )
 
 // PrepareWorkspaceMaintenance archives configuration homes before retiring idle
 // interactive sandboxes. It runs in the old process before the offline backup.
 func (s *SandboxService) PrepareWorkspaceMaintenance(ctx context.Context) error {
-	var rows []models.Sandbox
-	if err := s.db.Where("purpose <> ?", "run").Find(&rows).Error; err != nil {
+	rows, err := sandboxrecords.NewRecords(s.db).InteractiveResidents()
+	if err != nil {
 		return err
 	}
 	for _, row := range rows {

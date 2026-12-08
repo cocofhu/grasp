@@ -21,7 +21,7 @@ func (s *SandboxService) loadRunNodeView(runID, nodeID string) (sandboxapi.RunNo
 }
 
 func (s *SandboxService) loadRunNodeLog(runID, nodeID string) sandboxapi.NodeLogRecord {
-	var row models.Sandbox
+	var row sandboxapi.Resident
 	var err error
 	if nodeID != "" {
 		row, err = sandboxrecords.ReadRunNode(s.db, runID, nodeID)

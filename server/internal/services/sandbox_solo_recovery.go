@@ -10,17 +10,18 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
 const soloRecoveryTimeout = 2 * time.Minute
 
 // reconcileSoloSandbox only observes on boot. Cold resumes run after HTTP is
 // serving bootstrap/MCP, before the persisted message queues are restored.
-func (s *SandboxService) reconcileSoloSandbox(ctx context.Context, row *models.Sandbox, tracked, correlated map[string]bool) {
+func (s *SandboxService) reconcileSoloSandbox(ctx context.Context, row *sandboxapi.Resident, tracked, correlated map[string]bool) {
 	if s.soloSessionClosed(row) {
 		s.destroyLocalSandbox(ctx, row)
 		return
@@ -37,7 +38,7 @@ func (s *SandboxService) reconcileSoloSandbox(ctx context.Context, row *models.S
 		if listErr == nil {
 			for _, candidate := range managed {
 				if candidate.Labels[sandbox.CorrelationNameKey()] == row.Name {
-					if updateErr := s.db.Model(row).Update("name", candidate.ID).Error; updateErr == nil {
+					if updateErr := sandboxrecords.NewRecords(s.db).AdoptResidentName(row, candidate.ID); updateErr == nil {
 						row.Name = candidate.ID
 						tracked[row.Name] = true
 						status, err = s.mgr.ProbeStatus(ctx, row.Name)
@@ -71,17 +72,15 @@ func (s *SandboxService) reconcileSoloSandbox(ctx context.Context, row *models.S
 	s.recordSoloRecoveryFailure(row.ID, err)
 }
 
-func (s *SandboxService) soloSessionClosed(row *models.Sandbox) bool {
+func (s *SandboxService) soloSessionClosed(row *sandboxapi.Resident) bool {
 	var session models.SoloSession
 	return row.ThreadID != "" && s.db.First(&session, "id = ?", row.ThreadID).Error == nil &&
 		session.Status == models.SoloStatusClosed
 }
 
-func (s *SandboxService) recordSoloRecovered(row *models.Sandbox, sb *sandbox.Sandbox) error {
-	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{
-		"status": models.SandboxStatusRunning, "error": "",
-		"host": sb.Host, "acp_port": sb.Port, "code_server_port": sb.CodeServerPort,
-	}).Error; err != nil {
+func (s *SandboxService) recordSoloRecovered(row *sandboxapi.Resident, sb *sandbox.Sandbox) error {
+	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
+	if err := sandboxrecords.NewRecords(s.db).RecordSoloRecovered(row.ID, endpoint); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -97,13 +96,8 @@ func (s *SandboxService) recordSoloRecoveryFailure(id uint, err error) {
 	if errors.Is(err, sandbox.ErrPausePending) {
 		return
 	}
-	s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		// A user-facing error must not erase a durable save/resume intent or
-		// reacquire quota for a workload whose release was already confirmed.
-		"status": gorm.Expr("CASE WHEN status IN ? OR cleanup_pending = ? THEN status ELSE ? END",
-			[]string{"saving", "resuming", "stopped", "deleting"}, true, "error"),
-		"error": failureText(s.Language(id), prompts.NewError(prompts.StatusRecoveryPending, prompts.Args{"Detail": err})),
-	})
+	message := failureText(s.Language(id), prompts.NewError(prompts.StatusRecoveryPending, prompts.Args{"Detail": err}))
+	sandboxrecords.NewRecords(s.db).RecordSoloRecoveryFailure(id, message)
 	log.Warn().Err(err).Uint("sandbox", id).Msg("solo recovery deferred; workspace retained")
 }
 
@@ -142,7 +136,8 @@ func (s *SandboxService) EnsureSoloRunning(ctx context.Context, id uint) error {
 	if err := s.waitSoloBridge(ctx, row, sb); err != nil {
 		// Workspace restoration has already committed. A delayed bridge must
 		// not make the next attempt extract an older archive over this guest.
-		s.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("error", failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusBridgePending, prompts.Args{"Detail": err})))
+		message := failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusBridgePending, prompts.Args{"Detail": err}))
+		sandboxrecords.NewRecords(s.db).RecordBridgePending(id, message)
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
 	}
 
@@ -152,7 +147,7 @@ func (s *SandboxService) EnsureSoloRunning(ctx context.Context, id uint) error {
 	return s.recordSoloRecovered(row, sb)
 }
 
-func (s *SandboxService) waitSoloBridge(ctx context.Context, row *models.Sandbox, sb *sandbox.Sandbox) error {
+func (s *SandboxService) waitSoloBridge(ctx context.Context, row *sandboxapi.Resident, sb *sandbox.Sandbox) error {
 	if sb == nil {
 		return nil
 	}
@@ -173,9 +168,8 @@ func (s *SandboxService) waitSoloBridge(ctx context.Context, row *models.Sandbox
 // id yet. Startup reconciliation marks interrupted creation for recovery.
 // Run once before restoring queues, then periodically; failures never become TTLs.
 func (s *SandboxService) RecoverSoloSandboxes(ctx context.Context) {
-	var rows []models.Sandbox
-	if err := s.db.Where("purpose = ? AND status NOT IN ?", models.SandboxPurposeSolo,
-		[]string{string(models.SandboxStatusRunning), string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}).Find(&rows).Error; err != nil {
+	rows, err := sandboxrecords.NewRecords(s.db).SoloRecovering()
+	if err != nil {
 		return
 	}
 	var wg sync.WaitGroup
@@ -216,8 +210,8 @@ func (s *SandboxService) RunSoloRecovery(ctx context.Context) {
 // guest the provider paused is reported to the session and left for
 // EnsureSoloRunning on its next use.
 func (s *SandboxService) ReleaseVanishedSoloSandboxes(ctx context.Context) {
-	var rows []models.Sandbox
-	if err := s.db.Where("purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning).Find(&rows).Error; err != nil {
+	rows, err := sandboxrecords.NewRecords(s.db).SoloRunning()
+	if err != nil {
 		return
 	}
 	for i := range rows {
@@ -228,7 +222,7 @@ func (s *SandboxService) ReleaseVanishedSoloSandboxes(ctx context.Context) {
 	}
 }
 
-func (s *SandboxService) releaseIfVanished(ctx context.Context, row *models.Sandbox) {
+func (s *SandboxService) releaseIfVanished(ctx context.Context, row *sandboxapi.Resident) {
 	if s.soloSessionClosed(row) || s.soloSessionStopped(row) {
 		return
 	}

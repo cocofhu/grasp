@@ -18,6 +18,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	"gorm.io/gorm"
@@ -42,7 +44,7 @@ func (liveSoloRouteOps) Connect(ctx context.Context, sb *sandbox.Sandbox, specs 
 	return acp, nil
 }
 
-func (s *SandboxService) soloPlatformSpecs(row *models.Sandbox) []sandbox.MCPServerSpec {
+func (s *SandboxService) soloPlatformSpecs(row *sandboxapi.Resident) []sandbox.MCPServerSpec {
 	base := strings.TrimRight(config.ResolveMCPAdvertise(s.mcpEndpoint), "/")
 	if base == "" {
 		return nil
@@ -55,7 +57,7 @@ func (s *SandboxService) soloPlatformSpecs(row *models.Sandbox) []sandbox.MCPSer
 
 // appliedSoloAgent resolves the route the container actually uses. Current
 // selection may already point at a later turn, so it must never be used here.
-func (s *SandboxService) appliedSoloAgent(row *models.Sandbox, ls *liveSandbox, agent agentapi.Agent) (agentapi.Agent, error) {
+func (s *SandboxService) appliedSoloAgent(row *sandboxapi.Resident, ls *liveSandbox, agent agentapi.Agent) (agentapi.Agent, error) {
 	configurationID := ""
 	if ls != nil && ls.soloRouteAgent != nil && ls.soloRouteAgent.ModelBinding != nil {
 		configurationID = ls.soloRouteAgent.ModelBinding.ConfigurationID
@@ -85,8 +87,8 @@ func (s *SandboxService) AlignSoloModelRoute(ctx context.Context, id uint, agent
 // A rollback uses the last applied selection even when a newer next-turn
 // choice is already stored. Its environment must not inherit that newer choice.
 func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent agentapi.Agent, rollbackSelection *models.SoloSession) (bool, error) {
-	var row models.Sandbox
-	if err := s.db.First(&row, id).Error; err != nil {
+	row, err := sandboxrecords.NewRecords(s.db).Get(id)
+	if err != nil {
 		return false, fmt.Errorf("sandbox not found")
 	}
 	if row.Purpose != models.SandboxPurposeSolo || row.Status != models.SandboxStatusRunning {
@@ -133,7 +135,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		// The live snapshot records the environment that is actually running.
 		previousAgent = *ls.soloRouteAgent
 	} else {
-		previousAgent, err = s.appliedSoloAgent(&row, ls, s.effectiveAgent(profile))
+		previousAgent, err = s.appliedSoloAgent(row, ls, s.effectiveAgent(profile))
 		if err != nil {
 			// A valid new route can still recover a retained workspace after the
 			// old group was removed. Its old secrets may no longer be resolvable,
@@ -163,7 +165,7 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	if agent.Layout.WorkspaceDir != "" && agent.Layout.WorkspaceDir != ls.sb.WorkspaceDir {
 		return false, prompts.NewError(prompts.StatusRouteWorkdirMismatch, nil)
 	}
-	platformSpecs := s.soloPlatformSpecs(&row)
+	platformSpecs := s.soloPlatformSpecs(row)
 	selection := &session
 	if rollbackSelection != nil {
 		selection = rollbackSelection

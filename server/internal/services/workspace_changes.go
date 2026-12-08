@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
@@ -25,7 +24,7 @@ func (s *SandboxService) initializeSoloWorkspaceChanges(ctx context.Context, sb 
 	s.workspaceCapture.InitializeSolo(ctx, sb, sessionID)
 }
 
-func (s *SandboxService) archiveWorkspaceChanges(ctx context.Context, row *models.Sandbox, sb *sandbox.Sandbox) {
+func (s *SandboxService) archiveWorkspaceChanges(ctx context.Context, row *sandboxapi.Resident, sb *sandbox.Sandbox) {
 	s.workspaceCapture.Archive(ctx, sandboxapi.WorkspaceCapture{
 		WorkspaceResident: sandboxapi.WorkspaceResident{
 			ID: row.ID, Name: row.Name, NodeID: row.NodeID, Status: row.Status, CleanupPending: row.CleanupPending,

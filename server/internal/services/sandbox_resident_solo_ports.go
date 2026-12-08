@@ -90,9 +90,9 @@ type soloResidentRecords interface {
 
 type soloResidentPorts struct {
 	records      soloResidentRecords
-	appliedAgent func(*models.Sandbox, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
-	platformMCP  func(*models.Sandbox) []sandbox.MCPServerSpec
-	reconcile    func(context.Context, *models.Sandbox, map[string]bool, map[string]bool)
+	appliedAgent func(*sandboxapi.Resident, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
+	platformMCP  func(*sandboxapi.Resident) []sandbox.MCPServerSpec
+	reconcile    func(context.Context, *sandboxapi.Resident, map[string]bool, map[string]bool)
 }
 
 // residentRecoveryArchives performs archive I/O while Sandbox holds the lock

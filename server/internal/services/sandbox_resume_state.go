@@ -44,7 +44,7 @@ func (s *SandboxService) ensureRunningLocked(ctx context.Context, id uint) (*san
 	})
 }
 
-func (s *SandboxService) resumeTarget(id uint, row *models.Sandbox) sandboxapi.ResumeTarget {
+func (s *SandboxService) resumeTarget(id uint, row *sandboxapi.Resident) sandboxapi.ResumeTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxapi.ResumeTarget{
 		Name: row.Name, Password: row.Token,

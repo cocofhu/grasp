@@ -60,9 +60,8 @@ func (s *SandboxService) RetireRunSandbox(name string) {
 	}
 	ctx := context.Background()
 	if s.changes != nil {
-		var row models.Sandbox
-		if s.db.Where("name = ?", name).Take(&row).Error == nil {
-			s.archiveWorkspaceChanges(ctx, &row, nil)
+		if row, err := sandboxrecords.NewRecords(s.db).RetiringByName(name); err == nil {
+			s.archiveWorkspaceChanges(ctx, row, nil)
 		}
 	}
 	s.archiveLog(ctx, name)

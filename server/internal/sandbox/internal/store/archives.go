@@ -19,7 +19,7 @@ func (s *Records) ReadArchive(name string) (string, error) {
 
 // ReadNodeArchive gives precedence to the latest capture for the run node.
 // A shared sandbox's archive can be attributed to a different node.
-func (s *Records) ReadNodeArchive(runID, nodeID string, row models.Sandbox) (string, error) {
+func (s *Records) ReadNodeArchive(runID, nodeID string, row sandboxapi.Resident) (string, error) {
 	var rec models.SandboxLog
 	query := s.connection().Where("run_id = ?", runID)
 	if nodeID != "" {

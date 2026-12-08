@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
 )
@@ -158,9 +160,9 @@ func (s *SandboxService) Cancel(id uint) {
 
 // ensureConnected returns the live connection of a Solo sandbox, re-establishing
 // it lazily if the process restarted while the container kept running.
-func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSandbox, *models.Sandbox, error) {
-	var row models.Sandbox
-	if err := s.db.First(&row, id).Error; err != nil {
+func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSandbox, *sandboxapi.Resident, error) {
+	row, err := sandboxrecords.NewRecords(s.db).Get(id)
+	if err != nil {
 		return nil, nil, fmt.Errorf("sandbox not found")
 	}
 	if row.Purpose != models.SandboxPurposeSolo {
@@ -174,7 +176,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		return nil, nil, errSandboxSwitching
 	}
 	agent, _ := s.skills.Get(row.Profile)
-	effective, err := s.soloResident.appliedAgent(&row, ls, s.effectiveAgent(agent))
+	effective, err := s.soloResident.appliedAgent(row, ls, s.effectiveAgent(agent))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -183,20 +185,20 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		return nil, nil, err
 	}
 	s.mu.Lock()
-	err = checkAppliedBindings(bindings, &row, ls)
+	err = checkAppliedBindings(bindings, row, ls)
 	s.mu.Unlock()
 	if err != nil {
 		return nil, nil, err
 	}
 	agent = effective
 	if ls != nil && ls.acp != nil && ls.acp.IsConnected() {
-		return ls, &row, nil
+		return ls, row, nil
 	}
 	sb, acp, err := s.launcher.ReconnectResident(ctx, residentReconnectTarget{
 		ID: id, Name: row.Name, Password: row.Token, Profile: row.Profile, Agent: agent,
 		NotRunning:  func() error { return errSandboxNotRunning(string(row.Status)) },
-		PlatformMCP: func() []sandbox.MCPServerSpec { return s.soloResident.platformMCP(&row) },
-		Language:    func() lang.Tag { return s.soloLanguage(&row) },
+		PlatformMCP: func() []sandbox.MCPServerSpec { return s.soloResident.platformMCP(row) },
+		Language:    func() lang.Tag { return s.soloLanguage(row) },
 	})
 	if err != nil {
 		return nil, nil, err
@@ -216,7 +218,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	s.live[id] = ls
 	s.mu.Unlock()
 	s.codex.AfterAttach(id, sb, agent.AcpBackend, agent.Layout.ConfigRoot, agent.ModelBinding, s.modelBinding)
-	return ls, &row, nil
+	return ls, row, nil
 }
 
 // Stop uses the same save-before-release transition as automatic idle recovery.
@@ -225,11 +227,8 @@ func (s *SandboxService) Stop(ctx context.Context, id uint) error {
 }
 
 func (s *SandboxService) cleanupFailure(id uint, err error, workloadReleased bool) error {
-	updates := map[string]any{"error": failureText(s.Language(id), prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))}
-	if workloadReleased {
-		updates["status"] = models.SandboxStatusStopped
-	}
-	return errors.Join(err, s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error)
+	message := failureText(s.Language(id), prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))
+	return errors.Join(err, sandboxrecords.NewRecords(s.db).RecordCleanupFailure(id, message, workloadReleased))
 }
 
 // releaseSandboxScope frees the namespace when a Solo sandbox leaves.
@@ -241,8 +240,8 @@ func (s *SandboxService) releaseSandboxScope(purpose models.SandboxPurpose, runI
 
 // CleanupIdle saves and releases all currently idle environments.
 func (s *SandboxService) CleanupIdle(ctx context.Context) (destroyed, skipped int) {
-	var rows []models.Sandbox
-	if s.db.Where("status = ?", models.SandboxStatusRunning).Find(&rows).Error != nil {
+	rows, err := sandboxrecords.NewRecords(s.db).RunningResidents()
+	if err != nil {
 		return 0, 0
 	}
 	for _, row := range rows {
@@ -271,13 +270,12 @@ func (s *SandboxService) RunSweeper(ctx context.Context) {
 
 func (s *SandboxService) sweepOnce(ctx context.Context) {
 	s.RetryRecoveryCleanup(ctx)
-	var rows []models.Sandbox
-	if s.db.Where("status = ? AND cleanup_pending = ?", models.SandboxStatusRunning, false).Find(&rows).Error == nil {
+	if rows, err := sandboxrecords.NewRecords(s.db).IdleSweepResidents(); err == nil {
 		s.sweepRows(ctx, rows)
 	}
 }
 
-func (s *SandboxService) sweepRows(ctx context.Context, rows []models.Sandbox) {
+func (s *SandboxService) sweepRows(ctx context.Context, rows []sandboxapi.Resident) {
 	for _, row := range rows {
 		if ctx.Err() != nil {
 			return
@@ -320,8 +318,8 @@ func (s *SandboxService) sweepRows(ctx context.Context, rows []models.Sandbox) {
 // pushes a newer runtime bundle and restarts an idle bridge, which would drop
 // the agent session the engine is about to reconnect to.
 func (s *SandboxService) ReconcileOnStartup(ctx context.Context, adopted map[string]bool) {
-	var rows []models.Sandbox
-	if err := s.db.Find(&rows).Error; err != nil {
+	rows, err := sandboxrecords.NewRecords(s.db).StartupResidents()
+	if err != nil {
 		return
 	}
 	// tracked = gateway ids / names that must survive the orphan pass.
@@ -370,7 +368,7 @@ func (s *SandboxService) ReconcileOnStartup(ctx context.Context, adopted map[str
 // reconcileRunSandbox keeps a live per-run node sandbox across a restart. An
 // adopted one is marked in use for the reattaching driver; other live rows
 // start the shared idle interval. Missing rows remain available for diagnosis.
-func (s *SandboxService) reconcileRunSandbox(ctx context.Context, row *models.Sandbox, adopted bool, tracked map[string]bool) {
+func (s *SandboxService) reconcileRunSandbox(ctx context.Context, row *sandboxapi.Resident, adopted bool, tracked map[string]bool) {
 	status, err := s.mgr.ProbeStatus(ctx, row.Name)
 	if sandbox.GatewayRecordMissing(err) {
 		status, err = "not_found", nil
@@ -397,13 +395,13 @@ func (s *SandboxService) reconcileRunSandbox(ctx context.Context, row *models.Sa
 
 // destroyLocalSandbox tears down the gateway instance (by Name and by
 // grasp.name correlation) then deletes the local list row.
-func (s *SandboxService) destroyLocalSandbox(ctx context.Context, row *models.Sandbox) {
+func (s *SandboxService) destroyLocalSandbox(ctx context.Context, row *sandboxapi.Resident) {
 	if err := s.CancelSandbox(ctx, row.ID); err != nil {
 		log.Warn().Err(err).Str("name", row.Name).Msg("sandbox cleanup retained for retry")
 	}
 }
 
-func (s *SandboxService) isBusyRow(row *models.Sandbox) bool {
+func (s *SandboxService) isBusyRow(row *sandboxapi.Resident) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ls := s.live[row.ID]; ls != nil && (ls.busy || ls.switching) {

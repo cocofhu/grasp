@@ -230,7 +230,7 @@ func (s *SandboxService) IDEUpstream(ctx context.Context, id uint) (string, erro
 
 // resumeForAccess restores every sandbox purpose for an explicit IDE or
 // terminal request. Polling/list endpoints never call it.
-func (s *SandboxService) resumeForAccess(ctx context.Context, row *models.Sandbox) error {
+func (s *SandboxService) resumeForAccess(ctx context.Context, row *sandboxapi.Resident) error {
 	if s.mgr == nil || row.Name == "" {
 		return nil
 	}
@@ -243,7 +243,7 @@ func (s *SandboxService) resumeForAccess(ctx context.Context, row *models.Sandbo
 
 // soloStoppedByUser rejects a Solo environment the user stopped (or, with
 // closed, also one whose session was closed).
-func (s *SandboxService) soloStoppedByUser(row *models.Sandbox, closed bool) error {
+func (s *SandboxService) soloStoppedByUser(row *sandboxapi.Resident, closed bool) error {
 	if row.Purpose != models.SandboxPurposeSolo {
 		return nil
 	}
@@ -352,7 +352,7 @@ func (s *SandboxService) List(ctx context.Context) ([]sandboxapi.View, error) {
 }
 
 // Get returns the persisted record for one sandbox.
-func (s *SandboxService) Get(id uint) (*models.Sandbox, error) {
+func (s *SandboxService) Get(id uint) (*sandboxapi.Resident, error) {
 	row, err := sandboxrecords.NewRecords(s.db).Get(id)
 	if err != nil {
 		return nil, fmt.Errorf("not found")
@@ -479,7 +479,7 @@ func isSensitiveDirectAddr(addr string) bool {
 	return strings.HasSuffix(addr, ":9222") || strings.HasSuffix(addr, ":6080")
 }
 
-func (s *SandboxService) view(ctx context.Context, row *models.Sandbox) SandboxView {
+func (s *SandboxService) view(ctx context.Context, row *sandboxapi.Resident) SandboxView {
 	return s.viewWithStatus(ctx, row, nil, false)
 }
 
@@ -487,7 +487,7 @@ func (s *SandboxService) view(ctx context.Context, row *models.Sandbox) SandboxV
 // ContainerStatus is looked up from the map (missing → "not_found"). When
 // dockerFailed is true, every row gets "unknown". Otherwise (GetView path) a
 // single docker inspect is used via mgr.Status.
-func (s *SandboxService) viewWithStatus(ctx context.Context, row *models.Sandbox, statusMap map[string]string, dockerFailed bool) SandboxView {
+func (s *SandboxService) viewWithStatus(ctx context.Context, row *sandboxapi.Resident, statusMap map[string]string, dockerFailed bool) SandboxView {
 	s.mu.Lock()
 	ls := s.live[row.ID]
 	busy := ls != nil && (ls.busy || ls.switching)
@@ -512,7 +512,7 @@ func (s *SandboxService) viewWithStatus(ctx context.Context, row *models.Sandbox
 	}
 
 	v := SandboxView{
-		Sandbox:         *row,
+		Resident:        *row,
 		ContainerStatus: containerStatus,
 		Busy:            busy,
 		Connected:       connected,
@@ -533,7 +533,7 @@ func (s *SandboxService) viewWithStatus(ctx context.Context, row *models.Sandbox
 // local row so UI polls see status=pulling while the image downloads (plan g2.2).
 // Local DB may still say "creating" because WaitRunning blocks inside Manager.Create;
 // the gateway record (by id or grasp.name correlation) is the source of truth.
-func (s *SandboxService) applyGatewayLifecycle(ctx context.Context, row *models.Sandbox, v *SandboxView) {
+func (s *SandboxService) applyGatewayLifecycle(ctx context.Context, row *sandboxapi.Resident, v *SandboxView) {
 	if row == nil || v == nil {
 		return
 	}
@@ -547,14 +547,12 @@ func (s *SandboxService) applyGatewayLifecycle(ctx context.Context, row *models.
 		v.Status = models.SandboxStatusPulling
 		// Best-effort persist so list badges stay aligned without waiting for Register.
 		if local != models.SandboxStatusPulling {
-			_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status IN ?", row.ID, []string{string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}).
-				Updates(map[string]any{"status": models.SandboxStatusPulling}).Error
+			_ = sandboxrecords.NewRecords(s.db).UpdatePulling(row.ID)
 		}
 	case string(models.SandboxGatewayCreating):
 		if local == models.SandboxStatusPulling {
 			v.Status = models.SandboxStatusCreating
-			_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", row.ID, models.SandboxStatusPulling).
-				Updates(map[string]any{"status": models.SandboxStatusCreating}).Error
+			_ = sandboxrecords.NewRecords(s.db).UpdateCreating(row.ID)
 		}
 	case string(models.SandboxGatewayError):
 		// Leave local status; startContainer / WaitRunning will fail the row.

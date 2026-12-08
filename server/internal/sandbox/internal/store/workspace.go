@@ -25,7 +25,7 @@ func (s *Records) WorkspaceResident(ctx context.Context, scope changesapi.Scope,
 	case name != "":
 		err = query.Where("name = ?", name).Take(&row).Error
 	case scope.Kind == changesapi.RunOwner && scope.NodeID != "":
-		row, err = NewRecords(db).RunNode(scope.OwnerID, scope.NodeID)
+		row, err = NewRecords(db).runNode(scope.OwnerID, scope.NodeID)
 	default:
 		err = query.Order("updated_at DESC").Take(&row).Error
 	}

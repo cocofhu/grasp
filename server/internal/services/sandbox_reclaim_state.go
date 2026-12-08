@@ -55,7 +55,7 @@ func (s *SandboxService) reclaimLocked(ctx context.Context, id uint, automatic b
 	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row), automatic)
 }
 
-func (s *SandboxService) reclaimTarget(id uint, row *models.Sandbox) sandboxapi.ReclaimTarget {
+func (s *SandboxService) reclaimTarget(id uint, row *sandboxapi.Resident) sandboxapi.ReclaimTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
@@ -113,7 +113,7 @@ func (s *SandboxService) reclaimTarget(id uint, row *models.Sandbox) sandboxapi.
 	}
 }
 
-func (s *SandboxService) reclaimRelease(id uint, row *models.Sandbox) sandboxapi.ReclaimRelease {
+func (s *SandboxService) reclaimRelease(id uint, row *sandboxapi.Resident) sandboxapi.ReclaimRelease {
 	return sandboxapi.ReclaimRelease{
 		Name:          row.Name,
 		RecordFailure: func(ctx context.Context, err error) { s.recordReclaimFailure(ctx, row, err) },
@@ -122,7 +122,7 @@ func (s *SandboxService) reclaimRelease(id uint, row *models.Sandbox) sandboxapi
 	}
 }
 
-func (s *SandboxService) finishSavedRelease(ctx context.Context, row *models.Sandbox) error {
+func (s *SandboxService) finishSavedRelease(ctx context.Context, row *sandboxapi.Resident) error {
 	release := s.reclaimRelease(row.ID, row)
 	release.RecordStopped = func() error {
 		return sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID)

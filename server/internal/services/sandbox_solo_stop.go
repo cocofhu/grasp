@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -25,7 +26,7 @@ func (s *SandboxService) ResumeSolo(ctx context.Context, id uint) (bool, error) 
 
 // soloSessionStopped keeps background recovery from starting a sandbox the
 // user stopped.
-func (s *SandboxService) soloSessionStopped(row *models.Sandbox) bool {
+func (s *SandboxService) soloSessionStopped(row *sandboxapi.Resident) bool {
 	var session models.SoloSession
 	return row.ThreadID != "" && s.db.First(&session, "id = ?", row.ThreadID).Error == nil &&
 		(session.Status == models.SoloStatusStopped || session.Status == models.SoloStatusStopping)

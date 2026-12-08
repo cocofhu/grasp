@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"gorm.io/gorm"
 )
 
@@ -20,43 +21,59 @@ func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) 
 func Tables() []any { return []any{&models.Sandbox{}, &models.SandboxLog{}} }
 
 // Get loads the persisted sandbox without consulting the gateway.
-func (s *Records) Get(id uint) (*models.Sandbox, error) {
+func (s *Records) Get(id uint) (*sandboxapi.Resident, error) {
 	var row models.Sandbox
 	if err := s.connection().First(&row, id).Error; err != nil {
 		return nil, err
 	}
-	return &row, nil
+	resident := sandboxapi.Resident(row)
+	return &resident, nil
 }
 
-func (s *Records) ByName(name string) (*models.Sandbox, error) {
+func (s *Records) ByName(name string) (*sandboxapi.Resident, error) {
 	var row models.Sandbox
 	if err := s.connection().Where("name = ?", name).First(&row).Error; err != nil {
 		return nil, err
 	}
-	return &row, nil
+	resident := sandboxapi.Resident(row)
+	return &resident, nil
 }
 
-func (s *Records) List() ([]models.Sandbox, error) {
+func (s *Records) List() ([]sandboxapi.Resident, error) {
+	return readResidents(s.connection().Order("created_at desc"))
+}
+
+func (s *Records) ForRun(runID string) ([]sandboxapi.Resident, error) {
+	return readResidents(s.connection().Where("run_id = ? AND purpose = ?", runID, "run"))
+}
+
+func readResidents(q *gorm.DB) ([]sandboxapi.Resident, error) {
 	var rows []models.Sandbox
-	err := s.connection().Order("created_at desc").Find(&rows).Error
-	return rows, err
+	err := q.Find(&rows).Error
+	if rows == nil {
+		return nil, err
+	}
+	residents := make([]sandboxapi.Resident, len(rows))
+	for i, row := range rows {
+		residents[i] = sandboxapi.Resident(row)
+	}
+	return residents, err
 }
 
-func (s *Records) ForRun(runID string) ([]models.Sandbox, error) {
-	var rows []models.Sandbox
-	err := s.connection().Where("run_id = ? AND purpose = ?", runID, "run").Find(&rows).Error
-	return rows, err
-}
-
-func (s *Records) LatestForRun(runID string) (models.Sandbox, error) {
+func (s *Records) LatestForRun(runID string) (sandboxapi.Resident, error) {
 	var row models.Sandbox
 	err := s.connection().Where("run_id = ? AND purpose = ?", runID, "run").Order("updated_at desc").First(&row).Error
-	return row, err
+	return sandboxapi.Resident(row), err
 }
 
 // RunNode selects the most recent record specific to the node. When none is
 // present, it looks for the run's shared sandbox.
-func (s *Records) RunNode(runID, nodeID string) (models.Sandbox, error) {
+func (s *Records) RunNode(runID, nodeID string) (sandboxapi.Resident, error) {
+	row, err := s.runNode(runID, nodeID)
+	return sandboxapi.Resident(row), err
+}
+
+func (s *Records) runNode(runID, nodeID string) (models.Sandbox, error) {
 	var row models.Sandbox
 	err := s.connection().Where("run_id = ? AND node_id = ? AND purpose = ?", runID, nodeID, "run").
 		Order("updated_at desc").First(&row).Error

@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -27,7 +28,7 @@ const memoryTrimTimeout = 3 * time.Minute
 
 // maybeTrimMemory starts at most one background trim per sandbox once its
 // model turn has been idle for IdleAfter, then again every Interval.
-func (s *SandboxService) maybeTrimMemory(ctx context.Context, row models.Sandbox, now time.Time) {
+func (s *SandboxService) maybeTrimMemory(ctx context.Context, row sandboxapi.Resident, now time.Time) {
 	p := s.memoryTrim
 	if p.IdleAfter <= 0 || s.externalBusy(row.ID) || now.Sub(s.reclaimIdleSince(&row)) < p.IdleAfter {
 		return
@@ -48,7 +49,7 @@ func (s *SandboxService) maybeTrimMemory(ctx context.Context, row models.Sandbox
 	go s.trimMemory(ctx, row, st)
 }
 
-func (s *SandboxService) trimMemory(ctx context.Context, row models.Sandbox, st *memoryTrimState) {
+func (s *SandboxService) trimMemory(ctx context.Context, row sandboxapi.Resident, st *memoryTrimState) {
 	defer func() {
 		s.mu.Lock()
 		st.running = false

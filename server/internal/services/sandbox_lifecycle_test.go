@@ -75,7 +75,7 @@ func TestSoloKeepAliveSkipsAutomaticReclaimOnly(t *testing.T) {
 	if got.Status != "running" {
 		t.Fatalf("keep-alive sandbox was reclaimed: %s", got.Status)
 	}
-	if f.sbx.view(context.Background(), got).DestroyAt != nil {
+	if f.sbx.view(context.Background(), residentRecord(got)).DestroyAt != nil {
 		t.Fatal("keep-alive sandbox must not show a reclaim deadline")
 	}
 
@@ -140,24 +140,24 @@ func TestMemoryTrimRunsOnIdleE2BGuests(t *testing.T) {
 	f.sbx.memoryTrim = MemoryTrimPolicy{IdleAfter: 10 * time.Minute, Interval: 30 * time.Minute, MinCacheMiB: 1024}
 	now := time.Now()
 
-	f.sbx.maybeTrimMemory(context.Background(), *row, now)
+	f.sbx.maybeTrimMemory(context.Background(), *residentRecord(row), now)
 	if f.exec.trimCount() != 0 {
 		t.Fatal("trimmed before the idle delay")
 	}
-	idle := f.sbx.modelIdleSince(row).Add(11 * time.Minute)
-	f.sbx.maybeTrimMemory(context.Background(), *row, idle)
+	idle := f.sbx.modelIdleSince(residentRecord(row)).Add(11 * time.Minute)
+	f.sbx.maybeTrimMemory(context.Background(), *residentRecord(row), idle)
 	waitFor(t, "first trim", func() bool { return f.exec.trimCount() == 1 })
 	waitFor(t, "trim finished", func() bool {
 		f.sbx.mu.Lock()
 		defer f.sbx.mu.Unlock()
 		return !f.sbx.memoryTrims[row.ID].running
 	})
-	f.sbx.maybeTrimMemory(context.Background(), *row, idle.Add(5*time.Minute))
+	f.sbx.maybeTrimMemory(context.Background(), *residentRecord(row), idle.Add(5*time.Minute))
 	time.Sleep(20 * time.Millisecond)
 	if f.exec.trimCount() != 1 {
 		t.Fatal("trimmed again inside the interval")
 	}
-	f.sbx.maybeTrimMemory(context.Background(), *row, idle.Add(31*time.Minute))
+	f.sbx.maybeTrimMemory(context.Background(), *residentRecord(row), idle.Add(31*time.Minute))
 	waitFor(t, "second trim", func() bool { return f.exec.trimCount() == 2 })
 	f.exec.mu.Lock()
 	got := f.exec.trims[0]
@@ -170,20 +170,20 @@ func TestMemoryTrimRunsOnIdleE2BGuests(t *testing.T) {
 func TestMemoryTrimSkipsContainersAndDisabledPolicy(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
-	idle := f.sbx.modelIdleSince(row).Add(time.Hour)
+	idle := f.sbx.modelIdleSince(residentRecord(row)).Add(time.Hour)
 
 	f.sbx.memoryTrim = MemoryTrimPolicy{}
-	f.sbx.maybeTrimMemory(context.Background(), *row, idle)
+	f.sbx.maybeTrimMemory(context.Background(), *residentRecord(row), idle)
 
 	f.sbx.memoryTrim = MemoryTrimPolicy{IdleAfter: time.Minute, Interval: time.Minute, MinCacheMiB: 1}
-	f.sbx.maybeTrimMemory(context.Background(), *row, idle) // docker driver
+	f.sbx.maybeTrimMemory(context.Background(), *residentRecord(row), idle) // docker driver
 	waitFor(t, "driver resolved", func() bool {
 		f.sbx.mu.Lock()
 		defer f.sbx.mu.Unlock()
 		st := f.sbx.memoryTrims[row.ID]
 		return st != nil && !st.running && st.kind == "files"
 	})
-	f.sbx.maybeTrimMemory(context.Background(), *row, idle.Add(time.Hour))
+	f.sbx.maybeTrimMemory(context.Background(), *residentRecord(row), idle.Add(time.Hour))
 	time.Sleep(20 * time.Millisecond)
 	if f.exec.trimCount() != 0 {
 		t.Fatal("container guests share the host kernel and must never be trimmed")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -187,11 +188,11 @@ func TestRunSandboxLifecycle(t *testing.T) {
 	if row.Purpose != "run" || row.Status != "running" {
 		t.Fatalf("row: %+v", row)
 	}
-	v := s.view(ctx, &row)
+	v := s.view(ctx, residentRecord(&row))
 	if !v.Busy {
 		t.Fatal("run sandbox should be busy while active")
 	}
-	if !s.isBusyRow(&row) {
+	if !s.isBusyRow(residentRecord(&row)) {
 		t.Fatal("isBusyRow should be true")
 	}
 
@@ -199,16 +200,16 @@ func TestRunSandboxLifecycle(t *testing.T) {
 	// environment is idle-reclaimable (E2B).
 	s.RetireRunSandbox(name)
 	db.Where("name = ?", name).First(&row)
-	if row.LastActiveAt == nil || s.view(ctx, &row).DestroyAt != nil {
+	if row.LastActiveAt == nil || s.view(ctx, residentRecord(&row)).DestroyAt != nil {
 		t.Fatal("retire should start the idle interval without guessing a deadline")
 	}
 	ds.fg.Driver = "e2b"
 	s.sweepOnce(ctx)
 	db.Where("name = ?", name).First(&row)
-	if row.Status != "running" || s.view(ctx, &row).DestroyAt == nil {
+	if row.Status != "running" || s.view(ctx, residentRecord(&row)).DestroyAt == nil {
 		t.Fatal("retired E2B sandbox should show the common idle deadline")
 	}
-	if s.isBusyRow(&row) {
+	if s.isBusyRow(residentRecord(&row)) {
 		t.Fatal("retired sandbox no longer active")
 	}
 
@@ -683,15 +684,15 @@ func TestSandboxReconcileOnStartup(t *testing.T) {
 	var runLive, adopted models.Sandbox
 	ds.fg.Driver = "e2b"
 	if err := db.Where("name = ?", "grasp-sb-run-live").First(&runLive).Error; err == nil {
-		s.idleReclaimExempt(ctx, &runLive)
+		s.idleReclaimExempt(ctx, residentRecord(&runLive))
 	}
-	if err := db.Where("name = ?", "grasp-sb-run-live").First(&runLive).Error; err != nil || runLive.ModelActiveAt != nil || s.view(ctx, &runLive).DestroyAt == nil {
+	if err := db.Where("name = ?", "grasp-sb-run-live").First(&runLive).Error; err != nil || runLive.ModelActiveAt != nil || s.view(ctx, residentRecord(&runLive)).DestroyAt == nil {
 		t.Fatalf("live run row should keep its idle interval and deadline: err=%v row=%+v", err, runLive)
 	}
 	if err := db.Where("name = ?", "grasp-sb-run-adopted").First(&adopted).Error; err != nil || adopted.DestroyAt != nil {
 		t.Fatalf("adopted run row should be kept without deadline: err=%v destroyAt=%v", err, adopted.DestroyAt)
 	}
-	if !s.isBusyRow(&adopted) {
+	if !s.isBusyRow(residentRecord(&adopted)) {
 		t.Fatal("adopted run sandbox should be marked in use")
 	}
 	if !ds.fg.Has("grasp-sb-run-live") || !ds.fg.Has("grasp-sb-run-adopted") {
@@ -1378,4 +1379,8 @@ func TestAlignChatModelDoesNotRestartWhenUnread(t *testing.T) {
 	if gets < 2 {
 		t.Fatalf("gets=%d", gets)
 	}
+}
+
+func residentRecord(row *models.Sandbox) *sandboxapi.Resident {
+	return (*sandboxapi.Resident)(row)
 }

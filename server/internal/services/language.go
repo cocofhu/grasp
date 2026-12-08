@@ -32,11 +32,11 @@ func failureText(l lang.Tag, err error) string {
 	return s[:n]
 }
 
-func (s *SandboxService) soloLanguage(row *models.Sandbox) lang.Tag {
+func (s *SandboxService) soloLanguage(row *sandboxapi.Resident) lang.Tag {
 	return s.agentLanguage(sandboxapi.AgentLanguageScope{Solo: true, ThreadID: row.ThreadID})
 }
 
-func (s *SandboxService) rowLanguage(row *models.Sandbox) lang.Tag {
+func (s *SandboxService) rowLanguage(row *sandboxapi.Resident) lang.Tag {
 	return s.agentLanguage(sandboxapi.AgentLanguageScope{
 		Solo: row.Purpose == models.SandboxPurposeSolo, ThreadID: row.ThreadID, RunID: row.RunID, NodeID: row.NodeID,
 	})

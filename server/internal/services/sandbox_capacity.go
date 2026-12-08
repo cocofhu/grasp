@@ -39,7 +39,7 @@ type sandboxAdmission interface {
 }
 
 // createSandboxRow reserves capacity before any asynchronous provisioning.
-func (s *SandboxService) createSandboxRow(row *models.Sandbox) error {
+func (s *SandboxService) createSandboxRow(row *sandboxapi.Resident) error {
 	return s.admitSandbox(func(ctx context.Context) error {
 		return sandboxrecords.NewRecords(s.db).InsertAdmitted(ctx, row)
 	})

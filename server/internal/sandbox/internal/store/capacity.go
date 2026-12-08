@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
 // Occupied counts compute slots that have not been released by the provider.
@@ -20,11 +21,11 @@ func (s *Records) CountOccupied(ctx context.Context) (int64, error) {
 }
 
 func (s *Records) Insert(row *models.Sandbox) error {
-	return s.InsertAdmitted(context.Background(), row)
+	return s.db.For(context.Background()).Create(row).Error
 }
 
-func (s *Records) InsertAdmitted(ctx context.Context, row *models.Sandbox) error {
-	return s.db.For(ctx).Create(row).Error
+func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxapi.Resident) error {
+	return s.db.For(ctx).Create((*models.Sandbox)(resident)).Error
 }
 
 func (s *Records) ReservationStatus(ctx context.Context, id uint) (models.SandboxStatus, error) {
