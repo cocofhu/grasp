@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -97,15 +98,15 @@ func (h *Handlers) ListCredentials(c *gin.Context) {
 // credentialAdapters exposes credentials that already have a dedicated
 // encrypted/hash-backed service. The adapter only returns metadata and a
 // masked prefix; it never copies plaintext into Credential storage.
-func (h *Handlers) credentialAdapters(ctx context.Context) []services.CredentialView {
-	out := make([]services.CredentialView, 0)
+func (h *Handlers) credentialAdapters(ctx context.Context) []credentialapi.CredentialView {
+	out := make([]credentialapi.CredentialView, 0)
 	if h.APIKeys != nil && h.WF != nil {
 		for _, wf := range h.WF.List() {
 			for _, key := range h.APIKeys.List(ctx, wf.ID) {
-				out = append(out, services.CredentialView{
+				out = append(out, credentialapi.CredentialView{
 					ID: "workflow:" + key.ID, Type: string(models.CredentialTypeWorkflow),
 					Name: key.Name, Target: wf.ID, TargetType: "workflow", TargetID: wf.ID,
-					Masked: key.KeyPrefix, Source: string(services.CredentialViewSourceWorkflow), Configured: true, Enabled: key.RevokedAt == nil,
+					Masked: key.KeyPrefix, Source: string(credentialapi.CredentialViewSourceWorkflow), Configured: true, Enabled: key.RevokedAt == nil,
 					RevokedAt: key.RevokedAt, CreatedAt: key.CreatedAt,
 				})
 			}
@@ -119,7 +120,7 @@ func (h *Handlers) CreateCredential(c *gin.Context) {
 		writeError(c, errCredentialUnavailable)
 		return
 	}
-	var b services.CredentialInput
+	var b credentialapi.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -138,7 +139,7 @@ func (h *Handlers) UpdateCredential(c *gin.Context) {
 		writeError(c, errCredentialUnavailable)
 		return
 	}
-	var b services.CredentialInput
+	var b credentialapi.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -216,16 +217,16 @@ func writeSecretsKeyErr(c *gin.Context, err error) {
 
 func writeCredentialErr(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, services.ErrCredentialAliasTaken):
+	case errors.Is(err, credentialapi.ErrCredentialAliasTaken):
 		alias := ""
-		var taken *services.CredentialAliasTakenError
+		var taken *credentialapi.CredentialAliasTakenError
 		if errors.As(err, &taken) {
 			alias = taken.Alias
 		}
 		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.AliasTaken, err.Error(), map[string]any{"alias": alias}))
-	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey):
+	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, credentialapi.ErrCredentialPurpose), errors.Is(err, credentialapi.ErrCredentialKnownHosts), errors.Is(err, credentialapi.ErrCredentialType), errors.Is(err, credentialapi.ErrCredentialName), errors.Is(err, credentialapi.ErrCredentialTarget), errors.Is(err, credentialapi.ErrCredentialEnvKey):
 		writeErrorStatus(c, http.StatusBadRequest, err)
-	case errors.Is(err, services.ErrCredentialNotFound):
+	case errors.Is(err, credentialapi.ErrCredentialNotFound):
 		writeErrorStatus(c, http.StatusNotFound, err)
 	case isSecretsKeyErr(err):
 		writeSecretsKeyErr(c, err)

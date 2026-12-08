@@ -2,17 +2,14 @@ package runtime
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -38,14 +35,10 @@ const (
 )
 
 var (
-	// ErrCodexLoginFileEmpty rejects a blank paste so the slot stays unconfigured.
-	ErrCodexLoginFileEmpty = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileEmpty, "the Codex login file cannot be empty", nil)
-	// ErrCodexLoginFileAPIKey rejects an API key or an API-key-mode login file.
-	ErrCodexLoginFileAPIKey = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileAPIKey, "Codex platform sign-in takes a ChatGPT login file, not an API key; to use an API key, choose a Responses model connection", nil)
-	// ErrCodexLoginFileInvalid rejects text that is not a ChatGPT auth.json.
-	ErrCodexLoginFileInvalid = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileInvalid, "this is not a valid Codex auth.json", nil)
-	// ErrCodexLoginFileNoRefreshToken rejects a login the platform cannot renew.
-	ErrCodexLoginFileNoRefreshToken = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileNoRefreshToken, "the Codex login file has no refresh_token, so the platform cannot renew it", nil)
+	ErrCodexLoginFileEmpty          = codexoauth.ErrCodexLoginFileEmpty
+	ErrCodexLoginFileAPIKey         = codexoauth.ErrCodexLoginFileAPIKey
+	ErrCodexLoginFileInvalid        = codexoauth.ErrCodexLoginFileInvalid
+	ErrCodexLoginFileNoRefreshToken = codexoauth.ErrCodexLoginFileNoRefreshToken
 	// ErrCodexLoginFileMissing is returned before the CLI starts when the workspace
 	// has no Codex login file.
 	ErrCodexLoginFileMissing = prompts.NewError(prompts.RuntimeCodexLoginMissing, nil)
@@ -110,60 +103,8 @@ func (c *acpProvider) codexTurnLoginErr(res *sandbox.ChatResult, req ...NodeReq)
 	return CodexLoginRejected(errors.New(fail))
 }
 
-// ValidateCodexLoginFile accepts a ChatGPT login file the platform can renew:
-// a JSON auth.json with a refresh token. Blank content, a raw API key and an
-// API-key-mode file are rejected with their own messages.
-func ValidateCodexLoginFile(raw string) error {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ErrCodexLoginFileEmpty
-	}
-	if strings.HasPrefix(trimmed, "sk-") {
-		return ErrCodexLoginFileAPIKey
-	}
-	if codexAuthModeAPIKey(trimmed) {
-		return ErrCodexLoginFileAPIKey
-	}
-	auth, err := codexoauth.ParseAuthFile(trimmed)
-	if err != nil {
-		return ErrCodexLoginFileInvalid
-	}
-	if strings.TrimSpace(auth.RefreshToken()) == "" {
-		return ErrCodexLoginFileNoRefreshToken
-	}
-	return nil
-}
-
-func codexAuthModeAPIKey(trimmed string) bool {
-	var doc map[string]json.RawMessage
-	if json.Unmarshal([]byte(trimmed), &doc) != nil {
-		return false
-	}
-	mode := codexAuthMode(strings.ToLower(strings.TrimSpace(jsonStringField(doc, "auth_mode"))))
-	switch mode {
-	case codexAuthModeAPIKeyLegacy, codexAuthModeAPIKeySnake, codexAuthModeAPIKeyHyphen:
-		return true
-	} //exhaustive:ignore Only explicit API-key modes bypass inference from the auth document.
-	key := strings.TrimSpace(jsonStringField(doc, "OPENAI_API_KEY"))
-	if strings.HasPrefix(key, "sk-") && mode != codexAuthModeChatGPT && mode != codexAuthModeChatGPTAuthTokens {
-		if _, ok := doc["tokens"]; !ok {
-			return true
-		}
-	}
-	return false
-}
-
-func jsonStringField(doc map[string]json.RawMessage, key string) string {
-	raw, ok := doc[key]
-	if !ok {
-		return ""
-	}
-	var s string
-	if json.Unmarshal(raw, &s) != nil {
-		return ""
-	}
-	return s
-}
+// ValidateCodexLoginFile validates a platform-managed Codex login.
+func ValidateCodexLoginFile(raw string) error { return codexoauth.ValidateLoginFile(raw) }
 
 // CodexLoginFileFromEnv returns the credential body when backend is Codex.
 // The caller must read it before mergeAuthEnv strips the key from the sandbox env.

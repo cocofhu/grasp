@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,31 +14,17 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/codexoauth"
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
-func testJWT(claims map[string]any) string {
-	enc := base64.RawURLEncoding
-	head := enc.EncodeToString([]byte(`{"alg":"none"}`))
-	body, _ := json.Marshal(claims)
-	return head + "." + enc.EncodeToString(body) + ".sig"
-}
-
-func testAccess(n int, exp time.Time) string {
-	return testJWT(map[string]any{"exp": exp.Unix(), "n": n})
-}
-
-func testIDToken() string {
-	return testJWT(map[string]any{"email": "dev@example.com", "https://api.openai.com/auth": map[string]any{"chatgpt_account_id": "acct-1"}})
-}
+func testJWT(claims map[string]any) string      { return credentialtest.CodexJWT(claims) }
+func testAccess(n int, expiry time.Time) string { return credentialtest.CodexAccess(n, expiry) }
+func testIDToken() string                       { return credentialtest.CodexIDToken() }
 
 func testCodexLogin(t *testing.T, access, refresh string) string {
 	t.Helper()
-	body, err := codexoauth.NewAuthFile(codexoauth.Tokens{IDToken: testIDToken(), AccessToken: access, RefreshToken: refresh}, time.Now()).Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return body
+	return credentialtest.CodexLogin(t, access, refresh)
 }
 
 // fakeOpenAI is the OpenAI token endpoint. Each successful refresh mints

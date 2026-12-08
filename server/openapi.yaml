@@ -1494,6 +1494,353 @@ paths:
           $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
         '503':
           $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+    delete:
+      operationId: clearWorkspaceCredential
+      tags:
+      - credential
+      summary: Clear the saved secret and keep the credential
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Credential secret cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - cleared
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/github/device:
+    get:
+      operationId: getGitHubDeviceLogin
+      tags:
+      - credential
+      summary: Read GitHub device sign-in availability
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Device sign-in configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitHubDeviceLoginStatus'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+    post:
+      operationId: startGitHubDeviceLogin
+      tags:
+      - credential
+      summary: Start GitHub device sign-in
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceDeviceLoginInput'
+      responses:
+        '200':
+          description: Caller-owned session with a user code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceDeviceLoginSession'
+        '400':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '409':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '502':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/github/device/{sessionId}/poll:
+    parameters:
+    - name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: pollGitHubDeviceLogin
+      tags:
+      - credential
+      summary: Poll the existing GitHub device session
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Current poll state, and the masked credential if sign-in completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitHubDeviceLoginPoll'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/github/device/{sessionId}:
+    parameters:
+    - name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+    delete:
+      operationId: cancelGitHubDeviceLogin
+      tags:
+      - credential
+      summary: Cancel the caller’s GitHub device session
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Cancellation acknowledged, including an already completed session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - cancelled
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/codex/device:
+    get:
+      operationId: getCodexDeviceLogin
+      tags:
+      - credential
+      summary: Read Codex device sign-in availability
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Device sign-in configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodexDeviceLoginStatus'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+    post:
+      operationId: startCodexDeviceLogin
+      tags:
+      - credential
+      summary: Start Codex device sign-in
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceDeviceLoginInput'
+      responses:
+        '200':
+          description: Caller-owned session with a user code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceDeviceLoginSession'
+        '400':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '409':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '502':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/codex/device/{sessionId}/poll:
+    parameters:
+    - name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: pollCodexDeviceLogin
+      tags:
+      - credential
+      summary: Poll the existing Codex device session
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Current poll state, and the masked credential if sign-in completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodexDeviceLoginPoll'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/codex/device/{sessionId}:
+    parameters:
+    - name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+    delete:
+      operationId: cancelCodexDeviceLogin
+      tags:
+      - credential
+      summary: Cancel the caller’s Codex device session
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Cancellation acknowledged, including an already completed session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - cancelled
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/{credentialId}/account:
+    parameters:
+    - name: credentialId
+      in: path
+      required: true
+      schema:
+        type: string
+    delete:
+      operationId: removeWorkspaceCredentialAccount
+      tags:
+      - credential
+      summary: Remove the workspace credential account
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Credential change recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - removed
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/{credentialId}/revoke:
+    parameters:
+    - name: credentialId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: revokeWorkspaceCredential
+      tags:
+      - credential
+      summary: Revoke the workspace credential
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Credential change recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - revoked
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
   /workflows/from-baseline:
     post:
       operationId: createWorkflowFromBaseline
@@ -10036,6 +10383,131 @@ components:
           type: boolean
         caps:
           $ref: '#/components/schemas/SoloAgentCapabilities'
+    WorkspaceDeviceLoginInput:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Display name used when creating a new credential.
+        credentialId:
+          type: string
+          description: Existing credential to sign in again.
+    WorkspaceDeviceLoginSession:
+      type: object
+      required:
+      - sessionId
+      - userCode
+      - verificationUri
+      - expiresIn
+      - interval
+      properties:
+        sessionId:
+          type: string
+          description: ID of the active device session owned by this caller.
+        userCode:
+          type: string
+          description: Code the user enters on the provider authorization page.
+        verificationUri:
+          type: string
+          description: Provider authorization page.
+        expiresIn:
+          type: integer
+          description: Seconds until this session expires.
+        interval:
+          type: integer
+          description: Seconds to wait between polls.
+    GitHubDeviceLoginStatus:
+      type: object
+      required:
+      - enabled
+      - host
+      - scopes
+      properties:
+        enabled:
+          type: boolean
+        host:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+    CodexDeviceLoginStatus:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+    GitHubDeviceLoginPoll:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - pending
+          - authorized
+          - denied
+          - expired
+          - error
+        interval:
+          type: integer
+          description: Seconds before polling again when pending.
+        expiresIn:
+          type: integer
+          description: Remaining seconds when pending.
+        credential:
+          $ref: '#/components/schemas/WorkspaceCredentialView'
+        githubLogin:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        scopeWarning:
+          type: boolean
+        error:
+          type: string
+          description: Application or provider error code.
+        alias:
+          type: string
+          description: Existing display name on an alias conflict.
+        updated:
+          type: boolean
+          description: Returned as true when an existing account was refreshed.
+    CodexDeviceLoginPoll:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - pending
+          - success
+          - denied
+          - expired
+          - error
+        interval:
+          type: integer
+          description: Seconds before polling again when pending.
+        expiresIn:
+          type: integer
+          description: Remaining seconds when pending.
+        credential:
+          $ref: '#/components/schemas/WorkspaceCredentialView'
+        email:
+          type: string
+        error:
+          type: string
+          description: Application or provider error code.
+        alias:
+          type: string
+          description: Existing display name on an alias conflict.
+        updated:
+          type: boolean
+          description: Returned as true when an existing account was refreshed.
     WorkspaceCredentialInput:
       type: object
       properties:

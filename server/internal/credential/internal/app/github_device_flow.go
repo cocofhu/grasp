@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"context"
@@ -25,12 +25,6 @@ const (
 	oauthDeviceSlowDown             = "slow_down"
 )
 
-// GitHubDeviceScopes is the fixed OAuth scope set requested by the device flow.
-const GitHubDeviceScopes = "repo read:org workflow"
-
-// GitHubDeviceHost is the only Git host the device flow signs in to.
-const GitHubDeviceHost = "https://github.com"
-
 const (
 	githubDeviceGrantType     = "urn:ietf:params:oauth:grant-type:device_code"
 	githubDeviceSlowDownStep  = 5 * time.Second
@@ -39,55 +33,6 @@ const (
 	githubDeviceMaxPerOwner   = 5
 	githubDeviceResponseLimit = 1 << 20
 )
-
-var (
-	// ErrGitHubDeviceFlowDisabled means no OAuth client ID is configured.
-	ErrGitHubDeviceFlowDisabled = errors.New("GitHub sign-in is not configured")
-	// ErrGitHubDeviceSessionNotFound covers unknown, finished and foreign sessions.
-	ErrGitHubDeviceSessionNotFound = errors.New("GitHub sign-in session not found")
-	// ErrGitHubDeviceTarget rejects re-login onto a credential that is not a
-	// current github.com GitHub token.
-	ErrGitHubDeviceTarget = errors.New("only a github.com GitHub credential can be signed in again")
-)
-
-// GitHubAPIError is an OAuth error reported by GitHub (for example
-// device_flow_disabled or incorrect_client_credentials).
-type GitHubAPIError struct {
-	Code        string
-	Description string
-}
-
-func (e *GitHubAPIError) Error() string {
-	if e.Description != "" {
-		return "GitHub: " + e.Code + ": " + e.Description
-	}
-	return "GitHub: " + e.Code
-}
-
-// GitHubDeviceStart is what the browser may see of a new session. The
-// device_code stays on the server.
-type GitHubDeviceStart struct {
-	SessionID       string `json:"sessionId"`
-	UserCode        string `json:"userCode"`
-	VerificationURI string `json:"verificationUri"`
-	ExpiresIn       int    `json:"expiresIn"`
-	Interval        int    `json:"interval"`
-}
-
-// GitHubDevicePoll is one poll outcome. Credential carries only the masked view.
-type GitHubDevicePoll struct {
-	Status       GitHubDeviceStatus `json:"status"`
-	Interval     int                `json:"interval,omitempty"`
-	ExpiresIn    int                `json:"expiresIn,omitempty"`
-	Credential   *CredentialView    `json:"credential,omitempty"`
-	GitHubLogin  string             `json:"githubLogin,omitempty"`
-	Scopes       []string           `json:"scopes,omitempty"`
-	ScopeWarning bool               `json:"scopeWarning,omitempty"`
-	Error        DeviceLoginError   `json:"error,omitempty"`
-	Alias        string             `json:"alias,omitempty"`
-	// Updated is true when an existing credential received the new token.
-	Updated bool `json:"updated,omitempty"`
-}
 
 type githubDeviceSession struct {
 	id           string

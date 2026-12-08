@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codexoauth"
+	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -58,7 +59,7 @@ func (h *Handlers) PollCodexDevice(c *gin.Context) {
 		writeCodexDeviceErr(c, err)
 		return
 	}
-	if out.Status == services.CodexDeviceSuccess && out.Credential != nil {
+	if out.Status == deviceapi.CodexDeviceSuccess && out.Credential != nil {
 		v := out.Credential
 		summary, verb := "create credential (codex device code)", "create"
 		if out.Updated {
@@ -80,16 +81,16 @@ func (h *Handlers) CancelCodexDevice(c *gin.Context) {
 		return
 	}
 	h.CodexDevice.Cancel(githubDeviceOwner(c), c.Param("sessionId"))
-	c.JSON(http.StatusOK, gin.H{"status": services.CodexDeviceCancelled})
+	c.JSON(http.StatusOK, gin.H{"status": deviceapi.CodexDeviceCancelled})
 }
 
 func writeCodexDeviceErr(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, services.ErrCodexDeviceNotEnabled):
+	case errors.Is(err, deviceapi.ErrCodexDeviceNotEnabled):
 		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.CodexDeviceNotEnabled, err.Error(), nil))
-	case errors.Is(err, services.ErrCodexDeviceSessionNotFound):
+	case errors.Is(err, deviceapi.ErrCodexDeviceSessionNotFound):
 		writeError(c, apperr.Wrap(err, http.StatusNotFound, apperr.DeviceLoginSessionNotFound, err.Error(), nil))
-	case errors.Is(err, services.ErrCodexDeviceTarget):
+	case errors.Is(err, deviceapi.ErrCodexDeviceTarget):
 		writeError(c, apperr.Wrap(err, http.StatusBadRequest, apperr.CodexDeviceInvalidTarget, err.Error(), nil))
 	case isCodexAuthErr(err):
 		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.CodexSignInUpstreamFailed, "OpenAI sign-in service failed: "+err.Error(), nil))

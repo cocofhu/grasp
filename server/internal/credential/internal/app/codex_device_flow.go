@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"context"
@@ -25,45 +25,12 @@ const (
 	codexDevicePollTimeout = 30 * time.Second
 )
 
-var (
-	// ErrCodexDeviceSessionNotFound covers unknown, finished and foreign sessions.
-	ErrCodexDeviceSessionNotFound = errors.New("Codex sign-in session not found")
-	// ErrCodexDeviceTarget rejects re-login onto a credential that is not a
-	// current workspace Codex login.
-	ErrCodexDeviceTarget = errors.New("only a Codex ChatGPT login credential can be signed in again")
-	// ErrCodexDeviceNotEnabled means the account cannot use device-code sign-in.
-	ErrCodexDeviceNotEnabled = errors.New("device-code sign-in is not enabled for this ChatGPT account; enable it in ChatGPT security settings or paste ~/.codex/auth.json")
-)
-
 // codexDeviceClient is the OpenAI device-login API (codexoauth.Client).
 type codexDeviceClient interface {
 	StartDevice(ctx context.Context) (codexoauth.DeviceStart, error)
 	// PollDevice reports authorized=false with a nil error while the user has
 	// not finished.
 	PollDevice(ctx context.Context, d codexoauth.DeviceStart) (codexoauth.Tokens, bool, error)
-}
-
-// CodexDeviceStart is what the browser may see of a new session; the device
-// auth ID stays on the server.
-type CodexDeviceStart struct {
-	SessionID       string `json:"sessionId"`
-	UserCode        string `json:"userCode"`
-	VerificationURI string `json:"verificationUri"`
-	ExpiresIn       int    `json:"expiresIn"`
-	Interval        int    `json:"interval"`
-}
-
-// CodexDevicePoll is one poll outcome. Credential carries only the masked view.
-type CodexDevicePoll struct {
-	Status     CodexDeviceStatus `json:"status"`
-	Interval   int               `json:"interval,omitempty"`
-	ExpiresIn  int               `json:"expiresIn,omitempty"`
-	Credential *CredentialView   `json:"credential,omitempty"`
-	Email      string            `json:"email,omitempty"`
-	Error      DeviceLoginError  `json:"error,omitempty"`
-	Alias      string            `json:"alias,omitempty"`
-	// Updated is true when an existing credential received the new login.
-	Updated bool `json:"updated,omitempty"`
 }
 
 type codexDeviceSession struct {

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -22,7 +23,7 @@ func TestCredentialReadsNeverCreateDefaultSlots(t *testing.T) {
 		s.ResolveReferences()
 		s.CredentialEnvKeys()
 		var count int64
-		if err := db.Model(&models.Credential{}).Count(&count).Error; err != nil || count != 0 {
+		if err := db.Model(&credentialtest.Record{}).Count(&count).Error; err != nil || count != 0 {
 			t.Fatal("read materialized credential slots")
 		}
 	}
@@ -36,7 +37,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := []models.Credential{
+	rows := []credentialtest.Record{
 		{ID: "old-untyped", Type: "ai", Provider: "cursor", Name: "Cursor", EnvKey: envauth.EnvCursorAPIKey},
 		{ID: "old-custom", Type: "custom", Name: "Old custom", EnvKey: "OLD_TOKEN"},
 		{ID: "old-slot", Purpose: "tool_auth", ToolID: "cursor", Issuer: "cursor", Type: "ai", Provider: "cursor", SecretKind: "api_key", SecretRevision: 1, Name: "Cursor", EnvKey: envauth.EnvCursorAPIKey, BuiltinSlot: envauth.EnvCursorAPIKey},
@@ -52,7 +53,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var before []models.Credential
+	var before []credentialtest.Record
 	if err := db.Order("id").Find(&before).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 	if _, err := s.codexLogin("old-codex"); err == nil {
 		t.Fatal("login refresh read an old credential")
 	}
-	var after []models.Credential
+	var after []credentialtest.Record
 	if err := db.Order("id").Find(&after).Error; err != nil {
 		t.Fatal(err)
 	}

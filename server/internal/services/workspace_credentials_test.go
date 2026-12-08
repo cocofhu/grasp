@@ -1,13 +1,12 @@
 package services
 
 import (
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -18,11 +17,7 @@ import (
 
 func setCredentialKey(t *testing.T) {
 	t.Helper()
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString(b))
+	credentialtest.SetKey(t)
 }
 
 func TestWorkspaceCredentialsCRUDAndResolution(t *testing.T) {
@@ -40,7 +35,7 @@ func TestWorkspaceCredentialsCRUDAndResolution(t *testing.T) {
 	if !created.Configured || created.Masked == "secret-value" || created.Masked == "" {
 		t.Fatalf("unsafe view: %+v", created)
 	}
-	var raw models.Credential
+	var raw credentialtest.Record
 	if err := db.First(&raw, "id = ?", created.ID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +183,7 @@ func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 	if _, got, ok := s.ResolveSelectedValue(slot.ID); !ok || got != login {
 		t.Fatal("resolve lost the login file")
 	}
-	var before models.Credential
+	var before credentialtest.Record
 	if err := db.First(&before, "id = ?", slot.ID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +195,7 @@ func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 	if _, err := s.Create(CredentialInput{Purpose: "tool_auth", ToolID: "codex", Type: "ai", Provider: "codex", Name: "extra", Value: "sk-live"}); !errors.Is(err, runtime.ErrCodexLoginFileAPIKey) {
 		t.Fatalf("create api key: %v", err)
 	}
-	var afterReject models.Credential
+	var afterReject credentialtest.Record
 	if err := db.First(&afterReject, "id = ?", slot.ID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -263,22 +258,6 @@ func TestCredentialAliasIsUniqueWithinKind(t *testing.T) {
 
 	if err := s.Clear(work.ID); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestCredentialAliasLookupFailureIsNotAvailable(t *testing.T) {
-	db := newTestDB(t)
-	s := NewCredentialService(db)
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		t.Fatal(err)
-	}
-	alias, taken, err := s.credentialAliasTaken(envauth.EnvCursorAPIKey, "Cursor", "")
-	if err == nil || taken || alias != "" {
-		t.Fatalf("alias=%q taken=%v err=%v", alias, taken, err)
 	}
 }
 
@@ -376,7 +355,7 @@ func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing
 	if _, _, ok := credentials.ResolveSelectedValue(key.ID); ok {
 		t.Fatal("removed secret is still readable")
 	}
-	var stored models.Credential
+	var stored credentialtest.Record
 	if err := configurations.db.First(&stored, "id = ?", key.ID).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("credential row remained: %+v %v", stored, err)
 	}

@@ -83,18 +83,8 @@ func resolveRepoCredential(repo RepoCredential, id string, resolve GitCredential
 	return credential, nil
 }
 
-// IsGitAuthorizationEnvKey identifies global Git authentication, which is
-// always excluded from Agent environments in favor of the repositories' file catalog.
-func IsGitAuthorizationEnvKey(key string) bool {
-	switch strings.TrimSpace(key) {
-	case envauth.EnvGitHubToken, envauth.EnvGitLabToken, envauth.EnvGitSSHPrivateKey, envauth.EnvGitSSHKnownHosts,
-		"GITHUB_URL", "GITLAB_URL", "GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GLAB_TOKEN", "GITLAB_ACCESS_TOKEN",
-		"GIT_SSH_COMMAND", "GIT_SSH", "SSH_AUTH_SOCK":
-		return true
-	default:
-		return false
-	}
-}
+// IsGitAuthorizationEnvKey reports which keys carry global Git authentication.
+func IsGitAuthorizationEnvKey(key string) bool { return envauth.IsGitAuthorizationEnvKey(key) }
 
 // StripGitAuthorizationEnv clears all global Git authentication. Repository
 // credentials reach the sandbox only through its file catalog.

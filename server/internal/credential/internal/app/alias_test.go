@@ -1,0 +1,23 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/envauth"
+)
+
+func TestCredentialAliasLookupFailureIsNotAvailable(t *testing.T) {
+	db := newTestDB(t)
+	s := NewCredentialService(db)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	alias, taken, err := s.credentialAliasTaken(envauth.EnvCursorAPIKey, "Cursor", "")
+	if err == nil || taken || alias != "" {
+		t.Fatalf("alias=%q taken=%v err=%v", alias, taken, err)
+	}
+}
