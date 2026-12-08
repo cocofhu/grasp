@@ -96,3 +96,11 @@ func (s *Records) SoloScopeBinding(runID string) (sandboxapi.MCPScopeBinding, er
 		ID: row.ID, Token: row.Token, Status: row.Status, ThreadID: row.ThreadID, Profile: row.Profile,
 	}, err
 }
+
+func (s *Records) RememberRouteEndpoint(id uint, host string, port int) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"host": host, "acp_port": port}).Error
+}
+
+func (s *Records) ClearRouteFingerprint(id uint) {
+	_ = s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("model_binding_fingerprint", "").Error
+}

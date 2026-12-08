@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/solobackup"
+	"github.com/cocofhu/grasp/internal/soloflow"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	"gorm.io/gorm"
@@ -45,11 +46,15 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 		Lock: s.lockSoloRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState,
 		Gateway: s.Manager, Language: s.recoveryLanguage, Keep: s.keepRecoveryPoints,
 	}).Retry
+	routes := s.residentRoutes(sandboxRows, soloflow.NewResidentRouteRecords(db))
 	s.soloResident = soloResidentPorts{
-		records:      soloRows,
-		appliedAgent: s.appliedSoloAgent,
-		platformMCP:  s.soloPlatformSpecs,
-		reconcile:    s.reconcileSoloSandbox,
+		records: soloRows, align: routes.Align, platformMCP: routes.PlatformMCP, reconcile: s.reconcileSoloSandbox,
+		appliedAgent: func(row *sandboxapi.Resident, live *liveSandbox, agent agentapi.Agent) (agentapi.Agent, error) {
+			if live != nil {
+				return routes.AppliedAgent(row, live.soloRouteAgent, agent)
+			}
+			return routes.AppliedAgent(row, nil, agent)
+		},
 	}
 	s.idleSweep = sandboxops.IdleSweeper{
 		Records: sandboxRows, Retry: s.RetryRecoveryCleanup,

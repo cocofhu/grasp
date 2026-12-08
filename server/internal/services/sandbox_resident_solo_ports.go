@@ -90,6 +90,7 @@ type soloResidentRecords interface {
 
 type soloResidentPorts struct {
 	records      soloResidentRecords
+	align        func(context.Context, uint, agentapi.Agent, *sandboxapi.RouteSelection) (bool, error)
 	appliedAgent func(*sandboxapi.Resident, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
 	platformMCP  func(*sandboxapi.Resident) []sandbox.MCPServerSpec
 	reconcile    func(context.Context, *sandboxapi.Resident, map[string]bool, map[string]bool)
