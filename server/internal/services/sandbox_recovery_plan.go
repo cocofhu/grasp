@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -48,7 +49,7 @@ func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spe
 	}
 	extra := agentContainerExtra{
 		Repos: row.Repos, Recovering: true, Language: session.Language(),
-		InitialChatModel:           appliedChatModelID(&session),
+		InitialChatModel:           modelrouting.AppliedOrInitialModelID(session.AppliedModelSet, session.AppliedModelID, session.InitialModelID),
 		InitialChatReasoningEffort: &session.AppliedReasoningEffort,
 		InitialChatServiceTier:     &session.AppliedServiceTier,
 	}

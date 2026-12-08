@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -78,6 +79,7 @@ type soloRouteOps interface {
 
 // soloResidentPorts uses the Solo-specific policy while manipulating the shared resident.
 type soloResidentPorts struct {
+	language     func(*gorm.DB, string) lang.Tag
 	appliedAgent func(*models.Sandbox, *liveSandbox, Agent) (Agent, error)
 	platformMCP  func(*models.Sandbox) []sandbox.MCPServerSpec
 	reconcile    func(context.Context, *models.Sandbox, map[string]bool, map[string]bool)
