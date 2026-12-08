@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
@@ -23,10 +22,6 @@ type soloRows struct {
 
 func newSoloRows(db *gorm.DB) soloRows {
 	return soloRows{db: db, Records: solo.NewRecords(db)}
-}
-
-func soloSessionLanguage(db *gorm.DB, id string) lang.Tag {
-	return solo.NewRecords(db).SessionLanguage(id)
 }
 
 func (s *soloRows) deleteSessionRows(ctx context.Context, id string) error {

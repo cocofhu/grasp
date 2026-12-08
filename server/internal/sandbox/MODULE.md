@@ -16,11 +16,11 @@ run log export uses captures ordered by node and capture time. The list and
 detail responses add the existing live gateway observation after reading the
 stored record.
 
-The current lifecycle keeps the process-local capacity mutex, per-resident
-locks and live connection map. Admission still takes the settings row lock
-and reserves a slot in the same transaction. Recovery still saves the point
-before releasing compute, and cleanup retains its intent until external
-operations finish. The cross-table work is tracked in #1474.
+The [resident service](../sandboxops/MODULE.md) coordinates the process-local
+capacity mutex, per-resident locks and live connection map. Admission takes
+the settings row lock and reserves a slot in the same transaction. Recovery
+saves the point before releasing compute, and cleanup retains its intent
+until external operations finish. The cross-table work is tracked in #1474.
 
 ## Owned tables
 
@@ -52,7 +52,8 @@ Admission reserves capacity with the original settings row lock. Recovery saves 
 
 ## In-process state
 
-The process holds the capacity lock, resident locks, and live connection registry.
+The resident service in Sandbox operations owns the capacity lock, resident
+locks and live connection registry.
 
 ## Tests
 

@@ -20,12 +20,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
@@ -80,7 +78,17 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 	return solo, sbx, fg, db
 }
 
+type soloFixtureResident struct {
+	*SandboxService
+	resolve func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
+}
+
 func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
+	t.Helper()
+	return newSoloFixtureWithManager(t, acpPort, maxSolo, nil)
+}
+
+func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager func(*sandboxtest.FakeGateway) *sandbox.Manager) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
 	t.Helper()
 	db := newTestDB(t)
 	if err := db.Create(&modelconfigtest.Configuration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
@@ -88,7 +96,12 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *
 	}
 	fg := sandboxtest.New(t)
 	fg.ACPPort = acpPort
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
+	if makeManager == nil {
+		makeManager = func(fg *sandboxtest.FakeGateway) *sandbox.Manager {
+			return sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
+		}
+	}
+	mgr := makeManager(fg)
 	root := t.TempDir()
 	skills := agentcatalogtest.New(root)
 	if err := skills.Save(agentapi.Agent{
@@ -99,9 +112,13 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *
 		t.Fatal(err)
 	}
 	host := mcp.NewHost(artifact.NewLegacyService(db))
+	fixture := &soloFixtureResident{resolve: sandboxTestModelResolver}
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
 		ProfilesRoot: root, MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
-		ModelBinding: sandboxTestModelResolver,
+		BridgeReady: func(context.Context, *sandbox.Sandbox) error { return nil },
+		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+			return fixture.resolve(backend, binding)
+		},
 		GitCredential: func(id string) (runtime.GitCredentialValue, bool) {
 			if id == "cred-proj" {
 				return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-project", Host: "https://github.com"}, true
@@ -109,67 +126,8 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *
 			return runtime.GitCredentialValue{}, false
 		},
 	}, ledgertest.Writer(db))
-	sbx.soloBridgeReady = bridgeAlwaysReady
-	return NewSoloService(db, sbx, skills, project.New(db, nil, nil)), sbx, fg, db, host
-}
-
-func assertSoloEnglishClient(t *testing.T, client *sandbox.ACPClient) {
-	t.Helper()
-	res, _ := client.ReplayTurn([]json.RawMessage{json.RawMessage(`{"type":"prompt_done","stopReason":"stuck"}`)})
-	if want := prompts.Text(lang.EN, prompts.TurnAgentIdle, nil); res.ErrorText != want {
-		t.Fatalf("Solo turn error = %q, want %q", res.ErrorText, want)
-	}
-}
-
-func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	solo, sbx, _, db, host := newSoloFixtureWithHost(t, port, 3)
-	agent, _ := solo.agents.Get("agentA")
-	agent.Language = "en"
-	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	view, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: agent.Name})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sandboxRow, err := sbx.Get(view.SandboxID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if view.AgentLanguage != "en" || host.ActiveLanguage(sandboxRow.RunID) != "en" {
-		t.Fatalf("session language = %q, MCP language = %q", view.AgentLanguage, host.ActiveLanguage(sandboxRow.RunID))
-	}
-	waitFor(t, "initial Solo client", func() bool {
-		sbx.mu.Lock()
-		defer sbx.mu.Unlock()
-		live := sbx.live[view.SandboxID]
-		if live == nil || live.acp == nil {
-			return false
-		}
-		assertSoloEnglishClient(t, live.acp)
-		return true
-	})
-	agent.Language = ""
-	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
-		t.Fatal(err)
-	}
-	fresh, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: agent.Name})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fresh.AgentLanguage != "zh-CN" {
-		t.Fatalf("new session language = %q, want zh-CN", fresh.AgentLanguage)
-	}
-	var stored models.SoloSession
-	if err := db.First(&stored, "id = ?", view.ID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if stored.AgentLanguage != "en" || host.ActiveLanguage(sandboxRow.RunID) != "en" {
-		t.Fatalf("session language changed after edit: stored = %q, MCP = %q", stored.AgentLanguage, host.ActiveLanguage(sandboxRow.RunID))
-	}
+	fixture.SandboxService = sbx
+	return NewSoloService(db, fixture, skills, project.New(db, nil, nil)), sbx, fg, db, host
 }
 
 func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
@@ -193,165 +151,6 @@ func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
 	messages, err := solo.Messages(view.ID, "alice")
 	if err != nil || len(messages) == 0 || messages[0].Content != "" || len(messages[0].Annotations) != 1 || messages[0].Annotations[0].Selector != "#heading" {
 		t.Fatalf("persisted pick: %+v, %v", messages, err)
-	}
-}
-
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %s", what)
-}
-
-func TestSoloSessionLifecycle(t *testing.T) {
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	solo, sbx, fg, db := newSoloFixture(t, port, 3)
-	ctx := context.Background()
-	agent, _ := solo.agents.Get("agentA")
-	agent.Capabilities = &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview}}
-	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
-		t.Fatal(err)
-	}
-
-	p, err := solo.Projects().Create(projectapi.Input{
-		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
-	}, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: p.ID}}, Text: "hello there"})
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	if v.Title != "hello there" {
-		t.Fatalf("created view: %+v", v.SoloSession)
-	}
-	if len(v.Repos) != 1 || v.Repos[0].Name != "app" || v.Repos[0].Branch != "main" || v.Repos[0].RepoDirName != "app" {
-		t.Fatalf("single repo snapshot: %+v", v.Repos)
-	}
-	id := v.ID
-
-	var msgs []models.SoloMessage
-	waitFor(t, "assistant reply", func() bool {
-		msgs, _ = solo.Messages(id, "alice")
-		for _, m := range msgs {
-			if m.Role == "assistant" {
-				return true
-			}
-		}
-		return false
-	})
-	var reply models.SoloMessage
-	for _, m := range msgs {
-		if m.Role == "assistant" {
-			reply = m
-		}
-	}
-	if reply.Content != "hi" || reply.Status != "ok" || len(reply.Events) == 0 {
-		t.Fatalf("reply: %+v", reply)
-	}
-	if msgs[0].Role != "user" || msgs[0].Content != "hello there" {
-		t.Fatalf("user message: %+v", msgs[0])
-	}
-
-	row, _ := solo.Require(id, "alice")
-	if row.Status != models.SoloStatusRunning {
-		t.Fatalf("status: %s (%s)", row.Status, row.Error)
-	}
-	var sb models.Sandbox
-	db.First(&sb, row.SandboxID)
-	if sb.Purpose != models.SandboxPurposeSolo || sb.DestroyAt != nil {
-		t.Fatalf("resident sandbox: purpose=%s destroyAt=%v", sb.Purpose, sb.DestroyAt)
-	}
-	sbx.sweepOnce(ctx)
-	if err := db.First(&models.Sandbox{}, sb.ID).Error; err != nil {
-		t.Fatalf("sweeper removed resident sandbox: %v", err)
-	}
-	sbx.CleanupIdle(ctx)
-	if err := db.First(&models.Sandbox{}, sb.ID).Error; err != nil {
-		t.Fatalf("cleanup removed resident sandbox: %v", err)
-	}
-
-	env := fg.LastCreateEnv()
-	if env["PREVIEW_DIRECT"] != "1" || env["PREVIEW_AUTO_INJECT"] != "1" {
-		t.Fatal("preview-capable Solo sandbox was created without preview configuration")
-	}
-	if env["GIT_REPOS"] != "app|https://github.com/acme/app.git|main" {
-		t.Fatalf("GIT_REPOS = %q", env["GIT_REPOS"])
-	}
-	if env["APP_ENV"] != "" || env["AGENT_FLAG"] != "1" || env["GITHUB_TOKEN"] != "" {
-		t.Fatalf("env layering: APP_ENV=%q AGENT_FLAG=%q GITHUB_TOKEN=%q", env["APP_ENV"], env["AGENT_FLAG"], env["GITHUB_TOKEN"])
-	}
-	entries, err := solo.Env(id, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := map[string]EnvSource{}
-	for _, e := range entries {
-		src[e.Key] = e.Source
-	}
-	if src["APP_ENV"] != "" || src["AGENT_FLAG"] != EnvSourceAgent || src["GITHUB_TOKEN"] != "" || src["GIT_REPOS"] != EnvSourceSystem {
-		t.Fatalf("env sources: %+v", src)
-	}
-
-	if _, err := solo.Require(id, "bob"); err == nil {
-		t.Fatal("other users must not see the session")
-	}
-	if err := solo.Delete(ctx, id, "alice"); err == nil {
-		t.Fatal("deleting a running session should fail")
-	}
-
-	if _, err := solo.Close(ctx, id, "alice"); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	row, _ = solo.Require(id, "alice")
-	if row.Status != models.SoloStatusClosed || row.ClosedAt == nil {
-		t.Fatalf("closed row: %+v", row)
-	}
-	if err := db.First(&models.Sandbox{}, sb.ID).Error; err == nil {
-		t.Fatal("close should destroy the sandbox")
-	}
-	if _, err := solo.SendWithReferences(id, "alice", "again", nil, nil); err == nil {
-		t.Fatal("send on closed session should fail")
-	}
-
-	if _, err := solo.Restart(ctx, id, "alice"); err != nil {
-		t.Fatalf("restart: %v", err)
-	}
-	waitFor(t, "restart running", func() bool {
-		r, _ := solo.Require(id, "alice")
-		return r.Status == models.SoloStatusRunning
-	})
-	row, _ = solo.Require(id, "alice")
-	if row.Restarts != 1 || !row.NeedsPreamble {
-		t.Fatalf("restart flags: restarts=%d preamble=%v", row.Restarts, row.NeedsPreamble)
-	}
-	if pre := solo.contextPreamble(id, "", prompts.Text(lang.ZH, prompts.SoloRestartHeader, nil)); !strings.Contains(pre, "hello there") {
-		t.Fatalf("preamble missing history: %q", pre)
-	}
-
-	// Destroying the sandbox outside Close flags the session.
-	if err := sbx.Destroy(ctx, row.SandboxID); err != nil {
-		t.Fatal(err)
-	}
-	row, _ = solo.Require(id, "alice")
-	if row.Status != models.SoloStatusError {
-		t.Fatalf("external destroy should mark error, got %s", row.Status)
-	}
-	if err := solo.Delete(ctx, id, "alice"); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
-	var left int64
-	db.Model(&models.SoloMessage{}).Where("session_id = ?", id).Count(&left)
-	if left != 0 {
-		t.Fatalf("messages left after delete: %d", left)
 	}
 }
 

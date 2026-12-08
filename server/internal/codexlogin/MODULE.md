@@ -35,4 +35,4 @@ The manager owns periodic renewal, in-flight requests and pending saves. Stop dr
 
 ## Tests
 
-Run `go test ./internal/codexlogin/...` from `server/`. The [sandbox continuation test](../services/codex_live_auth_test.go) also covers a live resident during renewal and re-login.
+Run `go test ./internal/codexlogin/...` from `server/`. The [sandbox continuation test](../sandboxops/resident/codex_live_auth_test.go) also covers a live resident during renewal and re-login.

@@ -16,7 +16,6 @@ import (
 // A sandbox whose gateway probes hang (guest out of memory, relay timing out)
 // must not keep the saved session from loading.
 func TestSoloGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
-	solo, sbx, _, db := newSoloFixture(t, 0, 3)
 	var probes, cancelled atomic.Int32
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		probes.Add(1)
@@ -27,7 +26,9 @@ func TestSoloGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 		}
 	}))
 	defer gateway.Close()
-	sbx.mgr = sandbox.NewManager(sandbox.NewGatewayClient(gateway.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	solo, _, _, db, _ := newSoloFixtureWithManager(t, 0, 3, func(*sandboxtest.FakeGateway) *sandbox.Manager {
+		return sandbox.NewManager(sandbox.NewGatewayClient(gateway.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	})
 	budget := soloLiveViewBudget
 	soloLiveViewBudget = 100 * time.Millisecond
 	defer func() { soloLiveViewBudget = budget }()
