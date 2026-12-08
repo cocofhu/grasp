@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -223,7 +225,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	wire.record("visit_no_token", hn.doEmbed(http.MethodGet, visitPath, nil, nil), http.StatusUnauthorized)
 
 	const soloRun, soloID = "model-catalog-solo-run", "model-catalog-solo"
-	if err := hn.h.Agents.Save(services.Agent{Name: visitWireAgent, AcpBackend: modelrouting.BackendCodex,
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: modelrouting.BackendCodex,
 		Capabilities: testPreviewCaps, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
 	}); err != nil {
 		t.Fatal(err)

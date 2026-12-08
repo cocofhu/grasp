@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -34,7 +36,7 @@ func (a sandboxLaunchAdapter) sharedWorkDir() string {
 	return a.service.shared.WorkDir()
 }
 
-func launchMCPInput(in []MCPServer) []sandbox.MCPServerSpec {
+func launchMCPInput(in []agentapi.MCPServer) []sandbox.MCPServerSpec {
 	if in == nil {
 		return nil
 	}
@@ -45,7 +47,7 @@ func launchMCPInput(in []MCPServer) []sandbox.MCPServerSpec {
 	return out
 }
 
-func launchAgentInput(agent Agent) sandboxops.LaunchAgent {
+func launchAgentInput(agent agentapi.Agent) sandboxops.LaunchAgent {
 	return sandboxops.LaunchAgent{
 		Backend: agent.AcpBackend, ModelBinding: agent.ModelBinding,
 		Env: agent.Env, CredentialBindings: agent.CredentialBindings,
@@ -54,7 +56,7 @@ func launchAgentInput(agent Agent) sandboxops.LaunchAgent {
 	}
 }
 
-func (a sandboxLaunchAdapter) Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) (*preparedAgentContainer, error) {
+func (a sandboxLaunchAdapter) Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) (*preparedAgentContainer, error) {
 	prepared, err := a.planner().Prepare(sandboxops.LaunchRequest{
 		Profile: profile, ThreadID: threadID, RunID: runID, SharedToken: sharedToken, Name: name,
 		PlatformMCP: platform, Agent: launchAgentInput(agent), Repos: extra.Repos, Language: extra.Language,
@@ -71,7 +73,7 @@ func (a sandboxLaunchAdapter) Prepare(profile, threadID, runID, sharedToken, nam
 	}, nil
 }
 
-func (a sandboxLaunchAdapter) CurrentBindings(agent Agent, repos []models.SessionRepo) (model, git string, err error) {
+func (a sandboxLaunchAdapter) CurrentBindings(agent agentapi.Agent, repos []models.SessionRepo) (model, git string, err error) {
 	return a.planner().CurrentBindings(sandboxops.LaunchAgent{
 		Backend: agent.AcpBackend, ModelBinding: agent.ModelBinding,
 	}, repos)

@@ -3,6 +3,8 @@ package services
 import (
 	"net/http"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -25,7 +27,7 @@ func visitModels(db *gorm.DB) visitmodel.Visits {
 	}
 }
 
-func visitGroup(db *gorm.DB, agent Agent) visitmodel.SelectGroup {
+func visitGroup(db *gorm.DB, agent agentapi.Agent) visitmodel.SelectGroup {
 	return func(id string) (visitmodel.SelectedGroup, error) {
 		selected, err := selectSoloConfiguration(db, agent, id)
 		if err != nil {
@@ -44,7 +46,7 @@ func GetVisitModel(db *gorm.DB, runID, nodeID string, iteration int) (VisitModel
 	return choice, visitResponseError(err)
 }
 
-func SetVisitModel(db *gorm.DB, agent Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (VisitModelChoice, error) {
+func SetVisitModel(db *gorm.DB, agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (VisitModelChoice, error) {
 	choice, err := visitModels(db).Set(visitGroup(db, agent), runID, nodeID, iteration, configurationID, modelID, effort, serviceTier)
 	return choice, visitResponseError(err)
 }
@@ -61,6 +63,6 @@ func visitResponseError(err error) error {
 	}
 }
 
-func AcceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend clicatalog.Backend, err error) {
+func AcceptVisitSelection(db *gorm.DB, agent agentapi.Agent, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend clicatalog.Backend, err error) {
 	return visitModels(db).Accept(visitGroup(db, agent), configurationID, modelID, effort)
 }

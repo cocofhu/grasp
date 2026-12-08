@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
@@ -108,6 +110,11 @@ type soloChatter interface {
 	Cancel(id uint)
 }
 
+type soloAgentCatalog interface {
+	Get(name string) (agentapi.Agent, bool)
+	Effective(agentapi.Agent) agentapi.Agent
+}
+
 // SoloService runs Solo sessions: one Agent, an optional project, a resident
 // sandbox and a FIFO of chat turns per session.
 type SoloService struct {
@@ -115,7 +122,7 @@ type SoloService struct {
 	blobs blob.Store
 
 	sbx      *SandboxService
-	agents   *AgentService
+	agents   soloAgentCatalog
 	projects *ProjectService
 	chat     soloChatter
 	// modelAlign overrides the sandbox when tests need to record or fail a
@@ -156,7 +163,7 @@ type soloTurn = soloflow.Turn
 
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
-func NewSoloService(db *gorm.DB, sbx *SandboxService, agents *AgentService, projects *ProjectService) *SoloService {
+func NewSoloService(db *gorm.DB, sbx *SandboxService, agents soloAgentCatalog, projects *ProjectService) *SoloService {
 	s := &SoloService{soloRows: soloRows{db: db}, sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
 	s.referenceSources = newReferenceModule(s, nil)
 	s.runtime = s.newSoloRuntime()
@@ -213,7 +220,7 @@ func (s *SoloService) ResourceSandbox(id, user string) (models.Sandbox, error) {
 // acceptInitialModel checks a Solo start selection against the Agent's current
 // model configuration. Empty means the primary model. The configuration itself
 // is never updated.
-func (s *SoloService) acceptInitialModel(agent Agent, requested string) (string, error) {
+func (s *SoloService) acceptInitialModel(agent agentapi.Agent, requested string) (string, error) {
 	requested = strings.TrimSpace(requested)
 	if requested == "" {
 		return "", nil

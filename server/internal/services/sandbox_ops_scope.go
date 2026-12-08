@@ -1,6 +1,7 @@
 package services
 
 import (
+	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -9,7 +10,7 @@ import (
 )
 
 // NewSandboxService builds the service.
-func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
+func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
 	s.soloResident = soloResidentPorts{

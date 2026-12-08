@@ -3,10 +3,12 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
@@ -59,9 +61,9 @@ func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
 func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	eng, db, p := setupBlockingEngine(t, slowGraph(), 3)
 	defer p.ReleaseAll()
-	agents := services.NewAgentService(t.TempDir())
+	agents := agentcatalogtest.New(t.TempDir())
 	eng.SetAgents(agents)
-	agent := services.Agent{Name: "t", AcpBackend: clicatalog.BackendCursor, Capabilities: capsPlain, Language: "en"}
+	agent := agentapi.Agent{Name: "t", AcpBackend: clicatalog.BackendCursor, Capabilities: capsPlain, Language: "en"}
 	if err := agents.Save(agent); err != nil {
 		t.Fatal(err)
 	}

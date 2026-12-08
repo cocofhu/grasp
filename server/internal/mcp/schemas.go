@@ -3,6 +3,7 @@ package mcp
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -58,7 +59,7 @@ func schemaForSetTool(tool string) (ProductSchema, bool) {
 
 // toolAllowed is the sole capability gate for grantable and set_* tools.
 func toolAllowed(caps *models.AgentCapabilities, tool string) bool {
-	for _, t := range models.GrantableTools {
+	for _, t := range agentcapabilities.GrantableTools {
 		if t == tool {
 			return caps.HasTool(tool)
 		}
@@ -75,7 +76,7 @@ func toolListed(caps *models.AgentCapabilities, tool string) bool {
 	if tool == models.ToolAskQuestion && caps.ReviewEnabled() {
 		return true
 	}
-	for _, t := range models.GrantableTools {
+	for _, t := range agentcapabilities.GrantableTools {
 		if t == tool {
 			return toolAllowed(caps, tool)
 		}

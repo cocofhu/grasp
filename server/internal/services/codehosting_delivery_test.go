@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
@@ -25,8 +28,8 @@ func TestDeliveryRoleWorkspaceBytes(t *testing.T) {
 		{"English", string(lang.EN), englishFiles},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			agent := Agent{Language: tc.language}
-			if err := ApplyCreateTemplate("deliver", &agent); err != nil {
+			agent := agentapi.Agent{Language: tc.language}
+			if err := agentcatalog.ApplyCreateTemplate("deliver", &agent); err != nil {
 				t.Fatal(err)
 			}
 			wire, err := json.Marshal(agent.Files)
@@ -37,11 +40,11 @@ func TestDeliveryRoleWorkspaceBytes(t *testing.T) {
 				t.Fatalf("delivery workspace SHA-256 = %s, want %s", got, tc.filesSHA)
 			}
 
-			custom := Agent{Language: tc.language, Files: []AgentFile{{Path: skillPath, Content: "custom delivery instructions\n"}}}
-			if err := ApplyCreateTemplate("deliver", &custom); err != nil {
+			custom := agentapi.Agent{Language: tc.language, Files: []agentapi.AgentFile{{Path: skillPath, Content: "custom delivery instructions\n"}}}
+			if err := agentcatalog.ApplyCreateTemplate("deliver", &custom); err != nil {
 				t.Fatal(err)
 			}
-			if len(custom.Files) != 2 || custom.Files[1] != (AgentFile{Path: skillPath, Content: "custom delivery instructions\n"}) {
+			if len(custom.Files) != 2 || custom.Files[1] != (agentapi.AgentFile{Path: skillPath, Content: "custom delivery instructions\n"}) {
 				t.Fatalf("custom skill was not delivered at its original path: %v", custom.Files)
 			}
 		})

@@ -1,6 +1,6 @@
 package nodereg
 
-import "github.com/cocofhu/grasp/internal/models"
+import "github.com/cocofhu/grasp/internal/agentcapabilities"
 
 // ManifestSchema is the web-facing summary of a product schema.
 type ManifestSchema struct {
@@ -25,7 +25,7 @@ type Manifest struct {
 func BuildManifest() Manifest {
 	m := Manifest{
 		NodeTypes:            Specs(),
-		Tools:                append([]string(nil), models.GrantableTools...),
+		Tools:                append([]string(nil), agentcapabilities.GrantableTools...),
 		OutputKeyToArtifact:  map[string]string{},
 		ArtifactToOutputJSON: map[string]string{},
 	}

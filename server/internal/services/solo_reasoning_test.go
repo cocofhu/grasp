@@ -66,7 +66,7 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 	}
 	agent, _ := solo.agents.Get("agentA")
 	agent.AcpBackend = "deepseek_harness"
-	if err := solo.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	sandboxRow := models.Sandbox{Name: "live-dsh", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: models.SandboxPurposeSolo, Profile: "agentA", ThreadID: "live-reasoning"}
@@ -168,13 +168,13 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 			agent, _ := solo.agents.Get("agentA")
 			agent.AcpBackend = modelrouting.Backend(currentBackend)
 			agent.ModelBinding.ConfigurationIDs = []string{current.ID, target.ID}
-			solo.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+			soloFixtureAgentCatalog(solo).SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 				if binding.ConfigurationID == target.ID {
 					return string(target.Backend), nil
 				}
 				return currentBackend, nil
 			})
-			if err := solo.agents.Save(agent); err != nil {
+			if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 				t.Fatal(err)
 			}
 			sandboxRow := models.Sandbox{Name: "old-live-route", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: models.SandboxPurposeSolo, Profile: "agentA", ThreadID: "target-reasoning"}
@@ -212,7 +212,7 @@ func prepareSoloEfforts(t *testing.T, solo *SoloService) {
 	agent, _ := solo.agents.Get("agentA")
 	agent.AcpBackend = "codex"
 	agent.Env[runtime.EnvACPBridgeReasoningEffort] = "legacy-value"
-	if err := solo.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	solo.sbx.modelBinding = func(backend string, _ *modelrouting.Binding) (modelrouting.Resolved, error) {
@@ -538,7 +538,7 @@ func TestOpenCodeSessionUsesTheSavedVariantWithoutWritingBack(t *testing.T) {
 	agent, _ := solo.agents.Get("agentA")
 	agent.AcpBackend = "opencode"
 	agent.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}
-	if err := solo.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	if got := solo.configuredOpenCodeEffort(agent, ""); got != "high" {

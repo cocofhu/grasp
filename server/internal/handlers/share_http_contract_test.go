@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -318,7 +320,7 @@ func TestAppShareAndSoloEmbedHTTPContracts(t *testing.T) {
 	if err := hn.db.Create(&models.SoloSession{ID: sessionID, UserID: "admin", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Agents.Save(services.Agent{Name: sb.Profile, AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: sb.Profile, AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
 		t.Fatal(err)
 	}
 	if err := hn.h.Preview.ReplacePreview(mcp.PreviewPort{

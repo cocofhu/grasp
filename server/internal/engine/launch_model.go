@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -42,7 +44,7 @@ func (e *Engine) normalizeLaunchModel(graph *models.Graph, launch LaunchChoice) 
 	}
 	// Launch choices follow the same workspace model inheritance as execution.
 	if catalog, ok := e.skills.(interface {
-		Effective(services.Agent) services.Agent
+		Effective(agentapi.Agent) agentapi.Agent
 	}); ok {
 		agent = catalog.Effective(agent)
 	}

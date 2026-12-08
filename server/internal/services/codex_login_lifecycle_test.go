@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -135,7 +137,7 @@ func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 			s.modelBinding = func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 				return connections.Resolve(backend, *binding)
 			}
-			agent := Agent{Name: "agentA", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
+			agent := agentapi.Agent{Name: "agentA", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
 			if err := s.skills.Save(agent); err != nil {
 				t.Fatal(err)
 			}

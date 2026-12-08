@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -21,7 +24,7 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		nodeID      string
-		change      func(*models.Sandbox, *models.SoloSession, *Agent)
+		change      func(*models.Sandbox, *models.SoloSession, *agentapi.Agent)
 		noSession   bool
 		noAgent     bool
 		noCatalog   bool
@@ -30,33 +33,35 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 		wantBinding bool
 	}{
 		{name: "legacy empty node", wantLookup: true, wantDirect: true, wantBinding: true},
-		{name: "explicit Solo node", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *Agent) { sb.NodeID = "solo" }, wantLookup: true, wantDirect: true, wantBinding: true},
+		{name: "explicit Solo node", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.NodeID = "solo" }, wantLookup: true, wantDirect: true, wantBinding: true},
 		{name: "wrong requested node", nodeID: "other", wantBinding: true},
-		{name: "wrong stored node", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *Agent) { sb.NodeID = "other" }},
-		{name: "unnamed sandbox", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *Agent) { sb.Name = "" }},
+		{name: "wrong stored node", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.NodeID = "other" }},
+		{name: "unnamed sandbox", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.Name = "" }},
 		{name: "missing session", noSession: true},
-		{name: "previous restart generation", change: func(_ *models.Sandbox, session *models.SoloSession, _ *Agent) { session.SandboxID++ }},
-		{name: "wrong session", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *Agent) { sb.ThreadID = "other-session" }},
-		{name: "wrong agent", change: func(_ *models.Sandbox, session *models.SoloSession, _ *Agent) { session.AgentName = "other-agent" }},
-		{name: "closed session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *Agent) {
+		{name: "previous restart generation", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) { session.SandboxID++ }},
+		{name: "wrong session", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.ThreadID = "other-session" }},
+		{name: "wrong agent", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
+			session.AgentName = "other-agent"
+		}},
+		{name: "closed session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
 			session.Status = models.SoloStatusClosed
 		}},
-		{name: "starting session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *Agent) {
+		{name: "starting session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
 			session.Status = models.SoloStatusStarting
 		}},
-		{name: "failed session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *Agent) {
+		{name: "failed session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
 			session.Status = models.SoloStatusError
 		}},
-		{name: "wrong purpose", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *Agent) { sb.Purpose = "run" }},
-		{name: "no preview grant", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *Agent) { agent.Capabilities.Tools = nil }, wantLookup: true, wantBinding: true},
-		{name: "nil capabilities", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *Agent) { agent.Capabilities = nil }, wantLookup: true, wantBinding: true},
+		{name: "wrong purpose", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.Purpose = "run" }},
+		{name: "no preview grant", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *agentapi.Agent) { agent.Capabilities.Tools = nil }, wantLookup: true, wantBinding: true},
+		{name: "nil capabilities", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *agentapi.Agent) { agent.Capabilities = nil }, wantLookup: true, wantBinding: true},
 		{name: "deleted agent", noAgent: true, wantLookup: true},
 		{name: "missing catalog", noCatalog: true, wantLookup: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := newTestDB(t)
-			agents := NewAgentService(t.TempDir())
-			agent := Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
+			agents := agentcatalogtest.New(t.TempDir())
+			agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
 				Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 			}}
 			sb := models.Sandbox{ID: 312, Name: "sb-solo", RunID: "solo-session-generation", Token: "persisted-token", ThreadID: "session", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, Status: "running"}
@@ -166,8 +171,8 @@ func TestPreviewServiceSoloDatabaseFailureDoesNotGrantPreview(t *testing.T) {
 
 func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	db := newTestDB(t)
-	agents := NewAgentService(t.TempDir())
-	agent := Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
+	agents := agentcatalogtest.New(t.TempDir())
+	agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
 		Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 	}}
 	if err := agents.Save(agent); err != nil {

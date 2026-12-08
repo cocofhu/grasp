@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
@@ -62,6 +66,8 @@ func (fakeProvider) ReactReply(ctx context.Context, req runtime.NodeReq, history
 type harness struct {
 	r             http.Handler
 	h             *handlers.Handlers
+	agents        *agentcatalog.Service
+	sharedAgent   *agentcatalog.Shared
 	db            *gorm.DB
 	payloadRoot   string
 	host          *mcp.Host
@@ -102,7 +108,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	}
 	host.SetPreviewExposePolicy(exposePolicy)
 	profilesRoot := t.TempDir()
-	skills := services.NewAgentService(profilesRoot)
+	skills := agentcatalogtest.New(profilesRoot)
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	sbx := services.NewSandboxService(db, mgr, skills, host, services.SandboxOptions{
@@ -156,7 +162,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := services.NewWorkspaceService(db)
 	wfSvc := services.NewWorkflowService(db)
-	sharedAgent := services.NewSharedAgentService(t.TempDir())
+	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	h := &handlers.Handlers{
 		WF:                wfSvc,
 		Workspace:         workspaceSvc,
@@ -164,6 +170,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Arts:              artifactModule.API(),
 		APIKeys:           identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:            skills,
+		AgentWorkspace:    skills,
 		SharedAgent:       sharedAgent,
 		Dash:              services.NewDashboardService(db, workspaceSvc),
 		Sbx:               sbx,
@@ -186,6 +193,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	h.Onboarding.Projects.SetGitCredentialResolver(h.Onboarding.Credentials.ResolveGitValue)
 	hn := &harness{
 		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
+		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 	}
 	hn.cookie = hn.login(t)
@@ -1514,8 +1522,8 @@ func TestHandlerDBErrorBranches(t *testing.T) {
 func TestAgentErrorBranches(t *testing.T) {
 	h := newHarness(t)
 	// Seed two agents to rename around.
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: modelrouting.BackendCursor, Name: "keep"})
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: modelrouting.BackendCursor, Name: "taken"})
+	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: modelrouting.BackendCursor, Name: "keep"})
+	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: modelrouting.BackendCursor, Name: "taken"})
 
 	// SaveAgent with a malformed body -> 400.
 	if w := h.do("PUT", "/api/agents/keep", "not-json"); w.Code != 400 {

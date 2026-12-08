@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -78,8 +80,8 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 }
 
 // soloSkills lists the managed Agent and shared skills staged by BuildConfigHome.
-func soloSkills(files []AgentFile) []string {
-	return chatcmd.SkillNames(agentFilePaths(files))
+func soloSkills(files []agentapi.AgentFile) []string {
+	return chatcmd.SkillNames(agentapi.FilePaths(files))
 }
 
 func (s *SoloService) configuredSkillNames(agentName string) []string {

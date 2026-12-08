@@ -10,6 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -81,10 +85,10 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *
 	fg.ACPPort = acpPort
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
 	root := t.TempDir()
-	skills := NewAgentService(root)
-	if err := skills.Save(Agent{
+	skills := agentcatalogtest.New(root)
+	if err := skills.Save(agentapi.Agent{
 		Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(),
-		Files: []AgentFile{{Path: "rules/a.md", Content: "# a"}},
+		Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}},
 		Env:   map[string]string{"AGENT_FLAG": "1"},
 	}); err != nil {
 		t.Fatal(err)
@@ -118,7 +122,7 @@ func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	solo, sbx, _, db, host := newSoloFixtureWithHost(t, port, 3)
 	agent, _ := solo.agents.Get("agentA")
 	agent.Language = "en"
-	if err := solo.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -144,7 +148,7 @@ func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 		return true
 	})
 	agent.Language = ""
-	if err := solo.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	fresh, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: agent.Name})
@@ -206,7 +210,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	ctx := context.Background()
 	agent, _ := solo.agents.Get("agentA")
 	agent.Capabilities = &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview}}
-	if err := solo.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 
@@ -785,4 +789,8 @@ func counts(t *testing.T, db *gorm.DB) (sessions, sandboxes int64) {
 		t.Fatal(err)
 	}
 	return sessions, sandboxes
+}
+
+func soloFixtureAgentCatalog(service *SoloService) *agentcatalog.Service {
+	return service.agents.(*agentcatalog.Service)
 }

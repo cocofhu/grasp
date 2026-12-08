@@ -5,12 +5,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -30,7 +31,7 @@ func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	agent := services.Agent{Name: "site-agent", AcpBackend: modelrouting.BackendCodeBuddy, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
+	agent := agentapi.Agent{Name: "site-agent", AcpBackend: modelrouting.BackendCodeBuddy, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)

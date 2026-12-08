@@ -2,6 +2,17 @@
 
 package clicatalog
 
+var codingToolDefaults = map[Backend]toolDefaults{
+	BackendCursor:          {"/root/.cursor", "cursor-sdk"},
+	BackendClaudeCode:      {"/root/.claude", "claude-stream-json"},
+	BackendCodeBuddy:       {"/root/.codebuddy", "codebuddy-stream-json"},
+	BackendTrae:            {"/root/.trae", "trae-acp"},
+	BackendOpenCode:        {"/root/.config/opencode", "opencode-serve"},
+	BackendCodex:           {"/root/.codex", "codex-app-server"},
+	BackendDeepSeekHarness: {"/root/.dsh", "dsh-acp"},
+	BackendKimiCode:        {"/root/.kimi-code", "kimi-code-acp"},
+}
+
 var siteCatalog = map[string]map[string][]Model{
 	"codebuddy": {
 		"internal": {

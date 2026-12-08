@@ -8,20 +8,26 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest/zipfixture"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 )
 
 func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *testing.T) {
 	_, connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
-	shared, agents := NewSharedAgentService(t.TempDir()), NewAgentService(t.TempDir())
+	root := t.TempDir()
+	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(root)
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
-	defaults := SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
+	defaults := agentapi.SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
 	if err := shared.Save(defaults); err != nil {
 		t.Fatal(err)
 	}
 	// Local values do not change the meaning of a missing inheritance switch.
 	raw := []byte(`{"acpBackend":"codex","modelBinding":{"kind":"configuration","configurationId":"unavailable-local-model"}}`)
-	dir := filepath.Join(agents.root, "default-agent")
+	dir := filepath.Join(root, "default-agent")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -48,16 +54,17 @@ func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *test
 	if err := shared.Save(defaults); err != nil {
 		t.Fatal(err)
 	}
-	if err := agents.Save(agent); !errors.Is(err, ErrInvalidAgent) {
+	if err := agents.Save(agent); !errors.Is(err, agentcatalog.ErrInvalidAgent) {
 		t.Fatal("missing shared model silently used the local model")
 	}
 }
 
 func TestAgentInheritanceJSONAndZIPPreserveExplicitChoices(t *testing.T) {
 	_, connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
-	shared, agents := NewSharedAgentService(t.TempDir()), NewAgentService(t.TempDir())
+	root := t.TempDir()
+	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(root)
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
-	if err := shared.Save(SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
+	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -69,7 +76,7 @@ func TestAgentInheritanceJSONAndZIPPreserveExplicitChoices(t *testing.T) {
 		{name: "local-model", fields: map[string]any{"inheritModel": false}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			meta := map[string]any{"name": tc.name, "schemaVersion": AgentExportSchemaVersion, "acpBackend": configuration.Backend, "modelBinding": &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
+			meta := map[string]any{"name": tc.name, "schemaVersion": agentcatalog.AgentExportSchemaVersion, "acpBackend": configuration.Backend, "modelBinding": &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
 			for key, value := range tc.fields {
 				meta[key] = value
 			}
@@ -77,11 +84,11 @@ func TestAgentInheritanceJSONAndZIPPreserveExplicitChoices(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			imported, err := agents.ImportZIP(buildTestZip(t, raw, nil), tc.name, ImportZIPCreate)
+			imported, err := agents.ImportZIP(zipfixture.BuildZIP(t, raw, nil), tc.name, agentapi.ImportZIPCreate)
 			if err != nil || imported.InheritModel != tc.model {
 				t.Fatalf("import did not preserve defaults/explicit false: %v", err)
 			}
-			stored, err := os.ReadFile(filepath.Join(agents.root, tc.name, "agent.json"))
+			stored, err := os.ReadFile(filepath.Join(root, tc.name, "agent.json"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +100,7 @@ func TestAgentInheritanceJSONAndZIPPreserveExplicitChoices(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			copy, err := agents.ImportZIP(archive, tc.name+"-copy", ImportZIPCreate)
+			copy, err := agents.ImportZIP(archive, tc.name+"-copy", agentapi.ImportZIPCreate)
 			if err != nil || copy.InheritModel != tc.model {
 				t.Fatalf("ZIP roundtrip did not preserve inheritance switches: %v", err)
 			}

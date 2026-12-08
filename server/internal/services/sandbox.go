@@ -6,6 +6,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -41,7 +44,7 @@ type codexResidentOps interface {
 type SandboxService struct {
 	db                      *gorm.DB
 	mgr                     *sandbox.Manager
-	skills                  *AgentService
+	skills                  *agentcatalog.Service
 	soloScope               soloSandboxScope
 	launcher                agentLauncher
 	removeResident          func(context.Context, uint) error
@@ -50,7 +53,7 @@ type SandboxService struct {
 	resumeGuest             func(context.Context, sandboxapi.ResumeTarget, func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error)
 	ledger                  ledgerapi.Writer
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
-	shared *SharedAgentService
+	shared *agentcatalog.Shared
 
 	profilesRoot         string
 	mcpEndpoint          string
@@ -118,7 +121,7 @@ type liveSandbox struct {
 	prepared                *preparedAgentContainer
 	// soloRouteAgent identifies the applied route between re-prime completion
 	// and Solo's persistence write. It never changes the saved Agent profile.
-	soloRouteAgent *Agent
+	soloRouteAgent *agentapi.Agent
 	switching      bool
 	busy           bool
 }
@@ -136,7 +139,7 @@ type SandboxOptions struct {
 	// MemoryTrim returns idle E2B guests' page cache to the host pool.
 	MemoryTrim MemoryTrimPolicy
 	// SharedAgent optional baseline used by Open / OpenAgentSandbox.
-	SharedAgent *SharedAgentService
+	SharedAgent *agentcatalog.Shared
 	// CredentialReferences resolves ${credential:<id>} values for MCP
 	// templates without placing those values in the process environment.
 	CredentialReferences func() map[string]string
@@ -169,7 +172,7 @@ type SandboxView struct {
 	EndpointTransport string            `json:"endpointTransport,omitempty"`
 }
 
-func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
+func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
 	if opts.IdleTTL <= 0 {
 		opts.IdleTTL = 6 * time.Hour
 	}
@@ -202,7 +205,7 @@ func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, op
 }
 
 // SetSharedAgent wires the shared workspace files and ordinary defaults.
-func (s *SandboxService) SetSharedAgent(shared *SharedAgentService) {
+func (s *SandboxService) SetSharedAgent(shared *agentcatalog.Shared) {
 	if s == nil {
 		return
 	}
@@ -210,11 +213,11 @@ func (s *SandboxService) SetSharedAgent(shared *SharedAgentService) {
 }
 
 // effectiveAgent merges shared workspace defaults without granting authorization.
-func (s *SandboxService) effectiveAgent(agent Agent) Agent {
+func (s *SandboxService) effectiveAgent(agent agentapi.Agent) agentapi.Agent {
 	if s == nil || s.shared == nil {
-		return ExtendOverlay(SharedAgentConfig{}, agent)
+		return agentcatalog.ExtendOverlay(agentapi.SharedAgentConfig{}, agent)
 	}
-	return ExtendOverlay(s.shared.Get(), agent)
+	return agentcatalog.ExtendOverlay(s.shared.Get(), agent)
 }
 
 // IdleTTL and MaxSandboxes expose the shared live policy.

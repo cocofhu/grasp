@@ -5,6 +5,10 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -15,10 +19,10 @@ import (
 func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 	db, connections, configurations, _, connection, primary := newModelConfigurationFixture(t)
 	sharedRoot, agentRoot := t.TempDir(), t.TempDir()
-	shared, agents := NewSharedAgentService(sharedRoot), NewAgentService(agentRoot)
+	shared, agents := agentcatalogtest.NewShared(sharedRoot), agentcatalogtest.New(agentRoot)
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
 	ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}
-	if err := shared.Save(SharedAgentConfig{ModelBinding: ref}); err != nil {
+	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: ref}); err != nil {
 		t.Fatal(err)
 	}
 	for _, inherited := range []bool{false, true} {
@@ -26,20 +30,20 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 		if inherited {
 			name = "inherited-all"
 		}
-		if err := agents.Save(Agent{Name: name, AcpBackend: modelrouting.Backend(primary.Backend), InheritModel: inherited, ModelBinding: ref}); err != nil {
+		if err := agents.Save(agentapi.Agent{Name: name, AcpBackend: modelrouting.Backend(primary.Backend), InheritModel: inherited, ModelBinding: ref}); err != nil {
 			t.Fatal(err)
 		}
 		archive, err := agents.ExportZIP(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		copy, err := agents.ImportZIP(archive, name+"-copy", ImportZIPCreate)
+		copy, err := agents.ImportZIP(archive, name+"-copy", agentapi.ImportZIPCreate)
 		if err != nil || !reflect.DeepEqual(copy.ModelBinding, ref) || copy.InheritModel != inherited {
 			t.Fatalf("ZIP lost dynamic binding: %+v %v", copy.ModelBinding, err)
 		}
 	}
 	// Re-open both services to prove this is persisted, not an in-memory expansion.
-	shared, agents = NewSharedAgentService(sharedRoot), NewAgentService(agentRoot)
+	shared, agents = agentcatalogtest.NewShared(sharedRoot), agentcatalogtest.New(agentRoot)
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
 	if !reflect.DeepEqual(shared.Get().ModelBinding, ref) {
 		t.Fatal("shared config lost allConfigurations on disk")
@@ -60,7 +64,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 		t.Fatalf("later group not available through inherited defaults: %+v %v", selected, err)
 	}
 	// Editing the shared option takes effect for inheriting Agents only.
-	if err := shared.Save(SharedAgentConfig{ModelBinding: modelrouting.ConfigurationReference(primary.ID)}); err != nil {
+	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: modelrouting.ConfigurationReference(primary.ID)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := selectSoloConfiguration(db, agents.Effective(inherited), later.ID); err == nil {
@@ -74,7 +78,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 
 func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testing.T) {
 	db, connections, configurations, _, _, primary := newModelConfigurationFixture(t)
-	agent := Agent{Name: "all", AcpBackend: modelrouting.Backend(primary.Backend), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}}
+	agent := agentapi.Agent{Name: "all", AcpBackend: modelrouting.Backend(primary.Backend), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}}
 	// The Agent exists before the second group and its own credentials are added.
 	credentials := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	key, err := credentials.Create(CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Later Cursor", Value: "later-cursor-key"})
@@ -121,9 +125,9 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		t.Fatalf("dynamic mode bypassed revoked credentials: %v", err)
 	}
 	// An unrelated invalid group does not block saving/running the valid default.
-	shared, agents := NewSharedAgentService(t.TempDir()), NewAgentService(t.TempDir())
+	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(t.TempDir())
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
-	if err := shared.Save(SharedAgentConfig{ModelBinding: agent.ModelBinding}); err != nil {
+	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: agent.ModelBinding}); err != nil {
 		t.Fatal("unrelated revoked group blocked shared defaults", err)
 	}
 	if err := agents.Save(agent); err != nil {
@@ -154,7 +158,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	if _, err := selectSoloConfiguration(db, agent, ""); err == nil {
 		t.Fatal("missing default silently switched to another configured group")
 	}
-	if err := agents.Save(agent); !errors.Is(err, ErrInvalidAgent) {
+	if err := agents.Save(agent); !errors.Is(err, agentcatalog.ErrInvalidAgent) {
 		t.Fatalf("saving a dynamic binding with a missing default succeeded: %v", err)
 	}
 }

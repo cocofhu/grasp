@@ -16,7 +16,7 @@ are **not** published to the public help site.
 | [`AGENTS.md`](../../AGENTS.md) (repository root) | Short rules for humans and coding agents: directory roles, path→local commands, gates, pitfalls, do-not-touch | Role-pack missions, full environment setup, or a running journal |
 | [`docs/agent/README.md`](README.md) (this file) | Boundaries between those documents, and when to write the internal log | A second copy of commands or thresholds |
 | [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | Environment, layout, and the full contribution flow | The hard command and gate checklist (that stays in root `AGENTS.md`) |
-| `server/internal/services/team_embed/<Role>/workspace/AGENTS.md` (English: `workspace.en/`) | Platform role-pack mission and the single delivery contract for that role; the only copy, embedded into the server and packed by `agents/pack.sh` | Repository contribution rules. Do not replace or rewrite the root `AGENTS.md` with a role pack; leave role packs alone unless the task is the role pack itself |
+| `server/internal/agentcatalog/internal/app/team_embed/<Role>/workspace/AGENTS.md` (English: `workspace.en/`) | Platform role-pack mission and the single delivery contract for that role; the only copy, embedded into the server and packed by `agents/pack.sh` | Repository contribution rules. Do not replace or rewrite the root `AGENTS.md` with a role pack; leave role packs alone unless the task is the role pack itself |
 | [`docs/dev/devlog/`](../dev/devlog/README.md) | Internal development log (Chinese). One file per entry, `YYYY-MM/YYYY-MM-DD-<slug>.md` | Public release notes |
 
 Same filename, different jobs: root `AGENTS.md` is the repo rule. A role-pack

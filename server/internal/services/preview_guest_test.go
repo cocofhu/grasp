@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -39,7 +41,7 @@ func TestPreviewGuestSkillPromptUsesResidentAndFrozenLanguage(t *testing.T) {
 		t.Fatal("fixture agent missing")
 	}
 	agent.Layout.ConfigRoot = configuredRoot
-	agent.Files = append(agent.Files, AgentFile{Path: "skills/configured/SKILL.md", Content: "configured instructions"})
+	agent.Files = append(agent.Files, agentapi.AgentFile{Path: "skills/configured/SKILL.md", Content: "configured instructions"})
 	if err := s.skills.Save(agent); err != nil {
 		t.Fatal(err)
 	}

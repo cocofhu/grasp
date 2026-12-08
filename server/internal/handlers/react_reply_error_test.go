@@ -9,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -43,9 +44,9 @@ func TestWorkspaceAgentsErrorUsesImportSentinels(t *testing.T) {
 		err  error
 		code int
 	}{
-		{fmt.Errorf("import failed: %w", services.ErrWorkspaceImportMode), http.StatusBadRequest},
-		{errors.New(services.ErrWorkspaceImportMode.Error()), http.StatusInternalServerError},
-		{fmt.Errorf("import failed: %w", services.ErrWorkspaceBundleNestedZip), http.StatusBadRequest},
+		{fmt.Errorf("import failed: %w", agentcatalog.ErrWorkspaceImportMode), http.StatusBadRequest},
+		{errors.New(agentcatalog.ErrWorkspaceImportMode.Error()), http.StatusInternalServerError},
+		{fmt.Errorf("import failed: %w", agentcatalog.ErrWorkspaceBundleNestedZip), http.StatusBadRequest},
 	} {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
@@ -56,7 +57,7 @@ func TestWorkspaceAgentsErrorUsesImportSentinels(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	writeWorkspaceAgentsError(c, services.ErrWorkspaceBundleNestedZip)
+	writeWorkspaceAgentsError(c, agentcatalog.ErrWorkspaceBundleNestedZip)
 	if !strings.Contains(w.Body.String(), `"code":"`+string(apperr.BundleNestedZIP)+`"`) {
 		t.Errorf("coded import error lost its code: %s", w.Body)
 	}

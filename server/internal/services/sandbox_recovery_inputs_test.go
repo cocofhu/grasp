@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -153,7 +155,7 @@ func TestColdRecoveryResolvesCurrentPrivateGitAndMCPWithoutCloning(t *testing.T)
 	f := newStopFixture(t)
 	row := f.recovery(t)
 	agent, _ := f.sbx.skills.Get(row.Profile)
-	agent.MCP = []MCPServer{{Name: "private-tool", URL: "http://new-mcp/service", Headers: map[string]string{"Authorization": "${credential:selected-mcp}"}}}
+	agent.MCP = []agentapi.MCPServer{{Name: "private-tool", URL: "http://new-mcp/service", Headers: map[string]string{"Authorization": "${credential:selected-mcp}"}}}
 	if err := f.sbx.skills.Save(agent); err != nil {
 		t.Fatal(err)
 	}

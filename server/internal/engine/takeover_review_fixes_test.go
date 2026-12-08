@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -207,9 +209,9 @@ func TestRestartAfterParkedTakeoverThenConfirm(t *testing.T) {
 	}
 }
 
-type fakeSkills map[string]services.Agent
+type fakeSkills map[string]agentapi.Agent
 
-func (f fakeSkills) Get(name string) (services.Agent, bool) { a, ok := f[name]; return a, ok }
+func (f fakeSkills) Get(name string) (agentapi.Agent, bool) { a, ok := f[name]; return a, ok }
 
 // TestRefreshReviewFlagNeverPersistsTakeoverOverlay (S5): refreshing another
 // node's review flag writes only that node into the stored graph; the

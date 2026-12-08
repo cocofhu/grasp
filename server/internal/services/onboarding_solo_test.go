@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -58,9 +61,9 @@ func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 			if len(solo.Env) != 0 || len(solo.CredentialBindings) != 0 {
 				t.Fatalf("Solo must have no skills or workflow settings: %+v", solo)
 			}
-			wantMCP := []services.MCPServer{}
-			for _, id := range []string{services.MCPPresetGraspTool, services.MCPPresetBrowser, services.MCPPresetDesktop} {
-				m, ok := services.MCPPresetServer(id)
+			wantMCP := []agentapi.MCPServer{}
+			for _, id := range []string{agentcatalog.MCPPresetGraspTool, agentcatalog.MCPPresetBrowser, agentcatalog.MCPPresetDesktop} {
+				m, ok := agentcatalog.MCPPresetServer(id)
 				if !ok {
 					t.Fatalf("preset %q is missing", id)
 				}
@@ -77,7 +80,7 @@ func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 			if solo.AcpBackend != "cursor" || solo.InheritModel || solo.ModelBinding == nil || solo.ModelBinding.Kind != "configuration" || solo.ModelBinding.ConfigurationID != "model-onboarding" {
 				t.Fatalf("Solo must use the selected default model: %+v", solo)
 			}
-			if solo.Layout.ConfigRoot != services.DefaultConfigRootForBackend("cursor") || solo.Layout.WorkspaceDir != services.DefaultWorkspaceDir {
+			if solo.Layout.ConfigRoot != agentcatalog.DefaultConfigRootForBackend("cursor") || solo.Layout.WorkspaceDir != agentcatalog.DefaultWorkspaceDir {
 				t.Fatalf("Solo layout is not runnable: %+v", solo.Layout)
 			}
 			workflow, ok := svc.WF.Get(result.WorkflowID)
@@ -95,10 +98,10 @@ func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 
 func TestOnboardingKeepsExistingSolo(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	if err := svc.Skills.Save(services.Agent{
+	if err := svc.Skills.Save(agentapi.Agent{
 		Name: services.OnboardingSoloAgentName, AcpBackend: "cursor",
 		ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "model-onboarding-alt"},
-		Files:        []services.AgentFile{{Path: "AGENTS.md", Content: "My customized Solo instructions"}},
+		Files:        []agentapi.AgentFile{{Path: "AGENTS.md", Content: "My customized Solo instructions"}},
 		Env:          map[string]string{"PROJECT_LANGUAGE": "Go"},
 	}); err != nil {
 		t.Fatal(err)
@@ -129,7 +132,7 @@ func TestOnboardingSwitchesSoloLanguage(t *testing.T) {
 	for _, first := range []string{"zh-CN", "en"} {
 		t.Run(first, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			bootstrap := func(language string) services.Agent {
+			bootstrap := func(language string) agentapi.Agent {
 				t.Helper()
 				result, err := svc.Bootstrap(services.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"})
 				if err != nil || result.SoloLanguageKept {
@@ -140,7 +143,7 @@ func TestOnboardingSwitchesSoloLanguage(t *testing.T) {
 			}
 			solo := bootstrap(first)
 			original := solo.Files[0]
-			solo.Files = append(solo.Files, services.AgentFile{Path: "skills/custom.md", Content: "user notes"})
+			solo.Files = append(solo.Files, agentapi.AgentFile{Path: "skills/custom.md", Content: "user notes"})
 			solo.Env["CUSTOM"] = "yes"
 			solo.ModelBinding.ConfigurationID = "model-onboarding-alt"
 			if err := svc.Skills.Save(solo); err != nil {
@@ -175,12 +178,12 @@ func TestOnboardingSwitchesSoloLanguage(t *testing.T) {
 }
 
 func TestOnboardingReportsCustomizedSoloLanguage(t *testing.T) {
-	editInstructions := func(a *services.Agent) { a.Files[0].Content += "\nUser instructions" }
-	removeInstructions := func(a *services.Agent) { a.Files = nil }
-	setEnglish := func(a *services.Agent) { a.Language = "en" }
+	editInstructions := func(a *agentapi.Agent) { a.Files[0].Content += "\nUser instructions" }
+	removeInstructions := func(a *agentapi.Agent) { a.Files = nil }
+	setEnglish := func(a *agentapi.Agent) { a.Language = "en" }
 	for _, tc := range []struct {
 		name, initial, target string
-		edit                  func(*services.Agent)
+		edit                  func(*agentapi.Agent)
 		wantWarning           bool
 	}{
 		{"edited Chinese instructions", "zh-CN", "zh-CN", editInstructions, false},
@@ -217,7 +220,7 @@ func TestOnboardingReportsCustomizedSoloLanguage(t *testing.T) {
 }
 
 func TestOnboardingKeepsUnusableSoloFiles(t *testing.T) {
-	for _, file := range []string{services.WorkDirName, "agent.json"} {
+	for _, file := range []string{agentcatalog.WorkDirName, "agent.json"} {
 		t.Run(file, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
 			req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "zh-CN"}

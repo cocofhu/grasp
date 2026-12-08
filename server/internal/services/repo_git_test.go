@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -43,22 +45,6 @@ func serviceGitValue(id string) (runtime.GitCredentialValue, bool) {
 	}
 }
 
-func TestAgentSaveDropsGitAuthorization(t *testing.T) {
-	s := NewAgentService(t.TempDir())
-	a := Agent{Name: "git-agent", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding(),
-		Env: map[string]string{"GITLAB_URL": "https://gitlab.example", "FEATURE": "keep"}}
-	if err := s.Save(a); err != nil {
-		t.Fatal(err)
-	}
-	got, _ := s.Get(a.Name)
-	if got.Env["GITLAB_URL"] != "" || got.Env["FEATURE"] != "keep" {
-		t.Fatalf("env = %+v", got.Env)
-	}
-	if withoutGitAuthorizationBindings(nil) != nil || withoutGitAuthorizationEnv(nil) != nil {
-		t.Fatal("nil input changed")
-	}
-}
-
 func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	db := newTestDB(t)
 	acp, port := fakeACPServer(t)
@@ -76,7 +62,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	defer config.StoreConfig(previous)
 	store := sandbox.NewBundleStore()
 	s.mgr = sandbox.NewManager(ds.fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
-	agent := Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding(), Env: map[string]string{"GITLAB_TOKEN": "unselected"}}
+	agent := agentapi.Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding(), Env: map[string]string{"GITLAB_TOKEN": "unselected"}}
 	row := models.Sandbox{Name: "git-stage", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, Status: "creating", Token: "test-password"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -143,7 +129,7 @@ func TestRepoCredentialFailureBlocksSandboxStart(t *testing.T) {
 	s.gitCredential = serviceGitValue
 	s.project = serviceRepoLookup(models.Project{ID: "p", CredentialID: "gone"})
 	repos := []models.SessionRepo{{ProjectID: "p", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
-	agent := Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding()}
+	agent := agentapi.Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding()}
 	row := models.Sandbox{Name: "git-invalid", Status: "creating"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)

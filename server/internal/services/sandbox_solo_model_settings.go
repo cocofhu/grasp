@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -141,7 +143,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 	return view, nil
 }
 
-func (s *SoloService) reasoningEfforts(agent Agent, requestedModel string) []string {
+func (s *SoloService) reasoningEfforts(agent agentapi.Agent, requestedModel string) []string {
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return nil
 	}
@@ -173,7 +175,7 @@ func (s *SoloService) reasoningEfforts(agent Agent, requestedModel string) []str
 
 // lockedEffort is a custom token saved for this model. It is not a chat menu
 // entry: the session keeps it and cannot pick another level.
-func (s *SoloService) lockedEffort(agent Agent, model string) (string, bool) {
+func (s *SoloService) lockedEffort(agent agentapi.Agent, model string) (string, bool) {
 	pinned := s.configuredOpenCodeEffort(agent, model)
 	if pinned == "" {
 		return "", false
@@ -189,7 +191,7 @@ func (s *SoloService) lockedEffort(agent Agent, model string) (string, bool) {
 // configuredOpenCodeEffort is the variant saved on the model group. An empty
 // result means the run uses OpenCode's default. A session can still change the
 // variant afterwards without writing it back here.
-func (s *SoloService) configuredOpenCodeEffort(agent Agent, model string) string {
+func (s *SoloService) configuredOpenCodeEffort(agent agentapi.Agent, model string) string {
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(string(agent.AcpBackend)) != string(modelrouting.BackendOpenCode) {
 		return ""
 	}
@@ -211,7 +213,7 @@ func (s *SoloService) configuredOpenCodeEffort(agent Agent, model string) string
 	return effort
 }
 
-func (s *SoloService) validateReasoningEffort(agent Agent, model, effort string) error {
+func (s *SoloService) validateReasoningEffort(agent agentapi.Agent, model, effort string) error {
 	if effort == "" {
 		return nil
 	}
@@ -229,7 +231,7 @@ func (s *SoloService) validateReasoningEffort(agent Agent, model, effort string)
 // liveReasoningEfforts uses a running DSH session's negotiated ACP choices only
 // for that exact current model. It never assigns those choices to another model
 // or writes them into the shared model catalog.
-func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.SoloSession, agent Agent, model string) []string {
+func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.SoloSession, agent agentapi.Agent, model string) []string {
 	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != modelrouting.BackendDeepSeekHarness || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
 		return nil
 	}
@@ -280,7 +282,7 @@ func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.Solo
 	return append([]string{}, state.ReasoningEfforts...)
 }
 
-func (s *SoloService) validateSessionReasoningEffort(ctx context.Context, row *models.SoloSession, agent Agent, model, effort string) error {
+func (s *SoloService) validateSessionReasoningEffort(ctx context.Context, row *models.SoloSession, agent agentapi.Agent, model, effort string) error {
 	if effort == "" {
 		return nil
 	}
@@ -322,7 +324,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 	var changed, resumed bool
 	var err error
 	if s.sbx != nil && s.modelAlign == nil {
-		var agent Agent
+		var agent agentapi.Agent
 		agent, err = s.sessionAgent(row)
 		if err != nil {
 			return false, err
@@ -440,7 +442,7 @@ func (s *SoloService) resolveChatEffort(ctx context.Context, row *models.SoloSes
 
 // toolDefaultEffort is the level a platform tool runs the model at when its
 // catalog says; empty otherwise.
-func (s *SoloService) toolDefaultEffort(agent Agent, requestedModel string) string {
+func (s *SoloService) toolDefaultEffort(agent agentapi.Agent, requestedModel string) string {
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return ""
 	}

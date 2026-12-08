@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -67,17 +69,17 @@ func (h *Handlers) SetVisitModel(c *gin.Context) {
 	c.JSON(http.StatusOK, choice)
 }
 
-func (h *Handlers) visitModelAgent(runID, nodeID string) (services.Agent, bool) {
+func (h *Handlers) visitModelAgent(runID, nodeID string) (agentapi.Agent, bool) {
 	if h.Agents == nil || h.Runs == nil {
-		return services.Agent{}, false
+		return agentapi.Agent{}, false
 	}
 	run, ok := h.Runs.Get(runID)
 	if !ok {
-		return services.Agent{}, false
+		return agentapi.Agent{}, false
 	}
 	node := run.Graph.FindNode(nodeID)
 	if node == nil {
-		return services.Agent{}, false
+		return agentapi.Agent{}, false
 	}
 	return h.previewModelAgent(models.AgentProfile(node.Config))
 }

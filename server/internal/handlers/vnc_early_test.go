@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -26,7 +28,7 @@ func TestSandboxVNCRecycledAndBadHost(t *testing.T) {
 	}
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	skills := services.NewAgentService(t.TempDir())
+	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcp.NewHost(services.NewArtifactService(db))
 	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})

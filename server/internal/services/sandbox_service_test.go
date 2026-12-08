@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -61,9 +64,9 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	ds.fg = fg
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skillsRoot := t.TempDir()
-	skills := NewAgentService(skillsRoot)
+	skills := agentcatalogtest.New(skillsRoot)
 	// Create an agent so sandbox starts can resolve a profile.
-	if err := skills.Save(Agent{Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(), Files: []AgentFile{{Path: "rules/a.md", Content: "# a"}}}); err != nil {
+	if err := skills.Save(agentapi.Agent{Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(), Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}}}); err != nil {
 		t.Fatal(err)
 	}
 	ds.host = mcp.NewHost(NewArtifactService(db))
@@ -146,7 +149,7 @@ func TestSandboxServiceDefaults(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
-	skills := NewAgentService(t.TempDir())
+	skills := agentcatalogtest.New(t.TempDir())
 	host := mcp.NewHost(NewArtifactService(db))
 	// Zero options -> defaults filled in.
 	s := NewSandboxService(db, mgr, skills, host, SandboxOptions{}, ledgertest.Writer(db))
@@ -1091,7 +1094,7 @@ func TestSoloSandboxStartUsesOnlySelectedModelConfiguration(t *testing.T) {
 	ds := &dockerState{acpPort: port}
 	s := newSandboxService(t, db, ds)
 
-	effective := Agent{
+	effective := agentapi.Agent{
 		Name:         "agentA",
 		AcpBackend:   "opencode",
 		ModelBinding: sandboxTestModelBinding(),
@@ -1099,7 +1102,7 @@ func TestSoloSandboxStartUsesOnlySelectedModelConfiguration(t *testing.T) {
 			"GRASP_OPENCODE_PROVIDER": "tencent-tokenhub",
 			"ACP_BRIDGE_MODEL":        "deepseek/deepseek-flash",
 		},
-		Layout: AgentLayout{
+		Layout: agentapi.AgentLayout{
 			ConfigRoot:   "/root/.config/opencode",
 			WorkspaceDir: "/root/workspace",
 		},

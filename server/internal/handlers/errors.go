@@ -5,6 +5,8 @@ import (
 	"maps"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -43,16 +45,16 @@ var serviceErrorCodes = []struct {
 	{services.ErrRunNotFound, apperr.RunNotFound},
 	{services.ErrWorkflowNotFound, apperr.WorkflowNotFound},
 	{services.ErrArtifactNotFound, apperr.ArtifactRecordNotFound},
-	{services.ErrInvalidAgentName, apperr.AgentNameInvalid},
-	{services.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
-	{services.ErrInvalidAgent, apperr.AgentInvalid},
+	{agentcatalog.ErrInvalidAgentName, apperr.AgentNameInvalid},
+	{agentcatalog.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
+	{agentcatalog.ErrInvalidAgent, apperr.AgentInvalid},
 	{services.ErrArtifactRunNotTerminal, apperr.ArtifactDeleteRunActive},
 	{services.ErrRunNotDeletable, apperr.RunDeleteActive},
 	{services.ErrWorkflowVersionNotFound, apperr.WorkflowVersionNotFound},
 	{services.ErrTeamValidation, apperr.TeamSetupInvalid},
 	{services.ErrTeamAgentConflict, apperr.AgentNameTaken},
 	{services.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},
-	{services.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
+	{agentcatalog.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
 	{workspaceapi.ErrWorkspaceMissing, apperr.WorkspaceMissing},
 	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
 	{services.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},

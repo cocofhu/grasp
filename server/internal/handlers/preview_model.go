@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"slices"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -15,18 +17,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handlers) previewModelAgent(name string) (services.Agent, bool) {
+func (h *Handlers) previewModelAgent(name string) (agentapi.Agent, bool) {
 	if name == "" || h.Agents == nil {
-		return services.Agent{}, false
+		return agentapi.Agent{}, false
 	}
 	agent, found := h.Agents.Get(name)
 	if !found {
-		return services.Agent{}, false
+		return agentapi.Agent{}, false
 	}
 	return h.Agents.Effective(agent), true
 }
 
-func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent, found bool) {
+func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent, found bool) {
 	if !found || h.ModelConfigurations == nil || h.ModelConnections == nil {
 		writeError(c, errModelCatalogUnavailable)
 		return
@@ -166,7 +168,7 @@ func (h *Handlers) PublicAppPreviewModelCatalog(c *gin.Context) {
 		h.writePreviewGuestModelCatalog(c, sb)
 		return
 	}
-	var agent services.Agent
+	var agent agentapi.Agent
 	var found bool
 	if sb.Purpose == models.SandboxPurposeSolo {
 		agent, found = h.previewModelAgent(sb.Profile)

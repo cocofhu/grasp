@@ -7,6 +7,8 @@ import (
 	"context"
 	"sync"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
@@ -35,8 +37,9 @@ type Handlers struct {
 	Runs                *services.RunService
 	Arts                api.Service
 	APIKeys             identityapi.WorkflowAPIKeys
-	Agents              *services.AgentService
-	SharedAgent         *services.SharedAgentService
+	Agents              agentapi.Profiles
+	AgentWorkspace      agentapi.Workspace
+	SharedAgent         agentapi.SharedSettings
 	Dash                *services.DashboardService
 	Sbx                 *services.SandboxService
 	SandboxGuest        sandboxops.GuestChat

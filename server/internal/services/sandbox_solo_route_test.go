@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -61,7 +63,7 @@ func (f *fakeSoloRouteRuntime) Connect(_ context.Context, _ *sandbox.Sandbox, _ 
 	return &sandbox.ACPClient{}, nil
 }
 
-func soloRouteFixture(t *testing.T) (*SandboxService, *models.Sandbox, Agent, Agent, *fakeSoloRouteRuntime) {
+func soloRouteFixture(t *testing.T) (*SandboxService, *models.Sandbox, agentapi.Agent, agentapi.Agent, *fakeSoloRouteRuntime) {
 	t.Helper()
 	db := newTestDB(t)
 	s := newSandboxService(t, db, &dockerState{})
@@ -284,7 +286,7 @@ func failSoloSessionSaves(t *testing.T, s *SandboxService) {
 	}
 }
 
-func forgetSoloRouteRollback(t *testing.T, s *SandboxService, row *models.Sandbox, target Agent) {
+func forgetSoloRouteRollback(t *testing.T, s *SandboxService, row *models.Sandbox, target agentapi.Agent) {
 	t.Helper()
 	old := s.live[row.ID]
 	_ = os.RemoveAll(old.home)

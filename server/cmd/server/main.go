@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
@@ -34,6 +35,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/router"
@@ -102,7 +104,7 @@ func main() {
 		}
 		return
 	}
-	freshDirs := []string{cfg.Storage.BlobsRoot, cfg.Engine.ProfilesRoot, services.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot)}
+	freshDirs := []string{cfg.Storage.BlobsRoot, cfg.Engine.ProfilesRoot, agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot)}
 	if !cfg.SoloBackup.S3.Enabled() {
 		freshDirs = append(freshDirs, cfg.SoloBackup.LocalDir)
 	}
@@ -222,7 +224,6 @@ func main() {
 	codexLoginMgr := services.NewCodexLoginManager(credentialSvc, codexLogins, services.CodexLoginManagerConfig{
 		RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
 	})
-	sharedAgentSvc := services.NewSharedAgentService(services.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot))
 	modelConnectionSvc := modelconfig.NewConnections(db)
 	modelConfigurationSvc := modelconfig.NewConfigurations(db)
 	resolveModelBinding := func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
@@ -242,7 +243,7 @@ func main() {
 		_, err = resolveModelBinding(string(configuration.Backend), binding)
 		return string(configuration.Backend), err
 	}
-	sharedAgentSvc.SetModelResolver(resolveModelConfiguration)
+	sharedAgentSvc := agentcatalog.NewShared(agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot), resolveModelConfiguration)
 	// The catalog provides model choices; saved model configurations determine execution.
 	openCodeCatalog := opencodecatalog.New(cfg.Sandbox.OpenCodeCatalogURL)
 	sshKeyPath := sandbox.DataPlaneKeyPath(cfg.SecretsKeyFile())
@@ -418,12 +419,13 @@ func main() {
 	// SSH inject. Empty → OS temp dir (see config.Sandbox.WorkDir).
 	sandbox.HomeBaseDir = cfg.Sandbox.WorkDir
 
-	agentSvc := services.NewAgentService(cfg.Engine.ProfilesRoot)
-	agentSvc.SetSharedAgent(sharedAgentSvc)
-	agentSvc.SetModelConfigurationResolver(resolveModelConfiguration)
-	agentSvc.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := resolveModelBinding(backend, binding)
-		return err
+	agentSvc := agentcatalog.New(cfg.Engine.ProfilesRoot, agentcatalog.Options{
+		Shared: sharedAgentSvc, ValidateCapabilities: nodereg.ValidateCapabilities,
+		ResolveModelConfiguration: resolveModelConfiguration,
+		ValidateModelBinding: func(backend string, binding *modelrouting.Binding) error {
+			_, err := resolveModelBinding(backend, binding)
+			return err
+		},
 	})
 	eng.SetAgents(agentSvc)
 	sbxMgr := sandbox.NewManager(sbxGateway, sandbox.ManagerOptions{
@@ -577,6 +579,7 @@ func main() {
 		Arts:                artifactModule.API(),
 		APIKeys:             identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:              agentSvc,
+		AgentWorkspace:      agentSvc,
 		SharedAgent:         sharedAgentSvc,
 		Dash:                services.NewDashboardService(db, workspaceSvc),
 		Sbx:                 sbxSvc,

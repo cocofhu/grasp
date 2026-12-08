@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 const (
@@ -159,7 +160,7 @@ func seedVisitWireRun(t *testing.T, hn *harness, runID, nodeID string) models.Re
 			ModelID: visitWirePrimary, AuxiliaryModelIDs: []string{visitWireAuxiliary},
 		},
 	})
-	if err := hn.h.Agents.Save(services.Agent{
+	if err := hn.h.Agents.Save(agentapi.Agent{
 		Name: visitWireAgent, AcpBackend: modelrouting.BackendCodex, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
 	}); err != nil {
 		t.Fatal(err)

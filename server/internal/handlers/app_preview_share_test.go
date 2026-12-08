@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
@@ -88,7 +90,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := hn.h.Agents.Save(services.Agent{
+			if err := hn.h.Agents.Save(agentapi.Agent{
 				Name: sb.Profile, AcpBackend: modelrouting.BackendCursor, Capabilities: testPreviewCaps,
 				ModelBinding: modelrouting.ConfigurationReference("preview-model-group"),
 			}); err != nil {

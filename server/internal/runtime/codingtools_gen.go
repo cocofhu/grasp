@@ -2,17 +2,4 @@
 
 package runtime
 
-import "github.com/cocofhu/grasp/internal/modelrouting"
-
 const EnvTraeCLIToken = "TRAECLI_PERSONAL_ACCESS_TOKEN"
-
-var codingToolDefaults = map[modelrouting.Backend]codingToolDefault{
-	modelrouting.BackendCursor:          {"/root/.cursor", "cursor-sdk"},
-	modelrouting.BackendClaudeCode:      {"/root/.claude", "claude-stream-json"},
-	modelrouting.BackendCodeBuddy:       {"/root/.codebuddy", "codebuddy-stream-json"},
-	modelrouting.BackendTrae:            {"/root/.trae", "trae-acp"},
-	modelrouting.BackendOpenCode:        {"/root/.config/opencode", "opencode-serve"},
-	modelrouting.BackendCodex:           {"/root/.codex", "codex-app-server"},
-	modelrouting.BackendDeepSeekHarness: {"/root/.dsh", "dsh-acp"},
-	modelrouting.BackendKimiCode:        {"/root/.kimi-code", "kimi-code-acp"},
-}

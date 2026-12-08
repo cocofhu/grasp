@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
@@ -24,7 +26,7 @@ func boundSandboxFixture(t *testing.T, git bool) (*SandboxService, *models.Sandb
 	s.modelBinding = func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 		return connections.Resolve(backend, *binding)
 	}
-	agent := Agent{Name: "agentA", AcpBackend: "opencode", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
+	agent := agentapi.Agent{Name: "agentA", AcpBackend: "opencode", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
 	var repos []models.SessionRepo
 	if git {
 		s.gitCredential = serviceGitValue
@@ -86,7 +88,7 @@ func TestLongLivedSandboxModelChangesBlockNextTurn(t *testing.T) {
 					_, err = configurations.Update(configuration.ID, configuration)
 				}
 			case "removed binding":
-				err = s.skills.Save(Agent{Name: "agentA", AcpBackend: "opencode"})
+				err = s.skills.Save(agentapi.Agent{Name: "agentA", AcpBackend: "opencode"})
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -125,7 +127,7 @@ func TestSandboxCreationRequiresSelectedModelConfiguration(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
-	if err := s.skills.Save(Agent{Name: "agentA", AcpBackend: "cursor"}); err != nil {
+	if err := s.skills.Save(agentapi.Agent{Name: "agentA", AcpBackend: "cursor"}); err != nil {
 		t.Fatal(err)
 	}
 	_, err := s.OpenSoloSandbox(context.Background(), SoloSandboxOpts{Profile: "agentA", SessionID: "missing-model"})

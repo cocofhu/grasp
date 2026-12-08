@@ -3,26 +3,28 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestLaunchModelUsesLiveInheritedConfigurations(t *testing.T) {
 	graph := launchModelGraph()
 	eng, db, _ := setupEngineGraphP(t, graph)
 	seedLaunchModels(t, db)
-	shared := services.NewSharedAgentService(t.TempDir())
+	shared := agentcatalogtest.NewShared(t.TempDir())
 	shared.SetModelResolver(func(*modelrouting.Binding) (string, error) { return "codex", nil })
-	if err := shared.Save(services.SharedAgentConfig{ModelBinding: &modelrouting.Binding{
+	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: &modelrouting.Binding{
 		Kind: "configuration", ConfigurationID: "group", AllConfigurations: true,
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	agents := services.NewAgentService(t.TempDir())
+	agents := agentcatalogtest.New(t.TempDir())
 	agents.SetSharedAgent(shared)
 	// The local binding is absent: the launch must resolve shared defaults.
-	if err := agents.Save(services.Agent{Name: "planner", AcpBackend: "codex", InheritModel: true}); err != nil {
+	if err := agents.Save(agentapi.Agent{Name: "planner", AcpBackend: "codex", InheritModel: true}); err != nil {
 		t.Fatal(err)
 	}
 	eng.SetAgents(agents)
@@ -54,7 +56,7 @@ func TestLaunchModelUsesLiveInheritedConfigurations(t *testing.T) {
 		}
 	}
 	// Turning off model inheritance keeps this Agent's local allow-list.
-	if err := agents.Save(services.Agent{Name: "planner", AcpBackend: "codex", ModelBinding: modelrouting.ConfigurationReference("group")}); err != nil {
+	if err := agents.Save(agentapi.Agent{Name: "planner", AcpBackend: "codex", ModelBinding: modelrouting.ConfigurationReference("group")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Model(&modelconfigtest.Configuration{}).Where("id = ?", "later").Update("state", "active").Error; err != nil {

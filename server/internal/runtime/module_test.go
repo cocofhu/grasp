@@ -11,11 +11,12 @@ import (
 
 func TestRegisteredAgentAdaptersRunContracts(t *testing.T) {
 	adapters := newAgentAdapterRegistry[*adaptertest.Probe]().Entries()
+	backends := clicatalog.Backends()
 	var names []clicatalog.Backend
 	for _, adapter := range adapters {
 		name := clicatalog.Backend(adapter.Name)
 		names = append(names, name)
-		if _, ok := codingToolDefaults[name]; !ok {
+		if !slices.Contains(backends, name) {
 			t.Errorf("adapter %q has no coding tool descriptor", name)
 		}
 		t.Run(string(name), func(t *testing.T) {
@@ -23,7 +24,7 @@ func TestRegisteredAgentAdaptersRunContracts(t *testing.T) {
 		})
 	}
 	want := []clicatalog.Backend{clicatalog.BackendCursor, clicatalog.BackendClaudeCode, clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendOpenCode, clicatalog.BackendCodex, clicatalog.BackendDeepSeekHarness, clicatalog.BackendKimiCode}
-	if len(names) != len(codingToolDefaults) || !slices.Equal(names, want) {
+	if len(names) != len(backends) || !slices.Equal(names, want) {
 		t.Fatalf("registered adapters = %v, want %v with one per descriptor", names, want)
 	}
 }

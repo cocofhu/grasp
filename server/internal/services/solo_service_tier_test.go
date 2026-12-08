@@ -22,10 +22,10 @@ func serviceTierFixture(t *testing.T) *SoloService {
 	if err := db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	base.agents.SetModelConfigurationResolver(func(*modelrouting.Binding) (string, error) { return "codex", nil })
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(*modelrouting.Binding) (string, error) { return "codex", nil })
 	agent, _ := base.agents.Get("agentA")
 	agent.AcpBackend = "codex"
-	if err := base.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	return NewSoloService(db, nil, base.agents, NewProjectService(db))

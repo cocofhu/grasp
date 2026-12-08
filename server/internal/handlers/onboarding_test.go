@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
@@ -62,7 +65,7 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &otherRes); err != nil {
 		t.Fatal(err)
 	}
-	if len(otherRes.AgentIDs) != len(services.OnboardingAgentNames) {
+	if len(otherRes.AgentIDs) != len(agentcatalog.CanonicalOnboardingNames(lang.ZH)) {
 		t.Fatalf("non-default agents: %+v", otherRes)
 	}
 	for _, id := range otherRes.AgentIDs {
@@ -81,7 +84,7 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.AgentIDs) != len(services.OnboardingAgentNames) || res.WorkflowID == "" || !res.Published {
+	if len(res.AgentIDs) != len(agentcatalog.CanonicalOnboardingNames(lang.ZH)) || res.WorkflowID == "" || !res.Published {
 		t.Fatalf("bad result: %+v", res)
 	}
 
@@ -265,7 +268,7 @@ func seedOnboardingModel(t *testing.T, hn *harness) {
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	hn.h.Agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
+	hn.agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
 		_, err := modelconfig.NewConnections(hn.db).Resolve(backend, *binding)
 		return err
 	})

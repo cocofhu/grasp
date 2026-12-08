@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -25,7 +27,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	hn.h.Preview.SetAgents(hn.h.Agents)
 	hn.host.SetPreviewStore(hn.h.Preview)
 	hn.host.SetPreviewSandboxOps(hn.h.Preview)
-	if err := hn.h.Agents.Save(services.Agent{Name: "solo-preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "solo-preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
 		Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 	}}); err != nil {
 		t.Fatal(err)

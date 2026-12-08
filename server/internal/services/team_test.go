@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -29,7 +32,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	skills := NewAgentService(filepath.Join(root, "profiles"))
+	skills := agentcatalogtest.New(filepath.Join(root, "profiles"))
 	if err := db.Create(&models.Workspace{ID: models.WorkspaceID, Name: models.DefaultWorkspaceName}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +52,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 		Prefix:                "Demo",
 		ModelConfigurationID:  "model-team",
 		ModelConfigurationIDs: []string{"model-team", "model-team-alt"},
-		MCP:                   DefaultPlatformMCP(),
+		MCP:                   agentcatalog.DefaultPlatformMCP(),
 		Env:                   map[string]string{"FEATURE": "on"},
 	})
 	if err != nil {
@@ -70,8 +73,8 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	if cur.Status != "ready" {
 		t.Fatalf("status=%s err=%s events=%v", cur.Status, cur.Error, cur.Events)
 	}
-	if len(cur.AgentNames) != len(TeamEngineerTemplates) {
-		t.Fatalf("agents=%d want %d: %v", len(cur.AgentNames), len(TeamEngineerTemplates), cur.AgentNames)
+	if len(cur.AgentNames) != len(agentcatalog.TeamTemplates()) {
+		t.Fatalf("agents=%d want %d: %v", len(cur.AgentNames), len(agentcatalog.TeamTemplates()), cur.AgentNames)
 	}
 	impl := "Demo实现"
 	ag, ok := skills.Get(impl)
@@ -91,23 +94,6 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	}
 }
 
-func agentHasFilePath(a Agent, path string) bool {
-	for _, f := range a.Files {
-		if f.Path == path {
-			return true
-		}
-	}
-	return false
-}
-
-func filePaths(a Agent) []string {
-	out := make([]string, 0, len(a.Files))
-	for _, f := range a.Files {
-		out = append(out, f.Path)
-	}
-	return out
-}
-
 func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:team_scope_"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
@@ -120,7 +106,7 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	skills := NewAgentService(filepath.Join(root, "profiles"))
+	skills := agentcatalogtest.New(filepath.Join(root, "profiles"))
 	if err := db.Create(&models.Workspace{ID: models.WorkspaceID, Name: models.DefaultWorkspaceName}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +118,7 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 		TemplateID:           "implement",
 		Name:                 "X实现工程师",
 		ModelConfigurationID: "model-team",
-		MCP:                  DefaultPlatformMCP(),
+		MCP:                  agentcatalog.DefaultPlatformMCP(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +159,7 @@ func TestTeamRequiresSavedModel(t *testing.T) {
 	if _, err := NewWorkspaceService(db).CreateFixture("Team", ""); err != nil {
 		t.Fatal(err)
 	}
-	agents := NewAgentService(t.TempDir())
+	agents := agentcatalogtest.New(t.TempDir())
 	team := NewTeamService(NewWorkspaceService(db), agents)
 	team.Credentials = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	_, err := team.Bootstrap(TeamBootstrapRequest{Prefix: "Demo"})

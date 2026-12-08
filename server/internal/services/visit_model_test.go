@@ -3,6 +3,8 @@ package services
 import (
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -22,7 +24,7 @@ func TestVisitModelStaysOnTheVisitAndRejectsUnboundModels(t *testing.T) {
 		ID: "group-off", Name: "Off", Backend: "cursor", State: "disabled",
 		Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ModelID: "gone"},
 	})
-	agent := Agent{
+	agent := agentapi.Agent{
 		Name: "澄清", AcpBackend: "cursor",
 		ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "group-a", ConfigurationIDs: []string{"group-a", "group-b", "group-off"}},
 	}
@@ -95,7 +97,7 @@ func TestVisitModelRejectsUnavailableEffort(t *testing.T) {
 		ID: "group", Name: "Codex", Backend: "codex", State: "active",
 		Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "conn", ModelID: "m1"},
 	})
-	agent := Agent{Name: "澄清", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "group"}}
+	agent := agentapi.Agent{Name: "澄清", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "group"}}
 	db.Create(&models.Run{ID: "run-e", Status: "waiting_human", Graph: models.Graph{Nodes: []models.Node{{ID: "clarify", Type: "agent"}}}})
 	db.Create(&models.ReactConversation{RunID: "run-e", NodeID: "clarify", Iteration: 1})
 	empty := ""

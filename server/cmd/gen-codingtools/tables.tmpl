@@ -73,22 +73,21 @@ var cliAuthEnvKeys = {{ strings .CLIKeys }}
 {{ define "runtime" -}}
 package runtime
 
-import "github.com/cocofhu/grasp/internal/modelrouting"
-
 {{ range .Tools -}}
 {{ if .Credential.RuntimeConstant -}}
 const {{ .Credential.RuntimeConstant }} = {{ printf "%q" .Credential.RuntimeKey }}
 
 {{ end }}{{ end -}}
-var codingToolDefaults = map[modelrouting.Backend]codingToolDefault{
-	{{ range .Tools -}}
-	modelrouting.{{ .Const }}: { {{ printf "%q" .ConfigRoot }}, {{ printf "%q" .Sandbox.Runtime }} },
-	{{ end -}}
-}
 {{ end }}
 
 {{ define "catalog" -}}
 package clicatalog
+
+var codingToolDefaults = map[Backend]toolDefaults{
+	{{ range .Tools -}}
+	{{ .Const }}: { {{ printf "%q" .ConfigRoot }}, {{ printf "%q" .Sandbox.Runtime }} },
+	{{ end -}}
+}
 
 var siteCatalog = map[string]map[string][]Model{
 	{{ range .Tools }}{{ if .Catalog.SiteModels -}}

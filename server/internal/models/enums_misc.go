@@ -1,5 +1,7 @@
 package models
 
+import "github.com/cocofhu/grasp/internal/agentcapabilities"
+
 // VariableType identifies the declared value type on a workflow or workspace variable.
 //
 //grasp:enum
@@ -41,15 +43,12 @@ const (
 	FormFieldTypeURL   FormFieldType = "url"
 )
 
-// Interaction is the Agent mode selected in AgentCapabilities.Interaction.
-//
-//grasp:enum
-type Interaction string
+type Interaction = agentcapabilities.Interaction
 
 const (
-	InteractionUnset   Interaction = ""
-	InteractionAuto    Interaction = "auto"
-	InteractionClarify Interaction = "clarify"
+	InteractionUnset   = agentcapabilities.InteractionUnset
+	InteractionAuto    = agentcapabilities.InteractionAuto
+	InteractionClarify = agentcapabilities.InteractionClarify
 )
 
 // AuditOutcome is the recorded result in AuditEvent.Outcome.

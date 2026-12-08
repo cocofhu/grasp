@@ -3,16 +3,18 @@ package services
 import (
 	"fmt"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func (s *SoloService) sessionAgent(row *models.SoloSession) (Agent, error) {
+func (s *SoloService) sessionAgent(row *models.SoloSession) (agentapi.Agent, error) {
 	if s.agents == nil {
-		return Agent{}, fmt.Errorf("solo unavailable")
+		return agentapi.Agent{}, fmt.Errorf("solo unavailable")
 	}
 	agent, ok := s.agents.Get(row.AgentName)
 	if !ok {
-		return Agent{}, agentNotFound(row.AgentName)
+		return agentapi.Agent{}, agentNotFound(row.AgentName)
 	}
 	if s.sbx != nil {
 		agent = s.sbx.effectiveAgent(agent)

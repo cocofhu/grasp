@@ -9,10 +9,11 @@ import (
 	"path"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/textutil"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -33,9 +34,9 @@ func (h *artifactRoutes) PackRunArtifacts(c *gin.Context) {
 	if dirLabel == "" {
 		dirLabel = runID
 	}
-	dirName := services.SanitizeDownloadFilename(dirLabel)
+	dirName := textutil.SanitizeDownloadFilename(dirLabel)
 	if dirName == "" || dirName == artifactDirectoryFallbackFolder {
-		dirName = services.SanitizeDownloadFilename(runID)
+		dirName = textutil.SanitizeDownloadFilename(runID)
 	}
 	downloadName := dirName + "-artifacts.zip"
 
@@ -121,7 +122,7 @@ func zipMemberBaseName(raw string) string {
 }
 
 func safeZipEntry(dirName, fileName string) string {
-	dir := services.SanitizeDownloadFilename(dirName)
+	dir := textutil.SanitizeDownloadFilename(dirName)
 	if dir == "" || dir == artifactDirectoryFallbackFolder {
 		dir = "run"
 	}

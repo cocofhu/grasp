@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -661,7 +663,7 @@ func (s *WorkflowService) validateGraph(wf *models.WorkflowDef) error {
 
 // AgentGetter looks up an Agent by name (AgentService.Get).
 type AgentGetter interface {
-	Get(name string) (Agent, bool)
+	Get(name string) (agentapi.Agent, bool)
 }
 
 // ValidateAgentProfiles rejects non-empty agent_profile refs whose Agent does

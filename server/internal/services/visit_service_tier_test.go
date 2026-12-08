@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -20,7 +22,7 @@ func TestVisitServiceTierPersistsIndependentlyAndRejectsCompatibleAccounts(t *te
 			t.Fatal(err)
 		}
 	}
-	agent := Agent{Name: "planner", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official", ConfigurationIDs: []string{"official", "account"}}}
+	agent := agentapi.Agent{Name: "planner", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official", ConfigurationIDs: []string{"official", "account"}}}
 	conv := models.ReactConversation{RunID: "fast-run", NodeID: "clarify", Iteration: 1}
 	if err := db.Create(&conv).Error; err != nil {
 		t.Fatal(err)

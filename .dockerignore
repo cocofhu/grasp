@@ -31,5 +31,5 @@ sandbox-gateway/
 !server/internal/sandboxgw/confighome/skills_embed/**/*.md
 !server/internal/services/first_install_embed/
 !server/internal/services/first_install_embed/**/*.md
-!server/internal/services/team_embed/
-!server/internal/services/team_embed/**/*.md
+!server/internal/agentcatalog/internal/app/team_embed/
+!server/internal/agentcatalog/internal/app/team_embed/**/*.md
