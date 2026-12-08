@@ -348,7 +348,7 @@ function resourceText(ev: AuditEvent) {
   return ev.resource || [ev.resourceType, ev.resourceId].filter(Boolean).join('/') || '—'
 }
 
-function prettyPayload(payload: AuditEvent['payload']) {
+function prettyPayload(payload: Record<string, unknown> | undefined) {
   return prettyAuditPayload(payload)
 }
 

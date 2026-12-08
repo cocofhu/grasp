@@ -138,11 +138,12 @@ export interface Workspace {
 }
 
 type AuditWireEvent = components['schemas']['AuditEvent']
-type OptionalAuditFields = 'callerKind' | 'resource' | 'runId' | 'nodeId' | 'payload'
+type OptionalAuditFields = 'callerKind' | 'resource' | 'runId' | 'nodeId'
 
 /** Masked audit event, including older responses with omitted fields. */
-export type AuditEvent = Omit<AuditWireEvent, OptionalAuditFields>
+export type AuditEvent = Omit<AuditWireEvent, OptionalAuditFields | 'payload'>
   & Partial<Pick<AuditWireEvent, OptionalAuditFields>>
+  & { payload?: NonNullable<AuditWireEvent['payload']> }
 
 export type AuditFacetRun = components['schemas']['AuditFacetRun']
 export type AuditFacetNode = components['schemas']['AuditFacetNode']

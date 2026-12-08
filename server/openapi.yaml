@@ -33,6 +33,9 @@ tags:
   - name: workspace
     description: Workspace settings and totals
 
+  - name: audit
+    description: Workspace audit events, filters and export
+
   - name: workspacechanges
     description: Run and Solo workspace snapshots and file changes
 

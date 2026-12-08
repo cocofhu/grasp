@@ -6,4 +6,4 @@ Audit records append-only workspace events and supplies the filtered timeline, f
 
 The HTTP entry points retain workspace authorization and write an export event only after generating the attachment. During the composition migration, the legacy `services.NewAuditService` constructor and record types delegate here. Readers and recorders can depend on `api.Reader` and `api.Recorder` when composing directly.
 
-Run the module tests with `go test ./internal/audit/...` from `server`. `TestM4AuditHTTPContract` in `internal/handlers` covers browser responses and export side effects against the captured Gin behavior.
+`internal/app` applies attribution, masking and run or node association. `audittest` supplies the read and filter contract, exercised against the SQLite implementation. Run `go test ./internal/audit/...` from `server`. `TestM4AuditHTTPContract` in `internal/handlers` covers browser responses and export side effects against the captured Gin behavior.

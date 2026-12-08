@@ -1,4 +1,4 @@
-package audit
+package app
 
 import (
 	"encoding/json"

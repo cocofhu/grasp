@@ -156,6 +156,7 @@
       "paths": [
         "internal/audit",
         "internal/audit/api",
+        "internal/audit/internal/app",
         "internal/audit/internal/store",
         "internal/services/audit.go"
       ],
@@ -1017,6 +1018,7 @@
       "summary": "测试专用的数据库、认证及模块辅助代码",
       "paths": [
         "internal/artifact/artifacttest",
+        "internal/audit/audittest",
         "internal/authtest",
         "internal/codehosting/codehostingtest",
         "internal/databasetest",
