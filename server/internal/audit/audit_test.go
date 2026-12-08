@@ -1,4 +1,4 @@
-package services
+package audit
 
 import (
 	"encoding/json"
@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 func TestAuditMaskAndRecord(t *testing.T) {
@@ -16,47 +18,47 @@ func TestAuditMaskAndRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewAuditService(db)
+	s := New(db)
 
 	masked := MaskAuditPayload(map[string]any{
 		"API_TOKEN": "super-secret",
 		"region":    "cn-east",
 		"nested":    map[string]any{"password": "p@ss", "ok": true},
 	})
-	if masked["API_TOKEN"] != SecretMask {
+	if masked["API_TOKEN"] != textutil.SecretMask {
 		t.Fatalf("API_TOKEN not masked: %#v", masked["API_TOKEN"])
 	}
 	if masked["region"] != "cn-east" {
 		t.Fatalf("region should stay: %#v", masked["region"])
 	}
 	nested := masked["nested"].(map[string]any)
-	if nested["password"] != SecretMask || nested["ok"] != true {
+	if nested["password"] != textutil.SecretMask || nested["ok"] != true {
 		t.Fatalf("nested mask failed: %#v", nested)
 	}
 
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:        ActorFromUsername("alice"),
 		Action:       models.AuditActionWorkspaceConfig,
 		ResourceType: "workspace",
 		ResourceID:   "workspace",
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "update vars",
 		Payload: map[string]any{
 			"token": "should-mask",
 			"ok":    "visible",
 		},
 	})
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:        SystemActor(),
 		Action:       models.AuditActionRunStart,
 		ResourceType: "run",
 		ResourceID:   "run-1",
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "api start",
 		Payload:      map[string]any{"trigger": "api"},
 	})
 
-	items, total, err := s.ListPage(AuditListFilter{Page: 1, PageSize: 20})
+	items, total, err := s.ListPage(api.Filter{Page: 1, PageSize: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +79,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 	}
 
 	from := time.Now().Add(-1 * time.Hour)
-	_, total24, err := s.ListPage(AuditListFilter{From: &from, Page: 1, PageSize: 20})
+	_, total24, err := s.ListPage(api.Filter{From: &from, Page: 1, PageSize: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,10 +94,10 @@ func TestAuditMaskAndRecord(t *testing.T) {
 }
 
 func TestFormatAuditText(t *testing.T) {
-	txt := FormatAuditText([]models.AuditEvent{{
+	txt := FormatAuditText([]api.Event{{
 		Actor: "alice", Action: "workspace.config", ResourceType: "workspace", ResourceID: "workspace",
 		Outcome: "ok", Summary: "upd", OccurredAt: time.Now(),
-		Payload: map[string]any{"token": SecretMask},
+		Payload: map[string]any{"token": textutil.SecretMask},
 	}})
 	if !strings.Contains(txt, "alice") || !strings.Contains(txt, "workspace.config") {
 		t.Fatalf("text export missing fields: %s", txt)
@@ -107,25 +109,25 @@ func TestListFacetsRunsAndResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewAuditService(db)
+	s := New(db)
 
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:  ActorFromUsername("alice"),
 		Action: models.AuditActionRunStart, ResourceType: "run", ResourceID: "run-1",
-		RunID: "run-1", Outcome: models.AuditOutcomeOK, Summary: "start",
+		RunID: "run-1", Outcome: string(models.AuditOutcomeOK), Summary: "start",
 	})
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:  ActorFromUsername("alice"),
 		Action: models.AuditActionRunCancel, ResourceType: "run", ResourceID: "run-1",
-		RunID: "run-1", Outcome: models.AuditOutcomeOK, Summary: "cancel",
+		RunID: "run-1", Outcome: string(models.AuditOutcomeOK), Summary: "cancel",
 	})
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:  ActorFromUsername("bob"),
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "tool.a",
-		RunID: "run-1", NodeID: "research", Outcome: models.AuditOutcomeOK, Summary: "mcp",
+		RunID: "run-1", NodeID: "research", Outcome: string(models.AuditOutcomeOK), Summary: "mcp",
 	})
 
-	facets, err := s.ListFacets(AuditListFilter{})
+	facets, err := s.ListFacets(api.Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +139,7 @@ func TestListFacetsRunsAndResources(t *testing.T) {
 		t.Fatalf("resources want 2 got %#v", facets.Resources)
 	}
 
-	scoped, err := s.ListFacets(AuditListFilter{RunID: "run-1"})
+	scoped, err := s.ListFacets(api.Filter{RunID: "run-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,31 +156,31 @@ func TestListFilterByRunIDIncludesMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewAuditService(db)
+	s := New(db)
 
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:  SystemActor(),
 		Action: models.AuditActionRunStart, ResourceType: "run", ResourceID: "run-a",
-		RunID: "run-a", Outcome: models.AuditOutcomeOK, Summary: "start",
+		RunID: "run-a", Outcome: string(models.AuditOutcomeOK), Summary: "start",
 	})
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:  SystemActor(),
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "read_artifact",
-		RunID: "run-a", NodeID: "research", Outcome: models.AuditOutcomeOK, Summary: "mcp read",
+		RunID: "run-a", NodeID: "research", Outcome: string(models.AuditOutcomeOK), Summary: "mcp read",
 	})
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:  SystemActor(),
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "other",
-		RunID: "run-b", Outcome: models.AuditOutcomeOK, Summary: "other run mcp",
+		RunID: "run-b", Outcome: string(models.AuditOutcomeOK), Summary: "other run mcp",
 	})
 	// Workspace-level MCP without runId must not appear under selected run.
-	s.Record(AuditRecord{
+	s.Record(api.Record{
 		Actor:  SystemActor(),
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "list_artifacts",
-		Outcome: models.AuditOutcomeOK, Summary: "workspace mcp",
+		Outcome: string(models.AuditOutcomeOK), Summary: "workspace mcp",
 	})
 
-	items, total, err := s.ListPage(AuditListFilter{RunID: "run-a", Page: 1, PageSize: 50})
+	items, total, err := s.ListPage(api.Filter{RunID: "run-a", Page: 1, PageSize: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +194,7 @@ func TestListFilterByRunIDIncludesMCP(t *testing.T) {
 		}
 		if ev.Action == models.AuditActionMCPCall {
 			sawMCP = true
-			if ev.CallerKind != models.CallerKindSystem {
+			if ev.CallerKind != string(models.CallerKindSystem) {
 				t.Fatalf("callerKind: %s", ev.CallerKind)
 			}
 		}
@@ -201,7 +203,7 @@ func TestListFilterByRunIDIncludesMCP(t *testing.T) {
 		t.Fatal("expected mcp.call in run-a list")
 	}
 
-	stats, err := s.CountStats(AuditListFilter{RunID: "run-a"})
+	stats, err := s.CountStats(api.Filter{RunID: "run-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +211,7 @@ func TestListFilterByRunIDIncludesMCP(t *testing.T) {
 		t.Fatalf("stats=%#v", stats)
 	}
 
-	narrowed, nTotal, err := s.ListPage(AuditListFilter{
+	narrowed, nTotal, err := s.ListPage(api.Filter{
 		RunID: "run-a", Resource: "mcp/read_artifact", Page: 1, PageSize: 20,
 	})
 	if err != nil {
@@ -235,7 +237,7 @@ func TestMaskAuditPayloadValueHeuristics(t *testing.T) {
 	if strings.Contains(note, "sk-abcdefghijklmnopqrstuvwxyz012345") {
 		t.Fatalf("sk token not redacted in form: %s", note)
 	}
-	if !strings.Contains(note, SecretMask) {
+	if !strings.Contains(note, textutil.SecretMask) {
 		t.Fatalf("expected mask in form note: %s", note)
 	}
 	args := masked["arguments"].(map[string]any)

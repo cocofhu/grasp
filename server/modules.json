@@ -154,7 +154,10 @@
       "context": "平台通用",
       "summary": "审计事件记录",
       "paths": [
-        "internal/services/audit*.go"
+        "internal/audit",
+        "internal/audit/api",
+        "internal/audit/internal/store",
+        "internal/services/audit.go"
       ],
       "routes": [
         "/api/workspace/audit"
@@ -162,10 +165,7 @@
       "tables": [
         "AuditEvent"
       ],
-      "deps": [
-        "run",
-        "workspace"
-      ]
+      "deps": []
     },
     "browser": {
       "layer": "entry",
