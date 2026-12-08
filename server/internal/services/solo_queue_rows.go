@@ -7,7 +7,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func (s *SoloService) sessionsUsingSandbox(sandboxID uint) []string {
+func (s *soloRows) sessionsUsingSandbox(sandboxID uint) []string {
 	var sessions []models.SoloSession
 	s.db.Where("sandbox_id = ?", sandboxID).Find(&sessions)
 	ids := make([]string, 0, len(sessions))
@@ -19,7 +19,7 @@ func (s *SoloService) sessionsUsingSandbox(sandboxID uint) []string {
 
 // settleInterruptedTurn closes a turn the restart cut off. It reports false
 // when the turn never reached the transcript, so it can simply run again.
-func (s *SoloService) settleInterruptedTurn(sessionID, turnID string) bool {
+func (s *soloRows) settleInterruptedTurn(sessionID, turnID string) bool {
 	var user models.SoloMessage
 	if err := s.db.First(&user, "id = ? AND session_id = ?", turnID, sessionID).Error; err != nil {
 		return false

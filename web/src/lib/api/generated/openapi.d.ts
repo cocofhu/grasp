@@ -408,6 +408,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/embed-api/solo/{runId}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the next-turn model settings of an owned Solo session */
+        post: operations["setSoloEmbedModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/embed-api/solo/{runId}/turns": {
         parameters: {
             query?: never;
@@ -1180,6 +1197,108 @@ export interface paths {
         get: operations["connectSoloChat"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close and retain the history of an owned Solo session */
+        post: operations["closeSoloSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a fresh resident for an ended Solo session */
+        post: operations["restartSoloSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save and release the resident of an owned Solo session */
+        post: operations["stopSoloSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore the newest successful backup for an owned Solo session */
+        post: operations["resumeSoloSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/wake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Wake the current resident of a running Solo session */
+        post: operations["wakeSoloSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the next-turn model settings of an owned Solo session */
+        post: operations["setSoloSessionModel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2665,6 +2784,100 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SoloSessionView: {
+            id: string;
+            userId: string;
+            title: string;
+            agentName: string;
+            agentLanguage: string;
+            initialModelId?: string;
+            initialConfigurationId?: string;
+            currentModelId?: string;
+            currentModelSet?: boolean;
+            currentConfigurationId?: string;
+            reasoningEffort: string;
+            serviceTier: string;
+            modelNotice?: string;
+            repos?: components["schemas"]["SoloSessionRepository"][];
+            sandboxId?: number;
+            /** @enum {string} */
+            status: "starting" | "running" | "stopping" | "stopped" | "closed" | "error";
+            error?: string;
+            keepAlive: boolean;
+            restarts: number;
+            /** Format: date-time */
+            lastActiveAt?: string;
+            /** Format: date-time */
+            closedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            busy: boolean;
+            waiting: number;
+            sandbox?: components["schemas"]["SoloResidentView"];
+            artifactRunId?: string;
+            capabilities?: components["schemas"]["SoloAgentCapabilities"];
+            reasoningEfforts: string[];
+            defaultReasoningEffort?: string;
+            serviceTiers: string[];
+            steerable?: boolean;
+            idleReclaimExempt?: boolean;
+            backend?: string;
+            model?: string;
+            skills?: string[];
+            /** Format: int64 */
+            backupSize?: number;
+            /** Format: date-time */
+            backupAt?: string;
+        };
+        SoloSessionRepository: {
+            position: number;
+            projectId: string;
+            name: string;
+            repoUrl: string;
+            repoDirName: string;
+            branch?: string;
+        };
+        SoloResidentView: {
+            id: number;
+            name: string;
+            status: string;
+            containerStatus?: string;
+            connected: boolean;
+            hasCodeServer: boolean;
+            paused?: boolean;
+            error?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            recoveryKind?: string;
+            /** Format: date-time */
+            modelActiveAt?: string;
+            /** Format: date-time */
+            destroyAt?: string;
+            externalSessions?: number;
+        };
+        SoloAgentCapabilities: {
+            /** @enum {string} */
+            interaction: "clarify" | "auto";
+            review?: boolean;
+            tools?: string[];
+            reads?: string[];
+            writes?: {
+                schema: string;
+                required?: boolean;
+            }[];
+            maxRounds?: number;
+        };
+        /** @description An empty body or empty JSON value. The operation uses the newest successful backup. */
+        SoloResumeInput: Record<string, never> | null;
+        /** @description Omitted or null choices keep their applicable current settings. Explicit empty choices request the defaults. */
+        SoloModelInput: {
+            configurationId?: string | null;
+            modelId?: string | null;
+            reasoningEffort?: string | null;
+            serviceTier?: string | null;
+        } | null;
         SoloSubmitInput: {
             text?: string;
             images?: components["schemas"]["SoloSubmitImage"][] | null;
@@ -6323,6 +6536,75 @@ export interface operations {
             };
         };
     };
+    setSoloEmbedModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
+                runId: components["parameters"]["SoloQueueEmbedRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoloModelInput"];
+            };
+        };
+        responses: {
+            /** @description The current session view and its next-turn model selection. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSessionView"];
+                };
+            };
+            /** @description The model group, model, reasoning effort, speed tier or request body is invalid. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["SoloQueueEmbedUnauthorized"];
+            /** @description The session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session is closed or its resident is unavailable. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session operation could not be completed. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
     startSoloEmbedTurn: {
         parameters: {
             query?: never;
@@ -8122,6 +8404,407 @@ export interface operations {
                 };
             };
             /** @description Solo is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    closeSoloSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current closed view, including on repeated close. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSessionView"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session operation could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Solo is unavailable or the server is draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    restartSoloSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The view of the restarted session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSessionView"];
+                };
+            };
+            /** @description The session Agent or its configuration cannot be used. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session is still active or Sandbox capacity prevents a new resident. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session operation could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Solo is unavailable or the server is draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    stopSoloSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current stopping or stopped view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSessionView"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session is not running or a turn is still active or queued. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session operation could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The backup facility is unavailable, Solo is unavailable, or the server is draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    resumeSoloSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SoloResumeInput"];
+            };
+        };
+        responses: {
+            /** @description The current view after starting the background restore. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSessionView"];
+                };
+            };
+            /** @description The body includes unsupported options or the session Agent is unavailable. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session is not stopped. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session operation could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Solo is unavailable or the server is draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    wakeSoloSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current session view after the resident wake. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSessionView"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description There is no resumable running resident for this session. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session operation could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The original resident could not be woken. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The resident is still being saved, Solo is unavailable, or the server is draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    setSoloSessionModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoloModelInput"];
+            };
+        };
+        responses: {
+            /** @description The current session view and its next-turn model selection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSessionView"];
+                };
+            };
+            /** @description The model group, model, reasoning effort, speed tier or request body is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session is closed or its resident is unavailable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session operation could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Solo is unavailable or the server is draining. */
             503: {
                 headers: {
                     [name: string]: unknown;

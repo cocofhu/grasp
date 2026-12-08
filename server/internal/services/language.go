@@ -31,15 +31,6 @@ func failureText(l lang.Tag, err error) string {
 	return s[:n]
 }
 
-// soloSessionLanguage is the language of Solo session id.
-func soloSessionLanguage(db *gorm.DB, id string) lang.Tag {
-	var row models.SoloSession
-	if id == "" || db.Select("agent_language").First(&row, "id = ?", id).Error != nil {
-		return lang.Default
-	}
-	return row.Language()
-}
-
 // sandboxLanguage is the language of the Agent a sandbox serves: its Solo
 // session's, or its run node's. A run sandbox shared by several nodes uses
 // the language they agree on.
@@ -60,8 +51,6 @@ func sandboxLanguageFor(db *gorm.DB, solo bool, threadID, runID, nodeID string) 
 	}
 	return run.Graph.NodeLanguage(nodeID)
 }
-
-func (s *SoloService) sessionLanguage(id string) lang.Tag { return soloSessionLanguage(s.db, id) }
 
 func (s *SandboxService) soloLanguage(row *models.Sandbox) lang.Tag {
 	return soloSessionLanguage(s.db, row.ThreadID)

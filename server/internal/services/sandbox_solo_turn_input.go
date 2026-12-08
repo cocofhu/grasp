@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/chatcmd"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/soloflow"
@@ -134,4 +135,8 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 	return func(interrupted bool) {
 		s.sbx.changes.For(sb).Finish(ctx, scope, turnID, before, interrupted)
 	}
+}
+
+func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {
+	return readContextPreamble(s.db, l, sessionID, exceptMsgID, header, contextID, compact, s.renderReferenceIndex)
 }

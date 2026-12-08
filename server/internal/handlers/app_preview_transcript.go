@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
@@ -44,27 +45,6 @@ type previewMainHistory struct {
 	ActiveTurnID string              `json:"activeTurnId,omitempty"`
 }
 
-// Public reply facts deliberately omit model-configuration and operation IDs.
-type previewReplyExecution struct {
-	AgentName       string            `json:"agentName"`
-	Backend         models.AcpBackend `json:"backend"`
-	ModelID         string            `json:"modelId,omitempty"`
-	ReasoningEffort string            `json:"reasoningEffort,omitempty"`
-	StartedAt       string            `json:"startedAt,omitempty"`
-}
-
-func previewExecution(source *models.ChatExecution) *previewReplyExecution {
-	if source == nil {
-		return nil
-	}
-	out := &previewReplyExecution{AgentName: source.AgentName, Backend: source.Backend,
-		ModelID: source.ModelID, ReasoningEffort: source.ReasoningEffort}
-	if !source.StartedAt.IsZero() {
-		out.StartedAt = source.StartedAt.Format(time.RFC3339Nano)
-	}
-	return out
-}
-
 type previewQueuedItem struct {
 	ID          string                        `json:"id"`
 	Text        string                        `json:"text"`
@@ -72,7 +52,7 @@ type previewQueuedItem struct {
 	Annotations []gateshare.PreviewAnnotation `json:"annotations,omitempty"`
 }
 
-func previewPending(item models.SoloMessage) previewQueuedItem {
+func previewPending(item services.SoloPreviewMessage) previewQueuedItem {
 	out := previewQueuedItem{ID: item.ID, Text: item.Content, Annotations: gateshare.SanitizeAnnotations(item.Annotations)}
 	for _, image := range item.Images {
 		// Queue badges need only a count. Owner attachment names and addresses stay private.
@@ -141,7 +121,7 @@ func (h *Handlers) appPreviewMainHistory(link *shareapi.Link, sb models.Sandbox)
 				Streaming: row.Streaming, Thought: row.Thought, Parts: row.Parts, Tools: row.Tools,
 				Interrupted: row.Interrupted, Annotations: row.Annotations, ContextCommand: row.ContextCommand}
 			if row.Role == models.ReactMessageRoleAgent {
-				item.Execution = previewExecution(source.Execution)
+				item.Execution = gateshare.PreviewExecution(source.Execution)
 				item.Usage = models.CloneTokenUsage(source.Usage)
 				item.UsageByModel = models.CloneTokenUsageByModel(source.UsageByModel)
 				item.DurationMs = source.DurationMs
@@ -160,7 +140,7 @@ func (h *Handlers) appPreviewMainHistory(link *shareapi.Link, sb models.Sandbox)
 	return out, nil
 }
 
-func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
+func previewSoloRow(l lang.Tag, message services.SoloPreviewMessage) sharedPreviewRow {
 	row := sharedPreviewRow{ID: message.ID, Role: message.Role, Text: message.Content,
 		Streaming: strings.HasPrefix(message.ID, "live:"), Annotations: gateshare.SanitizeAnnotations(message.Annotations),
 		Interrupted: message.Status == models.SoloMessageStatusStopped}
@@ -177,7 +157,7 @@ func previewSoloRow(l lang.Tag, message models.SoloMessage) sharedPreviewRow {
 		row.At = message.CreatedAt.Format(time.RFC3339Nano)
 	}
 	if message.Role == models.SoloMessageRoleAssistant {
-		row.Execution = previewExecution(message.Execution)
+		row.Execution = gateshare.PreviewExecution(message.Execution)
 		row.Usage = models.CloneTokenUsage(message.Usage)
 		row.UsageByModel = models.CloneTokenUsageByModel(message.UsageByModel)
 		row.DurationMs = message.DurationMs

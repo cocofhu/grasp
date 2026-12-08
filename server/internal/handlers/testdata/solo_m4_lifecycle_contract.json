@@ -1,0 +1,261 @@
+{
+  "close": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentLanguage": "zh-CN",
+      "agentName": "Missing",
+      "busy": false,
+      "closedAt": "\u003cpersisted-request-time\u003e",
+      "createdAt": "2025-01-03T01:02:03Z",
+      "id": "stopped",
+      "keepAlive": false,
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "status": "closed",
+      "title": "",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0
+    }
+  },
+  "close_idempotent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentLanguage": "zh-CN",
+      "agentName": "Missing",
+      "busy": false,
+      "closedAt": "\u003cpersisted-request-time\u003e",
+      "createdAt": "2025-01-03T01:02:03Z",
+      "id": "stopped",
+      "keepAlive": false,
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "status": "closed",
+      "title": "",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0
+    }
+  },
+  "embed_model_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "error": "invalid_session",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  },
+  "embed_model_explicit_primary": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "agentLanguage": "en",
+      "agentName": "M4Solo",
+      "artifactRunId": "m4-solo-lifecycle-run",
+      "backend": "codex",
+      "busy": false,
+      "createdAt": "2025-01-03T01:02:03Z",
+      "currentConfigurationId": "m4-solo-model-config",
+      "currentModelSet": true,
+      "id": "with-model",
+      "keepAlive": false,
+      "model": "gpt-6.1-sol",
+      "reasoningEffort": "",
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "restarts": 0,
+      "sandbox": {
+        "connected": false,
+        "containerStatus": "running",
+        "createdAt": "2025-01-03T01:02:03Z",
+        "hasCodeServer": false,
+        "id": 1,
+        "name": "m4-solo-lifecycle",
+        "status": "running"
+      },
+      "sandboxId": 1,
+      "serviceTier": "",
+      "serviceTiers": [
+        "fast"
+      ],
+      "status": "running",
+      "title": "Retain next-session choice",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0
+    }
+  },
+  "embed_model_invalid_effort": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "reasoning_effort_unavailable",
+      "error": "model does not support this reasoning effort",
+      "message": "model does not support this reasoning effort"
+    }
+  },
+  "model_effort": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentLanguage": "en",
+      "agentName": "M4Solo",
+      "artifactRunId": "m4-solo-lifecycle-run",
+      "backend": "codex",
+      "busy": false,
+      "createdAt": "2025-01-03T01:02:03Z",
+      "currentConfigurationId": "m4-solo-model-config",
+      "currentModelId": "gpt-6-astra",
+      "currentModelSet": true,
+      "id": "with-model",
+      "keepAlive": false,
+      "model": "gpt-6.1-sol",
+      "reasoningEffort": "ultra",
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "restarts": 0,
+      "sandbox": {
+        "connected": false,
+        "containerStatus": "running",
+        "createdAt": "2025-01-03T01:02:03Z",
+        "hasCodeServer": false,
+        "id": 1,
+        "name": "m4-solo-lifecycle",
+        "status": "running"
+      },
+      "sandboxId": 1,
+      "serviceTier": "",
+      "serviceTiers": [
+        "fast"
+      ],
+      "status": "running",
+      "title": "Retain next-session choice",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0
+    }
+  },
+  "model_malformed": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "restart_active": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_active",
+      "error": "session is still running",
+      "message": "session is still running"
+    }
+  },
+  "restart_agent_missing": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent \"Missing\" not found",
+      "message": "agent \"Missing\" not found",
+      "params": {
+        "agent": "Missing"
+      }
+    }
+  },
+  "resume_agent_missing": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent \"Missing\" not found",
+      "message": "agent \"Missing\" not found",
+      "params": {
+        "agent": "Missing"
+      }
+    }
+  },
+  "resume_multiple_values": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "resume_obsolete_option": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "resume_options_invalid",
+      "error": "resume always uses the latest successful backup; no options accepted",
+      "message": "resume always uses the latest successful backup; no options accepted"
+    }
+  },
+  "stop_closed": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_running",
+      "error": "session is not running",
+      "message": "session is not running"
+    }
+  },
+  "stop_without_backup": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "backup_unavailable",
+      "error": "workspace backup is unavailable",
+      "message": "workspace backup is unavailable"
+    }
+  },
+  "wake_without_resident": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_running",
+      "error": "session is not running",
+      "message": "session is not running"
+    }
+  }
+}

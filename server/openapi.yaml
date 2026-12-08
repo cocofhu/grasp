@@ -713,6 +713,52 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ArtifactError'}
+  /embed-api/solo/{runId}/model:
+    servers: [{url: /}]
+    post:
+      operationId: setSoloEmbedModel
+      tags: [soloflow]
+      summary: Set the next-turn model settings of an owned Solo session
+      security: [{SoloEmbedBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SoloModelInput'}
+      responses:
+        '200':
+          description: The current session view and its next-turn model selection.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloSessionView'}
+        '401': {$ref: '#/components/responses/SoloQueueEmbedUnauthorized'}
+        '400':
+          description: The model group, model, reasoning effort, speed tier or request body is invalid.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The session is missing or belongs to a different user.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The session is closed or its resident is unavailable.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '500':
+          description: The session operation could not be completed.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
   /embed-api/solo/{runId}/turns:
     servers: [{url: /}]
     post:
@@ -2009,6 +2055,247 @@ paths:
               schema: {$ref: '#/components/schemas/ArtifactError'}
         '503':
           description: Solo is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/close:
+    post:
+      operationId: closeSoloSession
+      tags: [soloflow]
+      summary: Close and retain the history of an owned Solo session
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      responses:
+        '200':
+          description: The current closed view, including on repeated close.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloSessionView'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The session is missing or belongs to a different user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '500':
+          description: The session operation could not be completed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: Solo is unavailable or the server is draining.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/restart:
+    post:
+      operationId: restartSoloSession
+      tags: [soloflow]
+      summary: Start a fresh resident for an ended Solo session
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      responses:
+        '200':
+          description: The view of the restarted session.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloSessionView'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '400':
+          description: The session Agent or its configuration cannot be used.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The session is missing or belongs to a different user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The session is still active or Sandbox capacity prevents a new resident.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '500':
+          description: The session operation could not be completed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: Solo is unavailable or the server is draining.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/stop:
+    post:
+      operationId: stopSoloSession
+      tags: [soloflow]
+      summary: Save and release the resident of an owned Solo session
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      responses:
+        '200':
+          description: The current stopping or stopped view.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloSessionView'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The session is missing or belongs to a different user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The session is not running or a turn is still active or queued.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '500':
+          description: The session operation could not be completed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The backup facility is unavailable, Solo is unavailable, or the server is draining.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/resume:
+    post:
+      operationId: resumeSoloSession
+      tags: [soloflow]
+      summary: Restore the newest successful backup for an owned Solo session
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SoloResumeInput'}
+      responses:
+        '200':
+          description: The current view after starting the background restore.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloSessionView'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '400':
+          description: The body includes unsupported options or the session Agent is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The session is missing or belongs to a different user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The session is not stopped.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '500':
+          description: The session operation could not be completed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: Solo is unavailable or the server is draining.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/wake:
+    post:
+      operationId: wakeSoloSession
+      tags: [soloflow]
+      summary: Wake the current resident of a running Solo session
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      responses:
+        '200':
+          description: The current session view after the resident wake.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloSessionView'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The session is missing or belongs to a different user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: There is no resumable running resident for this session.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '500':
+          description: The session operation could not be completed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '502':
+          description: The original resident could not be woken.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The resident is still being saved, Solo is unavailable, or the server is draining.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/model:
+    post:
+      operationId: setSoloSessionModel
+      tags: [soloflow]
+      summary: Set the next-turn model settings of an owned Solo session
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SoloModelInput'}
+      responses:
+        '200':
+          description: The current session view and its next-turn model selection.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloSessionView'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '400':
+          description: The model group, model, reasoning effort, speed tier or request body is invalid.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The session is missing or belongs to a different user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The session is closed or its resident is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '500':
+          description: The session operation could not be completed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: Solo is unavailable or the server is draining.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ArtifactError'}
@@ -6837,6 +7124,106 @@ components:
         example: run
 
   schemas:
+    SoloSessionView:
+      type: object
+      required: [id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
+      properties:
+        id: {type: string}
+        userId: {type: string}
+        title: {type: string}
+        agentName: {type: string}
+        agentLanguage: {type: string}
+        initialModelId: {type: string}
+        initialConfigurationId: {type: string}
+        currentModelId: {type: string}
+        currentModelSet: {type: boolean}
+        currentConfigurationId: {type: string}
+        reasoningEffort: {type: string}
+        serviceTier: {type: string}
+        modelNotice: {type: string}
+        repos: {type: array, items: {$ref: '#/components/schemas/SoloSessionRepository'}}
+        sandboxId: {type: integer}
+        status: {type: string, enum: [starting, running, stopping, stopped, closed, error]}
+        error: {type: string}
+        keepAlive: {type: boolean}
+        restarts: {type: integer}
+        lastActiveAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        busy: {type: boolean}
+        waiting: {type: integer}
+        sandbox: {$ref: '#/components/schemas/SoloResidentView'}
+        artifactRunId: {type: string}
+        capabilities: {$ref: '#/components/schemas/SoloAgentCapabilities'}
+        reasoningEfforts: {type: array, items: {type: string}}
+        defaultReasoningEffort: {type: string}
+        serviceTiers: {type: array, items: {type: string}}
+        steerable: {type: boolean}
+        idleReclaimExempt: {type: boolean}
+        backend: {type: string}
+        model: {type: string}
+        skills: {type: array, items: {type: string}}
+        backupSize: {type: integer, format: int64}
+        backupAt: {type: string, format: date-time}
+    SoloSessionRepository:
+      type: object
+      required: [position, projectId, name, repoUrl, repoDirName]
+      properties:
+        position: {type: integer}
+        projectId: {type: string}
+        name: {type: string}
+        repoUrl: {type: string}
+        repoDirName: {type: string}
+        branch: {type: string}
+    SoloResidentView:
+      type: object
+      required: [id, name, status, connected, hasCodeServer]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        status: {type: string}
+        containerStatus: {type: string}
+        connected: {type: boolean}
+        hasCodeServer: {type: boolean}
+        paused: {type: boolean}
+        error: {type: string}
+        createdAt: {type: string, format: date-time}
+        recoveryKind: {type: string}
+        modelActiveAt: {type: string, format: date-time}
+        destroyAt: {type: string, format: date-time}
+        externalSessions: {type: integer}
+    SoloAgentCapabilities:
+      type: object
+      required: [interaction]
+      properties:
+        interaction: {type: string, enum: [clarify, auto]}
+        review: {type: boolean}
+        tools: {type: array, items: {type: string}}
+        reads: {type: array, items: {type: string}}
+        writes:
+          type: array
+          items:
+            type: object
+            required: [schema]
+            properties:
+              schema: {type: string}
+              required: {type: boolean}
+        maxRounds: {type: integer}
+    SoloResumeInput:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: An empty body or empty JSON value. The operation uses the newest successful backup.
+    SoloModelInput:
+      type: object
+      nullable: true
+      description: Omitted or null choices keep their applicable current settings. Explicit empty choices request the defaults.
+      properties:
+        configurationId: {type: string, nullable: true}
+        modelId: {type: string, nullable: true}
+        reasoningEffort: {type: string, nullable: true}
+        serviceTier: {type: string, nullable: true}
     SoloSubmitInput:
       type: object
       nullable: true

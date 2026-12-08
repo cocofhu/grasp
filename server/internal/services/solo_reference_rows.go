@@ -16,13 +16,13 @@ type soloReferenceTarget struct {
 	Title string
 }
 
-func (s *SoloService) readReferenceTarget(userID, target string) (soloReferenceTarget, error) {
+func (s *soloRows) readReferenceTarget(userID, target string) (soloReferenceTarget, error) {
 	var other models.SoloSession
 	err := s.db.Where("id = ? AND user_id = ?", target, userID).First(&other).Error
 	return soloReferenceTarget{ID: other.ID, Title: other.Title}, err
 }
 
-func (s *SoloService) readPinnedReferenceAnchor(sessionID string) (string, int, error) {
+func (s *soloRows) readPinnedReferenceAnchor(sessionID string) (string, int, error) {
 	var last models.SoloMessage
 	err := s.db.Where("session_id = ?", sessionID).Order("created_at desc, id desc").First(&last).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -49,7 +49,7 @@ func soloInstructions(rows []models.SoloMessage) []soloInstruction {
 	return instructions
 }
 
-func (s *SoloService) readReferenceInstructions(targetID, anchorID string) ([]soloInstruction, bool) {
+func (s *soloRows) readReferenceInstructions(targetID, anchorID string) ([]soloInstruction, bool) {
 	var anchor models.SoloMessage
 	if s.db.Where("id = ?", anchorID).First(&anchor).Error != nil {
 		return nil, false
@@ -60,7 +60,7 @@ func (s *SoloService) readReferenceInstructions(targetID, anchorID string) ([]so
 	return soloInstructions(rows), true
 }
 
-func (s *SoloService) readReferenceCandidatePage(userID, skipID, term string, page int) ([]models.SoloSession, error) {
+func (s *soloRows) readReferenceCandidatePage(userID, skipID, term string, page int) ([]models.SoloSession, error) {
 	db := s.db.Model(&models.SoloSession{}).Select("id", "title", "status", "last_active_at").
 		Where("user_id = ? AND id <> ?", userID, skipID)
 	if term = strings.TrimSpace(term); term != "" {

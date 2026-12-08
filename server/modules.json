@@ -665,7 +665,8 @@
         "run",
         "runtime",
         "sandbox",
-        "solo"
+        "solo",
+        "soloflow"
       ]
     },
     "reporting": {
@@ -839,7 +840,6 @@
         "modelconfig",
         "preview",
         "solo",
-        "soloflow",
         "tokenledger",
         "workflow",
         "workspacechanges"
@@ -883,6 +883,7 @@
         "runtime",
         "sandbox",
         "solo",
+        "soloflow",
         "tokenledger",
         "workflow"
       ]
@@ -947,13 +948,10 @@
       "deps": [
         "agentcatalog",
         "artifact",
-        "chatsession",
         "modelconfig",
         "project",
-        "reference",
         "run",
         "sandbox",
-        "soloflow",
         "tokenledger",
         "workspacechanges"
       ]
@@ -965,7 +963,8 @@
       "paths": [
         "internal/services/sandbox_solo*.go",
         "internal/soloflow",
-        "internal/soloflow/api"
+        "internal/soloflow/api",
+        "internal/soloflow/httpapi"
       ],
       "routes": [
         "/api/solo/sessions/:id/chat",
@@ -991,6 +990,7 @@
         "history",
         "mcp",
         "modelconfig",
+        "project",
         "reference",
         "runtime",
         "sandbox",

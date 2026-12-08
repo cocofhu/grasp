@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -19,13 +18,9 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reference"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/soloflow"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -107,12 +102,6 @@ type SoloSessionView struct {
 	BackupAt   *time.Time        `json:"backupAt,omitempty"`
 }
 
-// SoloEnvEntry is one injected env key and where it came from.
-type SoloEnvEntry struct {
-	Key    string    `json:"key"`
-	Source EnvSource `json:"source"`
-}
-
 type soloChatter interface {
 	ChatWithTimeout(ctx context.Context, id uint, text string, images []models.PromptImage, timeout time.Duration, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
 	Cancel(id uint)
@@ -121,8 +110,8 @@ type soloChatter interface {
 // SoloService runs Solo sessions: one Agent, an optional project, a resident
 // sandbox and a FIFO of chat turns per session.
 type SoloService struct {
+	soloRows
 	blobs blob.Store
-	db    *gorm.DB
 
 	sbx      *SandboxService
 	agents   *AgentService
@@ -167,7 +156,7 @@ type soloTurn = soloflow.Turn
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
 func NewSoloService(db *gorm.DB, sbx *SandboxService, agents *AgentService, projects *ProjectService) *SoloService {
-	s := &SoloService{db: db, sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
+	s := &SoloService{soloRows: soloRows{db: db}, sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
 	s.referenceSources = newReferenceModule(s, nil)
 	s.runtime = s.newSoloRuntime()
 	if sbx != nil {
@@ -205,29 +194,6 @@ func (s *SoloService) SetModelAlignerForTest(a soloModelAligner) { s.modelAlign 
 
 // Projects exposes the project store.
 func (s *SoloService) Projects() *ProjectService { return s.projects }
-
-func (s *SoloService) load(id string) (*models.SoloSession, error) {
-	var row models.SoloSession
-	if err := s.db.Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, soloErr(http.StatusNotFound, apperr.SessionNotFound, "solo session not found")
-		}
-		return nil, err
-	}
-	return &row, nil
-}
-
-// Require loads a session owned by user.
-func (s *SoloService) Require(id, user string) (*models.SoloSession, error) {
-	row, err := s.load(id)
-	if err != nil {
-		return nil, err
-	}
-	if row.UserID != user {
-		return nil, soloErr(http.StatusNotFound, apperr.SessionNotFound, "solo session not found")
-	}
-	return row, nil
-}
 
 // ResourceSandbox resolves the current artifact namespace of an owned session.
 func (s *SoloService) ResourceSandbox(id, user string) (models.Sandbox, error) {
@@ -550,72 +516,6 @@ func (s *SoloService) SetKeepAlive(ctx context.Context, id, user string, on bool
 	return s.Get(ctx, id, user)
 }
 
-// Close stops turns, destroys the sandbox and keeps the history read-only.
-func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
-	if err != nil {
-		return nil, err
-	}
-	if row.Status == models.SoloStatusClosed {
-		return s.Get(ctx, id, user)
-	}
-	now := time.Now()
-	s.db.Model(&models.SoloSession{}).Where("id = ?", id).
-		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""})
-	if c := s.lookup(id); c != nil {
-		c.sess.Cancel(true)
-	}
-	s.clearDeferredQueue(id)
-	cleanupErr := s.destroySandbox(ctx, row.SandboxID)
-	if cleanupErr != nil {
-		s.db.Model(&models.SoloSession{}).Where("id = ?", id).Update("error", failureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": cleanupErr})))
-		s.appendSystem(id, prompts.StatusCloseCleaning, nil)
-	} else {
-		s.appendSystem(id, prompts.StatusClosedReleased, nil)
-	}
-	s.publishStatus(id)
-	return s.Get(ctx, id, user)
-}
-
-// Restart opens a fresh sandbox for a closed or failed session. The next turn
-// carries a summary of the history because the CLI session is gone.
-func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
-	if err != nil {
-		return nil, err
-	}
-	if row.Status == models.SoloStatusStarting || row.Status == models.SoloStatusRunning || row.Status == models.SoloStatusStopping {
-		return nil, soloErr(http.StatusConflict, apperr.SessionActive, "session is still running")
-	}
-	if _, ok := s.agents.Get(row.AgentName); !ok {
-		return nil, agentNotFound(row.AgentName)
-	}
-	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
-		return nil, err
-	}
-	var msgCount int64
-	s.db.Model(&models.SoloMessage{}).Where("session_id = ? AND role <> ?", id, "system").Count(&msgCount)
-	now := time.Now()
-	s.db.Model(&models.SoloSession{}).Where("id = ?", id).Updates(map[string]any{
-		"restarts": row.Restarts + 1, "needs_preamble": msgCount > 0, "closed_at": nil,
-		"last_active_at": &now, "sandbox_id": 0,
-	})
-	row.Restarts++
-	if err := s.openSandbox(ctx, row); err != nil {
-		s.db.Model(&models.SoloSession{}).Where("id = ?", id).
-			Updates(map[string]any{"status": models.SoloStatusError, "error": failureText(row.Language(), err)})
-		s.publishStatus(id)
-		var lim ErrSandboxLimit
-		if errors.As(err, &lim) {
-			return nil, sandboxLimit(lim)
-		}
-		return nil, err
-	}
-	s.appendSystem(id, prompts.StatusRestarted, nil)
-	s.publishStatus(id)
-	return s.Get(ctx, id, user)
-}
-
 // Delete removes a closed or failed session and its history.
 func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	row, err := s.Require(id, user)
@@ -629,116 +529,13 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 		return err
 	}
 	s.runtime.Forget(id)
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Delete(&models.SoloMessage{}, "session_id = ?", id).Error; err != nil {
-			return err
-		}
-		if err := workspacechanges.Deletion(tx, workspaceowner.Lock).DeleteOwner(ctx, changesapi.SoloOwner, id); err != nil {
-			return err
-		}
-		return tx.Delete(&models.SoloSession{}, "id = ?", id).Error
-	})
-}
-
-// Messages returns the persisted history in order.
-func (s *SoloService) Messages(id, user string) ([]models.SoloMessage, error) {
-	if _, err := s.Require(id, user); err != nil {
-		return nil, err
-	}
-	var rows []models.SoloMessage
-	err := s.db.Where("session_id = ?", id).Order("created_at asc").Find(&rows).Error
-	foldSavedReplies(rows)
-	return rows, err
-}
-
-// SoloMessagePage is one page of a session's history, oldest first.
-type SoloMessagePage struct {
-	Messages []models.SoloMessage `json:"messages"`
-	// HasMore reports older messages before the page.
-	HasMore bool `json:"hasMore"`
-}
-
-// MessagePage reads at most limit messages that precede the message before
-// (the latest ones when before is empty). A page does not open on a reply
-// whose user message is older, so a turn stays on one page. An unknown before
-// has nothing older.
-func (s *SoloService) MessagePage(id, user, before string, limit int) (SoloMessagePage, error) {
-	page := SoloMessagePage{Messages: []models.SoloMessage{}}
-	if _, err := s.Require(id, user); err != nil {
-		return page, err
-	}
-	limit = min(max(limit, 2), soloMessagePageMax)
-	q := s.db.Where("session_id = ?", id)
-	if before != "" {
-		var anchor models.SoloMessage
-		if err := s.db.Select("id", "created_at").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
-			return page, err
-		}
-		q = q.Where("created_at < ? OR (created_at = ? AND id < ?)", anchor.CreatedAt, anchor.CreatedAt, anchor.ID)
-	}
-	var rows []models.SoloMessage
-	if err := q.Order("created_at desc, id desc").Limit(limit + 1).Find(&rows).Error; err != nil {
-		return page, err
-	}
-	if len(rows) > limit {
-		page.HasMore = true
-		rows = rows[:limit]
-	}
-	slices.Reverse(rows)
-	if page.HasMore && len(rows) > 1 && rows[0].Role == models.SoloMessageRoleAssistant {
-		rows = rows[1:]
-	}
-	foldSavedReplies(rows)
-	page.Messages = rows
-	return page, nil
-}
-
-// soloMessagePageMax bounds one history page.
-const soloMessagePageMax = 100
-
-// soloLegacyEventCap is how many frames a reply kept before timelines were
-// saved whole; a reply with exactly this many lost the rest.
-const soloLegacyEventCap = 6000
-
-// foldSavedReplies folds the text chunks of replies saved one frame per chunk.
-func foldSavedReplies(rows []models.SoloMessage) {
-	for i := range rows {
-		if len(rows[i].Events) == 0 {
-			continue
-		}
-		rows[i].EventsTruncated = len(rows[i].Events) == soloLegacyEventCap
-		rows[i].Events = acpchunk.FoldEvents(rows[i].Events)
-	}
-}
-
-// MessageHasAttachment checks the attachment against the specific persisted
-// message in the caller's already authorized Solo session.
-func (s *SoloService) MessageHasAttachment(sessionID, messageID, ref string) bool {
-	var message models.SoloMessage
-	if s.db.Select("images").Where("session_id = ? AND id = ?", sessionID, messageID).First(&message).Error != nil {
-		return false
-	}
-	for _, image := range message.Images {
-		if image.Ref == ref {
-			return true
-		}
-	}
-	return false
-}
-
-// PreviewMessageAttachments reads attachments explicitly submitted to the shared chat.
-func (s *SoloService) PreviewMessageAttachments(sessionID, messageID string) []models.PromptImage {
-	var message models.SoloMessage
-	if s.db.Select("images").Where("session_id = ? AND id = ? AND preview_shared = ?", sessionID, messageID, true).First(&message).Error != nil {
-		return nil
-	}
-	return message.Images
+	return s.deleteSessionRows(ctx, id)
 }
 
 // PreviewTranscript combines saved messages with the current turn for the
 // explicit main-conversation share. Callers must sanitize its event timeline.
-func (s *SoloService) PreviewTranscript(id, user string) ([]models.SoloMessage, bool, error) {
-	messages, err := s.Messages(id, user)
+func (s *SoloService) PreviewTranscript(id, user string) ([]SoloPreviewMessage, bool, error) {
+	messages, err := s.previewMessages(id, user)
 	if err != nil {
 		return messages, false, err
 	}
@@ -757,7 +554,7 @@ func (s *SoloService) PreviewTranscript(id, user string) ([]models.SoloMessage, 
 			}
 		}
 		// Later system messages must not hide the active reply.
-		messages = append(messages, models.SoloMessage{})
+		messages = append(messages, SoloPreviewMessage{})
 		copy(messages[i+2:], messages[i+1:])
 		messages[i+1] = *live
 		break
@@ -766,68 +563,26 @@ func (s *SoloService) PreviewTranscript(id, user string) ([]models.SoloMessage, 
 }
 
 // PreviewLiveReply returns the original view of the active public reply.
-func (s *SoloService) PreviewLiveReply(id string) (*models.SoloMessage, bool) {
+func (s *SoloService) PreviewLiveReply(id string) (*SoloPreviewMessage, bool) {
 	reply, busy := s.previewLiveReply(id)
 	if reply == nil {
 		return nil, busy
 	}
-	return &models.SoloMessage{ID: reply.id, Role: models.SoloMessageRoleAssistant, Content: reply.text, Events: reply.events, Execution: reply.execution}, busy
+	return &SoloPreviewMessage{ID: reply.id, Role: models.SoloMessageRoleAssistant, Content: reply.text, Events: reply.events, Execution: reply.execution}, busy
 }
 
 // PreviewPending returns the original view of turns waiting in the public chat.
-func (s *SoloService) PreviewPending(id string) []models.SoloMessage {
+func (s *SoloService) PreviewPending(id string) []SoloPreviewMessage {
 	pending := s.previewPending(id)
 	if pending == nil {
 		return nil
 	}
-	out := make([]models.SoloMessage, 0, len(pending))
+	out := make([]SoloPreviewMessage, 0, len(pending))
 	for _, item := range pending {
-		out = append(out, models.SoloMessage{ID: item.ID, Role: models.SoloMessageRoleUser, Content: item.Text,
+		out = append(out, SoloPreviewMessage{ID: item.ID, Role: models.SoloMessageRoleUser, Content: item.Text,
 			Images: item.Images, Annotations: item.Annotations})
 	}
 	return out
-}
-
-// Env returns the injected env keys and their sources (never values).
-func (s *SoloService) Env(id, user string) ([]SoloEnvEntry, error) {
-	row, err := s.Require(id, user)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]SoloEnvEntry, 0, len(row.EnvSources))
-	for k, src := range row.EnvSources {
-		out = append(out, SoloEnvEntry{Key: k, Source: EnvSource(src)})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Source != out[j].Source {
-			return soloSourceRank(out[i].Source) < soloSourceRank(out[j].Source)
-		}
-		return out[i].Key < out[j].Key
-	})
-	return out, nil
-}
-
-func soloSourceRank(src EnvSource) int {
-	switch src {
-	case EnvSourceCredential:
-		return 0
-	case EnvSourceProject:
-		return 1
-	case EnvSourceAgent:
-		return 2
-	case EnvSourcePlatform:
-		return 3
-	case EnvSourceSystem:
-	}
-	return 4
-}
-
-// appendSystem records a platform notice in the session's language.
-func (s *SoloService) appendSystem(id string, key prompts.Key, args prompts.Args) {
-	msg := models.SoloMessage{ID: uuid.NewString(), SessionID: id, Role: models.SoloMessageRoleSystem, Content: prompts.Text(s.sessionLanguage(id), key, args)}
-	if err := s.db.Create(&msg).Error; err != nil {
-		log.Warn().Err(err).Str("session", id).Msg("solo system message persist failed")
-	}
 }
 
 // ActiveCount reports sessions with a running or queued turn (maintenance).

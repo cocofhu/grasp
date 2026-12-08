@@ -474,10 +474,12 @@ func selectHistoryAttachments(rows []models.SoloMessage) []models.PromptImage {
 	return picked
 }
 
-// contextPreambleChecked also returns the history attachments to re-send with
+// readContextPreamble also returns the history attachments to re-send with
 // the turn, oldest first.
-func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {
-	base := soloHistoryQuery(s.db, sessionID, contextID).Where("role <> ? AND id <> ?", "system", exceptMsgID)
+func readContextPreamble(db *gorm.DB, l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool,
+	renderReferences func(lang.Tag, []models.MessageReference) string,
+) (string, []models.PromptImage, error) {
+	base := soloHistoryQuery(db, sessionID, contextID).Where("role <> ? AND id <> ?", "system", exceptMsgID)
 	recentLimit, promptBudget, instructionBudget := 12, 32000, 12000
 	if compact {
 		recentLimit, promptBudget, instructionBudget = 8, 16000, 8000
@@ -509,7 +511,7 @@ func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID,
 	for _, row := range anchors {
 		references = append(references, row.References...)
 	}
-	referenceIndex := s.renderReferenceIndex(l, references)
+	referenceIndex := renderReferences(l, references)
 	if compact && len([]rune(referenceIndex)) > 3000 {
 		referenceIndex = historyExcerpt(l, referenceIndex, 3000, ownHistoryTool) + "\n\n"
 	}

@@ -6,15 +6,16 @@ import (
 )
 
 type (
-	IPLimiter          = implementation.IPLimiter
-	PreviewActiveItem  = implementation.PreviewActiveItem
-	PreviewAnnotation  = implementation.PreviewAnnotation
-	PreviewExtras      = implementation.PreviewExtras
-	PreviewSessionHub  = implementation.PreviewSessionHub
-	PreviewTurn        = implementation.PreviewTurn
-	PublicPreview      = implementation.PublicPreview
-	RateBucket         = implementation.RateBucket
-	SparsePreviewKnown = implementation.SparsePreviewKnown
+	IPLimiter             = implementation.IPLimiter
+	PreviewActiveItem     = implementation.PreviewActiveItem
+	PreviewAnnotation     = implementation.PreviewAnnotation
+	PreviewExtras         = implementation.PreviewExtras
+	PreviewReplyExecution = implementation.PreviewReplyExecution
+	PreviewSessionHub     = implementation.PreviewSessionHub
+	PreviewTurn           = implementation.PreviewTurn
+	PublicPreview         = implementation.PublicPreview
+	RateBucket            = implementation.RateBucket
+	SparsePreviewKnown    = implementation.SparsePreviewKnown
 )
 
 const (
@@ -46,6 +47,7 @@ var (
 	Allow                       = implementation.Allow
 	ApplySparsePreview          = implementation.ApplySparsePreview
 	BuildPreviewDTO             = implementation.BuildPreviewDTO
+	PreviewExecution            = implementation.PreviewExecution
 	BuildReviewPreviewDTO       = implementation.BuildReviewPreviewDTO
 	ClampComment                = implementation.ClampComment
 	ClampExternalName           = implementation.ClampExternalName

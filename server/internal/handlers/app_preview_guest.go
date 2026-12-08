@@ -399,7 +399,7 @@ func writePreviewGuestTurn(ctx context.Context, cancel context.CancelFunc, conn 
 		narration := result.VisibleText()
 		return gin.H{"type": kind, "text": narration,
 			"parts":     gateshare.SanitizeParts(models.PartsForReply(result.AcpEvents(), narration)),
-			"startedAt": started.Format(time.RFC3339Nano), "execution": previewExecution(execution)}
+			"startedAt": started.Format(time.RFC3339Nano), "execution": gateshare.PreviewExecution(execution)}
 	}
 	result, err := chat(ctx, client, text, images, func(progress *sandbox.ChatResult) {
 		if progress == nil {
