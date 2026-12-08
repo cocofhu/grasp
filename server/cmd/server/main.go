@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net"
 	"net/http"
 	"os"
@@ -597,7 +598,7 @@ func main() {
 		Reporting:       reporting.New(db),
 		Runs:            runSvc,
 		Inbox:           inbox.New(runSvc, runSvc),
-		VisitModels:     services.NewVisitModels(db),
+		VisitModels:     visitmodel.New(db),
 		Arts:            artifactModule.API(),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:          agentSvc,

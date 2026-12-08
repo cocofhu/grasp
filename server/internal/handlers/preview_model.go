@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
 	"slices"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	solorecords "github.com/cocofhu/grasp/internal/solo"
@@ -245,22 +245,22 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	c.JSON(http.StatusOK, choice)
 }
 
-func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb sandboxapi.PreviewBinding) (services.VisitModelChoice, error) {
+func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb sandboxapi.PreviewBinding) (visitmodel.VisitModelChoice, error) {
 	if sb.Solo {
 		if h.Solo == nil {
-			return services.VisitModelChoice{}, errSoloUnavailable
+			return visitmodel.VisitModelChoice{}, errSoloUnavailable
 		}
 		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
 		if err != nil {
-			return services.VisitModelChoice{}, err
+			return visitmodel.VisitModelChoice{}, err
 		}
 		return soloPreviewModel(solorecords.PresentSession(row), h.Solo.ServiceTiers(row)), nil
 	}
 	return h.VisitModels.Get(link.RunID, link.NodeID, link.Iteration)
 }
 
-func soloPreviewModel(row soloapi.SessionRecord, tiers []string) services.VisitModelChoice {
-	choice := services.VisitModelChoice{
+func soloPreviewModel(row soloapi.SessionRecord, tiers []string) visitmodel.VisitModelChoice {
+	choice := visitmodel.VisitModelChoice{
 		CurrentConfigurationID: row.CurrentConfigurationID, CurrentModelID: row.CurrentModelID,
 		CurrentModelSet: row.CurrentModelSet, ReasoningEffort: row.ReasoningEffort, ServiceTier: row.ServiceTier, ServiceTiers: tiers, ModelNotice: row.ModelNotice,
 	}

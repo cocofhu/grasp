@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"context"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"sync"
 
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
@@ -40,8 +41,8 @@ import (
 )
 
 type visitModelAccess interface {
-	Get(runID, nodeID string, iteration int) (services.VisitModelChoice, error)
-	Set(agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (services.VisitModelChoice, error)
+	Get(runID, nodeID string, iteration int) (visitmodel.VisitModelChoice, error)
+	Set(agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (visitmodel.VisitModelChoice, error)
 }
 
 // Handlers bundles dependencies for route handlers.

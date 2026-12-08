@@ -52,6 +52,7 @@ Composition and runtime use the operation ports documented in the additional sec
 - `solo`
 - `soloflow`
 - `tokenledger`
+- `visitmodel`
 - `workflow`
 - `workspace`
 - `workspacechanges`

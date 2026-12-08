@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -112,7 +113,7 @@ func TestColdRecoveryUsesAppliedToolAfterSwitchAndProcessRestart(t *testing.T) {
 	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Updates(map[string]any{"current_configuration_id": "recovery-codex", "current_model_id": "aux", "current_model_set": true, "current_reasoning_effort": "high"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	target, err := selectSoloConfiguration(f.db, f.sbx.effectiveAgent(agent), "recovery-codex")
+	target, err := visitmodel.SelectConfiguration(f.db, f.sbx.effectiveAgent(agent), "recovery-codex")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package services
+package visitmodel
 
 import (
 	"net/http"
@@ -12,11 +12,11 @@ import (
 )
 
 func serviceTierUnavailable() error {
-	return soloErr(http.StatusBadRequest, apperr.ServiceTierUnavailable, "the selected model does not support this speed tier")
+	return apperr.New(http.StatusBadRequest, apperr.ServiceTierUnavailable, "the selected model does not support this speed tier", nil)
 }
 
-// configuredServiceTiers never returns nil so API views always carry a list.
-func configuredServiceTiers(db *gorm.DB, configurationID, modelID string) []string {
+// ConfiguredServiceTiers never returns nil so API views always carry a list.
+func ConfiguredServiceTiers(db *gorm.DB, configurationID, modelID string) []string {
 	if db == nil || strings.TrimSpace(configurationID) == "" {
 		return []string{}
 	}
@@ -50,9 +50,9 @@ func configuredServiceTiers(db *gorm.DB, configurationID, modelID string) []stri
 	return []string{}
 }
 
-// resolveServiceTier applies an optional request to the stored tier. Nil keeps
+// ResolveServiceTier applies an optional request to the stored tier. Nil keeps
 // the stored tier while the model still offers it; empty is the standard tier.
-func resolveServiceTier(stored string, requested *string, tiers []string) (string, error) {
+func ResolveServiceTier(stored string, requested *string, tiers []string) (string, error) {
 	tier := strings.TrimSpace(stored)
 	if requested != nil {
 		tier = strings.TrimSpace(*requested)
@@ -69,6 +69,6 @@ func resolveServiceTier(stored string, requested *string, tiers []string) (strin
 // AcceptServiceTier validates an optional speed selection without changing the
 // chosen model or reasoning effort. The standard tier is valid for every tool.
 func AcceptServiceTier(db *gorm.DB, configurationID, modelID, tier string) error {
-	_, err := resolveServiceTier("", &tier, configuredServiceTiers(db, configurationID, modelID))
+	_, err := ResolveServiceTier("", &tier, ConfiguredServiceTiers(db, configurationID, modelID))
 	return err
 }

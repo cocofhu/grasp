@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -21,7 +22,7 @@ func (s *SoloService) sessionAgent(row *models.SoloSession) (agentapi.Agent, err
 	} else {
 		agent = s.agents.Effective(agent)
 	}
-	return selectSoloConfiguration(s.db, agent, chatConfigurationID(row))
+	return visitmodel.SelectConfiguration(s.db, agent, chatConfigurationID(row))
 }
 
 func (s *SoloService) defaultConfigurationID(name string) string {

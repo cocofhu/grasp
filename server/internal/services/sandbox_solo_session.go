@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
 	"slices"
 	"strings"
@@ -423,7 +424,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if s.sbx != nil {
 		effective = s.sbx.effectiveAgent(agent)
 	}
-	effective, err = selectSoloConfiguration(s.db, effective, in.InitialConfigurationID)
+	effective, err = visitmodel.SelectConfiguration(s.db, effective, in.InitialConfigurationID)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +433,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if err != nil {
 		return nil, err
 	}
-	serviceTier, err := resolveServiceTier("", &in.ServiceTier, s.serviceTiers(effective, initialModel))
+	serviceTier, err := visitmodel.ResolveServiceTier("", &in.ServiceTier, s.serviceTiers(effective, initialModel))
 	if err != nil {
 		return nil, err
 	}

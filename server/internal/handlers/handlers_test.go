@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"io"
 	"net"
 	"net/http"
@@ -195,7 +196,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Reporting:       reporting.New(db),
 		Runs:            runSvc,
 		Inbox:           inbox.New(runSvc, runSvc),
-		VisitModels:     services.NewVisitModels(db),
+		VisitModels:     visitmodel.New(db),
 		Arts:            artifactModule.API(),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:          skills,

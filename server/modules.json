@@ -932,6 +932,7 @@
         "solo",
         "soloflow",
         "tokenledger",
+        "visitmodel",
         "workflow",
         "workspace",
         "workspacechanges"
@@ -981,7 +982,6 @@
       "context": "Solo 与会话",
       "summary": "Solo 会话与消息",
       "paths": [
-        "internal/services/service_tier.go",
         "internal/services/solo*.go",
         "internal/solo",
         "internal/solo/api",
@@ -1048,6 +1048,7 @@
         "runtime",
         "sandbox",
         "solo",
+        "visitmodel",
         "workspacechanges"
       ]
     },
@@ -1123,16 +1124,14 @@
       "context": "工作流与运行",
       "summary": "单次节点访问的下一轮模型校验与选择",
       "paths": [
-        "internal/visitmodel",
-        "internal/services/visit_model.go"
+        "internal/visitmodel"
       ],
       "tables": [],
       "deps": [
         "agentcatalog",
         "modelconfig",
         "project",
-        "run",
-        "solo"
+        "run"
       ]
     },
     "workflow": {

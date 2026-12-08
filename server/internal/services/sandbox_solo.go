@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/url"
 	"strings"
 
@@ -57,7 +58,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 	agent = s.effectiveAgent(agent)
 	if selected := strings.TrimSpace(opts.InitialConfigurationID); selected != "" {
 		var err error
-		agent, err = selectSoloConfiguration(s.db, agent, selected)
+		agent, err = visitmodel.SelectConfiguration(s.db, agent, selected)
 		if err != nil {
 			return nil, err
 		}

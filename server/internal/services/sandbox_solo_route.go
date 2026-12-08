@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"maps"
 	"net/url"
 	"os"
@@ -74,7 +75,7 @@ func (s *SandboxService) appliedSoloAgent(row *sandboxapi.Resident, ls *liveSand
 		agent.ModelBinding = &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: agent.ModelBinding.ConfigurationID}
 		return agent, nil
 	}
-	return selectSoloConfiguration(s.db, agent, configurationID)
+	return visitmodel.SelectConfiguration(s.db, agent, configurationID)
 }
 
 // AlignSoloModelRoute replaces only the running coding tool and its config.
