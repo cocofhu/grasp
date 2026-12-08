@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"github.com/cocofhu/grasp/internal/sshkey"
@@ -35,7 +36,7 @@ const (
 // SSHKeyService stores the public keys users register for the SSH gateway
 // and authorizes gateway logins with them.
 type SSHKeyService struct {
-	db     *gorm.DB
+	db     database.Handle
 	cfg    func() *config.Config
 	now    func() time.Time
 	mu     sync.Mutex
@@ -43,7 +44,7 @@ type SSHKeyService struct {
 }
 
 func NewSSHKeyService(db *gorm.DB, cfg func() *config.Config) *SSHKeyService {
-	return &SSHKeyService{db: db, cfg: cfg, now: time.Now}
+	return &SSHKeyService{db: database.NewHandle(db), cfg: cfg, now: time.Now}
 }
 
 // SetRevokeHook is called with a key's fingerprint after it is deleted so
@@ -56,7 +57,7 @@ func (s *SSHKeyService) SetRevokeHook(fn func(fingerprint string)) {
 
 func (s *SSHKeyService) List(_ context.Context, username string) ([]api.SSHKey, error) {
 	keys := []store.UserSSHKey{}
-	err := s.db.Where("username = ?", username).Order("created_at asc, id asc").Find(&keys).Error
+	err := s.db.For(context.Background()).Where("username = ?", username).Order("created_at asc, id asc").Find(&keys).Error
 	out := make([]api.SSHKey, len(keys))
 	for i, key := range keys {
 		out[i] = sshKeyFromRow(key)
@@ -73,7 +74,7 @@ func sshKeyFromRow(key store.UserSSHKey) api.SSHKey {
 
 func (s *SSHKeyService) HasKey(_ context.Context, username string) bool {
 	var n int64
-	return s.db.Model(&store.UserSSHKey{}).Where("username = ?", username).Count(&n).Error == nil && n > 0
+	return s.db.For(context.Background()).Model(&store.UserSSHKey{}).Where("username = ?", username).Count(&n).Error == nil && n > 0
 }
 
 // Add registers publicKey for username. An empty name uses the key comment.
@@ -97,7 +98,7 @@ func (s *SSHKeyService) Add(_ context.Context, username, name, publicKey string)
 		Username: username, Name: name, Fingerprint: fingerprint,
 		PublicKey: sshkey.Canonical(key), CreatedAt: s.now(),
 	}
-	err = s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		var n int64
 		if err := tx.Model(&store.UserSSHKey{}).Where("fingerprint = ?", fingerprint).Count(&n).Error; err != nil {
 			return err
@@ -124,11 +125,12 @@ func (s *SSHKeyService) Add(_ context.Context, username, name, publicKey string)
 
 // Delete removes one of username's keys and disconnects sessions using it.
 func (s *SSHKeyService) Delete(_ context.Context, username string, id uint) error {
+	db := s.db.For(context.Background())
 	var row store.UserSSHKey
-	if err := s.db.Where("id = ? AND username = ?", id, username).First(&row).Error; err != nil {
+	if err := db.Where("id = ? AND username = ?", id, username).First(&row).Error; err != nil {
 		return ErrSSHKeyNotFound
 	}
-	if err := s.db.Delete(&store.UserSSHKey{}, row.ID).Error; err != nil {
+	if err := db.Delete(&store.UserSSHKey{}, row.ID).Error; err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -142,15 +144,16 @@ func (s *SSHKeyService) Delete(_ context.Context, username string, id uint) erro
 
 // AuthorizeSSHKey requires an active account and honors the live admin setting.
 func (s *SSHKeyService) AuthorizeSSHKey(_ context.Context, fingerprint, canonicalPublicKey string) (api.SSHIdentity, error) {
+	db := s.db.For(context.Background())
 	var row store.UserSSHKey
-	if err := s.db.Where("fingerprint = ?", fingerprint).First(&row).Error; err != nil {
+	if err := db.Where("fingerprint = ?", fingerprint).First(&row).Error; err != nil {
 		return api.SSHIdentity{}, errors.New("key not registered")
 	}
 	if row.PublicKey != canonicalPublicKey {
 		return api.SSHIdentity{}, errors.New("key not registered")
 	}
 	var user store.Account
-	if err := s.db.Select("is_admin").Where("username = ? AND disabled = ?", row.Username, false).Take(&user).Error; err != nil {
+	if err := db.Select("is_admin").Where("username = ? AND disabled = ?", row.Username, false).Take(&user).Error; err != nil {
 		return api.SSHIdentity{}, errors.New("account is unavailable")
 	}
 	if s.cfg == nil {
@@ -165,7 +168,7 @@ func (s *SSHKeyService) AuthorizeSSHKey(_ context.Context, fingerprint, canonica
 	}
 	now := s.now()
 	if row.LastUsedAt == nil || now.Sub(*row.LastUsedAt) >= sshKeyTouchEvery {
-		_ = s.db.Model(&store.UserSSHKey{}).Where("id = ?", row.ID).Update("last_used_at", now).Error
+		_ = db.Model(&store.UserSSHKey{}).Where("id = ?", row.ID).Update("last_used_at", now).Error
 	}
 	return api.SSHIdentity{Username: row.Username, Fingerprint: fingerprint}, nil
 }

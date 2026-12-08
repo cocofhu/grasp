@@ -1,6 +1,7 @@
 package gateshare
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -147,7 +148,7 @@ func (s *Service) CreateReview(runID, nodeID, ttlTier, permissionPreset, created
 		ExpiresAt:        now.Add(dur),
 		CreatedAt:        now,
 	}
-	if err := s.db.Transaction(func(tx *gorm.DB) error {
+	if err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := revokeActiveInTx(tx, runID, nodeID, conv.Iteration, now, models.ShareLinkKindReview); err != nil {
 			return err
 		}
@@ -210,7 +211,7 @@ func (s *Service) RegenerateReview(runID, nodeID, createdBy, publicOrigin string
 		ExpiresAt:        now.Add(dur),
 		CreatedAt:        now,
 	}
-	if err := s.db.Transaction(func(tx *gorm.DB) error {
+	if err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := revokeActiveInTx(tx, runID, nodeID, conv.Iteration, now, models.ShareLinkKindReview); err != nil {
 			return err
 		}
@@ -262,7 +263,7 @@ func (s *Service) RevokeReview(runID, nodeID, actor string) error {
 		return ErrNotActive
 	}
 	now := time.Now()
-	if err := s.db.Model(&sharestore.GateShareLink{}).Where("id = ?", latest.ID).
+	if err := s.db.For(context.Background()).Model(&sharestore.GateShareLink{}).Where("id = ?", latest.ID).
 		Update("revoked_at", now).Error; err != nil {
 		return err
 	}

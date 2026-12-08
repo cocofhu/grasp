@@ -37,12 +37,12 @@ func (s *ArtifactService) SearchArtifactReferences(ctx context.Context, query st
 
 func (s *ArtifactService) ArtifactReferenceRecord(ctx context.Context, id string) (api.Artifact, error) {
 	var row models.Artifact
-	err := excludeHiddenArtifacts(s.db.WithContext(ctx).Select("id", "name", "revision"), "name").Take(&row, "id = ?", id).Error
+	err := excludeHiddenArtifacts(s.db.For(ctx).WithContext(ctx).Select("id", "name", "revision"), "name").Take(&row, "id = ?", id).Error
 	return ToArtifact(row), err
 }
 
 func (s *ArtifactService) HasArtifactRevision(ctx context.Context, id string, revision int) (bool, error) {
 	var count int64
-	err := s.db.WithContext(ctx).Model(&models.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", id, revision).Count(&count).Error
+	err := s.db.For(ctx).WithContext(ctx).Model(&models.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", id, revision).Count(&count).Error
 	return count != 0, err
 }

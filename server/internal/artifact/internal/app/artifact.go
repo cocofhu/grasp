@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -42,13 +43,13 @@ func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
 // ArtifactService persists run products and implements mcp.Store so the
 // grasp-tool MCP writes land in the platform product store.
 type ArtifactService struct {
-	db           *gorm.DB
+	db           database.Handle
 	maxFileBytes int64
 }
 
 // NewArtifactService builds the service.
 func NewArtifactService(db *gorm.DB) *ArtifactService {
-	return &ArtifactService{db: db, maxFileBytes: MaxArtifactFileBytes}
+	return &ArtifactService{db: database.NewHandle(db), maxFileBytes: MaxArtifactFileBytes}
 }
 
 // SetFileSizeLimit is called during startup, before serving imports.
@@ -71,11 +72,11 @@ func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (strin
 // SaveWithContext updates an artifact while retaining the store transaction's lifetime.
 func (s *ArtifactService) SaveWithContext(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
 	var id string
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockArtifactNamespace(tx, runID); err != nil {
 			return err
 		}
-		writer := &ArtifactService{db: tx, maxFileBytes: s.maxFileBytes}
+		writer := &ArtifactService{db: database.NewHandle(tx), maxFileBytes: s.maxFileBytes}
 		var err error
 		id, err = writer.save(ctx, runID, nodeID, name, models.ArtifactKind(kind), content)
 		return err
@@ -84,10 +85,11 @@ func (s *ArtifactService) SaveWithContext(ctx context.Context, runID, nodeID, na
 }
 
 func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
+	db := s.db.For(context.Background())
 	now := time.Now()
 	// Replace an existing same-named artifact within the run (idempotent writes).
 	var existing models.Artifact
-	if err := s.db.Where("run_id = ? AND name = ?", runID, name).First(&existing).Error; err == nil {
+	if err := db.Where("run_id = ? AND name = ?", runID, name).First(&existing).Error; err == nil {
 		if existing.Revision < 1 {
 			existing.Revision = 1
 		}
@@ -104,7 +106,7 @@ func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, 
 			if existing.PathRef != "" {
 				ver.Content = existing.PathRef
 			}
-			if err := s.db.WithContext(filestore.WithSharedReferences(ctx)).Create(&ver).Error; err != nil {
+			if err := db.WithContext(filestore.WithSharedReferences(ctx)).Create(&ver).Error; err != nil {
 				return "", err
 			}
 			existing.Revision++
@@ -116,20 +118,20 @@ func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, 
 		existing.NodeID = nodeID
 		existing.SizeBytes = len(content)
 		existing.UpdatedAt = now
-		if err := s.db.Save(&existing).Error; err != nil {
+		if err := db.Save(&existing).Error; err != nil {
 			return "", err
 		}
 		return existing.ID, nil
 	}
 
 	var run models.Run
-	s.db.Select("workflow_id", "workflow_name").Limit(1).Find(&run, "id = ?", runID)
+	db.Select("workflow_id", "workflow_name").Limit(1).Find(&run, "id = ?", runID)
 	a := models.Artifact{
 		ID: "art-" + uuid.NewString()[:8], RunID: runID, NodeID: nodeID,
 		WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName, Name: name, Kind: kind,
 		SizeBytes: len(content), Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
-	if err := s.db.Create(&a).Error; err != nil {
+	if err := db.Create(&a).Error; err != nil {
 		return "", err
 	}
 	return a.ID, nil
@@ -141,7 +143,7 @@ func (s *ArtifactService) GetRecord(runID, name string) (models.Artifact, bool) 
 		return models.Artifact{}, false
 	}
 	var a models.Artifact
-	if err := s.db.Where("run_id = ? AND name = ?", runID, name).First(&a).Error; err != nil {
+	if err := s.db.For(context.Background()).Where("run_id = ? AND name = ?", runID, name).First(&a).Error; err != nil {
 		return models.Artifact{}, false
 	}
 	return a, true
@@ -160,7 +162,7 @@ func (s *ArtifactService) Get(runID, name string) (string, bool) {
 // Revision, which is how a later execution detects its own write.
 func (s *ArtifactService) Stamps(runID string) []mcp.ArtifactStamp {
 	var arts []models.Artifact
-	excludeHiddenArtifacts(s.db.Select("name", "node_id", "revision").Where("run_id = ?", runID), "name").Find(&arts)
+	excludeHiddenArtifacts(s.db.For(context.Background()).Select("name", "node_id", "revision").Where("run_id = ?", runID), "name").Find(&arts)
 	out := make([]mcp.ArtifactStamp, 0, len(arts))
 	for _, a := range arts {
 		out = append(out, mcp.ArtifactStamp{Name: a.Name, Node: a.NodeID, Revision: a.Revision})
@@ -171,7 +173,7 @@ func (s *ArtifactService) Stamps(runID string) []mcp.ArtifactStamp {
 // List returns the run's artifact metadata (scoped to the run only).
 func (s *ArtifactService) List(runID string) []mcp.ArtifactInfo {
 	var arts []models.Artifact
-	excludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Find(&arts)
+	excludeHiddenArtifacts(s.db.For(context.Background()).Where("run_id = ?", runID), "name").Find(&arts)
 	out := make([]mcp.ArtifactInfo, 0, len(arts))
 	for _, a := range arts {
 		out = append(out, mcp.ArtifactInfo{Name: a.Name, Node: a.NodeID, Size: a.SizeBytes})
@@ -186,7 +188,8 @@ func (s *ArtifactService) Delete(runID, name string) error {
 		return nil
 	}
 	var existing models.Artifact
-	if err := s.db.Where("run_id = ? AND name = ?", runID, name).First(&existing).Error; err != nil {
+	db := s.db.For(context.Background())
+	if err := db.Where("run_id = ? AND name = ?", runID, name).First(&existing).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil
 		}
@@ -195,7 +198,7 @@ func (s *ArtifactService) Delete(runID, name string) error {
 	if err := s.deleteVersionsForArtifact(existing.ID); err != nil {
 		return err
 	}
-	return s.db.Delete(&existing).Error
+	return db.Delete(&existing).Error
 }
 
 var _ mcp.ArtifactDeleter = (*ArtifactService)(nil)
@@ -203,14 +206,14 @@ var _ mcp.ArtifactDeleter = (*ArtifactService)(nil)
 // ByRun returns artifact records for a run (for the API). Content is omitted.
 func (s *ArtifactService) ByRun(runID string) []models.Artifact {
 	var arts []models.Artifact
-	excludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Omit("Content").Order("created_at").Find(&arts)
+	excludeHiddenArtifacts(s.db.For(context.Background()).Where("run_id = ?", runID), "name").Omit("Content").Order("created_at").Find(&arts)
 	return arts
 }
 
 // ByRunWithContent returns all artifacts for a run including Content (for pack/download).
 func (s *ArtifactService) ByRunWithContent(runID string) []models.Artifact {
 	var arts []models.Artifact
-	excludeHiddenArtifacts(s.db.Where("run_id = ?", runID), "name").Order("created_at").Find(&arts)
+	excludeHiddenArtifacts(s.db.For(context.Background()).Where("run_id = ?", runID), "name").Order("created_at").Find(&arts)
 	return arts
 }
 
@@ -220,10 +223,11 @@ func (s *ArtifactService) DeleteForRuns(runIDs ...string) error {
 	if len(runIDs) == 0 {
 		return nil
 	}
-	if err := s.db.Where("run_id IN ?", runIDs).Delete(&models.ArtifactVersion{}).Error; err != nil {
+	db := s.db.For(context.Background())
+	if err := db.Where("run_id IN ?", runIDs).Delete(&models.ArtifactVersion{}).Error; err != nil {
 		return err
 	}
-	return s.db.Delete(&models.Artifact{}, "run_id IN ?", runIDs).Error
+	return db.Delete(&models.Artifact{}, "run_id IN ?", runIDs).Error
 }
 
 // ArtifactFilter scopes artifact list queries. Session selects workflow-less
@@ -231,7 +235,8 @@ func (s *ArtifactService) DeleteForRuns(runIDs ...string) error {
 type ArtifactFilter = api.Filter
 
 func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
-	query := s.db.Table("artifacts").
+	db := s.db.For(context.Background())
+	query := db.Table("artifacts").
 		Select(`artifacts.id, artifacts.run_id, artifacts.node_id, artifacts.workflow_id, artifacts.workflow_name,
 			artifacts.name, artifacts.kind, artifacts.size_bytes, artifacts.created_at, artifacts.updated_at, artifacts.revision,
 			artifacts.mime_type, artifacts.sha256, artifacts.session_id, artifacts.private_file,
@@ -246,7 +251,7 @@ func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
 		pattern := "%" + strings.ToLower(textutil.EscapeLikePattern(q)) + "%"
 		like := " LIKE ? ESCAPE '\\'"
 		collation := ""
-		if s.db.Name() == string(config.DatabaseDriverPostgres) {
+		if db.Name() == string(config.DatabaseDriverPostgres) {
 			// Keep SQLite's ASCII-only SQL case folding with any database locale.
 			collation = ` COLLATE "C"`
 		}
@@ -332,7 +337,7 @@ type ArtifactTree = api.Tree
 // Workflow-less artifacts are counted in SessionCount.
 func (s *ArtifactService) Tree() (ArtifactTree, error) {
 	var buckets []ArtifactTreeWorkflow
-	query := s.db.Table("artifacts").
+	query := s.db.For(context.Background()).Table("artifacts").
 		Select(`COALESCE(artifacts.workflow_id, '') AS workflow_id,
 			COALESCE(MAX(workflow_defs.name), MAX(artifacts.workflow_name), '') AS workflow_name,
 			COUNT(*) AS count`).
@@ -359,7 +364,7 @@ func (s *ArtifactService) Tree() (ArtifactTree, error) {
 // Get loads one artifact by id (for download).
 func (s *ArtifactService) GetByID(id string) (models.Artifact, bool) {
 	var a models.Artifact
-	if err := s.db.First(&a, "id = ?", id).Error; err != nil {
+	if err := s.db.For(context.Background()).First(&a, "id = ?", id).Error; err != nil {
 		return models.Artifact{}, false
 	}
 	if !visibleArtifactName(a.Name) {
@@ -377,7 +382,8 @@ func (s *ArtifactService) DeleteByID(id string) error {
 		return ErrArtifactNotFound
 	}
 	var run models.Run
-	err := s.db.Select("status").First(&run, "id = ?", a.RunID).Error
+	db := s.db.For(context.Background())
+	err := db.Select("status").First(&run, "id = ?", a.RunID).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
@@ -388,27 +394,27 @@ func (s *ArtifactService) DeleteByID(id string) error {
 	if err := s.deleteVersionsForArtifact(id); err != nil {
 		return err
 	}
-	return s.db.Delete(&models.Artifact{}, "id = ?", id).Error
+	return db.Delete(&models.Artifact{}, "id = ?", id).Error
 }
 
 func (s *ArtifactService) deleteVersionsForArtifact(artifactID string) error {
 	if artifactID == "" {
 		return nil
 	}
-	return s.db.Where("artifact_id = ?", artifactID).Delete(&models.ArtifactVersion{}).Error
+	return s.db.For(context.Background()).Where("artifact_id = ?", artifactID).Delete(&models.ArtifactVersion{}).Error
 }
 
 // ListVersions returns archived snapshots for an artifact (no content).
 func (s *ArtifactService) ListVersions(artifactID string) []models.ArtifactVersion {
 	var vers []models.ArtifactVersion
-	s.db.Where("artifact_id = ?", artifactID).Omit("Content").Order("revision").Find(&vers)
+	s.db.For(context.Background()).Where("artifact_id = ?", artifactID).Omit("Content").Order("revision").Find(&vers)
 	return vers
 }
 
 // GetVersion returns one archived snapshot including content.
 func (s *ArtifactService) GetVersion(artifactID string, revision int) (models.ArtifactVersion, bool) {
 	var v models.ArtifactVersion
-	if err := s.db.Where("artifact_id = ? AND revision = ?", artifactID, revision).First(&v).Error; err != nil {
+	if err := s.db.For(context.Background()).Where("artifact_id = ? AND revision = ?", artifactID, revision).First(&v).Error; err != nil {
 		return models.ArtifactVersion{}, false
 	}
 	return v, true
