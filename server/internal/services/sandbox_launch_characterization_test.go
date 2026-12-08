@@ -124,6 +124,9 @@ func TestSandboxLaunchPreparedSpec(t *testing.T) {
 	}
 	const path = "testdata/sandbox_launch_specs.json"
 	want, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		want, err = os.ReadFile(filepath.Join("..", "sandboxops", "resident", path))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
