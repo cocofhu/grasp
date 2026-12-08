@@ -15,3 +15,7 @@ Execution uses the worker context. Context-changing commands take the original s
 At startup the runtime records which queues were left by the previous process. While a resident recovers, the restore lock protects its saved queue from a new submission. Subscription first captures the stored session and then emits the current queue state, the requested replay and live updates. Public preview projects the existing active turn and pending items from the same worker.
 
 The Solo record owner keeps context changes and reference queries. History and Reference render the existing projections. Reporting reads usage and the Run owner's linked workflow runs in a single read-only transaction.
+
+Lifecycle operations use the existing owned session record. Stop and resume persist their original conditional transition before publishing and starting work. Wake uses the shared resident's recovery lock. Close cancels the same queue and releases its resident. Restart records the next session state before opening a fresh resident.
+
+Model settings update the next turn's choice. The worker applies a route before running a new turn. The shared Sandbox owner supplies the existing client, switching state and locks. The flow saves the handoff obligation, detaches the old client, switches and reconnects the tool, and persists the route before installing it. A failure keeps the original rollback sequence. The same transaction saves the Sandbox endpoint and Solo obligation.
