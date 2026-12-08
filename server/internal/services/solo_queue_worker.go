@@ -8,13 +8,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/soloflow"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -38,20 +38,10 @@ func (s *SoloService) acquire(id string) *soloChat {
 }
 
 func (s *SoloService) newChat(id string) *soloChat {
-	c := &soloChat{svc: s, id: id, stream: chatsession.NewFoldingStream(soloStreamBuffer, acpchunk.Folder{})}
-	c.sess = chatsession.New(chatsession.Config[*soloTurn]{
-		Capacity: soloQueueCapacity,
-		Full:     apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
-		Language: s.sessionLanguage(id),
-		View: func(q *soloTurn) chatsession.ItemView {
-			return chatsession.ItemView{ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
-		},
+	c := &soloChat{svc: s, id: id}
+	c.sess, c.stream = soloflow.NewQueue(id, s.sessionLanguage(id), s.pending, soloflow.QueueHooks{
 		Execute: c.execute,
 		Publish: c.publish,
-		Persist: chatsession.Persister(s.pending, soloPendingSurface, id, func(q *soloTurn) string { return q.ID }),
-		TurnBeginExtra: func(q *soloTurn) map[string]any {
-			return map[string]any{"userMsgId": q.ID}
-		},
 		BeforeTurn: func(q *soloTurn, _ <-chan struct{}) {
 			c.mu.Lock()
 			c.turnID = q.ID
@@ -69,21 +59,22 @@ func (s *SoloService) newChat(id string) *soloChat {
 				s.chat.Cancel(sid)
 			}
 		},
-		SteerTurn: func(ctx context.Context, _, q *soloTurn) chatsession.SteerResult {
+		SteerTarget: func() (uint, bool) {
 			c.mu.Lock()
 			sid, running := c.sandboxID, c.phase == SoloPhaseRunning
 			c.mu.Unlock()
-			// A turn still preparing has not reached the agent yet.
-			if !running {
-				return chatsession.SteerDeferred
-			}
-			if !q.joinsRunningTurn() {
-				return chatsession.SteerRejected
-			}
-			return steerSandboxTurn(ctx, s.chat, sid, q.Text, q.Images)
+			return sid, running
 		},
+		Backend: func() any { return s.chat },
 	})
 	return c
+}
+
+func (s *SoloService) findQueue(id string) *chatsession.Session[*soloTurn] {
+	if c := s.lookup(id); c != nil {
+		return c.sess
+	}
+	return nil
 }
 
 // SendWithReferences queues a user turn with explicit @ picks and returns the
@@ -165,7 +156,7 @@ func (s *SoloService) enqueueTurn(id string, turn *soloTurn) (int, error) {
 	return s.acquire(id).sess.Enqueue(turn, nil)
 }
 
-const soloPendingSurface = "solo"
+const soloPendingSurface = soloflow.PendingSurface
 
 // RestoreQueuedTurns puts the turns that were still unfinished when the
 // previous process exited back into their sessions, in order. Call it once at
@@ -288,28 +279,26 @@ func (s *SoloService) settleInterruptedTurn(sessionID, turnID string) bool {
 	return true
 }
 
+func (s *SoloService) queueActions() soloflow.QueueActions {
+	return soloflow.QueueActions{
+		RequireOwner: func(id, user string) error {
+			_, err := s.Require(id, user)
+			return err
+		},
+		Lookup:        s.findQueue,
+		ClearDeferred: s.clearDeferredQueue,
+	}
+}
+
 // Cancel stops the active turn and drops queued ones.
 func (s *SoloService) Cancel(id, user string) error {
-	if _, err := s.Require(id, user); err != nil {
-		return err
-	}
-	if c := s.lookup(id); c != nil {
-		c.sess.Cancel(true)
-	}
-	s.clearDeferredQueue(id)
-	return nil
+	return s.queueActions().Cancel(id, user)
 }
 
 // CancelPreviewTurn preserves Solo's clear-queue policy, but refuses stale
 // public requests before either the queue or the runtime can be affected.
 func (s *SoloService) CancelPreviewTurn(id, user, turnID string) error {
-	if _, err := s.Require(id, user); err != nil {
-		return err
-	}
-	if c := s.lookup(id); c != nil && c.sess.CancelActive(turnID, true) {
-		return nil
-	}
-	return soloErr(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry")
+	return s.queueActions().CancelPreview(id, user, turnID)
 }
 
 // SendAndSteer queues a user turn and handles it at once (SteerQueued).
@@ -322,57 +311,24 @@ func (s *SoloService) SendAndSteer(ctx context.Context, id, user, text string, i
 	if _, err := s.sendSoloTurn(row, turn, refs); err != nil {
 		return chatsession.SteerOutcomeUnset, err
 	}
-	return s.steer(ctx, id, turn.ID)
+	return soloflow.SteerPending(ctx, s.findQueue(id), turn.ID)
 }
 
 // SteerQueued handles a pending turn now: the running turn takes it when the
 // agent supports that, otherwise the running turn is interrupted and this one
 // runs next.
 func (s *SoloService) SteerQueued(ctx context.Context, id, user, turnID string) (chatsession.SteerOutcome, error) {
-	if _, err := s.Require(id, user); err != nil {
-		return chatsession.SteerOutcomeUnset, err
-	}
-	return s.steer(ctx, id, turnID)
-}
-
-func (s *SoloService) steer(ctx context.Context, id, turnID string) (chatsession.SteerOutcome, error) {
-	c := s.lookup(id)
-	if c == nil {
-		return chatsession.SteerOutcomeUnset, soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
-	}
-	out, err := c.sess.Steer(ctx, turnID)
-	switch {
-	case errors.Is(err, chatsession.ErrItemActive):
-		// It started on its own meanwhile; that is what steering asked for.
-		return chatsession.SteerOutcomeNext, nil
-	case errors.Is(err, chatsession.ErrNotFound):
-		return chatsession.SteerOutcomeUnset, soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
-	}
-	return out, err
+	return s.queueActions().Steer(ctx, id, user, turnID)
 }
 
 // RemoveQueued drops one pending turn.
 func (s *SoloService) RemoveQueued(id, user, turnID string) error {
-	if _, err := s.Require(id, user); err != nil {
-		return err
-	}
-	c := s.lookup(id)
-	if c == nil {
-		return soloErr(http.StatusNotFound, apperr.TurnNotFound, "queued message not found")
-	}
-	return c.sess.Remove(turnID)
+	return s.queueActions().Remove(id, user, turnID)
 }
 
 // ReorderQueued reorders pending turns.
 func (s *SoloService) ReorderQueued(id, user string, ids []string) error {
-	if _, err := s.Require(id, user); err != nil {
-		return err
-	}
-	c := s.lookup(id)
-	if c == nil {
-		return nil
-	}
-	return c.sess.Reorder(ids)
+	return s.queueActions().Reorder(id, user, ids)
 }
 
 // Subscribe streams a session: queue_state snapshot, the active turn, then

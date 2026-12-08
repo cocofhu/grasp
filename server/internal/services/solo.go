@@ -13,7 +13,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -23,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/reference"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
+	"github.com/cocofhu/grasp/internal/soloflow"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 
@@ -35,8 +35,6 @@ const (
 	// soloPrepareTimeout bounds waiting for a cold sandbox (image pull + clone).
 	soloPrepareTimeout = 20 * time.Minute
 	soloWakeAttempts   = 3
-	soloQueueCapacity  = 16
-	soloStreamBuffer   = 4096
 )
 
 // soloWakeRetryDelay separates wake attempts of one turn; tests shrink it.
@@ -168,24 +166,7 @@ type soloChat struct {
 	execution *models.ChatExecution
 }
 
-type soloTurn struct {
-	ID            string
-	Text          string
-	Images        []models.PromptImage
-	Annotations   []models.ReactAnnotation `json:",omitempty"`
-	PreviewShared bool                     `json:",omitempty"`
-	Command       chatcmd.Command          `json:",omitzero"`
-	// References were validated at send time; Solo anchors are pinned when
-	// the turn begins.
-	References []models.MessageReference `json:",omitempty"`
-}
-
-// joinsRunningTurn reports whether the turn is plain input the running turn
-// can take as is. Commands, references and preview picks are rendered and
-// recorded per turn, so they run as a turn of their own.
-func (q *soloTurn) joinsRunningTurn() bool {
-	return q.Command.Name == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
-}
+type soloTurn = soloflow.Turn
 
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
