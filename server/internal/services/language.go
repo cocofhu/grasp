@@ -34,13 +34,13 @@ func failureText(l lang.Tag, err error) string {
 // sandboxLanguage is the language of the Agent a sandbox serves: its Solo
 // session's, or its run node's. A run sandbox shared by several nodes uses
 // the language they agree on.
-func sandboxLanguage(db *gorm.DB, row *models.Sandbox) lang.Tag {
-	return sandboxLanguageFor(db, row.Purpose == models.SandboxPurposeSolo, row.ThreadID, row.RunID, row.NodeID)
+func sandboxLanguage(db *gorm.DB, row *models.Sandbox, soloLanguage func(*gorm.DB, string) lang.Tag) lang.Tag {
+	return sandboxLanguageFor(db, row.Purpose == models.SandboxPurposeSolo, row.ThreadID, row.RunID, row.NodeID, soloLanguage)
 }
 
-func sandboxLanguageFor(db *gorm.DB, solo bool, threadID, runID, nodeID string) lang.Tag {
+func sandboxLanguageFor(db *gorm.DB, solo bool, threadID, runID, nodeID string, soloLanguage func(*gorm.DB, string) lang.Tag) lang.Tag {
 	if solo {
-		return soloSessionLanguage(db, threadID)
+		return soloLanguage(db, threadID)
 	}
 	var run models.Run
 	if runID == "" || db.Select("id", "graph").First(&run, "id = ?", runID).Error != nil {
@@ -53,10 +53,12 @@ func sandboxLanguageFor(db *gorm.DB, solo bool, threadID, runID, nodeID string) 
 }
 
 func (s *SandboxService) soloLanguage(row *models.Sandbox) lang.Tag {
-	return soloSessionLanguage(s.db, row.ThreadID)
+	return s.soloResident.language(s.db, row.ThreadID)
 }
 
-func (s *SandboxService) rowLanguage(row *models.Sandbox) lang.Tag { return sandboxLanguage(s.db, row) }
+func (s *SandboxService) rowLanguage(row *models.Sandbox) lang.Tag {
+	return sandboxLanguage(s.db, row, s.soloResident.language)
+}
 
 // Language is the language of the Agent sandbox id serves.
 func (s *SandboxService) Language(id uint) lang.Tag {
@@ -65,12 +67,4 @@ func (s *SandboxService) Language(id uint) lang.Tag {
 		return lang.Default
 	}
 	return s.rowLanguage(&row)
-}
-
-// SandboxAgentLanguage is the language of the Agent that sb runs.
-func (s *PreviewService) SandboxAgentLanguage(sb models.Sandbox) lang.Tag {
-	if s == nil || s.db == nil {
-		return lang.Default
-	}
-	return sandboxLanguage(s.db, &sb)
 }
