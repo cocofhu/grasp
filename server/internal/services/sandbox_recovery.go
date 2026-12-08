@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/google/uuid"
@@ -82,7 +83,7 @@ func (s *SandboxService) verifyRecoveryPoint(ctx context.Context, p models.Sandb
 }
 
 func (s *SandboxService) persistRecoveryPoints(row *models.Sandbox) error {
-	return s.db.Model(&models.Sandbox{ID: row.ID}).Select("recovery_points").Updates(&models.Sandbox{RecoveryPoints: row.RecoveryPoints}).Error
+	return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(row.ID, row.RecoveryPoints)
 }
 
 func (s *SandboxService) pruneRecoveryPoints(ctx context.Context, row *models.Sandbox, keep int) error {
@@ -148,9 +149,8 @@ func (s *SandboxService) recordReclaimFailure(ctx context.Context, row *models.S
 	// Preserve the incomplete operation even if the provider confirms compute
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
-	_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND recovery_phase = ? AND cleanup_pending = ?", row.ID, row.RecoveryPhase, false).Updates(map[string]any{
-		"status": next, "error": failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause})),
-	}).Error
+	message := failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
+	_ = sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.RecoveryPhase, next, message)
 }
 
 func (s *SandboxService) restoreWorkspace(ctx context.Context, extract func(context.Context, io.Reader) error, point models.SandboxRecoveryPoint) error {
@@ -206,8 +206,8 @@ func (s *SandboxService) recheckBeforeRelease(ctx context.Context, row *models.S
 // RetryRecoveryCleanup handles only cleanup already authorized by cancellation
 // or successful retention pruning; it never creates periodic backups.
 func (s *SandboxService) RetryRecoveryCleanup(ctx context.Context) {
-	var rows []models.Sandbox
-	if s.db.Find(&rows).Error != nil {
+	rows, err := sandboxrecords.NewRecords(s.db).RecoveryCandidates()
+	if err != nil {
 		return
 	}
 	cancelledRuns := make(map[string]bool)
@@ -270,15 +270,15 @@ func (s *SandboxService) CancelSandbox(ctx context.Context, id uint) error {
 	if id == 0 {
 		return nil
 	}
-	res := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("cleanup_pending", true)
-	if res.Error != nil {
-		return res.Error
+	pending, err := sandboxrecords.NewRecords(s.db).MarkCleanupPending(id)
+	if err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
+	if !pending {
 		return nil
 	}
 	s.Cancel(id)
-	err := s.Destroy(ctx, id)
+	err = s.Destroy(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil
 	}
@@ -342,7 +342,8 @@ func (s *SandboxService) reconcileRecoveryState(ctx context.Context, row *models
 	if row.Status == models.SandboxStatusResuming && kind == models.SandboxRecoveryKindSnapshot && observed == string(models.SandboxObservationRunning) {
 		status = "running"
 	}
-	if err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", row.ID, row.Status).Updates(map[string]any{"status": status, "recovery_kind": kind, "recovery_phase": "", "error": prompts.Text(s.rowLanguage(row), prompts.StatusRestartReconciled, nil)}).Error; err != nil {
+	message := prompts.Text(s.rowLanguage(row), prompts.StatusRestartReconciled, nil)
+	if err := sandboxrecords.NewRecords(s.db).ReconcileRecovery(row.ID, row.Status, kind, status, message); err != nil {
 		return
 	}
 	if row.Purpose == models.SandboxPurposeSolo {
