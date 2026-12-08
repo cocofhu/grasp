@@ -1,0 +1,95 @@
+{
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "default": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "currency": "USD",
+      "models": {}
+    }
+  },
+  "malformed_payload": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "member_write": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "admin_required",
+      "error": "admin required",
+      "message": "admin required"
+    }
+  },
+  "negative_price": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "token_pricing_invalid",
+      "error": "invalid token pricing",
+      "message": "invalid token pricing"
+    }
+  },
+  "read_back": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "currency": "CNY",
+      "models": {
+        "priced / model": {
+          "cacheRead": 0.05,
+          "cacheWrite": 0.1,
+          "input": 0.125,
+          "output": 0.25
+        }
+      },
+      "updatedAt": "\u003cpersisted-request-time\u003e"
+    }
+  },
+  "unknown_currency": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "token_pricing_invalid",
+      "error": "invalid token pricing",
+      "message": "invalid token pricing"
+    }
+  },
+  "write": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "currency": "CNY",
+      "models": {
+        "priced / model": {
+          "cacheRead": 0.05,
+          "cacheWrite": 0.1,
+          "input": 0.125,
+          "output": 0.25
+        }
+      },
+      "updatedAt": "\u003cpersisted-request-time\u003e"
+    }
+  }
+}
