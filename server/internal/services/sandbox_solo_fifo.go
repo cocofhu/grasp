@@ -20,14 +20,14 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 			return blob.IngestPromptImages(ctx, s.blobs, images)
 		},
 		LoadSession: func(id string) (soloflow.RestoreTarget, error) {
-			row, err := s.load(id)
+			row, err := s.Load(id)
 			if err != nil {
 				return soloflow.RestoreTarget{}, err
 			}
 			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID}, nil
 		},
-		SessionIDs: s.sessionsUsingSandbox,
-		Settle:     s.settleInterruptedTurn,
+		SessionIDs: s.SessionsUsingSandbox,
+		Settle:     s.SettleInterruptedTurn,
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (models.SandboxStatus, error) {
@@ -67,7 +67,7 @@ func (s *SoloService) clearDeferredQueue(id string) {
 
 func (s *SoloService) newChat(id string) *soloChat {
 	c := &soloChat{svc: s, id: id}
-	c.sess, c.stream = soloflow.NewQueue(id, s.sessionLanguage(id), s.runtime.PendingStore(), soloflow.QueueHooks{
+	c.sess, c.stream = soloflow.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), soloflow.QueueHooks{
 		Execute: c.execute,
 		Publish: c.publish,
 		BeforeTurn: func(q *soloTurn, _ <-chan struct{}) {
@@ -210,7 +210,7 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsessi
 	}
 	c := s.acquire(id)
 	// KeepNone status and model frames use the row from subscription time.
-	row, rowErr := s.load(id)
+	row, rowErr := s.Load(id)
 	ch, unsub := soloflow.Subscribe(c.sess, c.stream, afterSeq, func(qs map[string]any, busy bool) {
 		c.mu.Lock()
 		if busy && c.phase != SoloPhaseIdle {

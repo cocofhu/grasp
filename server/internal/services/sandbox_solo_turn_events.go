@@ -92,7 +92,7 @@ func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
 }
 
 func (s *SoloService) publishStatus(id string) {
-	row, err := s.load(id)
+	row, err := s.Load(id)
 	if err != nil {
 		return
 	}

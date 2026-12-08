@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
@@ -68,7 +69,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 			in.Images = append(slices.Clone(q.Images), history...)
 		}
 		if in.Err != nil {
-			s.recordSoloPromptFailure(q.ID, l, in.Err)
+			s.RecordSoloPromptFailure(q.ID, failureText(l, in.Err))
 		}
 		in.UsedPreamble = true
 	}
@@ -115,8 +116,8 @@ func (s *SoloService) prepareSoloCommand(agentName string, turn *soloTurn, hasRe
 }
 
 func (c *soloChat) executeContextCommand(ctx context.Context, turn *soloTurn, started time.Time) error {
-	return c.svc.writeContextChange(ctx, c.id, soloContextChange{
-		turnID: turn.ID, text: turn.Text, pending: turn.Command.Name, newContext: turn.Command.Name == chatcmd.New,
+	return c.svc.WriteContextChange(ctx, c.id, soloapi.ContextChange{
+		TurnID: turn.ID, Text: turn.Text, Pending: turn.Command.Name, NewContext: turn.Command.Name == chatcmd.New,
 	}, started)
 }
 

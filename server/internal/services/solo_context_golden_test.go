@@ -73,7 +73,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 			t.Fatal(err)
 		}
 	}
-	solo := &SoloService{soloRows: soloRows{db: db}}
+	solo := &SoloService{soloRows: newSoloRows(db)}
 	out := map[string]string{}
 	render := func(name string, compact bool) {
 		text, _, err := solo.contextPreambleChecked(l, sb.ThreadID, "u2", "<header>\n", "", compact)

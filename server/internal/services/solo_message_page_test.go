@@ -77,6 +77,8 @@ func TestSoloSavedRepliesFoldOnRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = solo.Close(context.Background(), view.ID, "alice") }()
+	// Legacy replies may already have been clipped to this many saved frames.
+	const soloLegacyEventCap = 6000
 	legacy := make([]json.RawMessage, 0, soloLegacyEventCap)
 	for len(legacy) < soloLegacyEventCap {
 		legacy = append(legacy, soloChunk("g1", "agent_thought_chunk", "."))

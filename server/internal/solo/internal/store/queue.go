@@ -1,4 +1,4 @@
-package services
+package store
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
@@ -7,7 +7,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func (s *soloRows) sessionsUsingSandbox(sandboxID uint) []string {
+func (s *Records) SessionsUsingSandbox(sandboxID uint) []string {
 	var sessions []models.SoloSession
 	s.db.Where("sandbox_id = ?", sandboxID).Find(&sessions)
 	ids := make([]string, 0, len(sessions))
@@ -17,9 +17,9 @@ func (s *soloRows) sessionsUsingSandbox(sandboxID uint) []string {
 	return ids
 }
 
-// settleInterruptedTurn closes a turn the restart cut off. It reports false
+// SettleInterruptedTurn closes a turn the restart cut off. It reports false
 // when the turn never reached the transcript, so it can simply run again.
-func (s *soloRows) settleInterruptedTurn(sessionID, turnID string) bool {
+func (s *Records) SettleInterruptedTurn(sessionID, turnID string) bool {
 	var user models.SoloMessage
 	if err := s.db.First(&user, "id = ? AND session_id = ?", turnID, sessionID).Error; err != nil {
 		return false
@@ -34,7 +34,7 @@ func (s *soloRows) settleInterruptedTurn(sessionID, turnID string) bool {
 		return true
 	}
 	reply := models.SoloMessage{ID: uuid.NewString(), SessionID: sessionID, TurnID: turnID, ContextID: user.ContextID, Role: models.SoloMessageRoleAssistant,
-		Status: models.SoloMessageStatusStopped, Error: prompts.Text(s.sessionLanguage(sessionID), prompts.StatusRestartStopped, nil)}
+		Status: models.SoloMessageStatusStopped, Error: prompts.Text(s.SessionLanguage(sessionID), prompts.StatusRestartStopped, nil)}
 	if err := s.db.Create(&reply).Error; err != nil {
 		log.Warn().Err(err).Str("session", sessionID).Msg("solo: record interrupted turn failed")
 	}

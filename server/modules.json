@@ -963,7 +963,10 @@
       "paths": [
         "internal/services/service_tier.go",
         "internal/services/solo*.go",
-        "internal/services/solo_reference_rows.go",
+        "internal/solo",
+        "internal/solo/api",
+        "internal/solo/internal/store",
+        "internal/solo/schema",
         "internal/solo/workspaceowner"
       ],
       "routes": [
