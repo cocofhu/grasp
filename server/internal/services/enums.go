@@ -302,7 +302,4 @@ const (
 	// SoloListFilter selects which Solo session statuses to list.
 	SoloListFilterUnset  = ""
 	SoloListFilterActive = "active"
-
-	// auditActorName identifies the reserved system audit actor.
-	auditActorNameSystem = "system"
 )
