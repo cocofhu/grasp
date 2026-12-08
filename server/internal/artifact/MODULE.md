@@ -35,6 +35,8 @@ See the [module manifest](../../modules.json) for the existing MCP artifact rule
 
 ## Invariants
 
+The Lifecycle Workflow removal unit of work calls `DeleteWorkflowArtifacts` to remove the current artifact rows by Run ID in the same transaction. Existing versions and delivery records are retained.
+
 Artifacts with the same name in one run retain their original ID and advance their revision. File saving writes the payload before committing its reference. Delivery pins the artifact revision and originating turn. Repeated delivery returns the existing record.
 
 ## In-process state

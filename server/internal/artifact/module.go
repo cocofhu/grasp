@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	implementation "github.com/cocofhu/grasp/internal/artifact/internal/app"
+	"github.com/cocofhu/grasp/internal/artifact/internal/store"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"gorm.io/gorm"
 )
@@ -46,3 +47,7 @@ func (m *Module) Legacy() *LegacyService { return m.legacy }
 func (m *Module) API() api.Service { return APIOf(m.legacy) }
 
 func (m *Module) MCPStore() mcp.Store { return mcpStore{service: m.API()} }
+
+func NewWorkflowArtifactDeletion(db *gorm.DB) api.WorkflowArtifactDeletion {
+	return store.NewWorkflowArtifactDeletion(db)
+}

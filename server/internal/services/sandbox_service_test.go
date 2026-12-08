@@ -18,6 +18,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -938,7 +939,7 @@ func TestSandboxAcpHostPortAttach(t *testing.T) {
 
 func TestWorkflowDeleteError(t *testing.T) {
 	db := newTestDB(t)
-	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	sqlDB, _ := db.DB()
 	sqlDB.Close()
 	if err := wf.Delete("x"); err == nil {

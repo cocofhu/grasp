@@ -61,6 +61,8 @@ The catalog and visit projections are exposed through the module and `api`.
 
 Recovery and visit reads preserve the original row filters and ordering.
 
+The Lifecycle Workflow removal unit of work uses the caller's transaction when Run looks up IDs and deletes its state, variables, gates, conversations, and records. Artifact removal runs between the variable and gate deletes.
+
 ## In-process state
 
 Run records are written through the existing module transactions.

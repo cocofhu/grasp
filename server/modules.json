@@ -9,6 +9,7 @@
   "unitsOfWork": [
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
     "internal/lifecycle/project.go#ProjectRemoval.RemoveProject",
+    "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow",
     "internal/sandboxops/admission.go#Admission.Create",
     "internal/sandboxops/admission.go#Admission.Reserve"
   ],
@@ -121,7 +122,8 @@
         "internal/services/artifact_scope.go",
         "internal/artifact",
         "internal/artifact/api",
-        "internal/artifact/internal/app"
+        "internal/artifact/internal/app",
+        "internal/artifact/internal/store"
       ],
       "routes": [
         "/api/artifacts",
@@ -418,9 +420,11 @@
       "routes": [],
       "tables": [],
       "deps": [
+        "artifact",
         "credential",
         "modelconfig",
         "project",
+        "run",
         "workflow"
       ]
     },
