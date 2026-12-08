@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/runtest"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -99,7 +100,7 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 	if err := hn.db.Create(&runs).Error; err != nil {
 		t.Fatal(err)
 	}
-	refs := []models.RunReference{
+	refs := []runtest.Reference{
 		{ID: "ref-1", RunID: "linked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "task"},
 		{ID: "ref-2", RunID: "linked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "task"},
 		{ID: "ref-3", RunID: "unlinked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "other-task"},

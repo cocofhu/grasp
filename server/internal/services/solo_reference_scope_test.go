@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/runtest"
 )
 
 func TestScopedReferencesSearchAndPrepare(t *testing.T) {
@@ -127,13 +128,13 @@ func TestRunReferencesPinAndRead(t *testing.T) {
 		t.Fatal("unknown run")
 	}
 	// The sender check uses the recorded sender, not whoever reads.
-	db.Model(&models.RunReference{}).Where("id = ?", "ref-a").Update("user_id", "bob")
+	db.Model(&runtest.Reference{}).Where("id = ?", "ref-a").Update("user_id", "bob")
 	if _, err := history.ReadReference("run-ref", "ref-a", mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("target not owned by the sender")
 	}
 	// A restored turn pins again; the row is updated, not duplicated.
 	solo.PinRunReferences("run-ref", "clarify", "alice", []models.MessageReference{{ID: "ref-a", Kind: models.ReferenceKindSolo, Target: "older"}})
-	var rows []models.RunReference
+	var rows []runtest.Reference
 	db.Where("id = ?", "ref-a").Find(&rows)
 	if len(rows) != 1 || rows[0].UserID != "alice" || rows[0].Anchor != "y3" {
 		t.Fatalf("re-pin: %+v", rows)

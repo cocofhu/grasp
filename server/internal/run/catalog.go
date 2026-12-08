@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	runapi "github.com/cocofhu/grasp/internal/run/api"
+	"github.com/cocofhu/grasp/internal/run/internal/store"
 	"github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
@@ -336,7 +337,7 @@ func (s *Service) Delete(id string) error {
 			&models.Artifact{},
 			&models.Gate{},
 			&models.ReactConversation{},
-			&models.RunReference{},
+			&store.RunReference{},
 			&models.PreviewIssue{},
 			&models.RunPreviewPort{},
 			&models.SandboxLog{},

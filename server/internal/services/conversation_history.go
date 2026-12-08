@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	runmodule "github.com/cocofhu/grasp/internal/run"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/textutil"
 
@@ -285,11 +286,11 @@ func (s *ConversationHistoryService) attachedReference(l lang.Tag, runID, refID 
 	if refID == "" {
 		return nil, errors.New("ref is required")
 	}
-	var row models.RunReference
-	if err := s.db.Where("id = ? AND run_id = ?", refID, runID).First(&row).Error; err != nil {
+	ref, found := runmodule.New(s.db).AttachedReference(runID, refID)
+	if !found {
 		return nil, errors.New("ref not attached to this run")
 	}
-	return &models.MessageReference{ID: row.ID, Kind: row.Kind, Target: row.Target, Title: row.Title, Anchor: row.Anchor, UserID: row.UserID}, nil
+	return ref, nil
 }
 
 // findAttachedReference looks up refID among the references persisted on the
