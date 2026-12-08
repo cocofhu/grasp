@@ -21,6 +21,10 @@ type BindingResolver interface {
 	Resolve(backend string, binding modelrouting.Binding) (modelrouting.Resolved, error)
 }
 
+// DeleteCredentialConnections removes only model connection rows within the
+// caller's credential removal work unit.
+type DeleteCredentialConnections func(ctx context.Context, credentialID string) error
+
 type Connections interface {
 	BindingResolver
 	List() ([]modelrouting.Connection, error)

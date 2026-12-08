@@ -6,7 +6,9 @@
     "entry",
     "root"
   ],
-  "unitsOfWork": [],
+  "unitsOfWork": [
+    "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential"
+  ],
   "seams": {
     "agent-backends": {
       "definition": "internal/runtime/api",
@@ -404,6 +406,21 @@
         "workflow"
       ]
     },
+    "lifecycle": {
+      "layer": "app",
+      "context": "工作流与运行",
+      "summary": "跨模块的删除与清理工作单元",
+      "paths": [
+        "internal/lifecycle",
+        "internal/services/credential_removal_wiring.go"
+      ],
+      "routes": [],
+      "tables": [],
+      "deps": [
+        "credential",
+        "modelconfig"
+      ]
+    },
     "mcp": {
       "layer": "app",
       "context": "产物、预览与工具",
@@ -748,6 +765,7 @@
         "http",
         "identity",
         "inbox",
+        "lifecycle",
         "mcp",
         "modelconfig",
         "nodereg",

@@ -1,18 +1,18 @@
-package database
+package database_test
 
 import (
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
-
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 )
 
-var testSchema = NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+var testSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
 
 func TestOpenFileInitializesSchema(t *testing.T) {
 	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "x.db"))
@@ -38,12 +38,12 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 	if err = db.Create(&models.Artifact{ID: "restart", Kind: "markdown", Content: "persistent report"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	_ = Close(db)
+	_ = database.Close(db)
 	db, err = testSchema.OpenWithFiles(cfg, root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = Close(db) })
+	t.Cleanup(func() { _ = database.Close(db) })
 	var artifact models.Artifact
 	if err = db.First(&artifact, "id = ?", "restart").Error; err != nil || artifact.Content != "persistent report" {
 		t.Fatalf("reopen=%+v err=%v", artifact, err)
