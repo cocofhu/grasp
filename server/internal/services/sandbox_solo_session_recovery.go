@@ -18,24 +18,15 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,
 		OnEnv: func(sources map[string]string) {
-			s.db.Model(&models.SoloSession{ID: sid}).Select("EnvSources").
-				Updates(&models.SoloSession{EnvSources: sources})
+			s.SaveOpeningEnvironment(sid, sources)
 		},
 		OnReady: func(sandboxID uint) {
-			res := s.db.Model(&models.SoloSession{}).
-				Where("id = ? AND sandbox_id = ? AND status = ?", sid, sandboxID, models.SoloStatusStarting).
-				Updates(map[string]any{"status": models.SoloStatusRunning, "error": ""})
-			if res.RowsAffected > 0 {
+			if s.MarkResidentReady(sid, sandboxID) {
 				s.publishStatus(sid)
 			}
 		},
 		OnFail: func(sandboxID uint, err error) {
-			updates := map[string]any{"status": models.SoloStatusError, "error": prompts.StoredFailureText(row.Language(), err)}
-			res := s.db.Model(&models.SoloSession{}).
-				Where("id = ? AND sandbox_id = ? AND status IN ?", sid, sandboxID,
-					[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
-				Updates(updates)
-			if res.RowsAffected > 0 {
+			if s.MarkResidentStartFailed(sid, sandboxID, prompts.StoredFailureText(row.Language(), err)) {
 				s.publishStatus(sid)
 			}
 		},
@@ -44,8 +35,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		return err
 	}
 	row.SandboxID = sb.ID
-	if err := s.db.Model(&models.SoloSession{}).Where("id = ?", sid).
-		Updates(map[string]any{"sandbox_id": sb.ID, "status": models.SoloStatusStarting, "error": ""}).Error; err != nil {
+	if err := s.BindOpeningResident(sid, sb.ID); err != nil {
 		return err
 	}
 	// The new container is born on this model. Later switches compare against it.
@@ -53,12 +43,9 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 }
 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {
-	var rows []models.SoloSession
-	s.db.Where("sandbox_id = ? AND status = ?", sandboxID, models.SoloStatusStarting).Find(&rows)
+	rows := s.SessionsWithResidentStatus(sandboxID, models.SoloStatusStarting)
 	for _, row := range rows {
-		result := s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", row.ID, models.SoloStatusStarting).
-			Updates(map[string]any{"status": models.SoloStatusRunning, "error": ""})
-		if result.Error == nil && result.RowsAffected > 0 {
+		if s.MarkResidentRecovered(row.ID) {
 			s.publishStatus(row.ID)
 		}
 	}
@@ -74,8 +61,7 @@ func (s *SoloService) onSandboxPaused(sandboxID uint) {
 	if !s.setSandboxPaused(sandboxID, true) {
 		return
 	}
-	var rows []models.SoloSession
-	s.db.Where("sandbox_id = ? AND status IN ?", sandboxID, []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopped}).Find(&rows)
+	rows := s.SessionsWithResidentStatuses(sandboxID, []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopped})
 	for _, row := range rows {
 		s.publishStatus(row.ID)
 	}
@@ -100,8 +86,7 @@ func (s *SoloService) setSandboxPaused(sandboxID uint, paused bool) bool {
 }
 
 func (s *SoloService) publishRunningStatus(sandboxID uint) {
-	var rows []models.SoloSession
-	s.db.Where("sandbox_id = ? AND status = ?", sandboxID, models.SoloStatusRunning).Find(&rows)
+	rows := s.SessionsWithResidentStatus(sandboxID, models.SoloStatusRunning)
 	for _, row := range rows {
 		s.publishStatus(row.ID)
 	}
@@ -109,15 +94,10 @@ func (s *SoloService) publishRunningStatus(sandboxID uint) {
 
 // onSandboxGone marks sessions whose sandbox was destroyed outside Close.
 func (s *SoloService) onSandboxGone(sandboxID uint) {
-	var rows []models.SoloSession
-	s.db.Where("sandbox_id = ? AND status IN ?", sandboxID,
-		[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
+	rows := s.SessionsWithResidentStatuses(sandboxID, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning})
 	for _, r := range rows {
-		updates := map[string]any{"status": models.SoloStatusError, "sandbox_id": 0, "error": prompts.Text(r.Language(), prompts.StatusSandboxGone, nil)}
-		result := s.db.Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ? AND status IN ?", r.ID, sandboxID,
-			[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
-			Updates(updates)
-		if result.Error != nil || result.RowsAffected == 0 {
+		message := prompts.Text(r.Language(), prompts.StatusSandboxGone, nil)
+		if !s.MarkResidentGone(r.ID, sandboxID, message) {
 			continue
 		}
 		if c := s.lookup(r.ID); c != nil {
@@ -131,11 +111,10 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 // ReconcileSandboxReferences repairs dangling bindings left by older startup
 // reconciliation, even when there is no sandbox row left to invoke its hook.
 func (s *SoloService) ReconcileSandboxReferences() {
-	var rows []models.SoloSession
-	s.db.Where("status IN ? AND sandbox_id <> 0", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
+	rows := s.StartingOrRunningWithResident()
 	for _, row := range rows {
-		var count int64
-		if err := s.db.Model(&models.Sandbox{}).Where("id = ?", row.SandboxID).Count(&count).Error; err == nil && count == 0 {
+		exists, err := s.residentRecords.HasResident(row.SandboxID)
+		if err == nil && !exists {
 			s.onSandboxGone(row.SandboxID)
 		}
 	}

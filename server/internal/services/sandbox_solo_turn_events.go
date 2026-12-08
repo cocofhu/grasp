@@ -107,12 +107,12 @@ func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (artifact.Turn, 
 	if nodeID != models.SoloNodeID {
 		return artifact.Turn{}, errors.New("invalid Solo node")
 	}
-	var sb models.Sandbox
-	if err := s.db.Where("run_id = ? AND purpose = ? AND status = ?", runID, models.SandboxPurposeSolo, models.SandboxStatusRunning).First(&sb).Error; err != nil {
+	sb, err := s.residentRecords.RunningSoloResidentForRun(runID)
+	if err != nil {
 		return artifact.Turn{}, err
 	}
-	var session models.SoloSession
-	if err := s.db.Where("id = ? AND sandbox_id = ? AND status = ?", sb.ThreadID, sb.ID, models.SoloStatusRunning).First(&session).Error; err != nil {
+	session, err := s.RunningResidentSession(sb.ThreadID, sb.ID)
+	if err != nil {
 		return artifact.Turn{}, err
 	}
 	c := s.lookup(sb.ThreadID)

@@ -129,7 +129,7 @@ func (s *SoloService) SendPreview(id, user, text string, images []models.PromptI
 func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inputs []ReferenceInput) (int, error) {
 	submitter := soloflow.Submitter{
 		Reload: func() (soloflow.SubmitTarget, error) {
-			if err := s.db.First(row, "id = ?", row.ID).Error; err != nil {
+			if err := s.ReloadSession(row); err != nil {
 				return soloflow.SubmitTarget{}, err
 			}
 			return soloSubmitTarget(row), nil

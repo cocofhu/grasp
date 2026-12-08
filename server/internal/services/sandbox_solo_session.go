@@ -178,8 +178,8 @@ func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, pro
 		sbx.SetSoloSandboxRecoveredHook(s.onSandboxRecovered)
 		sbx.SetSoloSandboxPausedHook(s.onSandboxPaused)
 		sbx.SetSoloBusyLookup(func(id uint) bool {
-			var row models.SoloSession
-			if db.Where("sandbox_id = ?", id).First(&row).Error != nil {
+			row, err := s.SessionForResident(id)
+			if err != nil {
 				return false
 			}
 			if c := s.lookup(row.ID); c != nil {
@@ -221,7 +221,8 @@ func (s *SoloService) ResourceSandbox(id, user string) (models.Sandbox, error) {
 	if err != nil || row.SandboxID == 0 {
 		return sb, err
 	}
-	err = s.db.First(&sb, "id = ? AND thread_id = ? AND purpose = ?", row.SandboxID, row.ID, models.SandboxPurposeSolo).Error
+	resident, err := s.residentRecords.SoloResidentResource(row.SandboxID, row.ID)
+	sb = models.Sandbox(resident)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return sb, nil
 	}

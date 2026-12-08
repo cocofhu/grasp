@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
@@ -16,12 +17,13 @@ import (
 
 // soloRows connects the Solo records to the remaining application flows.
 type soloRows struct {
-	db *gorm.DB
+	db              *gorm.DB
+	residentRecords *sandboxmodule.Records
 	*solo.Records
 }
 
 func newSoloRows(db *gorm.DB) soloRows {
-	return soloRows{db: db, Records: solo.NewRecords(db)}
+	return soloRows{db: db, Records: solo.NewRecords(db), residentRecords: sandboxmodule.NewRecords(db)}
 }
 
 func (s *soloRows) deleteSessionRows(ctx context.Context, id string) error {
