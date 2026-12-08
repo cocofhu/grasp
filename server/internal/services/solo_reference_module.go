@@ -7,26 +7,25 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/reference"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
-func (s *SoloService) references() *reference.Module {
+func (s *SoloService) references() refapi.Module {
 	if s.referenceSources != nil {
 		return s.referenceSources
 	}
 	return newReferenceModule(s, nil)
 }
 
-func (s *ConversationHistoryService) references() *reference.Module {
+func (s *ConversationHistoryService) references() refapi.Module {
 	if s.referenceSources != nil {
 		return s.referenceSources
 	}
 	return newReferenceModule(nil, s)
 }
 
-func newReferenceModule(solo *SoloService, history *ConversationHistoryService) *reference.Module {
-	return reference.New(reference.Bindings{
+func newReferenceModule(solo *SoloService, history *ConversationHistoryService) refapi.Module {
+	return refapi.NewModule(refapi.Bindings{
 		Solo: refapi.Actions{
 			SearchPage: func(_ context.Context, scope refapi.Scope, q refapi.SearchQuery) (conversationwire.SearchResult, error) {
 				return solo.searchSoloReferences(scope, q)

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 // declaredCodes maps each code constant in codes.go to its value.
@@ -192,11 +194,21 @@ func TestCodeKeepsOneStatus(t *testing.T) {
 	}
 }
 
-// inspectServerCalls visits every call in the server module's non-test sources.
+// inspectServerCalls visits non-test Go calls in the server and built-in plugins.
 func inspectServerCalls(t *testing.T, visit func(fset *token.FileSet, call *ast.CallExpr)) {
 	t.Helper()
+	root := filepath.Join("..", "..")
+	repository := filepath.Join(root, "..")
+	dirs, err := buildmanifest.ServerPluginDirs(repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := []string{root}
+	for _, dir := range dirs {
+		roots = append(roots, filepath.Join(repository, dir))
+	}
 	fset := token.NewFileSet()
-	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
+	scan := func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
@@ -211,9 +223,11 @@ func inspectServerCalls(t *testing.T, visit func(fset *token.FileSet, call *ast.
 			return true
 		})
 		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	}
+	for _, dir := range roots {
+		if err := filepath.WalkDir(dir, scan); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

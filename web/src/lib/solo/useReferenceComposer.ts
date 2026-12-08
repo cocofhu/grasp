@@ -17,7 +17,7 @@ import {
   spliceTokens,
   type ReferenceToken,
 } from './referenceTokens'
-import { referenceSource } from './referenceSources'
+import { referenceFeatureEnabled, referenceSource } from './referenceSources'
 import type { ReferenceTab } from './useReferenceSearch'
 
 /** What the composer needs from a mounted ReferencePicker. */
@@ -51,7 +51,7 @@ export function useReferenceComposer(opts: {
   const refs = computed(() => tokens.value.map((token) => token.ref))
   const targets = computed(() => refs.value.map(referenceTargetKey))
   const full = computed(() => tokens.value.length >= MAX_REFERENCES)
-  const enabled = () => opts.enabled?.value !== false
+  const enabled = () => referenceFeatureEnabled() && opts.enabled?.value !== false
 
   watch(input, (next) => {
     tokens.value = applyEdit(tokens.value, tracked, next)

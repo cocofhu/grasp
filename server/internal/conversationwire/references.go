@@ -26,6 +26,8 @@ const (
 	GitHubLane     = models.ReferenceSearchLaneGitHub
 	DiscussionLane = models.ReferenceSearchLaneDiscussion
 	ArtifactLane   = models.ReferenceSearchLaneArtifact
+
+	ReferenceErrorDeleted = models.ReferenceErrorDeleted
 )
 
 // GitHubError classifies failures from resolving a GitHub reference.

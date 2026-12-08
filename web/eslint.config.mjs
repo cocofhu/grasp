@@ -1,5 +1,6 @@
 import pluginVue from 'eslint-plugin-vue'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
+import { featurePluginBoundary } from './scripts/eslint-feature-plugins.mjs'
 
 function requireRegistry(components, registry) {
   const source = String.raw`(^|\u002f)(${components.join('|')})(\.vue)?$`
@@ -22,6 +23,10 @@ export default defineConfigWithVueTs(
   },
   pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,
+  {
+    plugins: { 'grasp-features': { rules: { boundary: featurePluginBoundary } } },
+    rules: { 'grasp-features/boundary': 'error' },
+  },
   {
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',

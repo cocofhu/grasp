@@ -13,7 +13,6 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/reference"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/textutil"
@@ -29,7 +28,7 @@ type ConversationScopeSource func(runID string) (models.Sandbox, bool)
 type ConversationHistoryService struct {
 	db               *gorm.DB
 	binding          ConversationScopeSource
-	referenceSources *reference.Module
+	referenceSources refapi.Module
 }
 
 func NewConversationHistoryService(db *gorm.DB, binding ConversationScopeSource) *ConversationHistoryService {

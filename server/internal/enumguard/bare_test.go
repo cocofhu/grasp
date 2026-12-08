@@ -25,9 +25,9 @@ var (
 
 func TestNoBareLiterals(t *testing.T) {
 	root := serverRoot(t)
-	for _, pkg := range load(t, root, "./...") {
+	for _, pkg := range loadServerPackages(t, root) {
 		path := strings.TrimPrefix(pkg.PkgPath, serverModule+"/")
-		if !(strings.HasPrefix(path, "internal/") || strings.HasPrefix(path, "cmd/")) ||
+		if !(strings.HasPrefix(path, "internal/") || strings.HasPrefix(path, "cmd/") || strings.HasPrefix(path, "plugins/")) ||
 			strings.Contains("/"+path+"/", "/testdata/") ||
 			strings.HasPrefix(path+"/", "internal/enumguard/") {
 			continue

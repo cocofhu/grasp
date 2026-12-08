@@ -465,6 +465,7 @@ func main() {
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
 	sbxSvc.SetWorkspaceChanges(changes.Bind)
+	registerFeaturePlugins()
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
 	soloSvc := services.NewSoloService(db, sbxSvc, agentSvc, projectSvc)

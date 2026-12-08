@@ -1,0 +1,9 @@
+name: reference
+version: 1.0.0
+description: Mention sessions, code hosting items, and artifacts in conversations.
+coreModules:
+  - reference
+provides:
+  - reference-sources
+server: true
+web: true

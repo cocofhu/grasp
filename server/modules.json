@@ -77,11 +77,11 @@
     "reference-sources": {
       "definition": "internal/reference/api",
       "providers": [
-        "internal/reference/source/artifact",
-        "internal/reference/source/githubdiscussion",
-        "internal/reference/source/githubissue",
-        "internal/reference/source/githubpr",
-        "internal/reference/source/solo"
+        "plugins/reference/server/source/artifact",
+        "plugins/reference/server/source/githubdiscussion",
+        "plugins/reference/server/source/githubissue",
+        "plugins/reference/server/source/githubpr",
+        "plugins/reference/server/source/solo"
       ],
       "config": ""
     }
@@ -552,6 +552,7 @@
         "internal/apperr",
         "internal/archguard",
         "internal/blob",
+        "internal/buildmanifest",
         "internal/clicatalog",
         "internal/codehosting",
         "internal/codehosting/api",
@@ -648,13 +649,13 @@
       "context": "Solo 与会话",
       "summary": "会话、产物与代码的引用搜索",
       "paths": [
-        "internal/reference",
         "internal/reference/api",
-        "internal/reference/source/artifact",
-        "internal/reference/source/githubdiscussion",
-        "internal/reference/source/githubissue",
-        "internal/reference/source/githubpr",
-        "internal/reference/source/solo",
+        "plugins/reference/server",
+        "plugins/reference/server/source/artifact",
+        "plugins/reference/server/source/githubdiscussion",
+        "plugins/reference/server/source/githubissue",
+        "plugins/reference/server/source/githubpr",
+        "plugins/reference/server/source/solo",
         "internal/services/solo_reference*.go"
       ],
       "routes": [
@@ -715,6 +716,7 @@
         "cmd/gen-configdoc",
         "cmd/gen-errcodes",
         "cmd/gen-nodereg",
+        "cmd/gen-plugins",
         "cmd/server",
         "internal/serverschema"
       ],
@@ -744,6 +746,7 @@
         "pagebridge",
         "preview",
         "project",
+        "reference",
         "reporting",
         "run",
         "runtime",
@@ -1042,6 +1045,7 @@
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",
         "internal/nodereg/noderegtest",
+        "internal/plugintest",
         "internal/previewexpose/previewexposetest",
         "internal/runtime/adaptertest",
         "internal/sandboxgw/sandboxtest",

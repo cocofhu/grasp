@@ -63,6 +63,9 @@ jobs:
       - name: Coding tool projection drift
         working-directory: server
         run: go run ./cmd/gen-codingtools -check
+      - name: Feature plugin registry drift
+        working-directory: server
+        run: go run ./cmd/gen-plugins -check
 
   changes:
     runs-on: ubuntu-latest
@@ -85,6 +88,9 @@ jobs:
           filters: |
             server:
               - "server/**"
+              - "plugins/**"
+              - "plugins*.yaml"
+              - "codingtools/**"
               - "web/src/data/**"
               - ".github/workflows/ci.yml"
             gateway:
@@ -95,6 +101,9 @@ jobs:
               - ".github/workflows/ci.yml"
             server_image:
               - "server/**"
+              - "plugins/**"
+              - "plugins*.yaml"
+              - "codingtools/**"
               - "web/**"
               - "sandbox-gateway/sandbox/**"
               - "scripts/build-sandbox-runtime.sh"
@@ -231,10 +240,58 @@ jobs:
           name: trivy-server
           path: ${{ runner.temp }}/trivy-server.json
 
+  minimal-feature-build:
+    needs: changes
+    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GRASP_PLUGINS: plugins.minimal.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Select the minimal feature set
+        working-directory: server
+        run: |
+          go run ./cmd/gen-plugins
+          go run ./cmd/gen-codingtools
+      - name: Compile and test the server core without the reference plugin
+        working-directory: server
+        run: |
+          go build -o "$RUNNER_TEMP/grasp-server-minimal" ./cmd/server
+          go list -deps ./cmd/server > "$RUNNER_TEMP/minimal-go-deps.txt"
+          if grep -q '^github.com/cocofhu/grasp/plugins/' "$RUNNER_TEMP/minimal-go-deps.txt"; then
+            echo "::error::minimal server links a feature plugin"
+            exit 1
+          fi
+          go test ./internal/archguard ./internal/chatsession ./internal/config \
+            ./internal/engine ./internal/modelrouting ./internal/reference/api ./internal/router
+          # The default database suite still tests the reference plugin's search parity.
+          go test ./internal/database -skip '^TestPostgresSearchMatchesSQLite/(sqlite|postgres)/solo_references$'
+      - name: Compile and test the web core without the reference plugin
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx vue-tsc --noEmit
+          npx vite build --sourcemap
+          if grep -R -q --include='*.map' 'plugins/reference/web/' dist; then
+            echo "::error::minimal web assets contain reference plugin modules"
+            exit 1
+          fi
+          npm test -- src/lib/chat/composerKeys.test.ts src/lib/chat/dialogueState.test.ts src/lib/chat/featurePluginLintGate.test.ts
+
   ci-required:
     name: ci-required
     if: always()
-    needs: [gate, changes, go-hygiene, go-race, server-image]
+    needs: [gate, changes, go-hygiene, go-race, server-image, minimal-feature-build]
     runs-on: ubuntu-latest
     # Waits for ci-sandbox, whose image job may take up to 180 minutes.
     timeout-minutes: 200

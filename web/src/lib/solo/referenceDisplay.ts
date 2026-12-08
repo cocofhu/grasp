@@ -4,13 +4,13 @@ import { defaultGitHubReference, referenceSource } from './referenceSources'
 /** Icon for a reference chip or picker row. */
 export function referenceIcon(ref: Pick<MessageReference, 'kind' | 'state' | 'access' | 'error'>): string {
   if (ref.access === 'denied' || ref.error) return 'warning'
-  return (referenceSource(ref.kind) ?? defaultGitHubReference).icon(ref.state)
+  return (referenceSource(ref.kind) ?? defaultGitHubReference())?.icon(ref.state) ?? 'link'
 }
 
 /** Icon tone class: open green, merged accent, closed grey; sessions keep the text color. */
 export function referenceTone(ref: Pick<MessageReference, 'kind' | 'state' | 'access' | 'error'>): string {
   if (ref.access === 'denied' || ref.error) return ''
-  return (referenceSource(ref.kind) ?? defaultGitHubReference).tone(ref.state)
+  return (referenceSource(ref.kind) ?? defaultGitHubReference())?.tone(ref.state) ?? ''
 }
 
 /** owner/repo of a github.com clone URL (https or ssh), or ''. */
@@ -21,5 +21,5 @@ export function githubRepoOf(url: string | undefined): string {
 
 /** Link a history chip opens. */
 export function referenceHref(ref: Pick<MessageReference, 'kind' | 'target' | 'url' | 'anchor' | 'error'>): string {
-  return (referenceSource(ref.kind) ?? defaultGitHubReference).href(ref)
+  return (referenceSource(ref.kind) ?? defaultGitHubReference())?.href(ref) ?? ''
 }

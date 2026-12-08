@@ -20,6 +20,7 @@ setup and layout.
 | Commands, gates, pitfalls, do-not-touch | This file |
 | Module map, layers and allowed dependencies | [`server/modules.json`](server/modules.json) |
 | Where new behavior goes | [Module guide](docs/content/guide/modules.md), section “新行为放哪里” |
+| Add a feature-level plugin | [Built-in plugin layout and build selection](docs/dev/feature-plugins.md) |
 | Which document to edit, and when to log | [`docs/agent/README.md`](docs/agent/README.md) |
 | Internal development log | [`docs/dev/devlog/`](docs/dev/devlog/README.md) |
 | Environment and full contribution flow | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
