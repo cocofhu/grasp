@@ -113,9 +113,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 	if err != nil {
 		return nil, err
 	}
-	if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Updates(map[string]any{
-		"current_configuration_id": configurationID, "current_model_id": stored, "current_model_set": true, "current_reasoning_effort": effort, "current_service_tier": serviceTier, "model_notice": "",
-	}).Error; err != nil {
+	if err := s.SaveCurrentModelSelection(row.ID, configurationID, stored, effort, serviceTier); err != nil {
 		return nil, err
 	}
 	c := s.lookup(row.ID)
@@ -301,12 +299,6 @@ func (s *SoloService) validateSessionReasoningEffort(ctx context.Context, row *m
 	return s.validateReasoningEffort(agent, model, effort)
 }
 
-func (s *SoloService) rememberAppliedRoute(id, configuration, model, effort, tier string) error {
-	return s.db.Model(&models.SoloSession{}).Where("id = ?", id).Updates(map[string]any{
-		"applied_configuration_id": configuration, "applied_model_id": model, "applied_model_set": true, "applied_reasoning_effort": effort, "applied_service_tier": strings.TrimSpace(tier), "model_notice": "",
-	}).Error
-}
-
 // alignSessionModel pushes the session's current model to the sandbox when it
 // differs from the model already applied. Failure restores the previous model
 // and reports it to the open page. The in-flight turn is left alone; this runs
@@ -337,7 +329,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 	}
 	routeChanged := changed
 	if err == nil && !changed && !row.ModelContextPending && desired == applied && desiredEffort == appliedEffort && desiredTier == appliedTier && desiredConfiguration == appliedConfiguration {
-		if err := s.persistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
+		if err := s.PersistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
 			return false, err
 		}
 		return false, nil
@@ -349,7 +341,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 		}
 		// Mark before the mutation: the bridge may restart its CLI and then lose
 		// the response. A retry must still supply the task's existing context.
-		if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("model_context_pending", true).Error; err != nil {
+		if err := s.SetModelContextPending(row.ID, true); err != nil {
 			return false, err
 		}
 		var sw sandboxops.ChatSwitch
@@ -374,10 +366,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 				return false, prompts.NewError(prompts.StatusModelRollbackFailed, prompts.Args{"Detail": errors.Join(err, rollbackErr)})
 			}
 		}
-		res := s.db.Model(&models.SoloSession{}).Where("id = ? AND current_model_id = ? AND current_model_set = ? AND COALESCE(current_reasoning_effort, '') = ? AND COALESCE(current_configuration_id, '') = ? AND COALESCE(current_service_tier, '') = ?", row.ID, row.CurrentModelID, row.CurrentModelSet, row.CurrentReasoningEffort, row.CurrentConfigurationID, row.CurrentServiceTier).Updates(map[string]any{
-			"current_configuration_id": appliedConfiguration, "current_model_id": applied, "current_model_set": true, "current_reasoning_effort": appliedEffort, "current_service_tier": appliedTier, "model_notice": apperr.ModelSwitchFailed,
-		})
-		if res.Error == nil && res.RowsAffected > 0 {
+		if s.RestoreModelSelection(row, appliedConfiguration, applied, appliedEffort, appliedTier) {
 			c.stream.Session(string(SoloEventModel), map[string]any{
 				"currentConfigurationId": appliedConfiguration, "currentModelId": applied, "currentModelSet": true, "reasoningEffort": appliedEffort,
 				"serviceTier":  appliedTier,
@@ -393,24 +382,24 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 	// and a switch still pending from an earlier turn left the resumed
 	// conversation without the dialogue; both still replay it.
 	if resumed && !routeChanged && !row.ModelContextPending {
-		if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("model_context_pending", false).Error; err != nil {
+		if err := s.SetModelContextPending(row.ID, false); err != nil {
 			return false, err
 		}
-		if err := s.persistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
+		if err := s.PersistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
 			return false, err
 		}
-		return false, s.rememberAppliedRoute(row.ID, desiredConfiguration, desired, desiredEffort, desiredTier)
+		return false, s.RememberAppliedRoute(row.ID, desiredConfiguration, desired, desiredEffort, desiredTier)
 	}
 	changed = changed || row.ModelContextPending || desired != applied || desiredEffort != appliedEffort || desiredTier != appliedTier || desiredConfiguration != appliedConfiguration
 	if changed {
-		if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("model_context_pending", true).Error; err != nil {
+		if err := s.SetModelContextPending(row.ID, true); err != nil {
 			return false, err
 		}
 	}
-	if err := s.persistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
+	if err := s.PersistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
 		return false, err
 	}
-	if err := s.rememberAppliedRoute(row.ID, desiredConfiguration, desired, desiredEffort, desiredTier); err != nil {
+	if err := s.RememberAppliedRoute(row.ID, desiredConfiguration, desired, desiredEffort, desiredTier); err != nil {
 		return false, err
 	}
 	return changed, nil
@@ -459,20 +448,6 @@ func (s *SoloService) toolDefaultEffort(agent agentapi.Agent, requestedModel str
 		id = strings.TrimSpace(configuration.Binding.ModelID)
 	}
 	return modelrouting.DefaultReasoningEffort(string(configuration.Backend), id)
-}
-
-func (s *SoloService) persistResolvedEffort(row *models.SoloSession, stored, resolved string) error {
-	if row == nil || resolved == stored {
-		return nil
-	}
-	res := s.db.Model(&models.SoloSession{}).Where("id = ? AND COALESCE(current_reasoning_effort, '') = ?", row.ID, stored).Update("current_reasoning_effort", resolved)
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected > 0 {
-		row.CurrentReasoningEffort = resolved
-	}
-	return nil
 }
 
 func soloRouteSelection(row *models.SoloSession) sandboxapi.RouteSelection {

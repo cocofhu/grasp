@@ -39,7 +39,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		return err
 	}
 	// The new container is born on this model. Later switches compare against it.
-	return s.rememberAppliedRoute(sid, chatConfigurationID(row), model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+	return s.RememberAppliedRoute(sid, chatConfigurationID(row), model, row.CurrentReasoningEffort, row.CurrentServiceTier)
 }
 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {
