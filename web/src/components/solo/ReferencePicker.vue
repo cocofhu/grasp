@@ -9,7 +9,7 @@ import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, MessageRefer
 import { useReferenceSearch, type GitHubStateFilter, type ReferenceScope, type ReferenceTab } from '@/lib/solo/useReferenceSearch'
 import { referenceIcon, referenceTone } from '@/lib/solo/referenceDisplay'
 import { referenceSources, visibleReferenceSources } from '@/lib/solo/referenceSources'
-import type { ReferenceSource } from '@/lib/solo/referenceSources/types'
+import type { ReferenceSource } from '@reference-source/types'
 import { referenceTargetKey } from '@/lib/solo/referenceTokens'
 
 const props = withDefaults(defineProps<{

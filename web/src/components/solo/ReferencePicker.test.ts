@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const search = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/api', () => ({ api: { searchSoloReferences: search } }))
 
-import ReferencePicker from './ReferencePicker.vue'
+import ReferencePicker from '@reference-ui/ReferencePicker.vue'
 import errors from '@/locales/zh-CN/errors.json'
 import pages from '@/locales/zh-CN/pages.json'
 import { i18n } from '@/lib/shared/i18n'

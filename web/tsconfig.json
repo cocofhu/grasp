@@ -15,7 +15,14 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"],
+      "@reference-ui/*": ["../plugins/reference/web/*", "./src/components/solo/*"],
+      "@reference-source/*": ["../plugins/reference/web/source/*", "./src/lib/solo/referenceSources/*"],
+      "vue": ["./node_modules/vue"],
+      "vue-i18n": ["./node_modules/vue-i18n"],
+      "vue-router": ["./node_modules/vue-router"]
+    }
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "env.d.ts", "../server/internal/modelrouting/provider_efforts.json"],
   "exclude": ["src/**/*.test.ts"]

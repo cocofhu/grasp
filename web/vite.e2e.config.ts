@@ -6,6 +6,7 @@ import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
 import { handleLiveEntryUpgrade, handleLiveVariantsMock } from './e2e/live-variants-mock'
+import { referenceMoveAliases } from './vite-plugins/referenceMoveAliases'
 
 const previewPickJs = fileURLToPath(new URL('./public/preview-pick.js', import.meta.url))
 const liveOverlayJs = fileURLToPath(new URL('./public/live-overlay.js', import.meta.url))
@@ -396,12 +397,15 @@ export default defineConfig({
     },
   ],
   resolve: {
+    dedupe: ['vue', 'vue-i18n', 'vue-router'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      ...referenceMoveAliases,
       '@novnc/novnc/lib/rfb.js': fileURLToPath(new URL('./e2e/mocks/novnc-rfb.ts', import.meta.url)),
     },
   },
   server: {
+    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../plugins', import.meta.url)), fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url))] },
     host: '127.0.0.1',
     port: 5174,
     strictPort: true,

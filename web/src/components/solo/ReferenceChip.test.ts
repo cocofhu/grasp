@@ -5,7 +5,7 @@ import { createI18n } from 'vue-i18n'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import ReferenceChip from './ReferenceChip.vue'
+import ReferenceChip from '@reference-ui/ReferenceChip.vue'
 
 function render(reference: MessageReference, removable = false) {
   return mount(ReferenceChip, {

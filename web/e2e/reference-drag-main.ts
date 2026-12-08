@@ -5,7 +5,7 @@ import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import ClarifyChat from '../src/components/run/ClarifyChat.vue'
 import ArtifactFileAttachments from '../src/components/chat/ArtifactFileAttachments.vue'
-import ReferenceChip from '../src/components/solo/ReferenceChip.vue'
+import ReferenceChip from '@reference-ui/ReferenceChip.vue'
 import type { ReferenceInput } from '../src/lib/api/apiTypes'
 import type { ClarifyTurn } from '../src/lib/shared/types'
 

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import { referenceMoveAliases } from './vite-plugins/referenceMoveAliases'
 import { stripNovncSecureContext } from './vite-plugins/stripNovncSecureContext'
 
 // The app is served at root "/" everywhere. Under a approving preview sandbox it
@@ -16,8 +17,10 @@ export default defineConfig(({ command }) => {
     base: '/',
     plugins: [vue(), stripNovncSecureContext()],
     resolve: {
+      dedupe: ['vue', 'vue-i18n', 'vue-router'],
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
+        ...referenceMoveAliases,
       },
     },
     test: {
@@ -64,6 +67,7 @@ export default defineConfig(({ command }) => {
         allow: [
           fileURLToPath(new URL('.', import.meta.url)),
           fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url)),
+          fileURLToPath(new URL('../plugins', import.meta.url)),
         ],
       },
       // host: true binds 0.0.0.0 so the platform preview proxy (which dials the

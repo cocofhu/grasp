@@ -1,9 +1,9 @@
-import { artifactSource } from './referenceSources/artifact'
-import { githubDiscussionSource } from './referenceSources/githubDiscussion'
-import { githubIssueSource } from './referenceSources/githubIssue'
-import { githubPRSource } from './referenceSources/githubPR'
-import { soloSource } from './referenceSources/solo'
-import type { ReferenceSource, SourceTab } from './referenceSources/types'
+import { artifactSource } from '@reference-source/artifact'
+import { githubDiscussionSource } from '@reference-source/githubDiscussion'
+import { githubIssueSource } from '@reference-source/githubIssue'
+import { githubPRSource } from '@reference-source/githubPR'
+import { soloSource } from '@reference-source/solo'
+import type { ReferenceSource, SourceTab } from '@reference-source/types'
 
 export type ReferenceTab = 'all' | SourceTab
 
