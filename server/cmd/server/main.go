@@ -558,7 +558,13 @@ func main() {
 
 	coord := shutdown.New(shutdownHTTPTimeout)
 
-	wfSvc := workflow.New(db, projectSvc, agentSvc, nodereg.ValidateNodeTypes)
+	workflowRemoval := lifecycle.NewWorkflowRemoval(
+		db,
+		runmodule.NewWorkflowRunDeletion(db),
+		artifact.NewWorkflowArtifactDeletion(db),
+		workflow.NewDefinitionDeletion(db),
+	)
+	wfSvc := workflow.New(db, projectSvc, agentSvc, nodereg.ValidateNodeTypes, workflowRemoval.RemoveWorkflow)
 
 	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource)
 	fileDelivery.CurrentTurn = func(runID, nodeID string) (artifact.Turn, error) {

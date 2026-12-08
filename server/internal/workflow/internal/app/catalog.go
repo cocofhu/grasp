@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -28,10 +30,17 @@ type Service struct {
 	skills        agentapi.Getter
 	projects      projectapi.Existence
 	validateNodes func(*workflowgraph.Graph) error
+	remove        func(context.Context, string) error
 }
 
-func New(records *store.Store, projects projectapi.Existence, skills agentapi.Getter, validateNodes func(*workflowgraph.Graph) error) *Service {
-	return &Service{store: records, skills: skills, projects: projects, validateNodes: validateNodes}
+func New(records *store.Store, projects projectapi.Existence, skills agentapi.Getter, validateNodes func(*workflowgraph.Graph) error, remove func(context.Context, string) error) *Service {
+	return &Service{
+		store:         records,
+		skills:        skills,
+		projects:      projects,
+		validateNodes: validateNodes,
+		remove:        remove,
+	}
 }
 
 // SetAgents wires the Agent catalog for callers that configure it after construction.
@@ -468,7 +477,12 @@ func renameAgentProfileInGraph(g *workflowgraph.Graph, oldName, newName string) 
 	return changed
 }
 
-func (s *Service) Delete(id string) error { return s.store.Delete(id) }
+func (s *Service) Delete(id string) error {
+	if s.remove == nil {
+		return errors.New("workflow removal is not configured")
+	}
+	return s.remove(context.Background(), id)
+}
 
 // prepareWorkflowGraph validates the override and keeps run-only language
 // snapshots out of definitions and their version history.
