@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -536,7 +537,7 @@ func (h *Handlers) CancelSoloTurn(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	c.JSON(http.StatusOK, soloflowapi.QueueAcknowledged{OK: true})
 }
 
 // RemoveSoloQueued handles DELETE /api/solo/sessions/:id/queue/:turnId.
@@ -549,7 +550,7 @@ func (h *Handlers) RemoveSoloQueued(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	c.JSON(http.StatusOK, soloflowapi.QueueAcknowledged{OK: true})
 }
 
 // SteerSoloQueued handles POST /api/solo/sessions/:id/queue/:turnId/steer:
@@ -565,7 +566,7 @@ func (h *Handlers) SteerSoloQueued(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"steer": outcome})
+	c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
 }
 
 // ReorderSoloQueue handles PUT /api/solo/sessions/:id/queue.
@@ -574,9 +575,7 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var body struct {
-		IDs []string `json:"ids"`
-	}
+	var body soloflowapi.QueueOrder
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -585,7 +584,7 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	c.JSON(http.StatusOK, soloflowapi.QueueAcknowledged{OK: true})
 }
 
 // Heartbeat so a half-open Solo socket (peer gone, TCP still open) is closed

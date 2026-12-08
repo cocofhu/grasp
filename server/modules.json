@@ -965,7 +965,8 @@
       "summary": "Solo 会话队列与专用沙箱编排",
       "paths": [
         "internal/services/sandbox_solo*.go",
-        "internal/soloflow"
+        "internal/soloflow",
+        "internal/soloflow/api"
       ],
       "routes": [
         "/api/solo/sessions/:id/chat",

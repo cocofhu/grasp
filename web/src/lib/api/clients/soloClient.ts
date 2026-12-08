@@ -1,5 +1,6 @@
 import type { ClarifyImage, ReactAnnotation } from '../../shared/types'
 import { req, wsUrl } from '../httpCore'
+import type { components } from '../generated/openapi'
 import type {
   Project,
   ProjectInput,
@@ -13,11 +14,14 @@ import type {
   SoloSession,
   SoloSessionList,
   SoloTaskInfo,
-  SteerOutcome,
 } from '../apiTypes'
 import type { EmbedTicket } from '../../inbox/embedChat'
 
 const enc = encodeURIComponent
+
+type SoloQueueAcknowledged = components['schemas']['SoloQueueAcknowledged']
+type SoloQueueOrder = components['schemas']['SoloQueueOrder']
+type SoloQueueSteered = components['schemas']['SoloQueueSteered']
 
 export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
 
@@ -53,14 +57,14 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
     searchSoloReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
       req<ReferenceSearchResult<T>>(`${path(id)}/references/search?${referenceQuery(params)}`, { signal }),
     cancelSoloTurn: (id: string) =>
-      req<{ ok: boolean }>(`${path(id)}/turns/cancel`, { method: 'POST' }),
+      req<SoloQueueAcknowledged>(`${path(id)}/turns/cancel`, { method: 'POST' }),
     removeSoloQueued: (id: string, turnId: string) =>
-      req<{ ok: boolean }>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),
+      req<SoloQueueAcknowledged>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),
     /** joined: the running turn took it; next: that turn was interrupted and this one runs next. */
     steerSoloQueued: (id: string, turnId: string) =>
-      req<{ steer: SteerOutcome }>(`${path(id)}/queue/${enc(turnId)}/steer`, { method: 'POST' }),
+      req<SoloQueueSteered>(`${path(id)}/queue/${enc(turnId)}/steer`, { method: 'POST' }),
     reorderSoloQueue: (id: string, ids: string[]) =>
-      req<{ ok: boolean }>(`${path(id)}/queue`, { method: 'PUT', body: JSON.stringify({ ids }) }),
+      req<SoloQueueAcknowledged>(`${path(id)}/queue`, { method: 'PUT', body: JSON.stringify({ ids } satisfies SoloQueueOrder) }),
     soloChatWsUrl: (id: string, afterSeq?: number) =>
       wsUrl(`${path(id)}/chat${afterSeq != null && afterSeq >= 0 ? `?after=${afterSeq}` : ''}`),
   }
