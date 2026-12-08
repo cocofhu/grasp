@@ -53,6 +53,8 @@ The Preview contracts live in `api`. Callers use the registered preview and feed
 
 The preview lifecycle retains the existing authorization scope and persisted identifiers.
 
+The Lifecycle Run removal unit of work uses the [Run deletion contract](api/run_deletion.go) to remove feedback issues and registered ports in that order.
+
 ## In-process state
 
 Live preview and feedback state follow their existing module owners.

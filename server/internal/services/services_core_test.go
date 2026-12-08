@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/nodereg"
@@ -305,7 +306,7 @@ func TestWorkflowDeleteCascades(t *testing.T) {
 
 func TestRunDeleteStatusGate(t *testing.T) {
 	db := newTestDB(t)
-	s := runmodule.New(db)
+	s := lifecycle.NewRunService(db)
 
 	if err := s.Delete("ghost"); !errors.Is(err, runmodule.ErrRunNotFound) {
 		t.Fatalf("missing run: %v", err)
@@ -342,7 +343,7 @@ func TestRunDeleteStatusGate(t *testing.T) {
 func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	db := newTestDB(t)
 	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
-	runSvc := runmodule.New(db)
+	runSvc := lifecycle.NewRunService(db)
 	ctx := context.Background()
 	keySvc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
 

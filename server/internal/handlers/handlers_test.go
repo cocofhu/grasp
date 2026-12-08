@@ -24,8 +24,6 @@ import (
 
 	preview "github.com/cocofhu/grasp/internal/preview"
 
-	runmodule "github.com/cocofhu/grasp/internal/run"
-
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
@@ -47,6 +45,7 @@ import (
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/inbox"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -187,7 +186,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := workspace.New(db)
-	runSvc := runmodule.New(db)
+	runSvc := lifecycle.NewRunService(db)
 	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	h := &handlers.Handlers{

@@ -9,6 +9,7 @@
   "unitsOfWork": [
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
     "internal/lifecycle/project.go#ProjectRemoval.RemoveProject",
+    "internal/lifecycle/run.go#RunRemoval.RemoveRun",
     "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow",
     "internal/sandboxops/admission.go#Admission.Create",
     "internal/sandboxops/admission.go#Admission.Reserve"
@@ -423,9 +424,12 @@
         "artifact",
         "credential",
         "modelconfig",
+        "preview",
         "project",
         "run",
-        "workflow"
+        "sandbox",
+        "workflow",
+        "workspacechanges"
       ]
     },
     "mcp": {
@@ -824,8 +828,7 @@
         "StateRun"
       ],
       "deps": [
-        "workflow",
-        "workspacechanges"
+        "workflow"
       ]
     },
     "runtime": {

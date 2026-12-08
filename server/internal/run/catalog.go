@@ -57,9 +57,12 @@ func runListOrderBy(sort, order string) clause.Expr {
 }
 
 // Service assembles run views from the underlying tables.
-type Service struct{ db *gorm.DB }
+type Service struct {
+	db        *gorm.DB
+	removeRun func(context.Context, string) error
+}
 
-// New builds the service.
+// New builds the Run catalog for domain consumers.
 func New(db *gorm.DB) *Service { return &Service{db: db} }
 
 // CountByStatus reads the number of runs with the given status.

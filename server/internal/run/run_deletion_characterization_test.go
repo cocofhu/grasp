@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run"
 	"github.com/cocofhu/grasp/internal/run/runtest"
@@ -204,7 +205,7 @@ func testRunDeleteSQLAndRollback(t *testing.T, driver config.DatabaseDriver) {
 	}
 	trace := &runDeletionTrace{Interface: logger.Discard}
 	statementContext := context.WithValue(t.Context(), deletionStatementContextKey{}, "original statement")
-	catalog := run.New(db.Session(&gorm.Session{Logger: trace}).WithContext(statementContext))
+	catalog := lifecycle.NewRunService(db.Session(&gorm.Session{Logger: trace}).WithContext(statementContext))
 	deleteRun := func() error { return catalog.Delete(runID) }
 	statements, err := trace.collect(t, "rollback", deleteRun)
 	if !errors.Is(err, failure) {
@@ -264,7 +265,7 @@ func TestRunDeleteRechecksExistenceAndStatus(t *testing.T) {
 					}); err != nil {
 						t.Fatal(err)
 					}
-					if err := run.New(db).Delete(runID); !changed || !errors.Is(err, change.error) {
+					if err := lifecycle.NewRunService(db).Delete(runID); !changed || !errors.Is(err, change.error) {
 						t.Fatalf("changed=%t error=%v, want %v on the transactional re-check", changed, err, change.error)
 					}
 					var count int64

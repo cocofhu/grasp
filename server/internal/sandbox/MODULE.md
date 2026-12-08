@@ -50,6 +50,8 @@ The record store uses `database.Handle` for the supplied GORM session. Reads fro
 
 Admission reserves capacity with the original settings row lock. Recovery saves the point before releasing compute.
 
+The Lifecycle Run removal unit of work uses the [Run deletion contract](api/run_deletion.go) to delete persistent logs and sandbox rows in that order. The operation uses database records only.
+
 ## In-process state
 
 The resident service in Sandbox operations owns the capacity lock, resident
