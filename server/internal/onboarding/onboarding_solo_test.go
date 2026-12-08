@@ -1,4 +1,4 @@
-package services_test
+package onboarding_test
 
 import (
 	"encoding/json"
