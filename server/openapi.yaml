@@ -33,6 +33,9 @@ tags:
   - name: workspace
     description: Workspace settings and totals
 
+  - name: audit
+    description: Workspace audit events, filters and export
+
   - name: workspacechanges
     description: Run and Solo workspace snapshots and file changes
 
@@ -2737,6 +2740,191 @@ paths:
         '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
         '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 
+  /workspace/audit:
+    get:
+      operationId: listWorkspaceAudit
+      tags:
+      - audit
+      summary: List audit events and aggregate counts
+      security:
+      - WorkspaceSession: []
+      parameters:
+      - $ref: '#/components/parameters/AuditTime'
+      - $ref: '#/components/parameters/AuditFrom'
+      - $ref: '#/components/parameters/AuditTo'
+      - $ref: '#/components/parameters/AuditRunID'
+      - $ref: '#/components/parameters/AuditActor'
+      - $ref: '#/components/parameters/AuditCallerKind'
+      - $ref: '#/components/parameters/AuditAction'
+      - $ref: '#/components/parameters/AuditResource'
+      - $ref: '#/components/parameters/AuditNodeID'
+      - $ref: '#/components/parameters/AuditSearch'
+      - $ref: '#/components/parameters/AuditPageNumber'
+      - $ref: '#/components/parameters/AuditPageSize'
+      responses:
+        '200':
+          description: Most recent matching events first. Counts cover the entire filter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '400':
+          description: Invalid filter, page or export format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: A workspace session is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The request origin or the audit permission check was rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The audit query or export failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The audit service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workspace/audit/facets:
+    get:
+      operationId: listWorkspaceAuditFacets
+      tags:
+      - audit
+      summary: List run, node and resource filter options
+      security:
+      - WorkspaceSession: []
+      parameters:
+      - $ref: '#/components/parameters/AuditTime'
+      - $ref: '#/components/parameters/AuditFrom'
+      - $ref: '#/components/parameters/AuditTo'
+      - $ref: '#/components/parameters/AuditRunID'
+      responses:
+        '200':
+          description: Options available within the selected time window.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditFacets'
+        '400':
+          description: Invalid filter, page or export format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: A workspace session is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The request origin or the audit permission check was rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The audit query or export failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The audit service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workspace/audit/export:
+    get:
+      operationId: exportWorkspaceAudit
+      tags:
+      - audit
+      summary: Export up to 5000 matching audit events
+      security:
+      - WorkspaceSession: []
+      parameters:
+      - $ref: '#/components/parameters/AuditTime'
+      - $ref: '#/components/parameters/AuditFrom'
+      - $ref: '#/components/parameters/AuditTo'
+      - $ref: '#/components/parameters/AuditRunID'
+      - $ref: '#/components/parameters/AuditActor'
+      - $ref: '#/components/parameters/AuditCallerKind'
+      - $ref: '#/components/parameters/AuditAction'
+      - $ref: '#/components/parameters/AuditResource'
+      - $ref: '#/components/parameters/AuditNodeID'
+      - $ref: '#/components/parameters/AuditSearch'
+      - $ref: '#/components/parameters/AuditPageNumber'
+      - $ref: '#/components/parameters/AuditPageSize'
+      - name: format
+        in: query
+        description: JSON by default. Accepts json, text and txt, ignoring case and surrounding spaces.
+        schema:
+          type: string
+          default: json
+      responses:
+        '200':
+          description: Audit attachment. The server records a separate export event after generating the attachment.
+          headers:
+            Content-Disposition:
+              description: Attachment filename for the selected format.
+              schema:
+                type: string
+                enum:
+                - attachment; filename="workspace-audit.json"
+                - attachment; filename="workspace-audit.txt"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEvent'
+            text/plain:
+              schema:
+                type: string
+        '400':
+          description: Invalid filter, page or export format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: A workspace session is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The request origin or the audit permission check was rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The audit query or export failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The audit service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
   /workspace/agents/export:
     get:
       operationId: exportWorkspaceAgents
@@ -7008,6 +7196,86 @@ components:
     V1ArtifactContentTypeOptions:
       schema: { type: string, enum: [nosniff] }
   parameters:
+    AuditTime:
+      name: time
+      in: query
+      description: Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h.
+      schema:
+        type: string
+        default: 24h
+    AuditFrom:
+      name: from
+      in: query
+      description: Inclusive start time that overrides the window start.
+      schema:
+        type: string
+        format: date-time
+    AuditTo:
+      name: to
+      in: query
+      description: Inclusive end time.
+      schema:
+        type: string
+        format: date-time
+    AuditRunID:
+      name: runId
+      in: query
+      description: Match the associated run ID. In facets this scopes node and resource options.
+      schema:
+        type: string
+    AuditActor:
+      name: actor
+      in: query
+      description: Match the exact actor username.
+      schema:
+        type: string
+    AuditCallerKind:
+      name: callerKind
+      in: query
+      description: Match the exact attribution class.
+      schema:
+        type: string
+    AuditAction:
+      name: action
+      in: query
+      description: Match an action exactly or match a namespace and its descendants.
+      schema:
+        type: string
+    AuditResource:
+      name: resource
+      in: query
+      description: Match a resource type and ID or search resource fields and summary.
+      schema:
+        type: string
+    AuditNodeID:
+      name: nodeId
+      in: query
+      description: Match the associated node ID.
+      schema:
+        type: string
+    AuditSearch:
+      name: search
+      in: query
+      description: Search summary, resource type, resource ID and action.
+      schema:
+        type: string
+    AuditPageNumber:
+      name: page
+      in: query
+      description: Page number, starting at one. Export validates the value and returns every match up to its cap.
+      schema:
+        type: integer
+        default: 1
+        minimum: 1
+    AuditPageSize:
+      name: pageSize
+      in: query
+      description: Maximum events on a list page. Export validates the value and returns every match up to its cap.
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
     SoloChatAfter:
       name: after
       in: query
@@ -7311,6 +7579,159 @@ components:
         example: run
 
   schemas:
+    AuditEvent:
+      type: object
+      required:
+      - id
+      - occurredAt
+      - actor
+      - unattributable
+      - callerKind
+      - action
+      - resourceType
+      - resourceId
+      - resource
+      - runId
+      - nodeId
+      - outcome
+      - summary
+      - payload
+      properties:
+        id:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        actor:
+          type: string
+        unattributable:
+          type: boolean
+        callerKind:
+          type: string
+          description: Attribution class such as member, apikey, system or external. Old entries may carry an empty
+            string.
+        action:
+          type: string
+        resourceType:
+          type: string
+        resourceId:
+          type: string
+        resource:
+          type: string
+          description: Resource type and ID joined by a slash when both are present.
+        runId:
+          type: string
+          description: Empty when there is no associated run.
+        nodeId:
+          type: string
+          description: Empty when there is no associated node.
+        outcome:
+          type: string
+        summary:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+          nullable: true
+    AuditStats:
+      type: object
+      required:
+      - total
+      - mcp
+      - fail
+      properties:
+        total:
+          type: integer
+          format: int64
+        mcp:
+          type: integer
+          format: int64
+        fail:
+          type: integer
+          format: int64
+    AuditPage:
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - pageSize
+      - hasMore
+      - stats
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        hasMore:
+          type: boolean
+        stats:
+          $ref: '#/components/schemas/AuditStats'
+    AuditFacetRun:
+      type: object
+      required:
+      - runId
+      - label
+      - failed
+      - mcp
+      properties:
+        runId:
+          type: string
+        label:
+          type: string
+        failed:
+          type: boolean
+        mcp:
+          type: boolean
+    AuditFacetNode:
+      type: object
+      required:
+      - nodeId
+      - label
+      properties:
+        nodeId:
+          type: string
+        label:
+          type: string
+    AuditFacetResource:
+      type: object
+      required:
+      - resourceType
+      - resourceId
+      - resource
+      properties:
+        resourceType:
+          type: string
+        resourceId:
+          type: string
+        resource:
+          type: string
+    AuditFacets:
+      type: object
+      required:
+      - runs
+      - nodes
+      - resources
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditFacetRun'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditFacetNode'
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditFacetResource'
     SoloSessionView:
       type: object
       required: [id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
