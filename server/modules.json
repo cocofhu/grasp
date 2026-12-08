@@ -1102,7 +1102,7 @@
       "context": "平台通用",
       "summary": "工作区、设置与变量",
       "paths": [
-        "internal/services/settings.go",
+        "internal/services/settings*.go",
         "internal/services/workspace.go",
         "internal/services/workspace_vars.go"
       ],
