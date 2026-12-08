@@ -75,12 +75,8 @@ const (
 type GitHubDeviceFlowService = credential.GitHubDeviceFlowService
 type CodexDeviceFlowService = credential.CodexDeviceFlowService
 
-type codexStoredLogin = api.StoredCodexLogin
-
-var errCodexLoginConflict = api.ErrCodexLoginConflict
-
-// CredentialService bridges the older onboarding and login assembly to the
-// credential module. Its database handle remains for legacy model validation.
+// CredentialService keeps the database available to legacy onboarding model
+// validation while forwarding credential access to the owning module.
 type CredentialService struct {
 	*credential.Service
 	db *gorm.DB
@@ -99,16 +95,6 @@ func (s *CredentialService) ResolveSelectedValue(id string) (string, string, boo
 
 func (s *CredentialService) ResolveGitValue(id string) (envauth.GitCredentialValue, bool) {
 	return credentialModule(s).ResolveGitValue(id)
-}
-
-func (s *CredentialService) codexLogin(id string) (codexStoredLogin, error) {
-	return s.ReadCodexLogin(id)
-}
-
-func (s *CredentialService) codexLoginIDs() ([]string, error) { return s.ListCodexLoginIDs() }
-
-func (s *CredentialService) saveCodexLogin(prev codexStoredLogin, content string) (uint64, error) {
-	return s.SaveCodexLogin(prev, content)
 }
 
 func NewGitHubDeviceFlowService(creds *CredentialService, clientID func() string) *GitHubDeviceFlowService {

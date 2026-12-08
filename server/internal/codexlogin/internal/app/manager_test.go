@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"context"
@@ -6,135 +6,64 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/codexlogin/codexlogintest"
 	"github.com/cocofhu/grasp/internal/codexoauth"
+	"github.com/cocofhu/grasp/internal/credential"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"gorm.io/gorm"
 )
 
-func testJWT(claims map[string]any) string      { return credentialtest.CodexJWT(claims) }
-func testAccess(n int, expiry time.Time) string { return credentialtest.CodexAccess(n, expiry) }
-func testIDToken() string                       { return credentialtest.CodexIDToken() }
-
-func testCodexLogin(t *testing.T, access, refresh string) string {
-	t.Helper()
-	return credentialtest.CodexLogin(t, access, refresh)
-}
-
-// fakeOpenAI is the OpenAI token endpoint. Each successful refresh mints
-// access-N (valid for ten days) and rt-N.
-type fakeOpenAI struct {
-	srv      *httptest.Server
-	calls    atomic.Int32
-	mu       sync.Mutex
-	status   int
-	body     string
-	noRotate bool
-	delay    time.Duration
-	during   func()
-	seenRT   []string
-}
-
-func newFakeOpenAI(t *testing.T) *fakeOpenAI {
-	f := &fakeOpenAI{}
-	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/oauth/token" {
-			http.NotFound(w, r)
-			return
-		}
-		_ = r.ParseForm()
-		n := int(f.calls.Add(1))
-		f.mu.Lock()
-		status, body, noRotate, delay, during := f.status, f.body, f.noRotate, f.delay, f.during
-		f.seenRT = append(f.seenRT, r.Form.Get("refresh_token"))
-		f.mu.Unlock()
-		if delay > 0 {
-			time.Sleep(delay)
-		}
-		if during != nil {
-			during()
-		}
-		if status != 0 {
-			w.WriteHeader(status)
-			_, _ = w.Write([]byte(body))
-			return
-		}
-		out := map[string]string{"id_token": testIDToken(), "access_token": testAccess(n, time.Now().Add(240*time.Hour))}
-		if !noRotate {
-			out["refresh_token"] = fmt.Sprintf("rt-%d", n)
-		}
-		_ = json.NewEncoder(w).Encode(out)
-	}))
-	t.Cleanup(f.srv.Close)
-	return f
-}
-
-func (f *fakeOpenAI) set(fn func(f *fakeOpenAI)) {
-	f.mu.Lock()
-	fn(f)
-	f.mu.Unlock()
-}
-
-type memCodexFile struct {
-	mu     sync.Mutex
-	body   string
-	writes int
-}
-
-func (f *memCodexFile) WriteFileAtomic(_ context.Context, _ string, content []byte) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.body, f.writes = string(content), f.writes+1
-	return nil
-}
-
-func (f *memCodexFile) ReadFile(context.Context, string) ([]byte, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return []byte(f.body), nil
-}
-
-func (f *memCodexFile) get() (string, int) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.body, f.writes
-}
-
 type codexMgrFixture struct {
-	creds *CredentialService
+	db    *gorm.DB
+	creds *credential.Service
 	hub   *runtime.CodexLoginHub
 	m     *CodexLoginManager
-	api   *fakeOpenAI
+	api   *codexlogintest.TokenEndpoint
 	id    string
+}
+
+func newCredentialFixture(t *testing.T) (*gorm.DB, *credential.Service) {
+	t.Helper()
+	credentialtest.SetKey(t)
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
+	return db, credential.New(db, removal.RemoveCredential)
 }
 
 func newCodexMgrFixture(t *testing.T, access string) *codexMgrFixture {
 	t.Helper()
-	setCredentialKey(t)
-	db := newTestDB(t)
-	creds := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	api := newFakeOpenAI(t)
+	db, creds := newCredentialFixture(t)
+	api := codexlogintest.NewTokenEndpoint(t)
 	hub := runtime.NewCodexLoginHub(nil)
-	m := newCodexLoginManager(creds, hub, codexoauth.NewClient(api.srv.URL), CodexLoginManagerConfig{CheckInterval: time.Hour})
+	m := newCodexLoginManager(creds, hub, codexoauth.NewClient(api.URL), CodexLoginManagerConfig{CheckInterval: time.Hour})
 	t.Cleanup(m.Stop)
-	view, err := creds.Create(CredentialInput{Purpose: "tool_auth", ToolID: "codex", Type: "ai", Provider: "codex", Name: "Codex", Value: testCodexLogin(t, access, "rt-0")})
+	view, err := creds.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "codex", Type: "ai", Provider: "codex", Name: "Codex", Value: credentialtest.CodexLogin(t, access, "rt-0")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	m.bg.Wait()
-	return &codexMgrFixture{creds: creds, hub: hub, m: m, api: api, id: view.ID}
+	return &codexMgrFixture{db: db, creds: creds, hub: hub, m: m, api: api, id: view.ID}
 }
 
 func (fx *codexMgrFixture) stored(t *testing.T) *codexoauth.AuthFile {
 	t.Helper()
-	login, err := fx.creds.codexLogin(fx.id)
+	login, err := fx.creds.ReadCodexLogin(fx.id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +74,7 @@ func (fx *codexMgrFixture) stored(t *testing.T) *codexoauth.AuthFile {
 	return auth
 }
 
-func (fx *codexMgrFixture) sandboxes(t *testing.T, n int) []*memCodexFile {
+func (fx *codexMgrFixture) sandboxes(t *testing.T, n int) []*codexlogintest.SandboxFile {
 	t.Helper()
 	copy0, version, err := fx.m.EnsureFresh(context.Background(), fx.id)
 	if err != nil {
@@ -154,42 +83,28 @@ func (fx *codexMgrFixture) sandboxes(t *testing.T, n int) []*memCodexFile {
 	if _, _, err := fx.hub.Prepare(context.Background(), fx.id, ""); err != nil {
 		t.Fatal(err)
 	}
-	files := make([]*memCodexFile, n)
+	files := make([]*codexlogintest.SandboxFile, n)
 	for i := range files {
-		files[i] = &memCodexFile{body: copy0}
+		files[i] = codexlogintest.NewSandboxFile(copy0)
 		fx.hub.Register(fx.id, fmt.Sprintf("sb-%d", i), files[i], "/root/.codex/auth.json", version)
 	}
 	return files
 }
 
-func assertSandboxCopy(t *testing.T, body, wantAccess string) {
-	t.Helper()
-	auth, err := codexoauth.ParseAuthFile(body)
-	if err != nil {
-		t.Fatalf("sandbox copy: %v", err)
-	}
-	if auth.RefreshToken() != "" || strings.Contains(body, "rt-") {
-		t.Fatal("refresh token reached a sandbox")
-	}
-	if wantAccess != "" && auth.AccessToken() != wantAccess {
-		t.Fatalf("sandbox access token = %q", auth.AccessToken())
-	}
-}
-
 func TestCodexLoginManagerScheduledRenewalRefreshesOnceAndPushesAll(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
 	files := fx.sandboxes(t, 5)
-	if fx.api.calls.Load() != 0 {
+	if fx.api.Calls() != 0 {
 		t.Fatal("a fresh login must not be renewed")
 	}
 	// Ten days left: nothing is due.
 	fx.m.Tick(context.Background())
-	if fx.api.calls.Load() != 0 {
+	if fx.api.Calls() != 0 {
 		t.Fatal("tick renewed a login that is not due")
 	}
 	// Forty hours left, inside the 96h lead.
 	fx.m.now = func() time.Time { return time.Now().Add(200 * time.Hour) }
-	fx.api.set(func(f *fakeOpenAI) { f.delay = 50 * time.Millisecond })
+	fx.api.Set(func(f *codexlogintest.TokenReply) { f.Delay = 50 * time.Millisecond })
 	var wg sync.WaitGroup
 	for range 10 {
 		wg.Add(2)
@@ -202,31 +117,31 @@ func TestCodexLoginManagerScheduledRenewalRefreshesOnceAndPushesAll(t *testing.T
 		}()
 	}
 	wg.Wait()
-	if n := fx.api.calls.Load(); n != 1 {
+	if n := fx.api.Calls(); n != 1 {
 		t.Fatalf("refresh requests = %d, want 1", n)
 	}
 	auth := fx.stored(t)
-	if auth.RefreshToken() != "rt-1" || fx.api.seenRT[0] != "rt-0" {
-		t.Fatalf("stored refresh token %q, sent %v", auth.RefreshToken(), fx.api.seenRT)
+	if auth.RefreshToken() != "rt-1" || fx.api.RefreshTokens()[0] != "rt-0" {
+		t.Fatalf("stored refresh token %q, sent %v", auth.RefreshToken(), fx.api.RefreshTokens())
 	}
 	for i, f := range files {
-		body, writes := f.get()
+		body, writes := f.Contents()
 		if writes != 1 {
 			t.Fatalf("sandbox %d writes = %d", i, writes)
 		}
-		assertSandboxCopy(t, body, auth.AccessToken())
+		codexlogintest.AssertSandboxCopy(t, body, auth.AccessToken())
 	}
 	info := fx.m.Status(fx.id)
-	if info == nil || info.Status != CodexLoginOK || info.Email != "dev@example.com" || info.LastRefresh == nil {
+	if info == nil || info.Status != credentialapi.CodexLoginOK || info.Email != "dev@example.com" || info.LastRefresh == nil {
 		t.Fatalf("status %+v", info)
 	}
 }
 
 func TestCodexLoginManagerConcurrentRefusalsRefreshOnce(t *testing.T) {
-	stale := testAccess(0, time.Now().Add(240*time.Hour))
+	stale := credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour))
 	fx := newCodexMgrFixture(t, stale)
 	files := fx.sandboxes(t, 5)
-	fx.api.set(func(f *fakeOpenAI) { f.delay = 50 * time.Millisecond })
+	fx.api.Set(func(f *codexlogintest.TokenReply) { f.Delay = 50 * time.Millisecond })
 	var wg sync.WaitGroup
 	retried := make([]bool, len(files))
 	for i := range files {
@@ -242,30 +157,30 @@ func TestCodexLoginManagerConcurrentRefusalsRefreshOnce(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	if n := fx.api.calls.Load(); n != 1 {
+	if n := fx.api.Calls(); n != 1 {
 		t.Fatalf("refresh requests = %d, want 1", n)
 	}
 	auth := fx.stored(t)
 	for i, f := range files {
-		body, _ := f.get()
-		assertSandboxCopy(t, body, auth.AccessToken())
+		body, _ := f.Contents()
+		codexlogintest.AssertSandboxCopy(t, body, auth.AccessToken())
 		if !retried[i] {
 			t.Fatalf("sandbox %d was not retried", i)
 		}
 	}
 	// A late refusal with the old token gets the stored copy, no new request.
 	out, _, err := fx.m.ForceRefresh(context.Background(), fx.id, stale)
-	if err != nil || fx.api.calls.Load() != 1 {
-		t.Fatalf("late refusal: %v calls=%d", err, fx.api.calls.Load())
+	if err != nil || fx.api.Calls() != 1 {
+		t.Fatalf("late refusal: %v calls=%d", err, fx.api.Calls())
 	}
-	assertSandboxCopy(t, out, auth.AccessToken())
+	codexlogintest.AssertSandboxCopy(t, out, auth.AccessToken())
 }
 
 func TestCodexLoginManagerTerminalFailureNeedsRelogin(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
 	files := fx.sandboxes(t, 2)
-	fx.api.set(func(f *fakeOpenAI) {
-		f.status, f.body = http.StatusBadRequest, `{"error":{"code":"refresh_token_reused","message":"Your refresh token has already been used"}}`
+	fx.api.Set(func(f *codexlogintest.TokenReply) {
+		f.Status, f.Body = http.StatusBadRequest, `{"error":{"code":"refresh_token_reused","message":"Your refresh token has already been used"}}`
 	})
 	_, _, err := fx.m.ForceRefresh(context.Background(), fx.id, "")
 	if !errors.Is(err, runtime.ErrCodexLoginRejected) || !runtime.IsCodexAuthRejectionText(err.Error()) {
@@ -274,7 +189,7 @@ func TestCodexLoginManagerTerminalFailureNeedsRelogin(t *testing.T) {
 	if strings.Contains(err.Error(), "rt-0") {
 		t.Fatal("error leaked the refresh token")
 	}
-	if st := fx.m.Status(fx.id).Status; st != CodexLoginNeedsRelogin {
+	if st := fx.m.Status(fx.id).Status; st != credentialapi.CodexLoginNeedsRelogin {
 		t.Fatalf("status %q", st)
 	}
 	// No loop: neither the scheduler nor another refusal calls OpenAI again.
@@ -283,8 +198,8 @@ func TestCodexLoginManagerTerminalFailureNeedsRelogin(t *testing.T) {
 	if _, _, err := fx.m.ForceRefresh(context.Background(), fx.id, ""); !errors.Is(err, runtime.ErrCodexLoginRejected) {
 		t.Fatal(err)
 	}
-	if fx.api.calls.Load() != 1 {
-		t.Fatalf("calls = %d after a terminal failure", fx.api.calls.Load())
+	if fx.api.Calls() != 1 {
+		t.Fatalf("calls = %d after a terminal failure", fx.api.Calls())
 	}
 	// The access token still works for a while: new sandboxes get it.
 	if _, _, err := fx.m.EnsureFresh(context.Background(), fx.id); err != nil {
@@ -300,50 +215,50 @@ func TestCodexLoginManagerTerminalFailureNeedsRelogin(t *testing.T) {
 	if err := fx.hub.BeforeTurn(context.Background(), "sb-0"); !errors.Is(err, runtime.ErrCodexLoginRejected) {
 		t.Fatalf("before turn without a cached copy: %v", err)
 	}
-	if n := fx.api.calls.Load(); n != 1 {
+	if n := fx.api.Calls(); n != 1 {
 		t.Fatalf("calls = %d after the access token expired, want 1", n)
 	}
 	// A new paste resets the state and is pushed to running sandboxes.
 	fx.m.now = time.Now
-	fresh := testAccess(99, time.Now().Add(240*time.Hour))
-	if _, err := fx.creds.Update(fx.id, CredentialInput{Value: testCodexLogin(t, fresh, "rt-new")}); err != nil {
+	fresh := credentialtest.CodexAccess(99, time.Now().Add(240*time.Hour))
+	if _, err := fx.creds.Update(fx.id, credentialapi.CredentialInput{Value: credentialtest.CodexLogin(t, fresh, "rt-new")}); err != nil {
 		t.Fatal(err)
 	}
 	fx.m.bg.Wait()
-	if st := fx.m.Status(fx.id).Status; st != CodexLoginOK {
+	if st := fx.m.Status(fx.id).Status; st != credentialapi.CodexLoginOK {
 		t.Fatalf("status after re-login %q", st)
 	}
 	for _, f := range files {
-		body, _ := f.get()
-		assertSandboxCopy(t, body, fresh)
+		body, _ := f.Contents()
+		codexlogintest.AssertSandboxCopy(t, body, fresh)
 	}
 }
 
 func TestCodexLoginManagerTransientFailureBacksOff(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
 	base := time.Now().Add(200 * time.Hour)
 	fx.m.now = func() time.Time { return base }
-	fx.api.set(func(f *fakeOpenAI) { f.status, f.body = http.StatusBadGateway, "upstream down" })
+	fx.api.Set(func(f *codexlogintest.TokenReply) { f.Status, f.Body = http.StatusBadGateway, "upstream down" })
 	fx.m.Tick(context.Background())
-	if st := fx.m.Status(fx.id).Status; st != CodexLoginNetworkError || fx.api.calls.Load() != 1 {
-		t.Fatalf("status %q calls %d", st, fx.api.calls.Load())
+	if st := fx.m.Status(fx.id).Status; st != credentialapi.CodexLoginNetworkError || fx.api.Calls() != 1 {
+		t.Fatalf("status %q calls %d", st, fx.api.Calls())
 	}
 	fx.m.Tick(context.Background())
-	if fx.api.calls.Load() != 1 {
+	if fx.api.Calls() != 1 {
 		t.Fatal("tick ignored the backoff")
 	}
 	// Still valid: a new sandbox gets the current login without waiting.
-	if _, _, err := fx.m.EnsureFresh(context.Background(), fx.id); err != nil || fx.api.calls.Load() != 1 {
-		t.Fatalf("ensure during backoff: %v calls=%d", err, fx.api.calls.Load())
+	if _, _, err := fx.m.EnsureFresh(context.Background(), fx.id); err != nil || fx.api.Calls() != 1 {
+		t.Fatalf("ensure during backoff: %v calls=%d", err, fx.api.Calls())
 	}
-	fx.api.set(func(f *fakeOpenAI) { f.status = 0 })
+	fx.api.Set(func(f *codexlogintest.TokenReply) { f.Status = 0 })
 	fx.m.now = func() time.Time { return base.Add(2 * time.Minute) }
 	fx.m.Tick(context.Background())
-	if st := fx.m.Status(fx.id).Status; st != CodexLoginOK || fx.api.calls.Load() != 2 {
-		t.Fatalf("after backoff: status %q calls %d", st, fx.api.calls.Load())
+	if st := fx.m.Status(fx.id).Status; st != credentialapi.CodexLoginOK || fx.api.Calls() != 2 {
+		t.Fatalf("after backoff: status %q calls %d", st, fx.api.Calls())
 	}
 	// An expired login whose renewal fails reports the failure.
-	fx.api.set(func(f *fakeOpenAI) { f.status = http.StatusServiceUnavailable })
+	fx.api.Set(func(f *codexlogintest.TokenReply) { f.Status = http.StatusServiceUnavailable })
 	fx.m.now = func() time.Time { return base.Add(1000 * time.Hour) }
 	if _, _, err := fx.m.EnsureFresh(context.Background(), fx.id); err == nil || errors.Is(err, runtime.ErrCodexLoginRejected) {
 		t.Fatalf("expired login with a transient failure: %v", err)
@@ -351,8 +266,8 @@ func TestCodexLoginManagerTransientFailureBacksOff(t *testing.T) {
 }
 
 func TestCodexLoginManagerKeepsRefreshTokenWhenNotRotated(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(time.Hour)))
-	fx.api.set(func(f *fakeOpenAI) { f.noRotate = true })
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(time.Hour)))
+	fx.api.Set(func(f *codexlogintest.TokenReply) { f.NoRotation = true })
 	if _, _, err := fx.m.EnsureFresh(context.Background(), fx.id); err != nil {
 		t.Fatal(err)
 	}
@@ -362,11 +277,11 @@ func TestCodexLoginManagerKeepsRefreshTokenWhenNotRotated(t *testing.T) {
 }
 
 func TestCodexLoginManagerUserReloginWinsOverRenewal(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(time.Hour)))
-	user := testAccess(42, time.Now().Add(240*time.Hour))
-	fx.api.set(func(f *fakeOpenAI) {
-		f.during = func() {
-			if _, err := fx.creds.Update(fx.id, CredentialInput{Value: testCodexLogin(t, user, "rt-user")}); err != nil {
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(time.Hour)))
+	user := credentialtest.CodexAccess(42, time.Now().Add(240*time.Hour))
+	fx.api.Set(func(f *codexlogintest.TokenReply) {
+		f.BeforeReply = func() {
+			if _, err := fx.creds.Update(fx.id, credentialapi.CredentialInput{Value: credentialtest.CodexLogin(t, user, "rt-user")}); err != nil {
 				t.Error(err)
 			}
 		}
@@ -375,14 +290,14 @@ func TestCodexLoginManagerUserReloginWinsOverRenewal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertSandboxCopy(t, out, user)
+	codexlogintest.AssertSandboxCopy(t, out, user)
 	if auth := fx.stored(t); auth.RefreshToken() != "rt-user" || auth.AccessToken() != user {
 		t.Fatal("renewal overwrote the user's new login")
 	}
 }
 
 func TestCodexLoginManagerGoneCredential(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
 	files := fx.sandboxes(t, 1)
 	if err := fx.creds.Revoke(fx.id); err != nil {
 		t.Fatal(err)
@@ -396,18 +311,18 @@ func TestCodexLoginManagerGoneCredential(t *testing.T) {
 	if fx.m.Status(fx.id) != nil {
 		t.Fatal("revoked login has no status")
 	}
-	if _, writes := files[0].get(); writes != 0 || fx.api.calls.Load() != 0 {
+	if _, writes := files[0].Contents(); writes != 0 || fx.api.Calls() != 0 {
 		t.Fatal("revoked login was renewed or pushed")
 	}
 }
 
 func TestCodexLoginManagerListShowsStatusWithoutTokens(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
 	list, err := fx.creds.List()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].CodexLogin == nil || list[0].CodexLogin.Email != "dev@example.com" || list[0].CodexLogin.Status != CodexLoginOK {
+	if len(list) != 1 || list[0].CodexLogin == nil || list[0].CodexLogin.Email != "dev@example.com" || list[0].CodexLogin.Status != credentialapi.CodexLoginOK {
 		t.Fatalf("list %+v", list)
 	}
 	blob, _ := json.Marshal(list)
@@ -417,8 +332,7 @@ func TestCodexLoginManagerListShowsStatusWithoutTokens(t *testing.T) {
 }
 
 func TestCodexLoginManagerLoopAndDefaults(t *testing.T) {
-	setCredentialKey(t)
-	creds := NewCredentialService(newTestDB(t), modelconfig.DeleteConnectionsForCredential)
+	_, creds := newCredentialFixture(t)
 	hub := runtime.NewCodexLoginHub(nil)
 	m := NewCodexLoginManager(creds, hub, CodexLoginManagerConfig{})
 	if m.lead != defaultCodexRefreshLead || m.interval != defaultCodexCheckInterval {
@@ -427,26 +341,26 @@ func TestCodexLoginManagerLoopAndDefaults(t *testing.T) {
 	m.Start(context.Background())
 	m.Stop()
 
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(time.Hour)))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(time.Hour)))
 	fx.m.interval = 10 * time.Millisecond
 	fx.m.Start(context.Background())
 	deadline := time.Now().Add(5 * time.Second)
-	for fx.api.calls.Load() == 0 && time.Now().Before(deadline) {
+	for fx.api.Calls() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	fx.m.Stop()
-	if fx.api.calls.Load() != 1 {
-		t.Fatalf("loop renewals = %d", fx.api.calls.Load())
+	if fx.api.Calls() != 1 {
+		t.Fatalf("loop renewals = %d", fx.api.Calls())
 	}
 }
 
 func TestCodexLoginManagerUnsavedRenewalIsRetried(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(time.Hour)))
-	prev, err := fx.creds.codexLogin(fx.id)
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(time.Hour)))
+	prev, err := fx.creds.ReadCodexLogin(fx.id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	renewed := testCodexLogin(t, testAccess(7, time.Now().Add(240*time.Hour)), "rt-7")
+	renewed := credentialtest.CodexLogin(t, credentialtest.CodexAccess(7, time.Now().Add(240*time.Hour)), "rt-7")
 	fx.m.mu.Lock()
 	fx.m.unsaved[fx.id] = codexUnsaved{prev: prev, content: renewed}
 	fx.m.mu.Unlock()
@@ -468,29 +382,29 @@ func TestCodexLoginManagerUnsavedRenewalIsRetried(t *testing.T) {
 
 func (fx *codexMgrFixture) setUnsaved(t *testing.T, access, refresh string) {
 	t.Helper()
-	prev, err := fx.creds.codexLogin(fx.id)
+	prev, err := fx.creds.ReadCodexLogin(fx.id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fx.m.mu.Lock()
-	fx.m.unsaved[fx.id] = codexUnsaved{prev: prev, content: testCodexLogin(t, access, refresh)}
+	fx.m.unsaved[fx.id] = codexUnsaved{prev: prev, content: credentialtest.CodexLogin(t, access, refresh)}
 	fx.m.mu.Unlock()
 }
 
 func TestCodexLoginManagerRetryUnsavedDuringRenewalKeepsRotatedToken(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(time.Hour)))
-	stale := testAccess(7, time.Now().Add(240*time.Hour))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(time.Hour)))
+	stale := credentialtest.CodexAccess(7, time.Now().Add(240*time.Hour))
 	fx.setUnsaved(t, stale, "rt-7")
-	fx.api.set(func(f *fakeOpenAI) { f.during = func() { fx.m.retryUnsaved(context.Background()) } })
+	fx.api.Set(func(f *codexlogintest.TokenReply) { f.BeforeReply = func() { fx.m.retryUnsaved(context.Background()) } })
 	out, _, err := fx.m.ForceRefresh(context.Background(), fx.id, stale)
 	if err != nil {
 		t.Fatal(err)
 	}
 	auth := fx.stored(t)
-	if auth.RefreshToken() != "rt-1" || fx.api.seenRT[0] != "rt-7" {
-		t.Fatalf("stored %q, sent %v", auth.RefreshToken(), fx.api.seenRT)
+	if auth.RefreshToken() != "rt-1" || fx.api.RefreshTokens()[0] != "rt-7" {
+		t.Fatalf("stored %q, sent %v", auth.RefreshToken(), fx.api.RefreshTokens())
 	}
-	assertSandboxCopy(t, out, auth.AccessToken())
+	codexlogintest.AssertSandboxCopy(t, out, auth.AccessToken())
 	fx.m.mu.Lock()
 	left := len(fx.m.unsaved)
 	fx.m.mu.Unlock()
@@ -500,8 +414,8 @@ func TestCodexLoginManagerRetryUnsavedDuringRenewalKeepsRotatedToken(t *testing.
 }
 
 func TestCodexLoginManagerRenewalWaitsForPendingSave(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
-	stale := testAccess(7, time.Now().Add(240*time.Hour))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
+	stale := credentialtest.CodexAccess(7, time.Now().Add(240*time.Hour))
 	fx.setUnsaved(t, stale, "rt-7")
 	release := make(chan struct{})
 	fx.m.mu.Lock()
@@ -521,7 +435,7 @@ func TestCodexLoginManagerRenewalWaitsForPendingSave(t *testing.T) {
 		done <- result{out, err}
 	}()
 	time.Sleep(20 * time.Millisecond)
-	if fx.api.calls.Load() != 0 {
+	if fx.api.Calls() != 0 {
 		t.Fatal("renewal ran while the pending save was in flight")
 	}
 	close(release)
@@ -531,14 +445,14 @@ func TestCodexLoginManagerRenewalWaitsForPendingSave(t *testing.T) {
 		t.Fatal(r.err)
 	}
 	auth := fx.stored(t)
-	if fx.api.calls.Load() != 1 || auth.RefreshToken() != "rt-1" || fx.api.seenRT[0] != "rt-7" {
-		t.Fatalf("calls %d stored %q sent %v", fx.api.calls.Load(), auth.RefreshToken(), fx.api.seenRT)
+	if fx.api.Calls() != 1 || auth.RefreshToken() != "rt-1" || fx.api.RefreshTokens()[0] != "rt-7" {
+		t.Fatalf("calls %d stored %q sent %v", fx.api.Calls(), auth.RefreshToken(), fx.api.RefreshTokens())
 	}
-	assertSandboxCopy(t, r.out, auth.AccessToken())
+	codexlogintest.AssertSandboxCopy(t, r.out, auth.AccessToken())
 }
 
 func TestCodexLoginManagerRetryUnsavedSkipsWhenGone(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
 	fx.m.saveUnsaved(fx.id)
 	if fx.stored(t).RefreshToken() != "rt-0" {
 		t.Fatal("nothing pending must leave the login alone")
@@ -546,27 +460,27 @@ func TestCodexLoginManagerRetryUnsavedSkipsWhenGone(t *testing.T) {
 }
 
 func TestCodexLoginManagerSavedLoginPushedAfterRenewal(t *testing.T) {
-	fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(240*time.Hour)))
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
 	files := fx.sandboxes(t, 1)
 	release := make(chan struct{})
-	renewed := testAccess(5, time.Now().Add(240*time.Hour))
+	renewed := credentialtest.CodexAccess(5, time.Now().Add(240*time.Hour))
 	fx.m.mu.Lock()
 	f := fx.m.startFlight(context.Background(), fx.id, false, func(context.Context) (string, string, error) {
 		<-release
-		out := testCodexLogin(t, renewed, "")
+		out := credentialtest.CodexLogin(t, renewed, "")
 		fx.hub.Broadcast(fx.id, out, runtime.CodexCopyVersion(out))
 		return out, runtime.CodexCopyVersion(out), nil
 	})
 	fx.m.mu.Unlock()
-	user := testAccess(42, time.Now().Add(240*time.Hour))
-	if _, err := fx.creds.Update(fx.id, CredentialInput{Value: testCodexLogin(t, user, "rt-user")}); err != nil {
+	user := credentialtest.CodexAccess(42, time.Now().Add(240*time.Hour))
+	if _, err := fx.creds.Update(fx.id, credentialapi.CredentialInput{Value: credentialtest.CodexLogin(t, user, "rt-user")}); err != nil {
 		t.Fatal(err)
 	}
 	close(release)
 	<-f.done
 	fx.m.bg.Wait()
-	body, _ := files[0].get()
-	assertSandboxCopy(t, body, user)
+	body, _ := files[0].Contents()
+	codexlogintest.AssertSandboxCopy(t, body, user)
 }
 
 func TestCodexErrSummary(t *testing.T) {
