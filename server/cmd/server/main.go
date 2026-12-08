@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	preview "github.com/cocofhu/grasp/internal/preview"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/workflow"
@@ -344,7 +346,7 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
-	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db))
+	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db), preview.NewSessions(db))
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}

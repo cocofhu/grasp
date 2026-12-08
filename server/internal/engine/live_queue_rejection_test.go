@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	preview "github.com/cocofhu/grasp/internal/preview"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -57,7 +60,7 @@ func TestLiveQueueRejectionRestoresSession(t *testing.T) {
 		t.Fatalf("new session still stored after rejection: %+v, %v", session, err)
 	}
 
-	previous := models.LiveSession{
+	previous := previewtest.LiveSession{
 		ID: "existing-queue-full", RunID: runID, NodeID: nodeID, Owner: "user:test",
 		Mode: models.LiveSessionModeReplace, State: models.LiveStateReady,
 		Error: "original message", Count: 2, Variants: []models.LiveVariant{{N: 1}, {N: 2}},
@@ -105,12 +108,12 @@ func TestLiveSettlementPreservesReportDuringMarkerScan(t *testing.T) {
 	)
 	started, finish := make(chan struct{}), make(chan struct{})
 	scanner := &heldLiveMarkerScan{started: started, finish: finish}
-	eng := &Engine{db: db, provider: scanner, broker: NewBroker()}
+	eng := &Engine{db: db, provider: scanner, broker: NewBroker(), liveSessions: preview.NewSessions(db)}
 	var release sync.Once
 	endScan := func() { release.Do(func() { close(finish) }) }
 	defer endScan()
 
-	row := models.LiveSession{
+	row := previewtest.LiveSession{
 		ID: sid, RunID: runID, NodeID: nodeID, Owner: "user:test",
 		Mode: models.LiveSessionModeReplace, State: models.LiveStateGenerating, Count: 2,
 	}

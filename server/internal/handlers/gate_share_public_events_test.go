@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	preview "github.com/cocofhu/grasp/internal/preview"
+
 	"github.com/cocofhu/grasp/internal/workflow"
 
 	"github.com/cocofhu/grasp/internal/engine"
@@ -116,7 +118,7 @@ func TestPublicGateEventsWSSkipsStaleSeedWhenIdle(t *testing.T) {
 	// Swap the engine before the server starts and never write h.h.Eng back:
 	// the hijacked WebSocket handler can still be reading it after
 	// httptest.Server.Close returns. newHarness closes its own engine.
-	eng := engine.New(h.db, lastTurnProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(h.db))
+	eng := engine.New(h.db, lastTurnProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db))
 	h.h.Eng = eng
 	t.Cleanup(eng.Close)
 	seedInboxReview(t, h, "run-pub-idle", "research-idle", true)

@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
 )
@@ -45,7 +46,8 @@ func bareEngine(t *testing.T) (*Engine, *gorm.DB) {
 	e := &Engine{
 		db: db, provider: &fakeProvider{host: host}, host: host, store: arts,
 		broker: NewBroker(), sem: newSema(1),
-		wake: make(chan struct{}, 1), stop: make(chan struct{}),
+		liveSessions: preview.NewSessions(db),
+		wake:         make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},
 		execRuns:    map[string]bool{}, execGen: map[string]uint64{},
 		adoptedSandboxes: map[string]bool{},

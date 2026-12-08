@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -125,6 +127,8 @@ type Engine struct {
 	// (nil falls back to a short-lived IssueService on e.db).
 	issues IssueResolver
 
+	liveSessions previewapi.Sessions
+
 	// failures aggregates run_error.json for a failed run. Optional in tests
 	// (nil falls back to a short-lived RunService on e.db).
 	failures RunFailureAggregator
@@ -188,12 +192,13 @@ func (e *Engine) SetReferencePinner(p ReferencePinner) { e.refs = p }
 func (e *Engine) SetPageHub(h *pagebridge.Hub) { e.pageHub = h }
 
 // New builds an engine.
-func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup, workflows workflowLaunchCatalog) *Engine {
+func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup, workflows workflowLaunchCatalog, liveSessions previewapi.Sessions) *Engine {
 	e := &Engine{
 		db: db, provider: provider, host: host, store: store, ledger: ledger,
 		modelConfigurations: modelConfigurations,
 		projects:            projects,
 		workflows:           workflows,
+		liveSessions:        liveSessions,
 		broker:              NewBroker(), sem: newSema(maxRuns),
 		wake: make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},

@@ -429,7 +429,8 @@
       "tables": [],
       "deps": [
         "artifact",
-        "pagebridge"
+        "pagebridge",
+        "preview"
       ]
     },
     "modelconfig": {
@@ -580,6 +581,7 @@
         "internal/models/nodereg",
         "internal/nodetype",
         "internal/opencodecatalog",
+        "internal/preview/types",
         "internal/previewexpose",
         "internal/previewexpose/api",
         "internal/previewexpose/origin",
@@ -604,6 +606,11 @@
       "context": "产物、预览与工具",
       "summary": "应用预览、问题与实时会话",
       "paths": [
+        "internal/preview",
+        "internal/preview/api",
+        "internal/preview/internal/fixture",
+        "internal/preview/internal/store",
+        "internal/preview/schema",
         "internal/services/issue.go",
         "internal/services/preview*.go"
       ],
@@ -1053,6 +1060,7 @@
         "internal/mcp/toolreg/toolregtest",
         "internal/nodereg/noderegtest",
         "internal/plugintest",
+        "internal/preview/previewtest",
         "internal/previewexpose/previewexposetest",
         "internal/project/projecttest",
         "internal/runtime/adaptertest",

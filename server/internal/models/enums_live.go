@@ -1,53 +1,46 @@
 package models
 
-// LiveAction names a design action chosen for a live request or session.
-//
-//grasp:enum
-type LiveAction string
+import previewtypes "github.com/cocofhu/grasp/internal/preview/types"
+
+type LiveAction = previewtypes.LiveAction
 
 const (
-	LiveActionUnset     LiveAction = ""
-	LiveActionFreeform  LiveAction = "freeform"
-	LiveActionBolder    LiveAction = "bolder"
-	LiveActionQuieter   LiveAction = "quieter"
-	LiveActionPolish    LiveAction = "polish"
-	LiveActionTypeset   LiveAction = "typeset"
-	LiveActionColorize  LiveAction = "colorize"
-	LiveActionLayout    LiveAction = "layout"
-	LiveActionDistill   LiveAction = "distill"
-	LiveActionAdapt     LiveAction = "adapt"
-	LiveActionAnimate   LiveAction = "animate"
-	LiveActionDelight   LiveAction = "delight"
-	LiveActionOverdrive LiveAction = "overdrive"
+	LiveActionUnset     = previewtypes.LiveActionUnset
+	LiveActionFreeform  = previewtypes.LiveActionFreeform
+	LiveActionBolder    = previewtypes.LiveActionBolder
+	LiveActionQuieter   = previewtypes.LiveActionQuieter
+	LiveActionPolish    = previewtypes.LiveActionPolish
+	LiveActionTypeset   = previewtypes.LiveActionTypeset
+	LiveActionColorize  = previewtypes.LiveActionColorize
+	LiveActionLayout    = previewtypes.LiveActionLayout
+	LiveActionDistill   = previewtypes.LiveActionDistill
+	LiveActionAdapt     = previewtypes.LiveActionAdapt
+	LiveActionAnimate   = previewtypes.LiveActionAnimate
+	LiveActionDelight   = previewtypes.LiveActionDelight
+	LiveActionOverdrive = previewtypes.LiveActionOverdrive
 )
 
-// LiveSessionMode describes how a LiveSession edits a preview.
-//
-//grasp:enum
-type LiveSessionMode string
+type LiveSessionMode = previewtypes.LiveSessionMode
 
 const (
-	LiveSessionModeReplace LiveSessionMode = "replace"
-	LiveSessionModeInsert  LiveSessionMode = "insert"
-	LiveSessionModeSteer   LiveSessionMode = "steer"
+	LiveSessionModeReplace = previewtypes.LiveSessionModeReplace
+	LiveSessionModeInsert  = previewtypes.LiveSessionModeInsert
+	LiveSessionModeSteer   = previewtypes.LiveSessionModeSteer
 )
 
-// LiveState tracks the lifecycle of a LiveSession.
-//
-//grasp:enum
-type LiveState string
+type LiveState = previewtypes.LiveState
 
 const (
-	LiveStateUnset      LiveState = ""
-	LiveStateGenerating LiveState = "generating"
-	LiveStateReady      LiveState = "ready"
-	LiveStateRefining   LiveState = "refining"
-	LiveStateAccepting  LiveState = "accepting"
-	LiveStateDiscarding LiveState = "discarding"
-	LiveStateAccepted   LiveState = "accepted"
-	LiveStateDiscarded  LiveState = "discarded"
-	LiveStateFailed     LiveState = "failed"
-	LiveStateDone       LiveState = "done"
+	LiveStateUnset      = previewtypes.LiveStateUnset
+	LiveStateGenerating = previewtypes.LiveStateGenerating
+	LiveStateReady      = previewtypes.LiveStateReady
+	LiveStateRefining   = previewtypes.LiveStateRefining
+	LiveStateAccepting  = previewtypes.LiveStateAccepting
+	LiveStateDiscarding = previewtypes.LiveStateDiscarding
+	LiveStateAccepted   = previewtypes.LiveStateAccepted
+	LiveStateDiscarded  = previewtypes.LiveStateDiscarded
+	LiveStateFailed     = previewtypes.LiveStateFailed
+	LiveStateDone       = previewtypes.LiveStateDone
 )
 
 // LiveOp identifies a request in LiveEvent.Op.

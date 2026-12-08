@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	preview "github.com/cocofhu/grasp/internal/preview"
+
 	"github.com/cocofhu/grasp/internal/workflow"
 
 	"github.com/cocofhu/grasp/internal/blob"
@@ -60,7 +62,7 @@ func TestClarifyQueuedTurnsSurviveRestart(t *testing.T) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	p := &fakeProvider{host: host, reactPending: 10}
-	next := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
+	next := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db), preview.NewSessions(db))
 	next.SetBlobStore(blob.NewMemory())
 	t.Cleanup(next.Close)
 	next.RestoreQueuedTurns()

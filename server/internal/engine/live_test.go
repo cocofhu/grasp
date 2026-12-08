@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -261,7 +263,7 @@ func TestLivePageReadyMatchesInitialCount(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sid := fmt.Sprintf("count%02d", i)
-			if err := db.Create(&models.LiveSession{ID: sid, RunID: runID, NodeID: "preview", Mode: "replace",
+			if err := db.Create(&previewtest.LiveSession{ID: sid, RunID: runID, NodeID: "preview", Mode: "replace",
 				Selector: tc.selector, Count: tc.count, State: tc.state}).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -599,7 +601,7 @@ func TestLiveOneOpenSessionAndIDReuse(t *testing.T) {
 		t.Fatal("accept while generating should fail")
 	}
 	// sid owned by another run cannot be reused.
-	db.Create(&models.LiveSession{ID: "other01", RunID: "run-x", NodeID: "preview", State: models.LiveStateReady})
+	db.Create(&previewtest.LiveSession{ID: "other01", RunID: "run-x", NodeID: "preview", State: models.LiveStateReady})
 	if _, err := eng.ReactLiveAs("user:a", runID, "preview", models.LiveEvent{Op: models.LiveOpSteer, SID: "other01", Prompt: "x"}); err == nil {
 		t.Fatal("foreign sid should be rejected")
 	}
@@ -613,7 +615,7 @@ func TestLiveOneOpenSessionAndIDReuse(t *testing.T) {
 
 func TestLiveApplyReportValidation(t *testing.T) {
 	eng, db, _, runID := setupLive(t)
-	db.Create(&models.LiveSession{ID: "sid005", RunID: runID, NodeID: "preview", Mode: "replace", Selector: "main > section", State: models.LiveStateGenerating})
+	db.Create(&previewtest.LiveSession{ID: "sid005", RunID: runID, NodeID: "preview", Mode: "replace", Selector: "main > section", State: models.LiveStateGenerating})
 	for _, r := range []mcp.LiveReport{
 		{SID: "x", State: "ready"},
 		{SID: "missing1", State: "ready"},
@@ -646,7 +648,7 @@ func TestLiveReplyWithCtx(t *testing.T) {
 		}
 	}
 	p.mu.Unlock()
-	db.Create(&models.LiveSession{ID: "sid006", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
+	db.Create(&previewtest.LiveSession{ID: "sid006", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
 		Variants: []models.LiveVariant{{N: 2, Label: "紧凑"}}})
 	if err := eng.ReactReplyLiveCtxWithPermissionAs("user:a", runID, "preview", "标题再大点", nil, nil, &models.LiveCtx{SID: "sid006", Current: 2}, true); err != nil {
 		t.Fatal(err)
@@ -714,7 +716,7 @@ func TestLiveScanUnavailable(t *testing.T) {
 	if err := eng.checkLiveClosed(runID, "preview"); err != nil {
 		t.Fatalf("never-used Live must not block confirm: %v", err)
 	}
-	db.Create(&models.LiveSession{ID: "used01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateDiscarded})
+	db.Create(&previewtest.LiveSession{ID: "used01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateDiscarded})
 	if err := eng.checkLiveClosed(runID, "preview"); !errors.Is(err, ErrLiveScanFailed) {
 		t.Fatalf("scan error must block confirm: %v", err)
 	}
@@ -741,7 +743,7 @@ func TestLiveScanUnavailable(t *testing.T) {
 func TestCheckLiveClosedOpenSteer(t *testing.T) {
 	eng, db, p, runID := setupLive(t)
 	p.setLiveMarkers()
-	db.Create(&models.LiveSession{
+	db.Create(&previewtest.LiveSession{
 		ID: "steer01", RunID: runID, NodeID: "preview", Mode: "steer", State: models.LiveStateGenerating,
 	})
 	if err := eng.checkLiveClosed(runID, "preview"); !errors.Is(err, ErrLiveOpen) {
@@ -753,7 +755,7 @@ func TestLiveChatAcceptFreezesVariantAndParams(t *testing.T) {
 	for _, reportFinal := range []bool{true, false} {
 		t.Run(fmt.Sprintf("final_report_%v", reportFinal), func(t *testing.T) {
 			eng, db, p, runID := setupLive(t)
-			db.Create(&models.LiveSession{ID: "chat01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
+			db.Create(&previewtest.LiveSession{ID: "chat01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
 				Variants: []models.LiveVariant{{N: 1}, {N: 2, Label: "紧凑"}}})
 			p.setLiveMarkers("chat01")
 			start, release := make(chan struct{}), make(chan struct{})
@@ -820,7 +822,7 @@ func TestLiveChatBeginRequiresActivePermissionAndContext(t *testing.T) {
 	for _, withCtx := range []bool{true, false} {
 		t.Run(fmt.Sprintf("react_only_context_%v", withCtx), func(t *testing.T) {
 			eng, db, p, runID := setupLive(t)
-			db.Create(&models.LiveSession{ID: "chat02", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
+			db.Create(&previewtest.LiveSession{ID: "chat02", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
 				Variants: []models.LiveVariant{{N: 1}}})
 			results := make(chan error, 4)
 			p.mu.Lock()
@@ -861,7 +863,7 @@ func TestLiveChatBeginRequiresActivePermissionAndContext(t *testing.T) {
 
 func TestLiveChatRefineAndInvalidVariant(t *testing.T) {
 	eng, db, p, runID := setupLive(t)
-	db.Create(&models.LiveSession{ID: "chat03", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
+	db.Create(&previewtest.LiveSession{ID: "chat03", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
 		Variants: []models.LiveVariant{{N: 1}, {N: 2}}})
 	p.setLiveMarkers("chat03")
 	if err := eng.ReactReplyLiveCtxWithPermissionAs("user:a", runID, "preview", "标题大一点", nil, nil, &models.LiveCtx{SID: "chat03", Current: 3}, true); err == nil {
@@ -996,7 +998,7 @@ func TestLiveMarksReachQueuedAgentPrompt(t *testing.T) {
 		t.Run(string(op), func(t *testing.T) {
 			eng, db, p, runID := setupLive(t)
 			if op == models.LiveOpRefine {
-				db.Create(&models.LiveSession{ID: "marks01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
+				db.Create(&previewtest.LiveSession{ID: "marks01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
 					Variants: []models.LiveVariant{{N: 1}}})
 			}
 			prompts := make(chan string, 1)
@@ -1034,7 +1036,7 @@ func TestLiveMarksReachQueuedAgentPrompt(t *testing.T) {
 
 func TestInterruptedChatAcceptanceRetriesFrozenRequestWithoutLiveCtx(t *testing.T) {
 	eng, db, p, runID := setupLive(t)
-	db.Create(&models.LiveSession{ID: "accept01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
+	db.Create(&previewtest.LiveSession{ID: "accept01", RunID: runID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady,
 		Variants: []models.LiveVariant{{N: 1}, {N: 2}}})
 	results := make(chan error, 1)
 	p.mu.Lock()

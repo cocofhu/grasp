@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -104,10 +106,10 @@ func TestM4PreviewLiveRead(t *testing.T) {
 	hn := newHarness(t)
 	seedInboxReview(t, hn, "m4-preview-live", "review", true)
 	stamp := time.Date(2025, time.January, 2, 12, 0, 0, 0, time.UTC)
-	seedM4HTTPRows(t, hn, &models.LiveSession{
+	seedM4HTTPRows(t, hn, &previewtest.LiveSession{
 		ID: "m4-live-older", RunID: "m4-preview-live", NodeID: "review", Owner: "fixture-owner",
 		Mode: "replace", Prompt: "first", State: models.LiveStateReady, CreatedAt: stamp, UpdatedAt: stamp,
-	}, &models.LiveSession{
+	}, &previewtest.LiveSession{
 		ID: "m4-live-newer", RunID: "m4-preview-live", NodeID: "review", Owner: "fixture-owner",
 		Mode: "replace", Prompt: "second", State: models.LiveStateDiscarded, CreatedAt: stamp.Add(time.Minute), UpdatedAt: stamp.Add(time.Minute),
 	})

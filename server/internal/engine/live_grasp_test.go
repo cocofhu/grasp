@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -151,7 +153,7 @@ func TestGraspLiveSettlementAndUnusedConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLiveState(t, eng, run.ID, "failed01", models.LiveStateFailed)
-	db.Model(&models.LiveSession{}).Where("id = ?", "failed01").Update("state", models.LiveStateDiscarded)
+	db.Model(&previewtest.LiveSession{}).Where("id = ?", "failed01").Update("state", models.LiveStateDiscarded)
 	if err := eng.checkLiveClosed(run.ID, "preview"); !errors.Is(err, ErrLiveScanFailed) {
 		t.Fatalf("used Live without scanner must fail closed: %v", err)
 	}
@@ -164,7 +166,7 @@ func TestGraspLiveFailedAcceptKeepsSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitRunStatus(t, db, run.ID, "waiting_human")
-	db.Create(&models.LiveSession{ID: "accept01", RunID: run.ID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady, Variants: []models.LiveVariant{{N: 1}, {N: 2}}})
+	db.Create(&previewtest.LiveSession{ID: "accept01", RunID: run.ID, NodeID: "preview", Mode: "replace", State: models.LiveStateReady, Variants: []models.LiveVariant{{N: 1}, {N: 2}}})
 	eng.provider = &graspLiveProvider{fakeProvider: p, reply: func(runtime.NodeReq, string) runtime.ReactTurn {
 		p.setLiveMarkers() // provider fails after removing the wrapper
 		return runtime.ReactTurn{Msg: "(澄清回复失败:TLS)", Err: errors.New("TLS")}
@@ -194,7 +196,7 @@ func TestGraspLiveConfirmChecksGitOnlyAfterFinishing(t *testing.T) {
 			}
 			waitRunStatus(t, db, run.ID, "waiting_human")
 			if used {
-				db.Create(&models.LiveSession{ID: "adopted1", RunID: run.ID, NodeID: "preview", State: models.LiveStateAccepted})
+				db.Create(&previewtest.LiveSession{ID: "adopted1", RunID: run.ID, NodeID: "preview", State: models.LiveStateAccepted})
 			}
 			p.wrapUpMsg = "已提交并推送 Live 改动"
 			finish := false
@@ -256,7 +258,7 @@ func TestGraspLiveSuccessfulConfirmPreservesWrapupAccounting(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitRunStatus(t, db, run.ID, "waiting_human")
-	db.Create(&models.LiveSession{ID: "adopted1", RunID: run.ID, NodeID: "preview", State: models.LiveStateAccepted})
+	db.Create(&previewtest.LiveSession{ID: "adopted1", RunID: run.ID, NodeID: "preview", State: models.LiveStateAccepted})
 	gp := &graspLiveProvider{fakeProvider: p, wrap: &runtime.ReactTurn{
 		Msg: "pushed Live edits", Events: []models.AcpEvent{
 			{Kind: "tool_call", Title: "git_push", Status: "completed"},
