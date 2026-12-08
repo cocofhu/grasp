@@ -246,7 +246,12 @@ ENV GOPROXY=https://goproxy.cn,direct
 # 预装 gopls：钉 v0.23.0（要求 Go 1.26，可在镜像 GO_VERSION 上以 GOTOOLCHAIN=local 安装）。
 # v0.24 预发布要求 Go 1.27，不要用。GOTOOLCHAIN=local 禁止自动拉新 toolchain。
 ENV GOTOOLCHAIN=local
-RUN mkdir -p /root/go/bin && go install golang.org/x/tools/gopls@v0.23.0
+RUN set -eu; \
+    if [ "$USE_CN_MIRROR" = "false" ]; then \
+      export GOPROXY='https://proxy.golang.org|direct'; \
+    fi; \
+    mkdir -p /root/go/bin; \
+    go install golang.org/x/tools/gopls@v0.23.0
 ENV PATH=$PATH:/root/go/bin
 
 # Java
