@@ -1,0 +1,475 @@
+{
+  "denied_export": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_view_denied",
+      "error": "forbidden: cannot view audit",
+      "message": "forbidden: cannot view audit"
+    }
+  },
+  "denied_facets": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_view_denied",
+      "error": "forbidden: cannot view audit",
+      "message": "forbidden: cannot view audit"
+    }
+  },
+  "denied_list": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_view_denied",
+      "error": "forbidden: cannot view audit",
+      "message": "forbidden: cannot view audit"
+    }
+  },
+  "empty_facets": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "nodes": [],
+      "resources": [],
+      "runs": []
+    }
+  },
+  "empty_list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [],
+      "page": 1,
+      "pageSize": 20,
+      "stats": {
+        "fail": 0,
+        "mcp": 0,
+        "total": 0
+      },
+      "total": 0
+    }
+  },
+  "explicit_time_bounds": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [
+        {
+          "action": "workspace.config",
+          "actor": "member",
+          "callerKind": "member",
+          "id": "aud-d",
+          "nodeId": "",
+          "occurredAt": "2025-02-03T04:05:06Z",
+          "outcome": "ok",
+          "payload": {},
+          "resource": "unclassified",
+          "resourceId": "unclassified",
+          "resourceType": "",
+          "runId": "",
+          "summary": "",
+          "unattributable": false
+        },
+        {
+          "action": "run.start",
+          "actor": "member",
+          "callerKind": "member",
+          "id": "aud-a",
+          "nodeId": "",
+          "occurredAt": "2025-02-03T04:05:06Z",
+          "outcome": "ok",
+          "payload": null,
+          "resource": "run/run-a",
+          "resourceId": "run-a",
+          "resourceType": "run",
+          "runId": "run-a",
+          "summary": "started",
+          "unattributable": false
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "stats": {
+        "fail": 0,
+        "mcp": 0,
+        "total": 2
+      },
+      "total": 2
+    }
+  },
+  "filtered_list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [
+        {
+          "action": "mcp.call",
+          "actor": "remote",
+          "callerKind": "external",
+          "id": "aud-b",
+          "nodeId": "research",
+          "occurredAt": "2025-02-03T05:05:06Z",
+          "outcome": "fail",
+          "payload": {
+            "details": {
+              "n": 2
+            },
+            "token": "****"
+          },
+          "resource": "mcp/read_file",
+          "resourceId": "read_file",
+          "resourceType": "mcp",
+          "runId": "run-a",
+          "summary": "read audit fixture",
+          "unattributable": false
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "stats": {
+        "fail": 1,
+        "mcp": 1,
+        "total": 1
+      },
+      "total": 1
+    }
+  },
+  "first_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": true,
+      "items": [
+        {
+          "action": "run.cancelled",
+          "actor": "system",
+          "callerKind": "system",
+          "id": "aud-c",
+          "nodeId": "",
+          "occurredAt": "2025-02-03T05:05:06Z",
+          "outcome": "ok",
+          "payload": null,
+          "resource": "run/run-a",
+          "resourceId": "run-a",
+          "resourceType": "run",
+          "runId": "run-a",
+          "summary": "",
+          "unattributable": true
+        },
+        {
+          "action": "mcp.call",
+          "actor": "remote",
+          "callerKind": "external",
+          "id": "aud-b",
+          "nodeId": "research",
+          "occurredAt": "2025-02-03T05:05:06Z",
+          "outcome": "fail",
+          "payload": {
+            "details": {
+              "n": 2
+            },
+            "token": "****"
+          },
+          "resource": "mcp/read_file",
+          "resourceId": "read_file",
+          "resourceType": "mcp",
+          "runId": "run-a",
+          "summary": "read audit fixture",
+          "unattributable": false
+        }
+      ],
+      "page": 1,
+      "pageSize": 2,
+      "stats": {
+        "fail": 1,
+        "mcp": 1,
+        "total": 4
+      },
+      "total": 4
+    }
+  },
+  "global_facets": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "nodes": [],
+      "resources": [
+        {
+          "resource": "unclassified",
+          "resourceId": "unclassified",
+          "resourceType": ""
+        },
+        {
+          "resource": "mcp/read_file",
+          "resourceId": "read_file",
+          "resourceType": "mcp"
+        },
+        {
+          "resource": "run/run-a",
+          "resourceId": "run-a",
+          "resourceType": "run"
+        }
+      ],
+      "runs": [
+        {
+          "failed": true,
+          "label": "2025-02-03 05:05 · a",
+          "mcp": true,
+          "runId": "run-a"
+        }
+      ]
+    }
+  },
+  "invalid_export_format": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_format_invalid",
+      "error": "format must be json or text",
+      "message": "format must be json or text"
+    }
+  },
+  "invalid_from": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_from_invalid",
+      "error": "invalid from (RFC3339)",
+      "message": "invalid from (RFC3339)"
+    }
+  },
+  "invalid_page": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "page_invalid",
+      "error": "page must be a positive integer",
+      "message": "page must be a positive integer"
+    }
+  },
+  "invalid_page_size": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "page_size_too_large",
+      "error": "pageSize must be ≤ 100",
+      "message": "pageSize must be ≤ 100"
+    }
+  },
+  "invalid_to": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_to_invalid",
+      "error": "invalid to (RFC3339)",
+      "message": "invalid to (RFC3339)"
+    }
+  },
+  "json_export": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "action": "run.cancelled",
+        "actor": "system",
+        "callerKind": "system",
+        "id": "aud-c",
+        "nodeId": "",
+        "occurredAt": "2025-02-03T05:05:06Z",
+        "outcome": "ok",
+        "payload": null,
+        "resource": "run/run-a",
+        "resourceId": "run-a",
+        "resourceType": "run",
+        "runId": "run-a",
+        "summary": "",
+        "unattributable": true
+      },
+      {
+        "action": "mcp.call",
+        "actor": "remote",
+        "callerKind": "external",
+        "id": "aud-b",
+        "nodeId": "research",
+        "occurredAt": "2025-02-03T05:05:06Z",
+        "outcome": "fail",
+        "payload": {
+          "details": {
+            "n": 2
+          },
+          "token": "****"
+        },
+        "resource": "mcp/read_file",
+        "resourceId": "read_file",
+        "resourceType": "mcp",
+        "runId": "run-a",
+        "summary": "read audit fixture",
+        "unattributable": false
+      },
+      {
+        "action": "run.start",
+        "actor": "member",
+        "callerKind": "member",
+        "id": "aud-a",
+        "nodeId": "",
+        "occurredAt": "2025-02-03T04:05:06Z",
+        "outcome": "ok",
+        "payload": null,
+        "resource": "run/run-a",
+        "resourceId": "run-a",
+        "resourceType": "run",
+        "runId": "run-a",
+        "summary": "started",
+        "unattributable": false
+      }
+    ]
+  },
+  "scoped_facets": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "nodes": [
+        {
+          "label": "research",
+          "nodeId": "research"
+        }
+      ],
+      "resources": [
+        {
+          "resource": "mcp/read_file",
+          "resourceId": "read_file",
+          "resourceType": "mcp"
+        },
+        {
+          "resource": "run/run-a",
+          "resourceId": "run-a",
+          "resourceType": "run"
+        }
+      ],
+      "runs": [
+        {
+          "failed": true,
+          "label": "2025-02-03 05:05 · a",
+          "mcp": true,
+          "runId": "run-a"
+        }
+      ]
+    }
+  },
+  "second_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [
+        {
+          "action": "workspace.config",
+          "actor": "member",
+          "callerKind": "member",
+          "id": "aud-d",
+          "nodeId": "",
+          "occurredAt": "2025-02-03T04:05:06Z",
+          "outcome": "ok",
+          "payload": {},
+          "resource": "unclassified",
+          "resourceId": "unclassified",
+          "resourceType": "",
+          "runId": "",
+          "summary": "",
+          "unattributable": false
+        },
+        {
+          "action": "run.start",
+          "actor": "member",
+          "callerKind": "member",
+          "id": "aud-a",
+          "nodeId": "",
+          "occurredAt": "2025-02-03T04:05:06Z",
+          "outcome": "ok",
+          "payload": null,
+          "resource": "run/run-a",
+          "resourceId": "run-a",
+          "resourceType": "run",
+          "runId": "run-a",
+          "summary": "started",
+          "unattributable": false
+        }
+      ],
+      "page": 2,
+      "pageSize": 2,
+      "stats": {
+        "fail": 1,
+        "mcp": 1,
+        "total": 4
+      },
+      "total": 4
+    }
+  },
+  "text_export": {
+    "status": 200,
+    "contentType": "text/plain; charset=utf-8",
+    "cacheControl": "",
+    "body": "=== Grasp Audit Export ===\nExported: \u003crequest-time\u003e\nCount: 3\n\n--- #1 ---\nTime: 2025-02-03T05:05:06Z\nActor: system (unattributable)\nAction: run.cancelled\nResource: run/run-a\nOutcome: ok\n\n--- #2 ---\nTime: 2025-02-03T05:05:06Z\nActor: remote\nAction: mcp.call\nResource: mcp/read_file\nOutcome: fail\nSummary: read audit fixture\nPayload:\n{\n  \"details\": {\n    \"n\": 2\n  },\n  \"token\": \"****\"\n}\n\n--- #3 ---\nTime: 2025-02-03T04:05:06Z\nActor: member\nAction: run.start\nResource: run/run-a\nOutcome: ok\nSummary: started\n\n"
+  },
+  "unauthenticated": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "unavailable_export": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_unavailable",
+      "error": "audit unavailable",
+      "message": "audit unavailable"
+    }
+  },
+  "unavailable_facets": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_unavailable",
+      "error": "audit unavailable",
+      "message": "audit unavailable"
+    }
+  },
+  "unavailable_list": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "audit_unavailable",
+      "error": "audit unavailable",
+      "message": "audit unavailable"
+    }
+  }
+}
