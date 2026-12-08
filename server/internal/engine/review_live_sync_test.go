@@ -64,7 +64,7 @@ func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
 			"page": {"<!doctype html><html><body><h1>v2</h1></body></html>"},
 		},
 	}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
 	cleanupEngineDB(t, eng, db)
 
 	run, err := eng.StartRun("vr-sync", nil, "test")
@@ -373,7 +373,7 @@ func TestReviewReplyFailureDoesNotSyncOutputs(t *testing.T) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host, reviseErr: errReviseBoom, reviseSkipWrite: true}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
 	cleanupEngineDB(t, eng, db)
 
 	run, err := eng.StartRun("vr-fail", nil, "test")

@@ -61,7 +61,7 @@ func agentProfileOf(g models.Graph, key string) string {
 
 func TestRenameAgentProfileRefs_multiNodeTypesExactReplace(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 
 	old, neu := "research-agent", "research-pro"
 	wf := &workflowtest.Definition{
@@ -152,7 +152,7 @@ func TestRenameAgentProfileRefs_multiNodeTypesExactReplace(t *testing.T) {
 
 func TestRenameAgentProfileRefs_versionOnlyCountsAndSkipsRun(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 
 	old, neu := "legacy-agent", "fresh-agent"
 	wf := &workflowtest.Definition{
@@ -220,7 +220,7 @@ func TestRenameAgentProfileRefs_versionOnlyCountsAndSkipsRun(t *testing.T) {
 
 func TestRenameAgentProfileRefs_keepsPublishedAndDraftStatus(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	old, neu := "a1", "a2"
 
 	pub := &workflowtest.Definition{
@@ -274,7 +274,7 @@ func TestRenameAgentProfileRefs_keepsPublishedAndDraftStatus(t *testing.T) {
 
 func TestRenameAgentProfileRefs_failHookAbortsTransaction(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	old, neu := "x", "y"
 	wf := &workflowtest.Definition{
 		ID: "wf-fail", Name: "Fail",

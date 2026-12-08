@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/workflow"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -37,7 +35,7 @@ import (
 
 func TestProjectValidation(t *testing.T) {
 	db := newTestDB(t)
-	ps := project.New(db, nil, workflow.ClearProjectDefaults)
+	ps := project.New(db, nil, nil)
 
 	cases := []struct {
 		name string
@@ -110,7 +108,7 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *
 		},
 	}, ledgertest.Writer(db))
 	sbx.soloBridgeReady = bridgeAlwaysReady
-	return NewSoloService(db, sbx, skills, project.New(db, nil, workflow.ClearProjectDefaults)), sbx, fg, db, host
+	return NewSoloService(db, sbx, skills, project.New(db, nil, nil)), sbx, fg, db, host
 }
 
 func assertSoloEnglishClient(t *testing.T, client *sandbox.ACPClient) {

@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/workflow"
-
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/services"
@@ -14,7 +12,7 @@ import (
 
 func TestSoloSteerEndpoints(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, workflow.ClearProjectDefaults))
+	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
 	if err := hn.db.Create(&models.SoloSession{ID: "stopped", UserID: "admin", Status: models.SoloStatusStopped}).Error; err != nil {
 		t.Fatal(err)
 	}

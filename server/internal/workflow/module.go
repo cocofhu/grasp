@@ -2,7 +2,6 @@
 package workflow
 
 import (
-	"context"
 	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -54,8 +53,3 @@ func (c LaunchCatalog) TouchLastRun(tx *gorm.DB, id string, at time.Time) error 
 }
 
 func NewProjectDefaultsCleaner(db *gorm.DB) api.ProjectDefaultsCleaner { return store.New(db) }
-
-// ClearProjectDefaults clears repository references in the existing Project delete transaction.
-func ClearProjectDefaults(tx *gorm.DB, id string) error {
-	return store.New(tx).ClearProjectDefaults(context.Background(), id)
-}

@@ -146,7 +146,7 @@ func TestReview850RestartNoNodeEnterSingleSegment(t *testing.T) {
 	run := insertRunningVisit(t, env, "manual")
 	get, stop := collectFrames(env.eng, run.ID)
 	defer stop()
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(env.db), preview.NewSessions(env.db), previewtest.NewIssues(env.db, nil))
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil, nil), workflow.NewLaunchCatalog(env.db), preview.NewSessions(env.db), previewtest.NewIssues(env.db, nil))
 	t.Cleanup(eng2.Close)
 	get2, stop2 := collectFrames(eng2, run.ID)
 	defer stop2()

@@ -10,12 +10,11 @@ import (
 )
 
 type Store struct {
-	db                    database.Handle
-	clearWorkflowDefaults func(*gorm.DB, string) error
+	db database.Handle
 }
 
-func New(db *gorm.DB, clearWorkflowDefaults func(*gorm.DB, string) error) *Store {
-	return &Store{db: database.NewHandle(db), clearWorkflowDefaults: clearWorkflowDefaults}
+func New(db *gorm.DB) *Store {
+	return &Store{db: database.NewHandle(db)}
 }
 
 func (s *Store) List() ([]Project, error) {
@@ -51,15 +50,6 @@ func (s *Store) Create(row *Project) error {
 
 func (s *Store) Save(row *Project) error {
 	return s.db.For(context.Background()).Save(row).Error
-}
-
-func (s *Store) Delete(id string) error {
-	return s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
-		if err := s.clearWorkflowDefaults(tx, id); err != nil {
-			return err
-		}
-		return tx.Delete(&Project{}, "id = ?", id).Error
-	})
 }
 
 func (s *Store) DeleteProject(ctx context.Context, id string) error {

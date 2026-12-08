@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/project"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/repository"
@@ -43,13 +44,14 @@ func TestProjectRemovalRollsBackWorkflowDefaults(t *testing.T) {
 				}
 			})
 
-			projects := project.New(db, nil, workflow.ClearProjectDefaults)
-			project, err := projects.Create(projectapi.Input{Name: "Selected", RepoURL: "https://example.com/selected.git"}, "")
+			removal := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db), workflow.NewProjectDefaultsCleaner(db))
+			projects := project.New(db, nil, removal)
+			selected, err := projects.Create(projectapi.Input{Name: "Selected", RepoURL: "https://example.com/selected.git"}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
 			kept := repository.RepoChoice{ProjectID: "unrelated", Branch: "feature"}
-			original := []repository.RepoChoice{{ProjectID: project.ID, Branch: "main"}, kept, {ProjectID: project.ID}}
+			original := []repository.RepoChoice{{ProjectID: selected.ID, Branch: "main"}, kept, {ProjectID: selected.ID}}
 			definition := workflowtest.Definition{
 				ID: "project-transaction-workflow", Name: "Project transaction",
 				Defaults: &workflowgraph.WorkflowDefaults{Repos: original},
@@ -82,19 +84,19 @@ func TestProjectRemovalRollsBackWorkflowDefaults(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err := projects.Delete(project.ID); !errors.Is(err, injectedErr) {
+			if err := projects.Delete(selected.ID); !errors.Is(err, injectedErr) {
 				t.Fatalf("delete error = %v, want %v", err, injectedErr)
 			}
-			if _, err := projects.Get(project.ID); err != nil {
+			if _, err := projects.Get(selected.ID); err != nil {
 				t.Fatalf("project was lost on rollback: %v", err)
 			}
 			assertRepos(db, original)
 
 			failDelete = false
-			if err := projects.Delete(project.ID); err != nil {
+			if err := projects.Delete(selected.ID); err != nil {
 				t.Fatal(err)
 			}
-			if _, found, err := projects.Lookup(project.ID); err != nil || found {
+			if _, found, err := projects.Lookup(selected.ID); err != nil || found {
 				t.Fatalf("project still exists after commit: found = %t, err = %v", found, err)
 			}
 			assertRepos(db, []repository.RepoChoice{kept})

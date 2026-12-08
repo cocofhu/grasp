@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
@@ -26,7 +27,7 @@ func projectErrCode(err error) apperr.Code {
 }
 
 func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
-	s := project.New(newTestDB(t), nil, workflow.ClearProjectDefaults)
+	s := project.New(newTestDB(t), nil, nil)
 	base := projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}
 	if _, err := s.Create(projectapi.Input{Name: "x", RepoURL: base.RepoURL, CredentialID: "gh"}, ""); projectErrCode(err) != "credential_unavailable" {
 		t.Fatalf("missing resolver = %v", err)
@@ -71,8 +72,9 @@ func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
 
 func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 	db := newTestDB(t)
-	projects := project.New(db, nil, workflow.ClearProjectDefaults)
-	workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	projectRemoval := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db), workflow.NewProjectDefaultsCleaner(db))
+	projects := project.New(db, nil, projectRemoval)
+	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	web, err := projects.Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -102,8 +104,8 @@ func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 
 func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 	db := newTestDB(t)
-	projects := project.New(db, nil, workflow.ClearProjectDefaults)
-	workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	projects := project.New(db, nil, nil)
+	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	web, err := projects.Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
 	if err != nil {
 		t.Fatal(err)
