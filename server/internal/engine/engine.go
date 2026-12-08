@@ -123,9 +123,7 @@ type Engine struct {
 	// (run terminal states, gate decisions). Fail-open is the recorder's job.
 	auditRecorder func(rec services.AuditRecord)
 
-	// issues resolves preview-issue lifecycle on gate resume. Optional in tests
-	// (nil falls back to a short-lived IssueService on e.db).
-	issues IssueResolver
+	issues previewapi.GateFeedback
 
 	liveSessions previewapi.Sessions
 
@@ -192,13 +190,14 @@ func (e *Engine) SetReferencePinner(p ReferencePinner) { e.refs = p }
 func (e *Engine) SetPageHub(h *pagebridge.Hub) { e.pageHub = h }
 
 // New builds an engine.
-func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup, workflows workflowLaunchCatalog, liveSessions previewapi.Sessions) *Engine {
+func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup, workflows workflowLaunchCatalog, liveSessions previewapi.Sessions, issues previewapi.GateFeedback) *Engine {
 	e := &Engine{
 		db: db, provider: provider, host: host, store: store, ledger: ledger,
 		modelConfigurations: modelConfigurations,
 		projects:            projects,
 		workflows:           workflows,
 		liveSessions:        liveSessions,
+		issues:              issues,
 		broker:              NewBroker(), sem: newSema(maxRuns),
 		wake: make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},
@@ -248,12 +247,6 @@ type SkillLookup interface {
 	Get(name string) (agentapi.Agent, bool)
 }
 
-// IssueResolver is the narrow preview-issue port used on gate resume.
-// Composition root injects *services.IssueService.
-type IssueResolver interface {
-	MarkResolvedByNode(runID, nodeID string) error
-}
-
 // SetAgents wires the Agent catalog used by the agent_profile gate.
 func (e *Engine) SetAgents(skills SkillLookup) { e.skills = skills }
 
@@ -278,18 +271,6 @@ func (e *Engine) recordAudit(rec services.AuditRecord) {
 		return
 	}
 	e.auditRecorder(rec)
-}
-
-// SetIssueService wires the preview-issue service used on gate resume.
-func (e *Engine) SetIssueService(s IssueResolver) {
-	e.issues = s
-}
-
-func (e *Engine) issueService() IssueResolver {
-	if e.issues != nil {
-		return e.issues
-	}
-	return services.NewIssueService(e.db)
 }
 
 // RunFailureAggregator is the narrow failure-report port used when a run ends

@@ -10,3 +10,13 @@ const (
 	PreviewPortKindPort  PreviewPortKind = "port"
 	PreviewPortKindURL   PreviewPortKind = "url"
 )
+
+// PreviewIssueStatus is the state of a feedback item in PreviewIssue.Status.
+//
+//grasp:enum
+type PreviewIssueStatus string
+
+const (
+	PreviewIssueStatusOpen     PreviewIssueStatus = "open"
+	PreviewIssueStatusResolved PreviewIssueStatus = "resolved"
+)

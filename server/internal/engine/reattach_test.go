@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -47,6 +49,7 @@ func bareEngine(t *testing.T) (*Engine, *gorm.DB) {
 		db: db, provider: &fakeProvider{host: host}, host: host, store: arts,
 		broker: NewBroker(), sem: newSema(1),
 		liveSessions: preview.NewSessions(db),
+		issues:       previewtest.NewIssues(db, nil),
 		wake:         make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},
 		execRuns:    map[string]bool{}, execGen: map[string]uint64{},

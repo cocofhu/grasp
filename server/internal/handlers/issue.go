@@ -4,18 +4,19 @@ import (
 	"net/http"
 	"strings"
 
+	registryapi "github.com/cocofhu/grasp/internal/preview/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
 
 // createPreviewIssueBody is the request payload for CreatePreviewIssue.
 type createPreviewIssueBody struct {
-	Body     string               `json:"body"`
-	Selector string               `json:"selector"`
-	Port     int                  `json:"port"`
-	Images   []models.PromptImage `json:"images"`
+	Body     string                   `json:"body"`
+	Selector string                   `json:"selector"`
+	Port     int                      `json:"port"`
+	Images   []registryapi.IssueImage `json:"images"`
 }
 
 // CreatePreviewIssue records a human-reported problem against a preview-capable

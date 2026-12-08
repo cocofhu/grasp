@@ -350,7 +350,9 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
-	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db), preview.NewSessions(db))
+	// Preview feedback is snapshotted into the run when its review resumes.
+	issueSvc := preview.NewIssues(db, runSvc, blobStore)
+	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db), preview.NewSessions(db), issueSvc)
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
@@ -546,12 +548,6 @@ func main() {
 	host.SetPreviewProxyHardening(cfg.Sandbox.PreviewProxyHardening())
 	host.SetPreviewExposePolicy(previewExposePolicy)
 
-	// Preview feedback: humans report problems from the preview UI (one-way).
-	// The engine snapshots them into the preview_issues run variable at gate
-	// resume so a downstream node consumes them via {{vars.preview_issues}}.
-	issueSvc := services.NewIssueService(db)
-	issueSvc.SetBlobStore(blobStore)
-	eng.SetIssueService(issueSvc)
 	eng.SetRunFailureAggregator(runSvc)
 
 	notificationSvc := services.NewNotificationService(db, runSvc)

@@ -1,6 +1,7 @@
 package previewtest
 
 import (
+	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/run"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
@@ -13,4 +14,9 @@ func New(db *gorm.DB, mgr *sandbox.Manager, opts preview.Options) *preview.Servi
 	opts.Runs = run.New(db)
 	opts.Sandboxes = sandboxrecords.NewPreviewRecords(db)
 	return preview.New(db, mgr, opts)
+}
+
+// NewIssues uses the test database's existing Run catalog and blob store.
+func NewIssues(db *gorm.DB, blobs blob.Store) *preview.Issues {
+	return preview.NewIssues(db, run.New(db), blobs)
 }

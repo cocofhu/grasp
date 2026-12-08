@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	preview "github.com/cocofhu/grasp/internal/preview"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
@@ -47,7 +49,7 @@ func setupRecEngine(t *testing.T, g models.Graph, fp *fakeProvider) (*Engine, *g
 	host.SetHistoryProvider(runmodule.New(db))
 	fp.host = host
 	fp.recordCalls = true
-	eng := New(db, fp, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db), preview.NewSessions(db))
+	eng := New(db, fp, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, host
 }

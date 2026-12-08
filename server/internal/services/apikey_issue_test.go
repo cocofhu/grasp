@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -17,7 +19,7 @@ func TestIssueServiceCRUD(t *testing.T) {
 	if err := db.Create(&run).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := NewIssueService(db)
+	svc := previewtest.NewIssues(db, nil)
 
 	iss, err := svc.Create("run-1", "preview", "broken btn", "#ok", 3000, nil)
 	if err != nil {
@@ -47,7 +49,7 @@ func TestIssueServiceMarkResolvedByNode(t *testing.T) {
 	if err := db.Create(&run).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := NewIssueService(db)
+	svc := previewtest.NewIssues(db, nil)
 
 	a, err := svc.Create("run-mr", "gate-a", "open on a", "", 0, nil)
 	if err != nil {

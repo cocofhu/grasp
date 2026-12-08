@@ -611,8 +611,7 @@
         "internal/preview/api",
         "internal/preview/internal/fixture",
         "internal/preview/internal/store",
-        "internal/preview/schema",
-        "internal/services/issue.go"
+        "internal/preview/schema"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/live-sessions",

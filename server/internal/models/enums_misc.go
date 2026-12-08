@@ -86,14 +86,11 @@ const (
 	HandoffSourcePlatform HandoffSource = "platform"
 )
 
-// PreviewIssueStatus is the state of a feedback item in PreviewIssue.Status.
-//
-//grasp:enum
-type PreviewIssueStatus string
+type PreviewIssueStatus = previewtypes.PreviewIssueStatus
 
 const (
-	PreviewIssueStatusOpen     PreviewIssueStatus = "open"
-	PreviewIssueStatusResolved PreviewIssueStatus = "resolved"
+	PreviewIssueStatusOpen     = previewtypes.PreviewIssueStatusOpen
+	PreviewIssueStatusResolved = previewtypes.PreviewIssueStatusResolved
 )
 
 type PreviewPortKind = previewtypes.PreviewPortKind
