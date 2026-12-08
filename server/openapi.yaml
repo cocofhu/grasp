@@ -3328,6 +3328,51 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ArtifactError'}
               example: {code: solo_unavailable, message: solo unavailable, error: solo unavailable}
+  /settings:
+    get:
+      operationId: getWorkspaceSettings
+      tags: [workspace]
+      summary: Read effective scheduling settings and brand overrides
+      security:
+        - {WorkspaceSession: []}
+      responses:
+        '200':
+          description: Effective settings in display order and the configured brand overrides.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceSettingsResponse'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+    put:
+      operationId: putWorkspaceSettings
+      tags: [workspace]
+      summary: Save scheduling settings and brand overrides
+      description: Only supplied, non-null fields are updated. Environment-locked settings ignore a valid incoming value. Brand overrides require an administrator. The JSON request is limited to 16 KiB.
+      security:
+        - {WorkspaceSession: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceSettingsPatch'}
+      responses:
+        '200':
+          description: Effective settings and brand overrides after saving.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceSettingsResponse'}
+        '400':
+          description: Invalid JSON or unknown fields, an invalid value, or a settings write failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403':
+          description: A cross-origin request or a brand change by a user without administrator rights.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
   /workspace:
     get:
       operationId: getWorkspaceDetails
@@ -10672,6 +10717,57 @@ components:
           type: string
           nullable: true
           description: Optional display alias of up to 64 characters after trimming. Empty resets to the default.
+    WorkspaceSettingsResponse:
+      type: object
+      required: [items, brand]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/WorkspaceSettingItem'}
+        brand: {$ref: '#/components/schemas/WorkspaceBrandSettings'}
+    WorkspaceSettingItem:
+      type: object
+      required: [key, value, min, source, locked]
+      properties:
+        key:
+          type: string
+          enum: [sandbox_idle_ttl_minutes, max_sandboxes, node_auto_retry_max, sandbox_memory_mb, agent_idle_timeout_minutes]
+        value: {type: integer}
+        min: {type: integer}
+        max:
+          type: integer
+          description: Omitted for settings without a maximum.
+        source: {type: string, enum: [env, db, config]}
+        locked:
+          type: boolean
+          description: True when an environment value controls this setting.
+    WorkspaceBrandSettings:
+      type: object
+      required: [product_name, home_subtitle]
+      properties:
+        product_name: {type: string}
+        home_subtitle: {type: string}
+    WorkspaceSettingsPatch:
+      type: object
+      nullable: true
+      additionalProperties: false
+      properties:
+        sandbox_idle_ttl_minutes: {type: integer, nullable: true, minimum: 1}
+        max_sandboxes: {type: integer, nullable: true, minimum: 1}
+        node_auto_retry_max: {type: integer, nullable: true, minimum: 0}
+        sandbox_memory_mb:
+          type: integer
+          nullable: true
+          description: Zero follows the gateway, or specify at least 1024 MiB.
+        agent_idle_timeout_minutes: {type: integer, nullable: true, minimum: 2, maximum: 120}
+        brand_product_name:
+          type: string
+          nullable: true
+          description: Up to 40 characters after trimming. An empty value restores the default.
+        brand_home_subtitle:
+          type: string
+          nullable: true
+          description: Up to 80 characters after trimming. An empty value restores the default.
     TokenStatsRetryableError:
       allOf:
         - {$ref: '#/components/schemas/ArtifactError'}

@@ -3,7 +3,7 @@ package handlers
 import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/workspace"
 	"github.com/gin-gonic/gin"
 )
 
@@ -13,7 +13,7 @@ func v1RunDTO(r models.Run, currentNode string, errMsg string) gin.H {
 		"run_id":      r.ID,
 		"status":      r.Status,
 		"trigger":     r.Trigger,
-		"sandbox_env": services.MaskedSandboxEnv(r.SandboxEnv),
+		"sandbox_env": workspace.MaskedSandboxEnv(r.SandboxEnv),
 	}
 	if currentNode != "" {
 		out["current_node"] = currentNode

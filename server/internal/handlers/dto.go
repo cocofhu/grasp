@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/workspace"
 
 	"github.com/gin-gonic/gin"
 )
@@ -107,21 +108,6 @@ func publishedSnapshotDTO(wf models.WorkflowDef, published []*models.WorkflowVer
 	return gin.H{
 		"version": snap.Version, "name": snap.Name, "description": snap.Description,
 		"nodes": graphNodesDTO(snap.Graph, false), "edges": snap.Graph.Edges, "language": snap.Graph.Language,
-	}
-}
-
-// workspaceDTO shapes the workspace for the frontend with secret values masked.
-// totalTokens is nil when no Usage has been reported (UI "—");
-// a non-nil 0 means usage was reported and sums to zero.
-// workflowTokens exposes the workflow share for the workspace Token tip.
-func workspaceDTO(p models.Workspace, workflowCount int64, tokens services.WorkspaceTokenBreakdown) gin.H {
-	return gin.H{
-		"name": p.Name, "description": p.Description,
-		"workflowCount":           workflowCount,
-		"totalTokens":             tokens.Total,
-		"workflowTokens":          tokens.Workflow,
-		"unknownModelDisplayName": p.UnknownModelDisplayName,
-		"createdAt":               p.CreatedAt, "updatedAt": p.UpdatedAt,
 	}
 }
 
@@ -348,7 +334,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		"title":      r.Title,
 		"priority":   models.PriorityLabelOf(r.Priority),
 		"tags":       runTagsDTO(r.Tags),
-		"sandboxEnv": services.MaskedSandboxEnv(r.SandboxEnv),
+		"sandboxEnv": workspace.MaskedSandboxEnv(r.SandboxEnv),
 		// The graph snapshot this run executed (pinned at start). The run detail
 		// canvas renders against this rather than the live workflow definition,
 		// so details survive the workflow being edited, re-published, or deleted.
@@ -432,7 +418,7 @@ func maskedWorkflowDefaults(d *models.WorkflowDefaults) *models.WorkflowDefaults
 		return nil
 	}
 	cp := *d
-	cp.Variables = services.MaskedWorkspaceVars(d.Variables)
+	cp.Variables = workspace.MaskedWorkspaceVars(d.Variables)
 	return &cp
 }
 

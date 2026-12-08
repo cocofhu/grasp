@@ -1,4 +1,4 @@
-package services
+package workspace
 
 import (
 	"fmt"
@@ -10,35 +10,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/workspace/api"
+	"github.com/cocofhu/grasp/internal/workspace/internal/store"
 
 	"gorm.io/gorm"
 )
-
-// Setting keys (the fixed set of UI-editable platform scheduling knobs).
-const (
-	KeySandboxIdleTTLMin = "sandbox_idle_ttl_minutes"
-	KeyMaxSandboxes      = "max_sandboxes"
-	KeyNodeAutoRetryMax  = "node_auto_retry_max"
-	KeySandboxMemoryMB   = "sandbox_memory_mb"
-	KeyAgentIdleMin      = "agent_idle_timeout_minutes"
-	KeyBrandProductName  = "brand_product_name"
-	KeyBrandHomeSubtitle = "brand_home_subtitle"
-
-	BrandProductNameMaxLength  = 40
-	BrandHomeSubtitleMaxLength = 80
-)
-
-type BrandSettings struct {
-	ProductName  string `json:"product_name"`
-	HomeSubtitle string `json:"home_subtitle"`
-}
-
-type BrandPatch struct {
-	ProductName  *string
-	HomeSubtitle *string
-}
 
 // ConcurrencyController is the slice of the engine the settings layer drives:
 // changing the live run cap, which follows max_sandboxes. Defined here (consumer side) so the
@@ -65,15 +42,17 @@ type SandboxTuner interface {
 // resolves effective values (env > DB > config-file > default), persists UI
 // edits, and applies them to the running engine / sandbox service.
 type SettingsService struct {
-	db        *gorm.DB
+	store     store.Store
 	conc      ConcurrencyController
 	sbx       SandboxTuner
 	getConfig func() *config.Config
 }
 
 func NewSettingsService(db *gorm.DB, conc ConcurrencyController, sbx SandboxTuner, getConfig func() *config.Config) *SettingsService {
-	return &SettingsService{db: db, conc: conc, sbx: sbx, getConfig: getConfig}
+	return &SettingsService{store: store.New(db), conc: conc, sbx: sbx, getConfig: getConfig}
 }
+
+var _ api.Settings = (*SettingsService)(nil)
 
 // knob describes one tunable: its floor, its optional env lock, and how to
 // read the config-file/default fallback value.
@@ -87,36 +66,26 @@ type knob struct {
 
 func knobs() []knob {
 	return []knob{
-		{KeySandboxIdleTTLMin, 1, 0, "",
+		{api.KeySandboxIdleTTLMin, 1, 0, "",
 			func(c *config.Config) int { return c.Sandbox.IdleTTLMinutes }},
-		{KeyMaxSandboxes, 1, 0, "",
+		{api.KeyMaxSandboxes, 1, 0, "",
 			func(c *config.Config) int { return c.Sandbox.MaxSandboxes }},
-		{KeyNodeAutoRetryMax, 0, 0, "GRASP_NODE_AUTO_RETRY",
+		{api.KeyNodeAutoRetryMax, 0, 0, "GRASP_NODE_AUTO_RETRY",
 			func(c *config.Config) int { return c.Engine.NodeAutoRetryMax }},
-		{KeySandboxMemoryMB, 0, 0, "GRASP_SANDBOX_MEMORY_MB",
+		{api.KeySandboxMemoryMB, 0, 0, "GRASP_SANDBOX_MEMORY_MB",
 			func(c *config.Config) int { return c.Sandbox.MemoryMB }},
-		{KeyAgentIdleMin, 2, 120, "GRASP_CHAT_IDLE_SEC",
+		{api.KeyAgentIdleMin, 2, 120, "GRASP_CHAT_IDLE_SEC",
 			func(c *config.Config) int { return (c.Sandbox.ChatIdleTimeoutSeconds + 59) / 60 }},
 	}
 }
 
-// SettingItem is the API shape for one effective knob.
-type SettingItem struct {
-	Key    string        `json:"key"`
-	Value  int           `json:"value"`
-	Min    int           `json:"min"`
-	Max    int           `json:"max,omitempty"`
-	Source settingSource `json:"source"` // env | db | config
-	Locked bool          `json:"locked"` // true when pinned by an env var (UI read-only)
-}
-
 // Effective returns every knob's current effective value with provenance.
-func (s *SettingsService) Effective() []SettingItem {
+func (s *SettingsService) Effective() []api.SettingItem {
 	cfg := s.getConfig()
-	out := make([]SettingItem, 0, len(knobs()))
+	out := make([]api.SettingItem, 0, len(knobs()))
 	for _, k := range knobs() {
 		val, src, locked := s.resolve(k, cfg)
-		out = append(out, SettingItem{
+		out = append(out, api.SettingItem{
 			Key: k.key, Value: val,
 			Min: k.min, Max: k.max, Source: src, Locked: locked,
 		})
@@ -136,31 +105,31 @@ func (s *SettingsService) Value(key string) int {
 
 // Brand returns normalized instance-level brand overrides. Empty values mean
 // callers should use their built-in, locale-aware defaults.
-func (s *SettingsService) Brand() BrandSettings {
-	name := strings.TrimSpace(s.dbString(KeyBrandProductName))
-	return BrandSettings{
+func (s *SettingsService) Brand() api.BrandSettings {
+	name := strings.TrimSpace(s.dbString(api.KeyBrandProductName))
+	return api.BrandSettings{
 		ProductName:  name,
-		HomeSubtitle: s.dbString(KeyBrandHomeSubtitle),
+		HomeSubtitle: s.dbString(api.KeyBrandHomeSubtitle),
 	}
 }
 
 // resolve applies the precedence env > DB > config(file/default) for one knob.
 // The config snapshot already folds env over file over default, so when a knob
 // is env-locked its config value is exactly the env value.
-func (s *SettingsService) resolve(k knob, cfg *config.Config) (value int, source settingSource, locked bool) {
+func (s *SettingsService) resolve(k knob, cfg *config.Config) (value int, source api.SettingSource, locked bool) {
 	cfgVal := k.fromCfg(cfg)
 	if k.envVar != "" && os.Getenv(k.envVar) != "" {
-		return cfgVal, settingSourceEnv, true
+		return cfgVal, api.SettingSourceEnv, true
 	}
 	if v, ok := s.dbInt(k.key); ok {
-		return v, settingSourceDB, false
+		return v, api.SettingSourceDB, false
 	}
-	return cfgVal, settingSourceConfig, false
+	return cfgVal, api.SettingSourceConfig, false
 }
 
 // UpdateWithBrand validates the complete patch before writing, then persists
 // scheduling and brand values in one transaction.
-func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand BrandPatch) ([]SettingItem, error) {
+func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand api.BrandPatch) ([]api.SettingItem, error) {
 	known := make(map[string]bool)
 	for _, k := range knobs() {
 		known[k.key] = true
@@ -175,7 +144,7 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand BrandPatch
 		if !ok {
 			continue
 		}
-		if k.key == KeySandboxMemoryMB && v > 0 && v < 1024 {
+		if k.key == api.KeySandboxMemoryMB && v > 0 && v < 1024 {
 			return nil, apperr.New(http.StatusBadRequest, apperr.SettingMemoryTooSmall, "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB", nil)
 		}
 		if v < k.min {
@@ -188,23 +157,23 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand BrandPatch
 	if err := validateBrandPatch(brand); err != nil {
 		return nil, err
 	}
-	if err := s.db.Transaction(func(tx *gorm.DB) error {
+	if err := s.store.SettingsTransaction(func(tx store.Store) error {
 		for _, k := range knobs() {
 			v, ok := patch[k.key]
 			if !ok || (k.envVar != "" && os.Getenv(k.envVar) != "") {
 				continue
 			}
-			if err := setSetting(tx, k.key, strconv.Itoa(v)); err != nil {
+			if err := tx.SaveSetting(k.key, strconv.Itoa(v)); err != nil {
 				return err
 			}
 		}
 		if brand.ProductName != nil {
-			if err := setSetting(tx, KeyBrandProductName, strings.TrimSpace(*brand.ProductName)); err != nil {
+			if err := tx.SaveSetting(api.KeyBrandProductName, strings.TrimSpace(*brand.ProductName)); err != nil {
 				return err
 			}
 		}
 		if brand.HomeSubtitle != nil {
-			if err := setSetting(tx, KeyBrandHomeSubtitle, strings.TrimSpace(*brand.HomeSubtitle)); err != nil {
+			if err := tx.SaveSetting(api.KeyBrandHomeSubtitle, strings.TrimSpace(*brand.HomeSubtitle)); err != nil {
 				return err
 			}
 		}
@@ -216,12 +185,12 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand BrandPatch
 	return s.Effective(), nil
 }
 
-func validateBrandPatch(patch BrandPatch) error {
-	if patch.ProductName != nil && len([]rune(strings.TrimSpace(*patch.ProductName))) > BrandProductNameMaxLength {
-		return apperr.New(http.StatusBadRequest, apperr.BrandProductNameTooLong, fmt.Sprintf("the product name can have at most %d characters", BrandProductNameMaxLength), map[string]any{"max": BrandProductNameMaxLength})
+func validateBrandPatch(patch api.BrandPatch) error {
+	if patch.ProductName != nil && len([]rune(strings.TrimSpace(*patch.ProductName))) > api.BrandProductNameMaxLength {
+		return apperr.New(http.StatusBadRequest, apperr.BrandProductNameTooLong, fmt.Sprintf("the product name can have at most %d characters", api.BrandProductNameMaxLength), map[string]any{"max": api.BrandProductNameMaxLength})
 	}
-	if patch.HomeSubtitle != nil && len([]rune(strings.TrimSpace(*patch.HomeSubtitle))) > BrandHomeSubtitleMaxLength {
-		return apperr.New(http.StatusBadRequest, apperr.BrandHomeSubtitleTooLong, fmt.Sprintf("the home subtitle can have at most %d characters", BrandHomeSubtitleMaxLength), map[string]any{"max": BrandHomeSubtitleMaxLength})
+	if patch.HomeSubtitle != nil && len([]rune(strings.TrimSpace(*patch.HomeSubtitle))) > api.BrandHomeSubtitleMaxLength {
+		return apperr.New(http.StatusBadRequest, apperr.BrandHomeSubtitleTooLong, fmt.Sprintf("the home subtitle can have at most %d characters", api.BrandHomeSubtitleMaxLength), map[string]any{"max": api.BrandHomeSubtitleMaxLength})
 	}
 	return nil
 }
@@ -239,36 +208,36 @@ func (s *SettingsService) apply() {
 	idleFromCfg := true
 	for _, it := range s.Effective() {
 		m[it.Key] = it.Value
-		if it.Key == KeyAgentIdleMin {
-			idleFromCfg = it.Source != settingSourceDB
+		if it.Key == api.KeyAgentIdleMin {
+			idleFromCfg = it.Source != api.SettingSourceDB
 		}
 	}
 	if s.conc != nil {
-		s.conc.SetMaxConcurrent(m[KeyMaxSandboxes])
+		s.conc.SetMaxConcurrent(m[api.KeyMaxSandboxes])
 		// The concrete engine also accepts the live node auto-retry cap.
 		if ar, ok := s.conc.(AutoRetryController); ok {
-			ar.SetAutoRetryMax(m[KeyNodeAutoRetryMax])
+			ar.SetAutoRetryMax(m[api.KeyNodeAutoRetryMax])
 		}
 	}
 	if s.sbx != nil {
-		s.sbx.SetIdleTTL(time.Duration(m[KeySandboxIdleTTLMin]) * time.Minute)
-		s.sbx.SetMaxSandboxes(m[KeyMaxSandboxes])
+		s.sbx.SetIdleTTL(time.Duration(m[api.KeySandboxIdleTTLMin]) * time.Minute)
+		s.sbx.SetMaxSandboxes(m[api.KeyMaxSandboxes])
 	}
-	sandbox.SetDefaultMemoryMB(m[KeySandboxMemoryMB])
+	sandbox.SetDefaultMemoryMB(m[api.KeySandboxMemoryMB])
 	if idleFromCfg {
 		// The config value is in seconds; keep it exact.
 		sandbox.SetAgentIdleTimeout(s.getConfig().ChatIdleTimeout())
 	} else {
-		sandbox.SetAgentIdleTimeout(time.Duration(m[KeyAgentIdleMin]) * time.Minute)
+		sandbox.SetAgentIdleTimeout(time.Duration(m[api.KeyAgentIdleMin]) * time.Minute)
 	}
 }
 
 func (s *SettingsService) dbInt(key string) (int, bool) {
-	var row models.Setting
-	if err := s.db.First(&row, map[string]any{"key": key}).Error; err != nil {
+	value, err := s.store.ReadSetting(key)
+	if err != nil {
 		return 0, false
 	}
-	v, err := strconv.Atoi(strings.TrimSpace(row.Value))
+	v, err := strconv.Atoi(strings.TrimSpace(value))
 	if err != nil {
 		return 0, false
 	}
@@ -276,13 +245,9 @@ func (s *SettingsService) dbInt(key string) (int, bool) {
 }
 
 func (s *SettingsService) dbString(key string) string {
-	var row models.Setting
-	if err := s.db.First(&row, map[string]any{"key": key}).Error; err != nil {
+	value, err := s.store.ReadSetting(key)
+	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(row.Value)
-}
-
-func setSetting(db *gorm.DB, key, value string) error {
-	return db.Save(&models.Setting{Key: key, Value: value, UpdatedAt: time.Now()}).Error
+	return strings.TrimSpace(value)
 }

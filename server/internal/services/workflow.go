@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
+	"github.com/cocofhu/grasp/internal/workspace"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -234,7 +235,7 @@ func (s *WorkflowService) SaveAs(wf *models.WorkflowDef, source models.VersionSo
 	if err := s.db.First(&existing, "id = ?", wf.ID).Error; err != nil {
 		if wf.Defaults != nil {
 			cp := *wf.Defaults
-			vars, err := sanitizeWorkspaceVars(cp.Variables)
+			vars, err := workspace.SanitizeVars(cp.Variables)
 			if err != nil {
 				return err
 			}
@@ -270,7 +271,7 @@ func (s *WorkflowService) SaveAs(wf *models.WorkflowDef, source models.VersionSo
 		if existing.Defaults != nil {
 			old = existing.Defaults.Variables
 		}
-		vars, err := mergeWorkspaceVars(old, cp.Variables)
+		vars, err := workspace.MergeVars(old, cp.Variables)
 		if err != nil {
 			return err
 		}

@@ -391,22 +391,12 @@ export interface PlatformStatusMetrics {
 }
 
 /** A setting's configured value, source, and editability. */
-export interface SettingItem {
-  key: string
-  value: number
-  min: number
-  // max is the ceiling, absent when the knob has none.
-  max?: number
-  source: 'env' | 'db' | 'config'
-  locked: boolean
+export type SettingItem = components['schemas']['WorkspaceSettingItem'] & {
   /** Optional reason supplied for a locked sandbox memory setting. */
   lockReason?: 'template' | 'unavailable'
 }
 
-export interface BrandSettings {
-  product_name: string
-  home_subtitle: string
-}
+export type BrandSettings = components['schemas']['WorkspaceBrandSettings']
 
 export type HealthResponse = {
   status: string
