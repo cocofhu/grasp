@@ -99,41 +99,27 @@ func (s *SoloService) SendPreview(id, user, text string, images []models.PromptI
 }
 
 func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inputs []ReferenceInput) (int, error) {
-	if s.sbx != nil && row.SandboxID != 0 {
-		unlock, err := s.sbx.lockSoloRecovery(context.Background(), row.SandboxID)
-		if err != nil {
-			return 0, err
-		}
-		defer unlock()
-		if err := s.db.First(row, "id = ?", row.ID).Error; err != nil {
-			return 0, err
-		}
+	submitter := soloflow.Submitter{
+		Reload: func() (soloflow.SubmitTarget, error) {
+			if err := s.db.First(row, "id = ?", row.ID).Error; err != nil {
+				return soloflow.SubmitTarget{}, err
+			}
+			return soloSubmitTarget(row), nil
+		},
+		PrepareCommand: s.prepareSoloCommand,
+		PrepareReferences: func(ctx context.Context, inputs []ReferenceInput) ([]models.MessageReference, error) {
+			return s.prepareReferences(ctx, row, inputs)
+		},
+		Enqueue: s.enqueueTurn,
 	}
-	if row.Status == models.SoloStatusClosed {
-		return 0, sessionClosed()
+	if s.sbx != nil {
+		submitter.LockResident = s.sbx.lockSoloRecovery
 	}
-	if row.Status == models.SoloStatusError {
-		return 0, soloErr(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session")
-	}
-	if row.Status == models.SoloStatusStopped || row.Status == models.SoloStatusStopping {
-		return 0, soloErr(http.StatusConflict, apperr.SessionStopped, "session is stopped; resume it first")
-	}
-	turn.Text = strings.TrimSpace(turn.Text)
-	turn.Annotations = models.NormalizePreviewPicks(turn.Annotations, 8)
-	if turn.Text == "" && len(turn.Images) == 0 && len(turn.References) == 0 && len(turn.Annotations) == 0 && len(inputs) == 0 {
-		return 0, soloErr(http.StatusBadRequest, apperr.ContentRequired, "message is empty")
-	}
-	if err := s.prepareSoloCommand(row.AgentName, turn, len(inputs) > 0); err != nil {
-		return 0, err
-	}
-	if len(inputs) > 0 {
-		references, err := s.prepareReferences(context.Background(), row, inputs)
-		if err != nil {
-			return 0, err
-		}
-		turn.References = references
-	}
-	return s.enqueueTurn(row.ID, turn)
+	return submitter.Send(soloSubmitTarget(row), turn, inputs)
+}
+
+func soloSubmitTarget(row *models.SoloSession) soloflow.SubmitTarget {
+	return soloflow.SubmitTarget{ID: row.ID, SandboxID: row.SandboxID, Status: row.Status, AgentName: row.AgentName}
 }
 
 // enqueueTurn queues a turn whose references are already validated.
