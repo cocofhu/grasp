@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/reference/testdata/referencetest"
+	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"
 )
 
 func TestRegisteredSourcesRunContract(t *testing.T) {
