@@ -69,7 +69,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 			in.Images = append(slices.Clone(q.Images), history...)
 		}
 		if in.Err != nil {
-			s.RecordSoloPromptFailure(q.ID, failureText(l, in.Err))
+			s.RecordSoloPromptFailure(q.ID, prompts.StoredFailureText(l, in.Err))
 		}
 		in.UsedPreamble = true
 	}

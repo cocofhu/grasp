@@ -76,7 +76,7 @@ func (s *SandboxService) recordReclaimFailure(ctx context.Context, row *sandboxa
 	// Preserve the incomplete operation even if the provider confirms compute
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
-	message := failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
+	message := prompts.StoredFailureText(s.rowLanguage(row), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
 	_ = sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.RecoveryPhase, next, message)
 }
 

@@ -82,7 +82,7 @@ func (s *SandboxService) resumeTarget(id uint, row *sandboxapi.Resident) sandbox
 			if stopped {
 				failedStatus = "stopped"
 			}
-			message := failureText(s.rowLanguage(row), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
+			message := prompts.StoredFailureText(s.rowLanguage(row), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
 			_ = records.RecordResumeFailure(id, failedStatus, message)
 		},
 		RecordRunning: func(endpoint sandboxapi.ResidentEndpoint) error {

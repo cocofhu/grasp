@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -50,7 +51,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	records := sandboxrecords.NewRecords(s.db)
 	fail := func(err error) {
 		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("agent sandbox start failed")
-		_ = records.FailStart(id, failureText(s.Language(id), err), time.Now())
+		_ = records.FailStart(id, prompts.StoredFailureText(s.Language(id), err), time.Now())
 		if extra.Resident {
 			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_failed")
 		}

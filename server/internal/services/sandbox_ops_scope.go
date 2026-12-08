@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"github.com/cocofhu/grasp/internal/prompts"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -53,7 +54,7 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 		Gateway: s.Manager, Get: s.Get, EnsureRunning: s.EnsureRunning, EnsureLocked: s.ensureRunningLocked,
 		Lock: s.lockSoloRecovery, Busy: func(id uint) bool { return s.soloBusy != nil && s.soloBusy(id) },
 		Paused: s.invokeSoloPausedHook, Recovered: s.invokeSoloRecoveredHook, Drop: s.destroyLocalSandbox,
-		Language: s.Language, RowLanguage: s.rowLanguage, RenderFailure: failureText,
+		Language: s.Language, RowLanguage: s.rowLanguage, RenderFailure: prompts.StoredFailureText,
 		BridgeOverride: func() func(context.Context, *sandbox.Sandbox) error { return s.soloBridgeReady },
 	}
 	open := soloflow.ResidentOpening{

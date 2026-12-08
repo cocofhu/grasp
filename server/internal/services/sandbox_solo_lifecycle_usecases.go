@@ -78,7 +78,7 @@ func (s *SoloService) Wake(ctx context.Context, id, user string) (*SoloSessionVi
 	if s.sbx != nil {
 		wake = s.sbx.EnsureSoloRunning
 	}
-	err = soloflow.WakeSession(ctx, soloLifecycleTarget(row), wake, func(err error) string { return failureText(lang.EN, err) })
+	err = soloflow.WakeSession(ctx, soloLifecycleTarget(row), wake, func(err error) string { return prompts.StoredFailureText(lang.EN, err) })
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 		ClearDeferred: func() { s.clearDeferredQueue(id) },
 		Destroy:       s.destroySandbox,
 		RecordFailure: func(err error) {
-			s.SaveSoloCloseError(id, failureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": err})))
+			s.SaveSoloCloseError(id, prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": err})))
 		},
 		AppendNotice: func(key prompts.Key) { s.AppendSystem(id, key, nil) },
 		Publish:      func() { s.publishStatus(id) },
@@ -124,7 +124,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 			row.Restarts++
 		},
 		Open:          func(ctx context.Context) error { return s.openSandbox(ctx, row) },
-		RecordFailure: func(err error) { s.SaveSoloRestartError(id, failureText(row.Language(), err)) },
+		RecordFailure: func(err error) { s.SaveSoloRestartError(id, prompts.StoredFailureText(row.Language(), err)) },
 		OpenError: func(err error) error {
 			var limit ErrSandboxLimit
 			if errors.As(err, &limit) {

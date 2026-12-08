@@ -29,7 +29,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			}
 		},
 		OnFail: func(sandboxID uint, err error) {
-			updates := map[string]any{"status": models.SoloStatusError, "error": failureText(row.Language(), err)}
+			updates := map[string]any{"status": models.SoloStatusError, "error": prompts.StoredFailureText(row.Language(), err)}
 			res := s.db.Model(&models.SoloSession{}).
 				Where("id = ? AND sandbox_id = ? AND status IN ?", sid, sandboxID,
 					[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
