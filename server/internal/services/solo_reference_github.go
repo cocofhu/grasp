@@ -51,24 +51,10 @@ func (s *SoloService) SetGitHubAPIForTest(base string, client *http.Client) {
 	s.mu.Unlock()
 }
 
-func githubReferenceCommands(l lang.Tag, ref models.MessageReference) string {
-	t, ok := hostingapi.ParseGitHubTarget(ref.Target, nil)
-	if !ok {
-		return ""
-	}
-	repo := t.Owner + "/" + t.Repo
-	presentation := refapi.GitHubPresentationFor(ref.Kind)
-	if presentation.Discussion {
-		return githubDiscussionCommand(t)
-	}
-	target := prompts.Args{"Number": t.Number, "Repo": repo}
-	return prompts.Text(l, presentation.Commands, target)
-}
-
 func renderGitHubReference(l lang.Tag, ref models.MessageReference) string {
 	presentation := refapi.GitHubPresentationFor(ref.Kind)
 	label := presentation.Label
-	commands := githubReferenceCommands(l, ref)
+	commands := refapi.GitHubCommands(l, ref)
 	if ref.Access == models.ReferenceAccessDenied {
 		warning := prompts.Text(l, prompts.ReferenceGitHubDenied, prompts.Args{"Label": label, "Target": ref.Target, "Error": githubDeniedReason(l, ref.Error)})
 		if presentation.Discussion {
@@ -92,13 +78,4 @@ func githubDeniedReason(l lang.Tag, reason string) string {
 	default:
 		return reason
 	}
-}
-
-func githubReferenceHint(l lang.Tag, ref models.MessageReference) string {
-	commands := prompts.Args{"Commands": githubReferenceCommands(l, ref)}
-	return prompts.Text(l, refapi.GitHubPresentationFor(ref.Kind).Hint, commands)
-}
-
-func githubDiscussionCommand(t githubTarget) string {
-	return `python3 "${GRASP_RUNTIME_ROOT:-/opt/grasp-runtime}/current/scripts/read-github-discussion.py" ` + t.URL(models.ReferenceKindGitHubDiscussion)
 }

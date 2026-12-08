@@ -12,10 +12,12 @@ import (
 
 	"unicode"
 
+	"github.com/cocofhu/grasp/internal/history/historytest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata golden files")
@@ -61,7 +63,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		rows = append(rows, models.SoloMessage{ID: fmt.Sprintf("f%d", i), Role: "assistant", Content: fmt.Sprintf(say("进度 %d", "Progress %d"), i)})
 	}
 	rows = append(rows,
-		models.SoloMessage{ID: "u3", Role: "user", Content: say("附上设计稿", "Design attached"), Images: []models.PromptImage{{Ref: "blob:big", Name: "design.pdf", MimeType: "application/pdf", SizeBytes: maxHistoryAttachmentBytes}}},
+		models.SoloMessage{ID: "u3", Role: "user", Content: say("附上设计稿", "Design attached"), Images: []models.PromptImage{{Ref: "blob:big", Name: "design.pdf", MimeType: "application/pdf", SizeBytes: historytest.MaxAttachmentBytes}}},
 		models.SoloMessage{ID: "a2", Role: "assistant", Content: strings.Repeat(say("旧回复", "old"), 3000)},
 		models.SoloMessage{ID: "a1", Role: "assistant", Content: strings.Repeat(say("长回复", "lng"), 3000) + say("尾部", "end"), Events: append(append([]json.RawMessage{}, steers...), tools...),
 			Status: "failed", Error: say("工具异常", "tool error")},
@@ -94,10 +96,10 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	for i := range ledger {
 		ledger[i] = models.SoloMessage{ID: fmt.Sprintf("l%02d", i), Role: "user", Content: strings.Repeat(say("约束", "rq"), 150)}
 	}
-	out["summary_ledger_overflow"] = renderContextBrief(l, title, ledger, ownHistoryTool)
+	out["summary_ledger_overflow"] = historytest.RenderSummary(l, title, soloInstructions(ledger))
 	out["summary_empty"] = emptySummary(t, l, title, "")
 	out["summary_new_context"] = emptySummary(t, l, title, "ctx-2")
-	out["steers_overflow"] = renderSteers(l, []string{say("第一条补充", "first addition"), strings.Repeat(say("长", "x"), 300), say("第三条", "third")}, 200)
+	out["steers_overflow"] = historytest.RenderSteers(l, []string{say("第一条补充", "first addition"), strings.Repeat(say("长", "x"), 300), say("第三条", "third")}, 200)
 
 	other := models.SoloSession{ID: "other", UserID: "alice", Title: say("支付会话", "Payments")}
 	if err := db.Create(&other).Error; err != nil {
@@ -135,7 +137,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	out["reference_block"] = solo.RenderReferenceBlock(l, block)
 	full := []models.MessageReference{{ID: "big", Kind: models.ReferenceKindSolo, Target: "other", Title: strings.Repeat(say("长", "x"), referenceBlockBudget), Anchor: "o1"}}
 	out["reference_block_full"] = solo.RenderReferenceBlock(l, full)
-	out["reference_hints"] = githubReferenceHint(l, block[7]) + "\n---\n" + githubReferenceHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
+	out["reference_hints"] = refapi.GitHubHint(l, block[7]) + "\n---\n" + refapi.GitHubHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
 
 	out["turn_texts"] = strings.Join(soloTurnTexts(l), "\n---\n")
 	out["tool_errors"] = strings.Join(historyToolErrors(t, l, svc), "\n")
@@ -169,9 +171,9 @@ func historyToolErrors(t *testing.T, l lang.Tag, svc *ConversationHistoryService
 	var out []string
 	_, err := (&ConversationHistoryService{}).ReadConversationHistory("x", mcp.ConversationHistoryRequest{Language: l})
 	out = append(out, err.Error())
-	_, err = artifactReferenceRevision(l, models.MessageReference{})
+	_, err = historytest.ArtifactRevision(l, models.MessageReference{})
 	out = append(out, err.Error())
-	_, err = svc.readArtifactReference(l, models.MessageReference{Kind: models.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"})
+	_, err = historytest.ReadArtifactReference(svc, l, models.MessageReference{Kind: models.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"})
 	out = append(out, err.Error())
 	_, err = svc.ReadReference("current-generation", "ref-x", mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	out = append(out, err.Error())

@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/run/runtest"
 )
 
@@ -108,7 +109,7 @@ func TestRunReferencesPinAndRead(t *testing.T) {
 	}
 	// Existing RunReference rows have no Access field. First reads and re-reads
 	// must both let the sandbox select the credential for this exact repository.
-	cmd := githubReferenceCommands(lang.ZH, pinned[3])
+	cmd := refapi.GitHubCommands(lang.ZH, pinned[3])
 	if !strings.Contains(block, cmd) || !strings.Contains(cmd, `read-github-discussion.py" https://github.com/acme/second/discussions/42`) {
 		t.Fatalf("initial discussion command: %s", block)
 	}

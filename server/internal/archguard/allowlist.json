@@ -13,7 +13,6 @@
   "engine -> Sandbox": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> Setting": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> StateRun": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
-  "history -> Run": "The history query currently assembles persisted session and run rows; use module APIs in #1472.",
   "history -> SoloMessage": "The history query currently assembles persisted session and run rows; use module APIs in #1472.",
   "history -> SoloSession": "The history query currently assembles persisted session and run rows; use module APIs in #1472.",
   "http -> ReactConversation": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",

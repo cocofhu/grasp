@@ -8,6 +8,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/chatcmd"
+	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -141,5 +142,5 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 }
 
 func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {
-	return readContextPreamble(s.db, l, sessionID, exceptMsgID, header, contextID, compact, s.renderReferenceIndex)
+	return history.ContextPreamble(s.db, l, sessionID, exceptMsgID, header, contextID, compact, s.renderReferenceIndex)
 }

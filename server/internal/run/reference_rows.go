@@ -25,6 +25,11 @@ func WriteReferenceRows(db *gorm.DB, runID, nodeID, userID string, out []models.
 	return db.Clauses(clause.OnConflict{UpdateAll: true}).Create(&rows).Error
 }
 
+// ExistsForReference checks the run record before resolving a frozen reference.
+func (s *Service) ExistsForReference(runID string) bool {
+	return s.db.Select("id").First(&models.Run{}, "id = ?", runID).Error == nil
+}
+
 // AttachedReference reads a reference frozen onto this workflow run.
 func (s *Service) AttachedReference(runID, refID string) (*models.MessageReference, bool) {
 	var row store.RunReference
