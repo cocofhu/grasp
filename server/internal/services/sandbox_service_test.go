@@ -963,7 +963,12 @@ func TestSandboxChatErrors(t *testing.T) {
 // the ACP protocol for Connect + ChatStream: it acks connect with a connected
 // frame and answers each chat with one event + prompt_done.
 func fakeACPServer(t *testing.T) (*httptest.Server, int) {
-	return fakeACPServerFrames(t,
+	return fakeACPServerWithConnectGate(t, nil)
+}
+
+func fakeACPServerWithConnectGate(t *testing.T, gate <-chan struct{}) (*httptest.Server, int) {
+	t.Helper()
+	return fakeACPServerGatedStream(t, nil, false, gate,
 		map[string]any{
 			"type": "session_update",
 			"update": map[string]any{
@@ -987,6 +992,11 @@ func fakeACPServerFramesOnChat(t *testing.T, onChat func([]byte), frames ...map[
 }
 
 func fakeACPServerStream(t *testing.T, onChat func([]byte), closeAfterChat bool, frames ...map[string]any) (*httptest.Server, int) {
+	t.Helper()
+	return fakeACPServerGatedStream(t, onChat, closeAfterChat, nil, frames...)
+}
+
+func fakeACPServerGatedStream(t *testing.T, onChat func([]byte), closeAfterChat bool, gate <-chan struct{}, frames ...map[string]any) (*httptest.Server, int) {
 	t.Helper()
 	up := websocket.Upgrader{}
 	mux := http.NewServeMux()
@@ -1016,6 +1026,13 @@ func fakeACPServerStream(t *testing.T, onChat func([]byte), closeAfterChat bool,
 			json.Unmarshal(msg, &m)
 			switch m.Op {
 			case "connect":
+				if gate != nil {
+					select {
+					case <-gate:
+					case <-r.Context().Done():
+						return
+					}
+				}
 				c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
 			case "restart_agent":
 				generation++
