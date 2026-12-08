@@ -6,6 +6,7 @@ import (
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -14,7 +15,8 @@ import (
 // its state follows the review rule (replying while its session is busy).
 func TestPendingInboxTakeoverAsReview(t *testing.T) {
 	db := newTestDB(t)
-	s := newTestInbox(db)
+	runs := runmodule.New(db)
+	s := inbox.New(runs, runs)
 	now := time.Now().UTC().Truncate(time.Second)
 	graph := models.Graph{Nodes: []models.Node{{ID: "impl", Type: "agent", Label: "实现", Caps: testAutoCaps}}}
 	db.Create(&models.Run{ID: "run-to", WorkflowID: "wf", WorkflowName: "WF", Status: "waiting_human", StartedAt: now, Graph: graph})
@@ -26,16 +28,16 @@ func TestPendingInboxTakeoverAsReview(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("want 1 inbox item, got %d", len(items))
 	}
-	it, ok := items[0].(ClarifyInboxItem)
+	it, ok := items[0].(inbox.ClarifyInboxItem)
 	if !ok || it.Type != "clarify" || it.Kind != "review" || !it.Takeover || it.State != "" || it.Label != "实现" {
 		t.Fatalf("takeover inbox item: %+v", items[0])
 	}
-	AttachInboxReplyingState(items, func(runID, nodeID string) bool { return runID == "run-to" && nodeID == "impl" })
-	if got := items[0].(ClarifyInboxItem).State; got != "replying" {
+	inbox.AttachInboxReplyingState(items, func(runID, nodeID string) bool { return runID == "run-to" && nodeID == "impl" })
+	if got := items[0].(inbox.ClarifyInboxItem).State; got != "replying" {
 		t.Fatalf("busy takeover session must be replying, got %q", got)
 	}
-	AttachInboxReplyingState(items, func(string, string) bool { return false })
-	if got := items[0].(ClarifyInboxItem).State; got != "" {
+	inbox.AttachInboxReplyingState(items, func(string, string) bool { return false })
+	if got := items[0].(inbox.ClarifyInboxItem).State; got != "" {
 		t.Fatalf("idle takeover session state=%q", got)
 	}
 }

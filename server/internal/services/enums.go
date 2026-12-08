@@ -41,21 +41,6 @@ const (
 	SoloEventArtifact  SoloEvent = "artifact"
 )
 
-// InboxKind classifies the context of an inbox item.
-//
-//grasp:enum
-type InboxKind string
-
-const (
-	InboxKindGate InboxKind = "gate"
-	// InboxKindClarify is a react/approve node parked on a live conversation.
-	InboxKindClarify InboxKind = "clarify"
-	// InboxKindClarifyStarting is a clarify Agent whose sandbox is still booting:
-	// listed in the inbox as a loading card, but with no conversation to serve.
-	InboxKindClarifyStarting InboxKind = "clarify_starting"
-	InboxKindNone            InboxKind = ""
-)
-
 // EnvSource identifies which layer supplied a Solo environment key. Project-sourced keys remain in older sessions.
 type EnvSource = envauth.EnvSource
 

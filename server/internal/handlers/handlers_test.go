@@ -40,6 +40,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -178,6 +179,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := services.NewWorkspaceService(db)
+	runSvc := runmodule.New(db)
 	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	h := &handlers.Handlers{
@@ -185,8 +187,8 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		WorkflowEdit:    wfSvc,
 		WorkflowHistory: wfSvc,
 		Workspace:       workspaceSvc,
-		Runs:            runmodule.New(db),
-		Inbox:           services.NewInboxService(db, runmodule.New(db)),
+		Runs:            runSvc,
+		Inbox:           inbox.New(runSvc, runSvc),
 		VisitModels:     services.NewVisitModels(db),
 		Arts:            artifactModule.API(),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),

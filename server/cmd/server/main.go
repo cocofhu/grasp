@@ -41,6 +41,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -584,7 +585,7 @@ func main() {
 		WorkflowHistory: wfSvc,
 		Workspace:       workspaceSvc,
 		Runs:            runSvc,
-		Inbox:           services.NewInboxService(db, runSvc),
+		Inbox:           inbox.New(runSvc, runSvc),
 		VisitModels:     services.NewVisitModels(db),
 		Arts:            artifactModule.API(),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),

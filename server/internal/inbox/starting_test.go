@@ -1,4 +1,4 @@
-package services
+package inbox
 
 import (
 	"testing"

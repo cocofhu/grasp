@@ -392,7 +392,7 @@
       "context": "查询与引导",
       "summary": "门禁与澄清等收件箱查询",
       "paths": [
-        "internal/services/inbox*.go",
+        "internal/inbox",
         "internal/inbox/sharestatus"
       ],
       "routes": [

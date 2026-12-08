@@ -1,0 +1,336 @@
+{
+  "beyond_end": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [],
+      "page": 3,
+      "pageSize": 1,
+      "total": 2
+    }
+  },
+  "clarify_context": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "artifacts": [],
+      "clarify": {
+        "done": false,
+        "iteration": 1,
+        "label": "Question",
+        "nodeId": "question",
+        "turns": [
+          {
+            "at": "2026-01-02T03:06:05Z",
+            "outcome": "ok",
+            "role": "agent",
+            "text": "Which target?"
+          }
+        ]
+      },
+      "dialogueByNode": {
+        "question": {
+          "busy": false,
+          "done": false,
+          "epoch": 1,
+          "iteration": 1,
+          "kind": "clarify",
+          "mode": "full",
+          "nodeId": "question",
+          "rows": [
+            {
+              "at": "2026-01-02T03:06:05Z",
+              "id": "i1:0",
+              "outcome": "ok",
+              "phase": "sealed",
+              "rev": 1,
+              "role": "agent",
+              "text": "Which target?"
+            }
+          ],
+          "runId": "inbox-clarify",
+          "seq": 1,
+          "steerable": false,
+          "turns": [],
+          "type": "dialogue"
+        }
+      },
+      "edges": [],
+      "nodeExecutions": {
+        "question": [
+          {
+            "iteration": 1,
+            "outputs": null,
+            "status": "waiting_human"
+          }
+        ]
+      },
+      "nodeRuns": {
+        "question": {
+          "iteration": 1,
+          "nodeId": "question",
+          "status": "waiting_human"
+        }
+      },
+      "nodes": [
+        {
+          "caps": {
+            "interaction": "clarify",
+            "reads": [
+              "*"
+            ],
+            "tools": [
+              "ask_question",
+              "set_preview"
+            ],
+            "writes": [
+              {
+                "required": true,
+                "schema": "clarified_requirement"
+              },
+              {
+                "required": true,
+                "schema": "plan"
+              }
+            ]
+          },
+          "checkpoint": false,
+          "config": {},
+          "id": "question",
+          "label": "Question",
+          "language": "zh-CN",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "agent"
+        }
+      ],
+      "reviewSessionGeneration": 0,
+      "status": "waiting_human",
+      "type": "clarify"
+    }
+  },
+  "gate_context": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "artifacts": [],
+      "dialogueByNode": {},
+      "edges": [],
+      "gate": {
+        "actions": null,
+        "bodyMd": "Review the result",
+        "form": null,
+        "iteration": 2,
+        "nodeId": "approval",
+        "requestedAt": "2026-01-02T03:05:05Z",
+        "runId": "inbox-gate",
+        "title": "Approve",
+        "upstreamIteration": 0,
+        "upstreamNodeId": "",
+        "workflowId": "inbox-workflow",
+        "workflowName": "Approval Flow"
+      },
+      "nodeExecutions": {
+        "producer": [
+          {
+            "iteration": 1,
+            "outputs": null,
+            "status": "completed"
+          },
+          {
+            "iteration": 2,
+            "outputs": {
+              "result": "written"
+            },
+            "status": "completed"
+          }
+        ]
+      },
+      "nodeRuns": {
+        "approval": {
+          "iteration": 2,
+          "nodeId": "approval",
+          "status": "waiting_human"
+        },
+        "producer": {
+          "iteration": 2,
+          "nodeId": "producer",
+          "status": "completed"
+        }
+      },
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "producer",
+          "label": "Producer",
+          "language": "zh-CN",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "agent"
+        },
+        {
+          "checkpoint": false,
+          "config": {
+            "body_template": "{{nodes.producer.outputs.result}}"
+          },
+          "id": "approval",
+          "label": "Approval",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "human_gate"
+        }
+      ],
+      "reviewSessionGeneration": 0,
+      "type": "gate"
+    }
+  },
+  "invalid_page": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "page_invalid",
+      "error": "page must be a positive integer",
+      "message": "page must be a positive integer"
+    }
+  },
+  "missing_run": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "newest_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": true,
+      "items": [
+        {
+          "done": false,
+          "iteration": 1,
+          "kind": "clarify",
+          "label": "Question",
+          "nodeId": "question",
+          "requestedAt": "2026-01-02T03:04:05Z",
+          "runId": "inbox-clarify",
+          "shareLink": {
+            "canCreate": true,
+            "canManage": false,
+            "hasFail": false,
+            "hasPass": true,
+            "state": "none"
+          },
+          "tags": [],
+          "type": "clarify",
+          "updatedAt": "2026-01-02T03:06:05Z",
+          "workflowId": "inbox-workflow",
+          "workflowName": "Approval Flow"
+        }
+      ],
+      "page": 1,
+      "pageSize": 1,
+      "total": 2
+    }
+  },
+  "no_longer_pending": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "pending": false
+    }
+  },
+  "older_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [
+        {
+          "actions": null,
+          "bodyMd": "Review the result",
+          "form": null,
+          "iteration": 2,
+          "nodeId": "approval",
+          "nodeType": "human_gate",
+          "requestedAt": "2026-01-02T03:05:05Z",
+          "runId": "inbox-gate",
+          "runTitle": "Gate title",
+          "shareLink": {
+            "canCreate": false,
+            "canManage": false,
+            "hasFail": false,
+            "hasPass": false,
+            "state": "none"
+          },
+          "tags": [
+            "group"
+          ],
+          "title": "Approve",
+          "type": "gate",
+          "workflowId": "inbox-workflow",
+          "workflowName": "Approval Flow"
+        }
+      ],
+      "page": 2,
+      "pageSize": 1,
+      "total": 2
+    }
+  },
+  "tag_with_workflow": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [
+        {
+          "actions": null,
+          "bodyMd": "Review the result",
+          "form": null,
+          "iteration": 2,
+          "nodeId": "approval",
+          "nodeType": "human_gate",
+          "requestedAt": "2026-01-02T03:05:05Z",
+          "runId": "inbox-gate",
+          "runTitle": "Gate title",
+          "shareLink": {
+            "canCreate": false,
+            "canManage": false,
+            "hasFail": false,
+            "hasPass": false,
+            "state": "none"
+          },
+          "tags": [
+            "group"
+          ],
+          "title": "Approve",
+          "type": "gate",
+          "workflowId": "inbox-workflow",
+          "workflowName": "Approval Flow"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 1
+    }
+  }
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
@@ -242,7 +243,7 @@ func (h *Handlers) PublicAppPreviewSession(c *gin.Context) {
 
 func (h *Handlers) workflowPreviewDialogue(runID, nodeID string) (engine.DialogueState, bool) {
 	run, ok := h.Runs.Get(runID)
-	if h.Eng == nil || !ok || run.Status != models.RunStatusWaitingHuman || !services.IsShareableReviewSession(h.Runs.EffectiveNode(run, nodeID)) {
+	if h.Eng == nil || !ok || run.Status != models.RunStatusWaitingHuman || !sharefacts.IsShareableReviewSession(h.Runs.EffectiveNode(run, nodeID)) {
 		return engine.DialogueState{}, false
 	}
 	state, ok := h.Eng.DialogueSnapshot(runID, nodeID)
