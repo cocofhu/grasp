@@ -930,7 +930,8 @@
         "soloflow",
         "tokenledger",
         "workflow",
-        "workspace"
+        "workspace",
+        "workspacechanges"
       ]
     },
     "share": {

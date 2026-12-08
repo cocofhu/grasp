@@ -5,7 +5,6 @@ import (
 	"io"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -81,8 +80,16 @@ type soloRouteOps interface {
 }
 
 // soloResidentPorts uses the Solo-specific policy while manipulating the shared resident.
+type soloResidentRecords interface {
+	SandboxSessionStatus(uint) (models.SoloStatus, error)
+	OwnsSandbox(uint, string) bool
+	RecoverSandboxSession(string, uint) (sandboxapi.SoloRecoverySession, error)
+	MarkSandboxSessionReset(uint)
+	ConfirmManualSandboxStop(uint)
+}
+
 type soloResidentPorts struct {
-	language     func(*gorm.DB, string) lang.Tag
+	records      soloResidentRecords
 	appliedAgent func(*models.Sandbox, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
 	platformMCP  func(*models.Sandbox) []sandbox.MCPServerSpec
 	reconcile    func(context.Context, *models.Sandbox, map[string]bool, map[string]bool)

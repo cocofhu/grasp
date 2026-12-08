@@ -106,8 +106,7 @@ func (s *SandboxService) reclaimTarget(id uint, row *models.Sandbox) sandboxapi.
 			// The conversation stays open after an idle reclaim. A manual stop
 			// changes the session state explicitly.
 			if !automatic {
-				s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND status IN ?", id,
-					[]models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping}).Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
+				s.soloResident.records.ConfirmManualSandboxStop(id)
 			}
 			s.invokeSoloPausedHook(id)
 		},

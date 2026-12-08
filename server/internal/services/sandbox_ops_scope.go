@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	"github.com/cocofhu/grasp/internal/workspacechanges"
 	"gorm.io/gorm"
 )
 
@@ -26,10 +27,17 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return ErrSandboxLimit{Max: limit} })
 	s.archives = sandboxops.RecoveryArchives{Store: func() solobackup.Store { return s.backups }}
 	sandboxRows, runRows, soloRows := sandboxrecords.NewRecords(db), sandboxrecovery.New(db), solo.NewRecords(db)
+	s.workspaceCapture = sandboxops.WorkspaceChanges{
+		Records: sandboxRows, Runs: runRows, Solo: soloRows,
+		Bind: func() workspacechanges.BindCapture { return s.changes }, Attach: s.soloHandle,
+	}
 	s.runResidents = sandboxops.RunResidents{
 		Records: sandboxRows, Runs: runRows, Solo: soloRows,
 		Admit: s.admitSandbox, Activate: s.activateRunSandbox, Deactivate: s.deactivateRunSandbox,
 		MarkActivity: s.MarkModelActivity, CancelTurn: s.Cancel, Destroy: s.Destroy,
+	}
+	s.agentLanguage = func(scope sandboxapi.AgentLanguageScope) lang.Tag {
+		return sandboxops.PreviewAgentLanguage(db, scope.Solo, scope.ThreadID, scope.RunID, scope.NodeID)
 	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
 		Records: sandboxRows, Runs: runRows, Solo: soloRows,
@@ -38,7 +46,7 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 		Gateway: s.Manager, Language: s.recoveryLanguage, Keep: s.keepRecoveryPoints,
 	}).Retry
 	s.soloResident = soloResidentPorts{
-		language:     soloSessionLanguage,
+		records:      soloRows,
 		appliedAgent: s.appliedSoloAgent,
 		platformMCP:  s.soloPlatformSpecs,
 		reconcile:    s.reconcileSoloSandbox,
@@ -76,5 +84,7 @@ func (s *SandboxService) loadRecoveryState(id uint) (sandboxops.RecoveryState, e
 }
 
 func (s *SandboxService) recoveryLanguage(row sandboxapi.RecoveryCandidate) lang.Tag {
-	return sandboxLanguageFor(s.db, row.Purpose == models.SandboxPurposeSolo, row.ThreadID, row.RunID, row.NodeID, s.soloResident.language)
+	return s.agentLanguage(sandboxapi.AgentLanguageScope{
+		Solo: row.Purpose == models.SandboxPurposeSolo, ThreadID: row.ThreadID, RunID: row.RunID, NodeID: row.NodeID,
+	})
 }

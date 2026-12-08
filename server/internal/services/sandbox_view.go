@@ -247,14 +247,14 @@ func (s *SandboxService) soloStoppedByUser(row *models.Sandbox, closed bool) err
 	if row.Purpose != models.SandboxPurposeSolo {
 		return nil
 	}
-	var session models.SoloSession
-	if s.db.Where("sandbox_id = ?", row.ID).First(&session).Error != nil {
+	status, err := s.soloResident.records.SandboxSessionStatus(row.ID)
+	if err != nil {
 		return nil
 	}
 	switch {
-	case session.Status == models.SoloStatusStopped || session.Status == models.SoloStatusStopping:
+	case status == models.SoloStatusStopped || status == models.SoloStatusStopping:
 		return errSoloStopped
-	case closed && session.Status == models.SoloStatusClosed:
+	case closed && status == models.SoloStatusClosed:
 		return errSoloClosed
 	}
 	return nil
@@ -315,11 +315,8 @@ func (s *SandboxService) AuthorizeSSH(username string, id uint) error {
 	if isAdmin != nil && isAdmin(username) {
 		return nil
 	}
-	if row.Purpose == models.SandboxPurposeSolo {
-		var n int64
-		if s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND user_id = ?", row.ID, username).Count(&n).Error == nil && n > 0 {
-			return nil
-		}
+	if row.Purpose == models.SandboxPurposeSolo && s.soloResident.records.OwnsSandbox(row.ID, username) {
+		return nil
 	}
 	return errSSHNoAccess(id)
 }

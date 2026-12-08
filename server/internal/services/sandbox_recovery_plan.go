@@ -36,19 +36,19 @@ func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spe
 		return sandbox.Spec{}, fmt.Errorf("recovery agent %q is unavailable", row.Profile)
 	}
 	agent = s.effectiveAgent(agent)
-	var session models.SoloSession
-	if err := s.db.Where("id = ? AND sandbox_id = ?", row.ThreadID, row.ID).First(&session).Error; err != nil {
+	session, err := s.soloResident.records.RecoverSandboxSession(row.ThreadID, row.ID)
+	if err != nil {
 		return sandbox.Spec{}, fmt.Errorf("load recovery session: %w", err)
 	}
 	if session.Status == models.SoloStatusClosed {
 		return sandbox.Spec{}, errors.New("session has been cancelled")
 	}
-	agent, err := s.soloResident.appliedAgent(row, nil, agent)
+	agent, err = s.soloResident.appliedAgent(row, nil, agent)
 	if err != nil {
 		return sandbox.Spec{}, err
 	}
 	extra := agentContainerExtra{
-		Repos: row.Repos, Recovering: true, Language: session.Language(),
+		Repos: row.Repos, Recovering: true, Language: session.Language,
 		InitialChatModel:           modelrouting.AppliedOrInitialModelID(session.AppliedModelSet, session.AppliedModelID, session.InitialModelID),
 		InitialChatReasoningEffort: &session.AppliedReasoningEffort,
 		InitialChatServiceTier:     &session.AppliedServiceTier,

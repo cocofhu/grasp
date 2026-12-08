@@ -54,6 +54,7 @@ Composition and runtime use the operation ports documented in the additional sec
 - `tokenledger`
 - `workflow`
 - `workspace`
+- `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

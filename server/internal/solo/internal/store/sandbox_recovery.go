@@ -1,6 +1,9 @@
 package store
 
-import "github.com/cocofhu/grasp/internal/models"
+import (
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+)
 
 // CompleteSandboxStop finishes the session side of a manual stop after release.
 func (s *Records) CompleteSandboxStop(id uint) bool {
@@ -26,4 +29,37 @@ func (s *Records) SandboxKeepAlive(id uint) (int64, error) {
 	var count int64
 	err := s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND keep_alive = ?", id, true).Count(&count).Error
 	return count, err
+}
+
+func (s *Records) SandboxSessionStatus(id uint) (models.SoloStatus, error) {
+	var row models.SoloSession
+	err := s.db.Where("sandbox_id = ?", id).First(&row).Error
+	return row.Status, err
+}
+
+func (s *Records) OwnsSandbox(id uint, username string) bool {
+	var count int64
+	err := s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND user_id = ?", id, username).Count(&count).Error
+	return err == nil && count > 0
+}
+
+func (s *Records) RecoverSandboxSession(threadID string, id uint) (sandboxapi.SoloRecoverySession, error) {
+	var row models.SoloSession
+	if err := s.db.Where("id = ? AND sandbox_id = ?", threadID, id).First(&row).Error; err != nil {
+		return sandboxapi.SoloRecoverySession{}, err
+	}
+	return sandboxapi.SoloRecoverySession{
+		Status: row.Status, Language: row.Language(), AppliedModelSet: row.AppliedModelSet, AppliedModelID: row.AppliedModelID,
+		InitialModelID: row.InitialModelID, AppliedReasoningEffort: row.AppliedReasoningEffort, AppliedServiceTier: row.AppliedServiceTier,
+	}, nil
+}
+
+func (s *Records) MarkSandboxSessionReset(id uint) {
+	s.db.Model(&models.SoloSession{}).Where("sandbox_id = ?", id).Update("session_context_pending", true)
+}
+
+func (s *Records) ConfirmManualSandboxStop(id uint) {
+	s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND status IN ?", id,
+		[]models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping}).
+		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
 }

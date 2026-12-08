@@ -20,7 +20,9 @@ func NewSandboxGuest(s *SandboxService) *sandboxops.Guest {
 		FindAgent:     s.findGuestAgent,
 		LiveConfig:    s.guestLiveConfig,
 		Language: func(target sandboxapi.GuestTarget) lang.Tag {
-			return sandboxLanguageFor(s.db, target.Solo, target.ThreadID, target.RunID, target.NodeID, s.soloResident.language)
+			return s.agentLanguage(sandboxapi.AgentLanguageScope{
+				Solo: target.Solo, ThreadID: target.ThreadID, RunID: target.RunID, NodeID: target.NodeID,
+			})
 		},
 		ModelSettings: s.ChatModelSettings,
 		RecordTurn: func(ctx context.Context, target sandboxapi.GuestTarget, runID, nodeID string, result *sandbox.ChatResult, err error) {

@@ -65,6 +65,14 @@ func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, m
 	}).Error
 }
 
+func (s *Records) AgentLanguageScope(id uint) (sandboxapi.AgentLanguageScope, error) {
+	var row models.Sandbox
+	err := s.connection().Select("id", "purpose", "run_id", "node_id", "thread_id").First(&row, id).Error
+	return sandboxapi.AgentLanguageScope{
+		Solo: row.Purpose == models.SandboxPurposeSolo, ThreadID: row.ThreadID, RunID: row.RunID, NodeID: row.NodeID,
+	}, err
+}
+
 func (s *Records) RecoveryCandidates() ([]sandboxapi.RecoveryCandidate, error) {
 	var rows []models.Sandbox
 	if err := s.connection().Find(&rows).Error; err != nil {
