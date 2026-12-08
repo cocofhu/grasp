@@ -1,4 +1,4 @@
-package database
+package database_test
 
 import (
 	"os"
@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -33,9 +34,9 @@ func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 	}
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := 0; i < 5; i++ {
-		backupSQLite(db, path, base.Add(time.Duration(i)*time.Second))
+		database.BackupSQLiteForTest(db, path, base.Add(time.Duration(i)*time.Second))
 	}
-	_ = closeGorm(db)
+	_ = database.CloseGormForTest(db)
 
 	matches, _ := filepath.Glob(filepath.Join(dir, "backup", "grasp-*.db"))
 	if len(matches) != 3 {
@@ -69,7 +70,7 @@ func TestEnsureWorkspaceSeedsSingletonIdempotently(t *testing.T) {
 		Update("name", "Renamed").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureWorkspace(db); err != nil {
+	if err := database.EnsureWorkspaceForTest(db); err != nil {
 		t.Fatal(err)
 	}
 	var ws []models.Workspace

@@ -1,9 +1,10 @@
-package database
+package database_test
 
 import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -17,7 +18,7 @@ func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {
 	if err := db.First(&ws, "id = ?", models.WorkspaceID).Error; err != nil {
 		t.Fatalf("workspace not seeded: %v", err)
 	}
-	_ = closeGorm(db)
+	_ = database.CloseGormForTest(db)
 	db, err = testSchema.OpenSQLite(path)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
