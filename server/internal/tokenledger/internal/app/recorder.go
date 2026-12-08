@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -22,7 +23,7 @@ const recorderName = "grasp-token-ledger"
 // database availability. Files contain accounting metadata only, never prompts
 // or credentials. SQL receipts make replay safe after an uncertain commit.
 type Recorder struct {
-	db     *gorm.DB
+	db     database.Handle
 	lookup api.RunLookup
 	dir    string
 	mu     sync.Mutex
@@ -34,8 +35,12 @@ type Recorder struct {
 	unsaved map[string]pendingReport
 }
 
-func (r *Recorder) Name() string                 { return recorderName }
-func (r *Recorder) Initialize(db *gorm.DB) error { r.db = db; return nil }
+func (r *Recorder) Name() string { return recorderName }
+
+func (r *Recorder) Initialize(db *gorm.DB) error {
+	r.db = database.NewHandle(db)
+	return nil
+}
 
 // Start installs the recorder before workers begin, replays the journal and
 // keeps retrying pending reports. dir must be on persistent storage.
@@ -104,7 +109,7 @@ func (r *Recorder) record(report pendingReport) {
 func (r *Recorder) commit(report pendingReport) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	return commitReport(r.db.WithContext(ctx), report, r.lookup)
+	return commitReport(r.db.For(ctx).WithContext(ctx), report, r.lookup)
 }
 
 func (r *Recorder) journal(path string, report pendingReport) error {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"github.com/cocofhu/grasp/internal/share/internal/embed"
@@ -71,7 +72,7 @@ type LinkInvalidationHook func(tokenHashes []string)
 
 // Service manages GateShareLink lifecycle.
 type Service struct {
-	db           *gorm.DB
+	db           database.Handle
 	runs         RunReader
 	gates        GateReader
 	reviews      ReviewReader
@@ -109,7 +110,7 @@ func ValidCredentialShape(s string) bool {
 
 // NewService builds the share-link service.
 func NewService(db *gorm.DB, readers RunReaders, audit AuditSink) *Service {
-	return &Service{db: db, runs: readers.Runs, gates: readers.Gates, reviews: readers.Reviews, audit: audit}
+	return &Service{db: database.NewHandle(db), runs: readers.Runs, gates: readers.Gates, reviews: readers.Reviews, audit: audit}
 }
 
 // SetInvalidationHook registers a callback invoked after links are revoked.
@@ -128,11 +129,11 @@ func (s *Service) notifyInvalidated(tokenHashes []string) {
 }
 
 func (s *Service) pluckTokenHashes(where string, args ...any) []string {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return nil
 	}
 	var hashes []string
-	_ = s.db.Model(&sharestore.GateShareLink{}).Where(where, args...).Pluck("token_hash", &hashes).Error
+	_ = s.db.For(context.Background()).Model(&sharestore.GateShareLink{}).Where(where, args...).Pluck("token_hash", &hashes).Error
 	return hashes
 }
 
@@ -158,7 +159,7 @@ func linkState(link *sharestore.GateShareLink, now time.Time) models.ShareLinkSt
 
 func (s *Service) latestLink(runID, nodeID string, iteration int, kind models.ShareLinkKind) (*sharestore.GateShareLink, error) {
 	var link sharestore.GateShareLink
-	q := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration)
+	q := s.db.For(context.Background()).Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration)
 	if strings.TrimSpace(string(kind)) != "" {
 		q = q.Where("kind = ?", normalizeShareKind(kind))
 	}
@@ -306,7 +307,7 @@ func (s *Service) Create(runID, nodeID, ttlTier, permissionPreset, createdBy, pu
 		ExpiresAt:        now.Add(dur),
 		CreatedAt:        now,
 	}
-	if err := s.db.Transaction(func(tx *gorm.DB) error {
+	if err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := revokeActiveInTx(tx, runID, nodeID, gate.Iteration, now, models.ShareLinkKindHumanGate); err != nil {
 			return err
 		}
@@ -369,7 +370,7 @@ func (s *Service) Regenerate(runID, nodeID, createdBy, publicOrigin string) (*Cr
 		ExpiresAt:        now.Add(dur),
 		CreatedAt:        now,
 	}
-	if err := s.db.Transaction(func(tx *gorm.DB) error {
+	if err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := revokeActiveInTx(tx, runID, nodeID, gate.Iteration, now, models.ShareLinkKindHumanGate); err != nil {
 			return err
 		}
@@ -420,7 +421,7 @@ func (s *Service) Revoke(runID, nodeID, actor string) error {
 		return ErrNotActive
 	}
 	now := time.Now()
-	if err := s.db.Model(&sharestore.GateShareLink{}).Where("id = ?", latest.ID).
+	if err := s.db.For(context.Background()).Model(&sharestore.GateShareLink{}).Where("id = ?", latest.ID).
 		Update("revoked_at", now).Error; err != nil {
 		return err
 	}
@@ -448,37 +449,37 @@ func revokeActiveInTx(tx *gorm.DB, runID, nodeID string, iteration int, now time
 
 // RevokeUnusedForRun invalidates unused active links for a run (cancel/finish).
 func (s *Service) RevokeUnusedForRun(runID string) {
-	if s == nil || s.db == nil || strings.TrimSpace(runID) == "" {
+	if s == nil || s.db.For(context.Background()) == nil || strings.TrimSpace(runID) == "" {
 		return
 	}
 	now := time.Now()
 	where := "run_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?"
 	hashes := s.pluckTokenHashes(where, runID, now)
-	_ = s.db.Model(&sharestore.GateShareLink{}).Where(where, runID, now).Update("revoked_at", now).Error
+	_ = s.db.For(context.Background()).Model(&sharestore.GateShareLink{}).Where(where, runID, now).Update("revoked_at", now).Error
 	s.notifyInvalidated(hashes)
 }
 
 // RevokeUnusedForGate invalidates unused active links for one gate instance.
 func (s *Service) RevokeUnusedForGate(runID, nodeID string, iteration int) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return
 	}
 	now := time.Now()
 	where := "run_id = ? AND node_id = ? AND iteration = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?"
 	hashes := s.pluckTokenHashes(where, runID, nodeID, iteration, now)
-	_ = s.db.Model(&sharestore.GateShareLink{}).Where(where, runID, nodeID, iteration, now).Update("revoked_at", now).Error
+	_ = s.db.For(context.Background()).Model(&sharestore.GateShareLink{}).Where(where, runID, nodeID, iteration, now).Update("revoked_at", now).Error
 	s.notifyInvalidated(hashes)
 }
 
 // RevokeUnusedForNode invalidates unused active links for a node (any iteration).
 func (s *Service) RevokeUnusedForNode(runID, nodeID string) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return
 	}
 	now := time.Now()
 	where := "run_id = ? AND node_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?"
 	hashes := s.pluckTokenHashes(where, runID, nodeID, now)
-	_ = s.db.Model(&sharestore.GateShareLink{}).Where(where, runID, nodeID, now).Update("revoked_at", now).Error
+	_ = s.db.For(context.Background()).Model(&sharestore.GateShareLink{}).Where(where, runID, nodeID, now).Update("revoked_at", now).Error
 	s.notifyInvalidated(hashes)
 }
 
@@ -502,7 +503,7 @@ func (s *Service) LookupByToken(ctx context.Context, token string) (*LookupResul
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
 	}
 	var link sharestore.GateShareLink
-	if err := s.db.Where("token_hash = ?", hash).First(&link).Error; err != nil {
+	if err := s.db.For(ctx).Where("token_hash = ?", hash).First(&link).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, models.ShareLinkStateNone, ErrTokenInvalid
 		}
@@ -595,14 +596,15 @@ func (s *Service) lookupRunNodeReview(ctx context.Context, ref EmbedRef, tokenHa
 // ConsumeCAS marks the link used iff still active. RowsAffected==0 → already consumed/revoked/expired.
 func (s *Service) ConsumeCAS(linkID, action string) (bool, *sharestore.GateShareLink, error) {
 	now := time.Now()
-	res := s.db.Model(&sharestore.GateShareLink{}).
+	db := s.db.For(context.Background())
+	res := db.Model(&sharestore.GateShareLink{}).
 		Where("id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?", linkID, now).
 		Updates(map[string]any{"used_at": now, "used_action": action})
 	if res.Error != nil {
 		return false, nil, res.Error
 	}
 	var link sharestore.GateShareLink
-	if err := s.db.First(&link, "id = ?", linkID).Error; err != nil {
+	if err := db.First(&link, "id = ?", linkID).Error; err != nil {
 		return false, nil, err
 	}
 	if res.RowsAffected == 1 {
@@ -613,19 +615,19 @@ func (s *Service) ConsumeCAS(linkID, action string) (bool, *sharestore.GateShare
 
 // RecordUsedLane notes which visitor lane's decision consumed the link.
 func (s *Service) RecordUsedLane(linkID, lane string) {
-	if s == nil || s.db == nil || strings.TrimSpace(linkID) == "" || lane == "" {
+	if s == nil || s.db.For(context.Background()) == nil || strings.TrimSpace(linkID) == "" || lane == "" {
 		return
 	}
-	_ = s.db.Model(&sharestore.GateShareLink{}).
+	_ = s.db.For(context.Background()).Model(&sharestore.GateShareLink{}).
 		Where("id = ? AND used_at IS NOT NULL", linkID).Update("used_lane", lane).Error
 }
 
 // RollbackConsume clears used_at/used_action so a failed resume can retry.
 func (s *Service) RollbackConsume(linkID string) error {
-	if s == nil || s.db == nil || strings.TrimSpace(linkID) == "" {
+	if s == nil || s.db.For(context.Background()) == nil || strings.TrimSpace(linkID) == "" {
 		return errors.New("share service unavailable")
 	}
-	res := s.db.Model(&sharestore.GateShareLink{}).
+	res := s.db.For(context.Background()).Model(&sharestore.GateShareLink{}).
 		Where("id = ? AND used_at IS NOT NULL AND revoked_at IS NULL", linkID).
 		Updates(map[string]any{
 			"used_at":     gorm.Expr("NULL"),
@@ -636,7 +638,7 @@ func (s *Service) RollbackConsume(linkID string) error {
 
 // LoadLinkByTokenHash loads a share link by its stored token hash.
 func (s *Service) LoadLinkByTokenHash(tokenHash string) (*sharestore.GateShareLink, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return nil, errors.New("share service unavailable")
 	}
 	tokenHash = strings.TrimSpace(tokenHash)
@@ -644,7 +646,7 @@ func (s *Service) LoadLinkByTokenHash(tokenHash string) (*sharestore.GateShareLi
 		return nil, ErrNotFound
 	}
 	var link sharestore.GateShareLink
-	if err := s.db.Where("token_hash = ?", tokenHash).First(&link).Error; err != nil {
+	if err := s.db.For(context.Background()).Where("token_hash = ?", tokenHash).First(&link).Error; err != nil {
 		return nil, err
 	}
 	return &link, nil

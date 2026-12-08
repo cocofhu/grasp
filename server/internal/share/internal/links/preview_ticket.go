@@ -1,6 +1,7 @@
 package gateshare
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 
@@ -34,18 +36,18 @@ type PreviewTicketClaims struct {
 
 // TicketStore issues short-lived preview tickets keyed by share-link token hash.
 type TicketStore struct {
-	db *gorm.DB
+	db database.Handle
 }
 
 // NewTicketStore builds a DB-backed preview ticket store.
 func NewTicketStore(db *gorm.DB) *TicketStore {
-	return &TicketStore{db: db}
+	return &TicketStore{db: database.NewHandle(db)}
 }
 
 // Issue creates a short-lived ticket bound to tokenHash + run/node/port/purpose.
 // port is 0 for a VNC ticket.
 func (s *TicketStore) Issue(tokenHash, runID, nodeID string, port int, input models.PreviewTicketPurpose) (string, time.Time, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return "", time.Time{}, errors.New("ticket store unavailable")
 	}
 	tokenHash = strings.TrimSpace(tokenHash)
@@ -75,7 +77,7 @@ func (s *TicketStore) Issue(tokenHash, runID, nodeID string, port int, input mod
 		Purpose:   purpose,
 		ExpiresAt: exp,
 	}
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("token_hash = ? AND expires_at <= ?", tokenHash, now).
 			Delete(&sharestore.GateSharePreviewTicket{}).Error; err != nil {
 			return err
@@ -106,7 +108,7 @@ func (s *TicketStore) Issue(tokenHash, runID, nodeID string, port int, input mod
 // Lookup validates an unexpired ticket and returns its claims (ticket is kept
 // for refresh / reconnect within TTL; handshake does not consume it).
 func (s *TicketStore) Lookup(ticket string) (*PreviewTicketClaims, bool) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return nil, false
 	}
 	ticket = strings.TrimSpace(ticket)
@@ -115,8 +117,9 @@ func (s *TicketStore) Lookup(ticket string) (*PreviewTicketClaims, bool) {
 	}
 	now := time.Now()
 	var row sharestore.GateSharePreviewTicket
-	if err := s.db.Where("ticket = ? AND expires_at > ?", ticket, now).First(&row).Error; err != nil {
-		_ = s.db.Where("expires_at <= ?", now).Delete(&sharestore.GateSharePreviewTicket{}).Error
+	db := s.db.For(context.Background())
+	if err := db.Where("ticket = ? AND expires_at > ?", ticket, now).First(&row).Error; err != nil {
+		_ = db.Where("expires_at <= ?", now).Delete(&sharestore.GateSharePreviewTicket{}).Error
 		return nil, false
 	}
 	// Defense in depth: constant-time compare even though DB equality matched.
@@ -142,7 +145,7 @@ func (s *TicketStore) Refresh(ticket, tokenHash string) bool {
 		return false
 	}
 	now := time.Now()
-	res := s.db.Model(&sharestore.GateSharePreviewTicket{}).
+	res := s.db.For(context.Background()).Model(&sharestore.GateSharePreviewTicket{}).
 		Where("ticket = ? AND token_hash = ? AND purpose = ? AND expires_at > ?", ticket, tokenHash, models.PreviewPurposeAPI, now).
 		Update("expires_at", now.Add(previewTicketTTL))
 	return res.Error == nil && res.RowsAffected == 1
@@ -150,10 +153,10 @@ func (s *TicketStore) Refresh(ticket, tokenHash string) bool {
 
 // InvalidateByTokenHash deletes all tickets for a share-link token hash.
 func (s *TicketStore) InvalidateByTokenHash(tokenHash string) {
-	if s == nil || s.db == nil || strings.TrimSpace(tokenHash) == "" {
+	if s == nil || s.db.For(context.Background()) == nil || strings.TrimSpace(tokenHash) == "" {
 		return
 	}
-	_ = s.db.Where("token_hash = ?", tokenHash).Delete(&sharestore.GateSharePreviewTicket{}).Error
+	_ = s.db.For(context.Background()).Where("token_hash = ?", tokenHash).Delete(&sharestore.GateSharePreviewTicket{}).Error
 }
 
 func normalizePreviewPurpose(p models.PreviewTicketPurpose) models.PreviewTicketPurpose {
