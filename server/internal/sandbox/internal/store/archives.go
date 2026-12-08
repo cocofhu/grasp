@@ -11,7 +11,7 @@ import (
 // ReadArchive returns the saved container output.
 func (s *Records) ReadArchive(name string) (string, error) {
 	var rec models.SandboxLog
-	if err := s.db.Where("name = ?", name).First(&rec).Error; err != nil {
+	if err := s.connection().Where("name = ?", name).First(&rec).Error; err != nil {
 		return "", gorm.ErrRecordNotFound
 	}
 	return rec.Content, nil
@@ -21,12 +21,12 @@ func (s *Records) ReadArchive(name string) (string, error) {
 // A shared sandbox's archive can be attributed to a different node.
 func (s *Records) ReadNodeArchive(runID, nodeID string, row models.Sandbox) (string, error) {
 	var rec models.SandboxLog
-	query := s.db.Where("run_id = ?", runID)
+	query := s.connection().Where("run_id = ?", runID)
 	if nodeID != "" {
 		query = query.Where("node_id = ?", nodeID)
 	}
 	if err := query.Order("updated_at desc").First(&rec).Error; err != nil {
-		if row.Shared && row.Name != "" && s.db.Where("name = ?", row.Name).First(&rec).Error == nil {
+		if row.Shared && row.Name != "" && s.connection().Where("name = ?", row.Name).First(&rec).Error == nil {
 			return rec.Content, nil
 		}
 		return "", gorm.ErrRecordNotFound
@@ -43,7 +43,7 @@ func (s *Records) SaveArchive(name, content string) error {
 		rec.NodeID = row.NodeID
 		rec.Profile = row.Profile
 	}
-	return s.db.Where(models.SandboxLog{Name: name}).
+	return s.connection().Where(models.SandboxLog{Name: name}).
 		Assign(map[string]any{
 			"run_id":     rec.RunID,
 			"node_id":    rec.NodeID,
@@ -55,7 +55,7 @@ func (s *Records) SaveArchive(name, content string) error {
 
 func (s *Records) RunArchives(runID string) []sandboxapi.ArchivedLog {
 	var rows []models.SandboxLog
-	if err := s.db.Where("run_id = ?", runID).
+	if err := s.connection().Where("run_id = ?", runID).
 		Order("node_id asc, updated_at asc").Find(&rows).Error; err != nil {
 		return nil
 	}

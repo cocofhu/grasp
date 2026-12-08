@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"io"
 	"net"
 	"net/http"
@@ -212,7 +213,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Eng:             eng,
 		MCP:             host,
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
-			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+			return sandboxops.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
 		},
 		Auth:              authSvc,
 		Issues:            issues,

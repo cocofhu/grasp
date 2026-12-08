@@ -46,6 +46,8 @@ Consumers use the sandbox record store and the existing admission, connection, a
 
 ## Invariants
 
+The record store uses `database.Handle` for the supplied GORM session. Reads from a transaction retain that connection, and callers that supply a statement context retain its cancellation.
+
 Admission reserves capacity with the original settings row lock. Recovery saves the point before releasing compute.
 
 ## In-process state
