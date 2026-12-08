@@ -1,0 +1,30 @@
+import type { Component } from 'vue'
+import type { MessageReference, ReferenceKind, ReferenceSearchLane } from '@/lib/api/apiTypes'
+
+export type SourceTab = 'solo' | 'issue' | 'pr' | 'discussion' | 'artifact'
+export type ReferenceLabel = Pick<MessageReference, 'target' | 'title'>
+export type ReferenceLink = Pick<MessageReference, 'target' | 'url' | 'anchor' | 'error'>
+
+export type ReferenceSource = {
+  kind: ReferenceKind
+  tab: SourceTab
+  lane: ReferenceSearchLane
+  workspace: boolean
+  pinsRevision?: boolean
+  sameSession?: boolean
+  githubSegment?: string
+  menu?: { label: 'session' | 'github' | 'discussion' | 'artifact'; icon: string }
+  key: (target: string) => string
+  label: (ref: ReferenceLabel, defaultRepo: string) => string
+  icon: (state?: string) => string
+  tone: (state?: string) => string
+  href: (ref: ReferenceLink) => string
+}
+
+export type ReferenceFeature = {
+  picker: Component
+  chip: Component
+  composerChips: Component
+  sources: readonly ReferenceSource[]
+  defaultGitHubReference: ReferenceSource
+}

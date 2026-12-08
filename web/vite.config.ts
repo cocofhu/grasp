@@ -16,6 +16,7 @@ export default defineConfig(({ command }) => {
     base: '/',
     plugins: [vue(), stripNovncSecureContext()],
     resolve: {
+      dedupe: ['vue', 'vue-i18n', 'vue-router'],
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
@@ -64,6 +65,7 @@ export default defineConfig(({ command }) => {
         allow: [
           fileURLToPath(new URL('.', import.meta.url)),
           fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url)),
+          fileURLToPath(new URL('../plugins', import.meta.url)),
         ],
       },
       // host: true binds 0.0.0.0 so the platform preview proxy (which dials the

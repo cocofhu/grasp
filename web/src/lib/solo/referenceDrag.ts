@@ -1,6 +1,6 @@
 import type { MessageReference } from '@/lib/api/apiTypes'
 import type { ReferenceScope } from './useReferenceSearch'
-import { referenceSource } from './referenceSources'
+import { referenceFeatureEnabled, referenceSource } from './referenceSources'
 
 /** Why a dropped reference was not added; 'ok' when it was. */
 export type ReferenceDropOutcome = 'ok' | 'off' | 'taken' | 'full' | 'self' | 'unsupported'
@@ -11,7 +11,7 @@ export const REFERENCE_DRAG_TYPE = 'application/x-grasp-reference'
 /** Start dragging a reference. The plain-text fallback is the title, never a URL. */
 export function startReferenceDrag(e: DragEvent, ref: MessageReference) {
   const data = e.dataTransfer
-  if (!data) return
+  if (!data || !referenceFeatureEnabled()) return
   const payload: MessageReference = { kind: ref.kind, target: ref.target, title: ref.title }
   if (referenceSource(ref.kind)?.pinsRevision && ref.revision && ref.revision > 0) payload.revision = ref.revision
   if (ref.state) payload.state = ref.state
@@ -35,7 +35,7 @@ export function blockedReferenceDrop(ref: MessageReference, scope: ReferenceScop
 
 /** Types are readable during dragenter / dragover; the payload only on drop. */
 export function hasReferenceDrag(e: DragEvent) {
-  return Array.from(e.dataTransfer?.types || []).includes(REFERENCE_DRAG_TYPE)
+  return referenceFeatureEnabled() && Array.from(e.dataTransfer?.types || []).includes(REFERENCE_DRAG_TYPE)
 }
 
 export function readReferenceDrag(e: DragEvent): MessageReference | null {

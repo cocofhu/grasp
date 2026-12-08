@@ -19,6 +19,9 @@ server/grasp-server
 sandbox-gateway/
 !sandbox-gateway/sandbox
 !sandbox-gateway/sandbox/**
+!sandbox-gateway/scripts
+sandbox-gateway/scripts/**
+!sandbox-gateway/scripts/agent-e2e-matrix.json
 
 # 本地开发数据
 .devdata/

@@ -50,7 +50,7 @@ var codingToolAuth = map[string]ToolAuth{
 }
 
 var codingToolPlatformAuth = map[string]bool{
-   {{ range .Tools }}{{ if platformMode .Capability.Modes -}}
+   {{ range .Active }}{{ if platformMode .Capability.Modes -}}
    {{ printf "%q" .ID }}: true,
    {{ end }}{{ end -}}
 }

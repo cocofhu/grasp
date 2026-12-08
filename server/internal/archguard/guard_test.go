@@ -32,6 +32,7 @@ const (
 	lineRule     rule = "package lines"
 	apiWidthRule rule = "api width"
 	seamRule     rule = "seams"
+	pluginRule   rule = "plugin boundaries"
 )
 
 const apiWidthBudget = 40
@@ -100,8 +101,7 @@ func registeredTables() []tableInfo {
 
 func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns ...string) []finding {
 	t.Helper()
-	fsys := os.DirFS(root)
-	files, err := inventory(fsys)
+	fsys, files, pluginPatterns, plugins, err := architectureSources(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	if len(m.Seams) != 0 {
 		mode |= packages.NeedModule
 	}
-	pkgs, err := packages.Load(&packages.Config{Dir: root, Mode: mode}, patterns...)
+	pkgs, err := packages.Load(&packages.Config{Dir: root, Mode: mode}, append(patterns, pluginPatterns...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,6 +123,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	findings = append(findings, packageSizes(files)...)
 	findings = append(findings, moduleAPIWidths(root, pkgs)...)
 	findings = append(findings, m.inspectSeams(root, pkgs, files, owners)...)
+	findings = append(findings, m.inspectPluginImports(root, pkgs, plugins)...)
 	return findings
 }
 
@@ -266,7 +267,11 @@ func within(root, filename string) string {
 	if err != nil {
 		return ""
 	}
-	return filepath.ToSlash(rel)
+	rel = filepath.ToSlash(rel)
+	if plugin, ok := strings.CutPrefix(rel, "../plugins/"); ok {
+		return "plugins/" + plugin
+	}
+	return rel
 }
 
 func moduleSymbol(obj types.Object) bool {

@@ -126,6 +126,7 @@ The gateway client lives in `internal/sandboxgw`.
 | `cmd/gen-configdoc` | Generates `CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
 | `cmd/gen-nodereg` | Generates the front-end node manifest from `nodereg` |
 | `cmd/gen-codingtools` | Generates server, front-end and sandbox data from `codingtools/` |
+| `cmd/gen-plugins` | Generates the server and front-end registration code from the feature selection |
 | `cmd/acpsmoke` | Manual smoke test for the sandbox ACP client |
 
 ## Where new behavior goes {#where-new-behavior-goes}
@@ -135,7 +136,8 @@ The gateway client lives in `internal/sandboxgw`.
 | Add a coding tool | Add one description in `codingtools/`, a hand-written `modelrouting.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
 | Add a node type | Put the specification and executor in `nodereg/provider` and register it in `nodereg/module.go`. Generate the front-end manifest with `cmd/gen-nodereg`. [Node types SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/nodereg/api/SEAM.md) |
 | Add a built-in tool | Wire the tool in its domain provider through `mcp/module.go`. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
-| Add an @ reference source | Register the source in `reference/module.go` and the front-end `referenceSources.ts`. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
+| Add an @ reference source | Register the source in `plugins/reference/server/module.go` and `plugins/reference/web/source/index.ts`. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
+| Add a feature-level plugin | Give the feature a directory and `plugin.yaml` under `plugins/`, update `plugins.yaml`, and regenerate the registries. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
 | Add a sandbox provider | See the [seam conventions](#seams). Implement the existing gateway contract in an adapter gateway or implement `driver.Driver` in the separate gateway Go module. |
 | Add a preview exposure strategy | Register the provider in `previewexpose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 // allowlist.json maps a file, or a file and one of its top-level declarations
@@ -30,8 +32,22 @@ func TestNoChineseLiterals(t *testing.T) {
 	if err := json.Unmarshal(data, &allowed); err != nil {
 		t.Fatal(err)
 	}
+	root := filepath.Join("..", "..")
+	repository := filepath.Join(root, "..")
+	dirs, err := buildmanifest.ServerPluginDirs(repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	literals := chineseLiterals(t, root)
+	for _, dir := range dirs {
+		for _, lit := range chineseLiterals(t, filepath.Join(repository, dir)) {
+			lit.file = filepath.ToSlash(filepath.Join(dir, lit.file))
+			lit.decl = filepath.ToSlash(filepath.Join(dir, lit.decl))
+			literals = append(literals, lit)
+		}
+	}
 	used := map[string]bool{}
-	for _, lit := range chineseLiterals(t, filepath.Join("..", "..")) {
+	for _, lit := range literals {
 		switch {
 		case allowed[lit.decl] != "":
 			used[lit.decl] = true

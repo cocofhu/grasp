@@ -150,6 +150,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `cmd/gen-errcodes` | 从服务端的错误码定义生成前端类型 |
 | `cmd/gen-nodereg` | 从 `nodereg` 生成前端节点清单 |
 | `cmd/gen-codingtools` | 从 `codingtools/` 生成编码工具的服务端、前端和沙箱数据 |
+| `cmd/gen-plugins` | 从仓库根的构建清单生成服务端与前端的功能插件注册表 |
 | `cmd/acpsmoke` | 手动测试沙箱 ACP 客户端 |
 
 ## 新行为放哪里 {#where-new-behavior-goes}
@@ -162,7 +163,8 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `modelrouting.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
 | 加一个节点类型 | 在 `nodereg/provider` 提供规格和执行逻辑，由 `nodereg/module.go` 登记。前端清单由 `cmd/gen-nodereg` 生成。 [节点类型 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/nodereg/api/SEAM.md) |
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
-| 加一种 @ 引用来源 | 在 `reference/module.go` 和前端 `referenceSources.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
+| 加一种 @ 引用来源 | 在 `plugins/reference/server/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
+| 加一个功能级插件 | 在 `plugins/` 下建立功能目录和 `plugin.yaml`，更新 `plugins.yaml` 并生成注册代码。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
 | 加一种沙箱云厂商 | 见[扩展点约定](#seams)。按现有网关契约实现适配网关，或在独立的网关 Go 模块实现 `driver.Driver`。 |
 | 加一种预览暴露方式 | 从 `previewexpose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |

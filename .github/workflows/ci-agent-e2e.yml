@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths:
       - 'server/**'
+      - 'plugins/**/server/**'
+      - 'plugins*.yaml'
       - 'sandbox-gateway/gateway/**'
       - 'sandbox-gateway/sandbox/**'
       - 'sandbox-gateway/scripts/**'
@@ -22,6 +24,8 @@ on:
   pull_request:
     paths:
       - 'server/**'
+      - 'plugins/**/server/**'
+      - 'plugins*.yaml'
       - 'sandbox-gateway/gateway/**'
       - 'sandbox-gateway/sandbox/**'
       - 'sandbox-gateway/scripts/**'

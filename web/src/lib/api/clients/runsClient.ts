@@ -1,5 +1,5 @@
 import { responseError } from '../apiErrors'
-import { toReferenceInput } from '@/lib/solo/referenceTokens'
+import { toReferenceInput } from './referenceInput'
 import type {
   Run,
   Artifact,

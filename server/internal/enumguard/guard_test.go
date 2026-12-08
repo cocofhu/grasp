@@ -17,6 +17,8 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 const (
@@ -47,7 +49,7 @@ type finding struct {
 
 func TestNoEnumLiterals(t *testing.T) {
 	root := serverRoot(t)
-	pkgs := load(t, root, "./...")
+	pkgs := loadServerPackages(t, root)
 	guard := newGuard(t, pkgs)
 	data, err := os.ReadFile("allowlist.json")
 	if err != nil {
@@ -135,6 +137,20 @@ func serverRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+func loadServerPackages(t *testing.T, root string) []*packages.Package {
+	t.Helper()
+	dirs, err := buildmanifest.ServerPluginDirs(filepath.Dir(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	patterns := []string{"./..."}
+	for _, dir := range dirs {
+		name := filepath.Base(filepath.Dir(dir))
+		patterns = append(patterns, serverModule+"/plugins/"+name+"/...")
+	}
+	return load(t, root, patterns...)
 }
 
 func load(t *testing.T, root string, patterns ...string) []*packages.Package {

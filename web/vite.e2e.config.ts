@@ -396,12 +396,14 @@ export default defineConfig({
     },
   ],
   resolve: {
+    dedupe: ['vue', 'vue-i18n', 'vue-router'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       '@novnc/novnc/lib/rfb.js': fileURLToPath(new URL('./e2e/mocks/novnc-rfb.ts', import.meta.url)),
     },
   },
   server: {
+    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../plugins', import.meta.url)), fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url))] },
     host: '127.0.0.1',
     port: 5174,
     strictPort: true,

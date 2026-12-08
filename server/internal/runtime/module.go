@@ -5,6 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime/adapter/claudecode"
 	"github.com/cocofhu/grasp/internal/runtime/adapter/codebuddy"
 	"github.com/cocofhu/grasp/internal/runtime/adapter/codex"
@@ -36,6 +37,9 @@ func buildAgentProviders(host *mcp.Host, opts Options) map[clicatalog.Backend]Ex
 	}
 	providers := map[clicatalog.Backend]ExecProvider{}
 	for _, adapter := range newAgentAdapterRegistry[ExecProvider]().Entries() {
+		if _, enabled := modelrouting.CapabilityFor(string(adapter.Name)); !enabled {
+			continue
+		}
 		providers[clicatalog.Backend(adapter.Name)] = adapter.Build(ctx, create)
 	}
 	return providers
