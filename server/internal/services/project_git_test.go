@@ -74,7 +74,7 @@ func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 	db := newTestDB(t)
 	projectRemoval := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db), workflow.NewProjectDefaultsCleaner(db))
 	projects := project.New(db, nil, projectRemoval)
-	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 	web, err := projects.Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 	db := newTestDB(t)
 	projects := project.New(db, nil, nil)
-	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 	web, err := projects.Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
 	if err != nil {
 		t.Fatal(err)

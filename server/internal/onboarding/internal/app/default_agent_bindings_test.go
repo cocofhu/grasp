@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 	"gorm.io/gorm"
 )
 
@@ -51,7 +52,7 @@ func TestBaselineReadinessResolvesInheritedModel(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+			workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 			onboarding := NewService(agents, shared, workflows, workflows, NewModelSelection(configurations, connections.Resolve), nil)
 			if err := onboarding.requireBaselineAgents(set); err != nil {
 				t.Fatalf("inherited baseline roles rejected: %v", err)

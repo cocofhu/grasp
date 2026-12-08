@@ -187,7 +187,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := workspace.New(db)
 	runSvc := runmodule.New(db)
-	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)

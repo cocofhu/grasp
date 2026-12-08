@@ -30,7 +30,6 @@
   "internal/services": "26486: Remaining module implementations share the services package until #1472 removes it.",
   "internal/services/sandbox_solo_route.go#SandboxService.saveSoloRoute": "Model route changes still write the Sandbox binding and Solo handoff flag in the same transaction. Move both writes together through their owner ports in #1474 item 6. https://github.com/cocofhu/grasp/issues/1474",
   "internal/solo/internal/store/session_reads.go#Records.db": "Solo records retain the connection used by the existing session queries. Convert the field during Solo and Sandbox transaction integration in #1474. https://github.com/cocofhu/grasp/discussions/1466#discussioncomment-20237911",
-  "internal/workflow/internal/store/versions.go#Store.Delete": "Workflow deletion still writes Workflow, Run and Artifact rows here. PR #1599 moves these operations to registered Lifecycle owner calls for #1474 item 2. https://github.com/cocofhu/grasp/pull/1599",
   "mcp -> Run": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "mcp -> StateRun": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "platform -> ArtifactDelivery": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
@@ -52,10 +51,5 @@
   "soloflow -> SoloSession": "Solo orchestration still uses project, sandbox and session rows directly; switch to APIs in #1472 and #1474.",
   "testkit -> Run": "Test helpers create cross-module database fixtures; replace with module test helpers in #1471 and #1472.",
   "testkit -> StateRun": "Test helpers create cross-module database fixtures; replace with module test helpers in #1471 and #1472.",
-  "workflow -> Artifact": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> Gate": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> ReactConversation": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> Run": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> RunVariable": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> StateRun": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474."
+  "workflow -> Run": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474."
 }

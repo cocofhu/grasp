@@ -783,7 +783,7 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 	})
 	root := t.TempDir()
 	skills := agentcatalogtest.New(root)
-	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	creds := credential.New(db, removal.RemoveCredential)
 	keyRow, err := creds.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
