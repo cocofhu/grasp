@@ -1,6 +1,7 @@
 package embed
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -8,7 +9,7 @@ import (
 )
 
 func (s *Store) CreateSession(c Claims) (string, time.Time, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return "", time.Time{}, errors.New("embed store unavailable")
 	}
 	var (
@@ -16,7 +17,7 @@ func (s *Store) CreateSession(c Claims) (string, time.Time, error) {
 		exp   time.Time
 	)
 	now := s.now()
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		var err error
 		token, exp, err = createSessionTx(tx, c, now)
 		return err

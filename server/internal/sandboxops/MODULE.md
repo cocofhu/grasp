@@ -1,5 +1,11 @@
 # Sandbox operations
 
+## Context
+
+Sandbox and execution.
+
+## Responsibilities
+
 `cmd/server` installs `RunRegistry` in the Runtime provider. It connects the
 provider's reservation, registration, retirement, recovery and log archive
 capabilities to the same Sandbox service. The provider waits on the shared
@@ -18,7 +24,48 @@ owns the record and archive lookup on the existing database connection.
 Run the registration contract with
 `go test ./internal/services -run '^TestRunSandboxRegistryAdoptsReservedRow$'`.
 
-## Isolated preview chats
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+None.
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+Composition and runtime use the operation ports documented in the additional sections below.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `agentcatalog`
+- `artifact`
+- `chatcmd`
+- `mcp`
+- `modelconfig`
+- `preview`
+- `run`
+- `runtime`
+- `sandbox`
+- `solo`
+- `soloflow`
+- `tokenledger`
+- `workflow`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+The individual operations below preserve their existing ordering, error, and lock semantics.
+
+## In-process state
+
+The module uses the supplied live state and synchronization from the owning services.
+
+## Tests
+
+Run `go test ./internal/sandboxops/...` from `server/`.
+
+##Isolated preview chats
 
 The preview WebSocket uses `GuestChat`. `Guest` creates, connects and closes
 the visitor's bridge chat using the existing Sandbox manager. It applies

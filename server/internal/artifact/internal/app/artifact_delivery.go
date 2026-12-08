@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -29,7 +30,7 @@ type ArtifactTurn struct {
 }
 
 type ArtifactDeliveryService struct {
-	db          *gorm.DB
+	db          database.Handle
 	Arts        *ArtifactService
 	OpenSource  func(context.Context, string, string, string) (io.ReadCloser, string, error)
 	CurrentTurn func(string, string) (ArtifactTurn, error)
@@ -37,7 +38,7 @@ type ArtifactDeliveryService struct {
 }
 
 func NewFileDeliveryService(db *gorm.DB, arts *ArtifactService, open func(context.Context, string, string, string) (io.ReadCloser, string, error)) *ArtifactDeliveryService {
-	return &ArtifactDeliveryService{db: db, Arts: arts, OpenSource: open}
+	return &ArtifactDeliveryService{db: database.NewHandle(db), Arts: arts, OpenSource: open}
 }
 
 func attachmentOf(a models.Artifact) models.ArtifactAttachment {
@@ -124,7 +125,7 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, runID, nodeID str
 	key := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%d", runID, nodeID, turn.TurnID, a.ArtifactID, a.Revision)))
 	row := models.ArtifactDelivery{ID: "delivery-" + hex.EncodeToString(key[:]), RunID: runID, NodeID: nodeID, TurnID: turn.TurnID, SessionID: turn.SessionID, StateRunID: turn.StateRunID, Iteration: turn.Iteration, ArtifactAttachment: a, CreatedAt: time.Now()}
 	inserted := false
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.For(context.Background()).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 		if result.Error != nil {
 			return result.Error
@@ -157,7 +158,7 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, runID, nodeID str
 		return a, err
 	}
 	if !inserted {
-		if err := s.db.WithContext(ctx).First(&row, "id = ?", row.ID).Error; err != nil {
+		if err := s.db.For(context.Background()).WithContext(ctx).First(&row, "id = ?", row.ID).Error; err != nil {
 			return a, err
 		}
 		a = row.ArtifactAttachment

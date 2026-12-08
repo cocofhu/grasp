@@ -27,7 +27,7 @@ type InboxTarget struct {
 // InboxStatuses uses the eligible keys to load links and runs, then returns
 // one status per target in target order. With no eligible keys it returns nil.
 func (s *Service) InboxStatuses(ctx context.Context, keys []InboxKey, targets []InboxTarget) []InboxShareStatus {
-	if s == nil || s.db == nil || len(keys) == 0 {
+	if s == nil || s.db.For(ctx) == nil || len(keys) == 0 {
 		return nil
 	}
 	runIDs := make([]string, 0, len(keys))
@@ -40,7 +40,7 @@ func (s *Service) InboxStatuses(ctx context.Context, keys []InboxKey, targets []
 		runIDs = append(runIDs, key.RunID)
 	}
 	var links []sharestore.GateShareLink
-	s.db.Where("run_id IN ?", runIDs).Order("created_at desc").Find(&links)
+	s.db.For(ctx).Where("run_id IN ?", runIDs).Order("created_at desc").Find(&links)
 	latest := map[InboxKey]*sharestore.GateShareLink{}
 	for i := range links {
 		key := InboxKey{RunID: links[i].RunID, NodeID: links[i].NodeID, Iteration: links[i].Iteration}

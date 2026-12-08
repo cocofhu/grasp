@@ -2,18 +2,20 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-type Store struct{ db *gorm.DB }
+type Store struct{ db database.Handle }
 
-func New(db *gorm.DB) Store { return Store{db: db} }
+func New(db *gorm.DB) Store { return Store{db: database.NewHandle(db)} }
 
 func (s Store) InsertRead(username, runID string) error {
 	row := models.NotificationRead{
@@ -21,15 +23,16 @@ func (s Store) InsertRead(username, runID string) error {
 		RunID:    runID,
 		ReadAt:   time.Now().UTC(),
 	}
-	return s.db.Clauses(clause.OnConflict{
+	return s.db.For(context.Background()).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "username"}, {Name: "run_id"}},
 		DoNothing: true,
 	}).Create(&row).Error
 }
 
 func (s Store) EnsureBaseline(username string) (time.Time, error) {
+	db := s.db.For(context.Background())
 	var row models.NotificationBaseline
-	err := s.db.Where("username = ?", username).First(&row).Error
+	err := db.Where("username = ?", username).First(&row).Error
 	if err == nil {
 		return row.EnabledAt, nil
 	}
@@ -42,10 +45,10 @@ func (s Store) EnsureBaseline(username string) (time.Time, error) {
 		EnabledAt: now,
 		CreatedAt: now,
 	}
-	if err := s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 		return time.Time{}, err
 	}
-	if err := s.db.Where("username = ?", username).First(&row).Error; err != nil {
+	if err := db.Where("username = ?", username).First(&row).Error; err != nil {
 		return time.Time{}, err
 	}
 	return row.EnabledAt, nil
@@ -57,7 +60,7 @@ func (s Store) ReadSet(username string, runIDs []string) (map[string]struct{}, e
 		return out, nil
 	}
 	var rows []models.NotificationRead
-	if err := s.db.Where("username = ? AND run_id IN ?", username, runIDs).Find(&rows).Error; err != nil {
+	if err := s.db.For(context.Background()).Where("username = ? AND run_id IN ?", username, runIDs).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, r := range rows {

@@ -1,5 +1,11 @@
 # Solo flow
 
+## Context
+
+Solo and sessions.
+
+## Responsibilities
+
 Solo flow submits and executes turns on the queue shared by a Solo session's browser, embedded drawer and public conversation entry points. The Solo record owner checks session ownership and supplies the current session. Each entry point reaches the same `chatsession` FIFO, worker and replay stream.
 
 Queue edits work with the existing worker, if one is present. Reorder on a cold session succeeds. Removing or steering a missing waiting item preserves the existing error. Cancellation of a shared conversation compares the turn identity in the same queue transition that cancels it.
@@ -19,3 +25,44 @@ The Solo record owner keeps context changes and reference queries. History and R
 Lifecycle operations use the existing owned session record. Stop and resume persist their original conditional transition before publishing and starting work. Wake uses the shared resident's recovery lock. Close cancels the same queue and releases its resident. Restart records the next session state before opening a fresh resident.
 
 Model settings update the next turn's choice. The worker applies a route before running a new turn. The shared Sandbox owner supplies the existing client, switching state and locks. The flow saves the handoff obligation, detaches the old client, switches and reconnects the tool, and persists the route before installing it. A failure keeps the original rollback sequence. The same transaction saves the Sandbox endpoint and Solo obligation.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+None.
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+Workspace, drawer, and public entry points submit work through the same Solo flow.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `agentcatalog`
+- `artifact`
+- `chatcmd`
+- `chatsession`
+- `history`
+- `mcp`
+- `modelconfig`
+- `project`
+- `reference`
+- `reporting`
+- `runtime`
+- `sandbox`
+- `solo`
+- `workspacechanges`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+The queue retains its FIFO, single worker, and original cancellation and recovery rules.
+
+## In-process state
+
+The live chat tracks the current turn phase and attached Sandbox.
+
+## Tests
+
+Run `go test ./internal/soloflow/...` from `server/`.

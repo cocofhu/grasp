@@ -1,5 +1,11 @@
 # Sandbox
 
+## Context
+
+Sandbox and execution.
+
+## Responsibilities
+
 Sandbox owns the records for guest identity, admission, recovery and archived
 output. The sandbox and sandbox log tables stay at migration positions 13 and
 14. The record store preserves run-node selection, the original status
@@ -15,3 +21,37 @@ locks and live connection map. Admission still takes the settings row lock
 and reserves a slot in the same transaction. Recovery still saves the point
 before releasing compute, and cleanup retains its intent until external
 operations finish. The cross-table work is tracked in #1474.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `Sandbox`
+- `SandboxLog`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+Consumers use the sandbox record store and the existing admission, connection, and recovery operations.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `agentcatalog`
+- `modelconfig`
+- `project`
+- `tokenledger`
+- `workflow`
+- `workspacechanges`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+Admission reserves capacity with the original settings row lock. Recovery saves the point before releasing compute.
+
+## In-process state
+
+The process holds the capacity lock, resident locks, and live connection registry.
+
+## Tests
+
+Run `go test ./internal/sandbox/...` from `server/`.
