@@ -874,7 +874,7 @@ type SandboxLog struct {
 // Setting is a single UI-editable platform knob (key/value), forming a DB
 // override layer above the read-only config file. Value is a JSON-encoded
 // scalar so ints/bools/strings share one table. Only a small fixed set of keys
-// is used (platform scheduling params); see services.SettingsService.
+// is used (platform scheduling params); see workspace.SettingsService.
 type Setting struct {
 	Key       string    `gorm:"primaryKey" json:"key"`
 	Value     string    `json:"value"`

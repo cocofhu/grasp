@@ -5,10 +5,10 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -65,9 +65,9 @@ func (h *Handlers) PollCodexDevice(c *gin.Context) {
 		if out.Updated {
 			summary, verb = "update credential (codex device code)", "update"
 		}
-		h.recordAudit(services.AuditRecord{
+		h.recordAudit(auditapi.Record{
 			Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig,
-			ResourceType: "credential", ResourceID: v.ID, Outcome: models.AuditOutcomeOK, Summary: summary,
+			ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: summary,
 			Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "toolId": v.ToolID, "authMethod": "device_code", "operation": verb},
 		})
 	}

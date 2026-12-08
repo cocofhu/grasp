@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -130,9 +131,9 @@ func (h *Handlers) DeleteProject(c *gin.Context) {
 }
 
 func (h *Handlers) recordProjectAudit(c *gin.Context, id, summary, name string) {
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig,
-		ResourceType: "project", ResourceID: id, Outcome: models.AuditOutcomeOK,
+		ResourceType: "project", ResourceID: id, Outcome: string(models.AuditOutcomeOK),
 		Summary: summary, Payload: map[string]any{"name": name},
 	})
 }

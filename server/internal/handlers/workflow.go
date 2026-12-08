@@ -11,8 +11,8 @@ import (
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -99,12 +99,12 @@ func (h *Handlers) SaveWorkflow(c *gin.Context) {
 		action = models.AuditActionWorkflowCreate
 		summary = "create workflow"
 	}
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor:        h.auditActorFromContext(c),
 		Action:       action,
 		ResourceType: "workflow",
 		ResourceID:   wf.ID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      summary,
 		Payload: map[string]any{
 			"name":    wf.Name,
@@ -143,12 +143,12 @@ func (h *Handlers) PatchWorkflowHomeVisibility(c *gin.Context) {
 		}
 		return
 	}
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor:        h.auditActorFromContext(c),
 		Action:       models.AuditActionWorkflowUpdate,
 		ResourceType: "workflow",
 		ResourceID:   wf.ID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "update workflow home visibility",
 		Payload: map[string]any{
 			"showOnHome": wf.ShowOnHome,
@@ -169,12 +169,12 @@ func (h *Handlers) PublishWorkflow(c *gin.Context) {
 		writeErrorStatus(c, code, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor:        h.auditActorFromContext(c),
 		Action:       models.AuditActionWorkflowPublish,
 		ResourceType: "workflow",
 		ResourceID:   wf.ID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      fmt.Sprintf("publish workflow v%d", wf.Version),
 		Payload:      map[string]any{"name": wf.Name, "version": wf.Version},
 	})
@@ -233,12 +233,12 @@ func (h *Handlers) RestoreWorkflowVersion(c *gin.Context) {
 		writeErrorStatus(c, status, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor:        h.auditActorFromContext(c),
 		Action:       models.AuditActionWorkflowUpdate,
 		ResourceType: "workflow",
 		ResourceID:   wf.ID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      fmt.Sprintf("restore workflow v%d as v%d", version, wf.Version),
 		Payload:      map[string]any{"restoredFrom": version, "version": wf.Version},
 	})
@@ -254,12 +254,12 @@ func (h *Handlers) DeleteWorkflow(c *gin.Context) {
 		return
 	}
 	if existed {
-		h.recordAudit(services.AuditRecord{
+		h.recordAudit(auditapi.Record{
 			Actor:        actor,
 			Action:       models.AuditActionWorkflowDelete,
 			ResourceType: "workflow",
 			ResourceID:   id,
-			Outcome:      models.AuditOutcomeOK,
+			Outcome:      string(models.AuditOutcomeOK),
 			Summary:      "delete workflow",
 			Payload:      map[string]any{"deleted": true},
 		})

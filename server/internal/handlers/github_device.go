@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -76,9 +76,9 @@ func (h *Handlers) PollGitHubDevice(c *gin.Context) {
 		if out.Updated {
 			summary, verb = "update credential (github device flow)", "update"
 		}
-		h.recordAudit(services.AuditRecord{
+		h.recordAudit(auditapi.Record{
 			Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig,
-			ResourceType: "credential", ResourceID: v.ID, Outcome: models.AuditOutcomeOK, Summary: summary,
+			ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: summary,
 			Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "host": v.Host, "githubLogin": out.GitHubLogin, "scopes": out.Scopes, "authMethod": "device_flow", "operation": verb},
 		})
 	}

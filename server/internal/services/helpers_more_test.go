@@ -4,6 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/inbox"
@@ -37,14 +40,14 @@ func TestEscapeLikeAndInboxHelpers(t *testing.T) {
 
 func TestArtifactAllPage(t *testing.T) {
 	db := newTestDB(t)
-	arts := NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	db.Create(&workflowtest.Definition{ID: "wf", Name: "W"})
 	db.Create(&models.Run{ID: "r-art", WorkflowID: "wf", WorkflowName: "W", Title: "Run Title", Status: "succeeded"})
 	id, err := arts.Save("r-art", "n", "a.md", "markdown", "hi")
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, total := arts.AllPage(ArtifactFilter{WorkflowID: "wf"}, 1, 10)
+	page, total := arts.AllPage(artifactapi.Filter{WorkflowID: "wf"}, 1, 10)
 	if total < 1 || len(page) < 1 {
 		t.Fatalf("AllPage: total=%d n=%d", total, len(page))
 	}
@@ -63,17 +66,17 @@ func TestArtifactAllPage(t *testing.T) {
 	if !ok || rec.Content != "hi" {
 		t.Fatalf("GetByID should include Content: %+v ok=%v", rec, ok)
 	}
-	if _, total = arts.AllPage(ArtifactFilter{Q: "a_"}, 1, 10); total != 0 {
+	if _, total = arts.AllPage(artifactapi.Filter{Q: "a_"}, 1, 10); total != 0 {
 		t.Fatalf("LIKE wildcard must be escaped, total=%d", total)
 	}
-	if _, total = arts.AllPage(ArtifactFilter{}, 1, 10); total != 1 {
+	if _, total = arts.AllPage(artifactapi.Filter{}, 1, 10); total != 1 {
 		t.Fatalf("unfiltered page total=%d", total)
 	}
 }
 
 func TestArtifactAllPageByRun(t *testing.T) {
 	db := newTestDB(t)
-	arts := NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	now := time.Now()
 
 	// Three runs under wf; run-new has two artifacts (newest latestAt).
@@ -91,7 +94,7 @@ func TestArtifactAllPageByRun(t *testing.T) {
 	db.Create(&models.Artifact{ID: "a-loose", RunID: "run-loose", WorkflowID: "", NodeID: "n", Name: "loose.md", CreatedAt: now})
 
 	// Page size 2 Runs: newest two are run-new + run-mid; total Run count = 3 under wf.
-	page1, total := arts.AllPageByRun(ArtifactFilter{WorkflowID: "wf"}, 1, 2)
+	page1, total := arts.AllPageByRun(artifactapi.Filter{WorkflowID: "wf"}, 1, 2)
 	if total != 3 {
 		t.Fatalf("AllPageByRun total want 3 Runs, got %d", total)
 	}
@@ -113,7 +116,7 @@ func TestArtifactAllPageByRun(t *testing.T) {
 		t.Fatalf("run-new whole-Run want 2 arts on page1, got %d", newCount)
 	}
 
-	page2, total2 := arts.AllPageByRun(ArtifactFilter{WorkflowID: "wf"}, 2, 2)
+	page2, total2 := arts.AllPageByRun(artifactapi.Filter{WorkflowID: "wf"}, 2, 2)
 	if total2 != 3 {
 		t.Fatalf("page2 total want 3, got %d", total2)
 	}
@@ -129,7 +132,7 @@ func TestArtifactAllPageByRun(t *testing.T) {
 	}
 
 	// Search hits research.json only → still returns whole run-new (plan.json too).
-	hit, hitTotal := arts.AllPageByRun(ArtifactFilter{WorkflowID: "wf", Q: "research"}, 1, 20)
+	hit, hitTotal := arts.AllPageByRun(artifactapi.Filter{WorkflowID: "wf", Q: "research"}, 1, 20)
 	if hitTotal != 1 {
 		t.Fatalf("search total want 1 Run, got %d", hitTotal)
 	}
@@ -152,18 +155,18 @@ func TestArtifactAllPageByRun(t *testing.T) {
 	}
 
 	// Session filter: workflow-less artifacts only.
-	session, sTotal := arts.AllPageByRun(ArtifactFilter{Session: true}, 1, 20)
+	session, sTotal := arts.AllPageByRun(artifactapi.Filter{Session: true}, 1, 20)
 	if sTotal != 1 || len(session) != 1 || session[0].Name != "loose.md" {
 		t.Fatalf("session: total=%d arts=%v", sTotal, artifactNames(session))
 	}
 
 	// Workspace-wide: every run.
-	if _, pTotal := arts.AllPageByRun(ArtifactFilter{}, 1, 20); pTotal != 5 {
+	if _, pTotal := arts.AllPageByRun(artifactapi.Filter{}, 1, 20); pTotal != 5 {
 		t.Fatalf("workspace-wide want 5 Runs, got %d", pTotal)
 	}
 
 	// Empty search.
-	empty, eTotal := arts.AllPageByRun(ArtifactFilter{WorkflowID: "wf", Q: "zzznomatch999"}, 1, 20)
+	empty, eTotal := arts.AllPageByRun(artifactapi.Filter{WorkflowID: "wf", Q: "zzznomatch999"}, 1, 20)
 	if eTotal != 0 || len(empty) != 0 {
 		t.Fatalf("no match want 0, got total=%d n=%d", eTotal, len(empty))
 	}

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 
 	preview "github.com/cocofhu/grasp/internal/preview"
@@ -21,7 +23,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
@@ -52,7 +53,7 @@ func setupEngine(t *testing.T) (*Engine, *gorm.DB) {
 	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: wf.Graph}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
 	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
@@ -118,7 +119,7 @@ func waitRunStatus(t *testing.T, db *gorm.DB, runID, status string) {
 // Run.status can flip to failed a few statements before the artifact lands.
 func waitRunErrorArtifact(t *testing.T, db *gorm.DB, runID string) string {
 	t.Helper()
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	deadline := time.Now().Add(waitPollTimeout)
 	for time.Now().Before(deadline) {
 		if body, ok := arts.Get(runID, runmodule.RunErrorArtifactName); ok && body != "" {
@@ -225,7 +226,7 @@ func setupEngineGraph(t *testing.T, g models.Graph) (*Engine, *gorm.DB) {
 	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	eng := New(db, &fakeProvider{host: host}, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
 	eng.SetBlobStore(blob.NewMemory())

@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/nodereg"
@@ -603,7 +606,7 @@ func TestArtifactService(t *testing.T) {
 	db := newTestDB(t)
 	db.Create(&workflowtest.Definition{ID: "wf", Name: "WF"})
 	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "WF"})
-	s := NewArtifactService(db)
+	s := artifact.NewLegacyService(db)
 
 	id, err := s.Save("r1", "n1", "doc", "markdown", "hello")
 	if err != nil || id == "" {
@@ -637,7 +640,7 @@ func TestArtifactService(t *testing.T) {
 			t.Fatalf("ByRun meta incomplete: %+v", a)
 		}
 	}
-	all, total := s.AllPage(ArtifactFilter{}, 1, 10)
+	all, total := s.AllPage(artifactapi.Filter{}, 1, 10)
 	if total != 2 || len(all) != 2 {
 		t.Fatal("all")
 	}
@@ -663,10 +666,10 @@ func TestArtifactService(t *testing.T) {
 
 func TestArtifactServiceDeleteByID(t *testing.T) {
 	db := newTestDB(t)
-	s := NewArtifactService(db)
+	s := artifact.NewLegacyService(db)
 	db.Create(&workflowtest.Definition{ID: "wf", Name: "WF"})
 
-	if err := s.DeleteByID("ghost"); !errors.Is(err, ErrArtifactNotFound) {
+	if err := s.DeleteByID("ghost"); !errors.Is(err, artifact.ErrNotFound) {
 		t.Fatalf("missing id: %v", err)
 	}
 
@@ -695,7 +698,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 		if err != nil {
 			t.Fatalf("save %s: %v", status, err)
 		}
-		if err := s.DeleteByID(artID); !errors.Is(err, ErrArtifactRunNotTerminal) {
+		if err := s.DeleteByID(artID); !errors.Is(err, artifact.ErrRunNotTerminal) {
 			t.Fatalf("non-terminal %s: %v", status, err)
 		}
 		if _, ok := s.GetByID(artID); !ok {

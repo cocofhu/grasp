@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 
@@ -61,12 +62,12 @@ func (h *Handlers) CreateWorkflowFromBaseline(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor:        h.auditActorFromContext(c),
 		Action:       models.AuditActionWorkflowCreate,
 		ResourceType: "workflow",
 		ResourceID:   wf.ID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "create workflow from embedded baseline",
 		Payload: map[string]any{
 			"name": wf.Name, "status": wf.Status, "version": wf.Version,

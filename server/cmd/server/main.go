@@ -32,6 +32,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/config"
@@ -48,6 +50,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/project"
@@ -73,6 +76,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
 	"github.com/cocofhu/grasp/internal/workspace"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
 	"github.com/gin-gonic/gin"
@@ -229,7 +233,7 @@ func main() {
 
 	workspaceSvc := workspace.New(db)
 	workspaceWorkflows := workspaceview.New(db)
-	auditSvc := services.NewAuditService(db)
+	auditSvc := audit.New(db)
 	credentialSvc := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	projectRemoval := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db), workflow.NewProjectDefaultsCleaner(db))
 	projectSvc := project.New(db, credentialSvc.ResolveGitValue, projectRemoval)
@@ -355,8 +359,8 @@ func main() {
 	// Platform settings: DB override layer over the read-only config file for
 	// runtime-tunable scheduling params. Persisted values must be effective
 	// before the engine dispatcher starts admitting queued runs.
-	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
-	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
+	settingsSvc := workspace.NewSettingsService(db, nil, nil, config.GetConfig)
+	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
 	// Preview feedback is snapshotted into the run when its review resumes.
 	issueSvc := preview.NewIssues(db, runSvc, blobStore)
 	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db), preview.NewSessions(db), issueSvc)
@@ -365,9 +369,7 @@ func main() {
 	}
 	eng.SetBlobStore(blobStore)
 	eng.SetDefaultVarsLookup(workspaceWorkflows.Variables)
-	eng.SetAuditRecorder(func(rec services.AuditRecord) {
-		auditSvc.Record(rec)
-	})
+	eng.SetAuditRecorder(auditSvc.Record)
 	pageHub := pagebridge.NewHub()
 	eng.SetPageHub(pageHub)
 	host.SetPageBridge(&pagebridge.Router{Hub: pageHub, Turns: eng})
@@ -376,10 +378,10 @@ func main() {
 	shareModule := share.New(db, share.RunReaders{
 		Runs: runShareView, Gates: runShareView, Reviews: runShareView,
 	}, func(entry share.AuditEntry) {
-		auditSvc.Record(services.AuditRecord{
-			Actor: services.ActorFromUsername(entry.ActorUsername), CallerKind: entry.CallerKind,
+		auditSvc.Record(auditapi.Record{
+			Actor: audit.ActorFromUsername(entry.ActorUsername), CallerKind: string(entry.CallerKind),
 			Action: entry.Action, ResourceType: "gate_share", ResourceID: entry.NodeID,
-			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: models.AuditOutcomeOK,
+			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: string(models.AuditOutcomeOK),
 			Summary: entry.Summary, Payload: entry.Payload,
 		})
 	})
@@ -411,15 +413,15 @@ func main() {
 			node = ""
 		}
 		summary := mcp.DescribeMCPAudit(tool, args, resultText, isError)
-		auditSvc.Record(services.AuditRecord{
-			Actor:        services.SystemActor(), // MCP host has no Session
-			CallerKind:   models.CallerKindSystem,
+		auditSvc.Record(auditapi.Record{
+			Actor:        audit.SystemActor(), // MCP host has no Session
+			CallerKind:   string(models.CallerKindSystem),
 			Action:       models.AuditActionMCPCall,
 			ResourceType: "mcp",
 			ResourceID:   tool,
 			RunID:        runID,
 			NodeID:       node,
-			Outcome:      outcome,
+			Outcome:      string(outcome),
 			// Semantic summary from original args (before Record masks payload).
 			// History is not backfilled; export emits the stored Summary as-is.
 			Summary: summary.Text,
@@ -467,7 +469,7 @@ func main() {
 		ProfilesRoot:         cfg.Engine.ProfilesRoot,
 		MCPEndpoint:          cfg.Server.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
-		IdleTTL:              time.Duration(settingsSvc.Value(services.KeySandboxIdleTTLMin)) * time.Minute,
+		IdleTTL:              time.Duration(settingsSvc.Value(workspaceapi.KeySandboxIdleTTLMin)) * time.Minute,
 		MemoryTrim:           services.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
 		Max:                  maxSandboxes,
 		SharedAgent:          sharedAgentSvc,
@@ -552,7 +554,7 @@ func main() {
 
 	eng.SetRunFailureAggregator(runSvc)
 
-	notificationSvc := services.NewNotificationService(db, runSvc)
+	notificationSvc := notification.New(db, runSvc)
 
 	coord := shutdown.New(shutdownHTTPTimeout)
 
@@ -565,7 +567,7 @@ func main() {
 	wfSvc := workflow.New(db, projectSvc, agentSvc, nodereg.ValidateNodeTypes, workflowRemoval.RemoveWorkflow)
 
 	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource)
-	fileDelivery.CurrentTurn = func(runID, nodeID string) (services.ArtifactTurn, error) {
+	fileDelivery.CurrentTurn = func(runID, nodeID string) (artifact.Turn, error) {
 		if strings.HasPrefix(runID, models.SoloArtifactRunPrefix) {
 			return soloSvc.CurrentArtifactTurn(runID, nodeID)
 		}
@@ -575,7 +577,7 @@ func main() {
 		}
 		return turn, err
 	}
-	fileDelivery.Published = func(runID, nodeID string, turn services.ArtifactTurn, file models.ArtifactAttachment) {
+	fileDelivery.Published = func(runID, nodeID string, turn artifact.Turn, file models.ArtifactAttachment) {
 		if turn.SessionID != "" {
 			soloSvc.ArtifactDelivered(runID, nodeID, turn, file)
 		} else {
