@@ -33,6 +33,8 @@ None.
 
 ## Public API
 
+`PreviewAgentLanguage` asks Solo for its saved language or Run for the frozen node or shared-run language. The original fallback applies when neither scope yields a language.
+
 Composition and runtime use the operation ports documented in the additional sections below.
 
 ## Allowed dependencies
