@@ -1,0 +1,288 @@
+[
+  {
+    "name": "root_file",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Length": "85",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "text/html; charset=utf-8",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": "<!doctype html><html><head><title>Fixture</title></head><body>root test</body></html>"
+  },
+  {
+    "name": "root_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Length": "9",
+      "Content-Range": "bytes 0-8/85",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "text/html; charset=utf-8",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": "<!doctype"
+  },
+  {
+    "name": "root_multi_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Length": "346",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": [
+      {
+        "Content-Range": "bytes 0-1/85",
+        "Content-Type": "text/html; charset=utf-8",
+        "body": "<!"
+      },
+      {
+        "Content-Range": "bytes 5-8/85",
+        "Content-Type": "text/html; charset=utf-8",
+        "body": "type"
+      }
+    ]
+  },
+  {
+    "name": "root_out_of_range",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Content-Length": "33",
+      "Content-Range": "bytes */85",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY"
+    },
+    "body": "invalid range: failed to overlap\n"
+  },
+  {
+    "name": "root_if_modified_since",
+    "method": "GET",
+    "status": 304,
+    "headers": {
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_if_unmodified_since",
+    "method": "GET",
+    "status": 412,
+    "headers": {
+      "Content-Length": "0",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_with_frames",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Content-Length": "140",
+      "Content-Security-Policy": "frame-ancestors https://frame.example.test",
+      "Content-Type": "text/html; charset=utf-8"
+    },
+    "body": "<!doctype html><html><head><meta name=\"grasp-workspace-framing\" content=\"allowed\"><title>Fixture</title></head><body>root test</body></html>"
+  },
+  {
+    "name": "root_with_frames_range",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Content-Length": "140",
+      "Content-Security-Policy": "frame-ancestors https://frame.example.test",
+      "Content-Type": "text/html; charset=utf-8"
+    },
+    "body": "<!doctype html><html><head><meta name=\"grasp-workspace-framing\" content=\"allowed\"><title>Fixture</title></head><body>root test</body></html>"
+  },
+  {
+    "name": "root_with_frames_if_modified_since",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Content-Length": "140",
+      "Content-Security-Policy": "frame-ancestors https://frame.example.test",
+      "Content-Type": "text/html; charset=utf-8"
+    },
+    "body": "<!doctype html><html><head><meta name=\"grasp-workspace-framing\" content=\"allowed\"><title>Fixture</title></head><body>root test</body></html>"
+  },
+  {
+    "name": "root_file",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Length": "85",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "text/html; charset=utf-8",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Length": "9",
+      "Content-Range": "bytes 0-8/85",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "text/html; charset=utf-8",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_multi_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Length": "346",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_out_of_range",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Content-Length": "33",
+      "Content-Range": "bytes */85",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_if_modified_since",
+    "method": "HEAD",
+    "status": 304,
+    "headers": {
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_if_unmodified_since",
+    "method": "HEAD",
+    "status": 412,
+    "headers": {
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_with_frames",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Content-Length": "140",
+      "Content-Security-Policy": "frame-ancestors https://frame.example.test",
+      "Content-Type": "text/html; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_with_frames_range",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Content-Length": "140",
+      "Content-Security-Policy": "frame-ancestors https://frame.example.test",
+      "Content-Type": "text/html; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_with_frames_if_modified_since",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Content-Length": "140",
+      "Content-Security-Policy": "frame-ancestors https://frame.example.test",
+      "Content-Type": "text/html; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_missing",
+    "method": "GET",
+    "status": 404,
+    "headers": {
+      "Content-Length": "19",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY"
+    },
+    "body": "404 page not found\n"
+  },
+  {
+    "name": "root_with_frames_missing",
+    "method": "GET",
+    "status": 404,
+    "headers": {
+      "Content-Length": "19",
+      "Content-Security-Policy": "frame-ancestors https://frame.example.test",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": "404 page not found\n"
+  },
+  {
+    "name": "root_missing",
+    "method": "HEAD",
+    "status": 404,
+    "headers": {
+      "Content-Length": "19",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY"
+    },
+    "body": ""
+  },
+  {
+    "name": "root_with_frames_missing",
+    "method": "HEAD",
+    "status": 404,
+    "headers": {
+      "Content-Length": "19",
+      "Content-Security-Policy": "frame-ancestors https://frame.example.test",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  }
+]

@@ -69,8 +69,248 @@ tags:
 
   - name: root
     description: Server status and local diagnostics
+  - name: http
+    description: Workspace HTTP shell and browser attachment transport
+  - name: sshgateway
+    description: Workspace SSH gateway connection information
 
 paths:
+  /blobs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Stored attachment ID without the blob URI prefix.
+        schema: {type: string}
+      - {$ref: '#/components/parameters/ArtifactRange'}
+      - {$ref: '#/components/parameters/ArtifactIfRange'}
+      - {$ref: '#/components/parameters/ArtifactIfMatch'}
+      - {$ref: '#/components/parameters/ArtifactIfNoneMatch'}
+    get:
+      operationId: getStoredAttachmentBlob
+      tags: [http]
+      summary: Read a stored attachment
+      description: The response media type comes from supported image bytes, the stored media type, or the attachment name. Seekable storage supports single and multipart byte ranges.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Bytes of the current attachment.
+          headers: &storedBlobFullHeaders
+            Content-Disposition: &storedBlobDisposition
+              description: Inline filename, when the attachment has a name.
+              schema: {type: string}
+            Content-Length:
+              schema: {type: integer, format: int64}
+            Accept-Ranges:
+              description: Set by seekable storage.
+              schema: {type: string, enum: [bytes]}
+            Content-Security-Policy: &storedBlobCsp
+              schema: {type: string, enum: ["sandbox; default-src 'none'"]}
+            X-Content-Type-Options: &storedBlobNoSniff
+              schema: {type: string, enum: [nosniff]}
+          content:
+            '*/*':
+              schema: {type: string, format: binary}
+        '206':
+          description: One byte range, or a multipart body whose parts carry their own Content-Range.
+          headers: &storedBlobPartialHeaders
+            <<: *storedBlobFullHeaders
+            Content-Range:
+              description: Range of the body for a single-range response.
+              schema: {type: string}
+          content:
+            '*/*':
+              schema: {type: string, format: binary}
+            multipart/byteranges:
+              schema: {type: string, format: binary}
+        '304': &storedBlobNotModified
+          description: The existing attachment met the If-None-Match precondition. The response body is empty.
+          headers: &storedBlobConditionalHeaders
+            Content-Disposition: *storedBlobDisposition
+            Content-Security-Policy: *storedBlobCsp
+            X-Content-Type-Options: *storedBlobNoSniff
+        '400':
+          description: The attachment ID is invalid (blob_id_invalid).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The attachment could not be opened (attachment_not_found).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '412': &storedBlobPreconditionFailed
+          description: The If-Match precondition failed. The response body is empty.
+          headers: *storedBlobConditionalHeaders
+        '416':
+          description: The byte-range request is invalid or unsatisfiable.
+          headers: &storedBlobRangeErrorHeaders
+            <<: *storedBlobConditionalHeaders
+            Content-Range:
+              description: Representation length when the requested bytes do not overlap it.
+              schema: {type: string}
+          content:
+            text/plain:
+              schema: {type: string}
+        '500':
+          description: The attachment could not be read or rewound (blob_read_failed).
+          headers: &storedBlobReadErrorHeaders
+            Content-Security-Policy: *storedBlobCsp
+            X-Content-Type-Options: *storedBlobNoSniff
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: Attachment storage is unavailable (blob_store_unavailable).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+    head:
+      operationId: headStoredAttachmentBlob
+      tags: [http]
+      summary: Read response headers for a stored attachment
+      description: The status and headers describe the selected attachment response. HEAD responses have an empty body.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Headers for the full attachment.
+          headers: *storedBlobFullHeaders
+        '206':
+          description: Headers for a single or multipart byte range.
+          headers: *storedBlobPartialHeaders
+        '304': *storedBlobNotModified
+        '400':
+          description: The attachment ID is invalid (blob_id_invalid).
+        '401':
+          description: The browser session is missing or invalid (authentication_required).
+        '403':
+          description: The request origin is rejected (cross_origin_session_request).
+        '404':
+          description: The attachment could not be opened (attachment_not_found).
+        '412': *storedBlobPreconditionFailed
+        '416':
+          description: The byte-range request is invalid or unsatisfiable.
+          headers: *storedBlobRangeErrorHeaders
+        '500':
+          description: The attachment could not be read or rewound (blob_read_failed).
+          headers: *storedBlobReadErrorHeaders
+        '503':
+          description: Attachment storage is unavailable (blob_store_unavailable).
+  /ssh-gateway:
+    get:
+      operationId: getWorkspaceSshGateway
+      tags: [sshgateway]
+      summary: Read this user's SSH gateway connection information
+      description: The service reports its enabled state, its connection details when enabled, and whether the current account can use it and has a registered public key.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Disabled state or enabled connection details. An enabled gateway with an ineligible account returns allowed=false.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/WorkspaceSshGatewayDisabled'}
+                  - {$ref: '#/components/schemas/WorkspaceSshGatewayEnabled'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+  /:
+    servers: [{url: /}]
+    parameters:
+      - {$ref: '#/components/parameters/ArtifactRange'}
+      - {$ref: '#/components/parameters/ArtifactIfRange'}
+      - {$ref: '#/components/parameters/ArtifactIfMatch'}
+      - {$ref: '#/components/parameters/ArtifactIfNoneMatch'}
+      - {$ref: '#/components/parameters/ArtifactIfModifiedSince'}
+      - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
+    get:
+      operationId: getWorkspaceRootPage
+      tags: [http]
+      summary: Read the workspace application shell
+      description: The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its workspace framing marker, including on requests with conditional or range headers.
+      responses:
+        '200':
+          description: Workspace application shell.
+          headers: &workspaceRootFullHeaders
+            Content-Security-Policy: &workspaceRootFramePolicy
+              description: Frame ancestor policy from workspace configuration.
+              schema: {type: string}
+            X-Frame-Options: &workspaceRootNoFrames
+              description: Set when the default frame policy denies framing.
+              schema: {type: string, enum: [DENY]}
+            Last-Modified: &workspaceRootFileDate
+              description: Build file modification time in the file-backed response.
+              schema: {type: string}
+            Content-Length:
+              schema: {type: integer, format: int64}
+            Accept-Ranges:
+              description: Set for a response backed by the file.
+              schema: {type: string, enum: [bytes]}
+          content:
+            text/html:
+              schema: {type: string}
+        '206':
+          description: Selected HTML byte range or multipart byte ranges from the file.
+          headers: &workspaceRootPartialHeaders
+            <<: *workspaceRootFullHeaders
+            Content-Range:
+              description: Range selected in a single-range response.
+              schema: {type: string}
+          content:
+            text/html:
+              schema: {type: string}
+            multipart/byteranges:
+              schema: {type: string, format: binary}
+        '304': &workspaceRootNotModified
+          description: The file met an HTTP cache precondition. The body is empty.
+          headers: &workspaceRootConditionalHeaders
+            Content-Security-Policy: *workspaceRootFramePolicy
+            X-Frame-Options: *workspaceRootNoFrames
+            Last-Modified: *workspaceRootFileDate
+        '404':
+          description: The built workspace HTML file could not be found.
+          headers: &workspaceRootFileErrorHeaders
+            Content-Security-Policy: *workspaceRootFramePolicy
+            X-Frame-Options: *workspaceRootNoFrames
+            X-Content-Type-Options:
+              schema: {type: string, enum: [nosniff]}
+          content:
+            text/plain:
+              schema: {type: string}
+        '412': &workspaceRootPreconditionFailed
+          description: A file precondition failed. The body is empty.
+          headers: *workspaceRootConditionalHeaders
+        '416':
+          description: The requested byte range is invalid or unsatisfiable.
+          headers: &workspaceRootRangeErrorHeaders
+            <<: *workspaceRootFileErrorHeaders
+            Content-Range:
+              description: File size when the requested range does not overlap the file.
+              schema: {type: string}
+          content:
+            text/plain:
+              schema: {type: string}
+    head:
+      operationId: headWorkspaceRootPage
+      tags: [http]
+      summary: Read response headers for the workspace application shell
+      responses:
+        '200':
+          description: Headers for the workspace shell.
+          headers: *workspaceRootFullHeaders
+        '206':
+          description: Headers for a single or multipart byte range.
+          headers: *workspaceRootPartialHeaders
+        '304': *workspaceRootNotModified
+        '404':
+          description: The built workspace HTML file could not be found.
+          headers: *workspaceRootFileErrorHeaders
+        '412': *workspaceRootPreconditionFailed
+        '416':
+          description: The requested byte range is invalid or unsatisfiable.
+          headers: *workspaceRootRangeErrorHeaders
   /projects:
     get:
       operationId: listProjects
@@ -12481,6 +12721,22 @@ components:
         example: run
 
   schemas:
+    WorkspaceSshGatewayDisabled:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: {type: boolean, enum: [false]}
+    WorkspaceSshGatewayEnabled:
+      type: object
+      required: [enabled, host, port, hostKeyFingerprint, adminsOnly, allowed, hasKey]
+      properties:
+        enabled: {type: boolean, enum: [true]}
+        host: {type: string}
+        port: {type: integer}
+        hostKeyFingerprint: {type: string}
+        adminsOnly: {type: boolean}
+        allowed: {type: boolean}
+        hasKey: {type: boolean}
     NodeQueueItemInput:
       type: object
       required: [itemId]

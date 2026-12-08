@@ -1,0 +1,470 @@
+[
+  {
+    "name": "ssh_anonymous",
+    "method": "GET",
+    "status": 401,
+    "headers": {
+      "Content-Length": "82",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "code": "authentication_required",
+      "message": "unauthorized",
+      "error": "unauthorized"
+    }
+  },
+  {
+    "name": "ssh_cross_origin",
+    "method": "GET",
+    "status": 403,
+    "headers": {
+      "Content-Length": "119",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "code": "cross_origin_session_request",
+      "message": "cross_origin_session_request",
+      "error": "cross_origin_session_request"
+    }
+  },
+  {
+    "name": "ssh_disabled",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Content-Length": "17",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "enabled": false
+    }
+  },
+  {
+    "name": "blob_anonymous",
+    "method": "GET",
+    "status": 401,
+    "headers": {
+      "Content-Length": "82",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "code": "authentication_required",
+      "message": "unauthorized",
+      "error": "unauthorized"
+    }
+  },
+  {
+    "name": "blob_cross_origin",
+    "method": "GET",
+    "status": 403,
+    "headers": {
+      "Content-Length": "119",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "code": "cross_origin_session_request",
+      "message": "cross_origin_session_request",
+      "error": "cross_origin_session_request"
+    }
+  },
+  {
+    "name": "blob_invalid",
+    "method": "GET",
+    "status": 400,
+    "headers": {
+      "Content-Length": "80",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "code": "blob_id_invalid",
+      "message": "invalid blob id",
+      "error": "invalid blob id"
+    }
+  },
+  {
+    "name": "blob_missing",
+    "method": "GET",
+    "status": 404,
+    "headers": {
+      "Content-Length": "83",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "code": "attachment_not_found",
+      "message": "blob not found",
+      "error": "blob not found"
+    }
+  },
+  {
+    "name": "blob_full",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "16",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "audio/mpeg",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": "0123456789ABCDEF"
+  },
+  {
+    "name": "blob_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/16",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "audio/mpeg",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": "2345"
+  },
+  {
+    "name": "blob_multi_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "316",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": [
+      {
+        "Content-Range": "bytes 0-1/16",
+        "Content-Type": "audio/mpeg",
+        "body": "01"
+      },
+      {
+        "Content-Range": "bytes 6-7/16",
+        "Content-Type": "audio/mpeg",
+        "body": "67"
+      }
+    ]
+  },
+  {
+    "name": "blob_range_outside",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "33",
+      "Content-Range": "bytes */16",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": "invalid range: failed to overlap\n"
+  },
+  {
+    "name": "blob_range_malformed",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "14",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": "invalid range\n"
+  },
+  {
+    "name": "blob_if_none_match_star",
+    "method": "GET",
+    "status": 304,
+    "headers": {
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_if_match_absent",
+    "method": "GET",
+    "status": 412,
+    "headers": {
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "0",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "audio/mpeg",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_if_range_mismatch",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "16",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "audio/mpeg",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": "0123456789ABCDEF"
+  },
+  {
+    "name": "blob_anonymous",
+    "method": "HEAD",
+    "status": 401,
+    "headers": {
+      "Content-Length": "82",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_cross_origin",
+    "method": "HEAD",
+    "status": 403,
+    "headers": {
+      "Content-Length": "119",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_invalid",
+    "method": "HEAD",
+    "status": 400,
+    "headers": {
+      "Content-Length": "80",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_missing",
+    "method": "HEAD",
+    "status": 404,
+    "headers": {
+      "Content-Length": "83",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_full",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "16",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "audio/mpeg",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/16",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "audio/mpeg",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_multi_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "316",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_range_outside",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "33",
+      "Content-Range": "bytes */16",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_range_malformed",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "14",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_if_none_match_star",
+    "method": "HEAD",
+    "status": 304,
+    "headers": {
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_if_match_absent",
+    "method": "HEAD",
+    "status": 412,
+    "headers": {
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "audio/mpeg",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "blob_if_range_mismatch",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": "inline; filename=voice.mp3",
+      "Content-Length": "16",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "audio/mpeg",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "ssh_enabled_regular",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Content-Length": "141",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "adminsOnly": true,
+      "allowed": false,
+      "enabled": true,
+      "hasKey": false,
+      "host": "ssh.example.test",
+      "hostKeyFingerprint": "SHA256:fixture",
+      "port": 2222
+    }
+  },
+  {
+    "name": "ssh_enabled_admin",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Content-Length": "139",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "adminsOnly": true,
+      "allowed": true,
+      "enabled": true,
+      "hasKey": true,
+      "host": "ssh.example.test",
+      "hostKeyFingerprint": "SHA256:fixture",
+      "port": 2222
+    }
+  },
+  {
+    "name": "blob_store_disabled",
+    "method": "GET",
+    "status": 503,
+    "headers": {
+      "Content-Length": "101",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "code": "blob_store_unavailable",
+      "message": "blob store unavailable",
+      "error": "blob store unavailable"
+    }
+  },
+  {
+    "name": "blob_store_disabled",
+    "method": "HEAD",
+    "status": 503,
+    "headers": {
+      "Content-Length": "101",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "ssh_enabled_open_key_service_absent",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Content-Length": "141",
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "adminsOnly": false,
+      "allowed": true,
+      "enabled": true,
+      "hasKey": false,
+      "host": "ssh.example.test",
+      "hostKeyFingerprint": "SHA256:fixture",
+      "port": 2222
+    }
+  },
+  {
+    "name": "blob_read_failed",
+    "method": "GET",
+    "status": 500,
+    "headers": {
+      "Content-Length": "83",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "code": "blob_read_failed",
+      "message": "blob read failed",
+      "error": "blob read failed"
+    }
+  },
+  {
+    "name": "blob_read_failed",
+    "method": "HEAD",
+    "status": 500,
+    "headers": {
+      "Content-Length": "83",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  }
+]
