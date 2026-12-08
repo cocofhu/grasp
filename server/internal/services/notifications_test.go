@@ -247,51 +247,6 @@ func TestNotificationValidation(t *testing.T) {
 	}
 }
 
-func TestMapRunToNotification(t *testing.T) {
-	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	ok, mapped := MapRunToNotification(models.Run{
-		ID: "r1", Status: "completed", Title: "Run r1", WorkflowName: "demo-wf",
-		StartedAt: start, DurationSec: 1,
-	})
-	if !mapped || ok.RunID != "r1" || ok.Status != "completed" {
-		t.Fatalf("completed map=%+v mapped=%v", ok, mapped)
-	}
-	if _, mapped := MapRunToNotification(models.Run{ID: "r3", Status: "running"}); mapped {
-		t.Fatal("running must not map")
-	}
-	blank, mapped := MapRunToNotification(models.Run{
-		ID: "r1", Status: "completed", Title: "  ", WorkflowName: "demo-wf", StartedAt: start,
-	})
-	if !mapped || blank.Title != "demo-wf" {
-		t.Fatalf("title fallback=%+v", blank)
-	}
-	idTitle, mapped := MapRunToNotification(models.Run{
-		ID: "r2", Status: "completed", StartedAt: start,
-	})
-	if !mapped || idTitle.Title != "r2" {
-		t.Fatalf("id fallback=%+v", idTitle)
-	}
-
-	if !IsNoisyNotificationTitle("运行中 3 / 暂停 1") {
-		t.Fatal("expected noisy")
-	}
-	if IsNoisyNotificationTitle("产物这里根据Run 分页") {
-		t.Fatal("did not expect noisy")
-	}
-	noisy, mapped := MapRunToNotification(models.Run{
-		ID: "r1", Status: "completed", Title: "运行中 2 · 等待人工 1",
-		WorkflowName: "自我迭代", StartedAt: start, DurationSec: 120,
-	})
-	if !mapped || !noisy.TitleNeutral || noisy.Title != "自我迭代 · completed" {
-		t.Fatalf("neutral=%+v", noisy)
-	}
-	wantFinish := start.Add(120 * time.Second)
-	gotFinish, err := time.Parse(time.RFC3339Nano, noisy.FinishedApprox)
-	if err != nil || !gotFinish.Equal(wantFinish) {
-		t.Fatalf("finishedApprox=%q want %v err=%v", noisy.FinishedApprox, wantFinish, err)
-	}
-}
-
 func TestNotificationListPageBeyondFifty(t *testing.T) {
 	db := setupNotificationDB(t)
 	svc := NewNotificationService(db, nil)

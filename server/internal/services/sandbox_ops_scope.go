@@ -13,6 +13,7 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, 
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
 	s.soloResident = soloResidentPorts{
+		language:     soloSessionLanguage,
 		appliedAgent: s.appliedSoloAgent,
 		platformMCP:  s.soloPlatformSpecs,
 		reconcile:    s.reconcileSoloSandbox,

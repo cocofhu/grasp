@@ -72,8 +72,5 @@ func appliedChatModelID(row *models.SoloSession) string {
 	if row == nil {
 		return ""
 	}
-	if row.AppliedModelSet {
-		return strings.TrimSpace(row.AppliedModelID)
-	}
-	return strings.TrimSpace(row.InitialModelID)
+	return modelrouting.AppliedOrInitialModelID(row.AppliedModelSet, row.AppliedModelID, row.InitialModelID)
 }

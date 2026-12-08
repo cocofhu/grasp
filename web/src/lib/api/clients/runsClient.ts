@@ -10,6 +10,7 @@ import type {
   NodeTakeoverResult,
 } from '../../shared/types'
 import type { DialogueState } from '../../chat/dialogueState'
+import type { components } from '../generated/openapi'
 import type { InboxContextResponse, InboxLeftPending } from '../../inbox/inboxContext'
 import type { RunChainResponse } from '../../inbox/runConversationChain'
 import type { EmbedTicket } from '../../inbox/embedChat'
@@ -30,19 +31,8 @@ import type {
   SteerOutcome,
 } from '../apiTypes'
 
-export type VisitModelChoice = {
-  runId?: string
-  nodeId?: string
-  iteration?: number
-  currentConfigurationId?: string
-  currentModelId?: string
-  currentModelSet?: boolean
-  reasoningEffort?: string
-  serviceTier?: string
-  serviceTiers?: string[]
-  modelNotice?: string
-  backend?: string
-}
+export type VisitModelChoice = Partial<components['schemas']['ShareAppModelChoice']>
+type VisitModelInput = components['schemas']['VisitModelInput']
 
 type SharePermissionPreset = NonNullable<GateShareInboxStatus['permissionPreset']>
 type ShareLinkResult = {
@@ -336,7 +326,7 @@ export const runsClient = {
         ...(body.modelId === undefined ? {} : { modelId: body.modelId }),
         ...(body.reasoningEffort === undefined ? {} : { reasoningEffort: body.reasoningEffort }),
         ...(body.serviceTier === undefined ? {} : { serviceTier: body.serviceTier }),
-      }),
+      } satisfies VisitModelInput),
     }),
   reactReply: (
     runId: string,
