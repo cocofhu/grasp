@@ -32,7 +32,7 @@ func (h *Handlers) PublicAppPreviewMainCancel(c *gin.Context) {
 		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.PreviewTurnInvalid, "Specify a valid turn to stop", nil), "invalid_turn", nil)
 		return
 	}
-	if sb.Purpose == models.SandboxPurposeSolo {
+	if sb.Solo {
 		if h.Solo == nil {
 			writeLegacyError(c, errSoloUnavailable, "unavailable", nil)
 			return

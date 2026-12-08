@@ -7,6 +7,8 @@ import (
 	"context"
 	"sync"
 
+	registryapi "github.com/cocofhu/grasp/internal/preview/api"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
@@ -60,8 +62,9 @@ type Handlers struct {
 	Eng                 *engine.Engine
 	MCP                 *mcp.Host
 	Solo                *services.SoloService
-	Preview             *services.PreviewService
-	Issues              *services.IssueService
+	Preview             registryapi.Access
+	PreviewLanguage     registryapi.SandboxLanguage
+	Issues              registryapi.Feedback
 	Notifications       *services.NotificationService
 	Settings            *services.SettingsService
 	Shutdown            *shutdown.Coordinator

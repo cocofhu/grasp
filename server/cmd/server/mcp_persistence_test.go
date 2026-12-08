@@ -7,6 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	preview "github.com/cocofhu/grasp/internal/preview"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -65,12 +69,12 @@ func TestSoloHistoryMCPRestoresScopeAndRevokesOldSandbox(t *testing.T) {
 	if err := db.Create(&models.SoloMessage{ID: "foreign-source", SessionID: "other-user-thread", Role: "user", Content: "other user's private task"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	preview := services.NewPreviewService(db, nil)
-	preview.SetAgents(agents)
+	preview := previewtest.New(db, nil, preview.Options{})
+	preview.SetAgentsForTest(agents)
 	host := mcp.NewHost(services.NewArtifactService(db))
 	host.AddScopeSource(services.SandboxScopes(db, agents))
 	wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
-	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) {
+	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := preview.SoloMCPBinding(runID)
 		return row, ok
 	}))
@@ -140,8 +144,8 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			preview := services.NewPreviewService(db, nil)
-			preview.SetAgents(agents)
+			preview := previewtest.New(db, nil, preview.Options{})
+			preview.SetAgentsForTest(agents)
 			// A fresh host has no in-memory state for the namespace.
 			host := mcp.NewHost(services.NewArtifactService(db))
 			host.AddScopeSource(services.SandboxScopes(db, agents))
@@ -218,7 +222,7 @@ func TestArtifactMCPPersistenceResolvesWorkflowNode(t *testing.T) {
 				}
 			}
 			host := mcp.NewHost(services.NewArtifactService(db))
-			wireArtifactMCPPersistence(host, db, runmodule.New(db), services.NewPreviewService(db, nil))
+			wireArtifactMCPPersistence(host, db, runmodule.New(db), previewtest.New(db, nil, preview.Options{}))
 			if got := host.ActiveLanguage(run.ID); got != wantLanguage {
 				t.Fatalf("restored workflow language = %q, want %q", got, wantLanguage)
 			}

@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
@@ -56,7 +60,7 @@ func setupReviewEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }
@@ -360,7 +364,7 @@ func setupGateReactEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	artsSvc := services.NewArtifactService(db)
 	host := mcp.NewHost(artsSvc)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, artsSvc, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
+	eng := New(db, provider, host, artsSvc, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }

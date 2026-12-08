@@ -19,6 +19,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/workflow"
@@ -344,7 +350,9 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
-	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db))
+	// Preview feedback is snapshotted into the run when its review resumes.
+	issueSvc := preview.NewIssues(db, runSvc, blobStore)
+	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db), preview.NewSessions(db), issueSvc)
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
@@ -509,15 +517,16 @@ func main() {
 
 	settingsSvc.Bind(eng, sbxSvc)
 
-	previewSvc := services.NewPreviewService(db, sbxMgr)
-	previewSvc.SetAgents(agentSvc)
-	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) {
+	previewSvc := preview.New(db, sbxMgr, preview.Options{
+		Agents: agentSvc, Runs: runSvc, Sandboxes: sandboxrecords.NewPreviewRecords(db),
+		ShowDesktopURL: browserSvc.ShowURL,
+	})
+	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
 		return row, ok
 	}))
 	wireArtifactMCPPersistence(host, db, runSvc, previewSvc)
 	host.SetSoloArtifactPreviewHook(previewSvc.PinSoloArtifact)
-	previewSvc.SetBrowser(browserSvc)
 	previewExposePolicy := cfg.PreviewExposePolicy()
 	for _, s := range previewExposePolicy.Summaries() {
 		conn := s.ConnID
@@ -536,12 +545,6 @@ func main() {
 	host.SetPreviewProxyHardening(cfg.Sandbox.PreviewProxyHardening())
 	host.SetPreviewExposePolicy(previewExposePolicy)
 
-	// Preview feedback: humans report problems from the preview UI (one-way).
-	// The engine snapshots them into the preview_issues run variable at gate
-	// resume so a downstream node consumes them via {{vars.preview_issues}}.
-	issueSvc := services.NewIssueService(db)
-	issueSvc.SetBlobStore(blobStore)
-	eng.SetIssueService(issueSvc)
 	eng.SetRunFailureAggregator(runSvc)
 
 	notificationSvc := services.NewNotificationService(db, runSvc)
@@ -574,23 +577,26 @@ func main() {
 	githubDevice := services.NewGitHubDeviceFlowService(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
 	credentialSvc.SetGitHubLoginLookup(githubDevice.LookupLogin)
 	h := &handlers.Handlers{
-		WF:                  wfSvc,
-		WorkflowEdit:        wfSvc,
-		WorkflowHistory:     wfSvc,
-		Workspace:           workspaceSvc,
-		Runs:                runSvc,
-		Inbox:               services.NewInboxService(db, runSvc),
-		VisitModels:         services.NewVisitModels(db),
-		Arts:                artifactModule.API(),
-		APIKeys:             identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
-		Agents:              agentSvc,
-		AgentWorkspace:      agentSvc,
-		SharedAgent:         sharedAgentSvc,
-		Dash:                services.NewDashboardService(db, workspaceSvc),
-		Sbx:                 sbxSvc,
-		SandboxGuest:        services.NewSandboxGuest(sbxSvc),
-		Changes:             changes.Reader(),
-		Preview:             previewSvc,
+		WF:              wfSvc,
+		WorkflowEdit:    wfSvc,
+		WorkflowHistory: wfSvc,
+		Workspace:       workspaceSvc,
+		Runs:            runSvc,
+		Inbox:           services.NewInboxService(db, runSvc),
+		VisitModels:     services.NewVisitModels(db),
+		Arts:            artifactModule.API(),
+		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
+		Agents:          agentSvc,
+		AgentWorkspace:  agentSvc,
+		SharedAgent:     sharedAgentSvc,
+		Dash:            services.NewDashboardService(db, workspaceSvc),
+		Sbx:             sbxSvc,
+		SandboxGuest:    services.NewSandboxGuest(sbxSvc),
+		Changes:         changes.Reader(),
+		Preview:         previewSvc,
+		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
+			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+		},
 		Issues:              issueSvc,
 		Notifications:       notificationSvc,
 		Eng:                 eng,

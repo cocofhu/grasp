@@ -78,7 +78,7 @@ func (t *previewGuestTurns) cancel(id string) {
 	}
 }
 
-func (h *Handlers) writePreviewGuestModelCatalog(c *gin.Context, sb models.Sandbox) {
+func (h *Handlers) writePreviewGuestModelCatalog(c *gin.Context, sb sandboxapi.PreviewBinding) {
 	if h.Sbx == nil {
 		writeError(c, errModelCatalogUnavailable)
 		return
@@ -115,7 +115,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 		return
 	}
 	target := sandboxapi.GuestTarget{
-		ID: sb.ID, Profile: sb.Profile, Solo: sb.Purpose == models.SandboxPurposeSolo,
+		ID: sb.ID, Profile: sb.Profile, Solo: sb.Solo,
 		RunID: sb.RunID, NodeID: sb.NodeID, ThreadID: sb.ThreadID,
 	}
 	u := upgrader
@@ -130,7 +130,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 	requests := make(chan previewGuestRequest, 1)
 	go readPreviewGuestRequests(ctx, cancel, conn, requests, &previewGuestTurns{})
 	go h.watchAppPreviewChat(ctx, cancel, conn, claims)
-	language := h.Preview.SandboxAgentLanguage(target.Solo, target.ThreadID, target.RunID, target.NodeID)
+	language := h.PreviewLanguage.Resolve(target.Solo, target.ThreadID, target.RunID, target.NodeID)
 	readerLanguage := requestLanguage(c)
 	var client *sandbox.ACPClient
 	var closeChat func()

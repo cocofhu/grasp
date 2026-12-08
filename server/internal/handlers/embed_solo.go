@@ -3,6 +3,8 @@ package handlers
 import (
 	"net/http"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
@@ -40,7 +42,7 @@ func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 	})
 }
 
-func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.EmbedClaims, models.Sandbox) {
+func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.EmbedClaims, sandboxapi.PreviewBinding) {
 	c.Header("Cache-Control", "no-store")
 	runID := c.Param("runId")
 	if h.Solo != nil && h.Embed != nil && h.Preview != nil {
@@ -54,7 +56,7 @@ func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.E
 	}
 	c.Abort()
 	writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
-	return nil, models.Sandbox{}
+	return nil, sandboxapi.PreviewBinding{}
 }
 
 // AuthorizeSoloEmbed is used only by the drawer's allowlisted Solo routes.

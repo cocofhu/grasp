@@ -8,7 +8,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
+
+	previewtypes "github.com/cocofhu/grasp/internal/preview/types"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -77,55 +78,11 @@ var liveSIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{6,64}$`)
 // ValidLiveSID reports whether sid is a well-formed Live session id.
 func ValidLiveSID(sid string) bool { return liveSIDPattern.MatchString(sid) }
 
-// LiveVariant is one variant the agent reported.
-type LiveVariant struct {
-	N     int    `json:"n"`
-	Label string `json:"label,omitempty"`
-}
+// LiveVariant and LiveSession are the shared values used to render Live dialogue.
+type LiveVariant = previewtypes.LiveVariant
+type LiveSession = previewtypes.LiveSession
 
-// LiveSession is the durable record of one Live variant session: who asked,
-// on which node, and where it stands. The page rebuilds its UI from source
-// markers; this row drives the chat card, dedupe and the confirm gate.
-type LiveSession struct {
-	ID       string          `gorm:"primaryKey;size:64" json:"sid"`
-	RunID    string          `gorm:"index:idx_live_run_node;size:64;not null" json:"runId"`
-	NodeID   string          `gorm:"index:idx_live_run_node;size:128;not null" json:"nodeId"`
-	Owner    string          `gorm:"size:128" json:"-"`
-	Mode     LiveSessionMode `gorm:"size:16" json:"mode"` // replace | insert | steer
-	Action   LiveAction      `gorm:"size:32" json:"action,omitempty"`
-	Prompt   string          `json:"prompt,omitempty"`
-	Count    int             `json:"count,omitempty"`
-	Selector string          `json:"selector,omitempty"`
-	Summary  string          `json:"summary,omitempty"` // tag + visible text
-	URL      string          `json:"url,omitempty"`
-	State    LiveState       `gorm:"size:16;index" json:"state"`
-	File     string          `json:"file,omitempty"`
-	Variants []LiveVariant   `gorm:"serializer:json" json:"variants,omitempty"`
-	Selected int             `json:"selected,omitempty"`
-	// FinalParams is the immutable parameter snapshot used for adoption.
-	FinalParams map[string]any `gorm:"serializer:json" json:"-"`
-	RetryAccept bool           `json:"retryAccept,omitempty"`
-	// MountAutoReported caps page-detected mount_failed at one per attempt:
-	// every open preview tab and reload would otherwise report again after
-	// each agent "ready", looping without the person doing anything.
-	MountAutoReported bool      `json:"mountAutoReported,omitempty"`
-	Error             string    `json:"error,omitempty"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
-}
-
-// Open reports whether the session still has (or will have) preview markers
-// in source.
-func (s *LiveSession) Open() bool { return LiveStateOpen(s.State) }
-
-// LiveStateOpen reports whether state is non-terminal.
-func LiveStateOpen(state LiveState) bool {
-	switch state {
-	case LiveStateAccepted, LiveStateDiscarded, LiveStateDone:
-		return false
-	} //exhaustive:ignore The predicate singles out states that close a live session.
-	return true
-}
+func LiveStateOpen(state LiveState) bool { return previewtypes.LiveStateOpen(state) }
 
 // LiveElement describes the picked element (or insert anchor).
 type LiveElement struct {

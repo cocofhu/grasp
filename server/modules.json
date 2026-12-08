@@ -294,6 +294,7 @@
         "mcp",
         "reference",
         "run",
+        "sandbox",
         "solo"
       ]
     },
@@ -429,7 +430,8 @@
       "tables": [],
       "deps": [
         "artifact",
-        "pagebridge"
+        "pagebridge",
+        "preview"
       ]
     },
     "modelconfig": {
@@ -580,6 +582,7 @@
         "internal/models/nodereg",
         "internal/nodetype",
         "internal/opencodecatalog",
+        "internal/preview/types",
         "internal/previewexpose",
         "internal/previewexpose/api",
         "internal/previewexpose/origin",
@@ -604,9 +607,11 @@
       "context": "产物、预览与工具",
       "summary": "应用预览、问题与实时会话",
       "paths": [
-        "internal/services/issue.go",
-        "internal/services/preview.go",
-        "internal/services/preview_listener.go"
+        "internal/preview",
+        "internal/preview/api",
+        "internal/preview/internal/fixture",
+        "internal/preview/internal/store",
+        "internal/preview/schema"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/live-sessions",
@@ -624,10 +629,8 @@
       ],
       "deps": [
         "agentcatalog",
-        "browser",
-        "mcp",
-        "sandbox",
-        "workflow"
+        "run",
+        "sandbox"
       ]
     },
     "project": {
@@ -840,6 +843,7 @@
       "context": "沙箱与执行",
       "summary": "沙箱状态、容量、绑定与日志",
       "paths": [
+        "internal/sandbox",
         "internal/sandbox/api",
         "internal/services/language.go",
         "internal/services/maintenance.go",
@@ -1054,6 +1058,7 @@
         "internal/mcp/toolreg/toolregtest",
         "internal/nodereg/noderegtest",
         "internal/plugintest",
+        "internal/preview/previewtest",
         "internal/previewexpose/previewexposetest",
         "internal/project/projecttest",
         "internal/runtime/adaptertest",

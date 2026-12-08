@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
@@ -116,7 +117,7 @@ func TestPreviewMainFanoutSharesSnapshotsAndCoalescesSlowViewers(t *testing.T) {
 
 func TestPreviewMainStreamIsReleasedByItsLastViewer(t *testing.T) {
 	link := &shareapi.Link{RunID: "run", NodeID: "node", CreatedBy: "owner", Iteration: 1}
-	sandbox := models.Sandbox{ID: 42}
+	sandbox := sandboxapi.PreviewBinding{ID: 42}
 	key := previewMainStreamKey{link.RunID, link.NodeID, link.CreatedBy, sandbox.ID, link.Iteration}
 	cancellations := 0
 	stream := &previewMainStream{

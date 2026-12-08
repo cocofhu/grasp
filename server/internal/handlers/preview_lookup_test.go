@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/preview"
+	"github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 
 	"github.com/cocofhu/grasp/internal/browser"
@@ -37,7 +40,7 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcp.NewHost(services.NewArtifactService(db))
 	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
-	preview := services.NewPreviewService(db, mgr)
+	preview := previewtest.New(db, mgr, preview.Options{})
 	hostMCP.SetPreviewStore(preview)
 
 	_ = preview.ReplacePreview(mcp.PreviewPort{

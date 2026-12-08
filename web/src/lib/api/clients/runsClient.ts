@@ -10,7 +10,7 @@ import type {
   NodeTakeoverResult,
 } from '../../shared/types'
 import type { DialogueState } from '../../chat/dialogueState'
-import type { components } from '../generated/openapi'
+import type { components, operations } from '../generated/openapi'
 import type { InboxContextResponse, InboxLeftPending } from '../../inbox/inboxContext'
 import type { RunChainResponse } from '../../inbox/runConversationChain'
 import type { EmbedTicket } from '../../inbox/embedChat'
@@ -37,6 +37,9 @@ import type {
 
 export type VisitModelChoice = Partial<components['schemas']['ShareAppModelChoice']>
 type VisitModelInput = components['schemas']['VisitModelInput']
+type PreviewIssueInput = operations['createRunNodePreviewIssue']['requestBody']['content']['application/json']
+type PreviewIssueDeleteResult = operations['deleteRunNodePreviewIssue']['responses'][200]['content']['application/json']
+type RunNodeLiveSessions = operations['listRunNodeLiveSessions']['responses'][200]['content']['application/json']
 
 type SharePermissionPreset = NonNullable<GateShareInboxStatus['permissionPreset']>
 type ShareLinkResult = {
@@ -485,15 +488,15 @@ export const runsClient = {
   ) =>
     req<PreviewIssue>(`/runs/${runId}/nodes/${nodeId}/preview-issues`, {
       method: 'POST',
-      body: JSON.stringify({ body, selector, port, images }),
+      body: JSON.stringify({ body, selector, port, images } satisfies PreviewIssueInput),
     }),
   deletePreviewIssue: (runId: string, nodeId: string, issueId: string) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/preview-issues/${issueId}`, {
+    req<PreviewIssueDeleteResult>(`/runs/${runId}/nodes/${nodeId}/preview-issues/${issueId}`, {
       method: 'DELETE',
     }),
   /** Node Live variant sessions (newest first); raw sessions, parse with parseLiveSession. */
   liveSessions: (runId: string, nodeId: string) =>
-    req<{ enabled?: boolean; sessions?: unknown[] }>(`/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/live-sessions`),
+    req<RunNodeLiveSessions>(`/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/live-sessions`),
   /** One-shot ticket for the direct-preview chat drawer (see lib/inbox/embedChat). */
   embedTicket: (runId: string, nodeId: string) =>
     req<EmbedTicket>(`/runs/${runId}/nodes/${nodeId}/embed-ticket`, { method: 'POST' }),

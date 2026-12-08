@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
@@ -13,11 +15,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handlers) appPreviewReferenceScope(link *shareapi.Link, sb models.Sandbox) (refapi.Scope, bool) {
+func (h *Handlers) appPreviewReferenceScope(link *shareapi.Link, sb sandboxapi.PreviewBinding) (refapi.Scope, bool) {
 	if h.Solo == nil {
 		return refapi.Scope{}, false
 	}
-	if sb.Purpose == models.SandboxPurposeSolo {
+	if sb.Solo {
 		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
 		if err != nil {
 			return refapi.Scope{}, false
@@ -53,7 +55,7 @@ func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *shareapi.Link, sb models.Sandbox, inputs []services.ReferenceInput) ([]models.MessageReference, error) {
+func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *shareapi.Link, sb sandboxapi.PreviewBinding, inputs []services.ReferenceInput) ([]models.MessageReference, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}

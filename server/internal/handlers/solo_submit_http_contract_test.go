@@ -21,7 +21,7 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
-	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
+	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chat := &m4SoloSubmitChatter{
 		m4SoloQueueChatter: m4SoloQueueChatter{started: make(chan struct{}, 1)},
 		steered:            make(chan string, 2),

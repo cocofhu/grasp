@@ -31,7 +31,7 @@ func (h *Handlers) PublicAppPreviewMainEvents(c *gin.Context) {
 		c.Status(http.StatusUnauthorized)
 		return
 	}
-	if (sb.Purpose == models.SandboxPurposeSolo && h.Solo == nil) || (sb.Purpose != models.SandboxPurposeSolo && h.Eng == nil) {
+	if (sb.Solo && h.Solo == nil) || (!sb.Solo && h.Eng == nil) {
 		writePreviewMainError(c, errPreviewMainServiceUnavailable)
 		return
 	}

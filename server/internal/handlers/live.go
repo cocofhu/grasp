@@ -5,8 +5,9 @@ import (
 	"net/http"
 	"strings"
 
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
@@ -22,14 +23,14 @@ func (h *Handlers) LiveSessions(c *gin.Context) {
 func liveSessionsBody(h *Handlers, runID, nodeID string) gin.H {
 	sessions := h.Eng.LiveSessions(runID, nodeID, false)
 	if sessions == nil {
-		sessions = []models.LiveSession{}
+		sessions = []previewapi.Session{}
 	}
 	return gin.H{"enabled": h.Eng.LiveEnabled(runID, nodeID), "sessions": sessions}
 }
 
 // publicLiveSession strips run ids and owners from a session for share-link
 // and drawer viewers (same fields as the public live frame).
-func publicLiveSession(s *models.LiveSession) map[string]any {
+func publicLiveSession(s *previewapi.Session) map[string]any {
 	if s == nil {
 		return nil
 	}
@@ -73,7 +74,7 @@ func (h *Handlers) publicLiveLookup(c *gin.Context, token string) (*shareapi.Loo
 		return nil, false
 	}
 	if publicShareKind(lookup) != shareapi.KindReview {
-		c.JSON(http.StatusOK, gin.H{"status": shareapi.StateActive, "enabled": false, "sessions": []models.LiveSession{}})
+		c.JSON(http.StatusOK, gin.H{"status": shareapi.StateActive, "enabled": false, "sessions": []previewapi.Session{}})
 		return nil, false
 	}
 	return lookup, true

@@ -2,6 +2,7 @@ package models
 
 import (
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	previewtypes "github.com/cocofhu/grasp/internal/preview/types"
 	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 )
 
@@ -85,25 +86,19 @@ const (
 	HandoffSourcePlatform HandoffSource = "platform"
 )
 
-// PreviewIssueStatus is the state of a feedback item in PreviewIssue.Status.
-//
-//grasp:enum
-type PreviewIssueStatus string
+type PreviewIssueStatus = previewtypes.PreviewIssueStatus
 
 const (
-	PreviewIssueStatusOpen     PreviewIssueStatus = "open"
-	PreviewIssueStatusResolved PreviewIssueStatus = "resolved"
+	PreviewIssueStatusOpen     = previewtypes.PreviewIssueStatusOpen
+	PreviewIssueStatusResolved = previewtypes.PreviewIssueStatusResolved
 )
 
-// PreviewPortKind identifies the endpoint registered in RunPreviewPort.Kind.
-//
-//grasp:enum
-type PreviewPortKind string
+type PreviewPortKind = previewtypes.PreviewPortKind
 
 const (
-	PreviewPortKindUnset PreviewPortKind = ""
-	PreviewPortKindPort  PreviewPortKind = "port"
-	PreviewPortKindURL   PreviewPortKind = "url"
+	PreviewPortKindUnset = previewtypes.PreviewPortKindUnset
+	PreviewPortKindPort  = previewtypes.PreviewPortKindPort
+	PreviewPortKindURL   = previewtypes.PreviewPortKindURL
 )
 
 // WorkspaceChangeKind identifies the owner of a change baseline or snapshot.

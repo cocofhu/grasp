@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	preview "github.com/cocofhu/grasp/internal/preview"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -82,9 +85,9 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			svc := NewPreviewService(db, nil)
+			svc := previewtest.New(db, nil, preview.Options{})
 			if !tc.noCatalog {
-				svc.SetAgents(agents)
+				svc.SetAgentsForTest(agents)
 			}
 			nodeID := tc.nodeID
 			if nodeID == "" {
@@ -110,10 +113,10 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 
 func TestPreviewServiceWorkflowSharedKeepsGraphPermissions(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewPreviewService(db, nil)
+	svc := previewtest.New(db, nil, preview.Options{})
 	// A workflow keeps its snapshotted graph permissions, even when its shared
 	// sandbox's current Agent configuration has a different preview grant.
-	svc.SetAgents(fakeAgentLookup{"current-agent": {Name: "current-agent", Capabilities: testAutoCaps}})
+	svc.SetAgentsForTest(fakeAgentLookup{"current-agent": {Name: "current-agent", Capabilities: testAutoCaps}})
 	run := models.Run{ID: "shared-workflow", Graph: models.Graph{Nodes: []models.Node{
 		agentNode("n1", "preview", testReviewCaps), agentNode("n2", "plain", testAutoCaps),
 	}}}
@@ -137,8 +140,8 @@ func TestPreviewServiceWorkflowSharedKeepsGraphPermissions(t *testing.T) {
 
 func TestPreviewServiceSoloDatabaseFailureDoesNotGrantPreview(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewPreviewService(db, nil)
-	svc.SetAgents(fakeAgentLookup{"preview-agent": {Name: "preview-agent", Capabilities: testReviewCaps}})
+	svc := previewtest.New(db, nil, preview.Options{})
+	svc.SetAgentsForTest(fakeAgentLookup{"preview-agent": {Name: "preview-agent", Capabilities: testReviewCaps}})
 	sb := models.Sandbox{Name: "sb-solo", RunID: "solo-current", ThreadID: "session", Profile: "preview-agent", Purpose: models.SandboxPurposeSolo}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
@@ -155,10 +158,10 @@ func TestPreviewServiceSoloDatabaseFailureDoesNotGrantPreview(t *testing.T) {
 	if svc.DirectPreview(sb.RunID, "solo") {
 		t.Fatal("a failed workflow query must not be treated as a missing workflow")
 	}
-	if _, _, _, ok := (&PreviewService{}).SoloMCPBinding(sb.RunID); ok {
+	if _, _, _, ok := (&preview.Service{}).SoloMCPBinding(sb.RunID); ok {
 		t.Fatal("unconfigured service returned a Solo binding")
 	}
-	if _, ok := (&PreviewService{}).SandboxForRunNode(sb.RunID, "solo"); ok {
+	if _, ok := (&preview.Service{}).SandboxForRunNode(sb.RunID, "solo"); ok {
 		t.Fatal("unconfigured service resolved a sandbox")
 	}
 	if _, ok := svc.SandboxForRunNode("", "solo"); ok {
@@ -182,7 +185,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	// The real platform probe must reach the published injector, whose header
 	// proves it now serves app port 3080 rather than a previous preview.
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set(injectUpstreamHeader, "3080")
+		w.Header().Set("X-Grasp-Upstream", "3080")
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(app.Close)
@@ -190,8 +193,8 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	fg.Seed("sb-solo")
 	fg.SetEndpoints("sb-solo", map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "18081": app.Listener.Addr().String()})
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	svc := NewPreviewService(db, mgr)
-	svc.SetAgents(agents)
+	svc := previewtest.New(db, mgr, preview.Options{})
+	svc.SetAgentsForTest(agents)
 	host := mcp.NewHost(NewArtifactService(db))
 	host.SetPreviewStore(svc)
 	host.SetPreviewSandboxOps(svc)

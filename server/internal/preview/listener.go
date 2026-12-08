@@ -1,4 +1,4 @@
-package services
+package preview
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/mcp"
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
 )
 
 // listenerFns defines listeners(), which prints "<local-addr> <pid>" for each
@@ -50,7 +50,7 @@ listeners() {
 // the listener is detached only when every ancestor below PID 1 shares its
 // session: started via setsid, or orphaned once its launching shell exited.
 // It never restarts the listener; the Agent relaunches it (see
-// mcp.AttachedListenerError).
+// previewapi.AttachedListenerError).
 const detachedCheck = `
 field() { ps -o "$1=" -p "$2" 2>/dev/null | tr -d ' ' || true; }
 
@@ -104,8 +104,8 @@ func listenerScript(port int, body string) string {
 }
 
 // DetachedListener returns the pid serving port once it no longer depends on
-// the Agent's terminal, or *mcp.AttachedListenerError while it still does.
-func (s *PreviewService) DetachedListener(ctx context.Context, sandboxName string, port int) (int, error) {
+// the Agent's terminal, or *previewapi.AttachedListenerError while it still does.
+func (s *Service) DetachedListener(ctx context.Context, sandboxName string, port int) (int, error) {
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return 0, nil
 	}
@@ -120,7 +120,7 @@ func (s *PreviewService) DetachedListener(ctx context.Context, sandboxName strin
 }
 
 func parseDetached(out string, port int) (int, error) {
-	var attached *mcp.AttachedListenerError
+	var attached *previewapi.AttachedListenerError
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		switch {
@@ -129,7 +129,7 @@ func parseDetached(out string, port int) (int, error) {
 				return pid, nil
 			}
 		case strings.HasPrefix(line, "ATTACHED pid="):
-			attached = &mcp.AttachedListenerError{Port: port, PID: atoiPositive(strings.TrimPrefix(line, "ATTACHED pid="))}
+			attached = &previewapi.AttachedListenerError{Port: port, PID: atoiPositive(strings.TrimPrefix(line, "ATTACHED pid="))}
 		case attached != nil && strings.HasPrefix(line, "CWD "):
 			attached.Cwd = strings.TrimPrefix(line, "CWD ")
 		case attached != nil && strings.HasPrefix(line, "CMD "):
@@ -181,7 +181,7 @@ func lastNonEmptyLine(out string) string {
 // ListenAddrs lists the local addresses (ss "Local Address:Port") holding a
 // TCP listener on port inside the sandbox, e.g. "127.0.0.1:3000". Forwarders
 // added by the sandbox provider are left out.
-func (s *PreviewService) ListenAddrs(ctx context.Context, sandboxName string, port int) ([]string, error) {
+func (s *Service) ListenAddrs(ctx context.Context, sandboxName string, port int) ([]string, error) {
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return nil, fmt.Errorf("sandbox not available")
 	}

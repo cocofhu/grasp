@@ -19,7 +19,7 @@ import (
 func TestM4SoloQueueHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
-	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
+	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chat := &m4SoloQueueChatter{started: make(chan struct{}, 1)}
 	hn.h.Solo.SetChatterForTest(chat)
 	hn.h.Solo.SetModelAlignerForTest(m4SoloQueueModelAligner{})

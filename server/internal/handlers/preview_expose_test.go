@@ -16,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/services"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gorilla/websocket"
 )
@@ -38,7 +37,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	if err != nil {
 		t.Fatalf("NewPolicy: %v", err)
 	}
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.h.PreviewExpose = pol
 	hn.host.SetPreviewStore(preview)

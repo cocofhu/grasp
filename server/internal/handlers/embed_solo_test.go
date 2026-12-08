@@ -23,10 +23,11 @@ import (
 func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
-	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
-	hn.h.Preview.SetAgents(hn.h.Agents)
-	hn.host.SetPreviewStore(hn.h.Preview)
-	hn.host.SetPreviewSandboxOps(hn.h.Preview)
+	preview := newPreviewFixture(hn.db, hn.mgr)
+	preview.SetAgentsForTest(hn.h.Agents)
+	hn.h.Preview = preview
+	hn.host.SetPreviewStore(preview)
+	hn.host.SetPreviewSandboxOps(preview)
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "solo-preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
 		Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 	}}); err != nil {
@@ -54,7 +55,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := hn.h.Preview.ReplacePreview(mcp.PreviewPort{
+	if err := preview.ReplacePreview(mcp.PreviewPort{
 		RunID: runID, NodeID: "solo", Port: 8899, SandboxName: sb.Name, Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true,
 	}); err != nil {
 		t.Fatal(err)
@@ -163,7 +164,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
-	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
+	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 
 	sb := models.Sandbox{
 		Name: "original-sandbox", RunID: "solo-preview-run", ThreadID: "solo-preview-session",

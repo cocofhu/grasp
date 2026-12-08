@@ -299,7 +299,7 @@ func (e *Engine) forceClearPreviewIssueVars(c *execCtx, runID string) {
 // Returns the DB error so ResumeGate can abort and roll back rather than
 // advancing with open rows still locking Pass on rereview.
 func (e *Engine) markPreviewIssuesResolvedByNode(runID, nodeID string) error {
-	if err := e.issueService().MarkResolvedByNode(runID, nodeID); err != nil {
+	if err := e.issues.MarkResolvedByNode(runID, nodeID); err != nil {
 		log.Error().Str("run_id", runID).Str("node_id", nodeID).Err(err).
 			Msg("mark preview issues resolved: update failed")
 		return fmt.Errorf("mark preview issues resolved: %w", err)
@@ -324,9 +324,8 @@ func (e *Engine) markPreviewIssuesResolvedByNode(runID, nodeID string) error {
 // Load failure aborts without MarkResolved so open rows stay actionable.
 // MarkResolved failure is returned so ResumeGate can roll back the gate.
 func (e *Engine) snapshotPreviewIssues(c *execCtx, runID, nodeID string) error {
-	var issues []models.PreviewIssue
-	if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, models.PreviewIssueStatusOpen).
-		Order("created_at asc").Find(&issues).Error; err != nil {
+	issues, err := e.issues.OpenByRunNode(runID, nodeID)
+	if err != nil {
 		// Do not write vars or MarkResolved: downstream must not lose context
 		// while open issues are cleared from the gate UI. Resume continues —
 		// open rows stay actionable for the next review (NFR).
@@ -351,7 +350,9 @@ func (e *Engine) snapshotPreviewIssues(c *execCtx, runID, nodeID string) error {
 		b.WriteString(strings.TrimSpace(is.Body))
 		if n := len(is.Images); n > 0 {
 			b.WriteString(c.runText(prompts.EnginePreviewIssueImages, prompts.Args{"N": n}))
-			images = append(images, is.Images...)
+			for _, image := range is.Images {
+				images = append(images, models.PromptImage(image))
+			}
 		}
 		b.WriteString("\n")
 	}

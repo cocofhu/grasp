@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -115,7 +117,9 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history := NewConversationHistoryService(db, func(string) (models.Sandbox, bool) { return *sandbox, true })
+	history := NewConversationHistoryService(db, func(string) (sandboxapi.PreviewBinding, bool) {
+		return sandboxapi.PreviewBinding{ID: sandbox.ID, RunID: sandbox.RunID, ThreadID: sandbox.ThreadID, Profile: sandbox.Profile, Solo: sandbox.Purpose == models.SandboxPurposeSolo}, true
+	})
 	page, err := history.ReadConversationHistory(sandbox.RunID, mcp.ConversationHistoryRequest{View: "messages"})
 	if err != nil || len(page.Messages) != 5 || page.Messages[0].Content != "/new chat" {
 		t.Fatalf("active conversation history = %+v, err = %v", page, err)

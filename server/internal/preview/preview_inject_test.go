@@ -1,4 +1,4 @@
-package services
+package preview
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 var _ interface {
 	SwitchInjectUpstream(context.Context, string, int) (mcp.InjectSwitch, error)
 	ProbeInjectUpstream(context.Context, string, int, int) bool
-} = (*PreviewService)(nil)
+} = (*Service)(nil)
 
 func TestParseInjectSwitch(t *testing.T) {
 	cases := []struct {
@@ -47,7 +47,7 @@ func TestSwitchInjectUpstreamRunsMarkedScript(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-sw")
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	svc := NewPreviewService(db, mgr)
+	svc := New(db, mgr, Options{})
 
 	var saw string
 	restore := sandbox.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
@@ -69,14 +69,14 @@ func TestSwitchInjectUpstreamRunsMarkedScript(t *testing.T) {
 }
 
 func TestSwitchInjectUpstreamErrors(t *testing.T) {
-	if _, err := (&PreviewService{}).SwitchInjectUpstream(context.Background(), "sb", 5173); err == nil {
+	if _, err := (&Service{}).SwitchInjectUpstream(context.Background(), "sb", 5173); err == nil {
 		t.Fatal("nil manager should error")
 	}
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-sw")
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	svc := NewPreviewService(db, mgr)
+	svc := New(db, mgr, Options{})
 
 	restore := sandbox.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		return []byte("result=invalid preview_port=18081\n"), errors.New("Process exited with status 2")
@@ -93,7 +93,7 @@ func TestProbeInjectUpstreamChecksHeader(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.Seed("sb-pi")
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	svc := NewPreviewService(db, mgr)
+	svc := New(db, mgr, Options{})
 
 	served := "5173"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +118,7 @@ func TestProbeInjectUpstreamChecksHeader(t *testing.T) {
 	if svc.ProbeInjectUpstream(ctx, "sb-pi", 18082, 5173) {
 		t.Fatal("unresolvable PREVIEW_PORT must fail")
 	}
-	if (&PreviewService{}).ProbeInjectUpstream(ctx, "sb-pi", 18081, 5173) {
+	if (&Service{}).ProbeInjectUpstream(ctx, "sb-pi", 18081, 5173) {
 		t.Fatal("nil manager must fail")
 	}
 	srv.Close()

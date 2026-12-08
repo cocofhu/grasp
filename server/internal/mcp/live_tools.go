@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -26,7 +28,7 @@ type LiveReport struct {
 // LiveUpdater records Live variant progress reported by the agent.
 type LiveUpdater interface {
 	LiveEnabled(runID, nodeID string) bool
-	ApplyLiveReport(runID, nodeID string, r LiveReport) (*models.LiveSession, error)
+	ApplyLiveReport(runID, nodeID string, r LiveReport) (*previewapi.Session, error)
 }
 
 // SetLiveUpdater wires the live_update tool.
@@ -117,7 +119,7 @@ func parseLiveReport(args map[string]any) (LiveReport, error) {
 	return r, nil
 }
 
-func formatLiveReportResult(l lang.Tag, s *models.LiveSession) string {
+func formatLiveReportResult(l lang.Tag, s *previewapi.Session) string {
 	if s == nil {
 		return "ok"
 	}
