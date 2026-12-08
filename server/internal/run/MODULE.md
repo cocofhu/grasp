@@ -26,3 +26,8 @@ original twelfth slot. History checks Run ownership before asking Run for the
 pinned reference. Variables are projected to Run's API shape when returned
 over HTTP. Cross-module deletions and startup operations keep the current
 transaction boundaries and order for #1474.
+
+In the Lifecycle workflow-removal work unit, Run looks up the run IDs and
+deletes its state, variables, gates, conversations and run records using the
+caller’s transaction. Artifact removal runs between the variable and gate
+deletes.

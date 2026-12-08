@@ -142,26 +142,3 @@ func (s *Store) FindAgentVersions(pattern string) ([]api.Version, error) {
 func (s *Store) SaveVersion(version *api.Version) error {
 	return s.db.For(context.Background()).Save((*WorkflowVersion)(version)).Error
 }
-
-func (s *Store) Delete(id string) error {
-	return s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
-		var runIDs []string
-		if err := tx.Model(&models.Run{}).Where("workflow_id = ?", id).Pluck("id", &runIDs).Error; err != nil {
-			return err
-		}
-		if len(runIDs) > 0 {
-			for _, model := range []any{&models.StateRun{}, &models.RunVariable{}, &models.Artifact{}, &models.Gate{}, &models.ReactConversation{}} {
-				if err := tx.Where("run_id IN ?", runIDs).Delete(model).Error; err != nil {
-					return err
-				}
-			}
-			if err := tx.Where("workflow_id = ?", id).Delete(&models.Run{}).Error; err != nil {
-				return err
-			}
-		}
-		if err := tx.Where("workflow_id = ?", id).Delete(&WorkflowVersion{}).Error; err != nil {
-			return err
-		}
-		return tx.Delete(&WorkflowDef{}, "id = ?", id).Error
-	})
-}

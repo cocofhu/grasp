@@ -45,10 +45,5 @@
   "soloflow -> SoloSession": "Solo orchestration still uses project, sandbox and session rows directly; switch to APIs in #1472 and #1474.",
   "testkit -> Run": "Test helpers create cross-module database fixtures; replace with module test helpers in #1471 and #1472.",
   "testkit -> StateRun": "Test helpers create cross-module database fixtures; replace with module test helpers in #1471 and #1472.",
-  "workflow -> Artifact": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> Gate": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> ReactConversation": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> Run": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> RunVariable": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> StateRun": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474."
+  "workflow -> Run": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474."
 }
