@@ -16,6 +16,8 @@ import (
 	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	solorecords "github.com/cocofhu/grasp/internal/solo"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -227,7 +229,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 			writePublicServiceError(c, http.StatusInternalServerError, err)
 			return
 		}
-		c.JSON(http.StatusOK, soloPreviewModel(&row.SoloSession, row.ServiceTiers))
+		c.JSON(http.StatusOK, soloPreviewModel(solorecords.PresentSession(&row.SoloSession), row.ServiceTiers))
 		return
 	}
 	agent, found := h.visitModelAgent(link.RunID, link.NodeID)
@@ -252,15 +254,15 @@ func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb sandboxapi.PreviewBi
 		if err != nil {
 			return services.VisitModelChoice{}, err
 		}
-		return soloPreviewModel(row, h.Solo.ServiceTiers(row)), nil
+		return soloPreviewModel(solorecords.PresentSession(row), h.Solo.ServiceTiers(row)), nil
 	}
 	return h.VisitModels.Get(link.RunID, link.NodeID, link.Iteration)
 }
 
-func soloPreviewModel(row *models.SoloSession, tiers []string) services.VisitModelChoice {
+func soloPreviewModel(row soloapi.SessionRecord, tiers []string) services.VisitModelChoice {
 	choice := services.VisitModelChoice{
 		CurrentConfigurationID: row.CurrentConfigurationID, CurrentModelID: row.CurrentModelID,
-		CurrentModelSet: row.CurrentModelSet, ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier, ServiceTiers: tiers, ModelNotice: row.ModelNotice,
+		CurrentModelSet: row.CurrentModelSet, ReasoningEffort: row.ReasoningEffort, ServiceTier: row.ServiceTier, ServiceTiers: tiers, ModelNotice: row.ModelNotice,
 	}
 	if !row.CurrentModelSet {
 		choice.CurrentConfigurationID = row.InitialConfigurationID
