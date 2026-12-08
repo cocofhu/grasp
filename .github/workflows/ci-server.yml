@@ -5,6 +5,9 @@ on:
     branches: [main, "release/modules"]
     paths:
       - "server/**"
+      - "plugins/**/server/**"
+      - "plugins/**/plugin.yaml"
+      - "plugins*.yaml"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
@@ -12,6 +15,9 @@ on:
   pull_request:
     paths:
       - "server/**"
+      - "plugins/**/server/**"
+      - "plugins/**/plugin.yaml"
+      - "plugins*.yaml"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
@@ -77,6 +83,11 @@ jobs:
           TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
         run: go test ./...
+      - name: Built-in reference plugin contract tests
+        working-directory: plugins/reference/server
+        run: |
+          go vet ./...
+          go test ./...
       - name: Report architecture allowlist counts
         run: ARCHGUARD_REPORT="$GITHUB_STEP_SUMMARY" go test ./internal/archguard/ -count=1
       - name: Server Go coverage gate

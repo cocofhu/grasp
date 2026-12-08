@@ -3,9 +3,9 @@ name: ci-web
 on:
   push:
     branches: [main, "release/modules"]
-    paths: ["web/**", "server/openapi.yaml", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
+    paths: ["web/**", "plugins/**/web/**", "plugins/**/plugin.yaml", "plugins*.yaml", "server/openapi.yaml", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
   pull_request:
-    paths: ["web/**", "server/openapi.yaml", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
+    paths: ["web/**", "plugins/**/web/**", "plugins/**/plugin.yaml", "plugins*.yaml", "server/openapi.yaml", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
 
 permissions:
   contents: read

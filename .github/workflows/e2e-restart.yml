@@ -6,6 +6,8 @@ on:
   push:
     paths:
       - "server/**"
+      - "plugins/**/server/**"
+      - "plugins*.yaml"
       - "sandbox-gateway/sandbox/**"
       - "sandbox-gateway/scripts/mock-agent-model.mjs"
       - "compose.release.yaml"
@@ -13,6 +15,8 @@ on:
   pull_request:
     paths:
       - "server/**"
+      - "plugins/**/server/**"
+      - "plugins*.yaml"
       - "sandbox-gateway/sandbox/**"
       - "sandbox-gateway/scripts/mock-agent-model.mjs"
       - "compose.release.yaml"
