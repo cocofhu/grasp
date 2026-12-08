@@ -1,10 +1,11 @@
-package services
+package inbox
 
 import (
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 )
 
 func reactGraph() models.Graph {
@@ -319,19 +320,19 @@ func TestClarifyInboxKind(t *testing.T) {
 }
 
 func TestIsShareableReviewSession(t *testing.T) {
-	if !IsShareableReviewSession(&models.Node{Type: "agent", Caps: testReviewCaps}) {
+	if !sharefacts.IsShareableReviewSession(&models.Node{Type: "agent", Caps: testReviewCaps}) {
 		t.Fatal("review Agent must be shareable")
 	}
-	if !IsShareableReviewSession(&models.Node{Type: "agent", Caps: testClarifyCaps}) {
+	if !sharefacts.IsShareableReviewSession(&models.Node{Type: "agent", Caps: testClarifyCaps}) {
 		t.Fatal("clarify Agent must be shareable")
 	}
-	if IsShareableReviewSession(&models.Node{Type: "agent", Caps: testAutoCaps}) {
+	if sharefacts.IsShareableReviewSession(&models.Node{Type: "agent", Caps: testAutoCaps}) {
 		t.Fatal("auto Agent without review must not be shareable")
 	}
-	if IsShareableReviewSession(&models.Node{Type: "human_gate"}) {
+	if sharefacts.IsShareableReviewSession(&models.Node{Type: "human_gate"}) {
 		t.Fatal("human_gate must not be shareable via review session")
 	}
-	if IsShareableReviewSession(nil) {
+	if sharefacts.IsShareableReviewSession(nil) {
 		t.Fatal("nil must not be shareable")
 	}
 }
@@ -638,10 +639,7 @@ func TestPendingInboxItemsStayListedWhenReplying(t *testing.T) {
 func TestLatestMessageAt(t *testing.T) {
 	fallback := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	later := fallback.Add(time.Hour)
-	msgs := []models.ReactMessage{
-		{At: fallback.Format(time.RFC3339)},
-		{At: later.Format(time.RFC3339)},
-	}
+	msgs := []string{fallback.Format(time.RFC3339), later.Format(time.RFC3339)}
 	got := latestMessageAt(msgs, fallback)
 	if !got.Equal(later) {
 		t.Fatalf("latest: got %v want %v", got, later)
@@ -654,10 +652,10 @@ func TestLatestMessageAt(t *testing.T) {
 // TestClarifyInboxKindTakeover: a taken-over auto node is filed as review.
 func TestClarifyInboxKindTakeover(t *testing.T) {
 	auto := &models.Node{Type: "agent", Caps: testAutoCaps}
-	if got := clarifyInboxKindFor(auto, models.ReactConversation{Takeover: true}); got != "review" {
+	if got := clarifyInboxKindFor(auto, true); got != "review" {
 		t.Fatalf("takeover kind=%q", got)
 	}
-	if got := clarifyInboxKindFor(auto, models.ReactConversation{}); got != "clarify" {
+	if got := clarifyInboxKindFor(auto, false); got != "clarify" {
 		t.Fatalf("plain kind=%q", got)
 	}
 }

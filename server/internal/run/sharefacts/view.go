@@ -3,9 +3,10 @@ package sharefacts
 
 import "github.com/cocofhu/grasp/internal/models"
 
-// Node and GateAction are the frozen graph node and gate action values.
+// Node, GateAction and GateField are the frozen graph node and decision values.
 type Node = models.Node
 type GateAction = models.GateAction
+type GateField = models.GateField
 
 // Run is the run snapshot used to resolve a share link.
 type Run struct {

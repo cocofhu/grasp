@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 
 	"github.com/cocofhu/grasp/internal/share"
@@ -77,7 +77,7 @@ func (h *Handlers) embedTargetReady(runID, nodeID string) *apperr.Error {
 		return apperr.New(http.StatusConflict, apperr.RunEnded, "run finished", nil)
 	}
 	n := h.Runs.EffectiveNode(run, nodeID)
-	if n == nil || !models.PreviewCapableNode(n.Caps) || !services.IsShareableReviewSession(n) {
+	if n == nil || !models.PreviewCapableNode(n.Caps) || !sharefacts.IsShareableReviewSession(n) {
 		return apperr.New(http.StatusBadRequest, apperr.NodePreviewChatUnsupported, "node has no preview chat", nil)
 	}
 	if h.directPreviewOrigin(runID, nodeID) == "" {

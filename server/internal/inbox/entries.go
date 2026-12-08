@@ -1,4 +1,4 @@
-package services
+package inbox
 
 import (
 	"fmt"
@@ -6,30 +6,45 @@ import (
 	"strings"
 	"time"
 
-	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
-
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/run/sharefacts"
-	"gorm.io/gorm"
+	runapi "github.com/cocofhu/grasp/internal/run/api"
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 )
 
-// InboxService assembles pending approval and clarification views.
-type InboxService struct {
-	db   *gorm.DB
-	runs inboxRunReader
+// Reader provides the inbox list and context required by HTTP handlers.
+type Reader interface {
+	PendingInboxItems(workflowID string, tags []string, offset, limit int) ([]any, int)
+	InboxContextKind(runID, nodeID string, iteration int) (InboxKind, bool)
+	NodeStatuses(runID string) map[string]map[string]any
+	SlimNodeExecutions(runID string, nodeIDs []string) map[string][]map[string]any
 }
 
-type inboxRunReader interface {
-	Get(string) (models.Run, bool)
-	PendingGates(string, []string) []models.Gate
+// Service assembles pending approval and clarification views.
+type Service struct {
+	list    listRunReader
+	context contextRunReader
+}
+
+type listRunReader interface {
+	InboxRuns([]string) []runapi.InboxRun
+	PendingGates(string, []string) []runapi.InboxGate
+	PendingInboxConversations([]string) []runapi.InboxConversation
+	StartingInboxVisits([]string) []runapi.InboxVisit
+	InboxConversationVisits([]string) []runapi.InboxConversation
+	InboxVisitStatus(runID, nodeID string, iteration int) (models.NodeRunStatus, bool)
+}
+
+type contextRunReader interface {
 	PendingGateAt(runID, nodeID string, iteration int) bool
-	PendingInboxConversations([]string) []models.ReactConversation
-	StartingInboxVisits([]string) []models.StateRun
+	InboxRunVisitStatuses(runID string) []runapi.InboxVisit
+	InboxNodeVisits(runID, nodeID string) []runapi.InboxVisit
+	IsInboxClarificationPending(runID, nodeID string, iteration int) bool
+	IsInboxClarificationStarting(runID, nodeID string, iteration int) bool
 }
 
-// NewInboxService uses the existing run reader and database connection.
-func NewInboxService(db *gorm.DB, runs inboxRunReader) *InboxService {
-	return &InboxService{db: db, runs: runs}
+// New uses the Run module's read-only inbox ports for lists and visit context.
+func New(list listRunReader, context contextRunReader) *Service {
+	return &Service{list: list, context: context}
 }
 
 func nodeLabel(g models.Graph, nodeID string) string {
@@ -39,10 +54,10 @@ func nodeLabel(g models.Graph, nodeID string) string {
 	return nodeID
 }
 
-func latestMessageAt(msgs []models.ReactMessage, fallback time.Time) time.Time {
+func latestMessageAt(messageTimes []string, fallback time.Time) time.Time {
 	var latest time.Time
-	for _, m := range msgs {
-		if t, err := time.Parse(time.RFC3339, m.At); err == nil && t.After(latest) {
+	for _, stamp := range messageTimes {
+		if t, err := time.Parse(time.RFC3339, stamp); err == nil && t.After(latest) {
 			latest = t
 		}
 	}
@@ -88,7 +103,7 @@ type GateInboxItem struct {
 	ShareLink         *GateShareInboxStatus `json:"shareLink,omitempty"`
 }
 
-func gateInboxItem(g models.Gate, meta runInboxMeta) GateInboxItem {
+func gateInboxItem(g runapi.InboxGate, meta runInboxMeta) GateInboxItem {
 	var nodeType models.NodeType
 	if n := meta.Graph.FindNode(g.NodeID); n != nil {
 		nodeType = n.Type
@@ -131,13 +146,6 @@ type ClarifyInboxItem struct {
 	ShareLink   *GateShareInboxStatus `json:"shareLink,omitempty"`
 }
 
-// IsShareableReviewSession reports whether the node can mint a
-// ShareLinkKindReview temp link: any Agent node holding a human conversation
-// (clarify dialogue or post-run review).
-func IsShareableReviewSession(node *models.Node) bool {
-	return sharefacts.IsShareableReviewSession(node)
-}
-
 // clarifyInboxKind returns the badge semantic for a waiting_human
 // conversation: review for an auto Agent's post-run review, else clarify.
 func clarifyInboxKind(node *models.Node) models.ConversationKind {
@@ -149,8 +157,8 @@ func clarifyInboxKind(node *models.Node) models.ConversationKind {
 
 // clarifyInboxKindFor is clarifyInboxKind that also files a user takeover
 // (an auto node driven through the review path) under review.
-func clarifyInboxKindFor(node *models.Node, conv models.ReactConversation) models.ConversationKind {
-	if conv.Takeover {
+func clarifyInboxKindFor(node *models.Node, takeover bool) models.ConversationKind {
+	if takeover {
 		return models.ConversationKindReview
 	}
 	return clarifyInboxKind(node)
@@ -164,7 +172,7 @@ type inboxEntry struct {
 // PendingInboxItems merges unresolved gates and pending (non-auto) react
 // clarifications on alive runs, sorted newest-first by sortAt. When limit > 0
 // the result is sliced to [offset:offset+limit]; total is always the full count.
-func (s *InboxService) PendingInboxItems(wf string, tags []string, offset, limit int) ([]any, int) {
+func (s *Service) PendingInboxItems(wf string, tags []string, offset, limit int) ([]any, int) {
 	entries := s.pendingInboxEntries(wf, tags)
 	total := len(entries)
 	if limit > 0 {
@@ -184,8 +192,8 @@ func (s *InboxService) PendingInboxItems(wf string, tags []string, offset, limit
 	return out, total
 }
 
-func (s *InboxService) pendingInboxEntries(wf string, tags []string) []inboxEntry {
-	gates := s.runs.PendingGates(wf, tags)
+func (s *Service) pendingInboxEntries(wf string, tags []string) []inboxEntry {
+	gates := s.list.PendingGates(wf, tags)
 	clarifies := s.pendingClarificationsFiltered(wf, tags)
 	clarifies = append(clarifies, s.startingClarifiesFiltered(wf, tags)...)
 
@@ -231,28 +239,26 @@ type runInboxMeta struct {
 }
 
 // runMetaByIDs returns Run.Title/Tags keyed by run id.
-func (s *InboxService) runMetaByIDs(runIDs []string) map[string]runInboxMeta {
+func (s *Service) runMetaByIDs(runIDs []string) map[string]runInboxMeta {
 	out := make(map[string]runInboxMeta, len(runIDs))
 	if len(runIDs) == 0 {
 		return out
 	}
-	var rows []models.Run
-	s.db.Model(&models.Run{}).Where("id IN ?", runIDs).Find(&rows)
-	for _, r := range rows {
+	for _, r := range s.list.InboxRuns(runIDs) {
 		out[r.ID] = runInboxMeta{Title: strings.TrimSpace(r.Title), Tags: append([]string{}, r.Tags...), Graph: r.Graph}
 	}
 	return out
 }
 
-func (s *InboxService) pendingClarificationsFiltered(wf string, tags []string) []ClarifyInboxItem {
+func (s *Service) pendingClarificationsFiltered(wf string, tags []string) []ClarifyInboxItem {
 	return s.filterClarifyByWorkflow(s.pendingClarifications(tags), wf)
 }
 
-func (s *InboxService) startingClarifiesFiltered(wf string, tags []string) []ClarifyInboxItem {
+func (s *Service) startingClarifiesFiltered(wf string, tags []string) []ClarifyInboxItem {
 	return s.filterClarifyByWorkflow(s.startingClarifies(tags), wf)
 }
 
-func (s *InboxService) filterClarifyByWorkflow(clarifies []ClarifyInboxItem, wf string) []ClarifyInboxItem {
+func (s *Service) filterClarifyByWorkflow(clarifies []ClarifyInboxItem, wf string) []ClarifyInboxItem {
 	if wf == "" {
 		return clarifies
 	}
@@ -265,8 +271,8 @@ func (s *InboxService) filterClarifyByWorkflow(clarifies []ClarifyInboxItem, wf 
 	return out
 }
 
-func (s *InboxService) pendingClarifications(tags []string) []ClarifyInboxItem {
-	convs := s.runs.PendingInboxConversations(tags)
+func (s *Service) pendingClarifications(tags []string) []ClarifyInboxItem {
+	convs := s.list.PendingInboxConversations(tags)
 	if len(convs) == 0 {
 		return nil
 	}
@@ -280,9 +286,8 @@ func (s *InboxService) pendingClarifications(tags []string) []ClarifyInboxItem {
 		}
 	}
 
-	var runs []models.Run
-	s.db.Where("id IN ?", runIDs).Find(&runs)
-	runByID := make(map[string]models.Run, len(runs))
+	runs := s.list.InboxRuns(runIDs)
+	runByID := make(map[string]runapi.InboxRun, len(runs))
 	for _, r := range runs {
 		runByID[r.ID] = r
 	}
@@ -307,15 +312,14 @@ func (s *InboxService) pendingClarifications(tags []string) []ClarifyInboxItem {
 		// Only surface clarifications where the node is genuinely waiting for
 		// human input — exclude failed sandbox-setup paths (even if a stale
 		// conversation row exists from before the fix).
-		var sr models.StateRun
-		if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", conv.RunID, conv.NodeID, conv.Iteration).
-			Order("id desc").First(&sr).Error; err != nil || sr.Status != models.NodeRunStatusWaitingHuman {
+		status, found := s.list.InboxVisitStatus(conv.RunID, conv.NodeID, conv.Iteration)
+		if !found || status != models.NodeRunStatusWaitingHuman {
 			continue
 		}
 
-		sortAt := latestMessageAt(conv.Messages, run.StartedAt)
+		sortAt := latestMessageAt(conv.MessageTimes, run.StartedAt)
 		out = append(out, ClarifyInboxItem{
-			Type: string(models.InboxItemTypeClarify), Kind: clarifyInboxKindFor(node, conv),
+			Type: string(models.InboxItemTypeClarify), Kind: clarifyInboxKindFor(node, conv.Takeover),
 			RunID: conv.RunID, NodeID: conv.NodeID, Iteration: conv.Iteration,
 			WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName,
 			RunTitle: strings.TrimSpace(run.Title),
@@ -331,8 +335,8 @@ func (s *InboxService) pendingClarifications(tags []string) []ClarifyInboxItem {
 // but no conversation exists yet, so pendingClarifications cannot see them. They
 // surface as loading cards so an approval appears in the inbox the instant the
 // run starts, on any tab and across refreshes.
-func (s *InboxService) startingClarifies(tags []string) []ClarifyInboxItem {
-	states := s.runs.StartingInboxVisits(tags)
+func (s *Service) startingClarifies(tags []string) []ClarifyInboxItem {
+	states := s.list.StartingInboxVisits(tags)
 	if len(states) == 0 {
 		return nil
 	}
@@ -346,15 +350,13 @@ func (s *InboxService) startingClarifies(tags []string) []ClarifyInboxItem {
 		}
 	}
 
-	var runs []models.Run
-	s.db.Where("id IN ?", runIDs).Find(&runs)
-	runByID := make(map[string]models.Run, len(runs))
+	runs := s.list.InboxRuns(runIDs)
+	runByID := make(map[string]runapi.InboxRun, len(runs))
 	for _, r := range runs {
 		runByID[r.ID] = r
 	}
 
-	var convs []models.ReactConversation
-	s.db.Select("run_id", "node_id", "iteration").Where("run_id IN ?", runIDs).Find(&convs)
+	convs := s.list.InboxConversationVisits(runIDs)
 	hasConv := make(map[string]bool, len(convs))
 	for _, c := range convs {
 		hasConv[fmt.Sprintf("%s:%s:%d", c.RunID, c.NodeID, c.Iteration)] = true
