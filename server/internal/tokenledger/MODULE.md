@@ -1,17 +1,42 @@
-# Token 账本
+# Token ledger
 
-上下文：平台通用。
+## Context
 
-职责：持久化 Agent 实际操作的用量报告，保存事件和回执，为报表、Solo 与工作区提供查询。
+Shared platform services.
 
-拥有的表：`token_usage_events`、`token_usage_reports`。表定义在 `internal/store`，组合根使用 [`schema.Tables`](schema/schema.go) 按原顺序登记。
+## Responsibilities
 
-对外接口：[Writer、Reader 和 ThreadReader](api/ledger.go)，以及[用量输入](api/usage.go)。组合根用 [`Module`](module.go) 装配写侧并管理 journal。现有读取入口通过 [`ReaderFor` 和 `ThreadReaderFor`](reader.go) 绑定数据库或调用者的事务。
+Persist usage reports for actual Agent operations, save events and receipts, and provide queries for Reporting, Solo, and Workspace.
 
-依赖：写入时由组合根提供[运行归属查询](api/attribution.go)。报表和 Solo 负责定价、时间窗口、分页输出和接口响应。账本接口提供事件、用量合计和回执状态。
+## Owned tables
 
-不变量：先持久化 journal，再在同一事务内提交回执与事件。回放用同一操作 ID 去重，已完成的报告保持稳定。未测量与已报告零保留各自的语义。运行和工作流名称是写入时快照。Solo 查询使用调用方已有的只读事务。
+<!-- BEGIN GENERATED: owned tables -->
+- `TokenUsageEvent`
+- `TokenUsageReport`
+<!-- END GENERATED: owned tables -->
 
-进程内状态：每个数据库绑定一个 recorder，重试循环处理未提交报告及存储故障时保留的内存副本。组合根在应用退出时停止它。
+The SQL tables are `token_usage_events` and `token_usage_reports`. Their definitions are in `internal/store`. The composition root registers them in the original order using [`schema.Tables`](schema/schema.go).
 
-测试：在 `server/` 运行 `go test ./internal/tokenledger/...`。内存 fake 和真实 SQLite 共用契约测试，另外验证旧 journal 回放与数据库故障恢复。
+## Public API
+
+[Writer, Reader, and ThreadReader](api/ledger.go), plus [usage input](api/usage.go). The composition root wires the write side with [`Module`](module.go) and manages its journal. Existing read entry points use [`ReaderFor` and `ThreadReaderFor`](reader.go) to bind a database or the caller's transaction.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+None.
+<!-- END GENERATED: allowed dependencies -->
+
+The composition root supplies the [run attribution query](api/attribution.go) for writes. Reporting and Solo own pricing, time windows, page output, and API responses. The ledger exposes events, aggregate usage, and receipt status.
+
+## Invariants
+
+Persist the journal before committing the receipt and event in one transaction. Replay deduplicates by operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. Run and workflow names are write-time snapshots. Solo queries use the caller's existing read-only transaction.
+
+## In-process state
+
+Each database binds one recorder. Its retry loop processes uncommitted reports and the in-memory copies retained after a storage failure. The composition root stops the recorder on application shutdown.
+
+## Tests
+
+Run `go test ./internal/tokenledger/...` from `server/`. The in-memory fake and SQLite run the same contracts. Tests also cover old journal replay and recovery from database failures.
