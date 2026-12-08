@@ -60,6 +60,12 @@ tags:
     description: Solo turn execution and its waiting queue
   - name: preview
     description: Mounted preview, feedback, and Live sessions
+  - name: chatsession
+    description: Waiting turns in node and approval-gate chat sessions
+  - name: mcp
+    description: Run-scoped Model Context Protocol transport
+  - name: pagebridge
+    description: Browser scripts for preview picking and page control
 
 paths:
   /projects:
@@ -5661,6 +5667,103 @@ paths:
               schema: {$ref: '#/components/schemas/ArtifactError'}
           headers:
             Cache-Control: {$ref: '#/components/headers/ShareNoStore'}
+  /mcp/runs/{runId}:
+    servers: [{url: /}]
+    parameters:
+      - {$ref: '#/components/parameters/ArtifactRunID'}
+      - name: Origin
+        in: header
+        schema: {type: string}
+        description: Optional request origin. A supplied HTTP or HTTPS origin must match the endpoint host.
+    get:
+      operationId: openMcpRunEventStream
+      tags: [mcp]
+      summary: Open the run's MCP tool notification stream
+      description: >-
+        Send `Accept: text/event-stream` and the MCP session ID. Changes to the available tools can trigger stream notifications.
+      security: [{McpRunBearer: []}]
+      parameters: &requiredMcpRunSession
+        - name: Mcp-Session-Id
+          in: header
+          required: true
+          schema: {type: string}
+          description: MCP session ID.
+      responses:
+        '200':
+          description: Server-sent events for this MCP session.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-cache]}}
+            X-Accel-Buffering: {schema: {type: string, enum: ['no']}}
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '400':
+          description: Mcp-Session-Id header is missing.
+          content:
+            text/plain:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/McpRunUnauthorized'}
+        '403': {$ref: '#/components/responses/McpRunInvalidOrigin'}
+        '404': {$ref: '#/components/responses/McpRunSessionNotFound'}
+        '406':
+          description: Accept does not permit text/event-stream.
+          content:
+            text/plain:
+              schema: {type: string}
+    post:
+      operationId: postMcpRunMessage
+      tags: [mcp]
+      summary: Send one JSON-RPC message to the run-scoped MCP server
+      description: Sessionless messages are accepted. An initialize response creates a session for stream notifications and termination.
+      security: [{McpRunBearer: []}]
+      parameters:
+        - name: Mcp-Session-Id
+          in: header
+          schema: {type: string}
+          description: Session ID returned by initialize, when available.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/McpRunRequest'}
+      responses:
+        '200':
+          description: JSON-RPC result or error.
+          headers:
+            Mcp-Session-Id:
+              schema: {type: string, format: uuid}
+              description: Session ID returned for initialize.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/McpRunResponse'}
+        '202':
+          description: Notification accepted with an empty response body.
+        '400':
+          description: JSON-RPC parse error, or a plain-text transport error when the body could not be read.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/McpRunResponse'}
+            text/plain:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/McpRunUnauthorized'}
+        '403': {$ref: '#/components/responses/McpRunInvalidOrigin'}
+        '404': {$ref: '#/components/responses/McpRunSessionNotFound'}
+    delete:
+      operationId: deleteMcpRunSession
+      tags: [mcp]
+      summary: End an MCP session for this run
+      security: [{McpRunBearer: []}]
+      parameters: *requiredMcpRunSession
+      responses:
+        '200':
+          description: The session was closed or already absent. The response body is empty.
+        '400':
+          description: Mcp-Session-Id header is missing.
+          content:
+            text/plain:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/McpRunUnauthorized'}
+        '403': {$ref: '#/components/responses/McpRunInvalidOrigin'}
   /mcp/runs/{runId}/embed-origin:
     servers:
     - {url: /}
@@ -9636,6 +9739,66 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/nodes/{nodeId}/queue/remove:
+    parameters: &nodeQueuePath
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: nodeId, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: removeRunNodeQueueItem
+      tags: [chatsession]
+      summary: Drop one waiting turn from a node or approval-gate queue
+      security: [{WorkspaceSession: []}]
+      requestBody: &nodeQueueItemBody
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NodeQueueItemInput'}
+      responses:
+        '200': &nodeQueueUpdated
+          description: The queue was updated. An approval-gate response includes its upstream producer node ID.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NodeQueueResult'}
+        '400': {$ref: '#/components/responses/NodeQueueRejected'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+  /runs/{id}/nodes/{nodeId}/queue/reorder:
+    parameters: *nodeQueuePath
+    post:
+      operationId: reorderRunNodeQueue
+      tags: [chatsession]
+      summary: Reorder the waiting turns in a node or approval-gate queue
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NodeQueueReorderInput'}
+      responses:
+        '200': *nodeQueueUpdated
+        '400': {$ref: '#/components/responses/NodeQueueRejected'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+  /runs/{id}/nodes/{nodeId}/queue/steer:
+    parameters: *nodeQueuePath
+    post:
+      operationId: steerRunNodeQueueItem
+      tags: [chatsession]
+      summary: Take a waiting turn into the active turn or move it to the front of the queue
+      security: [{WorkspaceSession: []}]
+      requestBody: *nodeQueueItemBody
+      responses:
+        '200':
+          description: The steering result. An approval-gate response includes its upstream producer node ID.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NodeQueueSteerResult'}
+        '400': {$ref: '#/components/responses/NodeQueueRejected'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
   /runs/{id}/nodes/{nodeId}/decision:
     parameters:
     - name: id
@@ -10066,6 +10229,22 @@ paths:
       summary: Preflight for public Live discard requests
       responses:
         '204': {$ref: '#/components/responses/SharePublicPreflight'}
+  /page-control.js:
+    servers: [{url: /}]
+    get:
+      operationId: getPageControlScript
+      tags: [pagebridge]
+      summary: Read the browser executor for approved page control
+      responses:
+        '200': {$ref: '#/components/responses/PageBridgeScript'}
+  /preview-pick.js:
+    servers: [{url: /}]
+    get:
+      operationId: getPreviewPickScript
+      tags: [pagebridge]
+      summary: Read the cooperative script for preview page picking
+      responses:
+        '200': {$ref: '#/components/responses/PageBridgeScript'}
   /live-overlay.js:
     servers: [{url: /}]
     get:
@@ -11014,6 +11193,37 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    NodeQueueRejected:
+      description: The request body, session, queued item or requested order was rejected. The application error code identifies the reason.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    McpRunUnauthorized:
+      description: Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable.
+      content:
+        text/plain:
+          schema: {type: string}
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    McpRunInvalidOrigin:
+      description: The supplied Origin is invalid for this endpoint.
+      content:
+        text/plain:
+          schema: {type: string}
+    McpRunSessionNotFound:
+      description: The session could not be found or adopted for this run.
+      content:
+        text/plain:
+          schema: {type: string}
+    PageBridgeScript:
+      description: Public browser script served as JavaScript with UTF-8 charset.
+      headers:
+        Cache-Control: {schema: {type: string, enum: ['public, max-age=300']}}
+        Access-Control-Allow-Origin: {schema: {type: string, enum: ['*']}}
+        Cross-Origin-Resource-Policy: {schema: {type: string, enum: [cross-origin]}}
+      content:
+        application/javascript:
+          schema: {type: string}
     PreviewFeedbackInvalid:
       description: Malformed request JSON or missing feedback text and images (invalid_request_body, feedback_content_required).
       content:
@@ -12195,6 +12405,63 @@ components:
         example: run
 
   schemas:
+    NodeQueueItemInput:
+      type: object
+      required: [itemId]
+      properties:
+        itemId:
+          type: string
+          description: ID of an item in this queue.
+    NodeQueueReorderInput:
+      type: object
+      required: [itemIds]
+      properties:
+        itemIds:
+          type: array
+          items: {type: string}
+          description: IDs of the waiting items in their complete new order.
+    NodeQueueResult:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [ok]}
+        producerNodeId:
+          type: string
+          description: Upstream producer node ID returned for an approval-gate queue.
+    NodeQueueSteerResult:
+      allOf:
+        - {$ref: '#/components/schemas/NodeQueueResult'}
+        - type: object
+          required: [steer]
+          properties:
+            steer:
+              type: string
+              enum: [joined, next, queued]
+              description: The item joined the active turn, became the next turn, or waits at the front until the active turn finishes.
+    McpRunRequest:
+      type: object
+      properties:
+        jsonrpc: {type: string}
+        id:
+          description: JSON-RPC request ID. A missing or null ID identifies a notification.
+        method: {type: string}
+        params:
+          description: Parameters for the requested MCP method.
+    McpRunResponse:
+      type: object
+      required: [jsonrpc]
+      properties:
+        jsonrpc: {type: string, enum: ['2.0']}
+        id:
+          description: JSON-RPC request ID, when available.
+        result:
+          description: Result value for the requested method.
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: integer}
+            message: {type: string}
     WorkflowCatalogItem:
       type: object
       required:

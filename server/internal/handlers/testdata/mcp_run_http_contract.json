@@ -1,0 +1,68 @@
+{
+  "initialize": {
+    "status": 200,
+    "contentType": "application/json",
+    "cacheControl": "",
+    "body": {
+      "id": "initialize",
+      "jsonrpc": "2.0",
+      "result": {
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          }
+        },
+        "protocolVersion": "2024-11-05",
+        "serverInfo": {
+          "name": "grasp-tool",
+          "version": "1.0.0"
+        }
+      }
+    }
+  },
+  "missing_host": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "parse_error": {
+    "status": 400,
+    "contentType": "application/json",
+    "cacheControl": "",
+    "body": {
+      "error": {
+        "code": -32700,
+        "message": "parse error"
+      },
+      "jsonrpc": "2.0"
+    }
+  },
+  "sessionless_ping": {
+    "status": 200,
+    "contentType": "application/json",
+    "cacheControl": "",
+    "body": {
+      "id": 1,
+      "jsonrpc": "2.0",
+      "result": {}
+    }
+  },
+  "unknown_method": {
+    "status": 200,
+    "contentType": "application/json",
+    "cacheControl": "",
+    "body": {
+      "error": {
+        "code": -32601,
+        "message": "method not found: unknown"
+      },
+      "id": 2,
+      "jsonrpc": "2.0"
+    }
+  }
+}

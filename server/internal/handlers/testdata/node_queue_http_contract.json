@@ -1,0 +1,125 @@
+{
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "cross_origin": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "gate_missing_item": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "turn_not_found",
+      "error": "item not found",
+      "message": "item not found"
+    }
+  },
+  "gate_no_producer": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "review_session_unavailable",
+      "error": "upstream review session is unavailable",
+      "message": "upstream review session is unavailable"
+    }
+  },
+  "gate_remove": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "producerNodeId": "design",
+      "status": "ok"
+    }
+  },
+  "gate_reorder": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "producerNodeId": "design",
+      "status": "ok"
+    }
+  },
+  "gate_steer_waiting": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "producerNodeId": "design",
+      "status": "ok",
+      "steer": "joined"
+    }
+  },
+  "node_bad_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "node_no_ids": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "queue_order_required",
+      "error": "item ids required",
+      "message": "item ids required"
+    }
+  },
+  "node_no_session": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "review_session_unavailable",
+      "error": "no session",
+      "message": "no session"
+    }
+  },
+  "node_remove": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "node_reorder": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "node_steer_active": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok",
+      "steer": "next"
+    }
+  }
+}

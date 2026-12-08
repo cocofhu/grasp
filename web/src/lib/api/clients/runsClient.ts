@@ -32,7 +32,6 @@ import type {
   RunTitleResult,
   SandboxLogView,
   SandboxView,
-  SteerOutcome,
 } from '../apiTypes'
 
 export type VisitModelChoice = Partial<components['schemas']['ShareAppModelChoice']>
@@ -40,6 +39,10 @@ type VisitModelInput = components['schemas']['VisitModelInput']
 type PreviewIssueInput = operations['createRunNodePreviewIssue']['requestBody']['content']['application/json']
 type PreviewIssueDeleteResult = operations['deleteRunNodePreviewIssue']['responses'][200]['content']['application/json']
 type RunNodeLiveSessions = operations['listRunNodeLiveSessions']['responses'][200]['content']['application/json']
+type NodeQueueItemInput = components['schemas']['NodeQueueItemInput']
+type NodeQueueReorderInput = components['schemas']['NodeQueueReorderInput']
+type NodeQueueResult = components['schemas']['NodeQueueResult']
+type NodeQueueSteerResult = components['schemas']['NodeQueueSteerResult']
 
 type SharePermissionPreset = NonNullable<GateShareInboxStatus['permissionPreset']>
 type ShareLinkResult = {
@@ -366,24 +369,24 @@ export const runsClient = {
     req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/cancel`, { method: 'POST' }),
   /** Remove one waiting queue item by server id. */
   reactQueueRemove: (runId: string, nodeId: string, itemId: string) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/queue/remove`, {
+    req<NodeQueueResult>(`/runs/${runId}/nodes/${nodeId}/queue/remove`, {
       method: 'POST',
-      body: JSON.stringify({ itemId }),
+      body: JSON.stringify({ itemId } satisfies NodeQueueItemInput),
     }),
   /**
    * Handle one waiting item now; works for node and gate queues alike. joined:
    * the running turn took it; next: that turn was interrupted and it runs next.
    */
   reactQueueSteer: (runId: string, nodeId: string, itemId: string) =>
-    req<{ status: string; steer: SteerOutcome }>(`/runs/${runId}/nodes/${nodeId}/queue/steer`, {
+    req<NodeQueueSteerResult>(`/runs/${runId}/nodes/${nodeId}/queue/steer`, {
       method: 'POST',
-      body: JSON.stringify({ itemId }),
+      body: JSON.stringify({ itemId } satisfies NodeQueueItemInput),
     }),
   /** Reorder waiting queue items (authoritative ids). */
   reactQueueReorder: (runId: string, nodeId: string, itemIds: string[]) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/queue/reorder`, {
+    req<NodeQueueResult>(`/runs/${runId}/nodes/${nodeId}/queue/reorder`, {
       method: 'POST',
-      body: JSON.stringify({ itemIds }),
+      body: JSON.stringify({ itemIds } satisfies NodeQueueReorderInput),
     }),
   // Approval-gate ReAct reject: send annotations/text/images to the gate's
   // upstream producer's still-alive session for an in-place edit; the gate stays
@@ -410,14 +413,14 @@ export const runsClient = {
       { method: 'POST' },
     ),
   gateReactQueueRemove: (runId: string, nodeId: string, itemId: string) =>
-    req<{ status: string; producerNodeId?: string }>(
+    req<NodeQueueResult>(
       `/runs/${runId}/nodes/${nodeId}/queue/remove`,
-      { method: 'POST', body: JSON.stringify({ itemId }) },
+      { method: 'POST', body: JSON.stringify({ itemId } satisfies NodeQueueItemInput) },
     ),
   gateReactQueueReorder: (runId: string, nodeId: string, itemIds: string[]) =>
-    req<{ status: string; producerNodeId?: string }>(
+    req<NodeQueueResult>(
       `/runs/${runId}/nodes/${nodeId}/queue/reorder`,
-      { method: 'POST', body: JSON.stringify({ itemIds }) },
+      { method: 'POST', body: JSON.stringify({ itemIds } satisfies NodeQueueReorderInput) },
     ),
 
   exportRunLogsUrl: (id: string) => `${origin()}/api/runs/${id}/logs/export`,
