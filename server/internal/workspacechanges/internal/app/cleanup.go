@@ -15,12 +15,13 @@ import (
 // A publisher has a bounded capture context. An uncommitted directory can
 // be reclaimed after that context even if the server crashed before aborting.
 func (s *Service) stageArchive(ctx context.Context, id string) (context.Context, error) {
-	files, err := filestore.FromDB(s.db)
+	db := s.db.For(context.Background())
+	files, err := filestore.FromDB(db)
 	if err != nil {
 		return nil, err
 	}
 	entry := store.WorkspaceChangeGarbage{ID: id, ReadyAt: time.Now().UTC().Add(5 * time.Minute)}
-	if err := s.db.WithContext(ctx).Create(&entry).Error; err != nil {
+	if err := db.WithContext(ctx).Create(&entry).Error; err != nil {
 		return nil, err
 	}
 	scoped, err := files.PrepareWorkspaceArchive(ctx, id)
@@ -33,7 +34,7 @@ func (s *Service) stageArchive(ctx context.Context, id string) (context.Context,
 func (s *Service) abandonArchive(ctx context.Context, id string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	if err := s.db.WithContext(ctx).Model(&store.WorkspaceChangeGarbage{}).
+	if err := s.db.For(context.Background()).WithContext(ctx).Model(&store.WorkspaceChangeGarbage{}).
 		Where("id = ?", id).UpdateColumn("ready_at", time.Now().UTC()).Error; err != nil {
 		log.Warn().Err(err).Str("archive", id).Msg("schedule workspace archive cleanup")
 	}
@@ -69,7 +70,8 @@ func (s *Service) RunCleanup(ctx context.Context) {
 }
 
 func (s *Service) collectArchives(ctx context.Context) error {
-	files, err := filestore.FromDB(s.db)
+	db := s.db.For(context.Background())
+	files, err := filestore.FromDB(db)
 	if err != nil {
 		return err
 	}
@@ -77,7 +79,7 @@ func (s *Service) collectArchives(ctx context.Context) error {
 	const batchSize = 100
 	for ctx.Err() == nil {
 		var entries []store.WorkspaceChangeGarbage
-		if err := s.db.WithContext(ctx).Where("ready_at <= ? AND id > ?", cutoff, after).
+		if err := db.WithContext(ctx).Where("ready_at <= ? AND id > ?", cutoff, after).
 			Order("id").Limit(batchSize).Find(&entries).Error; err != nil {
 			return err
 		}
@@ -86,7 +88,7 @@ func (s *Service) collectArchives(ctx context.Context) error {
 				log.Warn().Err(err).Str("archive", entry.ID).Msg("remove workspace archive")
 				continue
 			}
-			if err := s.db.WithContext(ctx).Delete(&entry).Error; err != nil {
+			if err := db.WithContext(ctx).Delete(&entry).Error; err != nil {
 				return err
 			}
 		}

@@ -21,7 +21,7 @@ func baselinePin(scope api.Scope, directory string) string {
 }
 
 func (s *Service) saveBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.owners.lock(tx, scope.Kind, scope.OwnerID); err != nil {
 			return err
 		}
@@ -44,7 +44,7 @@ func (s *Service) archiveBaseline(ctx context.Context, sb treeReader, scope api.
 		return err
 	}
 	defer release()
-	store, err := filestore.FromDB(s.db)
+	store, err := filestore.FromDB(s.db.For(context.Background()))
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func (s *Service) recoverBaseline(ctx context.Context, sb treeReader, scope api.
 }
 
 func (s *Service) restoreBaseline(ctx context.Context, sb treeReader, scope api.Scope, query sandbox.WorkspaceTreeQuery, ref string) error {
-	store, err := filestore.FromDB(s.db)
+	store, err := filestore.FromDB(s.db.For(context.Background()))
 	if err != nil {
 		return err
 	}
