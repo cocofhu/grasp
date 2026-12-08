@@ -61,6 +61,9 @@ tags:
   - name: preview
     description: Mounted preview, feedback, and Live sessions
 
+  - name: root
+    description: Server status and local diagnostics
+
 paths:
   /projects:
     get:
@@ -523,6 +526,75 @@ paths:
         '410': {$ref: '#/components/responses/SandboxTransportTextFailure'}
         '502': {$ref: '#/components/responses/SandboxTransportTextFailure'}
         '503': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+  /_internal/doctor/sandboxes:
+    servers: [{url: /}]
+    post:
+      operationId: createDoctorSandbox
+      summary: Open a sandbox for the local doctor command
+      description: Accepts the configured diagnostic bearer from loopback clients.
+      tags: [root]
+      security: [{DoctorBearer: []}]
+      responses:
+        '201':
+          description: The sandbox created for the diagnostic.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string}
+        '401':
+          description: Diagnostic authorization is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '502':
+          description: The sandbox gateway could not create the diagnostic sandbox.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The sandbox manager is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /_internal/doctor/sandboxes/{id}:
+    servers: [{url: /}]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+    delete:
+      operationId: deleteDoctorSandbox
+      summary: Destroy a sandbox used by the local doctor command
+      description: Requires diagnostic authorization from a loopback client and gives cleanup up to 30 seconds.
+      tags: [root]
+      security: [{DoctorBearer: []}]
+      responses:
+        '204':
+          description: The diagnostic sandbox has been removed, or was already absent.
+        '400':
+          description: A sandbox identifier is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401':
+          description: Diagnostic authorization is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '502':
+          description: The sandbox gateway could not complete cleanup.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The sandbox manager is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
   /sandbox-audio/{sandboxId}/ws:
     servers: [{url: /}]
     get:
@@ -10974,6 +11046,10 @@ paths:
 
 components:
   securitySchemes:
+    DoctorBearer:
+      type: http
+      scheme: bearer
+      description: Configured diagnostic authorization, accepted only from a loopback client.
     SandboxBundleBearer:
       type: http
       scheme: bearer
