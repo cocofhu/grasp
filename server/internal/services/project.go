@@ -44,19 +44,19 @@ func sessionClosed() error {
 }
 
 func modelNotInConfiguration() error {
-	return soloErr(http.StatusBadRequest, apperr.ModelNotInConfiguration, "model is not in the agent's model configuration")
+	return apperr.NewModelNotInConfiguration()
 }
 
 func modelUnavailable() error {
-	return soloErr(http.StatusBadRequest, apperr.ModelUnavailable, "model is no longer available")
+	return apperr.NewModelUnavailable()
 }
 
 func configurationUnavailable() error {
-	return soloErr(http.StatusBadRequest, apperr.ConfigurationUnavailable, "model group does not exist or is disabled")
+	return apperr.NewConfigurationUnavailable()
 }
 
 func reasoningEffortUnavailable() error {
-	return soloErr(http.StatusBadRequest, apperr.ReasoningEffortUnavailable, "model does not support this reasoning effort")
+	return apperr.NewReasoningEffortUnavailable()
 }
 
 func sandboxLimit(lim ErrSandboxLimit) error {
