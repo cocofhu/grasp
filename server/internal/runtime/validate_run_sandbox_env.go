@@ -1,11 +1,10 @@
-package services
+package runtime
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 // ValidateRunSandboxEnv validates optional StartRun env entries.
@@ -39,7 +38,7 @@ func ValidateRunSandboxEnv(in []models.EnvEntry) ([]models.EnvEntry, error) {
 			continue
 		}
 		seen[k] = struct{}{}
-		if runtime.IsDeniedRunSandboxEnvKey(k) {
+		if IsDeniedRunSandboxEnvKey(k) {
 			problems = append(problems, k)
 			continue
 		}

@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/codexoauth"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -78,8 +80,8 @@ func TestCodexLoginRejectionIsRecognizedInEveryLanguage(t *testing.T) {
 	for _, text := range []string{
 		prompts.Message(lang.ZH, ErrCodexLoginRejected),
 		prompts.Message(lang.EN, ErrCodexLoginRejected),
-		"gateway: " + codexGatewayRepaste,
-		"gateway: " + codexRepasteMark,
+		"gateway: " + codexoauth.LegacyGatewayRepaste,
+		"gateway: " + codexoauth.LegacyRepasteMark,
 		// The English sandbox runtime writes the English catalog entry verbatim
 		// (sandbox-gateway/sandbox/internal/i18n CodexLoginRepaste).
 		"agent chat: The Codex login expired or cannot be refreshed. Sign in to ChatGPT again with a device code in the workspace credentials, or re-paste the login file (~/.codex/auth.json).",
@@ -89,7 +91,7 @@ func TestCodexLoginRejectionIsRecognizedInEveryLanguage(t *testing.T) {
 			t.Errorf("%q must classify as a login rejection", text)
 		}
 	}
-	if !strings.Contains(codexGatewayRepaste, codexRepasteMark) {
+	if !strings.Contains(codexoauth.LegacyGatewayRepaste, codexoauth.LegacyRepasteMark) {
 		t.Fatal("the gateway text must carry the mark older records share")
 	}
 }
@@ -119,7 +121,7 @@ func TestAsCodexLoginErr(t *testing.T) {
 	if got := prompts.Message(lang.EN, wrapped); got != prompts.Message(lang.EN, ErrCodexLoginRejected)+": agent chat: boom" {
 		t.Fatalf("message = %q", got)
 	}
-	carried := errors.New("agent chat: " + codexGatewayRepaste)
+	carried := errors.New("agent chat: " + codexoauth.LegacyGatewayRepaste)
 	got := asCodexLoginErr(carried)
 	if !errors.Is(got, ErrCodexLoginRejected) || got.Error() != carried.Error() {
 		t.Fatalf("carried message must not repeat: %q", got.Error())

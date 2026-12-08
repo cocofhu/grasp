@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/runtime"
+
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -18,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -149,7 +150,7 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 		priority = models.PriorityNormal
 	}
 
-	sandboxEnv, err := services.ValidateRunSandboxEnv(env)
+	sandboxEnv, err := runtime.ValidateRunSandboxEnv(env)
 	if err != nil {
 		return nil, err
 	}

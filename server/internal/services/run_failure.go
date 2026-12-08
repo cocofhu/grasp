@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 // RunErrorArtifactName is the unified failure product written when a run ends
@@ -79,7 +79,7 @@ func (s *RunService) AggregateRunFailure(runID string, degradeNote prompts.Key) 
 	if info.Reason == "" {
 		info.Reason = info.text(prompts.RunFailureDefaultReason)
 	}
-	info.NeedsCredentials = runtime.IsCodexAuthRejectionText(info.Reason)
+	info.NeedsCredentials = codexoauth.IsAuthRejectionText(info.Reason)
 
 	logContent := s.sandboxLogContent(runID, info.FailedNode)
 	if logContent != "" {
