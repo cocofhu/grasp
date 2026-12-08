@@ -1,5 +1,11 @@
 # Preview
 
+## Context
+
+Artifacts, previews, and tools.
+
+## Responsibilities
+
 Preview owns app registrations, feedback, and Live session storage. MCP owns
 its transport and tools. Both MCP and HTTP use the same registrations and
 binding lookups. Run supplies the workflow identity and the graph grant.
@@ -22,3 +28,35 @@ until #1474 moves its deletions to the owning transaction ports.
 
 The router tests replay the original JSON responses and proxy methods. Engine
 tests exercise Live queue rejection, concurrent reports, and gate snapshots.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `LiveSession`
+- `PreviewIssue`
+- `RunPreviewPort`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+The Preview contracts live in `api`. Callers use the registered preview and feedback services.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `agentcatalog`
+- `run`
+- `sandbox`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+The preview lifecycle retains the existing authorization scope and persisted identifiers.
+
+## In-process state
+
+Live preview and feedback state follow their existing module owners.
+
+## Tests
+
+Run `go test ./internal/preview/...` from `server/`.

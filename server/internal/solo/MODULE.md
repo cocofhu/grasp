@@ -1,5 +1,11 @@
 # Solo
 
+## Context
+
+Solo and sessions.
+
+## Responsibilities
+
 Context: Solo and sessions. Solo owns the session record and saved transcript,
 including environment key provenance, selected and applied settings, turn
 history, and attachments. The Solo tables retain migration positions 42 and 43.
@@ -19,3 +25,39 @@ orchestration until the transaction migration in #1474.
 The record store has no independent goroutines. The existing test suites replay
 Solo lifecycle, context switches, replies, references, history pagination and
 the authorized workspace and embedded HTTP surface.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `SoloMessage`
+- `SoloSession`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+Consumers read and write sessions and messages through the Solo API and record store.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `agentcatalog`
+- `artifact`
+- `modelconfig`
+- `project`
+- `run`
+- `sandbox`
+- `tokenledger`
+- `workspacechanges`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+Stored language and transcript pagination preserve their existing defaults and ordering.
+
+## In-process state
+
+The record store has no independent goroutines.
+
+## Tests
+
+Run `go test ./internal/solo/...` from `server/`.

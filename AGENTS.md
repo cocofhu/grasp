@@ -403,6 +403,14 @@ not a substitute for these gates.
     or weaken a guard or lint rule; a maintainer decides those. `pr-policy`
     fails when rule files, allowlists or the schema snapshot change without the
     maintainer's label.
+12. **Documentation and comment language** — Write `MODULE.md`, `SEAM.md`,
+    and Go comments in English. Follow the existing i18n rules for user-facing
+    text. Use the [module template](docs/dev/module-template.md) and
+    [seam template](docs/dev/seam-template.md). Refresh a module's owned tables
+    and allowed dependencies from `server/modules.json` with
+    `go test ./internal/docguard -run '^TestModuleDocumentation$' -args -update-module-docs`
+    from `server/`. Keep relative links resolvable and remove comment
+    exceptions as the original comments are translated.
 
 ---
 

@@ -66,6 +66,9 @@ jobs:
       - name: Feature plugin registry drift
         working-directory: server
         run: go run ./cmd/gen-plugins -check
+      - name: Architecture documentation and comment language
+        working-directory: server
+        run: go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1
 
   changes:
     runs-on: ubuntu-latest

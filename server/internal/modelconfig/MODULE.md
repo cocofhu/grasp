@@ -1,9 +1,42 @@
-# Modelconfig 模块
+# Modelconfig
 
-Modelconfig 管理工作区模型连接、模型配置、绑定解析和上游模型发现。`modelrouting` 保留绑定、协议校验、能力和目录的共有数据类型。
+## Context
 
-- `api` 提供连接、配置及可单独注入的绑定解析和配置读取接口。HTTP 入口和 Engine 从这些接口读取，不访问模型配置表。
-- `internal/app` 保留模型组校验、修订号、状态切换、辅助模型检查和上游发现行为。读取目录不写入连接。绑定解析经 Credential 查到选定凭据，完成验证后才解密。
-- `internal/store` 持有 `model_connections` 和 `model_configurations`。`schema` 在凭据表之后按原顺序登记这两张表。迁移保留原查询、写入顺序和数据库错误映射。
-- 凭据移除工作单元由 lifecycle 编排。删除 `model_api` 凭据时，Modelconfig 使用工作单元的事务上下文，按原 `credential_id` 条件删除连接。Credential 随后删除凭据。
-- `clicatalog.Backend` 是 CLI 目录、凭据和工作流或 Solo 执行记录共用的命名枚举。Modelconfig 的路由 DTO 使用同一枚举。
+Agents and models.
+
+## Responsibilities
+
+Modelconfig manages workspace model connections, model configurations, binding resolution, and upstream discovery. `modelrouting` holds shared data types for bindings, protocol validation, capabilities, and the catalog.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `ModelConfiguration`
+- `ModelConnection`
+<!-- END GENERATED: owned tables -->
+
+- `internal/store` owns `model_connections` and `model_configurations`. `schema` registers both tables in their original positions after credentials. The migration preserves query order, write order, and database error mapping.
+
+## Public API
+
+- `api` provides connection and configuration contracts and independently injectable binding and configuration readers. HTTP and Engine call those readers.
+- `clicatalog.Backend` is the named enum shared by the CLI catalog, credentials, workflow execution records, and Solo execution records. Modelconfig routing DTOs use the same enum.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `credential`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+- `internal/app` preserves model-group validation, revisions, status transitions, auxiliary model checks, and upstream discovery. Reading a catalog does not write a connection. Binding resolution looks up the selected Credential and decrypts it after validation.
+- Lifecycle orchestrates credential removal. When deleting a `model_api` credential, Modelconfig uses the unit of work's transaction context to remove connections with the original `credential_id` condition. Credential then deletes the credential.
+
+## In-process state
+
+The store uses the database handle supplied by the composition root. Connection and configuration lifecycle state is persisted in the database.
+
+## Tests
+
+Run `go test ./internal/modelconfig/... ./internal/modelrouting/...` from `server/`.
