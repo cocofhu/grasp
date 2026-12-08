@@ -56,7 +56,8 @@ add a separate `Unreleased` bullet in `CHANGELOG.md`.
 
 Always-on branch-protection job: `.github/workflows/ci.yml` (`gate`). It runs
 the brand-text assert, pinned `actionlint` v1.7.12, error-level `shellcheck`,
-and offline CI-tool download / docs-publish transport regressions. It does
+architecture documentation and Go comment checks, and offline CI-tool download
+and docs-publish transport regressions. It does
 **not** run module lint, module tests or coverage. Module suites are path-filtered.
 
 ---
@@ -77,6 +78,7 @@ python3 .github/scripts/test-publish-pages.py  # local Git; no deploy key or net
 python3 .github/scripts/test-pr-policy.py  # local Git fixtures for PR policy
 python3 .github/scripts/test-arch-metrics.py  # local Git fixtures for milestone metrics
 python3 .github/scripts/test-oasdiff.py  # local Git fixtures for OpenAPI compatibility
+(cd server && go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1)
 ```
 
 `shellcheck-error.sh` covers repo-root `*.sh`, `server/scripts`, `scripts`,
