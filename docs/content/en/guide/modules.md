@@ -18,6 +18,8 @@ This page walks through Grasp by code module. For the overall split and connecti
 - The server owns dialogue state. The front end draws what `chatsession` pushes and rebuilds from the server after reconnecting; pages do not guess turn outcomes.
 - The sandbox backend is layered too: `handler` holds no queue, `service` does not know CLI protocols, and a new agent transport only touches `provider`.
 
+Cross-module transactions belong in app-layer units of work registered in `server/modules.json`. Module stores use `database.Handle` to access the caller's transaction. The guard identifies participating modules from table types passed to GORM methods, table struct literals, GORM `Table` names, and calls that pass the transaction or a `database.WithTx` context to another module. Reading fields from a caller-supplied record does not add a participant. The check has two blind spots. It does not expand helpers in the same module or parse table names in `Exec` or `Raw` SQL.
+
 ### HTTP contracts {#http-contract}
 
 Modules can declare HTTP path prefixes in the optional `routes` field of `server/modules.json`. For example, the artifact module owns `/api/artifacts` and `/api/runs/:id/artifacts`. The route guard matches whole path segments and uses the longest matching prefix to assign each registered route to one module. Use that module name as the operation's tag in `server/openapi.yaml` and write Gin parameters such as `:id` as `{id}`.

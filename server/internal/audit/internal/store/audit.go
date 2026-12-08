@@ -2,20 +2,22 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/audit/api"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
 
 const postgresDialect = "postgres"
 
-type Store struct{ db *gorm.DB }
+type Store struct{ db database.Handle }
 
-func New(db *gorm.DB) *Store { return &Store{db: db} }
+func New(db *gorm.DB) *Store { return &Store{db: database.NewHandle(db)} }
 
 func (s *Store) Insert(event api.Event, createdAt time.Time) error {
 	row := models.AuditEvent{
@@ -25,7 +27,7 @@ func (s *Store) Insert(event api.Event, createdAt time.Time) error {
 		RunID: event.RunID, NodeID: event.NodeID, Outcome: models.AuditOutcome(event.Outcome),
 		Summary: event.Summary, Payload: event.Payload, CreatedAt: createdAt,
 	}
-	return s.db.Create(&row).Error
+	return s.db.For(context.Background()).Create(&row).Error
 }
 
 func events(rows []models.AuditEvent) []api.Event {
@@ -54,10 +56,11 @@ func resourceLabel(kind, id string) string {
 
 // ListPage returns a page of audit events (newest first) plus total count.
 func (s *Store) ListPage(f api.Filter) ([]api.Event, int64, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return nil, 0, fmt.Errorf("audit unavailable")
 	}
-	q := s.applyFilter(s.db.Model(&models.AuditEvent{}), f)
+	db := s.db.For(context.Background())
+	q := s.applyFilter(db.Model(&models.AuditEvent{}), f)
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -74,7 +77,7 @@ func (s *Store) ListPage(f api.Filter) ([]api.Event, int64, error) {
 		size = 100
 	}
 	var items []models.AuditEvent
-	err := s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
+	err := s.applyFilter(db.Model(&models.AuditEvent{}), f).
 		Order("occurred_at desc, id desc").
 		Offset((page - 1) * size).
 		Limit(size).
@@ -88,22 +91,23 @@ func (s *Store) ListPage(f api.Filter) ([]api.Event, int64, error) {
 // CountStats returns total / MCP / fail counts for the filter.
 func (s *Store) CountStats(f api.Filter) (api.Stats, error) {
 	empty := api.Stats{}
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return empty, fmt.Errorf("audit unavailable")
 	}
-	base := s.applyFilter(s.db.Model(&models.AuditEvent{}), f)
+	db := s.db.For(context.Background())
+	base := s.applyFilter(db.Model(&models.AuditEvent{}), f)
 	var total int64
 	if err := base.Count(&total).Error; err != nil {
 		return empty, err
 	}
 	var mcp int64
-	if err := s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
-		Where("action = ? OR action"+auditLikeClause(s.db), models.AuditActionMCPCall, "mcp.%").
+	if err := s.applyFilter(db.Model(&models.AuditEvent{}), f).
+		Where("action = ? OR action"+auditLikeClause(db), models.AuditActionMCPCall, "mcp.%").
 		Count(&mcp).Error; err != nil {
 		return empty, err
 	}
 	var fail int64
-	if err := s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
+	if err := s.applyFilter(db.Model(&models.AuditEvent{}), f).
 		Where("outcome = ?", models.AuditOutcomeFail).
 		Count(&fail).Error; err != nil {
 		return empty, err
@@ -113,14 +117,14 @@ func (s *Store) CountStats(f api.Filter) (api.Stats, error) {
 
 // ListAllMatching returns all events matching the filter (capped) for export.
 func (s *Store) ListAllMatching(f api.Filter, limit int) ([]api.Event, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return nil, fmt.Errorf("audit unavailable")
 	}
 	if limit <= 0 || limit > 5000 {
 		limit = 5000
 	}
 	var items []models.AuditEvent
-	err := s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
+	err := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), f).
 		Order("occurred_at desc, id desc").
 		Limit(limit).
 		Find(&items).Error
@@ -136,7 +140,7 @@ func (s *Store) ListFacets(f api.Filter) (api.Facets, error) {
 		Runs: []api.FacetRun{}, Nodes: []api.FacetNode{},
 		Resources: []api.FacetResource{},
 	}
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return empty, fmt.Errorf("audit unavailable")
 	}
 	base := api.Filter{From: f.From, To: f.To}
@@ -165,7 +169,7 @@ func (s *Store) ListFacets(f api.Filter) (api.Facets, error) {
 func (s *Store) listFacetRuns(base api.Filter) ([]api.FacetRun, error) {
 	var events []models.AuditEvent
 	// Newest-first scan then de-dupe: avoids dialect issues with MAX()+Scan into time.Time.
-	err := s.applyFilter(s.db.Model(&models.AuditEvent{}), base).
+	err := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), base).
 		Where("run_id <> ''").
 		Select("run_id, occurred_at").
 		Order("occurred_at desc").
@@ -204,10 +208,11 @@ func (s *Store) runFacetOutcome(base api.Filter, runID string) (failed, hasMCP b
 	f := base
 	f.RunID = runID
 	var mcp, fail int64
-	_ = s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
-		Where("action = ? OR action"+auditLikeClause(s.db), models.AuditActionMCPCall, "mcp.%").
+	db := s.db.For(context.Background())
+	_ = s.applyFilter(db.Model(&models.AuditEvent{}), f).
+		Where("action = ? OR action"+auditLikeClause(db), models.AuditActionMCPCall, "mcp.%").
 		Count(&mcp).Error
-	_ = s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
+	_ = s.applyFilter(db.Model(&models.AuditEvent{}), f).
 		Where("outcome = ?", models.AuditOutcomeFail).
 		Count(&fail).Error
 	return fail > 0, mcp > 0
@@ -218,7 +223,7 @@ func (s *Store) listFacetNodes(f api.Filter) ([]api.FacetNode, error) {
 		return []api.FacetNode{}, nil
 	}
 	var ids []string
-	err := s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
+	err := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), f).
 		Where("node_id <> '' AND node_id <> ?", "run").
 		Select("node_id").
 		Group("node_id").
@@ -240,7 +245,7 @@ func (s *Store) listFacetResources(f api.Filter) ([]api.FacetResource, error) {
 		ResourceID   string
 	}
 	var rows []resRow
-	resQ := s.applyFilter(s.db.Model(&models.AuditEvent{}), f).
+	resQ := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), f).
 		Where("resource_type <> '' OR resource_id <> ''").
 		Select("resource_type, resource_id").
 		Group("resource_type, resource_id").

@@ -1,12 +1,14 @@
 package gateshare
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 
 	"gorm.io/gorm"
@@ -21,18 +23,18 @@ const (
 // Persistence uses the GateShare database so multi-replica preview→decide share
 // the same bucket (see SECURITY.md).
 type NonceStore struct {
-	db *gorm.DB
+	db database.Handle
 }
 
 // NewNonceStore builds a DB-backed nonce store on the GateShare database.
 func NewNonceStore(db *gorm.DB) *NonceStore {
-	return &NonceStore{db: db}
+	return &NonceStore{db: database.NewHandle(db)}
 }
 
 // Issue adds a nonce for tokenHash without invalidating prior unexpired ones
 // (up to maxNoncesPerLink) so multiple tabs can submit after each previewed.
 func (s *NonceStore) Issue(tokenHash string) (string, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return "", errors.New("nonce store unavailable")
 	}
 	buf := make([]byte, 16)
@@ -46,7 +48,7 @@ func (s *NonceStore) Issue(tokenHash string) (string, error) {
 		Nonce:     n,
 		ExpiresAt: now.Add(nonceTTL),
 	}
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("token_hash = ? AND expires_at <= ?", tokenHash, now).
 			Delete(&sharestore.GateShareNonce{}).Error; err != nil {
 			return err
@@ -76,13 +78,14 @@ func (s *NonceStore) Issue(tokenHash string) (string, error) {
 
 // Consume validates and deletes a matching nonce. Constant-time compare per item.
 func (s *NonceStore) Consume(tokenHash, nonce string) bool {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return false
 	}
 	nonce = hexNormalize(nonce)
 	now := time.Now()
 	var rows []sharestore.GateShareNonce
-	if err := s.db.Where("token_hash = ? AND expires_at > ?", tokenHash, now).Find(&rows).Error; err != nil {
+	db := s.db.For(context.Background())
+	if err := db.Where("token_hash = ? AND expires_at > ?", tokenHash, now).Find(&rows).Error; err != nil {
 		return false
 	}
 	want := []byte(nonce)
@@ -95,10 +98,10 @@ func (s *NonceStore) Consume(tokenHash, nonce string) bool {
 		}
 	}
 	if matchID == 0 {
-		_ = s.db.Where("token_hash = ? AND expires_at <= ?", tokenHash, now).Delete(&sharestore.GateShareNonce{}).Error
+		_ = db.Where("token_hash = ? AND expires_at <= ?", tokenHash, now).Delete(&sharestore.GateShareNonce{}).Error
 		return false
 	}
-	res := s.db.Where("id = ?", matchID).Delete(&sharestore.GateShareNonce{})
+	res := db.Where("id = ?", matchID).Delete(&sharestore.GateShareNonce{})
 	return res.Error == nil && res.RowsAffected == 1
 }
 

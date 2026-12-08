@@ -190,7 +190,7 @@ func TestSSHKeyAuthorize(t *testing.T) {
 	}
 	lastUsed := func() time.Time {
 		var row store.UserSSHKey
-		if err := s.db.First(&row, "fingerprint = ?", who.Fingerprint).Error; err != nil || row.LastUsedAt == nil {
+		if err := s.db.For(context.Background()).First(&row, "fingerprint = ?", who.Fingerprint).Error; err != nil || row.LastUsedAt == nil {
 			t.Fatalf("last used not recorded: %+v %v", row, err)
 		}
 		return *row.LastUsedAt
@@ -227,13 +227,13 @@ func TestSSHKeyAuthorize(t *testing.T) {
 	}
 	cfg.SSHGateway.AdminsOnly = false
 
-	if err := s.db.Model(&store.Account{}).Where("username = ?", "alice").Update("disabled", true).Error; err != nil {
+	if err := s.db.For(context.Background()).Model(&store.Account{}).Where("username = ?", "alice").Update("disabled", true).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := authorizeTestKey(ctx, s, key); err == nil {
 		t.Fatal("key of a removed account authorized")
 	}
-	nilCfg := NewSSHKeyService(s.db, nil)
+	nilCfg := NewSSHKeyService(s.db.For(context.Background()), nil)
 	if _, err := authorizeTestKey(ctx, nilCfg, adminKey); err == nil {
 		t.Fatal("no config must authorize nobody")
 	}

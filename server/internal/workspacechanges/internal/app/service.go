@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
@@ -20,7 +21,7 @@ import (
 )
 
 type Service struct {
-	db           *gorm.DB
+	db           database.Handle
 	owners       Owners
 	slots        chan struct{}
 	locks        [64]sync.Mutex
@@ -32,7 +33,7 @@ func New(db *gorm.DB, maxPackBytes int64, owners Owners) *Service {
 	if maxPackBytes <= 0 {
 		maxPackBytes = 128 << 20
 	}
-	return &Service{db: db, owners: owners, slots: make(chan struct{}, 4), maxPackBytes: maxPackBytes}
+	return &Service{db: database.NewHandle(db), owners: owners, slots: make(chan struct{}, 4), maxPackBytes: maxPackBytes}
 }
 
 type treeReader interface {
@@ -83,7 +84,7 @@ func (s *Service) Initialize(ctx context.Context, sb treeReader, scope api.Scope
 	}
 	row := store.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Generation: scope.Generation}
 	claimed := false
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.owners.lock(tx, scope.Kind, scope.OwnerID); err != nil {
 			return err
 		}
@@ -184,7 +185,7 @@ func (s *Service) record(ctx context.Context, sb treeReader, scope api.Scope, tu
 		return nil, ctx.Err()
 	}
 	var baseline store.WorkspaceChangeBaseline
-	baselineErr := s.scoped(s.db.WithContext(ctx), scope).Take(&baseline).Error
+	baselineErr := s.scoped(s.db.For(ctx).WithContext(ctx), scope).Take(&baseline).Error
 	if baselineErr != nil && !errors.Is(baselineErr, gorm.ErrRecordNotFound) {
 		return nil, baselineErr
 	}
@@ -271,7 +272,7 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 	if err != nil {
 		return nil, err
 	}
-	err = s.db.WithContext(archiveCtx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.For(archiveCtx).WithContext(archiveCtx).Transaction(func(tx *gorm.DB) error {
 		if err := s.owners.lock(tx, scope.Kind, scope.OwnerID); err != nil {
 			return err
 		}
