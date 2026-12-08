@@ -16,6 +16,8 @@ func New(db *gorm.DB, resolve envauth.GitCredentialFunc, clearWorkflowDefaults f
 	return app.New(store.New(db, clearWorkflowDefaults), resolve)
 }
 
+func NewRowDeletion(db *gorm.DB) api.RowDeletion { return store.New(db, nil) }
+
 func FromProject(p *api.Project, branch string, position int) repository.SessionRepo {
 	return app.FromProject(p, branch, position)
 }

@@ -7,7 +7,8 @@
     "root"
   ],
   "unitsOfWork": [
-    "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential"
+    "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
+    "internal/lifecycle/project.go#ProjectRemoval.RemoveProject"
   ],
   "seams": {
     "agent-backends": {
@@ -418,7 +419,9 @@
       "tables": [],
       "deps": [
         "credential",
-        "modelconfig"
+        "modelconfig",
+        "project",
+        "workflow"
       ]
     },
     "mcp": {
