@@ -1,4 +1,4 @@
-import type { ReferenceInput } from './apiTypes'
+import type { ReferenceInput } from '../apiTypes'
 
 /** Forward only the fields accepted by the reference wire contract. */
 export function toReferenceInput({ kind, target, revision }: ReferenceInput): ReferenceInput {

@@ -22,7 +22,7 @@ export function parseGitHubReference(text: string): ReferenceInput | null {
 }
 type ReferenceInput = Pick<MessageReference, 'kind' | 'target' | 'revision'>
 
-export { toReferenceInput } from '@/lib/api/referenceInput'
+export { toReferenceInput } from '@/lib/api/clients/referenceInput'
 
 export function referenceTargetKey(ref: ReferenceInput): string {
   return referenceSource(ref.kind)?.key(ref.target) ?? ref.target
