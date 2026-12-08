@@ -4,10 +4,14 @@ Solo flow submits and executes turns on the queue shared by a Solo session's bro
 
 Queue edits work with the existing worker, if one is present. Reorder on a cold session succeeds. Removing or steering a missing waiting item preserves the existing error. Cancellation of a shared conversation compares the turn identity in the same queue transition that cancels it.
 
-The existing Solo registry owns the worker lifetime. `chatsession` owns FIFO order, revision, transitions and persistence. The Solo chat owns the live turn phase and Sandbox ID. Agent cancellation and steering use the current backend through the same resident and retain the original lock scope.
+The Solo runtime owns worker registration and recovery. `chatsession` owns FIFO order, revision, transitions and persistence. The live chat owns the turn phase and Sandbox ID. Agent cancellation and steering use the current backend through the same resident and retain the original lock scope.
 
 Queued payloads use the existing `solo` persistence scope and retain their field names and omission rules. The queue contract tests cover browser and drawer responses, shared ordering, cancellation, and the interrupted terminal event.
 
 Submission reloads the owned session under the existing resident lock when a Sandbox is attached. The flow checks session status, normalizes and checks content, prepares any command and references, and enqueues on the existing worker. The queue reports its pending count at admission.
 
 Execution uses the worker context. Context-changing commands take the original separate path. For other turns, the flow calls the record owner to save the user message, prepares the resident and prompt, tracks workspace changes around the Agent call, and saves the result. The resident and record owners supply the existing resources and writes. Interrupted turns retain the partial reply and the original terminal status.
+
+At startup the runtime records which queues were left by the previous process. While a resident recovers, the restore lock protects its saved queue from a new submission. Subscription first captures the stored session and then emits the current queue state, the requested replay and live updates. Public preview projects the existing active turn and pending items from the same worker.
+
+The Solo record owner keeps context changes and reference queries. History and Reference render the existing projections. Reporting reads usage and the Run owner's linked workflow runs in a single read-only transaction.

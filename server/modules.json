@@ -684,7 +684,9 @@
       ],
       "tables": [],
       "deps": [
+        "run",
         "solo",
+        "soloflow",
         "tokenledger",
         "workspace"
       ]
@@ -945,13 +947,10 @@
       "deps": [
         "agentcatalog",
         "artifact",
-        "chatcmd",
         "chatsession",
-        "history",
         "modelconfig",
         "project",
         "reference",
-        "reporting",
         "run",
         "sandbox",
         "soloflow",
@@ -986,14 +985,17 @@
       "tables": [],
       "deps": [
         "agentcatalog",
+        "artifact",
         "chatcmd",
         "chatsession",
+        "history",
         "mcp",
         "modelconfig",
         "reference",
         "runtime",
         "sandbox",
-        "solo"
+        "solo",
+        "workspacechanges"
       ]
     },
     "sshgateway": {

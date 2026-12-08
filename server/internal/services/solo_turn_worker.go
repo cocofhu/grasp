@@ -4,13 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/artifact"
-	"github.com/cocofhu/grasp/internal/chatcmd"
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -19,71 +17,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm/clause"
 )
-
-func (c *soloChat) publish(event string, payload map[string]any) {
-	keep := chatsession.KeepNone
-	switch event {
-	case chatsession.EventQueueState:
-		c.mu.Lock()
-		if busy, _ := payload["busy"].(bool); busy && c.phase != SoloPhaseIdle {
-			payload["phase"] = string(c.phase)
-			payload["userMsgId"] = c.turnID
-			if c.execution != nil {
-				payload["execution"] = c.execution
-			}
-		}
-		sid := c.sandboxID
-		c.mu.Unlock()
-		if c.svc.sbx != nil && sid != 0 {
-			payload["steerable"] = c.svc.sbx.SupportsSteer(sid)
-		}
-	case chatsession.EventTurnBegin:
-		keep = chatsession.KeepBegin
-	case chatsession.EventTurnDone, chatsession.EventError:
-		c.mu.Lock()
-		payload["userMsgId"] = c.turnID
-		if c.execution != nil {
-			payload["execution"] = c.execution
-		}
-		c.phase = SoloPhaseIdle
-		c.sandboxID = 0
-		c.mu.Unlock()
-		keep = chatsession.KeepEnd
-	}
-	c.stream.Session(event, payload, keep)
-}
-
-func (c *soloChat) setPhase(phase SoloPhase) {
-	c.mu.Lock()
-	if phase == SoloPhaseIdle || c.phase == phase {
-		c.mu.Unlock()
-		return
-	}
-	c.phase = phase
-	c.mu.Unlock()
-	c.publishPhase()
-}
-
-// publishPhase sends the turn's phase, with the sandbox's steer capability
-// once the turn has a sandbox.
-func (c *soloChat) publishPhase() {
-	c.mu.Lock()
-	payload := map[string]any{"phase": string(c.phase)}
-	sid := c.sandboxID
-	c.mu.Unlock()
-	if c.svc.sbx != nil && sid != 0 {
-		payload["steerable"] = c.svc.sbx.SupportsSteer(sid)
-	}
-	c.stream.Session(string(SoloEventPhase), payload, chatsession.KeepAppend)
-}
-
-func (c *soloChat) onAcp(raw json.RawMessage) {
-	c.mu.Lock()
-	c.reply.Add(raw)
-	c.events.Add(raw)
-	c.mu.Unlock()
-	c.stream.Acp(raw)
-}
 
 // waitSandbox blocks until the session's sandbox is running. A failed wake is
 // retried: the provider may finish resuming after the gateway call timed out.
@@ -253,73 +186,13 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	c.execution = prep.execution
 	c.mu.Unlock()
 	if prep.execution != nil {
-		c.stream.Session(string(SoloEventExecution), map[string]any{"userMsgId": turnID, "execution": prep.execution}, chatsession.KeepAppend)
+		c.publishExecution(turnID, prep.execution)
 	}
 	return prep, false, nil
 }
 
-// buildTurnInput renders the prompt: annotations, pinned references and, when
-// the coding agent lost its own history, a context preamble of the dialogue.
-func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloflow.TurnInput {
-	row := prep.row
-	l := row.Language()
-	text := q.Text
-	if q.Command.Name == chatcmd.Skill {
-		text = q.Command.Prompt
-	}
-	prompt := text
-	if len(q.Annotations) > 0 {
-		prompt = models.RenderAnnotatedPrompt(l, text, q.Annotations)
-	} else if prompt == "" && len(q.Images) > 0 {
-		prompt = prompts.Text(l, prompts.SoloAttachmentsPrompt, nil)
-	} else if prompt == "" && (q.Command.Name != chatcmd.Skill || len(refs) > 0) {
-		prompt = prompts.Text(l, prompts.SoloReferencesPrompt, nil)
-	}
-	if block := s.renderReferenceBlock(l, refs); block != "" {
-		prompt = block + "\n\n" + prompt
-	}
-	in := soloflow.TurnInput{Images: q.Images}
-	if q.Command.Name == chatcmd.Skill {
-		configRoot, err := s.skillConfigRoot(prep)
-		if err != nil {
-			in.Err = err
-			return in
-		}
-		prompt = chatcmd.WithSkill(l, configRoot, q.Command.Skill, prompt)
-	}
-	// A recreated sandbox still uses the restart summary. A model switch only
-	// restarts the coding agent, so it must not claim the sandbox or the
-	// repository was rebuilt.
-	var pre string
-	in.UsedPreamble = row.ContextResetPending != ""
-	if row.ContextResetPending == chatcmd.Compact || row.NeedsPreamble || prep.switched || row.ModelContextPending || row.ResumeContextPending || row.SessionContextPending {
-		header := prompts.SoloModelHeader
-		if row.NeedsPreamble {
-			header = prompts.SoloRestartHeader
-		} else if row.ResumeContextPending {
-			header = prompts.SoloResumeHeader
-		} else if row.ContextResetPending == chatcmd.Compact {
-			header = prompts.SoloCompactHeader
-		} else if row.SessionContextPending && !prep.switched && !row.ModelContextPending {
-			header = prompts.SoloSessionResetHeader
-		} else if prep.switched && !row.ModelContextPending && (row.CurrentReasoningEffort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier) && chatModelID(row) == appliedChatModelID(row) && chatConfigurationID(row) == appliedChatConfigurationID(row) {
-			header = prompts.SoloSettingsHeader
-		}
-		var history []models.PromptImage
-		pre, history, in.Err = s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, row.ContextResetPending == chatcmd.Compact)
-		if len(history) > 0 {
-			in.Images = append(slices.Clone(q.Images), history...)
-		}
-		if in.Err != nil {
-			s.db.Model(&models.SoloMessage{}).Where("id = ?", q.ID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": failureText(l, in.Err)})
-		}
-		in.UsedPreamble = true
-	}
-	if pre != "" {
-		prompt = pre + prompts.Text(l, prompts.SoloTurnLabel, nil) + prompt
-	}
-	in.Prompt = prompt
-	return in
+func (s *SoloService) recordSoloPromptFailure(turnID string, language lang.Tag, err error) {
+	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": failureText(language, err)})
 }
 
 // runAgent sends the prompt (unless building it failed), collects the asks and
@@ -335,7 +208,7 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.
 		DrainReply: func() (string, []json.RawMessage) {
 			c.mu.Lock()
 			text, frames := strings.TrimSpace(c.reply.Text()), c.events.Frames()
-			c.events = soloEventLog{}
+			c.events = acpchunk.EventLog{}
 			c.mu.Unlock()
 			return text, frames
 		},

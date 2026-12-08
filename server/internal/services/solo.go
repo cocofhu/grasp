@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -130,15 +131,10 @@ type SoloService struct {
 	// modelAlign overrides the sandbox when tests need to record or fail a
 	// switch without calling the bridge. Nil uses the sandbox service.
 	modelAlign soloModelAligner
-	pending    *chatsession.PendingStore
-	restoreMu  sync.Mutex
-	// deferredRestores holds persisted queues until their resident is ready.
-	deferredRestores map[string]bool
-	restoreEnabled   bool
+	runtime    *soloflow.Runtime[soloChat]
 
-	// mu guards chats, github and pausedSandboxes.
+	// mu guards the chat registry, github and pausedSandboxes.
 	mu     sync.Mutex
-	chats  map[string]*soloChat
 	github hostingapi.GitHubReferences
 	// pausedSandboxes dedupes paused status pushes until the resident recovers.
 	pausedSandboxes  map[uint]bool
@@ -162,7 +158,7 @@ type soloChat struct {
 	sandboxID uint
 	turnID    string
 	reply     sandbox.Reply
-	events    soloEventLog
+	events    acpchunk.EventLog
 	execution *models.ChatExecution
 }
 
@@ -171,17 +167,9 @@ type soloTurn = soloflow.Turn
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
 func NewSoloService(db *gorm.DB, sbx *SandboxService, agents *AgentService, projects *ProjectService) *SoloService {
-	s := &SoloService{db: db, sbx: sbx, agents: agents, projects: projects, chats: map[string]*soloChat{},
-		pending: chatsession.NewPendingStore(db), pausedSandboxes: map[uint]bool{}}
+	s := &SoloService{db: db, sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
 	s.referenceSources = newReferenceModule(s, nil)
-	// Protect saved queues before HTTP accepts messages. They must not be
-	// overwritten by a newly opened in-memory FIFO while residents recover.
-	if _, keys, err := s.pending.Load(soloPendingSurface); err == nil {
-		s.deferredRestores = map[string]bool{}
-		for _, id := range keys {
-			s.deferredRestores[id] = true
-		}
-	}
+	s.runtime = s.newSoloRuntime()
 	if sbx != nil {
 		s.chat = sbx
 		sbx.SetSoloSandboxDestroyHook(s.onSandboxGone)
@@ -198,10 +186,7 @@ func NewSoloService(db *gorm.DB, sbx *SandboxService, agents *AgentService, proj
 					return true
 				}
 			}
-			s.restoreMu.Lock()
-			pending := s.deferredRestores[row.ID]
-			s.restoreMu.Unlock()
-			return pending
+			return s.runtime.Deferred(row.ID)
 		}
 	}
 	// In-flight stops are reconciled by the common recovery worker after the
@@ -521,7 +506,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	}
 	if strings.TrimSpace(in.Text) != "" || len(in.Images) > 0 || len(references) > 0 {
 		first.References = references
-		if _, err := s.enqueueTurn(row.ID, first); err != nil {
+		if _, err := s.runtime.Enqueue(row.ID, first); err != nil {
 			log.Warn().Err(err).Str("session", row.ID).Msg("solo first message enqueue failed")
 		}
 	}
@@ -643,9 +628,7 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	delete(s.chats, id)
-	s.mu.Unlock()
+	s.runtime.Forget(id)
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Delete(&models.SoloMessage{}, "session_id = ?", id).Error; err != nil {
 			return err
@@ -724,7 +707,7 @@ func foldSavedReplies(rows []models.SoloMessage) {
 			continue
 		}
 		rows[i].EventsTruncated = len(rows[i].Events) == soloLegacyEventCap
-		rows[i].Events = foldSoloEvents(rows[i].Events)
+		rows[i].Events = acpchunk.FoldEvents(rows[i].Events)
 	}
 }
 
@@ -782,48 +765,27 @@ func (s *SoloService) PreviewTranscript(id, user string) ([]models.SoloMessage, 
 	return messages, busy, nil
 }
 
-// PreviewLiveReply snapshots only the active turn, without reading persisted
-// history. Callers must authorize the session before subscribing and sanitize
-// its event timeline before sending it to public viewers.
+// PreviewLiveReply returns the original view of the active public reply.
 func (s *SoloService) PreviewLiveReply(id string) (*models.SoloMessage, bool) {
-	c := s.lookup(id)
-	if c == nil || c.sess.Ready() {
-		return nil, false
+	reply, busy := s.previewLiveReply(id)
+	if reply == nil {
+		return nil, busy
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.turnID == "" || c.events.Empty() {
-		return nil, true
-	}
-	return &models.SoloMessage{ID: "live:" + c.turnID, Role: models.SoloMessageRoleAssistant, Content: c.reply.Text(), Events: c.events.Frames(), Execution: c.execution}, true
+	return &models.SoloMessage{ID: reply.id, Role: models.SoloMessageRoleAssistant, Content: reply.text, Events: reply.events, Execution: reply.execution}, busy
 }
 
-// PreviewPending reads the authoritative FIFO without querying stored history.
-// Callers must authorize the session and redact attachments before publication.
+// PreviewPending returns the original view of turns waiting in the public chat.
 func (s *SoloService) PreviewPending(id string) []models.SoloMessage {
-	c := s.lookup(id)
-	if c == nil {
+	pending := s.previewPending(id)
+	if pending == nil {
 		return nil
 	}
-	pending := c.sess.View().Pending
 	out := make([]models.SoloMessage, 0, len(pending))
 	for _, item := range pending {
 		out = append(out, models.SoloMessage{ID: item.ID, Role: models.SoloMessageRoleUser, Content: item.Text,
-			Images:      append([]models.PromptImage(nil), item.Images...),
-			Annotations: append([]models.ReactAnnotation(nil), item.Annotations...)})
+			Images: item.Images, Annotations: item.Annotations})
 	}
 	return out
-}
-
-// PreviewActiveTurnID reads the active FIFO item without querying history.
-// Callers must authorize the preview before publishing this opaque identifier.
-func (s *SoloService) PreviewActiveTurnID(id string) string {
-	if c := s.lookup(id); c != nil {
-		if active, ok := c.sess.Active(); ok {
-			return active.ID
-		}
-	}
-	return ""
 }
 
 // Env returns the injected env keys and their sources (never values).
@@ -868,44 +830,7 @@ func (s *SoloService) appendSystem(id string, key prompts.Key, args prompts.Args
 	}
 }
 
-// applySoloResumeSnapshot attaches the session fields that KeepNone frames
-// would otherwise lose when a slow subscriber is closed and the client resubscribes.
-func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
-	if qs == nil || row == nil {
-		return
-	}
-	qs["status"] = string(row.Status)
-	qs["error"] = row.Error
-	qs["sandboxId"] = row.SandboxID
-	qs["currentModelId"] = row.CurrentModelID
-	qs["currentConfigurationId"] = row.CurrentConfigurationID
-	qs["initialConfigurationId"] = row.InitialConfigurationID
-	qs["currentModelSet"] = row.CurrentModelSet
-	qs["reasoningEffort"] = row.CurrentReasoningEffort
-	qs["serviceTier"] = row.CurrentServiceTier
-	qs["modelNotice"] = string(row.ModelNotice)
-}
-
-func (s *SoloService) publishStatus(id string) {
-	row, err := s.load(id)
-	if err != nil {
-		return
-	}
-	c := s.acquire(id)
-	c.stream.Session(string(SoloEventStatus), map[string]any{
-		"status": string(row.Status), "error": row.Error, "sandboxId": row.SandboxID,
-	}, chatsession.KeepNone)
-}
-
 // ActiveCount reports sessions with a running or queued turn (maintenance).
 func (s *SoloService) ActiveCount() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	n := 0
-	for _, c := range s.chats {
-		if !c.sess.Ready() {
-			n++
-		}
-	}
-	return n
+	return s.runtime.ActiveCount()
 }

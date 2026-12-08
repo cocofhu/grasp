@@ -80,6 +80,14 @@ type AgentFile struct {
 	Content string `json:"content"`
 }
 
+func agentFilePaths(files []AgentFile) []string {
+	paths := make([]string, len(files))
+	for i := range files {
+		paths[i] = files[i].Path
+	}
+	return paths
+}
+
 // Default sandbox-injection layout (sandbox protocol convention). Used when an
 // Agent does not pin its own ConfigRoot / WorkspaceDir.
 const (

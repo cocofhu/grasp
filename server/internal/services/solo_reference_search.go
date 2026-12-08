@@ -30,7 +30,7 @@ func (s *SoloService) SearchReferences(ctx context.Context, id, user string, q R
 	if err != nil {
 		return ReferenceSearchResult{}, err
 	}
-	return s.SearchScopedReferences(ctx, referenceScopeOf(row), q)
+	return s.SearchScopedReferences(ctx, newSoloReferenceScope(row.ID, row.UserID, row.AgentName, row.Repos), q)
 }
 
 // SearchLaunchReferences lists candidates before a session exists: GitHub

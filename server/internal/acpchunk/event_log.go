@@ -1,24 +1,22 @@
-package services
+package acpchunk
 
 import (
 	"encoding/json"
 	"strings"
-
-	"github.com/cocofhu/grasp/internal/acpchunk"
 )
 
-// soloEventLog keeps every ACP frame of a turn for its saved reply and the
+// EventLog keeps every ACP frame of a turn for its saved reply and the
 // live snapshot, with consecutive text chunks of one run folded into one
 // frame. Every other frame is kept as sent.
-type soloEventLog struct {
+type EventLog struct {
 	frames []json.RawMessage
 	run    string
 	text   strings.Builder
 }
 
 // Add keeps one frame as the bridge sent it.
-func (l *soloEventLog) Add(raw json.RawMessage) {
-	run, text, ok := acpchunk.Split(raw)
+func (l *EventLog) Add(raw json.RawMessage) {
+	run, text, ok := Split(raw)
 	if !ok {
 		l.flush()
 		l.frames = append(l.frames, append(json.RawMessage(nil), raw...))
@@ -32,12 +30,12 @@ func (l *soloEventLog) Add(raw json.RawMessage) {
 }
 
 // Empty reports whether no frame was kept.
-func (l *soloEventLog) Empty() bool {
+func (l *EventLog) Empty() bool {
 	return len(l.frames) == 0 && l.run == ""
 }
 
 // Frames returns a copy of the kept frames, including the open text run.
-func (l *soloEventLog) Frames() []json.RawMessage {
+func (l *EventLog) Frames() []json.RawMessage {
 	if l.Empty() {
 		return nil
 	}
@@ -46,23 +44,23 @@ func (l *soloEventLog) Frames() []json.RawMessage {
 		out = append(out, append(json.RawMessage(nil), f...))
 	}
 	if l.run != "" {
-		out = append(out, acpchunk.Join(l.run, l.text.String()))
+		out = append(out, Join(l.run, l.text.String()))
 	}
 	return out
 }
 
-func (l *soloEventLog) flush() {
+func (l *EventLog) flush() {
 	if l.run != "" {
-		l.frames = append(l.frames, acpchunk.Join(l.run, l.text.String()))
+		l.frames = append(l.frames, Join(l.run, l.text.String()))
 		l.run = ""
 		l.text.Reset()
 	}
 }
 
-// foldSoloEvents folds a saved reply's frames. Replies saved before turns
+// FoldEvents folds a saved reply's frames. Replies saved before turns
 // were folded carry every chunk as its own frame.
-func foldSoloEvents(events []json.RawMessage) []json.RawMessage {
-	var l soloEventLog
+func FoldEvents(events []json.RawMessage) []json.RawMessage {
+	var l EventLog
 	for _, raw := range events {
 		l.Add(raw)
 	}

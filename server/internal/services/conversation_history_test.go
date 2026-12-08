@@ -286,7 +286,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		users = append(users, models.SoloMessage{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
 	}
-	ledger := renderUserInstructions(lang.ZH, users, 3000, ownHistoryTool)
+	ledger := renderUserInstructions(lang.ZH, soloInstructions(users), 3000, ownHistoryTool)
 	if !strings.Contains(ledger, "条用户消息未装入") || !strings.Contains(ledger, "[用户要求 · 19]") {
 		t.Fatalf("missing budget disclosure/latest decision: %s", ledger)
 	}
