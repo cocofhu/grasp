@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -39,14 +40,14 @@ func TestGitHubReferencePromptText(t *testing.T) {
 	if got := renderGitHubReference(lang.ZH, issue); !strings.Contains(got, "访问失败") || !strings.Contains(got, "GitHub 404") {
 		t.Fatalf("denied: %s", got)
 	}
-	if got := githubReferenceHint(lang.ZH, issue); !strings.Contains(got, "gh issue view 3 -R acme/web") {
+	if got := refapi.GitHubHint(lang.ZH, issue); !strings.Contains(got, "gh issue view 3 -R acme/web") {
 		t.Fatalf("hint: %s", got)
 	}
 	discussion := models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#3", Access: models.ReferenceAccessDenied}
 	if got := renderGitHubReference(lang.ZH, discussion); !strings.Contains(got, "访问失败") || !strings.Contains(got, `read-github-discussion.py" https://github.com/acme/web/discussions/3`) {
 		t.Fatalf("discussion with insufficient API permissions: %s", got)
 	}
-	if githubReferenceCommands(lang.ZH, models.MessageReference{Target: "junk"}) != "" {
+	if refapi.GitHubCommands(lang.ZH, models.MessageReference{Target: "junk"}) != "" {
 		t.Fatal("junk target")
 	}
 }

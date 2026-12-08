@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/history"
 	"net"
 	"net/http"
 	"os"
@@ -532,7 +533,7 @@ func main() {
 		Agents: agentSvc, Runs: runSvc, Sandboxes: sandboxrecords.NewPreviewRecords(db),
 		ShowDesktopURL: browserSvc.ShowURL,
 	})
-	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
+	host.SetConversationHistoryProvider(history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
 		return row, ok
 	}))

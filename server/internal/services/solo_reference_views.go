@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -60,7 +61,7 @@ func (s *SoloService) referenceSummary(l lang.Tag, ref models.MessageReference) 
 	if !ok {
 		return ""
 	}
-	return renderUserInstructions(l, instructions, referenceSummaryBudget, referenceReadTool(ref.ID))
+	return history.ReferenceInstructions(l, instructions, referenceSummaryBudget, ref.ID)
 }
 
 // renderReferenceIndex lists references from earlier turns for an Agent that starts over.
