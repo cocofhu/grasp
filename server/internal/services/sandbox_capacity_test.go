@@ -31,6 +31,14 @@ func TestPostgresSharedCapacityAcrossIndependentServiceConnections(t *testing.T)
 	})
 }
 
+func TestMySQLSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {
+	cfg := config.DatabaseConfig{Driver: "mysql", DSN: databasetest.MySQLDSN(t)}
+	root := filepath.Join(t.TempDir(), "payloads")
+	checkSharedCapacityAcrossIndependentServiceConnections(t, func() (*gorm.DB, error) {
+		return databasetest.OpenWithFiles(cfg, root)
+	})
+}
+
 func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open func() (*gorm.DB, error)) {
 	t.Helper()
 	var services []*SandboxService
