@@ -30,7 +30,7 @@ func (s *Service) List(ctx context.Context, scope api.Scope, workspace, turnID s
 		scope.NodeID = ""
 		scope.Iteration = 0
 	}
-	query := s.comparisons(s.db.WithContext(ctx), scope, workspace, turn, scope.NodeID, scope.Iteration)
+	query := s.comparisons(s.db.For(ctx).WithContext(ctx), scope, workspace, turn, scope.NodeID, scope.Iteration)
 	if turnID != "" {
 		query = query.Where("turn_id = ?", turnID)
 	}
@@ -44,7 +44,7 @@ func (s *Service) List(ctx context.Context, scope api.Scope, workspace, turnID s
 		return view, nil
 	}
 	var baseline store.WorkspaceChangeBaseline
-	err = s.scoped(s.db.WithContext(ctx), scope).Take(&baseline).Error
+	err = s.scoped(s.db.For(ctx).WithContext(ctx), scope).Take(&baseline).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return view, archiveError(err)
 	}
@@ -56,7 +56,7 @@ func (s *Service) List(ctx context.Context, scope api.Scope, workspace, turnID s
 
 func (s *Service) File(ctx context.Context, kind api.OwnerKind, ownerID, snapshotID, fileID string) (api.File, error) {
 	var snapshot store.WorkspaceChangeSnapshot
-	err := s.db.WithContext(ctx).Take(&snapshot, "id = ? AND owner_kind = ? AND owner_id = ?", snapshotID, kind, ownerID).Error
+	err := s.db.For(ctx).WithContext(ctx).Take(&snapshot, "id = ? AND owner_kind = ? AND owner_id = ?", snapshotID, kind, ownerID).Error
 	if err != nil {
 		return api.File{}, archiveError(err)
 	}
@@ -76,7 +76,7 @@ func (s *Service) file(ctx context.Context, id string, path store.WorkspaceChang
 		return api.File{}, nil
 	}
 	var content store.WorkspaceChangeContent
-	if err := s.db.WithContext(ctx).Take(&content, "snapshot_id = ? AND file_id = ?", id, path.ID).Error; err != nil {
+	if err := s.db.For(ctx).WithContext(ctx).Take(&content, "snapshot_id = ? AND file_id = ?", id, path.ID).Error; err != nil {
 		return api.File{}, err
 	}
 	file := api.File{}
@@ -97,7 +97,7 @@ func (s *Service) file(ctx context.Context, id string, path store.WorkspaceChang
 
 func (s *Service) workspaces(ctx context.Context, scope api.Scope) ([]api.Workspace, error) {
 	var entries []api.Workspace
-	err := s.scoped(s.db.WithContext(ctx).Model(&store.WorkspaceChangeSnapshot{}), scope).
+	err := s.scoped(s.db.For(ctx).WithContext(ctx).Model(&store.WorkspaceChangeSnapshot{}), scope).
 		Where("turn_id = ''").Select("workspace AS id, node_id, captured_at").
 		Order("captured_at DESC, id DESC").Scan(&entries).Error
 	seen := make(map[string]bool)
@@ -125,7 +125,7 @@ func (s *Service) comparisons(db *gorm.DB, scope api.Scope, workspace string, tu
 }
 
 func (s *Service) latest(ctx context.Context, scope api.Scope, workspace string, turn bool, nodeID string, iteration int) (*store.WorkspaceChangeSnapshot, error) {
-	return selectLatest(s.comparisons(s.db.WithContext(ctx), scope, workspace, turn, nodeID, iteration))
+	return selectLatest(s.comparisons(s.db.For(ctx).WithContext(ctx), scope, workspace, turn, nodeID, iteration))
 }
 
 func selectLatest(query *gorm.DB) (*store.WorkspaceChangeSnapshot, error) {

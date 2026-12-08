@@ -36,5 +36,5 @@ type RunReaders struct {
 }
 
 func (s *Service) runContext() context.Context {
-	return s.db.Statement.Context
+	return s.db.For(context.Background()).Statement.Context
 }

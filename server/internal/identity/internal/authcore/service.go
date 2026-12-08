@@ -2,6 +2,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 
@@ -25,7 +27,7 @@ var errInvalidCredentials = errors.New(ErrInvalidCred)
 
 // Service handles accounts, login and session revocation.
 type Service struct {
-	db  *gorm.DB
+	db  database.Handle
 	cfg func() *config.Config
 }
 
@@ -36,11 +38,12 @@ type IssuedSession struct {
 }
 
 func NewService(db *gorm.DB, cfg func() *config.Config) *Service {
-	return &Service{db: db, cfg: cfg}
+	return &Service{db: database.NewHandle(db), cfg: cfg}
 }
 
 func (s *Service) Login(username, password string) (*IssuedSession, error) {
-	user, err := findAccount(s.db, accountname.Normalize(username))
+	db := s.db.For(context.Background())
+	user, err := findAccount(db, accountname.Normalize(username))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
@@ -51,8 +54,8 @@ func (s *Service) Login(username, password string) (*IssuedSession, error) {
 	if len(password) > 72 || bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil || err != nil || user.Disabled {
 		return nil, errInvalidCredentials
 	}
-	_ = s.db.Where("expires_at <= ?", time.Now()).Delete(&store.Session{}).Error
-	return s.createSession(s.db, user)
+	_ = db.Where("expires_at <= ?", time.Now()).Delete(&store.Session{}).Error
+	return s.createSession(db, user)
 }
 
 func (s *Service) createSession(db *gorm.DB, user store.Account) (*IssuedSession, error) {
@@ -81,7 +84,7 @@ func (s *Service) ValidateSession(token string) (*store.Session, error) {
 	if token == "" {
 		return nil, gorm.ErrRecordNotFound
 	}
-	return findActiveSession(s.db, tokenDigest(token))
+	return findActiveSession(s.db.For(context.Background()), tokenDigest(token))
 }
 
 func findActiveSession(db *gorm.DB, id string) (*store.Session, error) {
@@ -97,11 +100,11 @@ func (s *Service) DeleteSession(token string) error {
 	if token == "" {
 		return nil
 	}
-	return s.db.Delete(&store.Session{}, "id = ?", tokenDigest(token)).Error
+	return s.db.For(context.Background()).Delete(&store.Session{}, "id = ?", tokenDigest(token)).Error
 }
 
 func (s *Service) IsAdmin(username string) bool {
-	user, err := findAccount(s.db, username)
+	user, err := findAccount(s.db.For(context.Background()), username)
 	return err == nil && !user.Disabled && user.IsAdmin
 }
 
