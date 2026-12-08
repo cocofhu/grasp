@@ -480,18 +480,8 @@ export interface Account {
   disabled: boolean
 }
 
-/** One inbox row from GET /api/notifications. Unread is computed on the server. */
-export interface NotificationListItem {
-  runId: string
-  status: 'completed' | 'failed' | string
-  title: string
-  titleNeutral: boolean
-  workflowName: string
-  startedAt: string
-  finishedApprox: string
-  unread: boolean
-  beforeBaseline: boolean
-}
+/** One inbox row from GET /api/notifications. Older servers may return additional statuses. */
+export type NotificationListItem = Omit<components['schemas']['NotificationItem'], 'status'> & { status: string }
 
 export type CliModelTag = 'vision' | 'reasoning' | 'fast'
 
@@ -520,15 +510,8 @@ export interface CliModelsResponse {
   error?: string
 }
 
-export interface NotificationListResponse {
-  items: NotificationListItem[]
-  page?: number
-  pageSize?: number
-  total?: number
-  allCount?: number
-  unreadCount?: number
-  readCount?: number
-}
+type NotificationPage = components['schemas']['NotificationPage']
+export type NotificationListResponse = Partial<Omit<NotificationPage, 'items'>> & { items: NotificationListItem[] }
 
 /** A registered Git repository with its own access credential and commit author. */
 export interface Project {
