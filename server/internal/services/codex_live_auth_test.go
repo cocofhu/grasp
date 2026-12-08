@@ -10,6 +10,7 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/codexlogin/codexlogintest"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
@@ -59,7 +60,7 @@ func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 			}
 			hub := runtime.NewCodexLoginHub(nil)
 			endpoint := codexlogintest.NewTokenEndpoint(t)
-			manager := NewCodexLoginManager(creds, hub, CodexLoginManagerConfig{AuthBaseURL: endpoint.URL, CheckInterval: time.Hour})
+			manager := codexlogin.New(creds, hub, codexlogin.Config{AuthBaseURL: endpoint.URL, CheckInterval: time.Hour})
 			t.Cleanup(manager.Stop)
 			configurations := modelconfig.NewConfigurations(db)
 			configuration, err := configurations.Create(modelrouting.Configuration{

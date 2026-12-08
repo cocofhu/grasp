@@ -36,6 +36,7 @@ import (
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
+	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
@@ -245,7 +246,7 @@ func main() {
 		return p.CommitName, p.CommitEmail, p.CredentialID, true
 	}
 	codexLogins := runtime.NewCodexLoginHub(nil)
-	codexLoginMgr := services.NewCodexLoginManager(credentialSvc, codexLogins, services.CodexLoginManagerConfig{
+	codexLoginMgr := codexlogin.New(credentialSvc, codexLogins, codexlogin.Config{
 		RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
 	})
 	modelConnectionSvc := modelconfig.NewConnections(db)
