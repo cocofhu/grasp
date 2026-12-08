@@ -36,6 +36,9 @@ tags:
   - name: audit
     description: Workspace audit events, filters and export
 
+  - name: notification
+    description: Terminal-run notifications and account-specific read state
+
   - name: workspacechanges
     description: Run and Solo workspace snapshots and file changes
 
@@ -55,6 +58,66 @@ tags:
     description: Solo turn execution and its waiting queue
 
 paths:
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [notification]
+      summary: List terminal-run notifications for the signed-in account
+      description: First access establishes the account baseline. Counts describe the full inbox independently of the selected filter and page.
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - name: filter
+          in: query
+          description: Matching is case-insensitive and ignores surrounding whitespace. Empty or unrecognized filters use all.
+          schema: {type: string, enum: [all, unread, read], default: all}
+        - name: page
+          in: query
+          description: One-based page. Missing, invalid or nonpositive values use the default.
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: pageSize
+          in: query
+          description: Page size. Missing, invalid or nonpositive values use the default.
+          schema: {type: integer, minimum: 1, default: 20}
+      responses:
+        '200':
+          description: A page of completed and failed runs with account-specific read state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPage'}
+        '401': {$ref: '#/components/responses/NotificationFailure'}
+        '403': {$ref: '#/components/responses/NotificationFailure'}
+        '500': {$ref: '#/components/responses/NotificationFailure'}
+        '503': {$ref: '#/components/responses/NotificationUnavailable'}
+  /notifications/read:
+    post:
+      operationId: markNotificationRead
+      tags: [notification]
+      summary: Mark one run as read for the signed-in account
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MarkNotificationReadInput'}
+      responses:
+        '200': {$ref: '#/components/responses/NotificationMarkSuccess'}
+        '400': {$ref: '#/components/responses/NotificationFailure'}
+        '401': {$ref: '#/components/responses/NotificationFailure'}
+        '403': {$ref: '#/components/responses/NotificationFailure'}
+        '500': {$ref: '#/components/responses/NotificationFailure'}
+        '503': {$ref: '#/components/responses/NotificationUnavailable'}
+  /notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      tags: [notification]
+      summary: Mark all unread terminal runs as read for the signed-in account
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200': {$ref: '#/components/responses/NotificationMarkSuccess'}
+        '401': {$ref: '#/components/responses/NotificationFailure'}
+        '403': {$ref: '#/components/responses/NotificationFailure'}
+        '500': {$ref: '#/components/responses/NotificationFailure'}
+        '503': {$ref: '#/components/responses/NotificationUnavailable'}
   /sandboxes:
     get:
       operationId: listSandboxes
@@ -6796,6 +6859,27 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    NotificationFailure:
+      description: The notification request, caller or storage could not be accepted. The error code identifies the reason.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    NotificationUnavailable:
+      description: The notification service is unavailable or the server is draining writes.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/ArtifactError'}
+              - type: object
+                properties:
+                  status: {type: string, enum: [shutting_down]}
+                  grace_remaining_seconds: {type: integer}
+    NotificationMarkSuccess:
+      description: The notification read state has been recorded. Repeating the request succeeds.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/NotificationMarkResult'}
     WorkspaceWorkflowCredentialError:
       description: Request could not be completed
       content:
@@ -7831,6 +7915,55 @@ components:
         example: run
 
   schemas:
+    NotificationItem:
+      type: object
+      required: [runId, status, title, titleNeutral, workflowName, startedAt, finishedApprox, unread, beforeBaseline]
+      properties:
+        runId: {type: string}
+        status: {type: string, enum: [completed, failed]}
+        title: {type: string}
+        titleNeutral:
+          type: boolean
+          description: The display title substitutes the workflow or run identifier for progress wording.
+        workflowName: {type: string}
+        startedAt:
+          type: string
+          description: RFC 3339 timestamp, or an empty string when unavailable.
+        finishedApprox:
+          type: string
+          description: RFC 3339 approximation based on the start and recorded duration, or an empty string when unavailable.
+        unread: {type: boolean}
+        beforeBaseline:
+          type: boolean
+          description: The run finished at or before the account baseline, so it is read without an explicit marker.
+    NotificationPage:
+      type: object
+      required: [items, page, pageSize, total, allCount, unreadCount, readCount]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/NotificationItem'}
+        page: {type: integer}
+        pageSize: {type: integer}
+        total:
+          type: integer
+          format: int64
+          description: Count matching the selected read filter.
+        allCount: {type: integer, format: int64}
+        unreadCount: {type: integer, format: int64}
+        readCount: {type: integer, format: int64}
+    MarkNotificationReadInput:
+      type: object
+      required: [runId]
+      properties:
+        runId:
+          type: string
+          description: Run identifier with surrounding whitespace removed. A nonempty identifier is required.
+    NotificationMarkResult:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [ok]}
     AuditEvent:
       type: object
       required:
