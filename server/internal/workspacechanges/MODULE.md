@@ -1,21 +1,46 @@
-# 工作区变更
+# Workspace changes
 
-## 职责和契约
+## Context
 
-本模块属于「产物、预览与工具」，为 Run 和 Solo 捕获 Git 树，保存基线、差异快照和逐文件内容。列表只读取快照元数据，文件接口独立读取归档。HTTP 路由沿用 Run 和 Solo 的会话鉴权，由 `httpapi` 输出 [API DTO](api/changes.go)。
+Artifacts, previews, and tools.
 
-调用方用 `Reader` 查询列表和文件。运行时通过 `Module.Bind` 把当前 Sandbox 绑定为 `Capture`，用于建立基线、开始和结束回合及刷新。API 传递 owner、generation、工作区、节点、迭代和 Git 引用。Sandbox 及归档流由实现层持有。
+## Responsibilities
 
-## 持久化和事务
+Workspace changes captures Git trees for Run and Solo and stores baselines, change snapshots, and individual file content. Lists read snapshot metadata. File endpoints read archives separately. HTTP routes use Run and Solo session authorization.
 
-本模块拥有 `workspace_change_baselines`、`workspace_change_snapshots`、`workspace_change_contents`、`workspace_change_garbages`。表定义位于 `internal/store`，由 `schema.Tables` 在组合根按原顺序注册。
+## Owned tables
 
-组合根注入 Run 的变更开关查询及 Run、Solo 的 owner 行锁。建立基线先读取开关，再在原事务内锁定 owner 和占用基线。保存基线及发布快照在各自的原事务上锁定同一 owner。列表按 generation 筛选，读取已有快照的文件则按 owner 和快照 ID 授权。归档发布保留最后两份可查询记录，删除归档数据和垃圾入队都在同一事务内完成。
+<!-- BEGIN GENERATED: owned tables -->
+- `WorkspaceChangeBaseline`
+- `WorkspaceChangeContent`
+- `WorkspaceChangeGarbage`
+- `WorkspaceChangeSnapshot`
+<!-- END GENERATED: owned tables -->
 
-Run 和 Solo 的删除流程在已有事务内绑定 `OwnerDeleter`。它先锁 owner 并读取其归档 ID，随后删除文件内容、快照和基线，最后登记归档回收。Run 删除将在 #1474 的工作单元中继续使用该契约。
+This module owns `workspace_change_baselines`, `workspace_change_snapshots`, `workspace_change_contents`, and `workspace_change_garbages`. Table definitions live in `internal/store`. The composition root calls `schema.Tables` in the original order.
 
-## 进程内状态和测试
+## Public API
 
-所有捕获共享并发预算，并按 owner 串行发布。组合根启动归档回收循环，退出时用现有上下文停止它。刷新随请求取消，回合结束以超时受限的独立取消生命周期归档。
+`httpapi` returns the [API DTOs](api/changes.go). Consumers use `Reader` for lists and files. The runtime uses `Module.Bind` to bind the current Sandbox as `Capture` for baselines, turn start and end, and refresh. API values carry owner, generation, workspace, node, iteration, and Git references. The implementation owns the Sandbox and archive streams.
 
-在 `server/` 运行 `go test ./internal/workspacechanges/...`。真实 SQLite 和内存实现共用查询契约。模块测试验证两代归档和独立 clone 的基线恢复。HTTP 金样及 Run/Solo 删除回滚测试分别位于 `internal/handlers` 和 `internal/services`。
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+None.
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+### Persistence and transactions
+
+The composition root supplies the Run change-enabled read and the owner row locks for Run and Solo. Baseline setup reads the flag first, then locks the owner and reserves the baseline in the existing transaction. Baseline saves and snapshot publication lock the same owner in their respective existing transactions. Lists filter by generation. Files in a saved snapshot use owner and snapshot ID for authorization. Archive publication retains the last two queryable records. Archive deletion and garbage enqueue use one transaction.
+
+Run and Solo bind `OwnerDeleter` to their existing delete transactions. It locks the owner and reads archive IDs, deletes file content, snapshots, and baselines, then queues archive cleanup. The Run deletion unit of work in #1474 uses this contract.
+
+## In-process state
+
+Captures share a concurrency budget and publish serially per owner. The composition root starts the archive cleanup loop and stops it with the existing shutdown context. Refresh cancels with its request. End-of-turn capture uses a separate cancellation lifetime bounded by a timeout.
+
+## Tests
+
+Run `go test ./internal/workspacechanges/...` from `server/`. SQLite and the in-memory implementation run the same query contract. Module tests cover archive retention and baseline recovery from a separate clone. HTTP goldens and Run/Solo deletion rollback tests live in `internal/handlers` and `internal/services`.

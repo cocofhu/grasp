@@ -1,19 +1,49 @@
 # Identity
 
-Identity 管理首次安装、账号、浏览器会话、工作流 API key 和用户 SSH 公钥。组合根通过 Identity 装配安装、会话和账号接口，以及工作流和 SSH 密钥服务。HTTP 入口在 httpapi，工作流 Bearer 中间件在 httpapi/apikey。
+## Context
 
-## 数据归属
+Shared platform services.
 
-Identity 拥有 installations、accounts、sessions、workflow_api_keys 和 user_ssh_keys。表在 internal/store，serverschema 通过 schema 按原启库顺序装配。首次启库在 Workspace 初始化之后、模式基线封存之前写入安装种子。启库和运行时使用同一安装标识。
+## Responsibilities
 
-账号版本负责会话撤销。首装的安装码核销、首位管理员和会话创建使用同一事务。账号变更在原 revision 锁内执行，账号更新和会话删除一起提交。令牌的明文只在原发放路径出现。
+Identity manages initial installation, accounts, browser sessions, workflow API keys, and user SSH public keys.
 
-## 调用方
+## Owned tables
 
-- HTTP 和浏览器代理沿用原同源检查、Cookie、登录限流和会话上下文。连接检查保留原轮询、超时和关闭条件。
-- 工作流 API key 的管理入口校验工作流并使用 Identity 的密钥契约，存在查询由 Workflow 所有方提供。独立的 Bearer 中间件只接受对应工作流的令牌。
-- Identity 使用平台 SSH 公钥解析。组合根把 Identity 的公钥定向授权结果交给原 SSH gateway，撤销仍关闭相应 fingerprint 的连接。
+<!-- BEGIN GENERATED: owned tables -->
+- `Account`
+- `Installation`
+- `Session`
+- `UserSSHKey`
+- `WorkflowAPIKey`
+<!-- END GENERATED: owned tables -->
 
-## 验证
+Identity owns the installations, accounts, sessions, workflow_api_keys, and user_ssh_keys SQL rows. Tables live in internal/store. The serverschema registry assembles them through schema in the original order. First startup writes the installation seed after initializing Workspace and before sealing the schema baseline.
 
-在 server/ 运行 go test ./internal/identity/...。真实 SQLite 和内存替身共用会话契约。handler 的 40 份 HTTP 金样覆盖真实路由和既有 Bearer 拒绝，database 的 SQLite、MySQL 和 PostgreSQL 快照检验表结构和现场启库行为。
+## Public API
+
+The composition root uses Identity to assemble installation, session, and account contracts, together with the workflow and SSH key services. HTTP entry points live in httpapi. The workflow Bearer middleware lives in httpapi/apikey.
+
+### Callers
+
+- HTTP and the browser proxy use the existing origin checks, cookies, login limits, and session context. Connection checks use the original polling, timeout, and closure conditions.
+- The workflow API key management entry points validate the workflow and use Identity's key contract. The Workflow owner supplies the existence query. Separate Bearer middleware accepts tokens for the corresponding workflow.
+- Identity uses the platform's SSH public key parser. The composition root passes the Identity public key authorization result to the existing SSH gateway. Revocation closes connections with the corresponding fingerprint.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+None.
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+Account revisions govern session revocation. During installation, consuming the installation code, creating the first administrator, and creating the session share one transaction. Account changes use the original revision lock. Account updates and session removals commit together. Plaintext tokens are only exposed at issuance.
+
+## In-process state
+
+Initialization and runtime share the installation identifier. Connection and session validation use the existing authorization state.
+
+## Tests
+
+Run go test ./internal/identity/... from server/. SQLite and the in-memory implementation run the same session contracts. The 40 handler HTTP goldens cover the actual routes and existing Bearer rejection cases. The SQLite, MySQL, and PostgreSQL snapshots in database check the schema and live initialization behavior.
