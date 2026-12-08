@@ -49,7 +49,7 @@ func TestSoloToolRollbackRestoresAppliedTierInsteadOfNewerSelection(t *testing.T
 			// explicitly requests the last applied model/effort/speed snapshot.
 			previous := models.SoloSession{ID: row.ThreadID, CurrentConfigurationID: oldAgent.ModelBinding.ConfigurationID,
 				CurrentModelSet: true, CurrentServiceTier: oldTier, CurrentReasoningEffort: oldEffort}
-			if changed, err := s.alignSoloModelRoute(context.Background(), row.ID, oldAgent, &previous); err != nil || !changed {
+			if changed, err := s.AlignSoloModelSelection(context.Background(), row.ID, oldAgent, soloRouteSelection(&previous)); err != nil || !changed {
 				t.Fatalf("restore old tool: changed=%t err=%v", changed, err)
 			}
 			env := ops.specs[len(ops.specs)-1].Env

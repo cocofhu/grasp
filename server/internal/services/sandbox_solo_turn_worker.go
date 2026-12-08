@@ -149,7 +149,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 		c.publishPhase()
 	}
 	if row.ContextResetPending != "" {
-		if err := s.sbx.restartSoloAgent(ctx, sandboxID); err != nil {
+		if err := s.sbx.RestartSoloAgent(ctx, sandboxID); err != nil {
 			return prep, ctx.Err() != nil, prompts.NewError(prompts.StatusReopenFailed, prompts.Args{"Detail": err})
 		}
 	}

@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
 	"slices"
@@ -68,7 +69,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 		return nil, agentNotFound(row.AgentName)
 	}
 	if s.sbx != nil {
-		agent = s.sbx.effectiveAgent(agent)
+		agent = s.sbx.EffectiveAgent(agent)
 	}
 	configurationID := chatConfigurationID(row)
 	if requestedConfiguration != nil {
@@ -365,7 +366,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 			previous.CurrentReasoningEffort, previous.CurrentServiceTier = appliedEffort, appliedTier
 			oldAgent, rollbackErr := s.sessionAgent(&previous)
 			if rollbackErr == nil {
-				_, rollbackErr = s.sbx.alignSoloModelRoute(ctx, sandboxID, oldAgent, &previous)
+				_, rollbackErr = s.sbx.AlignSoloModelSelection(ctx, sandboxID, oldAgent, soloRouteSelection(&previous))
 			}
 			if rollbackErr != nil {
 				return false, prompts.NewError(prompts.StatusModelRollbackFailed, prompts.Args{"Detail": errors.Join(err, rollbackErr)})
@@ -470,4 +471,11 @@ func (s *SoloService) persistResolvedEffort(row *models.SoloSession, stored, res
 		row.CurrentReasoningEffort = resolved
 	}
 	return nil
+}
+
+func soloRouteSelection(row *models.SoloSession) sandboxapi.RouteSelection {
+	return sandboxapi.RouteSelection{
+		ConfigurationID: chatConfigurationID(row), ModelID: chatModelID(row),
+		ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier,
+	}
 }

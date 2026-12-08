@@ -18,7 +18,7 @@ func (s *SoloService) sessionAgent(row *models.SoloSession) (agentapi.Agent, err
 		return agentapi.Agent{}, agentNotFound(row.AgentName)
 	}
 	if s.sbx != nil {
-		agent = s.sbx.effectiveAgent(agent)
+		agent = s.sbx.EffectiveAgent(agent)
 	} else {
 		agent = s.agents.Effective(agent)
 	}
@@ -34,7 +34,7 @@ func (s *SoloService) defaultConfigurationID(name string) string {
 		return ""
 	}
 	if s.sbx != nil {
-		agent = s.sbx.effectiveAgent(agent)
+		agent = s.sbx.EffectiveAgent(agent)
 	} else {
 		agent = s.agents.Effective(agent)
 	}
