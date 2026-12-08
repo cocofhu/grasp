@@ -8,12 +8,15 @@ import (
 	"testing"
 	"time"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 type executionSnapshotChat struct {
@@ -132,11 +135,24 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 	}
 }
 
+type preparedSoloResident struct {
+	SoloResidents
+	launch sandboxapi.PreparedLaunch
+}
+
+func (r preparedSoloResident) PreparedExecution(_ uint, selected string) (sandboxops.PreparedExecution, bool) {
+	model := selected
+	if model == "" {
+		model = r.launch.Spec.Env[runtime.EnvACPBridgeModel]
+	}
+	return sandboxops.PreparedExecution{Backend: r.launch.Backend, ModelID: model}, true
+}
+
 func TestSoloExecutionSnapshotUsesActualPreparedPrimary(t *testing.T) {
-	solo, sbx, _, _ := newSoloFixture(t, 0, 3)
+	solo, _, _, _ := newSoloFixture(t, 0, 3)
 	row := &models.SoloSession{AgentName: "agentA", CurrentModelSet: true, CurrentConfigurationID: "sandbox-fixture", CurrentReasoningEffort: "high"}
-	sbx.live[41] = &liveSandbox{prepared: &preparedAgentContainer{backend: clicatalog.BackendCodex,
-		spec: sandbox.Spec{Env: map[string]string{runtime.EnvACPBridgeModel: "actual-applied-primary"}}}}
+	solo.sbx = preparedSoloResident{SoloResidents: solo.sbx, launch: sandboxapi.PreparedLaunch{Backend: clicatalog.BackendCodex,
+		Spec: sandbox.Spec{Env: map[string]string{runtime.EnvACPBridgeModel: "actual-applied-primary"}}}}
 	actual := solo.turnExecutionSnapshot(row, 41, time.Now())
 	if actual.Backend != "codex" || actual.ModelID != "actual-applied-primary" || actual.ReasoningEffort != "high" {
 		t.Fatalf("prepared route snapshot = %+v", actual)

@@ -10,6 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/visitmodel"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
@@ -123,7 +126,7 @@ type SoloService struct {
 	soloRows
 	blobs blob.Store
 
-	sbx      *SandboxService
+	sbx      SoloResidents
 	agents   soloAgentCatalog
 	projects projectapi.Repositories
 	chat     soloChatter
@@ -165,16 +168,16 @@ type soloTurn = soloflow.Turn
 
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
-func NewSoloService(db *gorm.DB, sbx *SandboxService, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
+func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
 	s := &SoloService{soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
-	s.referenceSources = newReferenceModule(s, nil)
+	s.referenceSources = newSoloReferenceModule(s)
 	s.runtime = s.newSoloRuntime()
 	if sbx != nil {
 		s.chat = sbx
 		sbx.SetSoloSandboxDestroyHook(s.onSandboxGone)
 		sbx.SetSoloSandboxRecoveredHook(s.onSandboxRecovered)
 		sbx.SetSoloSandboxPausedHook(s.onSandboxPaused)
-		sbx.soloBusy = func(id uint) bool {
+		sbx.SetSoloBusyLookup(func(id uint) bool {
 			var row models.SoloSession
 			if db.Where("sandbox_id = ?", id).First(&row).Error != nil {
 				return false
@@ -186,7 +189,7 @@ func NewSoloService(db *gorm.DB, sbx *SandboxService, agents soloAgentCatalog, p
 				}
 			}
 			return s.runtime.Deferred(row.ID)
-		}
+		})
 	}
 	// In-flight stops are reconciled by the common recovery worker after the
 	// backup store is wired; never assume that a paused snapshot is durable.
@@ -264,7 +267,7 @@ func (s *SoloService) agentMeta(name string) (backend modelrouting.Backend, mode
 		return modelrouting.BackendUnset, ""
 	}
 	if s.sbx != nil {
-		a = s.sbx.effectiveAgent(a)
+		a = s.sbx.EffectiveAgent(a)
 	}
 	return a.AcpBackend, strings.TrimSpace(a.Env["ACP_BRIDGE_MODEL"])
 }
@@ -290,7 +293,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 				v.Capabilities = agent.Capabilities.Clone()
 			}
 			if s.sbx != nil {
-				agent = s.sbx.effectiveAgent(agent)
+				agent = s.sbx.EffectiveAgent(agent)
 			}
 			v.Skills = soloSkills(agent.Files)
 			if selected, err := s.sessionAgent(row); err == nil {
@@ -330,16 +333,16 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		return v
 	}
 	v.ArtifactRunID = sb.RunID
-	if point, ok := latestRecoveryPoint(sb); ok {
+	if point, ok := sb.LatestRecoveryPoint(); ok {
 		v.BackupSize, v.BackupAt = point.Size, &point.CreatedAt
 	}
-	v.IdleReclaimExempt = s.sbx.knownIdleReclaimExempt(sb)
+	v.IdleReclaimExempt = s.sbx.KnownIdleReclaimExempt(sb)
 	info := &SoloSandboxInfo{
 		ID: sb.ID, Name: sb.Name, Status: sb.Status, Error: sb.Error,
 		HasCodeServer: sb.CodeServerPort > 0, CreatedAt: sb.CreatedAt.Format(time.RFC3339),
 		ModelActiveAt: sb.ModelActiveAt, ExternalSessions: s.sbx.ExternalSessions(sb.ID),
 	}
-	if kind, ok := s.sbx.cachedRecoveryKind(sb); ok {
+	if kind, ok := s.sbx.CachedRecoveryKind(sb); ok {
 		info.RecoveryKind = kind
 	}
 	if live {
@@ -411,7 +414,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if !ok {
 		return nil, agentNotFound(agentName)
 	}
-	if strings.TrimSpace(string(s.sbx.effectiveAgent(agent).AcpBackend)) == "" {
+	if strings.TrimSpace(string(s.sbx.EffectiveAgent(agent).AcpBackend)) == "" {
 		return nil, soloErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
 			map[string]any{"agent": agentName}, agentName)
 	}
@@ -421,9 +424,9 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	}
 	effective := agent
 	if s.sbx != nil {
-		effective = s.sbx.effectiveAgent(agent)
+		effective = s.sbx.EffectiveAgent(agent)
 	}
-	effective, err = selectSoloConfiguration(s.db, effective, in.InitialConfigurationID)
+	effective, err = visitmodel.SelectConfiguration(s.db, effective, in.InitialConfigurationID)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +435,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if err != nil {
 		return nil, err
 	}
-	serviceTier, err := resolveServiceTier("", &in.ServiceTier, s.serviceTiers(effective, initialModel))
+	serviceTier, err := visitmodel.ResolveServiceTier("", &in.ServiceTier, s.serviceTiers(effective, initialModel))
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +475,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	}
 	if err := s.openSandbox(ctx, row); err != nil {
 		s.RemoveFailedStart(row.ID)
-		var lim ErrSandboxLimit
+		var lim sandboxops.ErrSandboxLimit
 		if errors.As(err, &lim) {
 			return nil, sandboxLimit(lim)
 		}

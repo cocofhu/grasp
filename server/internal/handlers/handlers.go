@@ -7,6 +7,9 @@ import (
 	"context"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/internal/visitmodel"
+
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
@@ -41,8 +44,8 @@ import (
 )
 
 type visitModelAccess interface {
-	Get(runID, nodeID string, iteration int) (services.VisitModelChoice, error)
-	Set(agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (services.VisitModelChoice, error)
+	Get(runID, nodeID string, iteration int) (visitmodel.VisitModelChoice, error)
+	Set(agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (visitmodel.VisitModelChoice, error)
 }
 
 // Handlers bundles dependencies for route handlers.
@@ -62,7 +65,7 @@ type Handlers struct {
 	AgentWorkspace      agentapi.Workspace
 	SharedAgent         agentapi.SharedSettings
 	Dash                *reporting.Dashboard
-	Sbx                 *services.SandboxService
+	Sbx                 *resident.Service
 	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader
 	Eng                 *engine.Engine

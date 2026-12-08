@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	historymodule "github.com/cocofhu/grasp/internal/history"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/run/runtest"
 )
 
@@ -97,7 +99,7 @@ func TestRunReferencesPinAndRead(t *testing.T) {
 	// Messages after the pin stay out of the snapshot.
 	seedSoloMessages(t, db, "older", time.Now(), models.SoloMessage{ID: "y3", Role: "user", Content: "引用之后"})
 
-	history := NewConversationHistoryService(db, func(string) (sandboxapi.PreviewBinding, bool) { return sandboxapi.PreviewBinding{}, false })
+	history := historymodule.New(db, func(string) (sandboxapi.PreviewBinding, bool) { return sandboxapi.PreviewBinding{}, false })
 	page, err := history.ReadReference("run-ref", "ref-a", mcp.ConversationHistoryRequest{View: "messages"})
 	if err != nil || page.Ref != "ref-a" || len(page.Messages) != 2 || page.Messages[1].ID != "y2" {
 		t.Fatalf("read pinned: %+v %v", page, err)
@@ -108,7 +110,7 @@ func TestRunReferencesPinAndRead(t *testing.T) {
 	}
 	// Existing RunReference rows have no Access field. First reads and re-reads
 	// must both let the sandbox select the credential for this exact repository.
-	cmd := githubReferenceCommands(lang.ZH, pinned[3])
+	cmd := refapi.GitHubCommands(lang.ZH, pinned[3])
 	if !strings.Contains(block, cmd) || !strings.Contains(cmd, `read-github-discussion.py" https://github.com/acme/second/discussions/42`) {
 		t.Fatalf("initial discussion command: %s", block)
 	}

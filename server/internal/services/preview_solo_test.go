@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -207,7 +208,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.SetPreviewExposePolicy(exposePolicy)
-	host.AddScopeSource(SandboxScopes(db, agents))
+	host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
 	const runID = "solo-current-generation"
 	token := mcp.NewToken()
 	host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), "")

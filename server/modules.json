@@ -9,7 +9,9 @@
   "unitsOfWork": [
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
     "internal/lifecycle/project.go#ProjectRemoval.RemoveProject",
-    "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow"
+    "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow",
+    "internal/sandboxops/admission.go#Admission.Create",
+    "internal/sandboxops/admission.go#Admission.Reserve"
   ],
   "seams": {
     "agent-backends": {
@@ -117,7 +119,6 @@
       "context": "产物、预览与工具",
       "summary": "产物记录、版本与交付",
       "paths": [
-        "internal/services/artifact_scope.go",
         "internal/artifact",
         "internal/artifact/api",
         "internal/artifact/internal/app",
@@ -209,7 +210,8 @@
       "context": "Agent 与模型",
       "summary": "Codex 登录续期与运行沙箱通知",
       "paths": [
-        "internal/services/codex_login_manager.go"
+        "internal/codexlogin",
+        "internal/codexlogin/internal/app"
       ],
       "tables": [],
       "deps": [
@@ -289,7 +291,8 @@
       "context": "查询与引导",
       "summary": "跨会话的对话历史查询",
       "paths": [
-        "internal/services/conversation_history.go"
+        "internal/history",
+        "internal/history/internal/app"
       ],
       "tables": [],
       "deps": [
@@ -860,12 +863,8 @@
         "internal/sandbox",
         "internal/sandbox/api",
         "internal/sandbox/internal/store",
-        "internal/sandbox/schema",
-        "internal/services/language.go",
-        "internal/services/maintenance.go",
-        "internal/services/sandbox*.go",
-        "internal/services/turn_*.go",
-        "internal/services/workspace_changes.go"
+        "internal/sandbox/record",
+        "internal/sandbox/schema"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/sandbox",
@@ -906,14 +905,7 @@
       "summary": "共用沙箱生命周期的编排与接线",
       "paths": [
         "internal/sandboxops",
-        "internal/services/sandbox_ops_codex.go",
-        "internal/services/sandbox_ops_desktop.go",
-        "internal/services/sandbox_ops_guest.go",
-        "internal/services/sandbox_ops_launch.go",
-        "internal/services/sandbox_ops_log.go",
-        "internal/services/sandbox_ops_run_recovery.go",
-        "internal/services/sandbox_ops_scope.go",
-        "internal/services/sandbox_ops_terminal.go"
+        "internal/sandboxops/resident"
       ],
       "tables": [],
       "deps": [
@@ -929,7 +921,10 @@
         "solo",
         "soloflow",
         "tokenledger",
-        "workflow"
+        "visitmodel",
+        "workflow",
+        "workspace",
+        "workspacechanges"
       ]
     },
     "share": {
@@ -976,7 +971,6 @@
       "context": "Solo 与会话",
       "summary": "Solo 会话与消息",
       "paths": [
-        "internal/services/service_tier.go",
         "internal/services/solo*.go",
         "internal/solo",
         "internal/solo/api",
@@ -1042,7 +1036,9 @@
         "reporting",
         "runtime",
         "sandbox",
+        "sandboxops",
         "solo",
+        "visitmodel",
         "workspacechanges"
       ]
     },
@@ -1069,9 +1065,11 @@
         "internal/agentcatalog/agentcatalogtest/zipfixture",
         "internal/audit/audittest",
         "internal/authtest",
+        "internal/codexlogin/codexlogintest",
         "internal/codehosting/codehostingtest",
         "internal/databasetest",
         "internal/filestore/filestoretest",
+        "internal/history/historytest",
         "internal/identity/identitytest",
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",
@@ -1118,16 +1116,14 @@
       "context": "工作流与运行",
       "summary": "单次节点访问的下一轮模型校验与选择",
       "paths": [
-        "internal/visitmodel",
-        "internal/services/visit_model.go"
+        "internal/visitmodel"
       ],
       "tables": [],
       "deps": [
         "agentcatalog",
         "modelconfig",
         "project",
-        "run",
-        "solo"
+        "run"
       ]
     },
     "workflow": {

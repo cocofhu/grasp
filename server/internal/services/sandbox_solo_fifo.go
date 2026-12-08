@@ -141,7 +141,7 @@ func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inpu
 		Enqueue: s.runtime.Enqueue,
 	}
 	if s.sbx != nil {
-		submitter.LockResident = s.sbx.lockSoloRecovery
+		submitter.LockResident = s.sbx.LockRecovery
 	}
 	return submitter.Send(soloSubmitTarget(row), turn, inputs)
 }

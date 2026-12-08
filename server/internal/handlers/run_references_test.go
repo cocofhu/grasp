@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/history"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -97,7 +98,7 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	refs = hn.h.Solo.PinRunReferences("destination", "reader", "admin", refs)
-	hn.host.SetConversationHistoryProvider(services.NewConversationHistoryService(hn.db, nil))
+	hn.host.SetConversationHistoryProvider(history.New(hn.db, nil))
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	base := "/mcp/runs/destination"
 	read := hn.doPublic(http.MethodPost, base, map[string]any{
@@ -180,7 +181,7 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	refs = hn.h.Solo.PinRunReferences("destination", "reader", "admin", refs)
-	hn.host.SetConversationHistoryProvider(services.NewConversationHistoryService(hn.db, nil))
+	hn.host.SetConversationHistoryProvider(history.New(hn.db, nil))
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	read := hn.doPublic(http.MethodPost, "/mcp/runs/destination", map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",

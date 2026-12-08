@@ -2,6 +2,7 @@ package sandboxops
 
 import (
 	"fmt"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"os"
 	"strings"
 
@@ -37,14 +38,6 @@ type LaunchRequest struct {
 	OnEnv                                              func(map[string]string)
 }
 
-type PreparedLaunch struct {
-	Spec                            sandbox.Spec
-	MCP                             []sandbox.MCPServerSpec
-	Backend                         modelrouting.Backend
-	ModelFingerprint                string
-	CodexCredentialID, CodexVersion string
-}
-
 // Launcher prepares the bundle and binding facts before a resident is started.
 type Launcher struct {
 	Env                  map[string]string
@@ -58,7 +51,7 @@ type Launcher struct {
 	InstallCodex         func(modelrouting.Backend, string, string, map[string]string) (string, string, error)
 }
 
-func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
+func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) {
 	agent := in.Agent
 	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
 	vars := runtime.MergeEnvIntoTemplateVars(nil, agentEnv)
@@ -187,7 +180,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 		Language:       in.Language,
 	}
 
-	return &PreparedLaunch{
+	return &sandboxapi.PreparedLaunch{
 		Spec: spec, MCP: specs, Backend: backend, ModelFingerprint: modelFingerprint,
 		CodexCredentialID: codexCredentialID, CodexVersion: codexVersion,
 	}, nil

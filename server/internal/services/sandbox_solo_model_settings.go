@@ -7,6 +7,10 @@ import (
 	"slices"
 	"strings"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/visitmodel"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -23,7 +27,7 @@ import (
 // default chat in one switch. A restart that did not resume the native
 // conversation means the next prompt must carry the prior dialogue.
 type soloModelAligner interface {
-	AlignChatSettings(ctx context.Context, sandboxID uint, model, effort, tier string) (ChatSwitch, error)
+	AlignChatSettings(ctx context.Context, sandboxID uint, model, effort, tier string) (sandboxops.ChatSwitch, error)
 }
 
 func (s *SoloService) modelAligner() soloModelAligner {
@@ -67,13 +71,13 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 		return nil, agentNotFound(row.AgentName)
 	}
 	if s.sbx != nil {
-		agent = s.sbx.effectiveAgent(agent)
+		agent = s.sbx.EffectiveAgent(agent)
 	}
 	configurationID := chatConfigurationID(row)
 	if requestedConfiguration != nil {
 		configurationID = *requestedConfiguration
 	}
-	agent, err = selectSoloConfiguration(s.db, agent, configurationID)
+	agent, err = visitmodel.SelectConfiguration(s.db, agent, configurationID)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +109,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 	} else if s.validateSessionReasoningEffort(ctx, row, agent, stored, effort) != nil {
 		effort = ""
 	}
-	serviceTier, err := resolveServiceTier(row.CurrentServiceTier, requestedServiceTier, s.serviceTiers(agent, stored))
+	serviceTier, err := visitmodel.ResolveServiceTier(row.CurrentServiceTier, requestedServiceTier, s.serviceTiers(agent, stored))
 	if err != nil {
 		return nil, err
 	}
@@ -348,13 +352,13 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 		if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("model_context_pending", true).Error; err != nil {
 			return false, err
 		}
-		var sw ChatSwitch
+		var sw sandboxops.ChatSwitch
 		sw, err = aligner.AlignChatSettings(ctx, sandboxID, desired, desiredEffort, desiredTier)
 		changed = changed || sw.Restarted
 		resumed = sw.Resumed
 	}
 	if err != nil {
-		if ctx.Err() != nil || errors.Is(err, ErrChatModelUnknown) {
+		if ctx.Err() != nil || errors.Is(err, sandboxops.ErrChatModelUnknown) {
 			return false, err
 		}
 		if routeChanged && s.sbx != nil {
@@ -364,7 +368,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 			previous.CurrentReasoningEffort, previous.CurrentServiceTier = appliedEffort, appliedTier
 			oldAgent, rollbackErr := s.sessionAgent(&previous)
 			if rollbackErr == nil {
-				_, rollbackErr = s.sbx.alignSoloModelRoute(ctx, sandboxID, oldAgent, &previous)
+				_, rollbackErr = s.sbx.AlignSoloModelSelection(ctx, sandboxID, oldAgent, soloRouteSelection(&previous))
 			}
 			if rollbackErr != nil {
 				return false, prompts.NewError(prompts.StatusModelRollbackFailed, prompts.Args{"Detail": errors.Join(err, rollbackErr)})
@@ -377,7 +381,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 			c.stream.Session(string(SoloEventModel), map[string]any{
 				"currentConfigurationId": appliedConfiguration, "currentModelId": applied, "currentModelSet": true, "reasoningEffort": appliedEffort,
 				"serviceTier":  appliedTier,
-				"serviceTiers": configuredServiceTiers(s.db, appliedConfiguration, applied),
+				"serviceTiers": visitmodel.ConfiguredServiceTiers(s.db, appliedConfiguration, applied),
 				"modelNotice":  string(apperr.ModelSwitchFailed), "error": "model switch failed; previous settings were restored",
 			}, chatsession.KeepNone)
 		}
@@ -469,4 +473,11 @@ func (s *SoloService) persistResolvedEffort(row *models.SoloSession, stored, res
 		row.CurrentReasoningEffort = resolved
 	}
 	return nil
+}
+
+func soloRouteSelection(row *models.SoloSession) sandboxapi.RouteSelection {
+	return sandboxapi.RouteSelection{
+		ConfigurationID: chatConfigurationID(row), ModelID: chatModelID(row),
+		ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier,
+	}
 }

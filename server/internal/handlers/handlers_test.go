@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/sandboxops"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +14,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	lang "github.com/cocofhu/grasp/internal/lang"
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
@@ -138,7 +141,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	skills := agentcatalogtest.New(profilesRoot)
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	sbx := services.NewSandboxService(db, mgr, skills, host, services.SandboxOptions{
+	sbx := resident.New(db, mgr, skills, host, resident.Options{
 		Max: 2, IdleTTL: time.Minute,
 		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 			if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
@@ -201,7 +204,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Reporting:       reporting.New(db),
 		Runs:            runSvc,
 		Inbox:           inbox.New(runSvc, runSvc),
-		VisitModels:     services.NewVisitModels(db),
+		VisitModels:     visitmodel.New(db),
 		Arts:            artifactModule.API(),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:          skills,
@@ -209,7 +212,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		SharedAgent:     sharedAgent,
 		Dash:            reporting.NewDashboard(db, true),
 		Sbx:             sbx,
-		SandboxGuest:    services.NewSandboxGuest(sbx),
+		SandboxGuest:    resident.NewSandboxGuest(sbx),
 		Eng:             eng,
 		MCP:             host,
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {

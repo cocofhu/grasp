@@ -1,0 +1,92 @@
+package sandboxops
+
+import (
+	"context"
+	"sync"
+
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/workspace"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
+)
+
+// Admission uses the shared database lock before reserving a slot. The runtime
+// caller holds its original process-local capacity lock around each operation.
+type Admission struct {
+	db         database.Handle
+	records    *sandboxrecords.Records
+	lock       *workspace.SandboxCapacityLock
+	maximum    func() int
+	limitError func(int) error
+}
+
+func NewAdmission(db *gorm.DB, maximum func() int, limitError func(int) error) *Admission {
+	return &Admission{
+		db: database.NewHandle(db), records: sandboxrecords.NewRecords(db), lock: workspace.NewSandboxCapacityLock(db),
+		maximum: maximum, limitError: limitError,
+	}
+}
+
+func (a *Admission) checkCapacity(used int64, err error) error {
+	if err != nil {
+		return err
+	}
+	if used >= int64(a.maximum()) {
+		return a.limitError(a.maximum())
+	}
+	return nil
+}
+
+func (a *Admission) Create(insert func(context.Context) error) error {
+	return a.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+		ctx := database.WithTx(tx.Statement.Context, tx)
+		if err := a.lock.Acquire(ctx); err != nil {
+			return err
+		}
+		if err := a.checkCapacity(a.records.CountOccupied(ctx)); err != nil {
+			return err
+		}
+		return insert(ctx)
+	})
+}
+
+func (a *Admission) Reserve(id uint) (func(bool), error) {
+	reserved := false
+	err := a.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+		ctx := database.WithTx(tx.Statement.Context, tx)
+		if err := a.lock.Acquire(ctx); err != nil {
+			return err
+		}
+		status, err := a.records.ReservationStatus(ctx, id)
+		if err != nil {
+			return err
+		}
+		if status != models.SandboxStatusStopped {
+			return nil // The existing resource already owns a slot.
+		}
+		if err := a.checkCapacity(a.records.CountOccupied(ctx)); err != nil {
+			return err
+		}
+		if err := a.records.ReserveRecoveryInTransaction(ctx, id); err != nil {
+			return err
+		}
+		reserved = true
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var once sync.Once
+	return func(keepReservation bool) {
+		once.Do(func() {
+			if !reserved || keepReservation {
+				return
+			}
+			if err := a.records.ReleaseRecovery(id); err != nil {
+				log.Error().Err(err).Uint("sandbox", id).Msg("persist sandbox capacity reservation result")
+			}
+		})
+	}, nil
+}
