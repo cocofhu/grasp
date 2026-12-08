@@ -30,6 +30,8 @@ tags:
     description: Workspace analytics and platform status
   - name: solo
     description: Solo sessions and usage
+  - name: project
+    description: Git repositories available to Solo sessions and workflows
   - name: workspace
     description: Workspace settings and totals
 
@@ -58,6 +60,105 @@ tags:
     description: Solo turn execution and its waiting queue
 
 paths:
+  /projects:
+    get:
+      operationId: listProjects
+      tags: [project]
+      summary: List repositories available to Solo sessions and workflows
+      description: Repositories with recent use come first, followed by unused repositories in reverse update order.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: The ordered repository catalog.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ProjectView'}
+        '401': {$ref: '#/components/responses/ProjectFailure'}
+        '500': {$ref: '#/components/responses/ProjectFailure'}
+        '503': {$ref: '#/components/responses/ProjectFailure'}
+    post:
+      operationId: createProject
+      tags: [project]
+      summary: Register a Git repository
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectInput'}
+      responses:
+        '200': {$ref: '#/components/responses/ProjectWritten'}
+        '400': {$ref: '#/components/responses/ProjectFailure'}
+        '401': {$ref: '#/components/responses/ProjectFailure'}
+        '403': {$ref: '#/components/responses/ProjectFailure'}
+        '409': {$ref: '#/components/responses/ProjectFailure'}
+        '500': {$ref: '#/components/responses/ProjectFailure'}
+        '503': {$ref: '#/components/responses/ProjectUnavailable'}
+  /projects/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      operationId: getProject
+      tags: [project]
+      summary: Get a repository and its active Solo session count
+      description: Counts each starting or running Solo session that includes the repository in its frozen selection. If the activity query fails, the count is zero.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Repository details and the active session count.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetail'}
+        '401': {$ref: '#/components/responses/ProjectFailure'}
+        '404': {$ref: '#/components/responses/ProjectFailure'}
+        '500': {$ref: '#/components/responses/ProjectFailure'}
+        '503': {$ref: '#/components/responses/ProjectFailure'}
+    put:
+      operationId: updateProject
+      tags: [project]
+      summary: Replace a repository's editable settings
+      description: The updated settings apply to future selections. Existing sessions and runs retain their frozen clone location and branch.
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectInput'}
+      responses:
+        '200': {$ref: '#/components/responses/ProjectWritten'}
+        '400': {$ref: '#/components/responses/ProjectFailure'}
+        '401': {$ref: '#/components/responses/ProjectFailure'}
+        '403': {$ref: '#/components/responses/ProjectFailure'}
+        '404': {$ref: '#/components/responses/ProjectFailure'}
+        '409': {$ref: '#/components/responses/ProjectFailure'}
+        '500': {$ref: '#/components/responses/ProjectFailure'}
+        '503': {$ref: '#/components/responses/ProjectUnavailable'}
+    delete:
+      operationId: deleteProject
+      tags: [project]
+      summary: Remove a repository and clear its workflow defaults
+      description: Workflow defaults and the repository are updated in one transaction. Prior run and session selections remain available.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: The repository was deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: {type: boolean, enum: [true]}
+        '401': {$ref: '#/components/responses/ProjectFailure'}
+        '403': {$ref: '#/components/responses/ProjectFailure'}
+        '404': {$ref: '#/components/responses/ProjectFailure'}
+        '500': {$ref: '#/components/responses/ProjectFailure'}
+        '503': {$ref: '#/components/responses/ProjectUnavailable'}
   /notifications:
     get:
       operationId: listNotifications
@@ -8542,6 +8643,27 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    ProjectFailure:
+      description: The request, session or repository could not be accepted. The error code identifies the reason.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    ProjectUnavailable:
+      description: Solo or credential resolution is unavailable, or the server is draining writes.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/ArtifactError'}
+              - type: object
+                properties:
+                  status: {type: string, enum: [shutting_down]}
+                  grace_remaining_seconds: {type: integer}
+    ProjectWritten:
+      description: The saved repository settings.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectView'}
     AgentCatalogFailure:
       description: The error code identifies the request, access or storage failure.
       content:
@@ -9625,6 +9747,47 @@ components:
         example: run
 
   schemas:
+    ProjectInput:
+      type: object
+      required: [name, repoUrl]
+      properties:
+        name: {type: string, description: "Repository name, at most 80 characters after trimming."}
+        description: {type: string}
+        repoUrl:
+          type: string
+          description: Clone URL, including SSH and scp-style Git URLs.
+        defaultBranch: {type: string}
+        repoDirName:
+          type: string
+          description: The flat workspace directory. An empty value derives the name from the URL.
+        credentialId:
+          type: string
+          description: Optional workspace credential scoped to this clone URL.
+        commitName: {type: string}
+        commitEmail: {type: string}
+    ProjectView:
+      type: object
+      required: [id, name, repoUrl, createdAt, updatedAt]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        description: {type: string}
+        repoUrl: {type: string}
+        defaultBranch: {type: string}
+        repoDirName: {type: string}
+        credentialId: {type: string}
+        commitName: {type: string}
+        commitEmail: {type: string}
+        createdBy: {type: string}
+        lastUsedAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    ProjectDetail:
+      type: object
+      required: [project, activeSessions]
+      properties:
+        project: {$ref: '#/components/schemas/ProjectView'}
+        activeSessions: {type: integer, minimum: 0}
     AgentCatalogFile:
       type: object
       required: [path, content]
