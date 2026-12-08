@@ -162,7 +162,7 @@ func TestContextPreambleKeepsEarlyConstraintsAndRecentFullContent(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	solo := &SoloService{soloRows: soloRows{db: db}}
+	solo := &SoloService{soloRows: newSoloRows(db)}
 	pre := solo.contextPreamble(sb.ThreadID, "msg-41", "工作区保留\n")
 	for _, required := range []string{"圆角19px", "最新进度尾部必须保留", "get_history", "工具异常已有结果"} {
 		if !strings.Contains(pre, required) {
@@ -188,7 +188,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	solo := &SoloService{soloRows: soloRows{db: db}}
+	solo := &SoloService{soloRows: newSoloRows(db)}
 	pre, history, err := solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "now", "handoff\n", "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pre, _, err := (&SoloService{soloRows: soloRows{db: db}}).contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
+	pre, _, err := (&SoloService{soloRows: newSoloRows(db)}).contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
@@ -277,7 +277,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	solo := &SoloService{soloRows: soloRows{db: db}}
+	solo := &SoloService{soloRows: newSoloRows(db)}
 	pre, _, err := solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "改用 React，取消支付功能") || !strings.Contains(pre, "较新的更正优先") || !strings.Contains(pre, "较早的 18 条对话正文") {
 		t.Fatalf("middle correction disappeared: %s %v", pre, err)

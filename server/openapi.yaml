@@ -10230,6 +10230,747 @@ paths:
         '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
         '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
         default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+  /solo/sessions:
+    get:
+      operationId: listSoloSessions
+      tags:
+      - solo
+      summary: List owned Solo sessions and sandbox capacity
+      security:
+      - WorkspaceSession: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Use active for starting, running, stopping and stopped sessions. Other values return the full owned list.
+      responses:
+        '200':
+          description: Owned sessions and workspace sandbox capacity.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - sessions
+                - maxSandboxes
+                - usedSandboxes
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SoloSessionView'
+                  maxSandboxes:
+                    type: integer
+                  usedSandboxes:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    post:
+      operationId: createSoloSession
+      tags:
+      - solo
+      summary: Start a Solo session
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agentName:
+                  type: string
+                title:
+                  type: string
+                text:
+                  type: string
+                repos:
+                  type: array
+                  nullable: true
+                  items:
+                    type: object
+                    properties:
+                      projectId:
+                        type: string
+                      branch:
+                        type: string
+                images:
+                  type: array
+                  nullable: true
+                  items:
+                    $ref: '#/components/schemas/SoloSubmitImage'
+                references:
+                  type: array
+                  nullable: true
+                  items:
+                    $ref: '#/components/schemas/SoloSubmitReference'
+                initialModelId:
+                  type: string
+                initialConfigurationId:
+                  type: string
+                reasoningEffort:
+                  type: string
+                serviceTier:
+                  type: string
+      responses:
+        '200':
+          description: The owned Solo session and its current view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoloSessionView'
+        '400':
+          description: The request, Agent, repository or initial model is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '409':
+          description: The Solo session cannot be admitted with current sandbox capacity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /solo/sessions/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getSoloSession
+      tags:
+      - solo
+      summary: Read an owned Solo session
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: The owned Solo session and its current view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoloSessionView'
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    patch:
+      operationId: renameSoloSession
+      tags:
+      - solo
+      summary: Rename an owned Solo session
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+      responses:
+        '200':
+          description: The saved Solo session record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoloSessionRecord'
+        '400':
+          description: Title is required and is trimmed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    delete:
+      operationId: deleteSoloSession
+      tags:
+      - solo
+      summary: Delete a Solo session and its saved history
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: The session was deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                properties:
+                  ok:
+                    type: boolean
+        '409':
+          description: The session must stop or close before deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /solo/sessions/{id}/env:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: listSoloEnvironmentKeys
+      tags:
+      - solo
+      summary: List injected environment keys and their sources
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Environment keys in source and name order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SoloEnvironmentKey'
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /solo/sessions/{id}/messages:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: listSoloMessages
+      tags:
+      - solo
+      summary: Read the saved Solo transcript
+      security:
+      - WorkspaceSession: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The oldest message ID already fetched for this session.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+        description: Any cursor or page limit selects the paged response. A limit of 1 is raised to 2.
+      responses:
+        '200':
+          description: Legacy message array, or a paginated result when cursor or limit is supplied.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: array
+                  nullable: true
+                  items:
+                    $ref: '#/components/schemas/SoloSavedMessage'
+                - $ref: '#/components/schemas/SoloSavedMessagesPage'
+        '400':
+          description: Invalid page limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /solo/sessions/{id}/resources:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getSoloResources
+      tags:
+      - solo
+      summary: Read the Solo preview and artifacts
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: The current preview and artifacts, including an empty sandbox view.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - runId
+                - artifacts
+                - previewArtifact
+                - preview
+                properties:
+                  runId:
+                    type: string
+                  artifacts:
+                    type: array
+                    nullable: true
+                    items:
+                      $ref: '#/components/schemas/ArtifactListItem'
+                  previewArtifact:
+                    type: string
+                  preview:
+                    $ref: '#/components/schemas/RunNodePreview'
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /solo/sessions/{id}/keep-alive:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    put:
+      operationId: setSoloKeepAlive
+      tags:
+      - solo
+      summary: Set the session idle-reclaim exemption
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - keepAlive
+              properties:
+                keepAlive:
+                  type: boolean
+      responses:
+        '200':
+          description: The owned Solo session and its current view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoloSessionView'
+        '400':
+          description: keepAlive is a required boolean (keep_alive_required).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '409':
+          description: The session is closed (session_closed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          $ref: '#/components/responses/IdentitySessionUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /embed-api/solo/{runId}:
+    servers:
+    - url: /
+    parameters:
+    - name: runId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getEmbeddedSoloSession
+      tags:
+      - solo
+      summary: Read the Solo session bound to the current drawer
+      security:
+      - SoloEmbedBearer: []
+      responses:
+        '200':
+          description: The owned Solo session and its current view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoloSessionView'
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+        '401':
+          $ref: '#/components/responses/SoloQueueEmbedUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /embed-api/solo/{runId}/messages:
+    servers:
+    - url: /
+    parameters:
+    - name: runId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: listEmbeddedSoloMessages
+      tags:
+      - solo
+      summary: Read the saved Solo drawer transcript
+      security:
+      - SoloEmbedBearer: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The oldest message ID already fetched for this session.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+        description: Any cursor or page limit selects the paged response. A limit of 1 is raised to 2.
+      responses:
+        '200':
+          description: Legacy message array, or a paginated result when cursor or limit is supplied.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: array
+                  nullable: true
+                  items:
+                    $ref: '#/components/schemas/SoloSavedMessage'
+                - $ref: '#/components/schemas/SoloSavedMessagesPage'
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+        '400':
+          description: Invalid page limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          $ref: '#/components/responses/SoloQueueEmbedUnauthorized'
+        '404':
+          description: The Solo session is missing or is not owned by the caller (session_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /embed-api/solo/{runId}/messages/{messageId}/blobs/{blobId}:
+    servers:
+    - url: /
+    parameters:
+    - name: runId
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: messageId
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: blobId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getEmbeddedSoloMessageBlob
+      tags:
+      - solo
+      summary: Read an attachment from an authorized Solo message
+      security:
+      - SoloEmbedBearer: []
+      parameters:
+      - name: Range
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The original attachment bytes.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            Content-Security-Policy:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum:
+                - nosniff
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: A byte range for a seekable attachment.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            Content-Security-Policy:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum:
+                - nosniff
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Range:
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: The blob identifier is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          $ref: '#/components/responses/SoloQueueEmbedUnauthorized'
+        '404':
+          description: The attachment is absent from this message or its bytes are missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '416':
+          description: The requested byte range is unsatisfiable.
+          headers:
+            Content-Range:
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: The Solo operation did not complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Solo service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
 
 components:
   securitySchemes:
@@ -12113,6 +12854,377 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AuditFacetResource'
+    SoloSessionRecord:
+      type: object
+      required:
+      - id
+      - userId
+      - title
+      - agentName
+      - agentLanguage
+      - reasoningEffort
+      - serviceTier
+      - status
+      - keepAlive
+      - restarts
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        title:
+          type: string
+        agentName:
+          type: string
+        agentLanguage:
+          type: string
+        initialModelId:
+          type: string
+        initialConfigurationId:
+          type: string
+        currentModelId:
+          type: string
+        currentModelSet:
+          type: boolean
+        currentConfigurationId:
+          type: string
+        reasoningEffort:
+          type: string
+        serviceTier:
+          type: string
+        modelNotice:
+          type: string
+        repos:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloSessionRepository'
+        sandboxId:
+          type: integer
+        status:
+          type: string
+          enum:
+          - starting
+          - running
+          - stopping
+          - stopped
+          - closed
+          - error
+        error:
+          type: string
+        keepAlive:
+          type: boolean
+        restarts:
+          type: integer
+        lastActiveAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SoloSavedMessage:
+      type: object
+      required:
+      - id
+      - sessionId
+      - role
+      - content
+      - createdAt
+      properties:
+        id:
+          type: string
+        sessionId:
+          type: string
+        turnId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+          - system
+        content:
+          type: string
+        status:
+          type: string
+          enum:
+          - ok
+          - failed
+          - stopped
+          - context_new
+          - context_compact
+        error:
+          type: string
+        durationMs:
+          type: integer
+          format: int64
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloSubmitImage'
+        annotations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloSubmitAnnotation'
+        events:
+          type: array
+          items: {}
+          description: Original ACP event JSON in saved order. Payloads are provider-specific.
+        eventsTruncated:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloDeliveredAttachment'
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloSavedReference'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloSavedQuestion'
+        forms:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloSavedForm'
+        usage:
+          $ref: '#/components/schemas/SoloSavedTokenUsage'
+        usageByModel:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/SoloSavedModelUsage'
+        execution:
+          $ref: '#/components/schemas/SoloSavedExecution'
+    SoloSavedMessagesPage:
+      type: object
+      required:
+      - messages
+      - hasMore
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloSavedMessage'
+        hasMore:
+          type: boolean
+    SoloDeliveredAttachment:
+      type: object
+      required:
+      - artifactId
+      - revision
+      - name
+      - kind
+      - sizeBytes
+      properties:
+        artifactId:
+          type: string
+        revision:
+          type: integer
+        name:
+          type: string
+        kind:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+        caption:
+          type: string
+    SoloSavedReference:
+      type: object
+      required:
+      - id
+      - kind
+      - target
+      - title
+      - createdAt
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        target:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+        anchor:
+          type: string
+        messages:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - open
+          - closed
+          - merged
+        access:
+          type: string
+          enum:
+          - ok
+          - denied
+          - unchecked
+        error:
+          type: string
+    SoloSavedQuestion:
+      type: object
+      required:
+      - id
+      - prompt
+      - options
+      properties:
+        id:
+          type: string
+        prompt:
+          type: string
+        allowMultiple:
+          type: boolean
+        options:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required:
+            - id
+            - label
+            properties:
+              id:
+                type: string
+              label:
+                type: string
+              recommended:
+                type: boolean
+              demoHtml:
+                type: string
+    SoloSavedForm:
+      type: object
+      required:
+      - fields
+      properties:
+        title:
+          type: string
+        fields:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required:
+            - name
+            - label
+            properties:
+              name:
+                type: string
+              label:
+                type: string
+              type:
+                type: string
+                enum:
+                - text
+                - url
+              placeholder:
+                type: string
+              value:
+                type: string
+              required:
+                type: boolean
+              why:
+                type: string
+    SoloSavedTokenUsage:
+      type: object
+      required:
+      - inputTokens
+      - outputTokens
+      - cacheReadTokens
+      - cacheWriteTokens
+      properties:
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        cacheReadTokens:
+          type: integer
+          format: int64
+        cacheWriteTokens:
+          type: integer
+          format: int64
+    SoloSavedModelUsage:
+      type: object
+      required:
+      - inputTokens
+      - outputTokens
+      - cacheReadTokens
+      - cacheWriteTokens
+      properties:
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        cacheReadTokens:
+          type: integer
+          format: int64
+        cacheWriteTokens:
+          type: integer
+          format: int64
+        source:
+          type: string
+          enum:
+          - upstream
+          - via ACP_BRIDGE_MODEL
+          - unknown
+        filled:
+          type: boolean
+    SoloSavedExecution:
+      type: object
+      required:
+      - agentName
+      - backend
+      - startedAt
+      properties:
+        agentName:
+          type: string
+        backend:
+          type: string
+        configurationId:
+          type: string
+        modelId:
+          type: string
+        reasoningEffort:
+          type: string
+        serviceTier:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+    SoloEnvironmentKey:
+      type: object
+      required:
+      - key
+      - source
+      properties:
+        key:
+          type: string
+        source:
+          type: string
+          description: Typically credential, project, agent, platform or system.
     SoloSessionView:
       type: object
       required: [id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]

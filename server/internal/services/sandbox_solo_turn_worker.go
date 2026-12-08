@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	"github.com/rs/zerolog/log"
 )
@@ -22,7 +23,7 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 	s := c.svc
 	wakeFailures := 0
 	for {
-		row, err := s.load(c.id)
+		row, err := s.Load(c.id)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -77,14 +78,14 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 	return soloflow.ExecuteTurn(ctx, q, soloflow.ExecutionSteps[soloTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *soloTurn, started time.Time) (soloflow.SavedTurn, error) {
-			row, err := c.svc.saveUserMessage(c.id, soloUserInput{
+			row, err := c.svc.SaveUserMessage(c.id, solo.UserTurn{
 				ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
 				PreviewShared: q.PreviewShared, References: q.References,
 			}, started, c.svc.pinReferences)
 			return soloflow.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
 		},
 		PreparationFailed: func(ctx context.Context, user soloflow.SavedTurn, started time.Time, err error) {
-			c.svc.recordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err)
+			c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, failureText)
 		},
 		Prepare: c.prepareTurn,
 		BuildInput: func(q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloflow.TurnInput {
@@ -93,12 +94,12 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 		BeginChanges: c.svc.beginWorkspaceChanges,
 		RunAgent:     c.runAgent,
 		SaveResult: func(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) {
-			c.svc.saveTurnResult(c.id, turnID, started, soloTurnResult{
+			c.svc.SaveTurnResult(c.id, turnID, started, solo.TurnResult{
 				ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
 				Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
 				Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
 				Failed: out.Err != nil, UsedPreamble: in.UsedPreamble,
-			})
+			}, c.svc.deliveredTurnFiles)
 		},
 	})
 }
@@ -130,7 +131,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	}
 	// Read again so a switch made while the sandbox was booting, or while an
 	// earlier turn was still generating, is the one this turn applies.
-	row, err := s.load(c.id)
+	row, err := s.Load(c.id)
 	if err != nil {
 		return prep, false, err
 	}

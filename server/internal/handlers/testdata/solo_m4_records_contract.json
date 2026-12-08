@@ -1,0 +1,175 @@
+{
+  "create_invalid_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "create_missing_agent": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent \"no-records-agent\" not found",
+      "message": "agent \"no-records-agent\" not found",
+      "params": {
+        "agent": "no-records-agent"
+      }
+    }
+  },
+  "delete_again": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
+    }
+  },
+  "delete_closed": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "ok": true
+    }
+  },
+  "delete_foreign": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
+    }
+  },
+  "delete_running": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_close_required",
+      "error": "close the session before deleting it",
+      "message": "close the session before deleting it"
+    }
+  },
+  "env_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  },
+  "env_foreign": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
+    }
+  },
+  "env_owner": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "key": "CREDENTIAL",
+        "source": "credential"
+      },
+      {
+        "key": "PROJECT_A",
+        "source": "project"
+      },
+      {
+        "key": "PROJECT_Z",
+        "source": "project"
+      },
+      {
+        "key": "AGENT",
+        "source": "agent"
+      },
+      {
+        "key": "PLATFORM",
+        "source": "platform"
+      },
+      {
+        "key": "SYSTEM",
+        "source": "system"
+      }
+    ]
+  },
+  "keep_alive_closed": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_closed",
+      "error": "session is closed; restart it first",
+      "message": "session is closed; restart it first"
+    }
+  },
+  "keep_alive_missing_value": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "keep_alive_required",
+      "error": "keepAlive (boolean) is required",
+      "message": "keepAlive (boolean) is required"
+    }
+  },
+  "keep_alive_saved": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentLanguage": "en",
+      "agentName": "records-agent",
+      "busy": false,
+      "createdAt": "2025-01-02T10:00:00Z",
+      "id": "records-stopped",
+      "keepAlive": true,
+      "lastActiveAt": "2025-01-02T10:00:00Z",
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "status": "stopped",
+      "title": "Stopped",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0
+    }
+  },
+  "resources_foreign": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
+    }
+  },
+  "resources_no_sandbox": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "artifacts": null,
+      "preview": null,
+      "previewArtifact": "",
+      "runId": ""
+    }
+  }
+}

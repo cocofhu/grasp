@@ -1,56 +1,23 @@
-package services
+package store
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm/clause"
 )
 
-type soloUserInput struct {
-	ID            string
-	Text          string
-	Images        []models.PromptImage
-	Annotations   []models.ReactAnnotation
-	PreviewShared bool
-	References    []models.MessageReference
-}
-
-type soloSavedUser struct {
-	ID         string
-	ContextID  string
-	References []models.MessageReference
-}
-
-type soloTurnResult struct {
-	ContextID    string
-	NoticeBefore string
-	Execution    *models.ChatExecution
-	Text         string
-	Events       []json.RawMessage
-	Usage        *models.TokenUsage
-	ByModel      models.TokenUsageByModel
-	Questions    []models.ReactQuestion
-	Forms        []models.ReactForm
-	Status       models.SoloMessageStatus
-	ErrorText    string
-	Failed       bool
-	UsedPreamble bool
-}
-
-// recordPreparationFailure leaves a reply even when the CLI never starts. The
+// RecordPreparationFailure leaves a reply even when the CLI never starts. The
 // transcript renders failures on assistant rows, including after a reload.
-func (s *soloRows) recordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error) {
+func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string) {
 	status := models.SoloMessageStatusFailed
 	if ctx.Err() != nil {
 		status = models.SoloMessageStatusStopped
 	}
-	errText := failureText(s.sessionLanguage(sessionID), err)
+	errText := render(s.SessionLanguage(sessionID), err)
 	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).
 		Updates(map[string]any{"status": status, "error": errText})
 	reply := models.SoloMessage{
@@ -63,20 +30,20 @@ func (s *soloRows) recordPreparationFailure(ctx context.Context, sessionID, turn
 	}
 }
 
-// saveUserMessage persists the user row, pinning its references first.
-func (s *soloRows) saveUserMessage(sessionID string, input soloUserInput, started time.Time,
+// SaveUserMessage persists the user row, pinning its references first.
+func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time.Time,
 	pin func(*models.SoloSession, []models.MessageReference) []models.MessageReference,
-) (soloSavedUser, error) {
-	row, err := s.load(sessionID)
+) (SavedUser, error) {
+	row, err := s.Load(sessionID)
 	if err != nil {
-		return soloSavedUser{}, err
+		return SavedUser{}, err
 	}
 	userMsg := models.SoloMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: models.SoloMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations, PreviewShared: input.PreviewShared}
 	if len(input.References) > 0 {
 		userMsg.References = pin(row, input.References)
 	}
 	err = s.db.Create(&userMsg).Error
-	user := soloSavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}
+	user := SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}
 	if err != nil {
 		return user, err
 	}
@@ -84,13 +51,15 @@ func (s *soloRows) saveUserMessage(sessionID string, input soloUserInput, starte
 	return user, nil
 }
 
-func (s *soloRows) recordSoloPromptFailure(turnID string, language lang.Tag, err error) {
-	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": failureText(language, err)})
+func (s *Records) RecordSoloPromptFailure(turnID, message string) {
+	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": message})
 }
 
-// saveTurnResult persists the reply with its delivered files, settles the
+// SaveTurnResult persists the reply with its delivered files, settles the
 // user row and session flags, and ledgers the usage.
-func (s *soloRows) saveTurnResult(sessionID, turnID string, started time.Time, out soloTurnResult) {
+func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out TurnResult,
+	readFiles func(context.Context, string, string) ([]models.ArtifactAttachment, error),
+) {
 	reply := models.SoloMessage{
 		ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: out.ContextID, Role: models.SoloMessageRoleAssistant, Content: out.Text, Events: out.Events,
 		Status: out.Status, Error: out.ErrorText, Usage: out.Usage, UsageByModel: out.ByModel,
@@ -98,13 +67,11 @@ func (s *soloRows) saveTurnResult(sessionID, turnID string, started time.Time, o
 		Execution:  out.Execution,
 		DurationMs: time.Since(started).Milliseconds(),
 	}
-	deliveries, deliveryErr := artifact.SoloReads(s.db).SoloDeliveries(s.db.Statement.Context, sessionID, turnID)
+	deliveries, deliveryErr := readFiles(s.db.Statement.Context, sessionID, turnID)
 	if deliveryErr != nil {
 		log.Warn().Err(deliveryErr).Msg("read delivered files")
 	}
-	for _, file := range deliveries {
-		reply.Files = append(reply.Files, artifact.LegacyAttachment(file))
-	}
+	reply.Files = append(reply.Files, deliveries...)
 	if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the
 		// delivery query above and this upsert; never overwrite its attachments.

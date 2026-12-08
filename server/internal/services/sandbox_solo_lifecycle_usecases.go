@@ -38,7 +38,7 @@ func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionVi
 			}
 			return false
 		},
-		MarkStopping: func() (bool, error) { return s.markSoloStopping(id) },
+		MarkStopping: func() (bool, error) { return s.MarkSoloStopping(id) },
 		Publish:      func() { s.publishStatus(id) },
 		Finish:       func() { s.finishStop(snapshot) },
 	})
@@ -58,7 +58,7 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 	err = soloflow.ResumeSession(row.Status, soloflow.ResumeSteps{
 		ServicesAvailable: s.sbx != nil && s.agents != nil,
 		CheckAgent:        func() error { return s.checkLifecycleAgent(row.AgentName) },
-		MarkStarting:      func(now time.Time) (bool, error) { return s.markSoloStarting(id, now) },
+		MarkStarting:      func(now time.Time) (bool, error) { return s.MarkSoloStarting(id, now) },
 		Publish:           func() { s.publishStatus(id) },
 		Finish:            func() { s.finishResume(snapshot) },
 	})
@@ -92,7 +92,7 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 		return nil, err
 	}
 	soloflow.CloseSession(ctx, soloLifecycleTarget(row), soloflow.CloseSteps{
-		MarkClosed: func(now time.Time) { s.markSoloClosed(id, now) },
+		MarkClosed: func(now time.Time) { s.MarkSoloClosed(id, now) },
 		CancelQueue: func() {
 			if c := s.lookup(id); c != nil {
 				c.sess.Cancel(true)
@@ -101,9 +101,9 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 		ClearDeferred: func() { s.clearDeferredQueue(id) },
 		Destroy:       s.destroySandbox,
 		RecordFailure: func(err error) {
-			s.saveSoloCloseError(id, failureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": err})))
+			s.SaveSoloCloseError(id, failureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": err})))
 		},
-		AppendNotice: func(key prompts.Key) { s.appendSystem(id, key, nil) },
+		AppendNotice: func(key prompts.Key) { s.AppendSystem(id, key, nil) },
 		Publish:      func() { s.publishStatus(id) },
 	})
 	return s.Get(ctx, id, user)
@@ -118,13 +118,13 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 	err = soloflow.RestartSession(ctx, soloLifecycleTarget(row), soloflow.RestartSteps{
 		CheckAgent:  func() error { return s.checkLifecycleAgent(row.AgentName) },
 		Destroy:     s.destroySandbox,
-		HasDialogue: func() bool { return s.hasDialogue(id) },
+		HasDialogue: func() bool { return s.HasDialogue(id) },
 		RecordRestart: func(now time.Time, hasDialogue bool) {
-			s.saveSoloRestart(id, row.Restarts+1, hasDialogue, now)
+			s.SaveSoloRestart(id, row.Restarts+1, hasDialogue, now)
 			row.Restarts++
 		},
 		Open:          func(ctx context.Context) error { return s.openSandbox(ctx, row) },
-		RecordFailure: func(err error) { s.saveSoloRestartError(id, failureText(row.Language(), err)) },
+		RecordFailure: func(err error) { s.SaveSoloRestartError(id, failureText(row.Language(), err)) },
 		OpenError: func(err error) error {
 			var limit ErrSandboxLimit
 			if errors.As(err, &limit) {
@@ -132,7 +132,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 			}
 			return err
 		},
-		AppendNotice: func() { s.appendSystem(id, prompts.StatusRestarted, nil) },
+		AppendNotice: func() { s.AppendSystem(id, prompts.StatusRestarted, nil) },
 		Publish:      func() { s.publishStatus(id) },
 	})
 	if err != nil {

@@ -166,7 +166,7 @@ type soloTurn = soloflow.Turn
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
 func NewSoloService(db *gorm.DB, sbx *SandboxService, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
-	s := &SoloService{soloRows: soloRows{db: db}, sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
+	s := &SoloService{soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
 	s.referenceSources = newReferenceModule(s, nil)
 	s.runtime = s.newSoloRuntime()
 	if sbx != nil {
@@ -360,13 +360,8 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 // List returns the user's sessions, newest activity first. status filters
 // to "active" (starting/running) when set.
 func (s *SoloService) List(ctx context.Context, user, status string) ([]SoloSessionView, error) {
-	q := s.db.Where("user_id = ?", user)
-	if status == SoloListFilterActive {
-		q = q.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning,
-			models.SoloStatusStopping, models.SoloStatusStopped})
-	}
-	var rows []models.SoloSession
-	if err := q.Order("updated_at desc").Limit(200).Find(&rows).Error; err != nil {
+	rows, err := s.ListOwned(user, status == SoloListFilterActive)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]SoloSessionView, 0, len(rows))
@@ -472,11 +467,11 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if strings.TrimSpace(in.Title) == "" && strings.TrimSpace(in.Text) == "" && len(references) > 0 {
 		row.Title = truncRunes("@"+references[0].Title, 30)
 	}
-	if err := s.db.Create(row).Error; err != nil {
+	if err := s.CreateSession(row); err != nil {
 		return nil, err
 	}
 	if err := s.openSandbox(ctx, row); err != nil {
-		s.db.Delete(&models.SoloSession{}, "id = ?", row.ID)
+		s.RemoveFailedStart(row.ID)
 		var lim ErrSandboxLimit
 		if errors.As(err, &lim) {
 			return nil, sandboxLimit(lim)
@@ -506,7 +501,7 @@ func (s *SoloService) Rename(id, user, title string) (*models.SoloSession, error
 		return nil, soloErr(http.StatusBadRequest, apperr.TitleRequired, "title is required")
 	}
 	row.Title = truncRunes(title, 60)
-	if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("title", row.Title).Error; err != nil {
+	if err := s.UpdateTitle(row.ID, row.Title); err != nil {
 		return nil, err
 	}
 	return row, nil
@@ -523,7 +518,7 @@ func (s *SoloService) SetKeepAlive(ctx context.Context, id, user string, on bool
 	if row.Status == models.SoloStatusClosed {
 		return nil, sessionClosed()
 	}
-	if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("keep_alive", on).Error; err != nil {
+	if err := s.UpdateKeepAlive(row.ID, on); err != nil {
 		return nil, err
 	}
 	if !on && row.SandboxID != 0 {

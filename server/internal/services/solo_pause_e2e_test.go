@@ -32,7 +32,7 @@ func TestSoloFirstTurnAfterProviderPauseE2E(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := view.ID
-	waitFor(t, "running", func() bool { r, _ := solo.load(id); return r.Status == models.SoloStatusRunning })
+	waitFor(t, "running", func() bool { r, _ := solo.Load(id); return r.Status == models.SoloStatusRunning })
 	replies := func() []models.SoloMessage {
 		msgs, _ := solo.Messages(id, "alice")
 		var out []models.SoloMessage
@@ -58,7 +58,7 @@ func TestSoloFirstTurnAfterProviderPauseE2E(t *testing.T) {
 		t.Fatalf("baseline turn: %s %s", r.Status, r.Error)
 	}
 
-	row, _ := solo.load(id)
+	row, _ := solo.Load(id)
 	sb, _ := sbx.Get(row.SandboxID)
 	fg.SetStatus(sb.Name, "stopped")
 	booting.Store(true)

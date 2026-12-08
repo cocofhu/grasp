@@ -33,7 +33,7 @@ func TestSoloPreviewTranscriptKeepsLiveProcessBeforeTextAndQueue(t *testing.T) {
 	if _, err := solo.SendWithReferences(view.ID, "alice", "queued", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	solo.appendSystem(view.ID, prompts.StatusRestarted, nil)
+	solo.AppendSystem(view.ID, prompts.StatusRestarted, nil)
 	rows, busy, err := solo.PreviewTranscript(view.ID, "alice")
 	if err != nil || !busy || len(rows) != 3 || rows[0].Content != "first" || rows[1].Role != "assistant" || rows[2].Role != "system" {
 		t.Fatalf("live turn with queued message: %+v busy=%v err=%v", rows, busy, err)

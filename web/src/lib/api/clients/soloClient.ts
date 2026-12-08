@@ -1,6 +1,6 @@
 import type { ClarifyImage, ReactAnnotation } from '../../shared/types'
 import { req, wsUrl } from '../httpCore'
-import type { components } from '../generated/openapi'
+import type { components, operations } from '../generated/openapi'
 import type {
   Project,
   ProjectInput,
@@ -25,6 +25,10 @@ type SoloQueueSteered = components['schemas']['SoloQueueSteered']
 type SoloSubmitInput = components['schemas']['SoloSubmitInput']
 type SoloSubmitWaiting = components['schemas']['SoloSubmitWaiting']
 type SoloModelInput = components['schemas']['SoloModelInput']
+type SoloCreateInput = operations['createSoloSession']['requestBody']['content']['application/json']
+type SoloRenameInput = operations['renameSoloSession']['requestBody']['content']['application/json']
+type SoloKeepAliveInput = operations['setSoloKeepAlive']['requestBody']['content']['application/json']
+type SoloDeleteResult = operations['deleteSoloSession']['responses'][200]['content']['application/json']
 
 export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
 
@@ -88,7 +92,7 @@ export const soloClient = {
   listSoloSessions: (params?: { status?: 'active' }) =>
     req<SoloSessionList>(`/solo/sessions${params?.status ? `?status=${params.status}` : ''}`),
   createSoloSession: (body: SoloCreateBody) =>
-    req<SoloSession>('/solo/sessions', { method: 'POST', body: JSON.stringify(body) }),
+    req<SoloSession>('/solo/sessions', { method: 'POST', body: JSON.stringify(body satisfies SoloCreateInput) }),
   getSoloResources: (id: string, signal?: AbortSignal) =>
     req<SoloResources>(`/solo/sessions/${enc(id)}/resources`, { signal }),
   getSoloTaskInfo: (id: string, signal?: AbortSignal) =>
@@ -96,9 +100,9 @@ export const soloClient = {
   soloEmbedTicket: (id: string) =>
     req<EmbedTicket>(`/solo/sessions/${enc(id)}/embed-ticket`, { method: 'POST' }),
   renameSoloSession: (id: string, title: string) =>
-    req<SoloSession>(`/solo/sessions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
+    req<SoloSession>(`/solo/sessions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ title } satisfies SoloRenameInput) }),
   deleteSoloSession: (id: string) =>
-    req<{ ok: boolean }>(`/solo/sessions/${enc(id)}`, { method: 'DELETE' }),
+    req<SoloDeleteResult>(`/solo/sessions/${enc(id)}`, { method: 'DELETE' }),
   closeSoloSession: (id: string) =>
     req<SoloSession>(`/solo/sessions/${enc(id)}/close`, { method: 'POST' }),
   restartSoloSession: (id: string) =>
@@ -111,7 +115,7 @@ export const soloClient = {
     req<SoloSession>(`/solo/sessions/${enc(id)}/resume`, { method: 'POST' }),
   /** Turns automatic idle reclaim off (true) or back on; back on restarts the full idle interval. */
   setSoloKeepAlive: (id: string, keepAlive: boolean) =>
-    req<SoloSession>(`/solo/sessions/${enc(id)}/keep-alive`, { method: 'PUT', body: JSON.stringify({ keepAlive }) }),
+    req<SoloSession>(`/solo/sessions/${enc(id)}/keep-alive`, { method: 'PUT', body: JSON.stringify({ keepAlive } satisfies SoloKeepAliveInput) }),
   /** Resumes the same sandbox of a running session after the platform paused it. */
   wakeSoloSession: (id: string) =>
     req<SoloSession>(`/solo/sessions/${enc(id)}/wake`, { method: 'POST' }),

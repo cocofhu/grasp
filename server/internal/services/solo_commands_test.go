@@ -98,7 +98,7 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 	if got := <-sent; got != "/tmp/work.txt" {
 		t.Fatalf("ordinary slash-leading text = %q", got)
 	}
-	row, err := solo.load(view.ID)
+	row, err := solo.Load(view.ID)
 	if err != nil || row.SandboxID != sandboxID || row.ContextResetPending != "" || row.ContextID == "" {
 		t.Fatalf("Solo state = %+v, err = %v", row, err)
 	}

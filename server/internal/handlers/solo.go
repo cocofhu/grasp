@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/solo"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
 
@@ -152,7 +153,7 @@ func (h *Handlers) ListSoloSessions(c *gin.Context) {
 		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"sessions": rows, "maxSandboxes": capacity.Limit, "usedSandboxes": capacity.Used})
+	c.JSON(http.StatusOK, gin.H{"sessions": soloflowhttp.Sessions(rows), "maxSandboxes": capacity.Limit, "usedSandboxes": capacity.Used})
 }
 
 // CreateSoloSession handles POST /api/solo/sessions.
@@ -171,7 +172,7 @@ func (h *Handlers) CreateSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // GetSoloSession handles GET /api/solo/sessions/:id.
@@ -185,7 +186,7 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 func (h *Handlers) GetSoloTaskInfo(c *gin.Context) {
@@ -250,7 +251,7 @@ func (h *Handlers) PatchSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, row)
+	c.JSON(http.StatusOK, solo.PresentSession(row))
 }
 
 type keepAliveBody struct {
@@ -281,7 +282,7 @@ func (h *Handlers) SetSoloKeepAlive(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // SetSoloSessionModel handles POST /api/solo/sessions/:id/model.
@@ -424,7 +425,7 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 			writeError(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, page)
+		c.JSON(http.StatusOK, soloflowhttp.MessagePage(page))
 		return
 	}
 	rows, err := h.Solo.Messages(c.Param("id"), user)
@@ -432,7 +433,7 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, rows)
+	c.JSON(http.StatusOK, solo.PresentMessages(rows))
 }
 
 // GetSoloEnv handles GET /api/solo/sessions/:id/env.

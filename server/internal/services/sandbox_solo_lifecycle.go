@@ -42,12 +42,12 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 		incomplete := prompts.Args{"Detail": err}
 		s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", row.ID, models.SoloStatusStopping).
 			Updates(map[string]any{"status": status, "error": failureText(row.Language(), prompts.NewError(prompts.StatusStopIncomplete, incomplete))})
-		s.appendSystem(row.ID, prompts.StatusStopIncomplete, incomplete)
+		s.AppendSystem(row.ID, prompts.StatusStopIncomplete, incomplete)
 		s.publishStatus(row.ID)
 		return
 	}
 	s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}).Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
-	s.appendSystem(row.ID, prompts.StatusStoppedSaved, nil)
+	s.AppendSystem(row.ID, prompts.StatusStoppedSaved, nil)
 	s.publishStatus(row.ID)
 }
 
@@ -57,11 +57,11 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 		warm, err := s.sbx.ResumeSolo(ctx, row.SandboxID)
 		if err == nil {
 			updates := map[string]any{"status": models.SoloStatusRunning, "error": ""}
-			if !warm && s.hasDialogue(row.ID) {
+			if !warm && s.HasDialogue(row.ID) {
 				updates["resume_context_pending"] = true
 			}
 			s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", row.ID, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Updates(updates)
-			s.appendSystem(row.ID, prompts.StatusResumed, nil)
+			s.AppendSystem(row.ID, prompts.StatusResumed, nil)
 			s.publishStatus(row.ID)
 			return
 		}

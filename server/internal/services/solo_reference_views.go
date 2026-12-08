@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func newSoloReferenceScope(sessionID, userID, agent string, repos []conversationwire.Repository) refapi.Scope {
@@ -24,7 +25,7 @@ func (s *SoloService) prepareSoloReference(scope refapi.Scope, target string) (m
 	}
 	if target != "" {
 		// Another user's session answers exactly like a missing one.
-		if other, err := s.readReferenceTarget(scope.UserID, target); err == nil {
+		if other, err := s.ReadReferenceTarget(scope.UserID, target); err == nil {
 			return models.MessageReference{Kind: models.ReferenceKindSolo, Target: other.ID, Title: other.Title}, nil
 		}
 	}
@@ -32,13 +33,13 @@ func (s *SoloService) prepareSoloReference(scope refapi.Scope, target string) (m
 }
 
 func (s *SoloService) pinSoloReference(_ context.Context, scope refapi.Scope, ref models.MessageReference) models.MessageReference {
-	other, err := s.readReferenceTarget(scope.UserID, ref.Target)
+	other, err := s.ReadReferenceTarget(scope.UserID, ref.Target)
 	if err != nil {
 		ref.Error = models.ReferenceErrorDeleted
 		return ref
 	}
 	ref.Title = other.Title
-	anchor, count, err := s.readPinnedReferenceAnchor(other.ID)
+	anchor, count, err := s.ReadPinnedReferenceAnchor(other.ID)
 	if err != nil {
 		ref.Error = "snapshot_unavailable"
 		return ref
@@ -55,7 +56,7 @@ func (s *SoloService) referenceSummary(l lang.Tag, ref models.MessageReference) 
 	if ref.Anchor == "" {
 		return prompts.Text(l, prompts.ReferenceSessionEmpty, nil)
 	}
-	instructions, ok := s.readReferenceInstructions(ref.Target, ref.Anchor)
+	instructions, ok := s.ReadReferenceInstructions(ref.Target, ref.Anchor)
 	if !ok {
 		return ""
 	}
@@ -88,13 +89,13 @@ type SoloReferenceItem struct {
 
 func (s *SoloService) searchSoloReferences(scope refapi.Scope, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
 	page := max(q.Page, 1)
-	rows, err := s.readReferenceCandidatePage(scope.UserID, scope.SessionID, q.Query, page)
+	rows, err := s.ReadReferenceCandidatePage(scope.UserID, scope.SessionID, q.Query, page)
 	if err != nil {
 		return ReferenceSearchResult{}, err
 	}
 	res := ReferenceSearchResult{Lane: "solo", Source: string(referenceSearchSourceSearch)}
-	if len(rows) > soloReferencePageSize {
-		rows = rows[:soloReferencePageSize]
+	if len(rows) > soloapi.ReferencePageSize {
+		rows = rows[:soloapi.ReferencePageSize]
 		res.NextPage = page + 1
 	}
 	items := make([]SoloReferenceItem, 0, len(rows))
