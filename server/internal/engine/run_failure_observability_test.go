@@ -6,12 +6,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func researchEarlyFailGraph() models.Graph {
@@ -66,7 +67,7 @@ func TestResearchEarlyFailureChannelsNonEmpty(t *testing.T) {
 	}
 
 	// (b) run_error.json product
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	body := waitRunErrorArtifact(t, db, run.ID)
 	var parsed map[string]any
 	if err := json.Unmarshal([]byte(body), &parsed); err != nil {
@@ -137,7 +138,7 @@ func TestSuccessfulRunSkipsRunErrorArtifact(t *testing.T) {
 	}
 	waitRunStatus(t, db, run.ID, "completed")
 
-	if _, ok := services.NewArtifactService(db).Get(run.ID, runmodule.RunErrorArtifactName); ok {
+	if _, ok := artifact.NewLegacyService(db).Get(run.ID, runmodule.RunErrorArtifactName); ok {
 		t.Fatal("completed run must not write run_error.json")
 	}
 	info := runmodule.New(db).AggregateRunFailure(run.ID, "")

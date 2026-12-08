@@ -9,9 +9,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,7 +20,7 @@ type Config struct {
 	Artifacts func() api.Service
 	Run       func(string) (models.Run, bool)
 	Save      func(runID, name, content, ifMatch, actor string) (*engine.RunArtifactSaveResult, error)
-	Actor     func(*gin.Context) services.AuditActor
+	Actor     func(*gin.Context) auditapi.Actor
 	ServeFile func(*gin.Context, bool)
 
 	Page       func(*gin.Context) (page, pageSize int, ok bool)

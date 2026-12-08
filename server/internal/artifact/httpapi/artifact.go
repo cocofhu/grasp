@@ -6,11 +6,11 @@ import (
 	"strconv"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -148,9 +148,9 @@ func (h *artifactRoutes) RunArtifacts(c *gin.Context) {
 func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {
 	if err := h.Artifacts().DeleteByID(c.Request.Context(), c.Param("id")); err != nil {
 		switch {
-		case errors.Is(err, services.ErrArtifactNotFound):
+		case errors.Is(err, artifact.ErrNotFound):
 			h.WriteError(c, h.ArtifactNotFound)
-		case errors.Is(err, services.ErrArtifactRunNotTerminal):
+		case errors.Is(err, artifact.ErrRunNotTerminal):
 			h.WriteErrorStatus(c, http.StatusConflict, err)
 		default:
 			h.WriteError(c, err)

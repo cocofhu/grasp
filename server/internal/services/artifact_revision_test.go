@@ -3,12 +3,14 @@ package services
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func countVersions(t *testing.T, s *ArtifactService, artifactID string) int {
+func countVersions(t *testing.T, s *artifact.LegacyService, artifactID string) int {
 	t.Helper()
 	return len(s.ListVersions(artifactID))
 }
@@ -17,7 +19,7 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 	db := newTestDB(t)
 	db.Create(&workflowtest.Definition{ID: "wf", Name: "wf"})
 	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "wf"})
-	s := NewArtifactService(db)
+	s := artifact.NewLegacyService(db)
 
 	id1, err := s.Save("r1", "n1", "page.html", "html", "<p>1</p>")
 	if err != nil {
@@ -53,7 +55,7 @@ func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 	db := newTestDB(t)
 	db.Create(&workflowtest.Definition{ID: "wf", Name: "wf"})
 	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "wf"})
-	s := NewArtifactService(db)
+	s := artifact.NewLegacyService(db)
 
 	id, err := s.Save("r1", "n1", "page.html", "html", "<p>same</p>")
 	if err != nil {
@@ -79,7 +81,7 @@ func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 	db := newTestDB(t)
 	db.Create(&workflowtest.Definition{ID: "wf", Name: "wf"})
 	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "wf"})
-	s := NewArtifactService(db)
+	s := artifact.NewLegacyService(db)
 
 	if _, err := s.Save("r1", "n1", "plan.json", "json", `{"v":1}`); err != nil {
 		t.Fatal(err)
@@ -113,7 +115,7 @@ func TestArtifactDeleteCascadesVersions(t *testing.T) {
 	db.Create(&workflowtest.Definition{ID: "wf", Name: "wf"})
 	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "wf", Status: "completed"})
 	db.Create(&models.Run{ID: "r2", WorkflowID: "wf", WorkflowName: "wf", Status: "completed"})
-	s := NewArtifactService(db)
+	s := artifact.NewLegacyService(db)
 
 	id1, err := s.Save("r1", "n1", "page.html", "html", "<p>1</p>")
 	if err != nil {

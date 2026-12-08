@@ -24,6 +24,7 @@ import (
 	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/mcp"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
@@ -34,6 +35,7 @@ import (
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
@@ -68,12 +70,12 @@ type Handlers struct {
 	Preview             registryapi.Access
 	PreviewLanguage     registryapi.SandboxLanguage
 	Issues              registryapi.Feedback
-	Notifications       *services.NotificationService
-	Settings            *services.SettingsService
+	Notifications       notificationapi.Service
+	Settings            workspaceapi.Settings
 	Shutdown            *shutdown.Coordinator
 	Auth                *auth.HTTP
 	Browser             *browser.Service
-	Audit               *services.AuditService
+	Audit               auditService
 	Credentials         *services.CredentialService
 	GitHubDevice        *services.GitHubDeviceFlowService
 	CodexDevice         *services.CodexDeviceFlowService

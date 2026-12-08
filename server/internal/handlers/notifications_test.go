@@ -12,7 +12,9 @@ import (
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/notification"
+	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
+	"github.com/cocofhu/grasp/internal/run"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
@@ -34,7 +36,7 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	svc := services.NewNotificationService(db, nil)
+	svc := notification.New(db, run.New(db))
 	h := &Handlers{Notifications: svc}
 	r := gin.New()
 	r.GET("/api/notifications", func(c *gin.Context) {
@@ -92,7 +94,7 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 		t.Fatalf("bob get: %d %s", w2.Code, w2.Body.String())
 	}
 	var bob struct {
-		Items []services.NotificationItemDTO `json:"items"`
+		Items []notificationapi.Item `json:"items"`
 	}
 	if err := json.Unmarshal(w2.Body.Bytes(), &bob); err != nil {
 		t.Fatal(err)
@@ -111,7 +113,7 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 	w3 := httptest.NewRecorder()
 	r.ServeHTTP(w3, req3)
 	var alice struct {
-		Items []services.NotificationItemDTO `json:"items"`
+		Items []notificationapi.Item `json:"items"`
 	}
 	if err := json.Unmarshal(w3.Body.Bytes(), &alice); err != nil {
 		t.Fatal(err)

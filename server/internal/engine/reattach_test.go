@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 
 	"github.com/cocofhu/grasp/internal/database"
@@ -13,7 +15,6 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
-	"github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
 )
 
@@ -43,7 +44,7 @@ func bareEngine(t *testing.T) (*Engine, *gorm.DB) {
 	t.Cleanup(func() {
 		_ = database.Close(db)
 	})
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	e := &Engine{
 		db: db, provider: &fakeProvider{host: host}, host: host, store: arts,

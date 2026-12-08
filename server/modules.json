@@ -116,7 +116,7 @@
       "context": "产物、预览与工具",
       "summary": "产物记录、版本与交付",
       "paths": [
-        "internal/services/artifact*.go",
+        "internal/services/artifact_scope.go",
         "internal/artifact",
         "internal/artifact/api",
         "internal/artifact/internal/app"
@@ -141,7 +141,6 @@
       "deps": [
         "agentcatalog",
         "mcp",
-        "preview",
         "run",
         "workflow"
       ]
@@ -154,8 +153,7 @@
         "internal/audit",
         "internal/audit/api",
         "internal/audit/internal/app",
-        "internal/audit/internal/store",
-        "internal/services/audit.go"
+        "internal/audit/internal/store"
       ],
       "routes": [
         "/api/workspace/audit"
@@ -514,8 +512,7 @@
       "paths": [
         "internal/notification",
         "internal/notification/api",
-        "internal/notification/internal/store",
-        "internal/services/notifications_service.go"
+        "internal/notification/internal/store"
       ],
       "routes": [
         "/api/notifications"
@@ -1163,7 +1160,6 @@
       "context": "平台通用",
       "summary": "工作区、设置与变量",
       "paths": [
-        "internal/services/settings_compat.go",
         "internal/workspace",
         "internal/workspace/api",
         "internal/workspace/internal/store",

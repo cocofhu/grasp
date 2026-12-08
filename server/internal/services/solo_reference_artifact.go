@@ -89,7 +89,7 @@ func (s *ConversationHistoryService) readArtifactReference(l lang.Tag, ref model
 	if err != nil {
 		return page, err
 	}
-	file, err := artifact.APIOf(NewArtifactService(s.db)).OpenFile(context.Background(), api.FileRef{ID: ref.Target, Revision: revision})
+	file, err := artifact.APIOf(artifact.NewLegacyService(s.db)).OpenFile(context.Background(), api.FileRef{ID: ref.Target, Revision: revision})
 	if err != nil {
 		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
 	}

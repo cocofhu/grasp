@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
 
@@ -73,7 +75,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	if err := skills.Save(agentapi.Agent{Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(), Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}}}); err != nil {
 		t.Fatal(err)
 	}
-	ds.host = mcp.NewHost(NewArtifactService(db))
+	ds.host = mcp.NewHost(artifact.NewLegacyService(db))
 	s := NewSandboxService(db, mgr, skills, ds.host, SandboxOptions{
 		ProfilesRoot: skillsRoot,
 		MCPEndpoint:  "http://mcp.local",
@@ -154,7 +156,7 @@ func TestSandboxServiceDefaults(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	skills := agentcatalogtest.New(t.TempDir())
-	host := mcp.NewHost(NewArtifactService(db))
+	host := mcp.NewHost(artifact.NewLegacyService(db))
 	// Zero options -> defaults filled in.
 	s := NewSandboxService(db, mgr, skills, host, SandboxOptions{}, ledgertest.Writer(db))
 	if s.IdleTTL() <= 0 || s.MaxSandboxes() <= 0 {

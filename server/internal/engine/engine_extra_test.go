@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 
 	preview "github.com/cocofhu/grasp/internal/preview"
@@ -19,7 +21,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
@@ -47,7 +48,7 @@ func setupEngineGraphWithDB(t *testing.T, db *gorm.DB, g models.Graph) (*Engine,
 	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	p := &fakeProvider{host: host}
 	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
@@ -371,10 +372,10 @@ func TestPlanAndImplementNodes(t *testing.T) {
 	run, _ := eng.StartRun("wf", nil, "test")
 	waitRunStatus(t, db, run.ID, "completed")
 
-	if _, ok := services.NewArtifactService(db).Get(run.ID, mcp.PlanArtifactName); !ok {
+	if _, ok := artifact.NewLegacyService(db).Get(run.ID, mcp.PlanArtifactName); !ok {
 		t.Error("plan.json not written by plan node")
 	}
-	if _, ok := services.NewArtifactService(db).Get(run.ID, mcp.ImplementationResultArtifactName); !ok {
+	if _, ok := artifact.NewLegacyService(db).Get(run.ID, mcp.ImplementationResultArtifactName); !ok {
 		t.Error("implementation_result.json not written by implement node")
 	}
 	for _, name := range []string{"plan.md", "implementation_result.md"} {

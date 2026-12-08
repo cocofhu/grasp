@@ -10,12 +10,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -184,7 +185,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 			return lifeErr
 		}
 	}
-	reviewerActor := services.ActorFromUsername(reviewer)
+	reviewerActor := audit.ActorFromUsername(reviewer)
 	outputs := map[string]any{"action": action, "form": form, "reviewer_id": reviewerActor.Username, outVar: action}
 	if reviewerActor.Unattributable {
 		outputs["reviewer_unattributable"] = true
@@ -201,14 +202,14 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	log.Info().Str("run_id", runID).Str("node_id", nodeID).Str("transition", "resume").Msg("gate resumed")
 
 	// Audit: gate decision with real Session actor when provided.
-	rec := services.AuditRecord{
-		Actor:        services.ActorFromUsername(reviewer),
+	rec := auditapi.Record{
+		Actor:        audit.ActorFromUsername(reviewer),
 		Action:       models.AuditActionGateDecide,
 		ResourceType: "gate",
 		ResourceID:   nodeID,
 		RunID:        runID,
 		NodeID:       nodeID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "gate " + action,
 		Payload: map[string]any{
 			"runId":  runID,
@@ -218,7 +219,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 		},
 	}
 	if opts.callerKind != models.CallerKindUnset {
-		rec.CallerKind = opts.callerKind
+		rec.CallerKind = string(opts.callerKind)
 		if opts.externalName != "" {
 			rec.Payload["externalName"] = opts.externalName
 		}

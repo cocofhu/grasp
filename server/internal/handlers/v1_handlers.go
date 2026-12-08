@@ -6,10 +6,11 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -94,16 +95,16 @@ func (h *Handlers) V1StartRun(c *gin.Context) {
 				"runId":      run.ID,
 			}
 			if len(run.SandboxEnv) > 0 {
-				payload["env"] = services.MaskSandboxEnvForAudit(run.SandboxEnv)
+				payload["env"] = audit.MaskSandboxEnvForAudit(run.SandboxEnv)
 			}
-			h.recordAudit(services.AuditRecord{
-				Actor:        services.SystemActor(), // V1 API Key path has no Session
-				CallerKind:   models.CallerKindAPIKey,
+			h.recordAudit(auditapi.Record{
+				Actor:        audit.SystemActor(), // V1 API Key path has no Session
+				CallerKind:   string(models.CallerKindAPIKey),
 				Action:       models.AuditActionRunStart,
 				ResourceType: "run",
 				ResourceID:   run.ID,
 				RunID:        run.ID,
-				Outcome:      models.AuditOutcomeOK,
+				Outcome:      string(models.AuditOutcomeOK),
 				Summary:      "start run (v1 api)",
 				Payload:      payload,
 			})
@@ -183,14 +184,14 @@ func (h *Handlers) V1CancelRun(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{
-		Actor:        services.SystemActor(), // V1 API Key path has no Session
-		CallerKind:   models.CallerKindAPIKey,
+	h.recordAudit(auditapi.Record{
+		Actor:        audit.SystemActor(), // V1 API Key path has no Session
+		CallerKind:   string(models.CallerKindAPIKey),
 		Action:       models.AuditActionRunCancel,
 		ResourceType: "run",
 		ResourceID:   runID,
 		RunID:        runID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "cancel run (v1 api)",
 		Payload:      map[string]any{"workflowId": run.WorkflowID, "source": "v1_api", "runId": runID},
 	})
