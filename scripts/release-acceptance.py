@@ -221,6 +221,16 @@ class Running:
     logfile: Path
 
 
+@dataclass
+class MainFixture:
+    ids: dict
+    records: dict
+    observed_at: float
+    run_creation: dict
+    historical_fallback: bool
+    browser: dict | None
+
+
 @contextmanager
 def launch(binary, database, driver, key, label, work, evidence, timeout, web_dist=None):
     run_dir = work / label
@@ -362,8 +372,8 @@ def start_fixture(helper, binaries, fixtures, database, key, work, evidence, opt
         baseline = check_records(api, ids)
         captured_at = time.monotonic()
         write_json(evidence / "main-http.json", baseline)
-        browser_check("main", api.url, ids, options, work, evidence)
-    return ids, baseline, captured_at, run_creation, fallback
+        browser = browser_check("main", api.url, ids, options, work, evidence)
+    return MainFixture(ids, baseline, captured_at, run_creation, fallback, browser)
 
 
 def share_path(ids):
@@ -431,16 +441,26 @@ def compare_records(before, after, elapsed):
 
 def browser_check(version, base_url, ids, options, work, evidence):
     if not options.browser_web:
-        return
+        return None
     settings = work / f"browser-{version}.json"
     write_json(settings, {"base": base_url, "fixture": ids, "username": USERNAME, "password": PASSWORD,
                           "web": str(options.browser_web)})
     settings.chmod(0o600)
-    browser_variables = ("PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "XAUTHORITY", "LD_LIBRARY_PATH")
+    browser_variables = (
+        "PLAYWRIGHT_BROWSERS_PATH", "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS",
+        "DISPLAY", "XAUTHORITY", "LD_LIBRARY_PATH", "GSETTINGS_SCHEMA_DIR",
+        "GST_PLUGIN_SYSTEM_PATH_1_0", "GST_REGISTRY",
+    )
     environment = SAFE_ENV | {key: os.environ[key] for key in browser_variables if key in os.environ}
-    with (evidence / f"browser-{version}.log").open("w") as output:
-        command(["node", HELPERS / "browser.mjs", settings], env=environment,
-                stdout=output, stderr=subprocess.STDOUT)
+    logfile = f"browser-{version}.log"
+    with (evidence / logfile).open("w") as output:
+        try:
+            result = subprocess.run(["node", HELPERS / "browser.mjs", settings], env=environment,
+                                    stdout=output, stderr=subprocess.STDOUT)
+        except OSError as err:
+            print(err, file=output)
+            return {"status": "failed", "log": logfile}
+    return {"status": "pass" if result.returncode == 0 else "failed", "log": logfile}
 
 
 def process_rss_kib(process):
@@ -510,11 +530,18 @@ def run_upgrade(repo, options, evidence, work):
             result["database"] = fixtures.info()
             baseline_db = fixtures.allocate("original")
             key = base64.b64encode(secrets.token_bytes(32)).decode()
-            ids, baseline, captured_at, main_creation, fallback = start_fixture(
+            reference = start_fixture(
                 helper, binaries, fixtures, baseline_db, key, db_work, db_evidence, options,
             )
+            ids = reference.ids
+            main_creation = reference.run_creation
+            browser_results = {}
+            if reference.browser is not None:
+                browser_results["main"] = reference.browser
+                result["phases"]["browser"] = browser_results
             result["fixture"] = {
-                "historical_run": "main persistence fixture after #1589" if fallback else "main HTTP creation",
+                "historical_run": ("main persistence fixture after #1589" if reference.historical_fallback
+                                   else "main HTTP creation"),
                 "solo_transcript": "main persistence fixture",
                 "artifact": "main ArtifactService.SaveFile",
                 "credential_and_share": "main HTTP creation",
@@ -526,16 +553,19 @@ def run_upgrade(repo, options, evidence, work):
                         options.startup_timeout, options.release_web_dist) as running:
                 running.api.login()
                 upgraded = check_records(running.api, ids)
-                elapsed = time.monotonic() - captured_at
+                elapsed = time.monotonic() - reference.observed_at
                 write_json(db_evidence / "release-http.json", upgraded)
-                differences = compare_records(baseline, upgraded, elapsed)
+                differences = compare_records(reference.records, upgraded, elapsed)
                 result["phases"]["upgrade"] = {
                     "same_database": True, "startup_ms": running.startup_ms,
-                    "http_equal": not differences, "http_probes": list(baseline), "http_comparison_interval_s": elapsed,
+                    "http_equal": not differences, "http_probes": list(reference.records),
+                    "http_comparison_interval_s": elapsed,
                 }
                 if differences:
                     raise RuntimeError("upgraded HTTP response differs: " + ", ".join(differences))
-                browser_check("release", running.api.url, ids, options, db_work, db_evidence)
+                release_browser = browser_check("release", running.api.url, ids, options, db_work, db_evidence)
+                if release_browser is not None:
+                    browser_results["release"] = release_browser
                 release_creation = probe_run(running, driver)
                 write_json(db_evidence / "release-run-creation.json", release_creation)
                 result["phases"]["run_creation"] = {
@@ -554,7 +584,11 @@ def run_upgrade(repo, options, evidence, work):
                         raw[version].append(timed_reads(running, ids, options.requests, options.warmup))
                 write_json(db_evidence / "samples.json", raw)
             result["phases"]["performance"] = metrics_summary(raw)
-            result["status"] = "pass_with_known_issue" if main_creation.get("known_issue") == "#1589" else "pass"
+            failed_browsers = [name for name, browser in browser_results.items() if browser["status"] == "failed"]
+            if failed_browsers:
+                result["error"] = "real-browser probe failed for " + ", ".join(failed_browsers)
+            else:
+                result["status"] = "pass_with_known_issue" if main_creation.get("known_issue") == "#1589" else "pass"
         except (RuntimeError, OSError, subprocess.CalledProcessError, KeyError, ValueError) as err:
             result["error"] = str(err)
             print(f"{driver}: {err}", flush=True)
@@ -564,6 +598,7 @@ def run_upgrade(repo, options, evidence, work):
             except RuntimeError as err:
                 result["status"] = "failed"
                 result["cleanup_error"] = str(err)
+            write_json(db_evidence / "summary.json", result)
             write_json(evidence / "summary.json", reports)
     print(evidence / "summary.json")
     return int(any(report["status"] == "failed" for report in reports.values()))

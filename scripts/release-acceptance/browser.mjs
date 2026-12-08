@@ -43,5 +43,11 @@ async function checkBrowser(engine, name) {
   }
 }
 
-await checkBrowser(chromium, 'Chromium')
-await checkBrowser(webkit, 'WebKit')
+for (const [engine, name] of [[chromium, 'Chromium'], [webkit, 'WebKit']]) {
+  try {
+    await checkBrowser(engine, name)
+  } catch (error) {
+    console.error(name + ': ' + error)
+    process.exitCode = 1
+  }
+}

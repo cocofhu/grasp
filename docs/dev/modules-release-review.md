@@ -42,7 +42,7 @@ After shutting down `main`, the runner starts the release binary directly on the
 
 For performance, the pre-upgrade dataset is copied independently for each version and each round, including the file store. SQLite uses its backup interface, PostgreSQL uses a database template, and the MySQL copy uses table definitions and existing rows with strict mode intact. Each pair alternates which version starts first. Measure process launch to the first healthy response, Linux `VmRSS` after warming each endpoint, and client elapsed time through the full response. Use the same host and workload. Record the raw samples and compare median and nearest-rank P95. Report host contention and the configured sample counts with the numbers. The default is five starts per version and thirty samples per endpoint per start. Use `--startup-rounds` and `--requests` for smaller rehearsals.
 
-Retain `revisions.json`, `sampling.json`, `summary.json`, and each driver's logs and `samples.json`. A startup or HTTP mismatch identifies the failing dialect and check. Record any repeats against the same code and setup. Fixture databases are dropped at the end of the run. Only logs, HTTP evidence and measurement samples remain in the requested output directory.
+Retain `revisions.json`, `sampling.json`, the combined `summary.json`, and each driver's own `summary.json`, logs and `samples.json`. A startup or HTTP mismatch identifies the failing dialect and check. A browser failure stays visible while the runner continues independent checks. Record any repeats against the same code and setup. Fixture databases are dropped at the end of the run. Only logs, HTTP evidence and measurement samples remain in the requested output directory.
 
 ## Run the end-to-end suites on the Docker runner
 
@@ -161,9 +161,9 @@ Keep distinct results for the full browser contract, real browser against each d
 
 ## Compare gates and metrics
 
-Use the published [M1 baseline](https://github.com/cocofhu/grasp/discussions/1466#discussioncomment-20192783) at `244a010d087c692aefae9c475b5b3999ae4f98fc`. Run the current repository guard on the exact release tested and feed its report into `arch_metrics.py`. The snapshot in this guide records the state after #1601. Replace it with the final run's evidence in the aggregate PR.
+Use the published [M1 baseline](https://github.com/cocofhu/grasp/discussions/1466#discussioncomment-20192783) at `244a010d087c692aefae9c475b5b3999ae4f98fc`. Run the current repository guard on the exact release tested and feed its report into `arch_metrics.py`. This structural snapshot is release commit `31a6d6f6f344a2f71f31ec58f0030149858f17cd` (#1607). The earlier upgrade exercise used `3e34e9135afcef96a08091e32d73240e992d4754`. Use the final release SHA for both sets of evidence in the aggregate PR.
 
-| Measure | M1 baseline | #1601 snapshot |
+| Measure | M1 baseline | #1607 snapshot |
 | --- | ---: | ---: |
 | Combined package and file medians per change | 4 / 8 | 3 / 7 |
 | Server package and file medians per change | 2 / 7 | 2 / 5 |
@@ -173,9 +173,10 @@ Use the published [M1 baseline](https://github.com/cocofhu/grasp/discussions/146
 | Archguard API width and seam exceptions | Guards added after M1 | 0 / 0 |
 | Route exceptions | 342 at first route guard registration | 22 |
 | OpenAPI operations | 8 | 328 |
-| Cross-module transaction and storage field checks | Pending | Pending at this snapshot |
+| Cross-module transaction exceptions | Guard added after M1 | 5 at first registration |
+| Module store field exceptions | Guard added after M1 | 2 at first registration |
 
-The manifest at this snapshot registers the Credential and Project work units. Report actual transaction and storage guard results after the checks land and execute. Prove the three schema goldens match, check all 45 registration positions in order, and keep the 350 existing Gin method/path registrations and authorization in the route evidence. [Guard rules](../../server/internal/archguard) · [Metrics script](../../.github/scripts/arch_metrics.py)
+The transaction check now uses `database.WithTx` to determine where a transaction spans modules and checks registration of the app-layer unit of work. The storage field check enforces `database.Handle` in module internals. There are 52 entries in the previously tracked categories and seven entries in the first registration of the two new checks. Record each category against its own baseline. Prove the three schema goldens match, check all 45 registration positions in order, and keep the 350 existing Gin method/path registrations and authorization in the route evidence. [#1607](https://github.com/cocofhu/grasp/pull/1607) · [Guard rules](../../server/internal/archguard) · [Metrics script](../../.github/scripts/arch_metrics.py)
 
 For every actually triggered workflow, compare runtime against the median of the last five successful runs of that workflow on `main`. Record the run URLs, event, head, attempt and delta. Treat 180 seconds as the checkpoint budget. Read `ci-required` for success and leave its aggregate duration out of the comparison. If a workflow is filtered or has fewer than five samples, report that state and cite the same-tree check separately. Report the merged PR first-pass rate using the discussion definition and query all open `refactor-regression` issues at publication. [Maintainer timing decision](https://github.com/cocofhu/grasp/discussions/1466#discussioncomment-20195704)
 
