@@ -14,7 +14,6 @@ import (
 )
 
 type githubRepo = hostingapi.GitHubRepository
-type githubTarget = hostingapi.GitHubTarget
 type githubItem = hostingapi.GitHubItem
 
 // githubToken picks the credential the sandbox's git-credentials helper would

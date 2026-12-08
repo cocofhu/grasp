@@ -288,8 +288,7 @@
       "summary": "跨会话的对话历史查询",
       "paths": [
         "internal/history",
-        "internal/history/internal/app",
-        "internal/services/history_wiring.go"
+        "internal/history/internal/app"
       ],
       "tables": [],
       "deps": [

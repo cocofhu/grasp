@@ -33,6 +33,7 @@ func GitHubPresentationFor(kind conversationwire.ReferenceKind) GitHubPresentati
 	return githubPresentations[conversationwire.IssueReference]
 }
 
+// GitHubCommands renders the existing retrieval commands for a pinned GitHub reference.
 func GitHubCommands(l lang.Tag, ref conversationwire.Reference) string {
 	t, ok := hostingapi.ParseGitHubTarget(ref.Target, nil)
 	if !ok {
@@ -47,6 +48,7 @@ func GitHubCommands(l lang.Tag, ref conversationwire.Reference) string {
 	return prompts.Text(l, presentation.Commands, target)
 }
 
+// GitHubHint tells the caller how to read a GitHub reference through its own tools.
 func GitHubHint(l lang.Tag, ref conversationwire.Reference) string {
 	commands := prompts.Args{"Commands": GitHubCommands(l, ref)}
 	return prompts.Text(l, GitHubPresentationFor(ref.Kind).Hint, commands)
