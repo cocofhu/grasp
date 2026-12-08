@@ -4,6 +4,7 @@
     ".golangci.new.yml",
     "server/modules.json",
     "server/internal/archguard/**",
+    "server/internal/docguard/**",
     "server/internal/enumguard/**",
     "server/internal/i18nguard/**",
     "server/internal/router/route_allowlist.json",
@@ -12,6 +13,8 @@
     ".github/pr-policy.json",
     ".github/CODEOWNERS",
     ".github/PULL_REQUEST_TEMPLATE.md",
+    "docs/dev/module-template.md",
+    "docs/dev/seam-template.md",
     "AGENTS.md"
   ],
   "allowlists": [
@@ -19,6 +22,7 @@
     "server/internal/enumguard/allowlist.json",
     "server/internal/enumguard/field_allowlist.json",
     "server/internal/i18nguard/allowlist.json",
+    "server/internal/i18nguard/comment_allowlist.json",
     "server/internal/router/route_allowlist.json"
   ],
   "schema_snapshot": "server/internal/database/testdata/schema/*.golden",
