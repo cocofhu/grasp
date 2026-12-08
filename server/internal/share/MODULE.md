@@ -1,21 +1,53 @@
-# 分享
+# Sharing
 
-## 职责与调用方
+## Context
 
-本模块属于「产物、预览与工具」，管理人机门禁及评审的分享链接、应用预览分享、访客对话和嵌入式抽屉的票据与会话。
+Artifacts, previews, and tools.
 
-组合根通过 `share.New` 装配[链接](api/links.go)、[nonce 与预览票](api/tickets.go)和[嵌入会话](api/embed.go)契约。Engine 通过 `VisitorsFor` 绑定[访客对话](api/visitor.go)，在执行层继续处理回合、历史和连接。入口仍在原路由上执行会话鉴权、来源校验和限流，并用 [HTTP 适配](httpapi/)与[展示投影](presentation/)生成公开响应。链接令牌、票据和会话凭据各自沿用原发放入口及授权范围。
+## Responsibilities
 
-Run 模块提供绑定到原运行、门禁和评审迭代的读取，包括接管后的有效节点能力。审计通过注入的写入接口记录在原提交边界之后，记录失败沿用原处理规则。
+Share manages human gate and review links, app preview shares, visitor conversations, and embedded drawer tickets and sessions.
 
-## 表与事务
+## Owned tables
 
-本模块拥有 `gate_share_links`、`gate_share_visitor_conversations`、`gate_share_nonces`、`gate_share_preview_tickets`、`embed_tickets` 和 `embed_sessions`。表定义位于 `internal/store`，由 [schema.Tables](schema/schema.go) 在组合根按原顺序注册。访客对话用原文件序列化方式保存消息，按链接和 lane 隔离。
+<!-- BEGIN GENERATED: owned tables -->
+- `EmbedSession`
+- `EmbedTicket`
+- `GateShareLink`
+- `GateShareNonce`
+- `GateSharePreviewTicket`
+- `GateShareVisitorConversation`
+<!-- END GENERATED: owned tables -->
 
-创建和重发先读取绑定状态，再在 Share 自己的事务中撤销同实例的旧链接并插入新链接。审批和确认沿用各自的活动状态校验、nonce 消费、链接 CAS 和失败分支。撤销和消费保留原失效回调及连接关闭顺序。
+The SQL tables are `gate_share_links`, `gate_share_visitor_conversations`, `gate_share_nonces`, `gate_share_preview_tickets`, `embed_tickets`, and `embed_sessions`. Table definitions live in `internal/store`. The composition root registers them in the original order through [schema.Tables](schema/schema.go).
 
-预览票在有效期内支持重连，API 预览票续期仍绑定原分享。抽屉票据只能兑换一次。兑换标记与会话写入在同一事务中完成，写入失败时回滚兑换标记。失效通知按分享链接关闭相关预览连接并清理其派生凭据。
+## Public API
 
-## 测试
+The composition root uses `share.New` to wire the [links](api/links.go), [nonce and preview tickets](api/tickets.go), and [embedded sessions](api/embed.go) contracts. Engine uses `VisitorsFor` to bind [visitor conversations](api/visitor.go) and handles turns, history, and connections in the execution layer. The existing entry routes enforce session authorization, origin checks, and rate limits. [HTTP adapters](httpapi/) and [presentation projections](presentation/) produce public responses. Link tokens, tickets, and session credentials use their existing issuance entry points and authorization scopes.
 
-在 `server/` 运行 `go test ./internal/share/...`。内存替身和真实 SQLite 共用嵌入会话契约，验证期限、声明作用域、一次性兑换和链接撤销隔离。Share 的 SQL 与权限用例在实现包，HTTP 金样在 `internal/handlers`。
+Run supplies reads bound to the original run, gate, and review iteration, including effective node capabilities after takeover. An injected audit writer records events after the existing commit boundary, with the original handling for write failures.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `audit`
+- `run`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+### Tables and transactions
+
+Visitor conversations use the original file serialization for messages and remain isolated by link and lane.
+
+Creation and reissuance read the binding, then revoke links for the same instance and insert the new link in Share's transaction. Approval and confirmation keep their own activity checks, nonce consumption, link compare-and-swap, and failure paths. Revocation and consumption keep the existing invalidation callbacks and connection closure order.
+
+Preview tickets support reconnecting while valid. API renewal remains bound to the original share. Drawer tickets can be redeemed once. Redemption and session creation share a transaction, and a failed session write rolls back redemption. Invalidation closes the corresponding preview connections and cleans up credentials derived from the share.
+
+## In-process state
+
+Preview connections are associated with the originating share so invalidation can close the corresponding connections. Visitor conversation messages persist in file storage.
+
+## Tests
+
+Run `go test ./internal/share/...` from `server/`. The in-memory and SQLite implementations share the embedded session contract for lifetimes, claim scope, one-time redemption, and isolation when revoking links. Share SQL and access tests live with the implementation. The HTTP goldens live in `internal/handlers`.

@@ -1,17 +1,46 @@
 # Artifact
 
-上下文：产物、预览与工具。
+## Context
 
-职责：保存运行和 Solo 产物的现行内容与版本，按作用域打开文件，把指定版本交付给发起的回合。
+Artifacts, previews, and tools.
 
-拥有的表：`Artifact`、`ArtifactVersion`、`ArtifactDelivery`，见 [模块清单](../../modules.json)。本期沿用现有表定义及启库注册。[表注册的暂停记录](https://github.com/cocofhu/grasp/issues/1469#issuecomment-7469411126)
+## Responsibilities
 
-对外接口：[服务接口](api/service.go)、[DTO](api/types.go)、[交付查询](api/delivery_query.go)和[引用查询](api/references.go)。`New` 装配数据库实现，`API()` 提供服务契约，`MCPStore()` 适配现有 MCP 调用。产物 REST 处理函数和共享文件响应在 [httpapi](httpapi/)。
+Store current content and revisions for Run and Solo artifacts, open files within the authorized scope, and deliver a selected revision to the originating turn.
 
-依赖：MCP 原有产物规则，以及预览、运行和工作流的现有交互，见 [模块清单](../../modules.json)。保存文件与交付沿用原事务边界。[跨模块事务 #1474](https://github.com/cocofhu/grasp/issues/1474)
+## Owned tables
 
-不变量：同一个运行中同名产物保留原 ID，版本递增。保存文件先写入负载，再提交引用。交付固定产物版本和发起回合，重复交付保留原记录。
+<!-- BEGIN GENERATED: owned tables -->
+- `Artifact`
+- `ArtifactDelivery`
+- `ArtifactVersion`
+<!-- END GENERATED: owned tables -->
 
-进程内状态：每个服务实例持有组合根设置的文件大小限制。产物、版本和交付记录保存在数据库与文件存储。
+See the [module manifest](../../modules.json). This phase uses the existing table definitions and initialization registry. [Table registration pause](https://github.com/cocofhu/grasp/issues/1469#issuecomment-7469411126)
 
-测试：在 `server/` 运行 `go test ./internal/artifact/...`。`artifacttest` 对内存 fake 和真实 SQLite 运行同一套契约。
+## Public API
+
+[Service contract](api/service.go), [DTOs](api/types.go), [delivery queries](api/delivery_query.go), and [reference queries](api/references.go). `New` wires the database implementation. `API()` provides the service contract and `MCPStore()` adapts existing MCP calls. Artifact REST handlers and shared file responses live in [httpapi](httpapi/).
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `agentcatalog`
+- `mcp`
+- `run`
+- `workflow`
+<!-- END GENERATED: allowed dependencies -->
+
+See the [module manifest](../../modules.json) for the existing MCP artifact rules and interactions with Preview, Run, and Workflow. File saves and delivery use their existing transaction boundaries. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
+
+## Invariants
+
+Artifacts with the same name in one run retain their original ID and advance their revision. File saving writes the payload before committing its reference. Delivery pins the artifact revision and originating turn. Repeated delivery returns the existing record.
+
+## In-process state
+
+Each service instance holds the file size limit supplied by the composition root. Artifact records, revisions, and deliveries persist in the database and file store.
+
+## Tests
+
+Run `go test ./internal/artifact/...` from `server/`. `artifacttest` runs the same contract against the in-memory fake and SQLite.

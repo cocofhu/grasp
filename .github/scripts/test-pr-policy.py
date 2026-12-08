@@ -17,6 +17,7 @@ ARCHGUARD = "server/internal/archguard/allowlist.json"
 ENUMGUARD = "server/internal/enumguard/allowlist.json"
 FIELD_ALLOWLIST = "server/internal/enumguard/field_allowlist.json"
 I18NGUARD = "server/internal/i18nguard/allowlist.json"
+COMMENT_ALLOWLIST = "server/internal/i18nguard/comment_allowlist.json"
 ROUTES = "server/internal/router/route_allowlist.json"
 SCHEMA = "server/internal/database/testdata/schema/sqlite.golden"
 WORKFLOW_COMMAND = textwrap.dedent(
@@ -238,6 +239,48 @@ class PRPolicyTest(unittest.TestCase):
         failed, report = self.run_policy(base, head, "arch-exception")
         self.assert_fails(failed, ROUTES, "duplicate JSON key")
         self.assertIn(f"| `{ROUTES}` | — | — |", report)
+
+    def test_english_documentation_checks_and_templates_are_protected(self):
+        self.install()
+        base = self.commit("install doc guard policy")
+        paths = (
+            "server/internal/docguard/documentation_test.go",
+            "server/internal/i18nguard/comments_test.go",
+            "docs/dev/module-template.md",
+            "docs/dev/seam-template.md",
+            COMMENT_ALLOWLIST,
+        )
+        for filename in paths:
+            self.write(filename, "{}\n" if filename == COMMENT_ALLOWLIST else "updated guard\n")
+        head = self.commit("change English documentation rules")
+        self.assert_fails(self.run_policy(base, head)[0], *paths)
+        self.assert_passes(self.run_policy(base, head, "arch-exception")[0])
+
+    def test_comment_allowlist_rejects_new_content_and_duplicate_occurrences(self):
+        self.install()
+        old_comment, new_comment = "a" * 64, "b" * 64
+        key = "server/old.go#" + old_comment
+        self.write_json(COMMENT_ALLOWLIST, {key: "1: Existing comment."})
+        base = self.commit("register existing comment")
+        self.write_json(COMMENT_ALLOWLIST, {
+            key: "2: Duplicated comment.",
+            "server/new.go#" + new_comment: "1: New comment.",
+        })
+        head = self.commit("increase comment exceptions")
+        failed, _ = self.run_policy(base, head, "arch-exception")
+        self.assert_fails(failed, "increased from 1 to 2", "increased from 0 to 1")
+
+    def test_comment_allowlist_accepts_moving_existing_content(self):
+        self.install()
+        fingerprint = "a" * 64
+        self.write_json(COMMENT_ALLOWLIST, {"server/old.go#" + fingerprint: "2: Existing comments."})
+        base = self.commit("register existing comments")
+        self.write_json(COMMENT_ALLOWLIST, {"server/new.go#" + fingerprint: "1: Remaining comment."})
+        head = self.commit("move one comment and translate the other")
+        self.assert_fails(self.run_policy(base, head)[0], COMMENT_ALLOWLIST, "arch-exception")
+        allowed, report = self.run_policy(base, head, "arch-exception")
+        self.assert_passes(allowed)
+        self.assertIn(f"| `{COMMENT_ALLOWLIST}` | 1 | 1 |", report)
 
     def test_schema_uses_its_own_label(self):
         self.install()

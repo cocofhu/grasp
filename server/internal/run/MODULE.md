@@ -1,5 +1,11 @@
 # Run
 
+## Context
+
+Workflows and execution.
+
+## Responsibilities
+
 `SandboxRecovery` contracts in `api` describe the frozen node, repositories
 and visit used to resume a workflow sandbox. `sandboxrecovery.Reader` owns
 the Run, variable and visit reads and keeps their original predicates and
@@ -26,3 +32,37 @@ original twelfth slot. History checks Run ownership before asking Run for the
 pinned reference. Variables are projected to Run's API shape when returned
 over HTTP. Cross-module deletions and startup operations keep the current
 transaction boundaries and order for #1474.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `Gate`
+- `ReactConversation`
+- `Run`
+- `RunReference`
+- `RunVariable`
+- `StateRun`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+The catalog and visit projections are exposed through the module and `api`.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `workflow`
+- `workspacechanges`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+Recovery and visit reads preserve the original row filters and ordering.
+
+## In-process state
+
+Run records are written through the existing module transactions.
+
+## Tests
+
+Run `go test ./internal/run/...` from `server/`.
