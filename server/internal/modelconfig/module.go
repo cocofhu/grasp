@@ -2,6 +2,8 @@
 package modelconfig
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/app"
@@ -10,16 +12,14 @@ import (
 )
 
 func NewConnections(db *gorm.DB) api.Connections {
-	return app.NewModelConnectionService(store.New(db), credential.New(db, DeleteConnectionsForCredential))
+	return app.NewModelConnectionService(store.New(db), credential.New(db, nil))
 }
 
 func NewConfigurations(db *gorm.DB) api.Configurations {
 	return app.NewModelConfigurationService(store.New(db), NewConnections(db))
 }
 
-// DeleteConnectionsForCredential joins the current credential transaction.
-// The composition root passes it to Credential until #1474 moves the full
-// transaction into a unit of work.
-func DeleteConnectionsForCredential(tx *gorm.DB, credentialID string) error {
-	return store.DeleteConnectionsForCredential(tx, credentialID)
+// DeleteConnectionsForCredential joins the current credential removal work unit.
+func DeleteConnectionsForCredential(ctx context.Context, credentialID string) error {
+	return store.DeleteConnectionsForCredential(ctx, credentialID)
 }

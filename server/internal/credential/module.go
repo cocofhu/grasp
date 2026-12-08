@@ -2,6 +2,8 @@
 package credential
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/internal/app"
 	"gorm.io/gorm"
@@ -11,8 +13,8 @@ type Service = app.CredentialService
 type GitHubDeviceFlowService = app.GitHubDeviceFlowService
 type CodexDeviceFlowService = app.CodexDeviceFlowService
 
-func New(db *gorm.DB, deleteModelConnections func(*gorm.DB, string) error) *Service {
-	return app.NewCredentialService(db, deleteModelConnections)
+func New(db *gorm.DB, remove func(context.Context, string) error) *Service {
+	return app.NewCredentialService(db, remove)
 }
 
 func NewRemoval(db *gorm.DB) api.Removal { return app.NewRemoval(db) }

@@ -37,12 +37,17 @@ func validCredentialEnvKey(k string) bool {
 // UI values for runtime injection.
 type CredentialService struct {
 	rows        *store.Store
+	remove      func(context.Context, string) error
 	codexHooks  CodexLoginHooks
 	githubLogin func(ctx context.Context, token string) string
 }
 
-func NewCredentialService(db *gorm.DB, deleteModelConnections func(*gorm.DB, string) error) *CredentialService {
-	return &CredentialService{rows: store.New(db, deleteModelConnections)}
+func NewCredentialService(db *gorm.DB, remove func(context.Context, string) error) *CredentialService {
+	rows := store.New(db)
+	if remove == nil {
+		remove = (&Removal{rows: rows}).removeLocal
+	}
+	return &CredentialService{rows: rows, remove: remove}
 }
 
 const githubLoginLookupTimeout = 5 * time.Second
@@ -453,7 +458,7 @@ func (s *CredentialService) Remove(id string) error {
 	if id == "" {
 		return ErrCredentialNotFound
 	}
-	err := s.rows.Remove(id, requiresConnectionCleanup)
+	err := s.remove(context.Background(), id)
 	if err == nil {
 		s.forgetCodexLogin(id)
 	}

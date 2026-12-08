@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/credential/api"
@@ -11,15 +10,14 @@ import (
 )
 
 type Store struct {
-	db                     database.Handle
-	deleteModelConnections func(tx *gorm.DB, credentialID string) error
+	db database.Handle
 }
 
-func New(db *gorm.DB, deleteModelConnections func(*gorm.DB, string) error) *Store {
+func New(db *gorm.DB) *Store {
 	if db == nil {
 		return nil
 	}
-	return &Store{db: database.NewHandle(db), deleteModelConnections: deleteModelConnections}
+	return &Store{db: database.NewHandle(db)}
 }
 
 func (s *Store) List() ([]Credential, error) {
@@ -87,32 +85,9 @@ func (s *Store) Clear(id string, now time.Time) (int64, error) {
 	return result.RowsAffected, result.Error
 }
 
-// Remove retains the transaction shared with legacy model connection deletion.
-// #1474 moves both operations into the same lifecycle unit of work.
-func (s *Store) Remove(id string, modelAccount func(Credential) (bool, error)) error {
-	ctx := context.Background()
+func (s *Store) Transaction(ctx context.Context, run func(context.Context) error) error {
 	return s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
-		txCtx := database.WithTx(ctx, tx)
-		row, err := s.GetFor(txCtx, id)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return api.ErrCredentialNotFound
-			}
-			return err
-		}
-		removeConnections, err := modelAccount(row)
-		if err != nil {
-			return err
-		}
-		if removeConnections {
-			if s.deleteModelConnections == nil {
-				return errors.New("model connection deletion is not configured")
-			}
-			if err := s.deleteModelConnections(tx, id); err != nil {
-				return err
-			}
-		}
-		return s.Delete(txCtx, id)
+		return run(database.WithTx(ctx, tx))
 	})
 }
 

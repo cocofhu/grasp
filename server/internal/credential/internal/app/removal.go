@@ -11,7 +11,7 @@ import (
 
 type Removal struct{ rows *store.Store }
 
-func NewRemoval(db *gorm.DB) *Removal { return &Removal{rows: store.New(db, nil)} }
+func NewRemoval(db *gorm.DB) *Removal { return &Removal{rows: store.New(db)} }
 
 func (r *Removal) RequiresConnectionCleanup(ctx context.Context, credentialID string) (bool, error) {
 	row, err := r.rows.GetFor(ctx, credentialID)
@@ -21,10 +21,6 @@ func (r *Removal) RequiresConnectionCleanup(ctx context.Context, credentialID st
 	if err != nil {
 		return false, err
 	}
-	return requiresConnectionCleanup(row)
-}
-
-func requiresConnectionCleanup(row store.Credential) (bool, error) {
 	if !currentCredential(row) {
 		return false, ErrCredentialNotFound
 	}
@@ -34,4 +30,17 @@ func requiresConnectionCleanup(row store.Credential) (bool, error) {
 
 func (r *Removal) Delete(ctx context.Context, credentialID string) error {
 	return r.rows.Delete(ctx, credentialID)
+}
+
+func (r *Removal) removeLocal(ctx context.Context, credentialID string) error {
+	return r.rows.Transaction(ctx, func(txCtx context.Context) error {
+		removeConnections, err := r.RequiresConnectionCleanup(txCtx, credentialID)
+		if err != nil {
+			return err
+		}
+		if removeConnections {
+			return errors.New("model connection deletion is not configured")
+		}
+		return r.Delete(txCtx, credentialID)
+	})
 }

@@ -30,7 +30,7 @@ func discoveryFixture(t *testing.T, handler http.HandlerFunc, protocol, scheme, 
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	credentials := credential.New(db, store.DeleteConnectionsForCredential)
+	credentials := credential.New(db, nil)
 	key, err := credentials.Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Name: "Discovery account", Value: "private-model-key"})
 	if err != nil {
 		t.Fatal(err)

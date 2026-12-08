@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
@@ -39,12 +40,13 @@ func (s *Store) DeleteConnection(id string) (int64, error) {
 	return result.RowsAffected, result.Error
 }
 
-func DeleteConnectionsForCredential(tx *gorm.DB, credentialID string) error {
-	return New(tx).DeleteConnectionsForCredential(context.Background(), credentialID)
-}
-
-func (s *Store) DeleteConnectionsForCredential(ctx context.Context, credentialID string) error {
-	return s.db.For(ctx).Where("credential_id = ?", credentialID).Delete(&ModelConnection{}).Error
+func DeleteConnectionsForCredential(ctx context.Context, credentialID string) error {
+	var transaction database.Handle
+	db := transaction.For(ctx)
+	if db == nil {
+		return errors.New("model connection deletion requires a credential transaction")
+	}
+	return db.Where("credential_id = ?", credentialID).Delete(&ModelConnection{}).Error
 }
 
 func (s *Store) ListConfigurations() ([]ModelConfiguration, error) {
