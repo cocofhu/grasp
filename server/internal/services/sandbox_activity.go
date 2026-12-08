@@ -157,15 +157,5 @@ func (s *SandboxService) cachedRecoveryKind(row *models.Sandbox) (models.Sandbox
 // keepAlive reports whether the owning Solo session or run disabled automatic
 // idle reclaim. Lookup failures keep the environment.
 func (s *SandboxService) keepAlive(row *models.Sandbox) bool {
-	var n int64
-	var err error
-	switch {
-	case row.Purpose == models.SandboxPurposeSolo:
-		err = s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND keep_alive = ?", row.ID, true).Count(&n).Error
-	case row.Purpose == models.SandboxPurposeRun && row.RunID != "":
-		err = s.db.Model(&models.Run{}).Where("id = ? AND keep_alive = ?", row.RunID, true).Count(&n).Error
-	default:
-		return false
-	}
-	return err != nil || n > 0
+	return s.runResidents.KeepAlive(row.Purpose, row.ID, row.RunID)
 }

@@ -40,11 +40,15 @@ type sandboxAdmission interface {
 
 // createSandboxRow reserves capacity before any asynchronous provisioning.
 func (s *SandboxService) createSandboxRow(row *models.Sandbox) error {
-	s.capacityMu.Lock()
-	defer s.capacityMu.Unlock()
-	return s.admission.Create(func(ctx context.Context) error {
+	return s.admitSandbox(func(ctx context.Context) error {
 		return sandboxrecords.NewRecords(s.db).InsertAdmitted(ctx, row)
 	})
+}
+
+func (s *SandboxService) admitSandbox(insert func(context.Context) error) error {
+	s.capacityMu.Lock()
+	defer s.capacityMu.Unlock()
+	return s.admission.Create(insert)
 }
 
 // reserveSandbox includes recovery in the same quota as creation. Its caller

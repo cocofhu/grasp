@@ -103,6 +103,7 @@ type SandboxService struct {
 	// swept while in use.
 	runActive           map[string]bool
 	runTasks            map[string]int
+	runResidents        runResidents
 	runRecoveryPreparer runRecoveryPreparation
 	// codex keeps the resident copy aligned with the platform login.
 	codex codexResidentOps

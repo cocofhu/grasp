@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -23,111 +22,35 @@ import (
 // HTTP 200 with found:false so the browser does not log a failed fetch.
 var ErrSandboxAbsent = sandboxapi.ErrSandboxAbsent
 
-// BeginRunRegistration records a per-run node sandbox as "creating" BEFORE the (slow)
-// gateway provisioning completes, so it shows up in the sandbox list and the
-// node's live log as "starting" instead of a 404 during the cold-start window.
-// The row uses a placeholder name. RegisterRunRegistration later adopts the real
-// gateway id and flips it to "running", or UnregisterRunSandbox removes it on
-// failure. Keyed by run+node so a retry
-// replaces the previous placeholder row.
+type runResidents interface {
+	Begin(sandboxapi.RunRegistration) error
+	Register(sandboxapi.RunRegistration)
+	SetKeepAlive(string, bool) error
+	KeepAlive(models.SandboxPurpose, uint, string) bool
+	Cancel(context.Context, string) error
+}
+
 func (s *SandboxService) BeginRunRegistration(info sandboxapi.RunRegistration) error {
-	if info.Name == "" {
-		return nil
-	}
-	now := time.Now()
-	row := &models.Sandbox{Name: info.Name, Profile: info.Profile, Purpose: models.SandboxPurposeRun, Status: models.SandboxStatusCreating,
-		RepoURL: info.RepoURL, RunID: info.RunID, WorkflowID: info.WorkflowID, WorkflowName: info.WorkflowName,
-		NodeID: info.NodeID, HomeDir: info.HomeDir, Token: info.Token, Shared: info.Shared, LastActiveAt: &now, ModelActiveAt: &now}
-	if err := s.createSandboxRow(row); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.runActive[info.Name] = true
-	s.mu.Unlock()
-	return nil
+	return s.runResidents.Begin(info)
 }
 
-// RegisterRunRegistration records a per-run workflow node sandbox so it
-// appears in the sandbox list while the node runs.
-// The row is marked active so it cannot be reclaimed during execution.
-// Waiting or finished nodes use the same idle policy as every other purpose. When a "creating" placeholder row was
-// pre-registered (BeginRunRegistration), it is adopted in place: the gateway-assigned
-// id replaces the placeholder name and the status flips to "running".
 func (s *SandboxService) RegisterRunRegistration(info sandboxapi.RunRegistration) {
-	if info.Name == "" {
-		return
-	}
-	fields := map[string]any{
-		"name":             info.Name,
-		"profile":          info.Profile,
-		"purpose":          "run",
-		"status":           models.SandboxStatusRunning,
-		"host":             info.Host,
-		"acp_port":         info.ACPPort,
-		"code_server_port": info.CodeServerPort,
-		"repo_url":         info.RepoURL,
-		"run_id":           info.RunID,
-		"workflow_id":      info.WorkflowID,
-		"workflow_name":    info.WorkflowName,
-		"node_id":          info.NodeID,
-		"home_dir":         info.HomeDir,
-		"error":            "",
-		"updated_at":       time.Now(),
-		"last_active_at":   time.Now(),
-		"model_active_at":  time.Now(),
-	}
-	if info.Token != "" {
-		fields["token"] = info.Token
-	}
-	if info.Shared {
-		fields["shared"] = true
-	}
-	s.markVisitSandboxReady(info.RunID, info.NodeID, fields["updated_at"].(time.Time))
-	// Adopt the pre-registered creating/pulling placeholder row (by run+node) in place,
-	// swapping its placeholder name for the gateway id. Falls back to an upsert
-	// by name when no placeholder exists (registry without RunSandboxBeginner).
-	var existing models.Sandbox
-	err := s.db.Where("run_id = ? AND node_id = ? AND purpose = ? AND status IN ?",
-		info.RunID, info.NodeID, "run", []string{string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}).
-		Order("updated_at desc").First(&existing).Error
-	if err == nil {
-		oldName := existing.Name
-		if uerr := s.db.Model(&models.Sandbox{}).Where("id = ?", existing.ID).
-			Updates(fields).Error; uerr != nil {
-			log.Warn().Err(uerr).Str("name", info.Name).Msg("adopt run sandbox failed")
-		}
-		s.mu.Lock()
-		if oldName != "" && oldName != info.Name {
-			delete(s.runActive, oldName)
-		}
-		s.runActive[info.Name] = true
-		s.mu.Unlock()
-		return
-	}
-	if err := s.db.Where(models.Sandbox{Name: info.Name}).
-		Assign(fields).FirstOrCreate(&models.Sandbox{}).Error; err != nil {
-		log.Warn().Err(err).Str("name", info.Name).Msg("register run sandbox failed")
-	}
-	s.mu.Lock()
-	s.runActive[info.Name] = true
-	s.mu.Unlock()
+	s.runResidents.Register(info)
 }
 
-// markVisitSandboxReady stamps the node's active visit with the first time its
-// sandbox came up, so the boot steps stay readable after the sandbox is gone.
-func (s *SandboxService) markVisitSandboxReady(runID, nodeID string, at time.Time) {
-	if runID == "" || nodeID == "" {
-		return
+func (s *SandboxService) activateRunSandbox(name, replaced string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if replaced != "" && replaced != name {
+		delete(s.runActive, replaced)
 	}
-	var sr models.StateRun
-	if err := s.db.Select("id").Where("run_id = ? AND node_id = ? AND status IN ?", runID, nodeID,
-		[]models.NodeRunStatus{models.NodeRunStatusRunning, models.NodeRunStatusWaitingHuman}).Order("id desc").First(&sr).Error; err != nil {
-		return
-	}
-	if err := s.db.Model(&models.StateRun{}).Where("id = ? AND sandbox_ready_at IS NULL", sr.ID).
-		Update("sandbox_ready_at", at).Error; err != nil {
-		log.Warn().Err(err).Str("run", runID).Str("node", nodeID).Msg("stamp sandbox ready failed")
-	}
+	s.runActive[name] = true
+}
+
+func (s *SandboxService) deactivateRunSandbox(name string) {
+	s.mu.Lock()
+	delete(s.runActive, name)
+	s.mu.Unlock()
 }
 
 // RetireRunSandbox marks task completion and starts the shared idle interval.
@@ -143,35 +66,21 @@ func (s *SandboxService) RetireRunSandbox(name string) {
 		}
 	}
 	s.archiveLog(ctx, name)
-	s.mu.Lock()
-	delete(s.runActive, name)
-	s.mu.Unlock()
+	s.deactivateRunSandbox(name)
 	s.MarkModelActivityByName(name)
 }
 
 // ParkRunSandbox releases execution ownership while waiting for human input.
 // The workflow and its latest recovery point remain persisted indefinitely.
 func (s *SandboxService) ParkRunSandbox(name string) {
-	s.mu.Lock()
-	delete(s.runActive, name)
-	s.mu.Unlock()
+	s.deactivateRunSandbox(name)
 	s.MarkModelActivityByName(name)
 }
 
 // SetRunKeepAlive turns automatic idle reclaim off or back on for a run's
 // sandboxes. Turning it back on restarts their full idle interval.
 func (s *SandboxService) SetRunKeepAlive(runID string, on bool) error {
-	if err := s.db.Model(&models.Run{}).Where("id = ?", runID).Update("keep_alive", on).Error; err != nil || on {
-		return err
-	}
-	var rows []models.Sandbox
-	if err := s.db.Select("id").Where("run_id = ? AND purpose = ?", runID, "run").Find(&rows).Error; err != nil {
-		return err
-	}
-	for _, row := range rows {
-		s.MarkModelActivity(row.ID)
-	}
-	return nil
+	return s.runResidents.SetKeepAlive(runID, on)
 }
 
 // AcquireRunSandbox serializes new work with idle save/resume. Reference
@@ -223,32 +132,7 @@ func (s *SandboxService) ResumeRunSandbox(ctx context.Context, runID, nodeID str
 }
 
 func (s *SandboxService) CancelRunSandboxes(ctx context.Context, runID string) error {
-	var rows []models.Sandbox
-	if err := s.db.WithContext(ctx).Where("run_id = ?", runID).Find(&rows).Error; err != nil {
-		return err
-	}
-	// One durable write protects the entire run before slow provider cleanup.
-	// The FSM can finish promptly even when every VM's storage is unavailable.
-	if err := s.db.WithContext(ctx).Model(&models.Sandbox{}).Where("run_id = ?", runID).Update("cleanup_pending", true).Error; err != nil {
-		return err
-	}
-	for _, row := range rows {
-		s.mu.Lock()
-		delete(s.runActive, row.Name)
-		s.mu.Unlock()
-		s.Cancel(row.ID)
-	}
-	go func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		for _, row := range rows {
-			if cleanupCtx.Err() != nil {
-				return
-			}
-			_ = s.Destroy(cleanupCtx, row.ID)
-		}
-	}()
-	return nil
+	return s.runResidents.Cancel(ctx, runID)
 }
 
 // ArchiveRunSandboxLogs best-effort archives live logs for every per-run node
@@ -300,9 +184,7 @@ func (s *SandboxService) UnregisterRunSandbox(name string) {
 	// so the startup/exec output (e.g. a failed git clone) survives for
 	// post-mortem troubleshooting even after the sandbox is gone.
 	s.archiveLog(context.Background(), name)
-	s.mu.Lock()
-	delete(s.runActive, name)
-	s.mu.Unlock()
+	s.deactivateRunSandbox(name)
 	row, err := sandboxrecords.NewRecords(s.db).ByName(name)
 	if err != nil {
 		return

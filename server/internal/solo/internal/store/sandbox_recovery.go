@@ -20,3 +20,10 @@ func (s *Records) ReconcileSandboxStatus(id uint, status models.SoloStatus) {
 	s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND status IN ?", id,
 		[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusStopping}).Update("status", status)
 }
+
+// SandboxKeepAlive counts the sessions keeping this resident alive.
+func (s *Records) SandboxKeepAlive(id uint) (int64, error) {
+	var count int64
+	err := s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND keep_alive = ?", id, true).Count(&count).Error
+	return count, err
+}

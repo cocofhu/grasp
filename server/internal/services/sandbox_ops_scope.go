@@ -25,8 +25,14 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 	s.SetCodexLogins(nil)
 	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return ErrSandboxLimit{Max: limit} })
 	s.archives = sandboxops.RecoveryArchives{Store: func() solobackup.Store { return s.backups }}
+	sandboxRows, runRows, soloRows := sandboxrecords.NewRecords(db), sandboxrecovery.New(db), solo.NewRecords(db)
+	s.runResidents = sandboxops.RunResidents{
+		Records: sandboxRows, Runs: runRows, Solo: soloRows,
+		Admit: s.admitSandbox, Activate: s.activateRunSandbox, Deactivate: s.deactivateRunSandbox,
+		MarkActivity: s.MarkModelActivity, CancelTurn: s.Cancel, Destroy: s.Destroy,
+	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
-		Records: sandboxrecords.NewRecords(db), Runs: sandboxrecovery.New(db), Solo: solo.NewRecords(db),
+		Records: sandboxRows, Runs: runRows, Solo: soloRows,
 		CancelRun: s.CancelRunSandboxes, Destroy: s.Destroy, Reclaim: s.Reclaim, Paused: s.invokeSoloPausedHook,
 		Lock: s.lockSoloRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState,
 		Gateway: s.Manager, Language: s.recoveryLanguage, Keep: s.keepRecoveryPoints,
