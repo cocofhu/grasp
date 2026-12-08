@@ -66,5 +66,12 @@ func TestSandboxLanguageFollowsTheAgentItServes(t *testing.T) {
 		if got := s.rowLanguage(&tc.row); got != tc.want {
 			t.Errorf("%s: language %q, want %q", name, got, tc.want)
 		}
+		preview := PreviewAgentLanguage(db, tc.row.Purpose == models.SandboxPurposeSolo, tc.row.ThreadID, tc.row.RunID, tc.row.NodeID)
+		if preview != tc.want {
+			t.Errorf("%s: preview language %q, want %q", name, preview, tc.want)
+		}
+	}
+	if got := PreviewAgentLanguage(nil, false, "", "english", "en"); got != lang.Default {
+		t.Fatalf("preview without a database returned %q", got)
 	}
 }
