@@ -1084,6 +1084,7 @@
         "internal/run/runtest",
         "internal/sandboxgw/sandboxtest",
         "internal/share/sharetest",
+        "internal/solo/solotest",
         "internal/tokenledger/ledgertest",
         "internal/workflow/workflowtest",
         "internal/workspacechanges/workspacechangestest"
