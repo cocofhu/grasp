@@ -20,7 +20,7 @@ tags:
   - name: artifact
     description: Platform-wide artifact catalog
   - name: agentcatalog
-    description: Agent Studio export/import (single agent and org-folder)
+    description: Agent profiles, shared defaults, templates, workspace history and ZIP exchange
   - name: workflow
     description: Workflow creation and lifecycle
   - name: run
@@ -3632,6 +3632,307 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ArtifactError'
+  /agents:
+    get:
+      operationId: listAgents
+      tags: [agentcatalog]
+      summary: List saved Agents in name order
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Agent definitions, including an empty array for an empty catalog.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AgentCatalogAgent'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+    post:
+      operationId: createAgent
+      tags: [agentcatalog]
+      summary: Create an Agent from a definition or built-in role template
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentCatalogCreateInput'}
+      responses:
+        '201':
+          description: The stored Agent definition.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCatalogAgent'}
+        '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '409': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+  /agents/{name}:
+    parameters:
+      - $ref: '#/components/parameters/AgentCatalogName'
+    get:
+      operationId: getAgent
+      tags: [agentcatalog]
+      summary: Read a saved Agent
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: The saved definition with the effective default layout paths.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCatalogAgent'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+    put:
+      operationId: saveAgent
+      tags: [agentcatalog]
+      summary: Replace an Agent definition and record workspace changes
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentCatalogSaveInput'}
+      responses:
+        '200':
+          description: The save result and submitted language.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCatalogSaveResult'}
+        '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+    delete:
+      operationId: deleteAgent
+      tags: [agentcatalog]
+      summary: Delete an Agent and its workspace
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: The deletion is complete. A missing Agent also returns this result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [deleted]}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '409': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+  /agents/{name}/rename:
+    parameters:
+      - $ref: '#/components/parameters/AgentCatalogName'
+    post:
+      operationId: renameAgent
+      tags: [agentcatalog]
+      summary: Rename an Agent and update saved workflow references
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+      responses:
+        '200':
+          description: The renamed Agent with the number of workflows updated.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/AgentCatalogAgent'}
+                  - type: object
+                    required: [updatedWorkflowCount]
+                    properties:
+                      updatedWorkflowCount: {type: integer}
+        '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '409': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+  /agents/{name}/workspace/revisions:
+    parameters:
+      - $ref: '#/components/parameters/AgentCatalogName'
+    get:
+      operationId: listAgentWorkspaceRevisions
+      tags: [agentcatalog]
+      summary: List up to 100 workspace revisions, newest first
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: An empty array is returned when history has yet to be recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revisions]
+                properties:
+                  revisions:
+                    type: array
+                    items: {$ref: '#/components/schemas/AgentCatalogRevision'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+
+  /agents/{name}/workspace/revisions/{sha}/diff:
+    parameters:
+      - $ref: '#/components/parameters/AgentCatalogName'
+      - $ref: '#/components/parameters/AgentCatalogRevisionSHA'
+    get:
+      operationId: getAgentWorkspaceRevisionDiff
+      tags: [agentcatalog]
+      summary: Read the unified diff for a workspace revision
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: The requested revision and its unified diff.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sha, diff]
+                properties:
+                  sha: {type: string}
+                  diff: {type: string}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+
+  /agents/{name}/workspace/revisions/{sha}/restore:
+    parameters:
+      - $ref: '#/components/parameters/AgentCatalogName'
+      - $ref: '#/components/parameters/AgentCatalogRevisionSHA'
+    post:
+      operationId: restoreAgentWorkspaceRevision
+      tags: [agentcatalog]
+      summary: Restore workspace files and record a new revision
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              nullable: true
+              properties:
+                reason: {type: string}
+      responses:
+        '200':
+          description: The new revision and the Agent after the restore.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, sha, agent]
+                properties:
+                  status: {type: string, enum: [restored]}
+                  sha: {type: string}
+                  agent: {$ref: '#/components/schemas/AgentCatalogAgent'}
+        '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+  /agent-teams/templates:
+    get:
+      operationId: listAgentTeamTemplates
+      tags: [agentcatalog]
+      summary: List built-in Agent role templates in workflow order
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Agent templates and their declared capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/AgentCatalogRoleTemplate'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+
+  /mcp-presets:
+    get:
+      operationId: listMCPPresets
+      tags: [agentcatalog]
+      summary: List the built-in MCP presets
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: MCP presets with their desktop requirements.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [presets]
+                properties:
+                  presets:
+                    type: array
+                    items: {$ref: '#/components/schemas/AgentCatalogMCPPreset'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+
+  /workspace/shared-agent-config:
+    get:
+      operationId: getSharedAgent
+      tags: [agentcatalog]
+      summary: Read the shared workspace Agent defaults
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Shared defaults, including empty defaults before the first save.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCatalogSharedSettings'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+    put:
+      operationId: putSharedAgent
+      tags: [agentcatalog]
+      summary: Replace the shared workspace Agent defaults
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentCatalogSharedInput'}
+      responses:
+        '200':
+          description: The saved shared defaults.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCatalogSharedSettings'}
+        '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+        '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
   /workspace/agents/export:
     get:
       operationId: exportWorkspaceAgents
@@ -8241,6 +8542,23 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    AgentCatalogFailure:
+      description: The error code identifies the request, access or storage failure.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    AgentCatalogDraining:
+      description: The server is draining and cannot accept an Agent catalog write.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/ArtifactError'}
+              - type: object
+                required: [status, grace_remaining_seconds]
+                properties:
+                  status: {type: string, enum: [shutting_down]}
+                  grace_remaining_seconds: {type: integer}
     NotificationFailure:
       description: The notification request, caller or storage could not be accepted. The error code identifies the reason.
       content:
@@ -8914,6 +9232,16 @@ components:
     V1ArtifactContentTypeOptions:
       schema: { type: string, enum: [nosniff] }
   parameters:
+    AgentCatalogName:
+      name: name
+      in: path
+      required: true
+      schema: {type: string}
+    AgentCatalogRevisionSHA:
+      name: sha
+      in: path
+      required: true
+      schema: {type: string}
     AuditTime:
       name: time
       in: query
@@ -9297,6 +9625,204 @@ components:
         example: run
 
   schemas:
+    AgentCatalogFile:
+      type: object
+      required: [path, content]
+      properties:
+        path: {type: string}
+        content: {type: string}
+    AgentCatalogMCPServer:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        url: {type: string}
+        headers:
+          type: object
+          additionalProperties: {type: string}
+        command: {type: string}
+        args: {type: array, items: {type: string}}
+        env:
+          type: object
+          additionalProperties: {type: string}
+    AgentCatalogMCPPreset:
+      type: object
+      required: [id, requiresDesktop, server]
+      properties:
+        id: {type: string}
+        requiresDesktop: {type: boolean}
+        server: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
+    AgentCatalogLayout:
+      type: object
+      properties:
+        configRoot: {type: string}
+        workspaceDir: {type: string}
+    AgentCatalogIcon:
+      type: object
+      additionalProperties: false
+      required: [iconId, color]
+      properties:
+        iconId: {type: string}
+        color: {type: string}
+    AgentCatalogCapabilities:
+      type: object
+      required: [interaction]
+      properties:
+        interaction: {type: string}
+        review: {type: boolean}
+        tools: {type: array, items: {type: string}}
+        reads: {type: array, items: {type: string}}
+        writes:
+          type: array
+          items:
+            type: object
+            required: [schema]
+            properties:
+              schema: {type: string}
+              required: {type: boolean}
+        maxRounds: {type: integer}
+    AgentCatalogModelBinding:
+      type: object
+      nullable: true
+      required: [kind]
+      description: Saved execution uses configuration references. Read representations can include existing legacy binding fields.
+      properties:
+        kind: {type: string}
+        configurationId: {type: string}
+        configurationIds: {type: array, items: {type: string}}
+        allConfigurations: {type: boolean}
+        credentialId: {type: string}
+        connectionId: {type: string}
+        modelId: {type: string}
+        auxiliaryModelIds: {type: array, items: {type: string}}
+        toolSettings:
+          type: object
+          properties:
+            modelRoles:
+              type: object
+              additionalProperties: {type: string}
+            routeProfile: {type: string}
+            modelEfforts:
+              type: object
+              additionalProperties: {type: string}
+            site: {type: string}
+    AgentCatalogAgent:
+      type: object
+      required: [name, inheritModel, acpBackend, files, mcp, env, layout]
+      properties:
+        name: {type: string}
+        inheritModel: {type: boolean}
+        modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
+        credentialBindings:
+          type: object
+          additionalProperties: {type: string, nullable: true}
+        acpBackend: {type: string}
+        language: {type: string}
+        files:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/AgentCatalogFile'}
+        mcp:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
+        env:
+          type: object
+          additionalProperties: {type: string}
+        layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
+        capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
+        icon: {$ref: '#/components/schemas/AgentCatalogIcon'}
+    AgentCatalogSharedInput:
+      type: object
+      nullable: true
+      properties:
+        acpBackend: {type: string}
+        modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
+        files:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/AgentCatalogFile'}
+        mcp:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
+        env:
+          type: object
+          nullable: true
+          additionalProperties: {type: string}
+        layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
+    AgentCatalogSharedSettings:
+      type: object
+      required: [acpBackend, modelBinding, files, mcp, env, layout]
+      properties:
+        acpBackend: {type: string}
+        modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/AgentCatalogFile'}
+        mcp:
+          type: array
+          items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
+        env:
+          type: object
+          additionalProperties: {type: string}
+        layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
+    AgentCatalogSaveInput:
+      allOf:
+        - {$ref: '#/components/schemas/AgentCatalogSharedInput'}
+        - type: object
+          properties:
+            inheritModel: {type: boolean, default: true}
+            credentialBindings:
+              type: object
+              additionalProperties: {type: string, nullable: true}
+            language: {type: string}
+            capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
+            icon: {$ref: '#/components/schemas/AgentCatalogIcon'}
+            reason: {type: string}
+    AgentCatalogCreateInput:
+      allOf:
+        - {$ref: '#/components/schemas/AgentCatalogSaveInput'}
+        - type: object
+          required: [name]
+          properties:
+            name: {type: string}
+            templateId: {type: string}
+    AgentCatalogSaveResult:
+      type: object
+      required: [status, language]
+      properties:
+        status: {type: string, enum: [saved]}
+        language: {type: string}
+    AgentCatalogRoleTemplate:
+      type: object
+      required: [id, embedName, roleLabelZh]
+      properties:
+        id: {type: string}
+        embedName: {type: string}
+        roleLabelZh: {type: string}
+        capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
+    AgentCatalogRevision:
+      type: object
+      required: [sha, createdAt, author, source, reason, changes]
+      properties:
+        sha: {type: string}
+        parentSha: {type: string}
+        createdAt: {type: string, format: date-time}
+        author: {type: string}
+        source: {type: string}
+        reason: {type: string}
+        changes:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [path, op]
+            properties:
+              path: {type: string}
+              op: {type: string}
+              fromPath: {type: string}
+
     NotificationItem:
       type: object
       required: [runId, status, title, titleNeutral, workflowName, startedAt, finishedApprox, unread, beforeBaseline]
