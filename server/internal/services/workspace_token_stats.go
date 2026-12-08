@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workspace"
 )
 
 // Token-stats window presets and errors.
@@ -285,7 +286,7 @@ type tokenModelAgg struct {
 // unknownAlias (workspace UnknownModelDisplayName) only replaces Name for the
 // unknown row; ModelKey stays TokenUsageModelUnknown and Unknown stays true.
 func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (composition []TokenStatsModel, ranking []TokenStatsModel) {
-	unknownName := ResolveUnknownModelDisplayName(unknownAlias)
+	unknownName := workspace.ResolveUnknownModelDisplayName(unknownAlias)
 	type item struct {
 		key    string
 		total  int64

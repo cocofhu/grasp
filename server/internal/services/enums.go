@@ -209,17 +209,6 @@ const (
 
 const referenceHintNoRepo = conversationwire.NoRepository
 
-// settingSource identifies the effective source of an application setting.
-//
-//grasp:enum
-type settingSource string
-
-const (
-	settingSourceEnv    settingSource = "env"
-	settingSourceDB     settingSource = "db"
-	settingSourceConfig settingSource = "config"
-)
-
 const referenceSearchSourceSearch = conversationwire.ReferenceSearchSourceSearch
 
 // VcsPathOp records the operation represented by a workspace path change.

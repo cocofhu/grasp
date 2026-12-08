@@ -39,7 +39,6 @@
   "http -> StateRun": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "http -> WorkflowDef": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "http -> WorkflowVersion": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
-  "http -> Workspace": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "inbox -> Gate": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
   "inbox -> ReactConversation": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
   "inbox -> Run": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
@@ -67,7 +66,6 @@
   "project -> WorkflowDef": "Project repository use and deletion inspect Solo and workflow rows; move orchestration in #1472 and #1474.",
   "project -> runtime": "Project setup currently calls Agent runtime helpers; move that dependency to orchestration in #1472.",
   "reporting -> Run": "Existing read-only reporting assembles raw rows while projections are pending; isolate with #1471 and #1472.",
-  "reporting -> Setting": "Existing read-only reporting assembles raw rows while projections are pending; isolate with #1471 and #1472.",
   "reporting -> SoloSession": "Existing read-only reporting assembles raw rows while projections are pending; isolate with #1471 and #1472.",
   "root -> Project": "Server composition reads legacy row types during startup and service assembly; use module APIs in #1472.",
   "root -> ReactConversation": "Server composition reads legacy row types during startup and service assembly; use module APIs in #1472.",
@@ -97,7 +95,5 @@
   "workflow -> Run": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
   "workflow -> RunVariable": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
   "workflow -> StateRun": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> nodereg": "Workflow services still call the engine node registry for graph validation; separate the boundary in #1472.",
-  "workspace -> WorkflowDef": "Workspace data initialization still accesses workflow and accounting rows; separate in #1472.",
-  "workspace -> reporting": "Workspace updates currently coordinate token-report cleanup; move cross-module work in #1472."
+  "workflow -> nodereg": "Workflow services still call the engine node registry for graph validation; separate the boundary in #1472."
 }

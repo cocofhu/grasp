@@ -9,17 +9,12 @@ import (
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/gin-gonic/gin"
 )
 
 var errCredentialUnavailable = apperr.New(http.StatusNotFound, apperr.CredentialUnavailable, "credentials unavailable", nil)
-
-type workspaceUpdateBody struct {
-	Name                    *string `json:"name"`
-	Description             *string `json:"description"`
-	UnknownModelDisplayName *string `json:"unknownModelDisplayName"`
-}
 
 func (h *Handlers) GetWorkspace(c *gin.Context) {
 	if h.Workspace == nil {
@@ -47,7 +42,7 @@ func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 		writeError(c, errWorkspaceUnavailable)
 		return
 	}
-	var b workspaceUpdateBody
+	var b workspaceapi.WorkspacePatch
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -236,8 +231,16 @@ func writeCredentialErr(c *gin.Context, err error) {
 
 func writeWorkspaceErr(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
-	if errors.Is(err, services.ErrWorkspaceMissing) {
+	if errors.Is(err, workspaceapi.ErrWorkspaceMissing) {
 		status = http.StatusNotFound
 	}
 	writeErrorStatus(c, status, err)
+}
+
+func workspaceDTO(p workspaceapi.Profile, workflowCount int64, tokens workspaceapi.TokenBreakdown) workspaceapi.Details {
+	return workspaceapi.Details{
+		Name: p.Name, Description: p.Description, UnknownModelDisplayName: p.UnknownModelDisplayName,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		WorkflowCount: workflowCount, TotalTokens: tokens.Total, WorkflowTokens: tokens.Workflow,
+	}
 }

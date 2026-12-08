@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workspace"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -78,7 +79,7 @@ func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
 		return models.ExportEnvelope{}, err
 	}
 	if env.Defaults != nil {
-		vars, err := mergeWorkspaceVars(nil, env.Defaults.Variables)
+		vars, err := workspace.MergeVars(nil, env.Defaults.Variables)
 		if err != nil {
 			return models.ExportEnvelope{}, err
 		}

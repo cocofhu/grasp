@@ -1,6 +1,8 @@
-package services
+package workspace
 
 import (
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 type fakeConc struct {
@@ -46,12 +49,12 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatalf("items: %d", len(items))
 	}
 	updated, err := svc.UpdateWithBrand(map[string]int{
-		KeySandboxIdleTTLMin: 45,
-		KeyMaxSandboxes:      8,
-		KeyNodeAutoRetryMax:  3,
-		KeySandboxMemoryMB:   12288,
-		KeyAgentIdleMin:      30,
-	}, BrandPatch{})
+		api.KeySandboxIdleTTLMin: 45,
+		api.KeyMaxSandboxes:      8,
+		api.KeyNodeAutoRetryMax:  3,
+		api.KeySandboxMemoryMB:   12288,
+		api.KeyAgentIdleMin:      30,
+	}, api.BrandPatch{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +72,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatalf("agent idle: got %s, want 30m", got)
 	}
 	late := NewSettingsService(db, nil, nil, config.GetConfig)
-	if got := late.Value(KeyMaxSandboxes); got != 8 {
+	if got := late.Value(api.KeyMaxSandboxes); got != 8 {
 		t.Fatalf("value before bind: %d", got)
 	}
 	lateConc, lateSbx := &fakeConc{}, &fakeSbxTuner{}
@@ -78,19 +81,19 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatalf("bind: conc=%+v sbx=%+v", lateConc, lateSbx)
 	}
 	svc.apply()
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 121}, BrandPatch{}); !hasCode(err, apperr.SettingAboveMax) || err.(*apperr.Error).Params["max"] != 120 {
+	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyAgentIdleMin: 121}, api.BrandPatch{}); !hasCode(err, apperr.SettingAboveMax) || err.(*apperr.Error).Params["max"] != 120 {
 		t.Fatalf("expected agent idle max validation error, got %v", err)
 	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyAgentIdleMin: 1}, BrandPatch{}); err == nil {
+	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyAgentIdleMin: 1}, api.BrandPatch{}); err == nil {
 		t.Fatal("expected agent idle min validation error")
 	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyMaxSandboxes: 0}, BrandPatch{}); err == nil {
+	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyMaxSandboxes: 0}, api.BrandPatch{}); err == nil {
 		t.Fatal("expected sandbox min validation error")
 	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeySandboxMemoryMB: 512}, BrandPatch{}); err == nil {
+	if _, err := svc.UpdateWithBrand(map[string]int{api.KeySandboxMemoryMB: 512}, api.BrandPatch{}); err == nil {
 		t.Fatal("expected sandbox memory min validation error")
 	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeySandboxMemoryMB: 0}, BrandPatch{}); err != nil {
+	if _, err := svc.UpdateWithBrand(map[string]int{api.KeySandboxMemoryMB: 0}, api.BrandPatch{}); err != nil {
 		t.Fatal(err)
 	}
 	svc.apply()
@@ -112,7 +115,7 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 	items := svc.Effective()
 	var locked bool
 	for _, it := range items {
-		if it.Key == KeyNodeAutoRetryMax {
+		if it.Key == api.KeyNodeAutoRetryMax {
 			locked = it.Locked
 			if it.Source != "env" {
 				t.Fatalf("env item: %+v", it)
@@ -122,7 +125,7 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 	if !locked {
 		t.Fatal("expected env locked")
 	}
-	if _, err := svc.UpdateWithBrand(map[string]int{KeyNodeAutoRetryMax: 1}, BrandPatch{}); err != nil {
+	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyNodeAutoRetryMax: 1}, api.BrandPatch{}); err != nil {
 		t.Fatal(err)
 	}
 	if conc.ar != 5 {
@@ -139,7 +142,7 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "90")
 	svc := NewSettingsService(db, nil, nil, config.GetConfig)
 	for _, it := range svc.Effective() {
-		if it.Key == KeyAgentIdleMin && (it.Value != 2 || !it.Locked || it.Max != 120) {
+		if it.Key == api.KeyAgentIdleMin && (it.Value != 2 || !it.Locked || it.Max != 120) {
 			t.Fatalf("idle item: %+v", it)
 		}
 	}
@@ -163,11 +166,11 @@ func TestSettingsServiceReadsLiveConfig(t *testing.T) {
 
 	current := &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}}
 	svc := NewSettingsService(db, nil, nil, func() *config.Config { return current })
-	if got := svc.Value(KeyAgentIdleMin); got != 2 {
+	if got := svc.Value(api.KeyAgentIdleMin); got != 2 {
 		t.Fatalf("initial agent idle: got %d minutes, want 2", got)
 	}
 	current = &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 137}}
-	if got := svc.Value(KeyAgentIdleMin); got != 3 {
+	if got := svc.Value(api.KeyAgentIdleMin); got != 3 {
 		t.Fatalf("reloaded agent idle: got %d minutes, want 3", got)
 	}
 	svc.apply()
@@ -183,10 +186,10 @@ func TestSettingsServiceDBOverride(t *testing.T) {
 	}
 	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{MaxSandboxes: 5}})
 	svc := NewSettingsService(db, nil, nil, config.GetConfig)
-	if err := svc.setInt(KeyMaxSandboxes, 12); err != nil {
+	if err := svc.setInt(api.KeyMaxSandboxes, 12); err != nil {
 		t.Fatal(err)
 	}
-	v, ok := svc.dbInt(KeyMaxSandboxes)
+	v, ok := svc.dbInt(api.KeyMaxSandboxes)
 	if !ok || v != 12 {
 		t.Fatalf("dbInt: %v %v", v, ok)
 	}
@@ -209,7 +212,7 @@ func TestSettingsServiceBrandUpdateFallbackAndValidation(t *testing.T) {
 	config.StoreConfig(&config.Config{})
 	svc := NewSettingsService(db, nil, nil, config.GetConfig)
 	name, subtitle := "  Acme Flow  ", "  Clarify before coding  "
-	if _, err := svc.UpdateWithBrand(nil, BrandPatch{
+	if _, err := svc.UpdateWithBrand(nil, api.BrandPatch{
 		ProductName: &name, HomeSubtitle: &subtitle,
 	}); err != nil {
 		t.Fatal(err)
@@ -219,19 +222,28 @@ func TestSettingsServiceBrandUpdateFallbackAndValidation(t *testing.T) {
 	}
 
 	blank := "　 "
-	if _, err := svc.UpdateWithBrand(nil, BrandPatch{ProductName: &blank}); err != nil {
+	if _, err := svc.UpdateWithBrand(nil, api.BrandPatch{ProductName: &blank}); err != nil {
 		t.Fatal(err)
 	}
 	if got := svc.Brand().ProductName; got != "" {
 		t.Fatalf("blank product name should mean fallback, got %q", got)
 	}
 
-	tooLong := strings.Repeat("界", BrandProductNameMaxLength+1)
+	tooLong := strings.Repeat("界", api.BrandProductNameMaxLength+1)
 	before := svc.Brand()
-	if _, err := svc.UpdateWithBrand(nil, BrandPatch{ProductName: &tooLong}); err == nil {
+	if _, err := svc.UpdateWithBrand(nil, api.BrandPatch{ProductName: &tooLong}); err == nil {
 		t.Fatal("expected product name length error")
 	}
 	if got := svc.Brand(); got != before {
 		t.Fatalf("invalid patch changed brand: before=%+v after=%+v", before, got)
 	}
+}
+
+func (s *SettingsService) setInt(key string, v int) error {
+	return s.store.SaveSetting(key, strconv.Itoa(v))
+}
+
+func hasCode(err error, code apperr.Code) bool {
+	var coded *apperr.Error
+	return errors.As(err, &coded) && coded.Code == code
 }

@@ -9,11 +9,12 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workspace"
 	"gorm.io/gorm"
 )
 
 // TokenPricingSettingKey is the Setting row holding the model price table.
-const TokenPricingSettingKey = "token_pricing"
+const TokenPricingSettingKey = workspace.TokenPricingSettingKey
 
 // Supported pricing currencies.
 const (
@@ -43,15 +44,12 @@ type TokenPricing struct {
 // LoadTokenPricing reads the price table (empty table + USD when unset).
 func LoadTokenPricing(db *gorm.DB) TokenPricing {
 	out := TokenPricing{Currency: TokenPricingCurrencyUSD, Models: map[string]TokenModelPrice{}}
-	if db == nil {
-		return out
-	}
-	var row models.Setting
-	if err := db.Where(&models.Setting{Key: TokenPricingSettingKey}).Limit(1).Find(&row).Error; err != nil || row.Key == "" {
+	raw, updatedAt, ok := workspace.New(db).ReadTokenPricingSetting()
+	if !ok {
 		return out
 	}
 	var p TokenPricing
-	if err := json.Unmarshal([]byte(row.Value), &p); err != nil {
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
 		return out
 	}
 	if p.Currency == "" {
@@ -60,8 +58,7 @@ func LoadTokenPricing(db *gorm.DB) TokenPricing {
 	if p.Models == nil {
 		p.Models = map[string]TokenModelPrice{}
 	}
-	at := row.UpdatedAt
-	p.UpdatedAt = &at
+	p.UpdatedAt = &updatedAt
 	return p
 }
 
@@ -93,7 +90,7 @@ func SaveTokenPricing(db *gorm.DB, p TokenPricing) (TokenPricing, error) {
 	if err != nil {
 		return TokenPricing{}, err
 	}
-	if err := setSetting(db, TokenPricingSettingKey, string(raw)); err != nil {
+	if err := workspace.New(db).SaveTokenPricingSetting(string(raw)); err != nil {
 		return TokenPricing{}, err
 	}
 	return LoadTokenPricing(db), nil

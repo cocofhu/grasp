@@ -8,6 +8,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workspace"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 func TestWorkspaceUpdateNameAndDescription(t *testing.T) {
@@ -25,7 +27,7 @@ func TestWorkspaceUpdateNameAndDescription(t *testing.T) {
 		t.Fatalf("update = %+v", ws)
 	}
 	blank := "  "
-	if _, err := s.Update(&blank, nil, nil); !errors.Is(err, ErrEmptyWorkspaceName) {
+	if _, err := s.Update(&blank, nil, nil); !errors.Is(err, workspaceapi.ErrEmptyWorkspaceName) {
 		t.Fatalf("blank name: %v", err)
 	}
 	if n := s.WorkflowCount(); n != 0 {
@@ -40,7 +42,7 @@ func TestWorkspaceUpdateNameAndDescription(t *testing.T) {
 }
 
 func TestWorkflowVarsSecretMergeAndMask(t *testing.T) {
-	existing, err := sanitizeWorkspaceVars([]models.WorkspaceVariable{
+	existing, err := workspace.SanitizeVars([]models.WorkspaceVariable{
 		{Name: "api_key", Type: "string", Value: "sk-123", Secret: true},
 		{Name: "region", Type: "string", Value: "cn", Secret: false},
 	})
@@ -48,20 +50,20 @@ func TestWorkflowVarsSecretMergeAndMask(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	maskedEnv := MaskedSandboxEnv([]models.EnvEntry{
+	maskedEnv := workspace.MaskedSandboxEnv([]models.EnvEntry{
 		{Key: "TOKEN", Value: "plain-secret", Secret: true},
 		{Key: "PUBLIC", Value: "visible"},
 	})
-	if maskedEnv[0].Value != SecretMask || maskedEnv[1].Value != "visible" {
+	if maskedEnv[0].Value != workspace.SecretMask || maskedEnv[1].Value != "visible" {
 		t.Fatalf("mask env = %+v", maskedEnv)
 	}
-	maskedVars := MaskedWorkspaceVars(existing)
-	if maskedVars[0].Value != SecretMask || maskedVars[1].Value != "cn" {
+	maskedVars := workspace.MaskedWorkspaceVars(existing)
+	if maskedVars[0].Value != workspace.SecretMask || maskedVars[1].Value != "cn" {
 		t.Fatalf("mask vars = %+v", maskedVars)
 	}
 
 	// Empty/mask keeps plaintext; new value overwrites; toggle secret.
-	merged, err := mergeWorkspaceVars(existing, []models.WorkspaceVariable{
+	merged, err := workspace.MergeVars(existing, []models.WorkspaceVariable{
 		{Name: "api_key", Type: "string", Value: "", Secret: true},
 		{Name: "region", Type: "string", Value: "us", Secret: true}, // become secret with new value
 	})
@@ -80,13 +82,13 @@ func TestWorkflowVarsSecretToggleRequiresExplicitPublicValue(t *testing.T) {
 	existing := []models.WorkspaceVariable{{Name: "api_key", Type: "string", Value: "sk-real", Secret: true}}
 
 	// A mask is not consent to expose the stored secret as a public value.
-	vars := []models.WorkspaceVariable{{Name: "api_key", Type: "string", Value: SecretMask, Secret: false}}
-	if _, err := mergeWorkspaceVars(existing, vars); !errors.Is(err, ErrSecretPlaceholderOnPublicValue) {
+	vars := []models.WorkspaceVariable{{Name: "api_key", Type: "string", Value: workspace.SecretMask, Secret: false}}
+	if _, err := workspace.MergeVars(existing, vars); !errors.Is(err, workspaceapi.ErrSecretPlaceholderOnPublicValue) {
 		t.Fatalf("un-secret mask accepted: %v", err)
 	}
 	for _, value := range []any{"", nil, "public replacement"} {
 		vars[0].Value = value
-		merged, err := mergeWorkspaceVars(existing, vars)
+		merged, err := workspace.MergeVars(existing, vars)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,17 +100,17 @@ func TestWorkflowVarsSecretToggleRequiresExplicitPublicValue(t *testing.T) {
 
 func TestWorkflowVarsRejectMaskOnRenamedKey(t *testing.T) {
 	existing := []models.WorkspaceVariable{{Name: "token", Type: "string", Value: "v", Secret: true}}
-	vars := []models.WorkspaceVariable{{Name: "token2", Type: "string", Value: SecretMask, Secret: true}}
-	if _, err := mergeWorkspaceVars(existing, vars); !errors.Is(err, ErrSecretPlaceholderOnNewKey) {
+	vars := []models.WorkspaceVariable{{Name: "token2", Type: "string", Value: workspace.SecretMask, Secret: true}}
+	if _, err := workspace.MergeVars(existing, vars); !errors.Is(err, workspaceapi.ErrSecretPlaceholderOnNewKey) {
 		t.Fatalf("rename with mask: %v", err)
 	}
 }
 
 func TestWorkflowVarsRejectMaskOnCreate(t *testing.T) {
-	_, err := sanitizeWorkspaceVars([]models.WorkspaceVariable{
-		{Name: "api_key", Type: "string", Value: SecretMask, Secret: true},
+	_, err := workspace.SanitizeVars([]models.WorkspaceVariable{
+		{Name: "api_key", Type: "string", Value: workspace.SecretMask, Secret: true},
 	})
-	if !errors.Is(err, ErrSecretPlaceholderOnNewKey) {
+	if !errors.Is(err, workspaceapi.ErrSecretPlaceholderOnNewKey) {
 		t.Fatalf("create vars with mask: %v", err)
 	}
 }
@@ -205,9 +207,9 @@ func TestNormalizeUnknownModelDisplayName(t *testing.T) {
 		{strings.Repeat("中", 65), "", true},
 	}
 	for _, tc := range cases {
-		got, err := NormalizeUnknownModelDisplayName(tc.in)
+		got, err := workspace.NormalizeUnknownModelDisplayName(tc.in)
 		if tc.wantErr {
-			if !errors.Is(err, ErrUnknownModelDisplayNameTooLong) {
+			if !errors.Is(err, workspaceapi.ErrUnknownModelDisplayNameTooLong) {
 				t.Fatalf("in=%q err=%v", tc.in, err)
 			}
 			continue
@@ -253,7 +255,7 @@ func TestWorkspaceUpdateUnknownModelDisplayName(t *testing.T) {
 		t.Fatalf("default name should clear, got %q", p.UnknownModelDisplayName)
 	}
 	tooLong := strings.Repeat("x", 65)
-	if _, err := s.Update(nil, nil, &tooLong); !errors.Is(err, ErrUnknownModelDisplayNameTooLong) {
+	if _, err := s.Update(nil, nil, &tooLong); !errors.Is(err, workspaceapi.ErrUnknownModelDisplayNameTooLong) {
 		t.Fatalf("want too-long err, got %v", err)
 	}
 	blank := "   "

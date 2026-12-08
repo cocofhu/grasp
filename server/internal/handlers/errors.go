@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -51,7 +52,7 @@ var serviceErrorCodes = []struct {
 	{services.ErrTeamAgentConflict, apperr.AgentNameTaken},
 	{services.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},
 	{services.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
-	{services.ErrWorkspaceMissing, apperr.WorkspaceMissing},
+	{workspaceapi.ErrWorkspaceMissing, apperr.WorkspaceMissing},
 	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
 	{services.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
 	{services.ErrCredentialKnownHosts, apperr.CredentialKnownHostsInvalid},

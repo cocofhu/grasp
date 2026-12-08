@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/services"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,11 +21,11 @@ func TestWriteWorkspaceErrBranches(t *testing.T) {
 		err  error
 		code int
 	}{
-		{services.ErrEmptyWorkspaceName, http.StatusBadRequest},
-		{services.ErrSecretPlaceholderOnNewKey, http.StatusBadRequest},
-		{services.ErrSecretPlaceholderOnPublicValue, http.StatusBadRequest},
-		{services.ErrUnknownModelDisplayNameTooLong, http.StatusBadRequest},
-		{services.ErrWorkspaceMissing, http.StatusNotFound},
+		{workspaceapi.ErrEmptyWorkspaceName, http.StatusBadRequest},
+		{workspaceapi.ErrSecretPlaceholderOnNewKey, http.StatusBadRequest},
+		{workspaceapi.ErrSecretPlaceholderOnPublicValue, http.StatusBadRequest},
+		{workspaceapi.ErrUnknownModelDisplayNameTooLong, http.StatusBadRequest},
+		{workspaceapi.ErrWorkspaceMissing, http.StatusNotFound},
 		{errors.New("boom"), http.StatusInternalServerError},
 	}
 	for _, tc := range cases {
