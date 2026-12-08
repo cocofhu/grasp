@@ -210,7 +210,8 @@
       "context": "Agent 与模型",
       "summary": "Codex 登录续期与运行沙箱通知",
       "paths": [
-        "internal/services/codex_login_manager.go"
+        "internal/codexlogin",
+        "internal/codexlogin/internal/app"
       ],
       "tables": [],
       "deps": [
@@ -1065,6 +1066,7 @@
         "internal/agentcatalog/agentcatalogtest/zipfixture",
         "internal/audit/audittest",
         "internal/authtest",
+        "internal/codexlogin/codexlogintest",
         "internal/codehosting/codehostingtest",
         "internal/databasetest",
         "internal/filestore/filestoretest",

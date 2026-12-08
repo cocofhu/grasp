@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
@@ -204,17 +205,17 @@ func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 	if afterReject.ValueEnc != before.ValueEnc || !afterReject.UpdatedAt.Equal(before.UpdatedAt) {
 		t.Fatal("rejected paste overwrote the login file")
 	}
-	stored, err := s.codexLogin(slot.ID)
+	stored, err := s.ReadCodexLogin(slot.ID)
 	if err != nil || stored.Body != login {
 		t.Fatalf("load login: %v", err)
 	}
 	refreshed := `{"auth_mode":"chatgpt","tokens":{"access_token":"new","refresh_token":"rt2"}}`
-	rev, err := s.saveCodexLogin(stored, refreshed)
+	rev, err := s.SaveCodexLogin(stored, refreshed)
 	if err != nil || rev != stored.Revision+1 {
 		t.Fatalf("save renewed login: rev=%d err=%v", rev, err)
 	}
 	later := `{"auth_mode":"chatgpt","tokens":{"access_token":"later","refresh_token":"rt3"}}`
-	if _, err := s.saveCodexLogin(stored, later); !errors.Is(err, errCodexLoginConflict) {
+	if _, err := s.SaveCodexLogin(stored, later); !errors.Is(err, credentialapi.ErrCodexLoginConflict) {
 		t.Fatalf("stale save must lose to the stored login: %v", err)
 	}
 	if _, got, ok := s.ResolveSelectedValue(slot.ID); !ok || got != refreshed {
