@@ -119,7 +119,6 @@
       "context": "产物、预览与工具",
       "summary": "产物记录、版本与交付",
       "paths": [
-        "internal/services/artifact_scope.go",
         "internal/artifact",
         "internal/artifact/api",
         "internal/artifact/internal/app",

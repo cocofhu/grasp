@@ -76,7 +76,7 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 		if skills != nil {
 			agents = skills
 		}
-		s.soloScope = sandboxops.BindScope(host, SandboxScopes(db, agents))
+		s.soloScope = sandboxops.BindScope(host, sandboxops.SoloScopeSource(db, agents))
 	}
 	return s
 }

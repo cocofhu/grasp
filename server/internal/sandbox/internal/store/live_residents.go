@@ -86,3 +86,13 @@ func (s *Records) RecordSoloRecoveryFailure(id uint, message string) {
 func (s *Records) RecordBridgePending(id uint, message string) {
 	s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("error", message)
 }
+
+func (s *Records) SoloScopeBinding(runID string) (sandboxapi.MCPScopeBinding, error) {
+	var row models.Sandbox
+	err := s.connection().Select("id", "token", "purpose", "status", "thread_id", "profile").
+		Where("run_id = ? AND purpose = ?", runID, models.SandboxPurposeSolo).
+		Order("id desc").First(&row).Error
+	return sandboxapi.MCPScopeBinding{
+		ID: row.ID, Token: row.Token, Status: row.Status, ThreadID: row.ThreadID, Profile: row.Profile,
+	}, err
+}

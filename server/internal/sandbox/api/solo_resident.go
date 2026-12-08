@@ -15,3 +15,12 @@ type SoloRecoverySession struct {
 	AppliedReasoningEffort string
 	AppliedServiceTier     string
 }
+
+// MCPScopeBinding supplies the resident identity for a persisted Solo MCP namespace.
+type MCPScopeBinding struct {
+	ID       uint
+	Token    string
+	Status   models.SandboxStatus
+	ThreadID string
+	Profile  string
+}

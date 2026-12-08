@@ -63,3 +63,13 @@ func (s *Records) ConfirmManualSandboxStop(id uint) {
 		[]models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping}).
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
 }
+
+// HoldsMCPScope reports whether the recorded session still owns the live resident.
+func (s *Records) HoldsMCPScope(threadID string, sandboxID uint, profile string) bool {
+	var sessions int64
+	err := s.db.Model(&models.SoloSession{}).
+		Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status IN ?", threadID, sandboxID, profile,
+			[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping}).
+		Count(&sessions).Error
+	return err == nil && sessions > 0
+}
