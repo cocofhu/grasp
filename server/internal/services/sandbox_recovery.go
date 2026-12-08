@@ -117,61 +117,12 @@ func (s *SandboxService) recheckBeforeRelease(ctx context.Context, row *models.S
 // RetryRecoveryCleanup handles only cleanup already authorized by cancellation
 // or successful retention pruning; it never creates periodic backups.
 func (s *SandboxService) RetryRecoveryCleanup(ctx context.Context) {
-	rows, err := sandboxrecords.NewRecords(s.db).RecoveryCandidates()
-	if err != nil {
-		return
-	}
-	cancelledRuns := make(map[string]bool)
-	for _, row := range rows {
-		if ctx.Err() != nil {
-			return
-		}
-		if row.Purpose == models.SandboxPurposeRun && !row.CleanupPending {
-			if cancelledRuns[row.RunID] {
-				continue
-			}
-			var run models.Run
-			if s.db.Select("status").First(&run, "id = ?", row.RunID).Error == nil && run.Status == models.RunStatusCancelled {
-				_ = s.CancelRunSandboxes(ctx, row.RunID)
-				cancelledRuns[row.RunID] = true
-				continue
-			}
-		}
-		if row.CleanupPending {
-			_ = s.Destroy(ctx, row.ID)
-			continue
-		}
-		if row.Purpose == models.SandboxPurposeSolo && row.Status == models.SandboxStatusStopped && row.RecoveryPhase == models.SandboxRecoveryPhaseUnset {
-			// A crash or failed archive prune can happen after the completed
-			// recovery operation but before the manual-stop session update.
-			res := s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND status = ?", row.ID, models.SoloStatusStopping).
-				Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
-			if res.Error == nil && res.RowsAffected > 0 {
-				s.invokeSoloPausedHook(row.ID)
-			}
-		}
-		if row.Purpose == models.SandboxPurposeSolo && row.Status == models.SandboxStatusRunning {
-			var session models.SoloSession
-			if s.db.Where("sandbox_id = ? AND status = ?", row.ID, models.SoloStatusStopping).First(&session).Error == nil {
-				_ = s.Reclaim(ctx, row.ID)
-				continue
-			}
-		}
-		if row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming || row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
-			s.reconcileRecoveryState(ctx, &row)
-			continue
-		}
-		if len(row.RecoveryPoints) == 0 {
-			continue
-		}
-		unlock, err := s.lockSoloRecovery(ctx, row.ID)
-		if err != nil {
-			return
-		}
-		if fresh, err := s.Get(row.ID); err == nil {
-			_ = s.pruneRecoveryPoints(ctx, fresh, s.keepRecoveryPoints())
-		}
-		unlock()
+	s.sweepRecovery(ctx)
+}
+
+func (s *SandboxService) pruneRecoveredResident(ctx context.Context, id uint) {
+	if fresh, err := s.Get(id); err == nil {
+		_ = s.pruneRecoveryPoints(ctx, fresh, s.keepRecoveryPoints())
 	}
 }
 
@@ -194,75 +145,4 @@ func (s *SandboxService) CancelSandbox(ctx context.Context, id uint) error {
 		return nil
 	}
 	return err
-}
-
-// reconcileRecoveryState handles a process exit between the gateway operation
-// and its local commit. It only observes; it never replays a destructive save.
-func (s *SandboxService) reconcileRecoveryState(ctx context.Context, row *models.Sandbox) {
-	unlock, err := s.lockSoloRecovery(ctx, row.ID)
-	if err != nil {
-		return
-	}
-	defer unlock()
-	fresh, err := s.Get(row.ID)
-	if err != nil || fresh.Status != row.Status {
-		return
-	}
-	if fresh.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
-		if err := s.finishSavedRelease(ctx, fresh); err != nil {
-			return
-		}
-		if fresh.Purpose == models.SandboxPurposeSolo {
-			s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND status = ?", row.ID, models.SoloStatusStopping).
-				Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
-			s.invokeSoloPausedHook(row.ID)
-		}
-		return
-	}
-	observed, err := s.mgr.ProbeStatus(ctx, row.Name)
-	if err != nil {
-		return
-	}
-	kind, err := s.mgr.RecoveryKind(ctx, row.Name)
-	if err != nil {
-		return
-	}
-	status := "error"
-	if observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited) {
-		if fresh.Status == models.SandboxStatusSaving && fresh.RecoveryKind == models.SandboxRecoveryKindFiles {
-			return // no durable release intent: an older archive cannot authorize deletion
-		}
-		if kind == models.SandboxRecoveryKindFiles {
-			if _, ok := latestRecoveryPoint(fresh); !ok {
-				return
-			}
-			if err := s.mgr.Stop(ctx, row.Name, s.keepRecoveryPoints()); err != nil {
-				return
-			}
-		}
-		// Standard E2B can pause independently of Grasp. Observe that state
-		// without manufacturing a new recovery point; Start owns readiness.
-		status = "stopped"
-	}
-	if row.Status == models.SandboxStatusSaving && observed == string(models.SandboxObservationRunning) {
-		status = "running"
-	}
-	if row.Status == models.SandboxStatusSaving && status == string(models.SandboxObservationError) {
-		return // uncertain archive state stays retryable and continues to occupy capacity
-	}
-	if row.Status == models.SandboxStatusResuming && kind == models.SandboxRecoveryKindSnapshot && observed == string(models.SandboxObservationRunning) {
-		status = "running"
-	}
-	message := prompts.Text(s.rowLanguage(row), prompts.StatusRestartReconciled, nil)
-	if err := sandboxrecords.NewRecords(s.db).ReconcileRecovery(row.ID, row.Status, kind, status, message); err != nil {
-		return
-	}
-	if row.Purpose == models.SandboxPurposeSolo {
-		sessionStatus := models.SoloStatusStopped
-		if status == string(models.SandboxObservationRunning) {
-			sessionStatus = models.SoloStatusRunning
-		}
-		s.db.Model(&models.SoloSession{}).Where("sandbox_id = ? AND status IN ?", row.ID, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusStopping}).Update("status", sessionStatus)
-		s.invokeSoloPausedHook(row.ID)
-	}
 }

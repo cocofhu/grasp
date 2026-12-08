@@ -1,11 +1,19 @@
 package services
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"gorm.io/gorm"
@@ -17,6 +25,12 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 	s.SetCodexLogins(nil)
 	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return ErrSandboxLimit{Max: limit} })
 	s.archives = sandboxops.RecoveryArchives{Store: func() solobackup.Store { return s.backups }}
+	s.sweepRecovery = (sandboxops.RecoverySweep{
+		Records: sandboxrecords.NewRecords(db), Runs: sandboxrecovery.New(db), Solo: solo.NewRecords(db),
+		CancelRun: s.CancelRunSandboxes, Destroy: s.Destroy, Reclaim: s.Reclaim, Paused: s.invokeSoloPausedHook,
+		Lock: s.lockSoloRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState,
+		Gateway: s.Manager, Language: s.recoveryLanguage, Keep: s.keepRecoveryPoints,
+	}).Retry
 	s.soloResident = soloResidentPorts{
 		language:     soloSessionLanguage,
 		appliedAgent: s.appliedSoloAgent,
@@ -40,4 +54,21 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 		s.soloScope = sandboxops.BindScope(host, SandboxScopes(db, agents))
 	}
 	return s
+}
+
+func (s *SandboxService) loadRecoveryState(id uint) (sandboxops.RecoveryState, error) {
+	row, err := s.Get(id)
+	if err != nil {
+		return sandboxops.RecoveryState{}, err
+	}
+	_, hasArchive := latestRecoveryPoint(row)
+	return sandboxops.RecoveryState{
+		Purpose: row.Purpose, Status: row.Status, Phase: row.RecoveryPhase, Kind: row.RecoveryKind,
+		HasUsableArchive: hasArchive,
+		FinishRelease:    func(ctx context.Context) error { return s.finishSavedRelease(ctx, row) },
+	}, nil
+}
+
+func (s *SandboxService) recoveryLanguage(row sandboxapi.RecoveryCandidate) lang.Tag {
+	return sandboxLanguageFor(s.db, row.Purpose == models.SandboxPurposeSolo, row.ThreadID, row.RunID, row.NodeID, s.soloResident.language)
 }

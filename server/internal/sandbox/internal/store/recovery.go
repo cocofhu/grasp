@@ -65,10 +65,20 @@ func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, m
 	}).Error
 }
 
-func (s *Records) RecoveryCandidates() ([]models.Sandbox, error) {
+func (s *Records) RecoveryCandidates() ([]sandboxapi.RecoveryCandidate, error) {
 	var rows []models.Sandbox
-	err := s.connection().Find(&rows).Error
-	return rows, err
+	if err := s.connection().Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	candidates := make([]sandboxapi.RecoveryCandidate, len(rows))
+	for i, row := range rows {
+		candidates[i] = sandboxapi.RecoveryCandidate{
+			ID: row.ID, Name: row.Name, RunID: row.RunID, NodeID: row.NodeID, ThreadID: row.ThreadID,
+			Purpose: row.Purpose, Status: row.Status, Phase: row.RecoveryPhase,
+			CleanupPending: row.CleanupPending, HasRecoveryPoints: len(row.RecoveryPoints) != 0,
+		}
+	}
+	return candidates, nil
 }
 
 func (s *Records) MarkCleanupPending(id uint) (bool, error) {

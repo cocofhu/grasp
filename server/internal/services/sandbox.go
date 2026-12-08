@@ -64,15 +64,16 @@ type SandboxService struct {
 	gitCredential        envauth.GitCredentialFunc
 	project              func(id string) (name, email, credentialID string, ok bool)
 	// Atomic tunables are read from lifecycle and admission paths under different locks.
-	idleTTL    atomic.Int64
-	max        atomic.Int64
-	capacityMu sync.Mutex
-	admission  sandboxAdmission
-	backups    solobackup.Store
-	archives   residentRecoveryArchives
-	changes    workspacechanges.BindCapture
-	backupKeep atomic.Int64
-	soloBusy   func(uint) bool
+	idleTTL       atomic.Int64
+	max           atomic.Int64
+	capacityMu    sync.Mutex
+	admission     sandboxAdmission
+	backups       solobackup.Store
+	archives      residentRecoveryArchives
+	sweepRecovery func(context.Context)
+	changes       workspacechanges.BindCapture
+	backupKeep    atomic.Int64
+	soloBusy      func(uint) bool
 	// soloOnDestroy tells the Solo service a purpose=solo sandbox is gone.
 	soloOnDestroy   func(sandboxID uint)
 	soloOnRecovered func(sandboxID uint)
