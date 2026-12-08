@@ -102,11 +102,7 @@ func runToken(t *testing.T, hn *harness, runID string) string {
 }
 
 func newPreviewFixture(db *gorm.DB, mgr *sandbox.Manager) *preview.Service {
-	return previewtest.New(db, mgr, preview.Options{
-		SandboxLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
-			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
-		},
-	})
+	return previewtest.New(db, mgr, preview.Options{})
 }
 
 func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
@@ -185,23 +181,26 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	wfSvc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	h := &handlers.Handlers{
-		WF:                wfSvc,
-		WorkflowEdit:      wfSvc,
-		WorkflowHistory:   wfSvc,
-		Workspace:         workspaceSvc,
-		Runs:              runmodule.New(db),
-		Inbox:             services.NewInboxService(db, runmodule.New(db)),
-		VisitModels:       services.NewVisitModels(db),
-		Arts:              artifactModule.API(),
-		APIKeys:           identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
-		Agents:            skills,
-		AgentWorkspace:    skills,
-		SharedAgent:       sharedAgent,
-		Dash:              services.NewDashboardService(db, workspaceSvc),
-		Sbx:               sbx,
-		SandboxGuest:      services.NewSandboxGuest(sbx),
-		Eng:               eng,
-		MCP:               host,
+		WF:              wfSvc,
+		WorkflowEdit:    wfSvc,
+		WorkflowHistory: wfSvc,
+		Workspace:       workspaceSvc,
+		Runs:            runmodule.New(db),
+		Inbox:           services.NewInboxService(db, runmodule.New(db)),
+		VisitModels:     services.NewVisitModels(db),
+		Arts:            artifactModule.API(),
+		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
+		Agents:          skills,
+		AgentWorkspace:  skills,
+		SharedAgent:     sharedAgent,
+		Dash:            services.NewDashboardService(db, workspaceSvc),
+		Sbx:             sbx,
+		SandboxGuest:    services.NewSandboxGuest(sbx),
+		Eng:             eng,
+		MCP:             host,
+		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
+			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+		},
 		Auth:              authSvc,
 		Issues:            issues,
 		Audit:             auditSvc,

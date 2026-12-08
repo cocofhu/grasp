@@ -63,6 +63,7 @@ type Handlers struct {
 	MCP                 *mcp.Host
 	Solo                *services.SoloService
 	Preview             registryapi.Access
+	PreviewLanguage     registryapi.SandboxLanguage
 	Issues              registryapi.Feedback
 	Notifications       *services.NotificationService
 	Settings            *services.SettingsService

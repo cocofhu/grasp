@@ -520,9 +520,6 @@ func main() {
 	previewSvc := preview.New(db, sbxMgr, preview.Options{
 		Agents: agentSvc, Runs: runSvc, Sandboxes: sandboxrecords.NewPreviewRecords(db),
 		ShowDesktopURL: browserSvc.ShowURL,
-		SandboxLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
-			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
-		},
 	})
 	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
@@ -580,23 +577,26 @@ func main() {
 	githubDevice := services.NewGitHubDeviceFlowService(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
 	credentialSvc.SetGitHubLoginLookup(githubDevice.LookupLogin)
 	h := &handlers.Handlers{
-		WF:                  wfSvc,
-		WorkflowEdit:        wfSvc,
-		WorkflowHistory:     wfSvc,
-		Workspace:           workspaceSvc,
-		Runs:                runSvc,
-		Inbox:               services.NewInboxService(db, runSvc),
-		VisitModels:         services.NewVisitModels(db),
-		Arts:                artifactModule.API(),
-		APIKeys:             identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
-		Agents:              agentSvc,
-		AgentWorkspace:      agentSvc,
-		SharedAgent:         sharedAgentSvc,
-		Dash:                services.NewDashboardService(db, workspaceSvc),
-		Sbx:                 sbxSvc,
-		SandboxGuest:        services.NewSandboxGuest(sbxSvc),
-		Changes:             changes.Reader(),
-		Preview:             previewSvc,
+		WF:              wfSvc,
+		WorkflowEdit:    wfSvc,
+		WorkflowHistory: wfSvc,
+		Workspace:       workspaceSvc,
+		Runs:            runSvc,
+		Inbox:           services.NewInboxService(db, runSvc),
+		VisitModels:     services.NewVisitModels(db),
+		Arts:            artifactModule.API(),
+		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
+		Agents:          agentSvc,
+		AgentWorkspace:  agentSvc,
+		SharedAgent:     sharedAgentSvc,
+		Dash:            services.NewDashboardService(db, workspaceSvc),
+		Sbx:             sbxSvc,
+		SandboxGuest:    services.NewSandboxGuest(sbxSvc),
+		Changes:         changes.Reader(),
+		Preview:         previewSvc,
+		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
+			return services.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+		},
 		Issues:              issueSvc,
 		Notifications:       notificationSvc,
 		Eng:                 eng,

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
@@ -17,5 +16,4 @@ type Access interface {
 	SandboxForRunNode(runID, nodeID string) (string, bool)
 	PreviewSandbox(runID, nodeID string) (sandboxapi.PreviewBinding, bool)
 	SoloPreviewSession(runID, user string) (sandboxapi.PreviewBinding, bool)
-	SandboxAgentLanguage(solo bool, threadID, runID, nodeID string) lang.Tag
 }

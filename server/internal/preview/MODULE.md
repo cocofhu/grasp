@@ -4,7 +4,8 @@ Preview owns app registrations, feedback, and Live session storage. MCP owns
 its transport and tools. Both MCP and HTTP use the same registrations and
 binding lookups. Run supplies the workflow identity and the graph grant.
 Sandbox supplies the current node or Solo binding and updates the Solo pin.
-The server supplies the desktop callback and sandbox language lookup.
+The server supplies the desktop callback to Preview and the language lookup
+to the HTTP handlers.
 
 `api.Access` supplies the preview binding and health operations used by HTTP.
 `api.Feedback` serves human reports. `api.GateFeedback` supplies unresolved

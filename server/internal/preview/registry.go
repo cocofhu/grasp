@@ -32,11 +32,10 @@ type Service struct {
 
 // Options supplies the owners of preview inputs and optional desktop support.
 type Options struct {
-	Agents          agentapi.Getter
-	Runs            runapi.PreviewCatalog
-	Sandboxes       sandboxapi.PreviewRecords
-	ShowDesktopURL  func(ctx context.Context, sandboxName, ip, url string) error
-	SandboxLanguage func(solo bool, threadID, runID, nodeID string) lang.Tag
+	Agents         agentapi.Getter
+	Runs           runapi.PreviewCatalog
+	Sandboxes      sandboxapi.PreviewRecords
+	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
 }
 
 // New opens preview registrations on the application's database connection.
@@ -46,14 +45,6 @@ func New(db *gorm.DB, mgr *sandbox.Manager, opts Options) *Service {
 
 // SetAgentsForTest replaces the Agent reader for test fixtures that exercise catalog changes.
 func (s *Service) SetAgentsForTest(agents agentapi.Getter) { s.opts.Agents = agents }
-
-// SandboxAgentLanguage returns the language of the Agent bound to this sandbox.
-func (s *Service) SandboxAgentLanguage(solo bool, threadID, runID, nodeID string) lang.Tag {
-	if s == nil || s.opts.SandboxLanguage == nil {
-		return lang.Default
-	}
-	return s.opts.SandboxLanguage(solo, threadID, runID, nodeID)
-}
 
 func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 	var exposeKey *string

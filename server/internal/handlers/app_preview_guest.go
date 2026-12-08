@@ -130,7 +130,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 	requests := make(chan previewGuestRequest, 1)
 	go readPreviewGuestRequests(ctx, cancel, conn, requests, &previewGuestTurns{})
 	go h.watchAppPreviewChat(ctx, cancel, conn, claims)
-	language := h.Preview.SandboxAgentLanguage(target.Solo, target.ThreadID, target.RunID, target.NodeID)
+	language := h.PreviewLanguage.Resolve(target.Solo, target.ThreadID, target.RunID, target.NodeID)
 	readerLanguage := requestLanguage(c)
 	var client *sandbox.ACPClient
 	var closeChat func()
