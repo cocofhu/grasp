@@ -13,7 +13,7 @@
   "internal/codexoauth/rejection.go#LegacyGatewayRepaste": "Older sandbox runtimes report a refused Codex login as text. Remove after those runtimes are retired and no retained login failure needs text-based recovery.",
   "internal/codexoauth/rejection.go#LegacyRepasteMark": "Older servers and gateways share this refused-login phrase. Remove after all supported producers send structured failures and old records can no longer trigger recovery.",
   "internal/notification/title.go#noisyNotificationTitle": "Recognizes progress wording in notification titles in both languages.",
-  "internal/services/onboarding.go#OnboardingWorkflowName": "Chinese name of the default workflow, matched to find it again; OnboardingWorkflowNameEN sits beside it.",
-  "internal/services/onboarding_names.go#onboardingLocaleZH": "Chinese copy of the onboarding names; onboardingLocaleEN holds the English.",
+  "internal/onboarding/internal/app/onboarding.go#OnboardingWorkflowName": "Chinese name of the default workflow, matched to find it again; OnboardingWorkflowNameEN sits beside it.",
+  "internal/onboarding/internal/app/onboarding_names.go#onboardingLocaleZH": "Chinese copy of the onboarding names; onboardingLocaleEN holds the English.",
   "internal/agentcatalog/internal/app/team_embed.go#TeamEngineerTemplates": "Role labels that name the Chinese built-in Agents; English Agents use their own names."
 }

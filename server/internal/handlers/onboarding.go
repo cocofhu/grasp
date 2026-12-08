@@ -9,13 +9,13 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 
 	"github.com/gin-gonic/gin"
 )
 
 // BootstrapOnboarding handles POST /api/workspace/bootstrap-onboarding.
-// Binds saved models and Git authorizations to the built-in team and role-free Solo Agent, then publishes 默认工作流.
+// Binds saved models and Git authorizations to the built-in team and role-free Solo Agent, then publishes the default workflow.
 // It never starts a Run. Missing modelConfigurationId or an invalid team → 400 with no partial
 // resources created.
 func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
@@ -23,7 +23,7 @@ func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusInternalServerError, apperr.OnboardingUnavailable, "onboarding unavailable", nil))
 		return
 	}
-	var req services.OnboardingBootstrapRequest
+	var req onboardingapi.OnboardingBootstrapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -31,10 +31,10 @@ func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 	result, err := h.Onboarding.Bootstrap(req)
 	if err != nil {
 		switch {
-		case errors.Is(err, services.ErrOnboardingModelRequired),
+		case errors.Is(err, onboardingapi.ErrOnboardingModelRequired),
 			errors.Is(err, agentcatalog.ErrInvalidAgentName),
 			errors.Is(err, agentcatalog.ErrInvalidAcpBackend),
-			errors.Is(err, services.ErrOnboardingInvalidTeam):
+			errors.Is(err, onboardingapi.ErrOnboardingInvalidTeam):
 			writeErrorStatus(c, http.StatusBadRequest, err)
 		case isSecretsKeyErr(err):
 			writeSecretsKeyErr(c, err)
@@ -52,7 +52,7 @@ func (h *Handlers) CreateWorkflowFromBaseline(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusInternalServerError, apperr.BaselineWorkflowUnavailable, "baseline workflow service unavailable", nil))
 		return
 	}
-	var req services.CreateBaselineWorkflowRequest
+	var req onboardingapi.CreateBaselineWorkflowRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return

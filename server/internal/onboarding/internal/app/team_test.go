@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"errors"
@@ -8,13 +8,18 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	"github.com/cocofhu/grasp/internal/credential"
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/workspace"
+	"github.com/cocofhu/grasp/internal/workspace/workspacetest"
 
 	"github.com/cocofhu/grasp/internal/filestore"
 	"gorm.io/driver/sqlite"
@@ -37,7 +42,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	if err := db.Create(&models.Workspace{ID: models.WorkspaceID, Name: models.DefaultWorkspaceName}).Error; err != nil {
 		t.Fatal(err)
 	}
-	team := NewTeamService(workspace.New(db), skills)
+	team := NewTeamService(workspace.New(db), skills, nil)
 	initTeamModel(t, team, db)
 	var alternate modelconfigtest.Configuration
 	if err := db.First(&alternate, "id = ?", "model-team").Error; err != nil {
@@ -48,7 +53,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sess, err := team.Bootstrap(TeamBootstrapRequest{
+	sess, err := team.Bootstrap(api.TeamBootstrapRequest{
 		Prefix:                "Demo",
 		ModelConfigurationID:  "model-team",
 		ModelConfigurationIDs: []string{"model-team", "model-team-alt"},
@@ -59,7 +64,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var cur TeamBootstrapSession
+	var cur api.TeamBootstrapSession
 	for i := 0; i < 80; i++ {
 		cur, err = team.GetSession(sess.ID)
 		if err != nil {
@@ -110,7 +115,7 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 	if err := db.Create(&models.Workspace{ID: models.WorkspaceID, Name: models.DefaultWorkspaceName}).Error; err != nil {
 		t.Fatal(err)
 	}
-	team := NewTeamService(workspace.New(db), skills)
+	team := NewTeamService(workspace.New(db), skills, nil)
 	initTeamModel(t, team, db)
 
 	_, err = team.CreateAgentFromTemplate(CreateFromTemplateArgs{
@@ -127,16 +132,17 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 		Name:                 "X实现工程师",
 		ModelConfigurationID: "model-team",
 	})
-	if !errors.Is(err, ErrTeamAgentConflict) {
+	if !errors.Is(err, api.ErrTeamAgentConflict) {
 		t.Fatalf("want conflict, got %v", err)
 	}
 }
 
 func initTeamModel(t *testing.T, team *TeamService, db *gorm.DB) {
 	t.Helper()
-	setCredentialKey(t)
-	team.Credentials = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	credential, err := team.Credentials.Create(CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Team key", Value: "test-key"})
+	credentialtest.SetKey(t)
+	team.models = NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
+	credentials := credential.New(db, nil)
+	credential, err := credentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Team key", Value: "test-key"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,15 +160,15 @@ func initTeamModel(t *testing.T, team *TeamService, db *gorm.DB) {
 	})
 }
 func TestTeamRequiresSavedModel(t *testing.T) {
-	db := newTestDB(t)
-	if _, err := createWorkspaceFixture(db, "Team", ""); err != nil {
+	db := openOnboardingTestDB(t)
+	if err := workspacetest.SeedProfile(db, "Team", ""); err != nil {
 		t.Fatal(err)
 	}
 	agents := agentcatalogtest.New(t.TempDir())
-	team := NewTeamService(workspace.New(db), agents)
-	team.Credentials = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	_, err := team.Bootstrap(TeamBootstrapRequest{Prefix: "Demo"})
-	if !errors.Is(err, ErrTeamValidation) {
+	models := NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
+	team := NewTeamService(workspace.New(db), agents, models)
+	_, err := team.Bootstrap(api.TeamBootstrapRequest{Prefix: "Demo"})
+	if !errors.Is(err, api.ErrTeamValidation) {
 		t.Fatalf("want model selection error, got %v", err)
 	}
 	if len(agents.List()) != 0 {

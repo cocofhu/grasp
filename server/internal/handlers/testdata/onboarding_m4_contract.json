@@ -1,0 +1,97 @@
+{
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "idempotent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentIds": [
+        "Clarify",
+        "Implement",
+        "TestReview",
+        "Deliver"
+      ],
+      "published": true,
+      "soloAgentId": "Solo",
+      "workflowId": "\u003cpublished-workflow\u003e"
+    }
+  },
+  "invalid_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "invalid_team": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "onboarding_template_required",
+      "error": "template \"clarify\" is required",
+      "message": "template \"clarify\" is required",
+      "params": {
+        "template": "clarify"
+      }
+    }
+  },
+  "missing_model": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "onboarding_model_required",
+      "error": "modelConfigurationId is required",
+      "message": "modelConfigurationId is required"
+    }
+  },
+  "publish": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentIds": [
+        "Clarify",
+        "Implement",
+        "TestReview",
+        "Deliver"
+      ],
+      "published": true,
+      "soloAgentId": "Solo",
+      "workflowId": "\u003cpublished-workflow\u003e"
+    }
+  },
+  "service_unavailable": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "onboarding_unavailable",
+      "error": "onboarding unavailable",
+      "message": "onboarding unavailable"
+    }
+  },
+  "unknown_model": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_configuration_not_found",
+      "error": "model configuration not found",
+      "message": "model configuration not found"
+    }
+  }
+}

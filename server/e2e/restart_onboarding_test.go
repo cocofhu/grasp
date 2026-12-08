@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
@@ -70,7 +71,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		Agents:         agents,
 		AgentWorkspace: agents,
 		Credentials:    credentials,
-		Onboarding:     services.NewOnboardingService(agents, shared, workflows, workflows, credentials),
+		Onboarding:     onboarding.New(agents, shared, workflows, workflows, onboarding.NewModelSelection(configurations, connections.Resolve), nil),
 	}
 	connectionHandlers := &handlers.ModelConnectionHandlers{Service: connections}
 	configurationHandlers := &handlers.ModelConfigurationHandlers{Service: configurations}
