@@ -1,4 +1,4 @@
-package services
+package inbox
 
 import (
 	"testing"
@@ -638,10 +638,7 @@ func TestPendingInboxItemsStayListedWhenReplying(t *testing.T) {
 func TestLatestMessageAt(t *testing.T) {
 	fallback := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	later := fallback.Add(time.Hour)
-	msgs := []models.ReactMessage{
-		{At: fallback.Format(time.RFC3339)},
-		{At: later.Format(time.RFC3339)},
-	}
+	msgs := []string{fallback.Format(time.RFC3339), later.Format(time.RFC3339)}
 	got := latestMessageAt(msgs, fallback)
 	if !got.Equal(later) {
 		t.Fatalf("latest: got %v want %v", got, later)
@@ -654,10 +651,10 @@ func TestLatestMessageAt(t *testing.T) {
 // TestClarifyInboxKindTakeover: a taken-over auto node is filed as review.
 func TestClarifyInboxKindTakeover(t *testing.T) {
 	auto := &models.Node{Type: "agent", Caps: testAutoCaps}
-	if got := clarifyInboxKindFor(auto, models.ReactConversation{Takeover: true}); got != "review" {
+	if got := clarifyInboxKindFor(auto, true); got != "review" {
 		t.Fatalf("takeover kind=%q", got)
 	}
-	if got := clarifyInboxKindFor(auto, models.ReactConversation{}); got != "clarify" {
+	if got := clarifyInboxKindFor(auto, false); got != "clarify" {
 		t.Fatalf("plain kind=%q", got)
 	}
 }

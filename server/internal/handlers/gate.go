@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/inbox/sharestatus"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -398,7 +399,7 @@ func (h *Handlers) attachInboxReplying(items []any) {
 	if h.Eng == nil {
 		return
 	}
-	services.AttachInboxReplyingState(items, func(runID, nodeID string) bool {
+	inbox.AttachInboxReplyingState(items, func(runID, nodeID string) bool {
 		waiting, thinking := h.Eng.ReviewSessionState(runID, nodeID)
 		return thinking || waiting > 0
 	})

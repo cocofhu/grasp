@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -43,11 +43,11 @@ func (h *Handlers) RunInboxContext(c *gin.Context) {
 	}
 
 	switch kind {
-	case services.InboxKindGate:
+	case inbox.InboxKindGate:
 		h.inboxContextGate(c, runID, nodeID, iteration)
-	case services.InboxKindClarify:
+	case inbox.InboxKindClarify:
 		h.inboxContextClarify(c, runID, nodeID, iteration)
-	case services.InboxKindClarifyStarting:
+	case inbox.InboxKindClarifyStarting:
 		h.inboxContextStarting(c, run, nodeID, iteration)
 	default:
 		writeInboxLeftPending(c)
@@ -74,7 +74,7 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 	}
 
 	gateNode := run.Graph.FindNode(gateNodeID)
-	upstreamIDs := services.GateUpstreamNodeIDs(gateNode)
+	upstreamIDs := inbox.GateUpstreamNodeIDs(gateNode)
 	slimExecs := h.Inbox.SlimNodeExecutions(runID, upstreamIDs)
 
 	out := gin.H{
@@ -118,7 +118,7 @@ func (h *Handlers) inboxContextStarting(c *gin.Context, run models.Run, nodeID s
 		"iteration": iteration,
 		"turns":     []models.ReactMessage{},
 		"done":      false,
-		"label":     services.ClarifyLabel(run.Graph, nodeID),
+		"label":     inbox.ClarifyLabel(run.Graph, nodeID),
 		"starting":  true,
 	}
 	// The launcher's opening message waits for the agent; the inbox shows it as queued.
@@ -138,7 +138,7 @@ func (h *Handlers) inboxContextStarting(c *gin.Context, run models.Run, nodeID s
 }
 
 func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, iteration int) {
-	conv, run, ok := h.Inbox.ClarifyContext(runID, nodeID, iteration)
+	conv, run, ok := h.Runs.InboxClarifyContext(runID, nodeID, iteration)
 	if !ok {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.DialogueNotFound, "The conversation for this node and visit was not found", nil))
 		return
@@ -150,7 +150,7 @@ func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, ite
 	}
 
 	clarifyNode := run.Graph.FindNode(nodeID)
-	slimIDs := services.ClarifySlimNodeIDs(clarifyNode, nodeID, arts)
+	slimIDs := inbox.ClarifySlimNodeIDs(clarifyNode, nodeID, arts)
 	slimExecs := h.Inbox.SlimNodeExecutions(runID, slimIDs)
 
 	clarify := gin.H{
@@ -158,7 +158,7 @@ func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, ite
 		"iteration": conv.Iteration,
 		"turns":     models.WithReplyOutcomes(conv.Turns()),
 		"done":      conv.Done,
-		"label":     services.ClarifyLabel(run.Graph, conv.NodeID),
+		"label":     inbox.ClarifyLabel(run.Graph, conv.NodeID),
 	}
 	if name := strings.TrimSpace(conv.PreviewArtifact); name != "" {
 		clarify["previewArtifact"] = name

@@ -26,7 +26,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
@@ -270,7 +270,7 @@ func TestEffectiveNodeTakeoverReadsAsReview(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverPlainGraph(capsPlain))
 	run := insertRunningVisit(t, env, models.NodeModeManual)
 	n := runmodule.EffectiveNode(env.db, run, "impl")
-	if n == nil || !n.Caps.ReviewEnabled() || !services.IsShareableReviewSession(n) {
+	if n == nil || !n.Caps.ReviewEnabled() || !sharefacts.IsShareableReviewSession(n) {
 		t.Fatalf("live takeover must read as a shareable review node: %+v", n)
 	}
 	if run.Graph.FindNode("impl").Caps.Review {
