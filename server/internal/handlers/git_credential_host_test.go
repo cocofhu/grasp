@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -35,7 +35,7 @@ func TestGitCredentialHostHTTPContract(t *testing.T) {
 			t.Fatalf("invalid host returned status %d", response.Code)
 		}
 	}
-	if err := hn.db.Create(&models.Credential{ID: "standalone-url", Name: "GitLab URL", Type: "git", Provider: "gitlab_url", EnvKey: "GITLAB_URL"}).Error; err != nil {
+	if err := hn.db.Create(&credentialtest.Record{ID: "standalone-url", Name: "GitLab URL", Type: "git", Provider: "gitlab_url", EnvKey: "GITLAB_URL"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	response = hn.do(http.MethodGet, "/api/workspace/credentials", nil)

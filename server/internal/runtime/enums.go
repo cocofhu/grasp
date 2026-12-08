@@ -50,16 +50,3 @@ const (
 	traeRegionChina         traeRegion = "china"
 	traeRegionInternal      traeRegion = "internal"
 )
-
-// codexAuthMode identifies known auth_mode values in a Codex login file.
-//
-//grasp:enum
-type codexAuthMode string
-
-const (
-	codexAuthModeAPIKeyLegacy      codexAuthMode = "apikey"
-	codexAuthModeAPIKeySnake       codexAuthMode = "api_key"
-	codexAuthModeAPIKeyHyphen      codexAuthMode = "api-key"
-	codexAuthModeChatGPT           codexAuthMode = "chatgpt"
-	codexAuthModeChatGPTAuthTokens codexAuthMode = "chatgpt_auth_tokens"
-)
