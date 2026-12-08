@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
@@ -50,8 +51,8 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	agents := services.NewAgentService(t.TempDir())
-	shared := services.NewSharedAgentService(t.TempDir())
+	agents := agentcatalogtest.New(t.TempDir())
+	shared := agentcatalogtest.NewShared(t.TempDir())
 	credentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	connections := modelconfig.NewConnections(db)
 	configurations := modelconfig.NewConfigurations(db)
@@ -61,8 +62,10 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		return err
 	})
 	h := &handlers.Handlers{
-		Agents: agents, Credentials: credentials,
-		Onboarding: services.NewOnboardingService(agents, shared, workflows, credentials),
+		Agents:         agents,
+		AgentWorkspace: agents,
+		Credentials:    credentials,
+		Onboarding:     services.NewOnboardingService(agents, shared, workflows, credentials),
 	}
 	connectionHandlers := &handlers.ModelConnectionHandlers{Service: connections}
 	configurationHandlers := &handlers.ModelConfigurationHandlers{Service: configurations}

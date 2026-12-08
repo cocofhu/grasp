@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -71,7 +74,7 @@ func TestSandboxLaunchPreparedSpec(t *testing.T) {
 	}
 	agent.Env = map[string]string{"FEATURE": "agent", "AGENT_ONLY": "yes", "DEMO_MCP_HEADER": "fixture"}
 	agent.Layout.ConfigRoot, agent.Layout.WorkspaceDir = "/root/fixture-config", "/root/fixture-workspace"
-	agent.MCP = []MCPServer{
+	agent.MCP = []agentapi.MCPServer{
 		{Name: "Grasp-Tool", URL: "https://unselected.example/mcp"},
 		{Name: "Docs", URL: "https://docs.example/mcp", Headers: map[string]string{"X-Fixture": "${DEMO_MCP_HEADER}"}},
 		{Name: "Local", Command: "fixture-command", Args: []string{"--first", "${AGENT_ONLY}"}, Env: map[string]string{"VALUE": "${DEMO_REFERENCE}"}},
@@ -85,7 +88,7 @@ func TestSandboxLaunchPreparedSpec(t *testing.T) {
 		{ProjectID: "docs", RepoURL: "https://github.com/example/docs.git", RepoDirName: "docs", Branch: "stable"},
 		{ProjectID: "docs", RepoURL: "https://github.com/example/duplicate.git", RepoDirName: "docs"},
 	}
-	platform := []sandbox.MCPServerSpec{{Name: GraspToolMCP, URL: "https://control.example/mcp/runs/fixture"}}
+	platform := []sandbox.MCPServerSpec{{Name: agentcatalog.GraspToolMCP, URL: "https://control.example/mcp/runs/fixture"}}
 	high, fast, empty := "high", "fast", ""
 	cases := []struct {
 		name string

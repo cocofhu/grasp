@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -221,10 +223,9 @@ func (e *Engine) SetMaxConcurrent(n int) {
 	e.signalDispatch()
 }
 
-// SkillLookup is the narrow Agent catalog port used by the agent_profile
-// gate. Composition root injects *services.AgentService.
+// SkillLookup reads the saved Agent profiles referenced by workflow nodes.
 type SkillLookup interface {
-	Get(name string) (services.Agent, bool)
+	Get(name string) (agentapi.Agent, bool)
 }
 
 // IssueResolver is the narrow preview-issue port used on gate resume.

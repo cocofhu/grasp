@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pack.sh — 将内置角色包打成可经 Agent Studio ImportZIP 导入的 ZIP
 #
-# 角色包只有一份来源：server/internal/services/team_embed/<AgentName>/
+# 角色包只有一份来源：server/internal/agentcatalog/internal/app/team_embed/<AgentName>/
 # （中文 workspace/，英文 workspace.en/），服务端内嵌和本脚本都读这里。
 #
 # 用法:
@@ -21,7 +21,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SOURCE="${ROOT}/../server/internal/services/team_embed"
+SOURCE="${ROOT}/../server/internal/agentcatalog/internal/app/team_embed"
 DIST="${ROOT}/dist"
 LANG_TAG="zh-CN"
 TARGET="all"

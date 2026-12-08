@@ -11,6 +11,11 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -59,7 +64,7 @@ func TestOnboardingBootstrapCreatesTeamAndDefaultWorkflow(t *testing.T) {
 		t.Fatalf("shared Agent must default to the browser MCP: %+v", shared.MCP)
 	}
 
-	for _, name := range services.OnboardingAgentNames {
+	for _, name := range agentcatalog.CanonicalOnboardingNames(lang.ZH) {
 		a, ok := svc.Skills.Get(name)
 		if !ok {
 			t.Fatalf("agent %s missing", name)
@@ -189,7 +194,7 @@ func TestOnboardingBootstrapBindsWizardRepoWithItsGitSettings(t *testing.T) {
 func TestOnboardingBootstrapSeedsSharedBrowserMCPOnce(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	cfg := svc.SharedAgent.Get()
-	cfg.MCP = []services.MCPServer{{Name: "chrome-devtools", Command: "custom-browser"}}
+	cfg.MCP = []agentapi.MCPServer{{Name: "chrome-devtools", Command: "custom-browser"}}
 	if err := svc.SharedAgent.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +243,7 @@ func TestOnboardingBootstrapIdempotent(t *testing.T) {
 	if r1.WorkflowID != r2.WorkflowID {
 		t.Fatalf("workflow id changed: %s vs %s", r1.WorkflowID, r2.WorkflowID)
 	}
-	if len(svc.Skills.List()) != len(services.OnboardingAgentNames)+1 {
+	if len(svc.Skills.List()) != len(agentcatalog.CanonicalOnboardingNames(lang.ZH))+1 {
 		t.Fatalf("agents doubled: %d", len(svc.Skills.List()))
 	}
 	if r1.SoloAgentID != services.OnboardingSoloAgentName || r2.SoloAgentID != r1.SoloAgentID {
@@ -259,7 +264,7 @@ func TestEnglishOnboardingPublishesLanguageWithLegacyAgent(t *testing.T) {
 	if _, err := svc.Bootstrap(req); err != nil {
 		t.Fatal(err)
 	}
-	agent, _ := svc.Skills.Get(services.OnboardingAgentNamesEN[0])
+	agent, _ := svc.Skills.Get(agentcatalog.CanonicalOnboardingNames(lang.EN)[0])
 	agent.Language = ""
 	if err := svc.Skills.Save(agent); err != nil {
 		t.Fatal(err)
@@ -505,7 +510,7 @@ func TestOnboardingBootstrapRejectsMissingRole(t *testing.T) {
 
 func TestOnboardingBootstrapKeepsExistingAndFillsMissing(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	kept := services.Agent{Name: "需求澄清", AcpBackend: modelrouting.BackendCursor, Env: map[string]string{"MARKER": "keep"}}
+	kept := agentapi.Agent{Name: "需求澄清", AcpBackend: modelrouting.BackendCursor, Env: map[string]string{"MARKER": "keep"}}
 	if err := svc.Skills.Save(kept); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -557,7 +562,7 @@ func TestOnboardingBootstrapRejectsInvalidTeam(t *testing.T) {
 			{TemplateID: "deliver", Name: "交付"},
 		},
 	})
-	if !errors.Is(err, services.ErrInvalidAgentName) {
+	if !errors.Is(err, agentcatalog.ErrInvalidAgentName) {
 		t.Fatalf("want ErrInvalidAgentName, got %v", err)
 	}
 	if n := len(svc.Skills.List()); n != 0 {
@@ -662,7 +667,7 @@ func TestCreateFromBaselineRejectsIncompleteSet(t *testing.T) {
 
 func TestCreateFromBaselineBindsEnglishSet(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	saveNamedAgents(t, svc, services.OnboardingAgentNamesEN)
+	saveNamedAgents(t, svc, agentcatalog.CanonicalOnboardingNames(lang.EN))
 	wf, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
 		Name:  "english-baseline",
 		Repos: seedRepo(t, svc),
@@ -671,8 +676,8 @@ func TestCreateFromBaselineBindsEnglishSet(t *testing.T) {
 		t.Fatalf("CreateFromBaseline: %v", err)
 	}
 	profiles := baselineAgentProfiles(t, wf)
-	for i, role := range services.TeamEngineerTemplates {
-		want := services.OnboardingAgentNamesEN[i]
+	for i, role := range agentcatalog.TeamTemplates() {
+		want := agentcatalog.CanonicalOnboardingNames(lang.EN)[i]
 		if profiles[role.ID] != want {
 			t.Fatalf("node %s bound to %q, want %q", role.ID, profiles[role.ID], want)
 		}
@@ -680,15 +685,15 @@ func TestCreateFromBaselineBindsEnglishSet(t *testing.T) {
 			t.Fatalf("baseline created Chinese agent %s", role.RoleLabelZH)
 		}
 	}
-	if n := len(svc.Skills.List()); n != len(services.OnboardingAgentNamesEN) {
-		t.Fatalf("agents = %d, want %d", n, len(services.OnboardingAgentNamesEN))
+	if n := len(svc.Skills.List()); n != len(agentcatalog.CanonicalOnboardingNames(lang.EN)) {
+		t.Fatalf("agents = %d, want %d", n, len(agentcatalog.CanonicalOnboardingNames(lang.EN)))
 	}
 	assertNoChineseInGraph(t, wf.Graph)
 }
 
 func TestCreateFromBaselinePrefersChineseWhenBothSetsExist(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	saveNamedAgents(t, svc, append(append([]string{}, services.OnboardingAgentNames...), services.OnboardingAgentNamesEN...))
+	saveNamedAgents(t, svc, append(append([]string{}, agentcatalog.CanonicalOnboardingNames(lang.ZH)...), agentcatalog.CanonicalOnboardingNames(lang.EN)...))
 	before := len(svc.Skills.List())
 	wf, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
 		Name:  "both-sets",
@@ -734,7 +739,7 @@ func TestCreateFromBaselineReusesExistingAgents(t *testing.T) {
 func saveNamedAgents(t *testing.T, svc *services.OnboardingService, names []string) {
 	t.Helper()
 	for _, name := range names {
-		if err := svc.Skills.Save(services.Agent{
+		if err := svc.Skills.Save(agentapi.Agent{
 			Name:         name,
 			AcpBackend:   modelrouting.BackendCursor,
 			ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "model-onboarding"},
@@ -761,7 +766,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 		}
 	})
 	root := t.TempDir()
-	skills := services.NewAgentService(root)
+	skills := agentcatalogtest.New(root)
 	wf := services.NewWorkflowService(db)
 	creds := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	keyRow, err := creds.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
@@ -782,7 +787,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 		_, err := modelconfig.NewConnections(db).Resolve(backend, *binding)
 		return err
 	})
-	svc := services.NewOnboardingService(skills, services.NewSharedAgentService(t.TempDir()), wf, creds)
+	svc := services.NewOnboardingService(skills, agentcatalogtest.NewShared(t.TempDir()), wf, creds)
 	svc.Projects = services.NewProjectService(db)
 	svc.Projects.SetGitCredentialResolver(creds.ResolveGitValue)
 	return svc
@@ -797,8 +802,8 @@ func TestBaselineRequiresConfiguredAgents(t *testing.T) {
 	if len(svc.Skills.List()) != 0 || len(svc.WF.List()) != 0 {
 		t.Fatal("baseline must not manufacture agents/default routes")
 	}
-	for _, name := range services.OnboardingAgentNames {
-		if err := svc.Skills.Save(services.Agent{Name: name, AcpBackend: modelrouting.BackendCursor}); err != nil {
+	for _, name := range agentcatalog.CanonicalOnboardingNames(lang.ZH) {
+		if err := svc.Skills.Save(agentapi.Agent{Name: name, AcpBackend: modelrouting.BackendCursor}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -864,7 +869,7 @@ func TestOnboardingBootstrapCreatesAgentsInWizardLanguage(t *testing.T) {
 	if _, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append(append([]string(nil), services.OnboardingAgentNamesEN...), services.OnboardingSoloAgentName) {
+	for _, name := range append(append([]string(nil), agentcatalog.CanonicalOnboardingNames(lang.EN)...), services.OnboardingSoloAgentName) {
 		agent, ok := svc.Skills.Get(name)
 		if !ok {
 			t.Fatalf("missing Agent %s", name)

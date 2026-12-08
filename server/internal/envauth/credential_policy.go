@@ -37,3 +37,15 @@ func RejectSecretEnvKeys(env map[string]string) error {
 	return apperr.New(http.StatusBadRequest, apperr.SecretEnvKey, "configure secrets as workspace credentials; environment variables cannot hold "+strings.Join(hits, ", "),
 		map[string]any{"keys": hits})
 }
+
+// StripTemplateSecrets drops secret keys so a packaged Agent template can
+// be saved; secrets belong in workspace credentials.
+func StripTemplateSecrets(env map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range StripSecretEnvKeys(env) {
+		if k = strings.TrimSpace(k); k != "" {
+			out[k] = v
+		}
+	}
+	return out
+}

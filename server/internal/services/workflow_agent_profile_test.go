@@ -4,13 +4,15 @@ import (
 	"slices"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-type fakeAgentLookup map[string]Agent
+type fakeAgentLookup map[string]agentapi.Agent
 
-func (f fakeAgentLookup) Get(name string) (Agent, bool) {
+func (f fakeAgentLookup) Get(name string) (agentapi.Agent, bool) {
 	a, ok := f[name]
 	return a, ok
 }

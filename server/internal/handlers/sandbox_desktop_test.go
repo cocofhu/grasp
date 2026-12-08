@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -41,7 +44,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	}
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	agents := services.NewAgentService(t.TempDir())
+	agents := agentcatalogtest.New(t.TempDir())
 	sbx := services.NewSandboxService(db, mgr, agents, mcp.NewHost(services.NewArtifactService(db)), services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}
 	f.h = &Handlers{Sbx: sbx, Agents: agents, Solo: services.NewSoloService(db, nil, agents, nil)}
@@ -121,7 +124,7 @@ func TestListMCPPresets(t *testing.T) {
 	f := newDesktopFixture(t)
 	w := f.do(http.MethodGet, "/api/mcp-presets", "", "")
 	var out struct {
-		Presets []services.MCPPreset `json:"presets"`
+		Presets []agentapi.MCPPreset `json:"presets"`
 	}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Presets) != 4 {
 		t.Fatalf("presets %d %s", w.Code, w.Body.String())

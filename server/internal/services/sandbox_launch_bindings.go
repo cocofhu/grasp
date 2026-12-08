@@ -3,6 +3,8 @@ package services
 import (
 	"strings"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -16,12 +18,12 @@ type sandboxBindings struct {
 	model, git string
 }
 
-func (s *SandboxService) currentBindingFingerprints(agent Agent, repos []models.SessionRepo) (model, git string, err error) {
+func (s *SandboxService) currentBindingFingerprints(agent agentapi.Agent, repos []models.SessionRepo) (model, git string, err error) {
 	bindings, err := s.currentSandboxBindings(agent, repos)
 	return bindings.model, bindings.git, err
 }
 
-func (s *SandboxService) currentSandboxBindings(agent Agent, repos []models.SessionRepo) (sandboxBindings, error) {
+func (s *SandboxService) currentSandboxBindings(agent agentapi.Agent, repos []models.SessionRepo) (sandboxBindings, error) {
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return sandboxBindings{}, errNoModelConfiguration
 	}

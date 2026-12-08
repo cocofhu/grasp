@@ -16,13 +16,13 @@ import (
 
 // Region / site env keys written by Agent Studio or set manually.
 const (
-	EnvCodeBuddyRegion = "GRASP_CODEBUDDY_REGION"
-	EnvTraeRegion      = "GRASP_TRAE_REGION"
-	EnvKimiCodeRegion  = "GRASP_KIMI_CODE_REGION"
+	EnvCodeBuddyRegion = envauth.EnvCodeBuddyRegion
+	EnvTraeRegion      = envauth.EnvTraeRegion
+	EnvKimiCodeRegion  = envauth.EnvKimiCodeRegion
 
-	EnvCodeBuddyInternet = "CODEBUDDY_INTERNET_ENVIRONMENT"
-	EnvCodeBuddyBaseURL  = "CODEBUDDY_BASE_URL"
-	EnvTraeCLIHost       = "TRAECLI_HOST"
+	EnvCodeBuddyInternet = envauth.EnvCodeBuddyInternet
+	EnvCodeBuddyBaseURL  = envauth.EnvCodeBuddyBaseURL
+	EnvTraeCLIHost       = envauth.EnvTraeCLIHost
 
 	CodeBuddyStagingEndpoint = "https://staging-codebuddy.tencent.com"
 	TraeIntlHost             = "https://www.trae.ai"
@@ -56,32 +56,13 @@ func CodeBuddySettingsForEnv(backend clicatalog.Backend, env map[string]string) 
 	}
 }
 
-type codingToolDefault struct {
-	configRoot, runtimeLabel string
-}
-
-func codingToolDefaultFor(b clicatalog.Backend) codingToolDefault {
-	if options, ok := codingToolDefaults[b]; ok {
-		return options
-	}
-	return codingToolDefaults[clicatalog.BackendCursor]
-}
-
 // DefaultConfigRoot returns the protocol default config root for a backend.
-func DefaultConfigRoot(b clicatalog.Backend) string {
-	return codingToolDefaultFor(NormalizeBackend(string(b))).configRoot
-}
+func DefaultConfigRoot(b clicatalog.Backend) string { return clicatalog.DefaultConfigRoot(b) }
 
 // NormalizeBackend returns the trimmed backend when it is a known product
 // backend, or "" when raw is empty or unknown. Use ParseBackend where a missing
 // backend must be reported.
-func NormalizeBackend(raw string) clicatalog.Backend {
-	b := clicatalog.Backend(strings.TrimSpace(raw))
-	if _, ok := codingToolDefaults[b]; ok {
-		return b
-	}
-	return clicatalog.BackendUnset
-}
+func NormalizeBackend(raw string) clicatalog.Backend { return clicatalog.NormalizeBackend(raw) }
 
 // ParseBackend is NormalizeBackend with an error for empty or unknown values;
 // acpBackend is required on every Agent.
@@ -412,5 +393,5 @@ func firstNonEmpty(vals ...string) string {
 
 // AgentRuntimeLabel is the capabilities.agent.runtime string for logging.
 func AgentRuntimeLabel(b clicatalog.Backend) string {
-	return codingToolDefaultFor(b).runtimeLabel
+	return clicatalog.RuntimeLabel(b)
 }

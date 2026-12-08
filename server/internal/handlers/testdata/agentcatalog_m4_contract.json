@@ -1,0 +1,706 @@
+{
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "backend_without_binding": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "",
+      "env": {},
+      "files": [],
+      "layout": {
+        "configRoot": "/root/.cursor",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [],
+      "modelBinding": null
+    }
+  },
+  "bad_shared_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "bad_template": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_invalid",
+      "error": "Bad Request",
+      "message": "Bad Request"
+    }
+  },
+  "create_agent": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "inheritModel": false,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "headers": {
+            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+          },
+          "name": "grasp-tool",
+          "url": "${GRASP_ARTIFACT_URL}"
+        }
+      ],
+      "name": "reviewer"
+    }
+  },
+  "create_second": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": null,
+      "inheritModel": false,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "headers": {
+            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+          },
+          "name": "grasp-tool",
+          "url": "${GRASP_ARTIFACT_URL}"
+        }
+      ],
+      "name": "analyst"
+    }
+  },
+  "cross_site_update": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "delete_agent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "deleted"
+    }
+  },
+  "delete_already_missing": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "deleted"
+    }
+  },
+  "duplicate_create": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_name_taken",
+      "error": "agent already exists",
+      "message": "agent already exists"
+    }
+  },
+  "empty_after_rejected_create": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  },
+  "empty_agents": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  },
+  "empty_shared": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "",
+      "env": {},
+      "files": [],
+      "layout": {
+        "configRoot": "/root/.cursor",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [],
+      "modelBinding": null
+    }
+  },
+  "list_after_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "acpBackend": "opencode",
+        "env": {},
+        "files": null,
+        "inheritModel": false,
+        "layout": {
+          "configRoot": "/root/.config/opencode",
+          "workspaceDir": "/root/workspace"
+        },
+        "mcp": [
+          {
+            "headers": {
+              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+            },
+            "name": "grasp-tool",
+            "url": "${GRASP_ARTIFACT_URL}"
+          }
+        ],
+        "name": "analyst"
+      }
+    ]
+  },
+  "malformed_create": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "mcp_presets": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "presets": [
+        {
+          "id": "grasp-tool",
+          "requiresDesktop": false,
+          "server": {
+            "headers": {
+              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+            },
+            "name": "grasp-tool",
+            "url": "${GRASP_ARTIFACT_URL}"
+          }
+        },
+        {
+          "id": "browser",
+          "requiresDesktop": false,
+          "server": {
+            "args": [
+              "--browser-url=http://127.0.0.1:9222"
+            ],
+            "command": "chrome-devtools-mcp",
+            "name": "chrome-devtools"
+          }
+        },
+        {
+          "id": "desktop",
+          "requiresDesktop": true,
+          "server": {
+            "args": [
+              "mcp"
+            ],
+            "command": "/opt/grasp-runtime/current/bin/grasp-desktop",
+            "name": "desktop"
+          }
+        },
+        {
+          "id": "blender",
+          "requiresDesktop": true,
+          "server": {
+            "command": "/usr/local/bin/blender-mcp",
+            "env": {
+              "BLENDER_MCP_HOST": "127.0.0.1",
+              "BLENDER_MCP_PORT": "6092"
+            },
+            "name": "blender"
+          }
+        }
+      ]
+    }
+  },
+  "missing_agent": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent not found",
+      "message": "agent not found",
+      "params": {
+        "agent": "reviewer"
+      }
+    }
+  },
+  "old_name_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent not found",
+      "message": "agent not found",
+      "params": {
+        "agent": "reviewer"
+      }
+    }
+  },
+  "read_created": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "inheritModel": false,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "headers": {
+            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+          },
+          "name": "grasp-tool",
+          "url": "${GRASP_ARTIFACT_URL}"
+        }
+      ],
+      "name": "reviewer"
+    }
+  },
+  "read_renamed": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "inheritModel": false,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "headers": {
+            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+          },
+          "name": "grasp-tool",
+          "url": "${GRASP_ARTIFACT_URL}"
+        }
+      ],
+      "name": "review"
+    }
+  },
+  "read_shared": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "",
+      "env": {
+        "EDITOR": "example"
+      },
+      "files": [
+        {
+          "content": "Shared instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/config",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "command": "mcp-local",
+          "name": "local"
+        }
+      ],
+      "modelBinding": null
+    }
+  },
+  "read_shared_unavailable": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "shared_agent_unavailable",
+      "error": "Shared Agent settings are unavailable",
+      "message": "Shared Agent settings are unavailable"
+    }
+  },
+  "reject_shared_secret": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "secret_env_key",
+      "error": "configure secrets as workspace credentials; environment variables cannot hold ANTHROPIC_API_KEY",
+      "message": "configure secrets as workspace credentials; environment variables cannot hold ANTHROPIC_API_KEY",
+      "params": {
+        "keys": [
+          "ANTHROPIC_API_KEY"
+        ]
+      }
+    }
+  },
+  "rename_agent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "inheritModel": false,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "headers": {
+            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+          },
+          "name": "grasp-tool",
+          "url": "${GRASP_ARTIFACT_URL}"
+        }
+      ],
+      "name": "review",
+      "updatedWorkflowCount": 0
+    }
+  },
+  "rename_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent not found",
+      "message": "agent not found",
+      "params": {
+        "agent": "missing"
+      }
+    }
+  },
+  "rename_taken": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_name_taken",
+      "error": "agent already exists",
+      "message": "agent already exists"
+    }
+  },
+  "rename_unchanged": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "inheritModel": false,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "headers": {
+            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+          },
+          "name": "grasp-tool",
+          "url": "${GRASP_ARTIFACT_URL}"
+        }
+      ],
+      "name": "reviewer",
+      "updatedWorkflowCount": 0
+    }
+  },
+  "role_templates": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "items": [
+        {
+          "capabilities": {
+            "interaction": "clarify",
+            "reads": [
+              "*"
+            ],
+            "tools": [
+              "ask_question",
+              "set_artifact_preview",
+              "set_preview"
+            ],
+            "writes": [
+              {
+                "required": true,
+                "schema": "clarified_requirement"
+              },
+              {
+                "required": true,
+                "schema": "plan"
+              },
+              {
+                "schema": "research"
+              },
+              {
+                "schema": "root_cause"
+              },
+              {
+                "schema": "page"
+              }
+            ]
+          },
+          "embedName": "ClarifyAgent",
+          "id": "clarify",
+          "roleLabelZh": "需求澄清"
+        },
+        {
+          "capabilities": {
+            "interaction": "auto",
+            "reads": [
+              "*"
+            ],
+            "tools": [
+              "set_preview",
+              "update_plan_status"
+            ],
+            "writes": [
+              {
+                "required": true,
+                "schema": "implementation_result"
+              }
+            ]
+          },
+          "embedName": "ImplementAgent",
+          "id": "implement",
+          "roleLabelZh": "实现"
+        },
+        {
+          "capabilities": {
+            "interaction": "auto",
+            "reads": [
+              "*"
+            ],
+            "tools": [
+              "set_preview"
+            ],
+            "writes": [
+              {
+                "required": true,
+                "schema": "test_result"
+              },
+              {
+                "required": true,
+                "schema": "review"
+              }
+            ]
+          },
+          "embedName": "TestReviewAgent",
+          "id": "test_review",
+          "roleLabelZh": "测试评审"
+        },
+        {
+          "capabilities": {
+            "interaction": "auto",
+            "reads": [
+              "*"
+            ],
+            "writes": [
+              {
+                "required": true,
+                "schema": "merge_request"
+              }
+            ]
+          },
+          "embedName": "DeliverAgent",
+          "id": "deliver",
+          "roleLabelZh": "交付"
+        }
+      ]
+    }
+  },
+  "save_shared": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "",
+      "env": {
+        "EDITOR": "example"
+      },
+      "files": [
+        {
+          "content": "Shared instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/config",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "command": "mcp-local",
+          "name": "local"
+        }
+      ],
+      "modelBinding": null
+    }
+  },
+  "save_shared_unavailable": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "shared_agent_unavailable",
+      "error": "shared agent unavailable",
+      "message": "shared agent unavailable"
+    }
+  },
+  "shared_after_rejected_write": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "",
+      "env": {
+        "EDITOR": "example"
+      },
+      "files": [
+        {
+          "content": "Shared instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/config",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "command": "mcp-local",
+          "name": "local"
+        }
+      ],
+      "modelBinding": null
+    }
+  },
+  "sorted_agents": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "acpBackend": "opencode",
+        "env": {},
+        "files": null,
+        "inheritModel": false,
+        "layout": {
+          "configRoot": "/root/.config/opencode",
+          "workspaceDir": "/root/workspace"
+        },
+        "mcp": [
+          {
+            "headers": {
+              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+            },
+            "name": "grasp-tool",
+            "url": "${GRASP_ARTIFACT_URL}"
+          }
+        ],
+        "name": "analyst"
+      },
+      {
+        "acpBackend": "opencode",
+        "env": {},
+        "files": [
+          {
+            "content": "Original instructions\n",
+            "path": "AGENTS.md"
+          }
+        ],
+        "inheritModel": false,
+        "layout": {
+          "configRoot": "/root/.config/opencode",
+          "workspaceDir": "/root/workspace"
+        },
+        "mcp": [
+          {
+            "headers": {
+              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+            },
+            "name": "grasp-tool",
+            "url": "${GRASP_ARTIFACT_URL}"
+          }
+        ],
+        "name": "reviewer"
+      }
+    ]
+  }
+}

@@ -1809,6 +1809,175 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List saved Agents in name order */
+        get: operations["listAgents"];
+        put?: never;
+        /** Create an Agent from a definition or built-in role template */
+        post: operations["createAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+            };
+            cookie?: never;
+        };
+        /** Read a saved Agent */
+        get: operations["getAgent"];
+        /** Replace an Agent definition and record workspace changes */
+        put: operations["saveAgent"];
+        post?: never;
+        /** Delete an Agent and its workspace */
+        delete: operations["deleteAgent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{name}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename an Agent and update saved workflow references */
+        post: operations["renameAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{name}/workspace/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+            };
+            cookie?: never;
+        };
+        /** List up to 100 workspace revisions, newest first */
+        get: operations["listAgentWorkspaceRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{name}/workspace/revisions/{sha}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+                sha: components["parameters"]["AgentCatalogRevisionSHA"];
+            };
+            cookie?: never;
+        };
+        /** Read the unified diff for a workspace revision */
+        get: operations["getAgentWorkspaceRevisionDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{name}/workspace/revisions/{sha}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+                sha: components["parameters"]["AgentCatalogRevisionSHA"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore workspace files and record a new revision */
+        post: operations["restoreAgentWorkspaceRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent-teams/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List built-in Agent role templates in workflow order */
+        get: operations["listAgentTeamTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the built-in MCP presets */
+        get: operations["listMCPPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/shared-agent-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the shared workspace Agent defaults */
+        get: operations["getSharedAgent"];
+        /** Replace the shared workspace Agent defaults */
+        put: operations["putSharedAgent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace/agents/export": {
         parameters: {
             query?: never;
@@ -3396,6 +3565,145 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentCatalogFile: {
+            path: string;
+            content: string;
+        };
+        AgentCatalogMCPServer: {
+            name: string;
+            url?: string;
+            headers?: {
+                [key: string]: string;
+            };
+            command?: string;
+            args?: string[];
+            env?: {
+                [key: string]: string;
+            };
+        };
+        AgentCatalogMCPPreset: {
+            id: string;
+            requiresDesktop: boolean;
+            server: components["schemas"]["AgentCatalogMCPServer"];
+        };
+        AgentCatalogLayout: {
+            configRoot?: string;
+            workspaceDir?: string;
+        };
+        AgentCatalogIcon: {
+            iconId: string;
+            color: string;
+        };
+        AgentCatalogCapabilities: {
+            interaction: string;
+            review?: boolean;
+            tools?: string[];
+            reads?: string[];
+            writes?: {
+                schema: string;
+                required?: boolean;
+            }[];
+            maxRounds?: number;
+        };
+        /** @description Saved execution uses configuration references. Read representations can include existing legacy binding fields. */
+        AgentCatalogModelBinding: {
+            kind: string;
+            configurationId?: string;
+            configurationIds?: string[];
+            allConfigurations?: boolean;
+            credentialId?: string;
+            connectionId?: string;
+            modelId?: string;
+            auxiliaryModelIds?: string[];
+            toolSettings?: {
+                modelRoles?: {
+                    [key: string]: string;
+                };
+                routeProfile?: string;
+                modelEfforts?: {
+                    [key: string]: string;
+                };
+                site?: string;
+            };
+        } | null;
+        AgentCatalogAgent: {
+            name: string;
+            inheritModel: boolean;
+            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
+            credentialBindings?: {
+                [key: string]: string | null;
+            };
+            acpBackend: string;
+            language?: string;
+            files: components["schemas"]["AgentCatalogFile"][] | null;
+            mcp: components["schemas"]["AgentCatalogMCPServer"][] | null;
+            env: {
+                [key: string]: string;
+            };
+            layout: components["schemas"]["AgentCatalogLayout"];
+            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
+            icon?: components["schemas"]["AgentCatalogIcon"];
+        };
+        AgentCatalogSharedInput: {
+            acpBackend?: string;
+            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
+            files?: components["schemas"]["AgentCatalogFile"][] | null;
+            mcp?: components["schemas"]["AgentCatalogMCPServer"][] | null;
+            env?: {
+                [key: string]: string;
+            } | null;
+            layout?: components["schemas"]["AgentCatalogLayout"];
+        } | null;
+        AgentCatalogSharedSettings: {
+            acpBackend: string;
+            modelBinding: components["schemas"]["AgentCatalogModelBinding"];
+            files: components["schemas"]["AgentCatalogFile"][];
+            mcp: components["schemas"]["AgentCatalogMCPServer"][];
+            env: {
+                [key: string]: string;
+            };
+            layout: components["schemas"]["AgentCatalogLayout"];
+        };
+        AgentCatalogSaveInput: components["schemas"]["AgentCatalogSharedInput"] & {
+            /** @default true */
+            inheritModel: boolean;
+            credentialBindings?: {
+                [key: string]: string | null;
+            };
+            language?: string;
+            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
+            icon?: components["schemas"]["AgentCatalogIcon"];
+            reason?: string;
+        };
+        AgentCatalogCreateInput: components["schemas"]["AgentCatalogSaveInput"] & {
+            name: string;
+            templateId?: string;
+        };
+        AgentCatalogSaveResult: {
+            /** @enum {string} */
+            status: "saved";
+            language: string;
+        };
+        AgentCatalogRoleTemplate: {
+            id: string;
+            embedName: string;
+            roleLabelZh: string;
+            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
+        };
+        AgentCatalogRevision: {
+            sha: string;
+            parentSha?: string;
+            /** Format: date-time */
+            createdAt: string;
+            author: string;
+            source: string;
+            reason: string;
+            changes: {
+                path: string;
+                op: string;
+                fromPath?: string;
+            }[] | null;
+        };
         NotificationItem: {
             runId: string;
             /** @enum {string} */
@@ -5475,6 +5783,28 @@ export interface components {
         };
     };
     responses: {
+        /** @description The error code identifies the request, access or storage failure. */
+        AgentCatalogFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The server is draining and cannot accept an Agent catalog write. */
+        AgentCatalogDraining: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"] & {
+                    /** @enum {string} */
+                    status: "shutting_down";
+                    grace_remaining_seconds: number;
+                };
+            };
+        };
         /** @description The notification request, caller or storage could not be accepted. The error code identifies the reason. */
         NotificationFailure: {
             headers: {
@@ -6537,6 +6867,8 @@ export interface components {
         };
     };
     parameters: {
+        AgentCatalogName: string;
+        AgentCatalogRevisionSHA: string;
         /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
         AuditTime: string;
         /** @description Inclusive start time that overrides the window start. */
@@ -11628,6 +11960,379 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent definitions, including an empty array for an empty catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCatalogAgent"][];
+                };
+            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+        };
+    };
+    createAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentCatalogCreateInput"];
+            };
+        };
+        responses: {
+            /** @description The stored Agent definition. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCatalogAgent"];
+                };
+            };
+            400: components["responses"]["AgentCatalogFailure"];
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            409: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogDraining"];
+        };
+    };
+    getAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved definition with the effective default layout paths. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCatalogAgent"];
+                };
+            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            404: components["responses"]["AgentCatalogFailure"];
+        };
+    };
+    saveAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentCatalogSaveInput"];
+            };
+        };
+        responses: {
+            /** @description The save result and submitted language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCatalogSaveResult"];
+                };
+            };
+            400: components["responses"]["AgentCatalogFailure"];
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogDraining"];
+        };
+    };
+    deleteAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deletion is complete. A missing Agent also returns this result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "deleted";
+                    };
+                };
+            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            409: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogDraining"];
+        };
+    };
+    renameAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The renamed Agent with the number of workflows updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCatalogAgent"] & {
+                        updatedWorkflowCount: number;
+                    };
+                };
+            };
+            400: components["responses"]["AgentCatalogFailure"];
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            404: components["responses"]["AgentCatalogFailure"];
+            409: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogDraining"];
+        };
+    };
+    listAgentWorkspaceRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An empty array is returned when history has yet to be recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revisions: components["schemas"]["AgentCatalogRevision"][];
+                    };
+                };
+            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            404: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+        };
+    };
+    getAgentWorkspaceRevisionDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+                sha: components["parameters"]["AgentCatalogRevisionSHA"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested revision and its unified diff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sha: string;
+                        diff: string;
+                    };
+                };
+            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            404: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+        };
+    };
+    restoreAgentWorkspaceRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["AgentCatalogName"];
+                sha: components["parameters"]["AgentCatalogRevisionSHA"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                } | null;
+            };
+        };
+        responses: {
+            /** @description The new revision and the Agent after the restore. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "restored";
+                        sha: string;
+                        agent: components["schemas"]["AgentCatalogAgent"];
+                    };
+                };
+            };
+            400: components["responses"]["AgentCatalogFailure"];
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            404: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogDraining"];
+        };
+    };
+    listAgentTeamTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent templates and their declared capabilities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentCatalogRoleTemplate"][];
+                    };
+                };
+            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+        };
+    };
+    listMCPPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MCP presets with their desktop requirements. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        presets: components["schemas"]["AgentCatalogMCPPreset"][];
+                    };
+                };
+            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+        };
+    };
+    getSharedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shared defaults, including empty defaults before the first save. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCatalogSharedSettings"];
+                };
+            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            404: components["responses"]["AgentCatalogFailure"];
+        };
+    };
+    putSharedAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentCatalogSharedInput"];
+            };
+        };
+        responses: {
+            /** @description The saved shared defaults. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCatalogSharedSettings"];
+                };
+            };
+            400: components["responses"]["AgentCatalogFailure"];
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogDraining"];
         };
     };
     exportWorkspaceAgents: {

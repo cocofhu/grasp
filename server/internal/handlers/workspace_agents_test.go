@@ -9,9 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func postMultipart(t *testing.T, hn *harness, path string, fields map[string]string, file []byte) *httptest.ResponseRecorder {
@@ -43,7 +44,7 @@ func TestWorkspaceAgentsExportImportHTTP(t *testing.T) {
 		t.Fatalf("rename workspace: %d %s", w.Code, w.Body.String())
 	}
 	for _, name := range []string{"bundle-a", "bundle-b"} {
-		if err := hn.h.Agents.Save(services.Agent{AcpBackend: clicatalog.BackendCursor, Name: name}); err != nil {
+		if err := hn.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: name}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,7 +62,7 @@ func TestWorkspaceAgentsExportImportHTTP(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("import rename: %d %s", w.Code, w.Body.String())
 	}
-	var res services.ImportWorkspaceAgentsResult
+	var res agentapi.ImportWorkspaceAgentsResult
 	_ = json.Unmarshal(w.Body.Bytes(), &res)
 	if len(res.Renamed) != 2 {
 		t.Fatalf("existing names must be renamed: %+v", res)
@@ -92,7 +93,7 @@ func TestWorkspaceAgentsExportImportHTTP(t *testing.T) {
 
 func TestImportAgentHTTP(t *testing.T) {
 	hn := newHarness(t)
-	if err := hn.h.Agents.Save(services.Agent{AcpBackend: clicatalog.BackendCursor, Name: "zip-src"}); err != nil {
+	if err := hn.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "zip-src"}); err != nil {
 		t.Fatal(err)
 	}
 	w := hn.do(http.MethodGet, "/api/agents/zip-src/export", nil)

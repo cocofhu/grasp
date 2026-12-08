@@ -92,12 +92,9 @@
       "context": "Agent 与模型",
       "summary": "Agent 定义、MCP 预设与工作区 Agent 文件",
       "paths": [
-        "internal/services/agent*.go",
-        "internal/services/mcp_presets.go",
-        "internal/services/onboarding_solo.go",
-        "internal/services/shared_agent.go",
-        "internal/services/workspace_agents_bundle.go",
-        "internal/services/workspace_vcs*.go"
+        "internal/agentcatalog",
+        "internal/agentcatalog/api",
+        "internal/agentcatalog/internal/app"
       ],
       "routes": [
         "/api/agents",
@@ -108,12 +105,7 @@
       ],
       "tables": [],
       "deps": [
-        "credential",
-        "inbox",
-        "modelconfig",
-        "nodereg",
-        "onboarding",
-        "runtime"
+        "modelconfig"
       ]
     },
     "artifact": {
@@ -518,6 +510,7 @@
       "paths": [
         "internal/services/onboarding.go",
         "internal/services/onboarding_names.go",
+        "internal/services/onboarding_solo_seed.go",
         "internal/services/team*.go"
       ],
       "routes": [
@@ -555,6 +548,7 @@
       "summary": "基础设施与过渡期共享数据类型",
       "paths": [
         "internal/acpchunk",
+        "internal/agentcapabilities",
         "internal/apperr",
         "internal/archguard",
         "internal/blob",
@@ -1040,6 +1034,8 @@
       "summary": "测试专用的数据库、认证及模块辅助代码",
       "paths": [
         "internal/artifact/artifacttest",
+        "internal/agentcatalog/agentcatalogtest",
+        "internal/agentcatalog/agentcatalogtest/zipfixture",
         "internal/audit/audittest",
         "internal/authtest",
         "internal/codehosting/codehostingtest",

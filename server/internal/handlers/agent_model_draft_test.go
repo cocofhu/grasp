@@ -6,15 +6,17 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
 func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
-	agents := services.NewAgentService(t.TempDir())
-	if err := agents.Save(services.Agent{Name: "draft", AcpBackend: "cursor", Env: map[string]string{"PROJECT": "demo"}}); err != nil {
+	agents := agentcatalogtest.New(t.TempDir())
+	if err := agents.Save(agentapi.Agent{Name: "draft", AcpBackend: "cursor", Env: map[string]string{"PROJECT": "demo"}}); err != nil {
 		t.Fatal(err)
 	}
 	validated := false
@@ -22,7 +24,7 @@ func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
 		validated = true
 		return modelrouting.ValidateConfigurationReference(binding)
 	})
-	h := &handlers.Handlers{Agents: agents}
+	h := &handlers.Handlers{Agents: agents, AgentWorkspace: agents}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.GET("/agents/:name", h.GetAgent)
@@ -38,11 +40,11 @@ func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
 	if response.Code != 200 || bytes.Contains(response.Body.Bytes(), []byte(`"modelBinding"`)) {
 		t.Fatalf("draft read: %d %s", response.Code, response.Body)
 	}
-	var draft services.Agent
+	var draft agentapi.Agent
 	if err := json.Unmarshal(response.Body.Bytes(), &draft); err != nil {
 		t.Fatal(err)
 	}
-	draft.Files = []services.AgentFile{{Path: "notes.md", Content: "Draft work"}}
+	draft.Files = []agentapi.AgentFile{{Path: "notes.md", Content: "Draft work"}}
 	body, _ := json.Marshal(draft)
 	if response = call("PUT", body); response.Code != 200 {
 		t.Fatalf("save draft: %d %s", response.Code, response.Body)

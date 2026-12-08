@@ -6,6 +6,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/envauth"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -39,9 +43,6 @@ var (
 	// ErrOnboardingAgentsIncomplete is returned when neither canonical quartet
 	// exists, so a baseline workflow must not be created.
 	ErrOnboardingAgentsIncomplete = errors.New("onboarding agents incomplete")
-	// ErrProtectedOnboardingAgent is returned when a canonical onboarding Agent
-	// would be deleted or renamed. The Agent is required by workflows.
-	ErrProtectedOnboardingAgent = apperr.New(http.StatusConflict, apperr.AgentProtected, "this Agent is used by the default workflow and cannot be deleted or renamed", nil)
 )
 
 // OnboardingBootstrapRequest is the body for POST .../bootstrap-onboarding.
@@ -95,15 +96,15 @@ type CreateBaselineWorkflowRequest struct {
 
 // OnboardingService configures the built-in team, a role-free Solo Agent and 默认工作流.
 type OnboardingService struct {
-	Skills      *AgentService
-	SharedAgent *SharedAgentService
+	Skills      *agentcatalog.Service
+	SharedAgent *agentcatalog.Shared
 	WF          *WorkflowService
 	Credentials *CredentialService
 	Projects    *ProjectService
 }
 
 // NewOnboardingService wires dependencies. Credentials are resolved by reference.
-func NewOnboardingService(skills *AgentService, shared *SharedAgentService, wf *WorkflowService, credentials *CredentialService) *OnboardingService {
+func NewOnboardingService(skills *agentcatalog.Service, shared *agentcatalog.Shared, wf *WorkflowService, credentials *CredentialService) *OnboardingService {
 	return &OnboardingService{Skills: skills, SharedAgent: shared, WF: wf, Credentials: credentials}
 }
 
@@ -183,9 +184,9 @@ func rebindBaselineProfilesToEnglish(g *models.Graph) {
 	if g == nil {
 		return
 	}
-	mapping := make(map[string]string, len(OnboardingAgentNames))
-	for i, zh := range OnboardingAgentNames {
-		mapping[zh] = OnboardingAgentNamesEN[i]
+	mapping := make(map[string]string, len(agentcatalog.CanonicalOnboardingNames(lang.ZH)))
+	for i, zh := range agentcatalog.CanonicalOnboardingNames(lang.ZH) {
+		mapping[zh] = agentcatalog.CanonicalOnboardingNames(lang.EN)[i]
 	}
 	for i := range g.Nodes {
 		cfg := g.Nodes[i].Config
@@ -206,14 +207,14 @@ func rebindBaselineProfilesToEnglish(g *models.Graph) {
 
 // requireBaselineAgents rejects a workflow whose selected canonical Agents are not configured.
 func (s *OnboardingService) requireBaselineAgents(set string) error {
-	names := OnboardingAgentNames
+	names := agentcatalog.CanonicalOnboardingNames(lang.ZH)
 	if set == string(lang.EN) {
-		names = OnboardingAgentNamesEN
+		names = agentcatalog.CanonicalOnboardingNames(lang.EN)
 	}
 	for _, name := range names {
 		agent, ok := s.Skills.Get(name)
 		if ok && s.SharedAgent != nil {
-			agent = ExtendOverlay(s.SharedAgent.Get(), agent)
+			agent = agentcatalog.ExtendOverlay(s.SharedAgent.Get(), agent)
 		}
 		if !ok || agent.ModelBinding == nil {
 			return fmt.Errorf("Agent %s is not configured; complete onboarding first", name)
@@ -294,13 +295,13 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 	}
 	localizeOnboardingWorkflow(&envelope, loc)
 	assignOnboardingAgentProfiles(&envelope.Graph, nameMap)
-	for _, role := range TeamEngineerTemplates {
+	for _, role := range agentcatalog.TeamTemplates() {
 		if _, ok := nameMap[role.RoleLabelZH]; !ok {
 			dropOnboardingAgentNode(&envelope.Graph, role.ID)
 		}
 	}
 
-	templates := make([]Agent, 0, len(team))
+	templates := make([]agentapi.Agent, 0, len(team))
 	for _, m := range team {
 		tmpl, err := onboardingTemplateAgent(m.Role, loc.Language)
 		if err != nil {
@@ -319,14 +320,14 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		tmpl.AcpBackend = selected.Backend
 		tmpl.InheritModel = false
 		tmpl.ModelBinding = &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: selected.ID, ConfigurationIDs: append([]string(nil), configurationIDs...)}
-		tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(tmpl.AcpBackend)
+		tmpl.Layout.ConfigRoot = agentcatalog.DefaultConfigRootForBackend(tmpl.AcpBackend)
 		if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
-			tmpl.Layout.WorkspaceDir = DefaultWorkspaceDir
+			tmpl.Layout.WorkspaceDir = agentcatalog.DefaultWorkspaceDir
 		}
 		if tmpl.Env == nil {
 			tmpl.Env = map[string]string{}
 		}
-		tmpl.Env = stripTokenKeysFromEnvMap(tmpl.Env)
+		tmpl.Env = envauth.StripTemplateSecrets(tmpl.Env)
 		delete(tmpl.Env, runtime.EnvCodeBuddyRegion)
 		delete(tmpl.Env, runtime.EnvTraeRegion)
 		applyOnboardingAgentRegion(tmpl.Env, string(selected.Backend), region)
@@ -354,7 +355,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		agentIDs = append(agentIDs, tmpl.Name)
 	}
 
-	soloLanguageKept, err := s.Skills.ensureOnboardingSolo(loc, configuration, req.ModelConfigurationIDs, region)
+	soloLanguageKept, err := ensureOnboardingSolo(s.Skills, loc, configuration, req.ModelConfigurationIDs, region)
 	if err != nil {
 		return OnboardingBootstrapResult{}, fmt.Errorf("configure Solo agent: %w", err)
 	}
@@ -382,7 +383,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 }
 
 type onboardingTeamMember struct {
-	Role                  TeamRoleTemplate
+	Role                  agentapi.TeamRoleTemplate
 	Name                  string
 	ModelConfigurationID  string
 	ModelConfigurationIDs []string
@@ -395,8 +396,8 @@ type onboardingTeamMember struct {
 func resolveOnboardingTeam(lang string, choices []OnboardingAgentChoice) ([]onboardingTeamMember, error) {
 	canonical := canonicalOnboardingNames(lang)
 	if len(choices) == 0 {
-		out := make([]onboardingTeamMember, 0, len(TeamEngineerTemplates))
-		for i, role := range TeamEngineerTemplates {
+		out := make([]onboardingTeamMember, 0, len(agentcatalog.TeamTemplates()))
+		for i, role := range agentcatalog.TeamTemplates() {
 			out = append(out, onboardingTeamMember{Role: role, Name: canonical[i]})
 		}
 		return out, nil
@@ -404,7 +405,7 @@ func resolveOnboardingTeam(lang string, choices []OnboardingAgentChoice) ([]onbo
 	picked := map[string]OnboardingAgentChoice{}
 	for _, c := range choices {
 		id := strings.TrimSpace(c.TemplateID)
-		if _, ok := TeamRoleByID(id); !ok {
+		if _, ok := agentcatalog.TeamRoleByID(id); !ok {
 			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingTemplateUnknown, fmt.Sprintf("unknown template %q", id), map[string]any{"template": id})
 		}
 		if _, dup := picked[id]; dup {
@@ -417,13 +418,13 @@ func resolveOnboardingTeam(lang string, choices []OnboardingAgentChoice) ([]onbo
 			return nil, apperr.Wrap(ErrOnboardingInvalidTeam, http.StatusBadRequest, apperr.OnboardingTemplateRequired, fmt.Sprintf("template %q is required", id), map[string]any{"template": id})
 		}
 	}
-	out := make([]onboardingTeamMember, 0, len(TeamEngineerTemplates))
+	out := make([]onboardingTeamMember, 0, len(agentcatalog.TeamTemplates()))
 	seen := map[string]bool{}
-	for i, role := range TeamEngineerTemplates {
+	for i, role := range agentcatalog.TeamTemplates() {
 		c := picked[role.ID]
 		name := canonical[i]
 		if custom := strings.TrimSpace(c.Name); custom != "" {
-			normalized, err := NormalizeAndValidateAgentName(custom)
+			normalized, err := agentcatalog.NormalizeAndValidateAgentName(custom)
 			if err != nil {
 				return nil, err
 			}
@@ -544,12 +545,12 @@ func dropOnboardingAgentNode(g *models.Graph, nodeID string) {
 // only on the desktop image, and some backends refuse to start a session when
 // an MCP command is missing. grasp-desktop ships in every runtime bundle and
 // answers with a notice when there is no desktop.
-var soloMCPPresetIDs = []string{MCPPresetGraspTool, MCPPresetBrowser, MCPPresetDesktop}
+var soloMCPPresetIDs = []string{agentcatalog.MCPPresetGraspTool, agentcatalog.MCPPresetBrowser, agentcatalog.MCPPresetDesktop}
 
-func soloDefaultMCP() []MCPServer {
-	out := make([]MCPServer, 0, len(soloMCPPresetIDs))
+func soloDefaultMCP() []agentapi.MCPServer {
+	out := make([]agentapi.MCPServer, 0, len(soloMCPPresetIDs))
 	for _, id := range soloMCPPresetIDs {
-		if m, ok := MCPPresetServer(id); ok {
+		if m, ok := agentcatalog.MCPPresetServer(id); ok {
 			out = append(out, m)
 		}
 	}
@@ -563,7 +564,7 @@ func (s *OnboardingService) seedSharedMCP() error {
 		return errors.New("shared agent service unavailable")
 	}
 	cfg := s.SharedAgent.Get()
-	browser, _ := MCPPresetServer(MCPPresetBrowser)
+	browser, _ := agentcatalog.MCPPresetServer(agentcatalog.MCPPresetBrowser)
 	for _, m := range cfg.MCP {
 		if strings.TrimSpace(m.Name) == browser.Name {
 			return nil
@@ -702,7 +703,7 @@ func applyOnboardingAgentRegion(env map[string]string, backend, region string) {
 	if env == nil {
 		return
 	}
-	switch NormalizeAcpBackend(backend) {
+	switch agentcatalog.NormalizeAcpBackend(backend) {
 	case modelrouting.BackendCodeBuddy:
 		if region == "" {
 			region = "public"

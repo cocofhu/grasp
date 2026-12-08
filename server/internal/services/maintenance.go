@@ -3,9 +3,10 @@ package services
 import (
 	"context"
 	"fmt"
-	"github.com/cocofhu/grasp/internal/models"
 	"os"
 	"path/filepath"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // PrepareWorkspaceMaintenance archives configuration homes before retiring idle
@@ -21,7 +22,7 @@ func (s *SandboxService) PrepareWorkspaceMaintenance(ctx context.Context) error 
 		}
 		if row.HomeDir != "" {
 			if _, err := os.Stat(row.HomeDir); err == nil {
-				dst := filepath.Join(filepath.Dir(s.skills.root), "maintenance-archives", fmt.Sprint(row.ID), "config-home")
+				dst := filepath.Join(filepath.Dir(s.skills.Root()), "maintenance-archives", fmt.Sprint(row.ID), "config-home")
 				if err := copyPrivateTree(row.HomeDir, dst); err != nil {
 					return err
 				}

@@ -34,6 +34,7 @@ linters:
           list-mode: lax
           files:
             - "${config-path}/server/internal/acpchunk/*.go"
+            - "${config-path}/server/internal/agentcapabilities/*.go"
             - "${config-path}/server/internal/apperr/*.go"
             - "${config-path}/server/internal/blob/*.go"
             - "${config-path}/server/internal/clicatalog/*.go"

@@ -4,8 +4,9 @@ import (
 	"sync"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 // switchableAgents is a SkillLookup whose Agents' review switch can be flipped
@@ -15,14 +16,14 @@ type switchableAgents struct {
 	caps map[string]*models.AgentCapabilities
 }
 
-func (s *switchableAgents) Get(name string) (services.Agent, bool) {
+func (s *switchableAgents) Get(name string) (agentapi.Agent, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.caps[name]
 	if !ok {
-		return services.Agent{}, false
+		return agentapi.Agent{}, false
 	}
-	return services.Agent{Name: name, Capabilities: c.Clone()}, true
+	return agentapi.Agent{Name: name, Capabilities: c.Clone()}, true
 }
 
 func (s *switchableAgents) setReview(name string, on bool) {

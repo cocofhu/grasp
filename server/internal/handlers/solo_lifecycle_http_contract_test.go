@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -23,7 +25,7 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 		Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.1-sol", AuxiliaryModelIDs: []string{"gpt-6-astra"}},
 	}
 	seedM4HTTPRows(t, hn, &config)
-	if err := hn.h.Agents.Save(services.Agent{
+	if err := hn.h.Agents.Save(agentapi.Agent{
 		Name: "M4Solo", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: config.ID},
 	}); err != nil {
 		t.Fatal(err)

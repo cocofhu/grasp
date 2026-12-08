@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -33,8 +36,8 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 	)
 	t.Cleanup(acp.Close)
 	solo, sbx, _, db := newSoloFixture(t, port, 3)
-	shared := NewSharedAgentService(t.TempDir())
-	if err := shared.Save(SharedAgentConfig{Files: []AgentFile{
+	shared := agentcatalogtest.NewShared(t.TempDir())
+	if err := shared.Save(agentapi.SharedAgentConfig{Files: []agentapi.AgentFile{
 		{Path: "skills/review/SKILL.md", Content: "# Review"},
 		{Path: "skills/incomplete/README.md", Content: "# No skill entry"},
 	}}); err != nil {
@@ -42,8 +45,8 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 	}
 	sbx.SetSharedAgent(shared)
 	agent, _ := solo.agents.Get("agentA")
-	agent.Files = append(agent.Files, AgentFile{Path: "skills/notes/SKILL.md", Content: "# Notes"})
-	if err := solo.agents.Save(agent); err != nil {
+	agent.Files = append(agent.Files, agentapi.AgentFile{Path: "skills/notes/SKILL.md", Content: "# Notes"})
+	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})

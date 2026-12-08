@@ -131,7 +131,7 @@ cd grasp
   ```
 
   如需指定镜像版本或 digest，可在 `.env` 中覆盖，参考 [`.env.example`](.env.example)。
-- **预置角色包。** `ClarifyAgent`、`ImplementAgent`、`TestReviewAgent`、`DeliverAgent` 四个角色放在 `server/internal/services/team_embed/`，有中文和英文两版。执行 `./agents/pack.sh`（或 `./agents/pack.sh --lang en ClarifyAgent`）在 `agents/dist/` 生成 ZIP，再到 Agent Studio 导入。ZIP 导入后 `acpBackend` 默认为 `cursor`，可在界面中修改。
+- **预置角色包。** `ClarifyAgent`、`ImplementAgent`、`TestReviewAgent`、`DeliverAgent` 四个角色放在 `server/internal/agentcatalog/internal/app/team_embed/`，有中文和英文两版。执行 `./agents/pack.sh`（或 `./agents/pack.sh --lang en ClarifyAgent`）在 `agents/dist/` 生成 ZIP，再到 Agent Studio 导入。ZIP 导入后 `acpBackend` 默认为 `cursor`，可在界面中修改。
 
 </details>
 

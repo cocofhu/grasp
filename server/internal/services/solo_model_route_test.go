@@ -8,6 +8,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
@@ -34,13 +37,13 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 	}
 	agent, _ := base.agents.Get("agentA")
 	agent.ModelBinding.ConfigurationIDs = []string{"sandbox-fixture", other.ID}
-	base.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 		if binding.ConfigurationID == other.ID {
 			return string(other.Backend), nil
 		}
 		return "cursor", nil
 	})
-	if err := base.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	solo := NewSoloService(db, nil, base.agents, NewProjectService(db))
@@ -155,13 +158,13 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 	}
 	agent, _ := base.agents.Get("agentA")
 	agent.ModelBinding.ConfigurationIDs = []string{"sandbox-fixture", other.ID}
-	base.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 		if binding.ConfigurationID == other.ID {
 			return string(other.Backend), nil
 		}
 		return "cursor", nil
 	})
-	if err := base.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	// No sandbox is needed to exercise API selection and persisted routing.
@@ -316,7 +319,7 @@ func TestSoloKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	if err := db.Create(&newGroup).Error; err != nil {
 		t.Fatal(err)
 	}
-	base.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 		if binding.ConfigurationID == newGroup.ID {
 			return "claude_code", nil
 		}
@@ -324,7 +327,7 @@ func TestSoloKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	})
 	agent, _ := base.agents.Get("agentA")
 	agent.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: newGroup.ID, ConfigurationIDs: []string{newGroup.ID, "sandbox-fixture"}}
-	if err := base.agents.Save(agent); err != nil {
+	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
 	view, err := solo.Get(context.Background(), old.ID, "alice")
@@ -405,9 +408,9 @@ func TestSoloConfigurationSelectionKeepsCustomLayoutAndRejectsInvalidGroups(t *t
 	if err := db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	agent := Agent{AcpBackend: "cursor", Layout: AgentLayout{ConfigRoot: DefaultConfigRootForBackend("cursor")}, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "default", ConfigurationIDs: []string{"default", configuration.ID}}}
+	agent := agentapi.Agent{AcpBackend: "cursor", Layout: agentapi.AgentLayout{ConfigRoot: agentcatalog.DefaultConfigRootForBackend("cursor")}, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "default", ConfigurationIDs: []string{"default", configuration.ID}}}
 	selected, err := selectSoloConfiguration(db, agent, configuration.ID)
-	if err != nil || selected.AcpBackend != "codex" || selected.Layout.ConfigRoot != DefaultConfigRootForBackend("codex") || len(selected.ModelBinding.ConfigurationIDs) != 0 {
+	if err != nil || selected.AcpBackend != "codex" || selected.Layout.ConfigRoot != agentcatalog.DefaultConfigRootForBackend("codex") || len(selected.ModelBinding.ConfigurationIDs) != 0 {
 		t.Fatalf("execution route: %+v %v", selected, err)
 	}
 	if agent.AcpBackend != "cursor" || agent.ModelBinding.ConfigurationID != "default" {
@@ -418,7 +421,7 @@ func TestSoloConfigurationSelectionKeepsCustomLayoutAndRejectsInvalidGroups(t *t
 	if err != nil || selected.Layout.ConfigRoot != "/custom/config" {
 		t.Fatalf("custom config root lost: %+v %v", selected, err)
 	}
-	if _, err := selectSoloConfiguration(db, Agent{}, configuration.ID); err == nil {
+	if _, err := selectSoloConfiguration(db, agentapi.Agent{}, configuration.ID); err == nil {
 		t.Fatal("unconfigured Agent accepted")
 	}
 	if err := db.Delete(&configuration).Error; err != nil {

@@ -4,17 +4,18 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"gorm.io/gorm"
 )
 
-type mapSkills map[string]services.Agent
+type mapSkills map[string]agentapi.Agent
 
-func (m mapSkills) Get(name string) (services.Agent, bool) {
+func (m mapSkills) Get(name string) (agentapi.Agent, bool) {
 	agent, ok := m[name]
 	return agent, ok
 }

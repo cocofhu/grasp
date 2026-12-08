@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
@@ -84,7 +86,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 
 func TestOfficialToolCredentialRotationInvalidatesExistingSandbox(t *testing.T) {
 	for _, tool := range []string{"opencode", "deepseek_harness"} {
-		agent := Agent{AcpBackend: modelrouting.Backend(tool), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}}
+		agent := agentapi.Agent{AcpBackend: modelrouting.Backend(tool), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}}
 		key := runtime.CredentialEnvKeyForBackend(tool)
 		previous := sandboxops.ModelBindingFingerprint(agent.AcpBackend, agent.ModelBinding, map[string]string{runtime.EnvModelCredentialID: "selected", key: "previous-test-key"})
 		current := sandboxops.ModelBindingFingerprint(agent.AcpBackend, agent.ModelBinding, map[string]string{runtime.EnvModelCredentialID: "selected", key: "rotated-test-key"})

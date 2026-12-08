@@ -1,8 +1,4 @@
 {
-  "agentcatalog -> inbox": "Agent catalog code currently calls orchestration for onboarding, validation and provisioning; split that composition in #1472.",
-  "agentcatalog -> nodereg": "Agent catalog code currently calls orchestration for onboarding, validation and provisioning; split that composition in #1472.",
-  "agentcatalog -> onboarding": "Agent catalog code currently calls orchestration for onboarding, validation and provisioning; split that composition in #1472.",
-  "agentcatalog -> runtime": "Agent catalog code currently calls orchestration for onboarding, validation and provisioning; split that composition in #1472.",
   "artifact -> ReactConversation": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
   "artifact -> Run": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
   "artifact -> Sandbox": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",

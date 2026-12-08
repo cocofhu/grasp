@@ -130,18 +130,6 @@ const (
 	GlobalTokenStatsSourceUnset    GlobalTokenStatsSource = ""
 )
 
-// VcsSource identifies the action that produced a workspace commit.
-//
-//grasp:enum
-type VcsSource string
-
-const (
-	VcsSourceSystem  VcsSource = "system"
-	VcsSourceStudio  VcsSource = "studio"
-	VcsSourceRestore VcsSource = "restore"
-	VcsSourceUnset   VcsSource = ""
-)
-
 const (
 	githubErrNotFound     = conversationwire.GitHubNotFound
 	githubErrUnauthorized = conversationwire.GitHubUnauthorized
@@ -154,19 +142,6 @@ const (
 const referenceHintNoRepo = conversationwire.NoRepository
 
 const referenceSearchSourceSearch = conversationwire.ReferenceSearchSourceSearch
-
-// VcsPathOp records the operation represented by a workspace path change.
-//
-//grasp:enum
-type VcsPathOp string
-
-const (
-	VcsPathOpBaseline VcsPathOp = "baseline"
-	VcsPathOpRename   VcsPathOp = "rename"
-	VcsPathOpRestore  VcsPathOp = "restore"
-	VcsPathOpWrite    VcsPathOp = "write"
-	VcsPathOpDelete   VcsPathOp = "delete"
-)
 
 // TeamResourceKind identifies a workspace or agent reported by team setup.
 //
@@ -186,29 +161,6 @@ type tokenUsageOrder string
 const (
 	tokenUsageOrderTotal tokenUsageOrder = "total"
 	tokenUsageOrderCost  tokenUsageOrder = "cost"
-)
-
-// agentIconField identifies a recognized field inside an agent icon object.
-//
-//grasp:enum
-type agentIconField string
-
-const (
-	agentIconFieldIconID agentIconField = "iconId"
-	agentIconFieldColor  agentIconField = "color"
-)
-
-// agentIdentityField identifies fields checked by the agent identity validator.
-//
-//grasp:enum
-type agentIdentityField string
-
-const (
-	agentIdentityFieldKind      agentIdentityField = "kind"
-	agentIdentityFieldEmoji     agentIdentityField = "emoji"
-	agentIdentityFieldEmojiID   agentIdentityField = "emojiId"
-	agentIdentityFieldEmojis    agentIdentityField = "emojis"
-	agentIdentityFieldEmojiKind agentIdentityField = "emojiKind"
 )
 
 // agentOutputMappingKey selects the product promoted into a preview workspace mapping.

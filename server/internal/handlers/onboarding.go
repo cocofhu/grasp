@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -29,8 +31,8 @@ func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrOnboardingModelRequired),
-			errors.Is(err, services.ErrInvalidAgentName),
-			errors.Is(err, services.ErrInvalidAcpBackend),
+			errors.Is(err, agentcatalog.ErrInvalidAgentName),
+			errors.Is(err, agentcatalog.ErrInvalidAcpBackend),
 			errors.Is(err, services.ErrOnboardingInvalidTeam):
 			writeErrorStatus(c, http.StatusBadRequest, err)
 		case isSecretsKeyErr(err):

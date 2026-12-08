@@ -23,7 +23,7 @@ func (h *Handlers) ListAgentWorkspaceRevisions(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
-	revs, err := h.Agents.Vcs.ListRevisions(name, 100)
+	revs, err := h.AgentWorkspace.ListRevisions(name, 100)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -39,7 +39,7 @@ func (h *Handlers) GetAgentWorkspaceRevisionDiff(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
-	diff, err := h.Agents.Vcs.DiffRevision(name, sha)
+	diff, err := h.AgentWorkspace.DiffRevision(name, sha)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -64,7 +64,7 @@ func (h *Handlers) RestoreAgentWorkspaceRevision(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	newSha, err := h.Agents.RestoreWorkspaceVcs(name, sha, sessionUsername(c), strings.TrimSpace(b.Reason))
+	newSha, err := h.AgentWorkspace.RestoreWorkspaceVcs(name, sha, sessionUsername(c), strings.TrimSpace(b.Reason))
 	if err != nil {
 		writeError(c, err)
 		return

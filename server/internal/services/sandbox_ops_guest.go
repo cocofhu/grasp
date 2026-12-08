@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/lang"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
@@ -39,7 +41,7 @@ func (s *SandboxService) findGuestAgent(profile string) (sandboxops.GuestAgent, 
 		WorkspaceDir: agent.Layout.WorkspaceDir,
 		Backend:      agent.AcpBackend,
 		ConfiguredSkills: func() []string {
-			return chatcmd.SkillNames(agentFilePaths(s.effectiveAgent(agent).Files))
+			return chatcmd.SkillNames(agentapi.FilePaths(s.effectiveAgent(agent).Files))
 		},
 		ConfigRoot: func() string {
 			return s.effectiveAgent(agent).Layout.ConfigRoot

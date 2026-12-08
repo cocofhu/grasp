@@ -1,11 +1,12 @@
 package services
 
 import (
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func (s *SoloService) serviceTiers(agent Agent, modelID string) []string {
+func (s *SoloService) serviceTiers(agent agentapi.Agent, modelID string) []string {
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return []string{}
 	}

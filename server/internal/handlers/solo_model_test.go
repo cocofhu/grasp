@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -18,7 +20,7 @@ func TestSoloModelEndpointPreservesOmittedModelForEffortOnly(t *testing.T) {
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Agents.Save(services.Agent{Name: "Solo", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "Solo", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	row := &models.SoloSession{ID: "solo-effort", UserID: "admin", AgentName: "Solo", Status: models.SoloStatusRunning, CurrentModelSet: true, CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high"}

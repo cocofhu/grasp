@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -18,9 +20,9 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-type persistenceAgents map[string]services.Agent
+type persistenceAgents map[string]agentapi.Agent
 
-func (a persistenceAgents) Get(name string) (services.Agent, bool) {
+func (a persistenceAgents) Get(name string) (agentapi.Agent, bool) {
 	agent, ok := a[name]
 	return agent, ok
 }
@@ -126,7 +128,7 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 			case "missing agent":
 				delete(agents, "Solo")
 			case "no capabilities":
-				agents["Solo"] = services.Agent{Name: "Solo"}
+				agents["Solo"] = agentapi.Agent{Name: "Solo"}
 			}
 			if err := db.Create(&session).Error; err != nil {
 				t.Fatal(err)

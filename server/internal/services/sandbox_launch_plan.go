@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -10,8 +12,8 @@ import (
 )
 
 type agentLauncher interface {
-	Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) (*preparedAgentContainer, error)
-	CurrentBindings(agent Agent, repos []models.SessionRepo) (model, git string, err error)
+	Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) (*preparedAgentContainer, error)
+	CurrentBindings(agent agentapi.Agent, repos []models.SessionRepo) (model, git string, err error)
 	CreateResident(ctx context.Context, spec sandbox.Spec, mcp []sandbox.MCPServerSpec, initializeWorkspace func(context.Context, *sandbox.Sandbox)) (*sandbox.Sandbox, *sandbox.ACPClient, error)
 	ReconnectResident(ctx context.Context, target residentReconnectTarget) (*sandbox.Sandbox, *sandbox.ACPClient, error)
 }
@@ -19,7 +21,7 @@ type agentLauncher interface {
 type residentReconnectTarget struct {
 	ID                      uint
 	Name, Password, Profile string
-	Agent                   Agent
+	Agent                   agentapi.Agent
 	NotRunning              func() error
 	PlatformMCP             func() []sandbox.MCPServerSpec
 	Language                func() lang.Tag
@@ -39,6 +41,6 @@ type preparedAgentContainer struct {
 	codexVersion      string
 }
 
-func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedToken, name string, platformSpecs []sandbox.MCPServerSpec, agent Agent, extra agentContainerExtra) (*preparedAgentContainer, error) {
+func (s *SandboxService) prepareAgentContainer(profile, threadID, runID, sharedToken, name string, platformSpecs []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) (*preparedAgentContainer, error) {
 	return s.launcher.Prepare(profile, threadID, runID, sharedToken, name, platformSpecs, agent, extra)
 }

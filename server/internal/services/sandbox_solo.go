@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -73,7 +75,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 	platformSpecs := []sandbox.MCPServerSpec{}
 	if base := strings.TrimRight(config.ResolveMCPAdvertise(s.mcpEndpoint), "/"); base != "" {
 		platformSpecs = append(platformSpecs, sandbox.MCPServerSpec{
-			Name:    GraspToolMCP,
+			Name:    agentcatalog.GraspToolMCP,
 			URL:     base + "/mcp/runs/" + url.PathEscape(runID),
 			Headers: map[string]string{"Authorization": "Bearer " + token},
 		})
