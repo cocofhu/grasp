@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+
 	"github.com/cocofhu/grasp/internal/artifact"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
@@ -18,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/gin-gonic/gin"
@@ -36,7 +37,7 @@ func TestSandboxVNCRequiresSessionWhenAuthEnabled(t *testing.T) {
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
-	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
 
 	h := &Handlers{Browser: bsvc, Sbx: sbx, Auth: authSvc}

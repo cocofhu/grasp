@@ -8,12 +8,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
 
@@ -131,25 +136,32 @@ func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 			}
 			acp, port := fakeACPServer(t)
 			defer acp.Close()
-			s := newSandboxService(t, fx.creds.db, &dockerState{acpPort: port})
-			s.SetCodexLogins(fx.hub)
-			connections := modelconfig.NewConnections(fx.creds.db)
-			s.modelBinding = func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
-				return connections.Resolve(backend, *binding)
-			}
+			db := fx.creds.db
+			gateway := sandboxtest.New(t)
+			gateway.ACPPort = port
+			manager := sandbox.NewManager(gateway.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+			root := t.TempDir()
+			skills := agentcatalogtest.New(root)
 			agent := agentapi.Agent{Name: "agentA", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
-			if err := s.skills.Save(agent); err != nil {
+			if err := skills.Save(agent); err != nil {
 				t.Fatal(err)
 			}
-			agent, _ = s.skills.Get(agent.Name)
-			row := models.Sandbox{Name: "codex-renewal", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, ThreadID: "codex-thread", Status: "creating", Token: "test-password"}
-			if err := s.db.Create(&row).Error; err != nil {
+			connections := modelconfig.NewConnections(db)
+			s := NewSandboxService(db, manager, skills, mcp.NewHost(artifact.NewLegacyService(db)), SandboxOptions{
+				ProfilesRoot: root, MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: 2,
+				ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+					return connections.Resolve(backend, *binding)
+				},
+			}, ledgertest.Writer(db))
+			s.SetCodexLogins(fx.hub)
+			row, err := s.OpenSoloSandbox(t.Context(), SoloSandboxOpts{Profile: agent.Name, SessionID: "codex-thread"})
+			if err != nil {
 				t.Fatal(err)
 			}
-			s.startAgentContainer(row.ID, row.Name, row.Profile, row.ThreadID, "bound-run", row.Token, nil, agent, agentContainerExtra{Resident: true})
-			if err := s.db.First(&row, row.ID).Error; err != nil || row.Status != "running" {
-				t.Fatalf("sandbox did not start: %v %s", err, row.Error)
-			}
+			waitFor(t, "Codex resident ready", func() bool {
+				fresh, err := s.Get(row.ID)
+				return err == nil && fresh.Status == "running"
+			})
 			defer func() { _ = s.Destroy(context.Background(), row.ID) }()
 			out, version, err := fx.m.EnsureFresh(context.Background(), fx.id)
 			if err != nil {

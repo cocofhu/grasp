@@ -3,11 +3,13 @@ package services
 import (
 	"context"
 	"errors"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
 	"slices"
 	"strings"
+
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -25,7 +27,7 @@ import (
 // default chat in one switch. A restart that did not resume the native
 // conversation means the next prompt must carry the prior dialogue.
 type soloModelAligner interface {
-	AlignChatSettings(ctx context.Context, sandboxID uint, model, effort, tier string) (ChatSwitch, error)
+	AlignChatSettings(ctx context.Context, sandboxID uint, model, effort, tier string) (sandboxops.ChatSwitch, error)
 }
 
 func (s *SoloService) modelAligner() soloModelAligner {
@@ -350,13 +352,13 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 		if err := s.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Update("model_context_pending", true).Error; err != nil {
 			return false, err
 		}
-		var sw ChatSwitch
+		var sw sandboxops.ChatSwitch
 		sw, err = aligner.AlignChatSettings(ctx, sandboxID, desired, desiredEffort, desiredTier)
 		changed = changed || sw.Restarted
 		resumed = sw.Resumed
 	}
 	if err != nil {
-		if ctx.Err() != nil || errors.Is(err, ErrChatModelUnknown) {
+		if ctx.Err() != nil || errors.Is(err, sandboxops.ErrChatModelUnknown) {
 			return false, err
 		}
 		if routeChanged && s.sbx != nil {

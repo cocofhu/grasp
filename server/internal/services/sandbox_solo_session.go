@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -124,7 +126,7 @@ type SoloService struct {
 	soloRows
 	blobs blob.Store
 
-	sbx      *SandboxService
+	sbx      SoloResidents
 	agents   soloAgentCatalog
 	projects projectapi.Repositories
 	chat     soloChatter
@@ -166,7 +168,7 @@ type soloTurn = soloflow.Turn
 
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
-func NewSoloService(db *gorm.DB, sbx *SandboxService, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
+func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
 	s := &SoloService{soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
 	s.referenceSources = newReferenceModule(s, nil)
 	s.runtime = s.newSoloRuntime()
@@ -331,7 +333,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		return v
 	}
 	v.ArtifactRunID = sb.RunID
-	if point, ok := latestRecoveryPoint(sb); ok {
+	if point, ok := sb.LatestRecoveryPoint(); ok {
 		v.BackupSize, v.BackupAt = point.Size, &point.CreatedAt
 	}
 	v.IdleReclaimExempt = s.sbx.KnownIdleReclaimExempt(sb)
@@ -473,7 +475,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	}
 	if err := s.openSandbox(ctx, row); err != nil {
 		s.RemoveFailedStart(row.ID)
-		var lim ErrSandboxLimit
+		var lim sandboxops.ErrSandboxLimit
 		if errors.As(err, &lim) {
 			return nil, sandboxLimit(lim)
 		}

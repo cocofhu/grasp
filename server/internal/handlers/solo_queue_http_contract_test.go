@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxops"
+
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
@@ -171,6 +173,6 @@ func (*m4SoloQueueChatter) Steer(context.Context, uint, string, []models.PromptI
 
 type m4SoloQueueModelAligner struct{}
 
-func (m4SoloQueueModelAligner) AlignChatSettings(context.Context, uint, string, string, string) (services.ChatSwitch, error) {
-	return services.ChatSwitch{}, nil
+func (m4SoloQueueModelAligner) AlignChatSettings(context.Context, uint, string, string, string) (sandboxops.ChatSwitch, error) {
+	return sandboxops.ChatSwitch{}, nil
 }

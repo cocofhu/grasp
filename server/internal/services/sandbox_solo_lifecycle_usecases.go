@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxops"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -126,7 +128,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 		Open:          func(ctx context.Context) error { return s.openSandbox(ctx, row) },
 		RecordFailure: func(err error) { s.SaveSoloRestartError(id, prompts.StoredFailureText(row.Language(), err)) },
 		OpenError: func(err error) error {
-			var limit ErrSandboxLimit
+			var limit sandboxops.ErrSandboxLimit
 			if errors.As(err, &limit) {
 				return sandboxLimit(limit)
 			}

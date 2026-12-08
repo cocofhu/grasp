@@ -1,0 +1,306 @@
+package resident
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/rs/zerolog/log"
+)
+
+func firstRepoURL(repos []models.SessionRepo) string {
+	if len(repos) == 0 {
+		return ""
+	}
+	return repos[0].RepoURL
+}
+
+// restartSoloAgent drops the native conversation inside the running sandbox.
+// The recovery lock and busy flag serialize it with chat, recovery and model switches.
+func (s *Service) restartSoloAgent(ctx context.Context, id uint) error {
+	unlock, err := s.lockSoloRecovery(ctx, id)
+	if err != nil {
+		return err
+	}
+	ls, _, err := s.ensureConnected(ctx, id)
+	if err != nil {
+		unlock()
+		return err
+	}
+	s.mu.Lock()
+	if ls.busy || ls.switching {
+		s.mu.Unlock()
+		unlock()
+		return fmt.Errorf("sandbox busy")
+	}
+	ls.busy = true
+	s.mu.Unlock()
+	unlock()
+	defer func() {
+		s.mu.Lock()
+		ls.busy = false
+		s.mu.Unlock()
+	}()
+	return ls.acp.RestartChatContext(ctx)
+}
+
+// ChatWithTimeout is Chat with an optional total time limit. timeout<=0 sets
+// none: an active turn may run as long as it needs, and a stalled one ends on
+// the sandbox no-activity watchdog or ctx cancellation. execution is the turn's
+// route as its reply shows it; usage reported without a model is recorded
+// under its model. nil keeps the connection's.
+//
+// Returns the turn's TokenUsage (+ optional by-model breakdown) from
+// prompt_done (nil = not reported), including failed turns. Provider failures
+// are errors even when their transport completed with prompt_done.
+func (s *Service) ChatWithTimeout(ctx context.Context, id uint, text string, images []models.PromptImage, timeout time.Duration, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	unlock, err := s.lockSoloRecovery(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, _, err := s.ensureRunningLocked(ctx, id); err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	ls, row, err := s.ensureConnected(ctx, id)
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	s.mu.Lock()
+	if ls.busy || ls.switching {
+		s.mu.Unlock()
+		unlock()
+		return nil, nil, fmt.Errorf("sandbox busy")
+	}
+	ls.busy = true
+	s.mu.Unlock()
+	unlock()
+	// Suspend TTL while the turn runs.
+	defer func() {
+		s.mu.Lock()
+		ls.busy = false
+		s.mu.Unlock()
+		s.MarkModelActivity(id)
+	}()
+
+	chatCtx, cancel := context.WithCancel(ctx)
+	if timeout > 0 {
+		chatCtx, cancel = context.WithTimeout(ctx, timeout)
+	}
+	defer cancel()
+	result, err := s.codex.Turn(chatCtx, id, func() (*sandbox.ChatResult, error) {
+		result, err := ls.acp.WithExecution(execution).ChatStream(chatCtx, text, images, onEvent)
+		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(row.ThreadID, row.ID), result, err)
+		return result, err
+	})
+	if result == nil {
+		return nil, nil, err
+	}
+	if result.SessionReset {
+		log.Warn().Uint("sandbox", id).Msg("coding agent replaced its native session; next Solo turn carries dialogue context")
+		s.soloResident.records.MarkSandboxSessionReset(id)
+	}
+	// A partial reply is not a completed turn. ChatStream preserves it with a
+	// nil error for callers that inspect Interrupted; this usage-only API must
+	// surface an unexpected interruption before discarding that flag. Explicit
+	// cancellation and terminal timeout outcomes retain their existing handling.
+	if err == nil && result.Interrupted && result.StopReason == sandbox.ACPStopUnset && chatCtx.Err() == nil {
+		var closed error
+		if !ls.acp.IsConnected() {
+			closed = sandbox.ErrConnClosed
+		}
+		if failure := strings.TrimSpace(result.ErrorText); failure == "" {
+			err = prompts.NewError(prompts.StatusTurnInterrupted, prompts.Args{"Cause": closed})
+		} else if closed != nil {
+			err = fmt.Errorf("%w: %s", closed, failure)
+		} else {
+			err = errors.New(failure)
+		}
+	}
+	// ChatStream keeps provider failures in the result for callers such as
+	// React that render partial output themselves. This API only returns usage,
+	// so preserve the failure before discarding the rest of that result. Keep
+	// existing transport errors and partial timeout/cancel outcomes unchanged.
+	if err == nil && (result.Failed || !result.Interrupted && strings.TrimSpace(result.ErrorText) != "") {
+		switch failure := strings.TrimSpace(result.ErrorText); {
+		case failure != "":
+			err = errors.New(failure)
+		case result.StopReason == sandbox.ACPStopRefusal:
+			err = prompts.NewError(prompts.StatusTurnRefused, nil)
+		default:
+			err = prompts.NewError(prompts.StatusTurnFailed, nil)
+		}
+	}
+	return models.CloneTokenUsage(result.Usage), models.CloneTokenUsageByModel(result.UsageByModel), err
+}
+func (s *Service) Cancel(id uint) {
+	s.mu.Lock()
+	ls := s.live[id]
+	switching := ls != nil && ls.switching
+	s.mu.Unlock()
+	if switching {
+		return
+	}
+	if ls != nil && ls.acp != nil {
+		_ = ls.acp.Cancel()
+	}
+}
+
+// ensureConnected returns the live connection of a Solo sandbox, re-establishing
+// it lazily if the process restarted while the container kept running.
+func (s *Service) ensureConnected(ctx context.Context, id uint) (*liveSandbox, *sandboxapi.Resident, error) {
+	row, err := sandboxrecords.NewRecords(s.db).Get(id)
+	if err != nil {
+		return nil, nil, fmt.Errorf("sandbox not found")
+	}
+	if row.Purpose != models.SandboxPurposeSolo {
+		return nil, nil, fmt.Errorf("sandbox %d is not a Solo sandbox", id)
+	}
+	s.mu.Lock()
+	ls := s.live[id]
+	switching := ls != nil && ls.switching
+	s.mu.Unlock()
+	if switching {
+		return nil, nil, errSandboxSwitching
+	}
+	agent, _ := s.skills.Get(row.Profile)
+	effective, err := s.soloResident.appliedAgent(row, ls, s.effectiveAgent(agent))
+	if err != nil {
+		return nil, nil, err
+	}
+	bindings, err := s.currentSandboxBindings(effective, row.Repos)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.mu.Lock()
+	err = checkAppliedBindings(bindings, row, ls)
+	s.mu.Unlock()
+	if err != nil {
+		return nil, nil, err
+	}
+	agent = effective
+	if ls != nil && ls.acp != nil && ls.acp.IsConnected() {
+		return ls, row, nil
+	}
+	sb, acp, err := s.launcher.ReconnectResident(ctx, residentReconnectTarget{
+		ID: id, Name: row.Name, Password: row.Token, Profile: row.Profile, Agent: agent,
+		NotRunning:  func() error { return errSandboxNotRunning(string(row.Status)) },
+		PlatformMCP: func() []sandbox.MCPServerSpec { return s.soloResident.platformMCP(row) },
+		Language:    func() lang.Tag { return s.soloLanguage(row) },
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	var prepared *sandboxapi.PreparedLaunch
+	home := ""
+	if ls != nil {
+		prepared, home = ls.prepared, ls.home
+	}
+	ls = &liveSandbox{
+		sb: sb, acp: acp, prepared: prepared, home: home,
+		soloRouteAgent:          &agent,
+		modelBindingFingerprint: bindings.model,
+		gitBindingsFingerprint:  bindings.git,
+	}
+	s.mu.Lock()
+	s.live[id] = ls
+	s.mu.Unlock()
+	s.codex.AfterAttach(id, sb, agent.AcpBackend, agent.Layout.ConfigRoot, agent.ModelBinding, s.modelBinding)
+	return ls, row, nil
+}
+
+// Stop uses the same save-before-release transition as automatic idle recovery.
+func (s *Service) Stop(ctx context.Context, id uint) error {
+	return s.Reclaim(ctx, id)
+}
+
+func (s *Service) cleanupFailure(id uint, err error, workloadReleased bool) error {
+	message := prompts.StoredFailureText(s.Language(id), prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))
+	return errors.Join(err, sandboxrecords.NewRecords(s.db).RecordCleanupFailure(id, message, workloadReleased))
+}
+
+// releaseSandboxScope frees the namespace when a Solo sandbox leaves.
+func (s *Service) releaseSandboxScope(purpose models.SandboxPurpose, runID, reason string) {
+	if s.soloScope != nil {
+		s.soloScope.ReleaseSolo(purpose, runID, reason)
+	}
+}
+
+type idleSweeper interface {
+	CleanupIdle(context.Context) (int, int)
+	Run(context.Context)
+	Sweep(context.Context)
+	SweepRows(context.Context, []sandboxapi.Resident)
+}
+
+type startupReconciler interface {
+	ReconcileOnStartup(context.Context, map[string]bool)
+	Drop(context.Context, *sandboxapi.Resident)
+}
+
+func (s *Service) CleanupIdle(ctx context.Context) (destroyed, skipped int) {
+	return s.idleSweep.CleanupIdle(ctx)
+}
+
+func (s *Service) RunSweeper(ctx context.Context) {
+	s.idleSweep.Run(ctx)
+}
+
+func (s *Service) sweepOnce(ctx context.Context) {
+	s.idleSweep.Sweep(ctx)
+}
+
+func (s *Service) sweepRows(ctx context.Context, rows []sandboxapi.Resident) {
+	s.idleSweep.SweepRows(ctx, rows)
+}
+
+func (s *Service) ReconcileOnStartup(ctx context.Context, adopted map[string]bool) {
+	s.startup.ReconcileOnStartup(ctx, adopted)
+}
+
+func (s *Service) destroyLocalSandbox(ctx context.Context, row *sandboxapi.Resident) {
+	s.startup.Drop(ctx, row)
+}
+
+func (s *Service) isBusyRow(row *sandboxapi.Resident) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ls := s.live[row.ID]; ls != nil && (ls.busy || ls.switching) {
+		return true
+	}
+	return row.Purpose == models.SandboxPurposeRun && (s.runActive[row.Name] || s.runTasks[row.Name] > 0)
+}
+
+func (s *Service) teardownLive(id uint) {
+	s.mu.Lock()
+	ls := s.live[id]
+	delete(s.live, id)
+	s.mu.Unlock()
+	s.codex.Forget(id)
+	if ls != nil && ls.acp != nil {
+		ls.acp.Close()
+	}
+}
+
+// truncErr renders an error to a bounded string for persistence/display.
+func truncErr(err error) string {
+	if err == nil {
+		return ""
+	}
+	s := err.Error()
+	if len(s) > 500 {
+		s = s[:500]
+	}
+	return s
+}

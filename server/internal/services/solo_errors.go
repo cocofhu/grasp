@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // SoloError is the API error used by the Solo service.
@@ -46,9 +45,4 @@ func configurationUnavailable() error {
 
 func reasoningEffortUnavailable() error {
 	return apperr.NewReasoningEffortUnavailable()
-}
-
-func sandboxLimit(lim ErrSandboxLimit) error {
-	return soloWrap(lim, http.StatusConflict, apperr.SandboxLimit, lim.Text(lang.EN),
-		map[string]any{"max": lim.Max})
 }

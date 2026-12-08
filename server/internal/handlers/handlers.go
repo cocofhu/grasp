@@ -5,8 +5,10 @@ package handlers
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 	"sync"
+
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 
@@ -62,7 +64,7 @@ type Handlers struct {
 	AgentWorkspace      agentapi.Workspace
 	SharedAgent         agentapi.SharedSettings
 	Dash                *reporting.Dashboard
-	Sbx                 *services.SandboxService
+	Sbx                 *resident.Service
 	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader
 	Eng                 *engine.Engine

@@ -41,3 +41,13 @@ type Resident struct {
 	CreatedAt               time.Time                     `json:"createdAt"`
 	UpdatedAt               time.Time                     `json:"updatedAt"`
 }
+
+// LatestRecoveryPoint returns the newest point that remains available to restore.
+func (row Resident) LatestRecoveryPoint() (models.SandboxRecoveryPoint, bool) {
+	for _, p := range row.RecoveryPoints {
+		if !p.Deleting {
+			return p, true
+		}
+	}
+	return models.SandboxRecoveryPoint{}, false
+}

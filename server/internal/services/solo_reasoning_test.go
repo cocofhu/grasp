@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
@@ -70,7 +71,7 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	sandboxRow := models.Sandbox{Name: "live-dsh", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: models.SandboxPurposeSolo, Profile: "agentA", ThreadID: "live-reasoning"}
-	sandboxTestAppliedBindings(t, solo.sbx, &sandboxRow)
+	seedAppliedSandboxBinding(t, solo, &sandboxRow)
 	if err := solo.db.Create(&sandboxRow).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 				t.Fatal(err)
 			}
 			sandboxRow := models.Sandbox{Name: "old-live-route", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: models.SandboxPurposeSolo, Profile: "agentA", ThreadID: "target-reasoning"}
-			sandboxTestAppliedBindings(t, solo.sbx, &sandboxRow)
+			seedAppliedSandboxBinding(t, solo, &sandboxRow)
 			if err := db.Create(&sandboxRow).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -215,9 +216,27 @@ func prepareSoloEfforts(t *testing.T, solo *SoloService) {
 	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	solo.sbx.modelBinding = func(backend string, _ *modelrouting.Binding) (modelrouting.Resolved, error) {
+	solo.sbx.(*soloFixtureResident).resolve = func(backend string, _ *modelrouting.Binding) (modelrouting.Resolved, error) {
 		return modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: configuration.Binding, CredentialID: "fixture", Secret: "test-key", Connection: &connection}, nil
 	}
+}
+
+func seedAppliedSandboxBinding(t *testing.T, solo *SoloService, row *models.Sandbox) {
+	t.Helper()
+	agent, ok := solo.agents.Get(row.Profile)
+	if !ok {
+		t.Fatal("missing fixture Agent")
+	}
+	agent = solo.sbx.EffectiveAgent(agent)
+	planner := sandboxops.Launcher{
+		ModelBinding: solo.sbx.(*soloFixtureResident).resolve,
+		Project:      solo.sbx.ProjectCommitLookup(), GitCredential: solo.sbx.GitCredentialResolver(),
+	}
+	model, git, err := planner.CurrentBindings(sandboxops.LaunchAgent{Backend: agent.AcpBackend, ModelBinding: agent.ModelBinding}, row.Repos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.ModelBindingFingerprint, row.GitBindingsFingerprint = model, git
 }
 
 func effortPointer(value string) *string { return &value }

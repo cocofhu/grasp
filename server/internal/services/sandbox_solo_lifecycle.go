@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -65,7 +67,7 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 			s.publishStatus(row.ID)
 			return
 		}
-		if !errors.Is(err, ErrSoloSandboxGone) {
+		if !errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
 			s.failResume(row, err)
 			return
 		}

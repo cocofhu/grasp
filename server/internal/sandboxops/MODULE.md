@@ -11,18 +11,17 @@ provider's reservation, registration, retirement, recovery and log archive
 capabilities to the same Sandbox service. The provider waits on the shared
 capacity error exposed by `sandbox/api`.
 
-The existing Sandbox service owns the live residents, activity counters and
-their locks during this step. It also keeps the reservation transaction,
-placeholder adoption and active-name update in their existing order. The
-registry calls that service through the operation interface in
-`run_registry.go`.
+[`resident.Service`](resident/sandbox.go) owns the live residents, activity
+counters and their locks. It keeps the reservation transaction, placeholder
+adoption and active-name update in their existing order. The registry calls
+the service through the operation interface in `run_registry.go`.
 
 The Sandbox log endpoint calls `ReadSandboxLog` to read a running workload
 or its archive. The gateway receives the original request context. Sandbox
 owns the record and archive lookup on the existing database connection.
 
 Run the registration contract with
-`go test ./internal/services -run '^TestRunSandboxRegistryAdoptsReservedRow$'`.
+`go test ./internal/sandboxops/resident -run '^TestRunSandboxRegistryAdoptsReservedRow$'`.
 
 
 ## Owned tables
@@ -35,7 +34,10 @@ None.
 
 `PreviewAgentLanguage` asks Solo for its saved language or Run for the frozen node or shared-run language. The original fallback applies when neither scope yields a language.
 
-Composition and runtime use the operation ports documented in the additional sections below.
+`resident.New` builds the process-local sandbox service used by HTTP, Runtime
+and Solo. Runtime consumes the run registration and recovery ports. Solo
+consumes a resident operations interface and keeps ownership of its queue and
+dialogue.
 
 ## Allowed dependencies
 
@@ -64,13 +66,15 @@ The individual operations below preserve their existing ordering, error, and loc
 
 ## In-process state
 
-The module uses the supplied live state and synchronization from the owning services.
+The resident service owns the live connection registry, activity counters and
+the per-resident locks. Persisted guest identity, recovery points and archives
+remain in the [Sandbox record store](../sandbox/MODULE.md).
 
 ## Tests
 
 Run `go test ./internal/sandboxops/...` from `server/`.
 
-##Isolated preview chats
+## Isolated preview chats
 
 The preview WebSocket uses `GuestChat`. `Guest` creates, connects and closes
 the visitor's bridge chat using the existing Sandbox manager. It applies
@@ -79,7 +83,7 @@ attachment storage. The Sandbox service reads the resident's home and config
 root under its existing lock and records each turn on the original owner.
 
 Run the connection, skills, attachment and attribution contracts with
-`go test ./internal/services -run 'TestOpenPreviewGuest|TestPreviewGuest'`.
+`go test ./internal/sandboxops/resident -run 'TestOpenPreviewGuest|TestPreviewGuest'`.
 
 ## Solo MCP scope
 
@@ -90,7 +94,7 @@ the Solo namespace. The Solo turn reads and clears questions followed by forms
 from that same Host.
 
 Run the scope lifetime and pending ask contracts with
-`go test ./internal/services -run 'TestSandboxScopes|TestDestroyRunSandboxLeavesWorkflowMCPToEngine|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.
+`go test ./internal/sandboxops/resident ./internal/services -run 'TestSandboxScopes|TestDestroyRunSandboxLeavesWorkflowMCPToEngine|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.
 
 ## Workflow sandbox recovery
 
@@ -106,7 +110,7 @@ register the resident, and align and retry its turns. Sandbox publishes the
 new resident before attaching its registration. With no Hub the auth file
 still contains the token-free sandbox copy.
 
-Verify with `go test ./internal/services ./internal/sandboxops -run 'TestWorkflowColdRecovery|TestCodex|TestInstallLiveCodex|TestLiveCodex'`.
+Verify with `go test ./internal/services ./internal/sandboxops/... -run 'TestWorkflowColdRecovery|TestCodex|TestInstallLiveCodex|TestLiveCodex'`.
 
 ## Resident launch and transport
 
@@ -123,7 +127,7 @@ lock, live publication and persisted state. Solo reads the applied model and
 configuration directory through those same locked state methods.
 
 Verify the preparation, readiness and reconnect contracts with
-`go test ./internal/services -run 'TestSandboxLaunchPreparedSpec|TestSandboxOnReadySees|TestLiveBinding'`.
+`go test ./internal/sandboxops/resident -run 'TestSandboxLaunchPreparedSpec|TestSandboxOnReadySees|TestLiveBinding'`.
 
 ## Resident removal
 
@@ -134,7 +138,7 @@ keeps the released cleanup record and the existing scope. The Solo hook
 still runs at the original point in teardown.
 
 Verify with
-`go test ./internal/services ./internal/handlers -run 'TestSandboxDeleteFailure|TestM4SandboxDestroyContract'`.
+`go test ./internal/sandboxops/resident ./internal/handlers -run 'TestSandboxDeleteFailure|TestM4SandboxDestroyContract'`.
 
 ## Save and release
 
@@ -145,7 +149,7 @@ and stopped on the original database. Durable release retries verify the
 saved point before repeating the same Gateway Stop.
 
 Verify with
-`go test ./internal/services ./internal/handlers -run 'Test.*(Reclaim|Recovery|Stop|Cleanup)'`.
+`go test ./internal/sandboxops/resident ./internal/handlers -run 'Test.*(Reclaim|Recovery|Stop|Cleanup)'`.
 
 ## Resume and restore
 
@@ -156,7 +160,7 @@ writes. The original recovery point is verified before the app may start a
 workload, and an interrupted save can reattach to the original guest.
 
 Verify with
-`go test ./internal/services -run 'Test.*(Resume|Restore|Recovery|Release|SharedCapacity)'`.
+`go test ./internal/sandboxops/resident -run 'Test.*(Resume|Restore|Recovery|Release|SharedCapacity)'`.
 
 ## Node observation and desktop
 
@@ -169,7 +173,7 @@ existing ACP connection. HTTP keeps session and Solo ownership checks before
 desktop access.
 
 Verify with
-`go test ./internal/services ./internal/handlers -run 'Test.*(M4|Desktop|SandboxLog|SandboxViewForRunNode)'`.
+`go test ./internal/sandboxops/resident ./internal/handlers -run 'Test.*(M4|Desktop|SandboxLog|SandboxViewForRunNode)'`.
 
 ## Terminal access
 
@@ -178,4 +182,4 @@ workspace. `OpenTerminal` checks the resulting Gateway status and opens the
 remote PTY with the same resident token. The HTTP handler keeps the original
 WebSocket handshake, PTY frames and activity updates.
 
-Verify with `go test ./internal/services ./internal/handlers -run 'Test.*(Terminal|SandboxProxy|SandboxBundle|SandboxVNC|DesktopAudio)'`.
+Verify with `go test ./internal/sandboxops/resident ./internal/handlers -run 'Test.*(Terminal|SandboxProxy|SandboxBundle|SandboxVNC|DesktopAudio)'`.
