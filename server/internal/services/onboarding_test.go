@@ -774,7 +774,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 	})
 	root := t.TempDir()
 	skills := agentcatalogtest.New(root)
-	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	creds := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	keyRow, err := creds.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
 	if err != nil {

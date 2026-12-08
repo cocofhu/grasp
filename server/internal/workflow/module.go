@@ -2,6 +2,7 @@
 package workflow
 
 import (
+	"context"
 	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -16,8 +17,12 @@ import (
 
 type Service = app.Service
 
-func New(db *gorm.DB, projects projectapi.Existence, agents agentapi.Getter, validateNodes func(*workflowgraph.Graph) error) *Service {
-	return app.New(store.New(db), projects, agents, validateNodes)
+func New(db *gorm.DB, projects projectapi.Existence, agents agentapi.Getter, validateNodes func(*workflowgraph.Graph) error, remove func(context.Context, string) error) *Service {
+	return app.New(store.New(db), projects, agents, validateNodes, remove)
+}
+
+func NewDefinitionDeletion(db *gorm.DB) api.DefinitionDeletion {
+	return store.New(db)
 }
 
 func LiftInputVariables(graph *workflowgraph.Graph) {
