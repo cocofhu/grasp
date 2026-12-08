@@ -1,0 +1,396 @@
+{
+  "configuration_create": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "backend": "cursor",
+      "binding": {
+        "credentialId": "\u003ctool-key-id\u003e",
+        "kind": "platform",
+        "modelId": "auto",
+        "toolSettings": {}
+      },
+      "createdAt": "2026-01-02T03:04:05Z",
+      "id": "\u003cconfiguration-id\u003e",
+      "name": "Cursor default",
+      "revision": 1,
+      "state": "active",
+      "updatedAt": "2026-01-02T03:04:05Z"
+    }
+  },
+  "configuration_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "configuration_delete_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_configuration_not_found",
+      "error": "model configuration not found",
+      "message": "model configuration not found"
+    }
+  },
+  "configuration_disable_with_cleared_key": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "backend": "cursor",
+      "binding": {
+        "credentialId": "\u003ctool-key-id\u003e",
+        "kind": "platform",
+        "modelId": "auto",
+        "toolSettings": {}
+      },
+      "createdAt": "2026-01-02T03:04:05Z",
+      "id": "\u003cconfiguration-id\u003e",
+      "name": "Cursor edited",
+      "revision": 3,
+      "state": "disabled",
+      "updatedAt": "2026-01-02T03:04:05Z"
+    }
+  },
+  "configuration_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "items": []
+    }
+  },
+  "configuration_get": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "backend": "cursor",
+      "binding": {
+        "credentialId": "\u003ctool-key-id\u003e",
+        "kind": "platform",
+        "modelId": "auto",
+        "toolSettings": {}
+      },
+      "createdAt": "2026-01-02T03:04:05Z",
+      "id": "\u003cconfiguration-id\u003e",
+      "name": "Cursor default",
+      "revision": 1,
+      "state": "active",
+      "updatedAt": "2026-01-02T03:04:05Z"
+    }
+  },
+  "configuration_list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "items": [
+        {
+          "backend": "cursor",
+          "binding": {
+            "credentialId": "\u003ctool-key-id\u003e",
+            "kind": "platform",
+            "modelId": "auto",
+            "toolSettings": {}
+          },
+          "createdAt": "2026-01-02T03:04:05Z",
+          "id": "\u003cconfiguration-id\u003e",
+          "name": "Cursor edited",
+          "revision": 3,
+          "state": "disabled",
+          "updatedAt": "2026-01-02T03:04:05Z"
+        }
+      ]
+    }
+  },
+  "configuration_put": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "backend": "cursor",
+      "binding": {
+        "credentialId": "\u003ctool-key-id\u003e",
+        "kind": "platform",
+        "modelId": "auto",
+        "toolSettings": {}
+      },
+      "createdAt": "2026-01-02T03:04:05Z",
+      "id": "\u003cconfiguration-id\u003e",
+      "name": "Cursor edited",
+      "revision": 2,
+      "state": "active",
+      "updatedAt": "2026-01-02T03:04:05Z"
+    }
+  },
+  "configuration_reenable_with_cleared_key": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_configuration_request_invalid",
+      "error": "invalid model configuration",
+      "message": "invalid model configuration"
+    }
+  },
+  "configuration_tool_immutable": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_configuration_request_invalid",
+      "error": "invalid model configuration",
+      "message": "invalid model configuration"
+    }
+  },
+  "configurations_no_session": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "connection_bad_payload": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_connection_request_invalid",
+      "error": "invalid model connection request",
+      "message": "invalid model connection request"
+    }
+  },
+  "connection_create": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "auth": {
+        "scheme": "bearer"
+      },
+      "baseUrl": "\u003cmodel-endpoint\u003e/v1",
+      "createdAt": "2026-01-02T03:04:05Z",
+      "credentialId": "\u003cmodel-key-id\u003e",
+      "id": "\u003cconnection-id\u003e",
+      "models": [
+        {
+          "capabilities": {},
+          "id": "vendor/kept",
+          "name": "Kept",
+          "source": "manual"
+        }
+      ],
+      "name": "Discovery",
+      "protocol": "openai-chat-completions",
+      "providerId": "custom",
+      "revision": 1,
+      "service": {},
+      "state": "active",
+      "updatedAt": "2026-01-02T03:04:05Z"
+    }
+  },
+  "connection_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "connection_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "items": []
+    }
+  },
+  "connection_get": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "auth": {
+        "scheme": "bearer"
+      },
+      "baseUrl": "\u003cmodel-endpoint\u003e/v1",
+      "createdAt": "2026-01-02T03:04:05Z",
+      "credentialId": "\u003cmodel-key-id\u003e",
+      "id": "\u003cconnection-id\u003e",
+      "models": [
+        {
+          "capabilities": {},
+          "id": "vendor/kept",
+          "name": "Kept",
+          "source": "manual"
+        }
+      ],
+      "name": "Discovery",
+      "protocol": "openai-chat-completions",
+      "providerId": "custom",
+      "revision": 1,
+      "service": {},
+      "state": "active",
+      "updatedAt": "2026-01-02T03:04:05Z"
+    }
+  },
+  "connection_get_deleted": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_connection_not_found",
+      "error": "model connection not found",
+      "message": "model connection not found"
+    }
+  },
+  "connection_list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "items": [
+        {
+          "auth": {
+            "scheme": "bearer"
+          },
+          "baseUrl": "\u003cmodel-endpoint\u003e/v1",
+          "createdAt": "2026-01-02T03:04:05Z",
+          "credentialId": "\u003cmodel-key-id\u003e",
+          "id": "\u003cconnection-id\u003e",
+          "models": [
+            {
+              "capabilities": {},
+              "id": "vendor/kept",
+              "name": "Kept",
+              "source": "manual"
+            }
+          ],
+          "name": "Patched",
+          "protocol": "openai-chat-completions",
+          "providerId": "custom",
+          "revision": 3,
+          "service": {},
+          "state": "active",
+          "updatedAt": "2026-01-02T03:04:05Z"
+        }
+      ]
+    }
+  },
+  "connection_patch": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "auth": {
+        "scheme": "bearer"
+      },
+      "baseUrl": "\u003cmodel-endpoint\u003e/v1",
+      "createdAt": "2026-01-02T03:04:05Z",
+      "credentialId": "\u003cmodel-key-id\u003e",
+      "id": "\u003cconnection-id\u003e",
+      "models": [
+        {
+          "capabilities": {},
+          "id": "vendor/kept",
+          "name": "Kept",
+          "source": "manual"
+        }
+      ],
+      "name": "Patched",
+      "protocol": "openai-chat-completions",
+      "providerId": "custom",
+      "revision": 3,
+      "service": {},
+      "state": "active",
+      "updatedAt": "2026-01-02T03:04:05Z"
+    }
+  },
+  "connection_put": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "auth": {
+        "scheme": "bearer"
+      },
+      "baseUrl": "\u003cmodel-endpoint\u003e/v1",
+      "createdAt": "2026-01-02T03:04:05Z",
+      "credentialId": "\u003cmodel-key-id\u003e",
+      "id": "\u003cconnection-id\u003e",
+      "models": [
+        {
+          "capabilities": {},
+          "id": "vendor/kept",
+          "name": "Kept",
+          "source": "manual"
+        }
+      ],
+      "name": "Edited",
+      "protocol": "openai-chat-completions",
+      "providerId": "custom",
+      "revision": 2,
+      "service": {},
+      "state": "active",
+      "updatedAt": "2026-01-02T03:04:05Z"
+    }
+  },
+  "connections_no_session": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "discovery_fallback": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_discovery_failed",
+      "error": "The models for this connection could not be loaded",
+      "message": "The models for this connection could not be loaded",
+      "models": []
+    }
+  },
+  "discovery_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_connection_not_found",
+      "error": "model connection not found",
+      "message": "model connection not found"
+    }
+  },
+  "discovery_success": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "models": [
+        {
+          "capabilities": {
+            "vision": true
+          },
+          "contextWindow": 512,
+          "id": "vendor/discovered",
+          "name": "Discovered model",
+          "source": "discovered"
+        }
+      ]
+    }
+  }
+}
