@@ -12,6 +12,7 @@ import (
 	"time"
 
 	preview "github.com/cocofhu/grasp/internal/preview"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -260,7 +261,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	seedM4HTTPRows(t, hn, &sandbox)
 	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, UserID: "admin", AgentName: sandbox.Profile,
 		SandboxID: sandbox.ID, Status: models.SoloStatusRunning})
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	preview := hn.h.Preview.(*preview.Service)
 	preview.SetAgentsForTest(hn.h.Agents)
 	if err := preview.ReplacePreview(mcp.PreviewPort{

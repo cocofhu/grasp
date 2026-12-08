@@ -9,7 +9,6 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
@@ -55,7 +54,7 @@ func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *shareapi.Link, sb sandboxapi.PreviewBinding, inputs []services.ReferenceInput) ([]models.MessageReference, error) {
+func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *shareapi.Link, sb sandboxapi.PreviewBinding, inputs []refapi.ReferenceInput) ([]models.MessageReference, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}

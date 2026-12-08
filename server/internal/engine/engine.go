@@ -174,7 +174,7 @@ type Engine struct {
 func (e *Engine) SetBlobStore(store blob.Store) { e.blobs = store }
 
 // ReferencePinner fixes @ reference snapshots when a workflow turn begins and
-// renders them for the prompt. Composition root injects *services.SoloService.
+// renders them for the prompt. The composition root injects the Solo session service.
 type ReferencePinner interface {
 	PinRunReferences(runID, nodeID, userID string, refs []models.MessageReference) []models.MessageReference
 	RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string

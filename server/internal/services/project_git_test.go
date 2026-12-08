@@ -19,7 +19,7 @@ import (
 )
 
 func projectErrCode(err error) apperr.Code {
-	var se *SoloError
+	var se *apperr.Error
 	if errors.As(err, &se) {
 		return se.Code
 	}
@@ -133,7 +133,7 @@ func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 	}
 	if _, err := projects.Snapshot([]models.RepoChoice{{ProjectID: "missing"}}); err == nil {
 		t.Fatal("snapshot of a missing repository succeeded")
-	} else if se := (*SoloError)(nil); errors.As(err, &se) && se.Status != http.StatusNotFound {
+	} else if se := (*apperr.Error)(nil); errors.As(err, &se) && se.Status != http.StatusNotFound {
 		t.Fatalf("snapshot error = %v", err)
 	}
 }

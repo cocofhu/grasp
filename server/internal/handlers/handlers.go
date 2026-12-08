@@ -39,6 +39,7 @@ import (
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
@@ -70,7 +71,7 @@ type Handlers struct {
 	Changes             changesapi.Reader
 	Eng                 *engine.Engine
 	MCP                 *mcp.Host
-	Solo                *services.SoloService
+	Solo                *solosession.SoloService
 	Preview             registryapi.Access
 	PreviewLanguage     registryapi.SandboxLanguage
 	Issues              registryapi.Feedback

@@ -6,19 +6,19 @@ import (
 	"net/http"
 	"testing"
 
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/run/runtest"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 func TestListSoloSessionsReportsWorkspaceWideUsage(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	for _, row := range []models.Sandbox{
 		{Name: "own-usage", Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: "own-usage"},
 		{Name: "other-usage", Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: "other-usage"},
@@ -54,7 +54,7 @@ func TestListSoloSessionsReportsWorkspaceWideUsage(t *testing.T) {
 
 func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	for _, row := range []models.SoloSession{
 		{ID: "task", UserID: "admin", Status: models.SoloStatusRunning},
 		{ID: "empty-task", UserID: "admin", Status: models.SoloStatusStarting},

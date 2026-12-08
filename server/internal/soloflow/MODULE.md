@@ -49,6 +49,7 @@ Workspace, drawer, and public entry points submit work through the same Solo flo
 - `project`
 - `reference`
 - `reporting`
+- `run`
 - `runtime`
 - `sandbox`
 - `sandboxops`

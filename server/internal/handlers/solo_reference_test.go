@@ -8,12 +8,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestSoloReferenceEndpoints(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
 	for _, row := range []models.SoloSession{
 		{ID: "cur", UserID: "admin", Title: "当前", Status: models.SoloStatusRunning},
 		{ID: "old", UserID: "admin", Title: "登录重构", Status: models.SoloStatusClosed},

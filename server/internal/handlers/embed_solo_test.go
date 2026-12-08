@@ -10,19 +10,19 @@ import (
 	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gorilla/websocket"
 )
 
 func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, hn.mgr)
 	preview.SetAgentsForTest(hn.h.Agents)
 	hn.h.Preview = preview
@@ -163,7 +163,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 
 func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 
 	sb := models.Sandbox{

@@ -613,7 +613,6 @@
         "internal/previewexpose/provider/subdomain",
         "internal/prompts",
         "internal/repository",
-        "internal/services/enums.go",
         "internal/shutdown",
         "internal/solobackup",
         "internal/sshkey",
@@ -686,8 +685,7 @@
         "plugins/reference/server/source/githubdiscussion",
         "plugins/reference/server/source/githubissue",
         "plugins/reference/server/source/githubpr",
-        "plugins/reference/server/source/solo",
-        "internal/services/solo_reference*.go"
+        "plugins/reference/server/source/solo"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/references/search",
@@ -971,7 +969,6 @@
       "context": "Solo 与会话",
       "summary": "Solo 会话与消息",
       "paths": [
-        "internal/services/solo*.go",
         "internal/solo",
         "internal/solo/api",
         "internal/solo/internal/store",
@@ -1002,10 +999,10 @@
       "context": "Solo 与会话",
       "summary": "Solo 会话队列与专用沙箱编排",
       "paths": [
-        "internal/services/sandbox_solo*.go",
         "internal/soloflow",
         "internal/soloflow/api",
-        "internal/soloflow/httpapi"
+        "internal/soloflow/httpapi",
+        "internal/soloflow/session"
       ],
       "routes": [
         "/api/solo/sessions/:id/chat",
@@ -1034,6 +1031,7 @@
         "project",
         "reference",
         "reporting",
+        "run",
         "runtime",
         "sandbox",
         "sandboxops",

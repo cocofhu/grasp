@@ -56,7 +56,7 @@ linters:
             - "${config-path}/server/internal/sandboxgw/*.go"
             - "${config-path}/server/internal/sandboxgw/acp/*.go"
             - "${config-path}/server/internal/sandboxgw/confighome/*.go"
-            - "${config-path}/server/internal/services/enums.go"
+            - "${config-path}/server/internal/soloflow/session/enums.go"
             - "${config-path}/server/internal/shutdown/*.go"
             - "${config-path}/server/internal/solobackup/*.go"
             - "${config-path}/server/internal/textutil/*.go"

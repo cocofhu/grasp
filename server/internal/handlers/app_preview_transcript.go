@@ -15,9 +15,9 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gin-gonic/gin"
 )
 
@@ -54,7 +54,7 @@ type previewQueuedItem struct {
 	Annotations []gateshare.PreviewAnnotation `json:"annotations,omitempty"`
 }
 
-func previewPending(item services.SoloPreviewMessage) previewQueuedItem {
+func previewPending(item solosession.SoloPreviewMessage) previewQueuedItem {
 	out := previewQueuedItem{ID: item.ID, Text: item.Content, Annotations: gateshare.SanitizeAnnotations(item.Annotations)}
 	for _, image := range item.Images {
 		// Queue badges need only a count. Owner attachment names and addresses stay private.
@@ -142,7 +142,7 @@ func (h *Handlers) appPreviewMainHistory(link *shareapi.Link, sb sandboxapi.Prev
 	return out, nil
 }
 
-func previewSoloRow(l lang.Tag, message services.SoloPreviewMessage) sharedPreviewRow {
+func previewSoloRow(l lang.Tag, message solosession.SoloPreviewMessage) sharedPreviewRow {
 	row := sharedPreviewRow{ID: message.ID, Role: message.Role, Text: message.Content,
 		Streaming: strings.HasPrefix(message.ID, "live:"), Annotations: gateshare.SanitizeAnnotations(message.Annotations),
 		Interrupted: message.Status == models.SoloMessageStatusStopped}

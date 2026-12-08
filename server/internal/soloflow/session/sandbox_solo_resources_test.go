@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestSoloResourceSandboxUsesOwnedGeneration(t *testing.T) {
@@ -55,7 +55,7 @@ func TestSoloResourceSandboxUsesOwnedGeneration(t *testing.T) {
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
-			got, err := services.NewSoloService(db, nil, nil, nil).ResourceSandbox(row.ID, scenario.user)
+			got, err := session.NewSoloService(db, nil, nil, nil).ResourceSandbox(row.ID, scenario.user)
 			if scenario.wantNotFound {
 				var coded *apperr.Error
 				if !errors.As(err, &coded) || coded.Code != apperr.SessionNotFound || coded.Status != http.StatusNotFound {

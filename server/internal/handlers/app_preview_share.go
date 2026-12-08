@@ -15,8 +15,8 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/run/sharefacts"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
@@ -273,10 +273,10 @@ type sharedPreviewRow struct {
 }
 
 type previewChatMessage struct {
-	Text        string                    `json:"text"`
-	Annotations []models.ReactAnnotation  `json:"annotations"`
-	Images      []models.PromptImage      `json:"images"`
-	References  []services.ReferenceInput `json:"references"`
+	Text        string                   `json:"text"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	Images      []models.PromptImage     `json:"images"`
+	References  []refapi.ReferenceInput  `json:"references"`
 }
 
 func (m *previewChatMessage) normalize() bool {
