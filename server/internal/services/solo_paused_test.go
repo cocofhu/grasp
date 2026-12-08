@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/workflow"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
@@ -28,7 +26,7 @@ func newPausedFixture(t *testing.T, sessionStatus models.SoloStatus) pausedFixtu
 	db := newTestDB(t)
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
-	solo := NewSoloService(db, svc, svc.skills, project.New(db, nil, workflow.ClearProjectDefaults))
+	solo := NewSoloService(db, svc, svc.skills, project.New(db, nil, nil))
 	row := models.Sandbox{Name: "paused-resident", Purpose: models.SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)

@@ -162,7 +162,7 @@ func TestIdentityHTTPContracts(t *testing.T) {
 	cfg := &config.Config{}
 	configForRequest := func() *config.Config { return cfg }
 	authModule := identity.NewAuth(db, configForRequest)
-	workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	httpHandlers := &handlers.Handlers{
 		Auth:            auth.NewHTTP(authModule.Ports),
 		WF:              workflows,

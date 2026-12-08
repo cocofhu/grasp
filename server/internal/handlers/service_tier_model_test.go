@@ -6,8 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/workflow"
-
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
@@ -19,7 +17,7 @@ import (
 
 func TestSoloTierOnlyEndpointPreservesModelAndReasoning(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, workflow.ClearProjectDefaults))
+	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
 	configuration := modelconfigtest.Configuration{ID: "fast-codex", Name: "Fast model", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"custom"}}}
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)

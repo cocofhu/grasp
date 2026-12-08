@@ -58,7 +58,7 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 
 func TestSaveAcceptsLegacySandboxModeDefaults(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	var defaults models.WorkflowDefaults
 	if err := json.Unmarshal([]byte(`{"inheritWorkspace":true,"variables":[],"sandbox":{"mode":"per_node"}}`), &defaults); err != nil {
 		t.Fatal(err)

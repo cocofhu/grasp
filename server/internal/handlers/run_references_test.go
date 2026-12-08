@@ -11,7 +11,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -38,7 +37,7 @@ func (g *githubQueries) last() string {
 func referenceHarness(t *testing.T) (*harness, *githubQueries) {
 	t.Helper()
 	hn := newHarness(t)
-	solo := services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, workflow.ClearProjectDefaults))
+	solo := services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
 	gh := &githubQueries{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("q"); q != "" {

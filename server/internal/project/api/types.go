@@ -2,10 +2,21 @@
 package api
 
 import (
+	"context"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/repository"
 )
+
+// Removal executes the complete project removal work unit.
+type Removal interface {
+	RemoveProject(ctx context.Context, projectID string) error
+}
+
+// RowDeletion removes the project row after other owners have cleared references.
+type RowDeletion interface {
+	DeleteProject(ctx context.Context, projectID string) error
+}
 
 // Project is one Git repository shared by Solo sessions and workflows. It owns
 // the clone location, the credential that authorizes it and the commit author.

@@ -43,7 +43,7 @@ func TestWorkflowCatalogNeverLoadsGraphOrDefaults(t *testing.T) {
 	if err = db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
-	rows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes).Catalog()
+	rows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes).Catalog()
 	if len(rows) != 1 || rows[0].Status() != "draft" || len(rows[0].Graph.Variables) != 0 || rows[0].Defaults != nil {
 		t.Fatalf("catalog = %+v", rows)
 	}
@@ -54,7 +54,7 @@ func TestWorkflowDefaultsCannotExposeMaskedSecretWhenClearingFlag(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	wf := workflowtest.Definition{ID: "secret-defaults", Name: "Secret defaults", Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Type: "string", Secret: true, Value: "private-token"}}}}
 	if err := svc.Save((*workflowapi.Definition)(&wf)); err != nil {
 		t.Fatal(err)
