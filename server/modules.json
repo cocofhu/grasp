@@ -605,8 +605,7 @@
       "summary": "应用预览、问题与实时会话",
       "paths": [
         "internal/services/issue.go",
-        "internal/services/preview.go",
-        "internal/services/preview_listener.go"
+        "internal/services/preview*.go"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/live-sessions",
