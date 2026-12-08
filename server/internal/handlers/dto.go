@@ -12,6 +12,7 @@ import (
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/workspace"
 
@@ -169,16 +170,17 @@ func reactConversationDTO(conv models.ReactConversation) gin.H {
 // putReactModelChoice copies this visit's chat selection onto a conversation
 // DTO. An unset visit omits the fields so the client keeps the primary model.
 func putReactModelChoice(out gin.H, conv models.ReactConversation) {
-	notice := strings.TrimSpace(string(conv.ModelNotice))
-	if conv.CurrentModelSet || notice != "" {
-		out["currentConfigurationId"] = conv.CurrentConfigurationID
-		out["currentModelId"] = conv.CurrentModelID
-		out["currentModelSet"] = conv.CurrentModelSet
-		out["reasoningEffort"] = conv.CurrentReasoningEffort
-		out["serviceTier"] = conv.CurrentServiceTier
+	choice := inboxhttpapi.ConversationModelChoice(conv)
+	if choice == nil {
+		return
 	}
-	if notice != "" {
-		out["modelNotice"] = notice
+	out["currentConfigurationId"] = choice.ConfigurationID
+	out["currentModelId"] = choice.ModelID
+	out["currentModelSet"] = choice.Set
+	out["reasoningEffort"] = choice.ReasoningEffort
+	out["serviceTier"] = choice.ServiceTier
+	if choice.Notice != "" {
+		out["modelNotice"] = choice.Notice
 	}
 }
 

@@ -3,19 +3,28 @@ package handlers
 import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
+	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 
 	"github.com/gin-gonic/gin"
 )
 
+func projectReviewSessionsDTO(out gin.H, eng *engine.Engine, runID string) {
+	sessions := reviewSessionsPayload(eng, runID)
+	out["reviewSessionGeneration"] = sessions.ReviewSessionGeneration
+	if sessions.ReactSessions != nil {
+		out["reactSessions"] = sessions.ReactSessions
+	}
+	out["dialogueByNode"] = sessions.DialogueByNode
+}
+
 // Capture the generation floor before reading the map. A session created
 // during collection may be absent from it and must still be accepted live.
-func projectReviewSessionsDTO(out gin.H, eng *engine.Engine, runID string) {
-	out["reviewSessionGeneration"] = chatsession.CurrentSessionGeneration()
-	if byNode := reactSessionsDTO(eng.ReviewSessionsForRun(runID)); byNode != nil {
-		out["reactSessions"] = byNode
+func reviewSessionsPayload(eng *engine.Engine, runID string) *inboxhttpapi.ReviewSessions {
+	return &inboxhttpapi.ReviewSessions{
+		ReviewSessionGeneration: chatsession.CurrentSessionGeneration(),
+		ReactSessions:           reactSessionsDTO(eng.ReviewSessionsForRun(runID)),
+		DialogueByNode:          eng.DialoguesForRun(runID),
 	}
-	// The same versioned state the run WebSocket sends as type:"dialogue".
-	out["dialogueByNode"] = eng.DialoguesForRun(runID)
 }
 
 // reactSessionsDTO maps engine review/clarify session snapshots to the
