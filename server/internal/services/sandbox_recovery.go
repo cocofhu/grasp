@@ -2,10 +2,7 @@ package services
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"time"
 
@@ -14,7 +11,6 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solobackup"
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -33,95 +29,25 @@ func (s *SandboxService) keepRecoveryPoints() int {
 }
 
 func (s *SandboxService) saveWorkspace(ctx context.Context, row *models.Sandbox, sb *sandbox.Sandbox) error {
-	key := fmt.Sprintf("sandboxes/%d/%s.tar.gz", row.ID, uuid.NewString())
-	// Write the cleanup key BEFORE creating the object. A failed database
-	// commit must never leave an untracked archive in remote storage.
-	point := models.SandboxRecoveryPoint{Store: s.backups.Kind(), Key: key, CreatedAt: time.Now(), Deleting: true}
-	row.RecoveryPoints = append([]models.SandboxRecoveryPoint{point}, row.RecoveryPoints...)
-	if err := s.persistRecoveryPoints(row); err != nil {
-		return err
-	}
-	rc, err := sb.ArchiveWorkspace(ctx)
-	if err != nil {
-		return err
-	}
-	obj, err := s.backups.Put(ctx, key, rc)
-	_ = rc.Close()
-	if err != nil {
-		return err
-	}
-	point.SHA256, point.Size = obj.SHA256, obj.Size
-	row.RecoveryPoints[0] = point
-	if err := s.persistRecoveryPoints(row); err != nil {
-		return err
-	}
-	if err := s.verifyRecoveryPoint(ctx, point); err != nil {
-		return err
-	}
-	row.RecoveryPoints[0].Deleting = false
-	return s.persistRecoveryPoints(row)
+	return s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID))
 }
 
-func (s *SandboxService) verifyRecoveryPoint(ctx context.Context, p models.SandboxRecoveryPoint) error {
-	if s.backups == nil || p.Store != s.backups.Kind() {
-		return errors.New("recovery point storage is unavailable")
-	}
-	rc, err := s.backups.Open(ctx, p.Key)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rc.Close() }()
-	h := sha256.New()
-	n, err := io.Copy(h, rc)
-	if err != nil {
-		return err
-	}
-	if n != p.Size || hex.EncodeToString(h.Sum(nil)) != p.SHA256 {
-		return errors.New("stored workspace archive failed checksum verification")
-	}
-	return nil
+func (s *SandboxService) verifyRecoveryPoint(ctx context.Context, point models.SandboxRecoveryPoint) error {
+	return s.archives.Verify(ctx, point)
 }
 
 func (s *SandboxService) persistRecoveryPoints(row *models.Sandbox) error {
 	return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(row.ID, row.RecoveryPoints)
 }
 
+func (s *SandboxService) writeRecoveryPoints(id uint) func([]models.SandboxRecoveryPoint) error {
+	return func(points []models.SandboxRecoveryPoint) error {
+		return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(id, points)
+	}
+}
+
 func (s *SandboxService) pruneRecoveryPoints(ctx context.Context, row *models.Sandbox, keep int) error {
-	successful := 0
-	for i := range row.RecoveryPoints {
-		p := &row.RecoveryPoints[i]
-		if !p.Deleting {
-			successful++
-			if successful > keep {
-				p.Deleting = true
-			}
-		}
-	}
-	if err := s.persistRecoveryPoints(row); err != nil {
-		return err
-	}
-	remaining := make([]models.SandboxRecoveryPoint, 0, len(row.RecoveryPoints))
-	var failures []error
-	for _, point := range row.RecoveryPoints {
-		if !point.Deleting {
-			remaining = append(remaining, point)
-			continue
-		}
-		if s.backups == nil || point.Store != s.backups.Kind() {
-			remaining = append(remaining, point)
-			failures = append(failures, errors.New("recovery point store is not configured"))
-			continue
-		}
-		if err := s.backups.Delete(ctx, point.Key); err != nil {
-			remaining = append(remaining, point)
-			failures = append(failures, err)
-		}
-	}
-	row.RecoveryPoints = remaining
-	if err := s.persistRecoveryPoints(row); err != nil {
-		failures = append(failures, err)
-	}
-	return errors.Join(failures...)
+	return s.archives.Prune(ctx, &row.RecoveryPoints, keep, s.writeRecoveryPoints(row.ID))
 }
 
 func latestRecoveryPoint(row *models.Sandbox) (models.SandboxRecoveryPoint, bool) {
@@ -154,22 +80,7 @@ func (s *SandboxService) recordReclaimFailure(ctx context.Context, row *models.S
 }
 
 func (s *SandboxService) restoreWorkspace(ctx context.Context, extract func(context.Context, io.Reader) error, point models.SandboxRecoveryPoint) error {
-	rc, err := s.backups.Open(ctx, point.Key)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rc.Close() }()
-	h := sha256.New()
-	if err := extract(ctx, io.TeeReader(rc, h)); err != nil {
-		return err
-	}
-	if _, err := io.Copy(h, rc); err != nil {
-		return err
-	}
-	if hex.EncodeToString(h.Sum(nil)) != point.SHA256 {
-		return errors.New("workspace archive checksum mismatch")
-	}
-	return nil
+	return s.archives.Restore(ctx, extract, point)
 }
 
 func (s *SandboxService) idleDue(row *models.Sandbox, now time.Time) bool {

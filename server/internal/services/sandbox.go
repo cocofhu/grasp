@@ -68,6 +68,7 @@ type SandboxService struct {
 	max        atomic.Int64
 	capacityMu sync.Mutex
 	backups    solobackup.Store
+	archives   residentRecoveryArchives
 	changes    workspacechanges.BindCapture
 	backupKeep atomic.Int64
 	soloBusy   func(uint) bool

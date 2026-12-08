@@ -6,6 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"gorm.io/gorm"
 )
@@ -14,6 +15,7 @@ import (
 func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
+	s.archives = sandboxops.RecoveryArchives{Store: func() solobackup.Store { return s.backups }}
 	s.soloResident = soloResidentPorts{
 		language:     soloSessionLanguage,
 		appliedAgent: s.appliedSoloAgent,

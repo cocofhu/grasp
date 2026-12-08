@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"io"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"gorm.io/gorm"
@@ -85,4 +86,13 @@ type soloResidentPorts struct {
 	appliedAgent func(*models.Sandbox, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
 	platformMCP  func(*models.Sandbox) []sandbox.MCPServerSpec
 	reconcile    func(context.Context, *models.Sandbox, map[string]bool, map[string]bool)
+}
+
+// residentRecoveryArchives performs archive I/O while Sandbox holds the lock
+// and owns the record callback.
+type residentRecoveryArchives interface {
+	Save(context.Context, uint, *[]models.SandboxRecoveryPoint, func(context.Context) (io.ReadCloser, error), func([]models.SandboxRecoveryPoint) error) error
+	Verify(context.Context, models.SandboxRecoveryPoint) error
+	Prune(context.Context, *[]models.SandboxRecoveryPoint, int, func([]models.SandboxRecoveryPoint) error) error
+	Restore(context.Context, func(context.Context, io.Reader) error, models.SandboxRecoveryPoint) error
 }

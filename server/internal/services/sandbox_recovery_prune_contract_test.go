@@ -41,7 +41,8 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 		}
 		return nil
 	}}
-	resident := &SandboxService{db: db, backups: store}
+	resident := NewSandboxService(db, nil, nil, nil, SandboxOptions{}, nil)
+	resident.SetBackupStore(store)
 	if err := resident.pruneRecoveryPoints(context.Background(), &row, 1); !errors.Is(err, deleteErr) {
 		t.Fatalf("prune returned %v", err)
 	}
