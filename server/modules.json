@@ -1077,6 +1077,7 @@
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",
         "internal/nodereg/noderegtest",
+        "internal/notification/notificationtest",
         "internal/plugintest",
         "internal/preview/previewtest",
         "internal/previewexpose/previewexposetest",
@@ -1085,6 +1086,7 @@
         "internal/run/runtest",
         "internal/sandboxgw/sandboxtest",
         "internal/share/sharetest",
+        "internal/solo/solotest",
         "internal/tokenledger/ledgertest",
         "internal/workflow/workflowtest",
         "internal/workspacechanges/workspacechangestest"
