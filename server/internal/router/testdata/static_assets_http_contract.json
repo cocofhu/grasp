@@ -1,0 +1,1093 @@
+[
+  {
+    "name": "asset_whole",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "30",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 30,
+      "sha256": "d058973b4c537b3268a2b2195d7836b212754fe9b0f054eabb131d122374be42"
+    }
+  },
+  {
+    "name": "asset_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/30",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 4,
+      "sha256": "cf6233e651c4eaabf81056fa8bb3336d37824c43fcf6597cffe36f9be5e37c28"
+    }
+  },
+  {
+    "name": "asset_multi_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "356",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 356,
+      "parts": [
+        {
+          "Content-Range": "bytes 0-1/30",
+          "Content-Type": "<file media type>",
+          "sha256": "c330ec504d82c24fcd10be978fa74b8a3185a8df719604a85443bb9ca279f5a2"
+        },
+        {
+          "Content-Range": "bytes 6-7/30",
+          "Content-Type": "<file media type>",
+          "sha256": "4b237bf5b4c1ddd9abaa359dfdf4cbbd86f16b8571427e935f006e7c9291c48c"
+        }
+      ]
+    }
+  },
+  {
+    "name": "asset_out_of_range",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33",
+      "Content-Range": "bytes */30",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "length": 33,
+      "sha256": "b5d780567c43a2b5d8473d84a136e7dc62ee9c494108d282cbff4801d199cf32",
+      "text": "invalid range: failed to overlap\n"
+    }
+  },
+  {
+    "name": "asset_bad_range",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "14",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "length": 14,
+      "sha256": "a0de506c628cd52a9f5e1edf088fcf8e39cb203c68dfe17f8eeb31e74ae765ca",
+      "text": "invalid range\n"
+    }
+  },
+  {
+    "name": "asset_not_modified",
+    "method": "GET",
+    "status": 304,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_stale_precondition",
+    "method": "GET",
+    "status": 412,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "0",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_if_range_match",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/30",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 4,
+      "sha256": "cf6233e651c4eaabf81056fa8bb3336d37824c43fcf6597cffe36f9be5e37c28"
+    }
+  },
+  {
+    "name": "asset_if_range_stale",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "30",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 30,
+      "sha256": "d058973b4c537b3268a2b2195d7836b212754fe9b0f054eabb131d122374be42"
+    }
+  },
+  {
+    "name": "asset_whole",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "30",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/30",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_multi_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "356",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_out_of_range",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33",
+      "Content-Range": "bytes */30",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_bad_range",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "14",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_not_modified",
+    "method": "HEAD",
+    "status": 304,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_stale_precondition",
+    "method": "HEAD",
+    "status": 412,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_if_range_match",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/30",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_if_range_stale",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "30",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_whole",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "23664",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 23664,
+      "sha256": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc"
+    }
+  },
+  {
+    "name": "font_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/23664",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 4,
+      "sha256": "315c7f4745d6e0a47c42753e6edadcf850b9ab5f194bdb5372557dce9b480b35"
+    }
+  },
+  {
+    "name": "font_multi_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "322",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 322,
+      "parts": [
+        {
+          "Content-Range": "bytes 0-1/23664",
+          "Content-Type": "<file media type>",
+          "sha256": "e11a3b2ac93749dd6bb9ffa2c7f3e92cfcee3ecf8590b82218943d913ede43c8"
+        },
+        {
+          "Content-Range": "bytes 6-7/23664",
+          "Content-Type": "<file media type>",
+          "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+        }
+      ]
+    }
+  },
+  {
+    "name": "font_out_of_range",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33",
+      "Content-Range": "bytes */23664",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "length": 33,
+      "sha256": "b5d780567c43a2b5d8473d84a136e7dc62ee9c494108d282cbff4801d199cf32",
+      "text": "invalid range: failed to overlap\n"
+    }
+  },
+  {
+    "name": "font_bad_range",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "14",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "length": 14,
+      "sha256": "a0de506c628cd52a9f5e1edf088fcf8e39cb203c68dfe17f8eeb31e74ae765ca",
+      "text": "invalid range\n"
+    }
+  },
+  {
+    "name": "font_not_modified",
+    "method": "GET",
+    "status": 304,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_stale_precondition",
+    "method": "GET",
+    "status": 412,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "0",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_if_range_match",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/23664",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 4,
+      "sha256": "315c7f4745d6e0a47c42753e6edadcf850b9ab5f194bdb5372557dce9b480b35"
+    }
+  },
+  {
+    "name": "font_if_range_stale",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "23664",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 23664,
+      "sha256": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc"
+    }
+  },
+  {
+    "name": "font_whole",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "23664",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/23664",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_multi_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "322",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_out_of_range",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33",
+      "Content-Range": "bytes */23664",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_bad_range",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "14",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_not_modified",
+    "method": "HEAD",
+    "status": 304,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_stale_precondition",
+    "method": "HEAD",
+    "status": 412,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_if_range_match",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/23664",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_if_range_stale",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "23664",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_whole",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33450",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 33450,
+      "sha256": "5831d4f4f0c19fd5183c0630adbb515ba200a24be23e1a58bcd28e8bdda76393"
+    }
+  },
+  {
+    "name": "favicon_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/33450",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 4,
+      "sha256": "57c59d17338aa7489a2fd0442ca2d0f7c1287a40d81ab63c52ba54b4d10f6241"
+    }
+  },
+  {
+    "name": "favicon_multi_range",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "350",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 350,
+      "parts": [
+        {
+          "Content-Range": "bytes 0-1/33450",
+          "Content-Type": "<file media type>",
+          "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+        },
+        {
+          "Content-Range": "bytes 6-7/33450",
+          "Content-Type": "<file media type>",
+          "sha256": "430c0c4e4652189800774c572e360ae56f0245079e763c995751ba15ba25c454"
+        }
+      ]
+    }
+  },
+  {
+    "name": "favicon_out_of_range",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33",
+      "Content-Range": "bytes */33450",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "length": 33,
+      "sha256": "b5d780567c43a2b5d8473d84a136e7dc62ee9c494108d282cbff4801d199cf32",
+      "text": "invalid range: failed to overlap\n"
+    }
+  },
+  {
+    "name": "favicon_bad_range",
+    "method": "GET",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "14",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "length": 14,
+      "sha256": "a0de506c628cd52a9f5e1edf088fcf8e39cb203c68dfe17f8eeb31e74ae765ca",
+      "text": "invalid range\n"
+    }
+  },
+  {
+    "name": "favicon_not_modified",
+    "method": "GET",
+    "status": 304,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_stale_precondition",
+    "method": "GET",
+    "status": 412,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "0",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_if_range_match",
+    "method": "GET",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/33450",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 4,
+      "sha256": "57c59d17338aa7489a2fd0442ca2d0f7c1287a40d81ab63c52ba54b4d10f6241"
+    }
+  },
+  {
+    "name": "favicon_if_range_stale",
+    "method": "GET",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33450",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 33450,
+      "sha256": "5831d4f4f0c19fd5183c0630adbb515ba200a24be23e1a58bcd28e8bdda76393"
+    }
+  },
+  {
+    "name": "favicon_whole",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33450",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/33450",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_multi_range",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "350",
+      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_out_of_range",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33",
+      "Content-Range": "bytes */33450",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_bad_range",
+    "method": "HEAD",
+    "status": 416,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "14",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_not_modified",
+    "method": "HEAD",
+    "status": 304,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_stale_precondition",
+    "method": "HEAD",
+    "status": 412,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_if_range_match",
+    "method": "HEAD",
+    "status": 206,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "4",
+      "Content-Range": "bytes 2-5/33450",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_if_range_stale",
+    "method": "HEAD",
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "33450",
+      "Content-Type": "<file media type>",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "asset_missing",
+    "method": "GET",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "36",
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": {
+      "length": 36,
+      "sha256": "6a9da7cb6f2ca0137a5181f3677a88f808881fc84a7f6bd3194ea0fd3427a40b",
+      "text": "not found: /assets/chunks/missing.js"
+    }
+  },
+  {
+    "name": "font_missing",
+    "method": "GET",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "31",
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": {
+      "length": 31,
+      "sha256": "52de071b5001733cea415545935692f135d2c44ea41acc734ec3b9e83d5f3580",
+      "text": "not found: /fonts/missing.woff2"
+    }
+  },
+  {
+    "name": "favicon_missing",
+    "method": "GET",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "19",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "length": 19,
+      "sha256": "b16e15764b8bc06c5c3f9f19bc8b99fa48e7894aa5a6ccdad65da49bbf564793",
+      "text": "404 page not found\n"
+    }
+  },
+  {
+    "name": "directory_redirect",
+    "method": "GET",
+    "status": 301,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "0",
+      "Location": "chunks/"
+    },
+    "body": ""
+  },
+  {
+    "name": "directory_without_index",
+    "method": "GET",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "81",
+      "Content-Type": "text/html; charset=utf-8",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 81,
+      "sha256": "aa7ff8902f60587cff2e0ca134069388cdbfe8d72ecd6335a5350e2302df6747",
+      "text": "<!doctype html>\n<meta name=\"viewport\" content=\"width=device-width\">\n<pre>\n</pre>\n"
+    }
+  },
+  {
+    "name": "directory_redirect",
+    "method": "GET",
+    "status": 301,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "0",
+      "Location": "empty/"
+    },
+    "body": ""
+  },
+  {
+    "name": "directory_without_index",
+    "method": "GET",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "81",
+      "Content-Type": "text/html; charset=utf-8",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": {
+      "length": 81,
+      "sha256": "aa7ff8902f60587cff2e0ca134069388cdbfe8d72ecd6335a5350e2302df6747",
+      "text": "<!doctype html>\n<meta name=\"viewport\" content=\"width=device-width\">\n<pre>\n</pre>\n"
+    }
+  },
+  {
+    "name": "asset_missing",
+    "method": "HEAD",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "36",
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "font_missing",
+    "method": "HEAD",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "31",
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": ""
+  },
+  {
+    "name": "favicon_missing",
+    "method": "HEAD",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "19",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": ""
+  },
+  {
+    "name": "directory_redirect",
+    "method": "HEAD",
+    "status": 301,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Location": "chunks/"
+    },
+    "body": ""
+  },
+  {
+    "name": "directory_without_index",
+    "method": "HEAD",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "81",
+      "Content-Type": "text/html; charset=utf-8",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  },
+  {
+    "name": "directory_redirect",
+    "method": "HEAD",
+    "status": 301,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Location": "empty/"
+    },
+    "body": ""
+  },
+  {
+    "name": "directory_without_index",
+    "method": "HEAD",
+    "status": 404,
+    "headers": {
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
+      "Access-Control-Allow-Origin": "*",
+      "Content-Length": "81",
+      "Content-Type": "text/html; charset=utf-8",
+      "Last-Modified": "Thu, 23 Apr 2020 16:30:00 GMT"
+    },
+    "body": ""
+  }
+]
