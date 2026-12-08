@@ -17,7 +17,7 @@ import (
 // plan g1.1 / g1.4 — new rows and AutoMigrate zero-value read as false.
 func TestShowOnHomeDefaultsFalseOnCreate(t *testing.T) {
 	db := newTestDB(t)
-	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 
 	wf := &workflowtest.Definition{
 		ID:         "wf-home-new",
@@ -61,7 +61,7 @@ func TestShowOnHomeDefaultsFalseOnCreate(t *testing.T) {
 // plan g1.2 / g1.4 — PATCH-equivalent service must not demote or rewrite graph.
 func TestUpdateShowOnHomeDoesNotDemotePublished(t *testing.T) {
 	db := newTestDB(t)
-	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 
 	wf := workflowtest.Definition{
 		ID:               "wf-home-only",
@@ -119,7 +119,7 @@ func TestUpdateShowOnHomeDoesNotDemotePublished(t *testing.T) {
 // plan g1.3 / g1.4 — copy and import never inherit an enabled flag.
 func TestCopyAndImportResetShowOnHome(t *testing.T) {
 	db := newTestDB(t)
-	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 
 	src := &workflowtest.Definition{
 		ID: "wf-home-src", Name: "工作流 Home",
@@ -155,7 +155,7 @@ func TestCopyAndImportResetShowOnHome(t *testing.T) {
 // plan g1.3 / g1.4 — full Save that carries the stored true keeps it (and published).
 func TestSavePreservesShowOnHomeWhenSet(t *testing.T) {
 	db := newTestDB(t)
-	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	svc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 
 	wf := &workflowtest.Definition{ID: "wf-home-save", Name: "Keep", Graph: validGraph()}
 	if err := svc.Save((*workflowapi.Definition)(wf)); err != nil {

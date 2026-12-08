@@ -32,7 +32,8 @@ func TestWorkflowRemovalRollsBackOriginalCascade(t *testing.T) {
 	} {
 		t.Run(string(fixture.driver), func(t *testing.T) {
 			db := openWorkflowRemovalDatabase(t, fixture.driver, fixture.dsn)
-			actual := replayWorkflowRemoval(t, db, workflow.New(db, nil, nil, nil).Delete)
+			removal := workflowtest.NewRemoval(db)
+			actual := replayWorkflowRemoval(t, db, workflow.New(db, nil, nil, nil, removal.RemoveWorkflow).Delete)
 			expected := expectedWorkflowRemovalSQL(fixture.driver)
 			if !slices.Equal(actual.withRuns, expected.withRuns) {
 				t.Errorf("SQL for workflow with runs = %v, want %v", actual.withRuns, expected.withRuns)

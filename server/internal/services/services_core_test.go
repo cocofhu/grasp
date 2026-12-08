@@ -42,7 +42,7 @@ func validGraph() models.Graph { return workflowtest.ValidGraph() }
 
 func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 
 	if got := s.List(); len(got) != 0 {
 		t.Fatalf("expected empty list, got %d", len(got))
@@ -123,7 +123,7 @@ func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 
 func TestWorkflowPublishInvalidGraph(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 	// A graph missing an output node fails Validate.
 	bad := &workflowtest.Definition{ID: "bad", Name: "Bad", Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}},
@@ -138,7 +138,7 @@ func TestWorkflowPublishInvalidGraph(t *testing.T) {
 
 func TestWorkflowNameValidation(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 
 	wf1 := &workflowtest.Definition{ID: "wf1", Name: "Demo", Graph: validGraph()}
 	if err := s.Save((*workflowapi.Definition)(wf1)); err != nil {
@@ -197,7 +197,7 @@ func TestSuggestCopyName(t *testing.T) {
 
 func TestWorkflowCopy(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 
 	src := &workflowtest.Definition{
 		ID: "wf-src", Name: "工作流 A", Description: "desc", NeedsRepo: true,
@@ -263,7 +263,7 @@ func TestWorkflowCopy(t *testing.T) {
 
 func TestWorkflowDeleteCascades(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	wf := &workflowtest.Definition{ID: "wf", Name: "W", Graph: validGraph()}
 	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
@@ -338,7 +338,7 @@ func TestRunDeleteStatusGate(t *testing.T) {
 
 func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	db := newTestDB(t)
-	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
+	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
 	runSvc := runmodule.New(db)
 	ctx := context.Background()
 	keySvc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
