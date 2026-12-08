@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List repositories available to Solo sessions and workflows
+         * @description Repositories with recent use come first, followed by unused repositories in reverse update order.
+         */
+        get: operations["listProjects"];
+        put?: never;
+        /** Register a Git repository */
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a repository and its active Solo session count
+         * @description Counts each starting or running Solo session that includes the repository in its frozen selection. If the activity query fails, the count is zero.
+         */
+        get: operations["getProject"];
+        /**
+         * Replace a repository's editable settings
+         * @description The updated settings apply to future selections. Existing sessions and runs retain their frozen clone location and branch.
+         */
+        put: operations["updateProject"];
+        post?: never;
+        /**
+         * Remove a repository and clear its workflow defaults
+         * @description Workflow defaults and the repository are updated in one transaction. Prior run and session selections remain available.
+         */
+        delete: operations["deleteProject"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -3565,6 +3616,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ProjectInput: {
+            /** @description Repository name, at most 80 characters after trimming. */
+            name: string;
+            description?: string;
+            /** @description Clone URL, including SSH and scp-style Git URLs. */
+            repoUrl: string;
+            defaultBranch?: string;
+            /** @description The flat workspace directory. An empty value derives the name from the URL. */
+            repoDirName?: string;
+            /** @description Optional workspace credential scoped to this clone URL. */
+            credentialId?: string;
+            commitName?: string;
+            commitEmail?: string;
+        };
+        ProjectView: {
+            id: string;
+            name: string;
+            description?: string;
+            repoUrl: string;
+            defaultBranch?: string;
+            repoDirName?: string;
+            credentialId?: string;
+            commitName?: string;
+            commitEmail?: string;
+            createdBy?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ProjectDetail: {
+            project: components["schemas"]["ProjectView"];
+            activeSessions: number;
+        };
         AgentCatalogFile: {
             path: string;
             content: string;
@@ -5783,6 +5870,37 @@ export interface components {
         };
     };
     responses: {
+        /** @description The request, session or repository could not be accepted. The error code identifies the reason. */
+        ProjectFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description Solo or credential resolution is unavailable, or the server is draining writes. */
+        ProjectUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"] & {
+                    /** @enum {string} */
+                    status?: "shutting_down";
+                    grace_remaining_seconds?: number;
+                };
+            };
+        };
+        /** @description The saved repository settings. */
+        ProjectWritten: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProjectView"];
+            };
+        };
         /** @description The error code identifies the request, access or storage failure. */
         AgentCatalogFailure: {
             headers: {
@@ -7069,6 +7187,132 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ordered repository catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"][];
+                };
+            };
+            401: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["ProjectWritten"];
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            403: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectUnavailable"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Repository details and the active session count. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    updateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["ProjectWritten"];
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            403: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectUnavailable"];
+        };
+    };
+    deleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository was deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            401: components["responses"]["ProjectFailure"];
+            403: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectUnavailable"];
+        };
+    };
     listNotifications: {
         parameters: {
             query?: {
