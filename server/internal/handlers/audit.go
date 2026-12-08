@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -83,14 +85,14 @@ func parseAuditTimeWindow(raw string) (from *time.Time, to *time.Time) {
 	}
 }
 
-func (h *Handlers) parseAuditListFilter(c *gin.Context) (services.AuditListFilter, bool) {
+func (h *Handlers) parseAuditListFilter(c *gin.Context) (auditapi.Filter, bool) {
 	from, to := parseAuditTimeWindow(c.DefaultQuery("time", "24h"))
 	// Optional explicit from/to override window presets.
 	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
 			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFromInvalid, "invalid from (RFC3339)", nil))
-			return services.AuditListFilter{}, false
+			return auditapi.Filter{}, false
 		}
 		from = &t
 	}
@@ -98,15 +100,15 @@ func (h *Handlers) parseAuditListFilter(c *gin.Context) (services.AuditListFilte
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
 			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditToInvalid, "invalid to (RFC3339)", nil))
-			return services.AuditListFilter{}, false
+			return auditapi.Filter{}, false
 		}
 		to = &t
 	}
 	pg, ok := parsePagination(c)
 	if !ok {
-		return services.AuditListFilter{}, false
+		return auditapi.Filter{}, false
 	}
-	return services.AuditListFilter{
+	return auditapi.Filter{
 		From:       from,
 		To:         to,
 		Actor:      c.Query("actor"),
@@ -121,42 +123,15 @@ func (h *Handlers) parseAuditListFilter(c *gin.Context) (services.AuditListFilte
 	}, true
 }
 
-func auditEventDTO(ev models.AuditEvent) gin.H {
-	resource := ev.ResourceType
-	if ev.ResourceID != "" {
-		if resource != "" {
-			resource += "/" + ev.ResourceID
-		} else {
-			resource = ev.ResourceID
-		}
-	}
-	return gin.H{
-		"id":             ev.ID,
-		"occurredAt":     ev.OccurredAt,
-		"actor":          ev.Actor,
-		"unattributable": ev.Unattributable,
-		"callerKind":     ev.CallerKind,
-		"action":         ev.Action,
-		"resourceType":   ev.ResourceType,
-		"resourceId":     ev.ResourceID,
-		"resource":       resource,
-		"runId":          ev.RunID,
-		"nodeId":         ev.NodeID,
-		"outcome":        ev.Outcome,
-		"summary":        ev.Summary,
-		"payload":        ev.Payload,
-	}
-}
-
 // parseAuditFacetsFilter parses time (+ optional runId / from / to) for facets.
 // Action-namespace cascade is no longer used.
-func (h *Handlers) parseAuditFacetsFilter(c *gin.Context) (services.AuditListFilter, bool) {
+func (h *Handlers) parseAuditFacetsFilter(c *gin.Context) (auditapi.Filter, bool) {
 	from, to := parseAuditTimeWindow(c.DefaultQuery("time", "24h"))
 	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
 			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFromInvalid, "invalid from (RFC3339)", nil))
-			return services.AuditListFilter{}, false
+			return auditapi.Filter{}, false
 		}
 		from = &t
 	}
@@ -164,11 +139,11 @@ func (h *Handlers) parseAuditFacetsFilter(c *gin.Context) (services.AuditListFil
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
 			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditToInvalid, "invalid to (RFC3339)", nil))
-			return services.AuditListFilter{}, false
+			return auditapi.Filter{}, false
 		}
 		to = &t
 	}
-	return services.AuditListFilter{
+	return auditapi.Filter{
 		From:  from,
 		To:    to,
 		RunID: c.Query("runId"),
@@ -221,11 +196,7 @@ func (h *Handlers) ListAudit(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	out := make([]gin.H, 0, len(items))
-	for _, ev := range items {
-		out = append(out, auditEventDTO(ev))
-	}
-	resp := paginatedResponse(out, int(total), f.Page, f.PageSize)
+	resp := paginatedResponse(items, int(total), f.Page, f.PageSize)
 	resp["stats"] = gin.H{
 		"total": stats.Total,
 		"mcp":   stats.MCP,
@@ -267,11 +238,7 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 	var body []byte
 	var contentType string
 	if format == string(auditExportFormatJSON) {
-		dtos := make([]gin.H, 0, len(items))
-		for _, ev := range items {
-			dtos = append(dtos, auditEventDTO(ev))
-		}
-		raw, err := json.MarshalIndent(dtos, "", "  ")
+		raw, err := json.MarshalIndent(items, "", "  ")
 		if err != nil {
 			_ = c.Error(err)
 			writeError(c, apperr.New(http.StatusInternalServerError, apperr.AuditExportFailed, "export marshal failed", nil))
@@ -280,7 +247,7 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 		body = raw
 		contentType = "application/json; charset=utf-8"
 	} else {
-		body = []byte(services.FormatAuditText(items))
+		body = []byte(audit.FormatAuditText(items))
 		contentType = "text/plain; charset=utf-8"
 	}
 

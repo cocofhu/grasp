@@ -1486,6 +1486,57 @@ export interface paths {
         patch: operations["patchWorkspaceDetails"];
         trace?: never;
     };
+    "/workspace/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List audit events and aggregate counts */
+        get: operations["listWorkspaceAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/audit/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List run, node and resource filter options */
+        get: operations["listWorkspaceAuditFacets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export up to 5000 matching audit events */
+        get: operations["exportWorkspaceAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace/agents/export": {
         parameters: {
             query?: never;
@@ -2839,6 +2890,66 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AuditEvent: {
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            actor: string;
+            unattributable: boolean;
+            /** @description Attribution class such as member, apikey, system or external. Old entries may carry an empty string. */
+            callerKind: string;
+            action: string;
+            resourceType: string;
+            resourceId: string;
+            /** @description Resource type and ID joined by a slash when both are present. */
+            resource: string;
+            /** @description Empty when there is no associated run. */
+            runId: string;
+            /** @description Empty when there is no associated node. */
+            nodeId: string;
+            outcome: string;
+            summary: string;
+            payload: {
+                [key: string]: unknown;
+            } | null;
+        };
+        AuditStats: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            mcp: number;
+            /** Format: int64 */
+            fail: number;
+        };
+        AuditPage: {
+            items: components["schemas"]["AuditEvent"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            pageSize: number;
+            hasMore: boolean;
+            stats: components["schemas"]["AuditStats"];
+        };
+        AuditFacetRun: {
+            runId: string;
+            label: string;
+            failed: boolean;
+            mcp: boolean;
+        };
+        AuditFacetNode: {
+            nodeId: string;
+            label: string;
+        };
+        AuditFacetResource: {
+            resourceType: string;
+            resourceId: string;
+            resource: string;
+        };
+        AuditFacets: {
+            runs: components["schemas"]["AuditFacetRun"][];
+            nodes: components["schemas"]["AuditFacetNode"][];
+            resources: components["schemas"]["AuditFacetResource"][];
+        };
         SoloSessionView: {
             id: string;
             userId: string;
@@ -5519,6 +5630,30 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
+        AuditTime: string;
+        /** @description Inclusive start time that overrides the window start. */
+        AuditFrom: string;
+        /** @description Inclusive end time. */
+        AuditTo: string;
+        /** @description Match the associated run ID. In facets this scopes node and resource options. */
+        AuditRunID: string;
+        /** @description Match the exact actor username. */
+        AuditActor: string;
+        /** @description Match the exact attribution class. */
+        AuditCallerKind: string;
+        /** @description Match an action exactly or match a namespace and its descendants. */
+        AuditAction: string;
+        /** @description Match a resource type and ID or search resource fields and summary. */
+        AuditResource: string;
+        /** @description Match the associated node ID. */
+        AuditNodeID: string;
+        /** @description Search summary, resource type, resource ID and action. */
+        AuditSearch: string;
+        /** @description Page number, starting at one. Export validates the value and returns every match up to its cap. */
+        AuditPageNumber: number;
+        /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
+        AuditPageSize: number;
         /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
         SoloChatAfter: number;
         /** @description The owned Solo session. */
@@ -9599,6 +9734,265 @@ export interface operations {
             404: components["responses"]["WorkspaceDetailsMissing"];
             500: components["responses"]["WorkspaceDetailsUnavailable"];
             503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    listWorkspaceAudit: {
+        parameters: {
+            query?: {
+                /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
+                time?: components["parameters"]["AuditTime"];
+                /** @description Inclusive start time that overrides the window start. */
+                from?: components["parameters"]["AuditFrom"];
+                /** @description Inclusive end time. */
+                to?: components["parameters"]["AuditTo"];
+                /** @description Match the associated run ID. In facets this scopes node and resource options. */
+                runId?: components["parameters"]["AuditRunID"];
+                /** @description Match the exact actor username. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description Match the exact attribution class. */
+                callerKind?: components["parameters"]["AuditCallerKind"];
+                /** @description Match an action exactly or match a namespace and its descendants. */
+                action?: components["parameters"]["AuditAction"];
+                /** @description Match a resource type and ID or search resource fields and summary. */
+                resource?: components["parameters"]["AuditResource"];
+                /** @description Match the associated node ID. */
+                nodeId?: components["parameters"]["AuditNodeID"];
+                /** @description Search summary, resource type, resource ID and action. */
+                search?: components["parameters"]["AuditSearch"];
+                /** @description Page number, starting at one. Export validates the value and returns every match up to its cap. */
+                page?: components["parameters"]["AuditPageNumber"];
+                /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
+                pageSize?: components["parameters"]["AuditPageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Most recent matching events first. Counts cover the entire filter. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Invalid filter, page or export format. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description A workspace session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The request origin or the audit permission check was rejected. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The audit query or export failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The audit service is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    listWorkspaceAuditFacets: {
+        parameters: {
+            query?: {
+                /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
+                time?: components["parameters"]["AuditTime"];
+                /** @description Inclusive start time that overrides the window start. */
+                from?: components["parameters"]["AuditFrom"];
+                /** @description Inclusive end time. */
+                to?: components["parameters"]["AuditTo"];
+                /** @description Match the associated run ID. In facets this scopes node and resource options. */
+                runId?: components["parameters"]["AuditRunID"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Options available within the selected time window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditFacets"];
+                };
+            };
+            /** @description Invalid filter, page or export format. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description A workspace session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The request origin or the audit permission check was rejected. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The audit query or export failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The audit service is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    exportWorkspaceAudit: {
+        parameters: {
+            query?: {
+                /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
+                time?: components["parameters"]["AuditTime"];
+                /** @description Inclusive start time that overrides the window start. */
+                from?: components["parameters"]["AuditFrom"];
+                /** @description Inclusive end time. */
+                to?: components["parameters"]["AuditTo"];
+                /** @description Match the associated run ID. In facets this scopes node and resource options. */
+                runId?: components["parameters"]["AuditRunID"];
+                /** @description Match the exact actor username. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description Match the exact attribution class. */
+                callerKind?: components["parameters"]["AuditCallerKind"];
+                /** @description Match an action exactly or match a namespace and its descendants. */
+                action?: components["parameters"]["AuditAction"];
+                /** @description Match a resource type and ID or search resource fields and summary. */
+                resource?: components["parameters"]["AuditResource"];
+                /** @description Match the associated node ID. */
+                nodeId?: components["parameters"]["AuditNodeID"];
+                /** @description Search summary, resource type, resource ID and action. */
+                search?: components["parameters"]["AuditSearch"];
+                /** @description Page number, starting at one. Export validates the value and returns every match up to its cap. */
+                page?: components["parameters"]["AuditPageNumber"];
+                /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
+                pageSize?: components["parameters"]["AuditPageSize"];
+                /** @description JSON by default. Accepts json, text and txt, ignoring case and surrounding spaces. */
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit attachment. The server records a separate export event after generating the attachment. */
+            200: {
+                headers: {
+                    /** @description Attachment filename for the selected format. */
+                    "Content-Disposition"?: "attachment; filename=\"workspace-audit.json\"" | "attachment; filename=\"workspace-audit.txt\"";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEvent"][];
+                    "text/plain": string;
+                };
+            };
+            /** @description Invalid filter, page or export format. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description A workspace session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The request origin or the audit permission check was rejected. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The audit query or export failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The audit service is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
         };
     };
     exportWorkspaceAgents: {
