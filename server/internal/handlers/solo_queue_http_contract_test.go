@@ -1,0 +1,176 @@
+package handlers_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/services"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	"github.com/cocofhu/grasp/internal/shutdown"
+)
+
+func TestM4SoloQueueHTTPContract(t *testing.T) {
+	hn := newHarness(t)
+	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
+	chat := &m4SoloQueueChatter{started: make(chan struct{}, 1)}
+	hn.h.Solo.SetChatterForTest(chat)
+	hn.h.Solo.SetModelAlignerForTest(m4SoloQueueModelAligner{})
+	sandbox := models.Sandbox{
+		Name: "m4-solo-queue", RunID: "m4-solo-queue-run", ThreadID: "m4-solo-queue-session",
+		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+	}
+	seedM4HTTPRows(t, hn, &sandbox)
+	hn.fg.Seed(sandbox.Name)
+	session := models.SoloSession{
+		ID: sandbox.ThreadID, UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning,
+	}
+	seedM4HTTPRows(t, hn, &session)
+	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })
+
+	const cancel = "/turns/cancel"
+	const queue = "/queue"
+	const missing = "/queue/missing"
+	contract := newM4HTTPContract(t, hn)
+	browser := "/api/solo/sessions/" + session.ID
+	contract.request("browser_cold_cancel", http.MethodPost, browser+cancel, nil, 200)
+	contract.request("browser_cold_reorder", http.MethodPut, browser+queue, map[string]any{}, 200)
+	contract.request("browser_cold_remove", http.MethodDelete, browser+missing, nil, 404)
+	contract.request("browser_cold_steer", http.MethodPost, browser+missing+"/steer", nil, 404)
+	contract.request("browser_missing_owner", http.MethodPost, "/api/solo/sessions/missing"+cancel, nil, 404)
+	contract.request("browser_malformed_reorder", http.MethodPut, browser+queue, "bad body", 400)
+
+	embed := "/embed-api/solo/" + sandbox.RunID
+	valid := m4SoloQueueBearer(t, hn, sandbox.RunID, session.UserID)
+	wrongRun := m4SoloQueueBearer(t, hn, "a-different-run", session.UserID)
+	wrongOwner := m4SoloQueueBearer(t, hn, sandbox.RunID, "a-different-owner")
+	embedRequest := func(method, suffix string, body any) *httptest.ResponseRecorder {
+		return hn.doEmbed(method, embed+suffix, body, valid)
+	}
+	contract.record("embed_wrong_run", hn.doEmbed(http.MethodPut, embed+queue, map[string]any{}, wrongRun), 401)
+	contract.record("embed_wrong_owner", hn.doEmbed(http.MethodDelete, embed+missing, nil, wrongOwner), 401)
+	contract.record("embed_anonymous_steer", hn.doEmbed(http.MethodPost, embed+missing+"/steer", nil, nil), 401)
+	contract.record("embed_cold_cancel", embedRequest(http.MethodPost, cancel, nil), 200)
+	contract.record("embed_cold_reorder_null", embedRequest(http.MethodPut, queue, nil), 200)
+	contract.record("embed_cold_remove", embedRequest(http.MethodDelete, missing, nil), 404)
+	contract.record("embed_cold_steer", embedRequest(http.MethodPost, missing+"/steer", nil), 404)
+	contract.record("embed_malformed_reorder", embedRequest(http.MethodPut, queue, "bad body"), 400)
+
+	contract.request("browser_start", http.MethodPost, browser+"/turns", map[string]any{"text": "browser active"}, 200)
+	select {
+	case <-chat.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the original worker did not start the turn")
+	}
+	contract.record("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"text": "embed waiting"}), 200)
+	contract.request("browser_append", http.MethodPost, browser+"/turns", map[string]any{"text": "browser waiting"}, 200)
+	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	var state map[string]any
+	select {
+	case event := <-events:
+		state = event.Payload
+	case <-time.After(3 * time.Second):
+		t.Fatal("no current queue snapshot")
+	}
+	pending, _ := state["items"].([]map[string]any)
+	active, _ := state["activeItem"].(map[string]any)
+	if len(pending) != 2 || active["text"] != "browser active" || pending[0]["text"] != "embed waiting" || pending[1]["text"] != "browser waiting" {
+		t.Fatalf("browser and drawer did not share the same FIFO: %v", state)
+	}
+	activeID, _ := active["id"].(string)
+	firstID, _ := pending[0]["id"].(string)
+	secondID, _ := pending[1]["id"].(string)
+	if activeID == "" || firstID == "" || secondID == "" {
+		t.Fatalf("missing existing item identifier: %v", state)
+	}
+	contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
+	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)
+	contract.record("embed_remove_active", embedRequest(http.MethodDelete, queue+"/"+activeID, nil), 409)
+	contract.record("embed_steer_active", embedRequest(http.MethodPost, queue+"/"+activeID+"/steer", nil), 200)
+	contract.record("embed_steer_pending", embedRequest(http.MethodPost, queue+"/"+secondID+"/steer", nil), 200)
+	contract.record("embed_remove_pending", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 200)
+	contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
+
+	hn.h.Shutdown = shutdown.New(time.Minute)
+	hn.h.Shutdown.BeginDraining()
+	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
+	drain := response.(map[string]any)
+	grace, ok := drain["grace_remaining_seconds"].(json.Number)
+	seconds, err := grace.Int64()
+	if !ok || err != nil || seconds < 1 || seconds > 60 {
+		t.Fatalf("invalid grace remaining on drain: %#v", drain)
+	}
+	drain["grace_remaining_seconds"] = "<time remaining>"
+	contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, nil), 200)
+	expectM4SoloQueueInterrupted(t, events)
+	contract.assertGolden("solo_m4_queue_contract.json")
+}
+
+func expectM4SoloQueueInterrupted(t *testing.T, events <-chan chatsession.Event) {
+	t.Helper()
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	for {
+		select {
+		case event, more := <-events:
+			if !more {
+				t.Fatal("events closed before the original terminal frame")
+			}
+			if event.Event == "turn_done" {
+				if event.Payload["interrupted"] != true || event.Payload["waiting"] != 0 {
+					t.Fatalf("wrong terminal frame: %v", event.Frame())
+				}
+				return
+			}
+		case <-deadline.C:
+			t.Fatal("drawer cancel did not stop the browser worker")
+		}
+	}
+}
+
+func m4SoloQueueBearer(t *testing.T, hn *harness, runID, user string) map[string]string {
+	t.Helper()
+	ticket, _, err := hn.h.Embed.IssueTicket(t.Context(), shareapi.EmbedClaims{
+		Kind: shareapi.EmbedSolo, RunID: runID, NodeID: models.SoloNodeID,
+		Username: user, GraspOrigin: "https://grasp.example",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, _, err := hn.h.Embed.ExchangeTicket(t.Context(), ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bearerHeader(token)
+}
+
+type m4SoloQueueChatter struct{ started chan struct{} }
+
+func (c *m4SoloQueueChatter) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, _ func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	c.started <- struct{}{}
+	<-ctx.Done()
+	return nil, nil, ctx.Err()
+}
+
+func (*m4SoloQueueChatter) Cancel(uint) {}
+
+func (*m4SoloQueueChatter) Steer(context.Context, uint, string, []models.PromptImage) (sandboxgw.SteerStatus, error) {
+	return sandboxgw.SteerDeclined, nil
+}
+
+type m4SoloQueueModelAligner struct{}
+
+func (m4SoloQueueModelAligner) AlignChatSettings(context.Context, uint, string, string, string) (services.ChatSwitch, error) {
+	return services.ChatSwitch{}, nil
+}
