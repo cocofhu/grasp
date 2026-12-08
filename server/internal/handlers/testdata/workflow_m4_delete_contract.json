@@ -1,0 +1,114 @@
+{
+  "deleted_workflow": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_not_found",
+      "error": "workflow not found",
+      "message": "workflow not found"
+    }
+  },
+  "failed_delete": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_failed",
+      "error": "Internal Server Error",
+      "message": "Internal Server Error"
+    }
+  },
+  "get_after_rollback": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "",
+      "edges": null,
+      "id": "workflow-delete",
+      "language": "",
+      "lastRunAt": null,
+      "name": "Delete",
+      "needsRepo": false,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedSnapshot": {
+        "description": "",
+        "edges": null,
+        "language": "",
+        "name": "Delete",
+        "nodes": [
+          {
+            "checkpoint": false,
+            "config": {},
+            "id": "in",
+            "label": "",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "type": "input"
+          },
+          {
+            "checkpoint": false,
+            "config": {},
+            "id": "out",
+            "label": "",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "type": "output"
+          }
+        ],
+        "version": 1
+      },
+      "publishedVersion": 1,
+      "showOnHome": false,
+      "status": "published",
+      "updatedAt": "2026-08-02T14:00:00Z",
+      "variables": null,
+      "version": 1
+    }
+  },
+  "repeat_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "deleted"
+    }
+  },
+  "successful_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "deleted"
+    }
+  }
+}

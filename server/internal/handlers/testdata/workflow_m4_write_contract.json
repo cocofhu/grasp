@@ -1,0 +1,484 @@
+{
+  "anonymous_catalog": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "catalog": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "description": "",
+        "id": "workflow-other",
+        "lastRunAt": null,
+        "name": "Other",
+        "needsRepo": false,
+        "publishedVersion": 0,
+        "showOnHome": false,
+        "status": "draft",
+        "updatedAt": "2026-08-02T13:00:00Z",
+        "version": 1
+      }
+    ]
+  },
+  "copy": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "Second version",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "\u003cgenerated-workflow-id\u003e",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Workflow copy",
+      "needsRepo": false,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Entry",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Exit",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 0,
+      "showOnHome": false,
+      "status": "draft",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 1
+    }
+  },
+  "copy_duplicate_name": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_name_exists",
+      "error": "a workflow with this name already exists",
+      "message": "a workflow with this name already exists"
+    }
+  },
+  "copy_preview": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "sourceId": "workflow-writes",
+      "sourceName": "Workflow writes",
+      "suggestedName": "Workflow writes 副本"
+    }
+  },
+  "create": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "First version",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "workflow-writes",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Workflow writes",
+      "needsRepo": false,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Entry",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Exit",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 0,
+      "showOnHome": false,
+      "status": "draft",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 1
+    }
+  },
+  "duplicate_name": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_name_exists",
+      "error": "a workflow with this name already exists",
+      "message": "a workflow with this name already exists"
+    }
+  },
+  "edit_creates_version": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "Second version",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "workflow-writes",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Workflow writes",
+      "needsRepo": false,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Entry",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Exit",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 0,
+      "showOnHome": false,
+      "status": "draft",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 2
+    }
+  },
+  "empty_catalog": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  },
+  "home_visibility_only": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "Second version",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "workflow-writes",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Workflow writes",
+      "needsRepo": false,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Entry",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Exit",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 0,
+      "showOnHome": true,
+      "status": "draft",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 2
+    }
+  },
+  "invalid_create_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "missing_copy": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_not_found",
+      "error": "workflow not found",
+      "message": "workflow not found"
+    }
+  },
+  "missing_copy_preview": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_not_found",
+      "error": "workflow not found",
+      "message": "workflow not found"
+    }
+  },
+  "missing_home": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_not_found",
+      "error": "workflow not found",
+      "message": "workflow not found"
+    }
+  },
+  "missing_home_value": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_visibility_required",
+      "error": "showOnHome is required",
+      "message": "showOnHome is required"
+    }
+  },
+  "missing_publish": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_not_found",
+      "error": "workflow not found",
+      "message": "workflow not found"
+    }
+  },
+  "no_op_put_uses_path_id": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "First version",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "workflow-writes",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Workflow writes",
+      "needsRepo": false,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Entry",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Exit",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 0,
+      "showOnHome": false,
+      "status": "draft",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 1
+    }
+  },
+  "publish": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "Second version",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "workflow-writes",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Workflow writes",
+      "needsRepo": false,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Entry",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Exit",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 2,
+      "showOnHome": true,
+      "status": "published",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 2
+    }
+  },
+  "repeat_publish": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "Second version",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "in",
+          "target": "out"
+        }
+      ],
+      "id": "workflow-writes",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Workflow writes",
+      "needsRepo": false,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "in",
+          "label": "Entry",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "out",
+          "label": "Exit",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 2,
+      "showOnHome": true,
+      "status": "published",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 2
+    }
+  }
+}
