@@ -478,7 +478,8 @@
       "context": "平台通用",
       "summary": "通知的已读状态与基线",
       "paths": [
-        "internal/services/notifications.go"
+        "internal/services/notifications*.go",
+        "internal/notification"
       ],
       "routes": [
         "/api/notifications"

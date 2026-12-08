@@ -2,12 +2,12 @@ package services
 
 import (
 	"errors"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/notification"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -18,11 +18,6 @@ const DefaultNotificationPageSize = 20
 var (
 	ErrNotificationUsernameRequired = errors.New("username required")
 	ErrNotificationRunIDRequired    = errors.New("runId required")
-)
-
-// Progress / in-progress wording that must not appear as notification titles.
-var noisyNotificationTitle = regexp.MustCompile(
-	`(?i)运行中|排队中?|等待人工|等待中|(?:^|[\s·\-_/，,])(queued|running|waiting)(?:[\s·\-_/，,]|$)|waiting[_ ]human|in\s*progress`,
 )
 
 // NotificationService lists terminal-run notifications and records per-run reads.
@@ -284,14 +279,7 @@ func requireUsername(username string) (string, error) {
 	return username, nil
 }
 
-// IsNoisyNotificationTitle reports progress-noise wording that must not be shown.
-func IsNoisyNotificationTitle(title string) bool {
-	s := strings.TrimSpace(title)
-	if s == "" {
-		return false
-	}
-	return noisyNotificationTitle.MatchString(s)
-}
+func IsNoisyNotificationTitle(title string) bool { return notification.IsNoisyNotificationTitle(title) }
 
 // MapRunToNotification projects a terminal run into an inbox item (no unread flags).
 func MapRunToNotification(r models.Run) (NotificationItemDTO, bool) {
