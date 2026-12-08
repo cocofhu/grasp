@@ -4154,6 +4154,204 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{id}/nodes/{nodeId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        /** Read the node's current preview registration */
+        get: operations["getRunNodePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/preview-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        /** List reported feedback for the node in creation order */
+        get: operations["listRunNodePreviewIssues"];
+        put?: never;
+        /**
+         * Record feedback for the node
+         * @description Supply nonblank text, at least one image, or both. The API trims text and selector.
+         */
+        post: operations["createRunNodePreviewIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/preview-issues/{issueId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+                issueId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove feedback within the specified run and node */
+        delete: operations["deleteRunNodePreviewIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/live-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read Live support and sessions for a node
+         * @description Includes completed sessions. Returns up to 50 sessions, most recent first.
+         */
+        get: operations["listRunNodeLiveSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/approvals/live-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Live sessions with a public review credential */
+        get: operations["listPublicLiveSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        /** Preflight for public Live sessions */
+        options: operations["preflightPublicLiveSessions"];
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/approvals/live-discard-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue discard requests for the review's open Live sessions
+         * @description A same-origin request and an active credential with Live permission are required.
+         */
+        post: operations["discardPublicLiveSessions"];
+        delete?: never;
+        /** Preflight for public Live discard requests */
+        options: operations["preflightPublicLiveDiscardAll"];
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live-overlay.js": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the preview's Live overlay JavaScript */
+        get: operations["getLiveOverlayScript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/preview/{runId}/{nodeId}/{port}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Forward a GET request to the mounted preview
+         * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+         */
+        get: operations["proxyMountedPreviewGet"];
+        /**
+         * Forward a PUT request to the mounted preview
+         * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+         */
+        put: operations["proxyMountedPreviewPut"];
+        /**
+         * Forward a POST request to the mounted preview
+         * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+         */
+        post: operations["proxyMountedPreviewPost"];
+        /**
+         * Forward a DELETE request to the mounted preview
+         * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+         */
+        delete: operations["proxyMountedPreviewDelete"];
+        /**
+         * Forward a OPTIONS request to the mounted preview
+         * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+         */
+        options: operations["proxyMountedPreviewOptions"];
+        /**
+         * Forward a HEAD request to the mounted preview
+         * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+         */
+        head: operations["proxyMountedPreviewHead"];
+        /**
+         * Forward a PATCH request to the mounted preview
+         * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+         */
+        patch: operations["proxyMountedPreviewPatch"];
+        /**
+         * Forward a TRACE request to the mounted preview
+         * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+         */
+        trace: operations["proxyMountedPreviewTrace"];
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6604,6 +6802,58 @@ export interface components {
             logSummaryOrRef?: string;
             currentNode?: components["schemas"]["RunCurrentNode"];
         };
+        RunNodePreview: {
+            runId: string;
+            nodeId: string;
+            kind?: string;
+            port: number;
+            url?: string;
+            label?: string;
+            proxyUrl: string;
+            mode?: string;
+            directUrl?: string;
+            healthy: boolean;
+            keepalivePid?: number;
+            /** Format: date-time */
+            registeredAt: string;
+        } | null;
+        RunNodePreviewIssue: {
+            id: string;
+            runId: string;
+            nodeId: string;
+            workflowId: string;
+            workflowName: string;
+            body: string;
+            selector?: string;
+            port?: number;
+            images?: components["schemas"]["SharePromptImage"][];
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PreviewLiveSession: {
+            sid: string;
+            mode: string;
+            action?: string;
+            prompt?: string;
+            count?: number;
+            selector?: string;
+            summary?: string;
+            url?: string;
+            state: string;
+            file?: string;
+            variants?: {
+                n: number;
+                label?: string;
+            }[];
+            selected?: number;
+            retryAccept?: boolean;
+            error?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         RunLaunchInput: {
             inputs?: {
                 [key: string]: unknown;
@@ -6804,6 +7054,111 @@ export interface components {
         };
     };
     responses: {
+        /** @description Malformed request JSON or missing feedback text and images (invalid_request_body, feedback_content_required). */
+        PreviewFeedbackInvalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description Could not read attachments or persist the requested feedback change. */
+        PreviewFeedbackWriteFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The feedback service is unavailable (preview_feedback_unavailable). */
+        PreviewFeedbackUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The Live request could not proceed. The body carries its existing application error code and message. */
+        PreviewLiveActionError: {
+            headers: {
+                "Cache-Control": components["headers"]["ShareNoStore"];
+                Pragma: components["headers"]["ShareNoCache"];
+                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The port was missing or invalid (bad port). */
+        PreviewMountedBadPort: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description The preview is not registered for the requested port (preview not registered). */
+        PreviewMountedUnregistered: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description The sandbox could not be restored for the preview. */
+        PreviewMountedRecoveryUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description The bound preview is stale or its sandbox was recycled. */
+        PreviewMountedGone: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description The upstream address is invalid or the preview transport failed. */
+        PreviewMountedBadGateway: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description The preview service is unavailable or its upstream failed the health probe. */
+        PreviewMountedUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description The upstream preview determines the HTTP status, content type, and payload. Grasp rewrites mounted HTML and removes platform session cookies. */
+        PreviewMountedUpstream: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "*/*": string;
+            };
+        };
         /** @description The workflow request could not be completed. */
         WorkflowOperationFailure: {
             headers: {
@@ -20319,6 +20674,546 @@ export interface operations {
                     "text/plain": string;
                 };
             };
+        };
+    };
+    getRunNodePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active preview, or null when none can be resolved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        preview: components["schemas"]["RunNodePreview"];
+                    };
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+        };
+    };
+    listRunNodePreviewIssues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feedback items in ascending creation order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        issues: components["schemas"]["RunNodePreviewIssue"][] | null;
+                    };
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+        };
+    };
+    createRunNodePreviewIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body?: string;
+                    selector?: string;
+                    port?: number;
+                    images?: components["schemas"]["SoloSubmitImage"][] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The saved feedback item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodePreviewIssue"];
+                };
+            };
+            400: components["responses"]["PreviewFeedbackInvalid"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            500: components["responses"]["PreviewFeedbackWriteFailed"];
+            503: components["responses"]["PreviewFeedbackUnavailable"];
+        };
+    };
+    deleteRunNodePreviewIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+                issueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deletion finished, including when the item is already absent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok";
+                    };
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            500: components["responses"]["PreviewFeedbackWriteFailed"];
+            503: components["responses"]["PreviewFeedbackUnavailable"];
+        };
+    };
+    listRunNodeLiveSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether Live is enabled and its current sessions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        sessions: (components["schemas"]["PreviewLiveSession"] & {
+                            runId: string;
+                            nodeId: string;
+                            mountAutoReported?: boolean;
+                        })[];
+                    };
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+        };
+    };
+    listPublicLiveSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The share status and, for an active review, sanitized sessions newest first. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "active" | "invalid" | "used" | "revoked" | "expired";
+                        enabled?: boolean;
+                        sessions?: components["schemas"]["PreviewLiveSession"][];
+                    };
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    preflightPublicLiveSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: components["responses"]["SharePublicPreflight"];
+        };
+    };
+    discardPublicLiveSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The number of discard requests queued, or a share or review status when the action cannot proceed. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePublicAction"] & {
+                        discarding?: number;
+                    };
+                };
+            };
+            400: components["responses"]["PreviewLiveActionError"];
+            403: components["responses"]["PreviewLiveActionError"];
+            409: components["responses"]["PreviewLiveActionError"];
+            429: components["responses"]["SharePublicRateLimited"];
+            500: components["responses"]["PreviewLiveActionError"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    preflightPublicLiveDiscardAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: components["responses"]["SharePublicPreflight"];
+        };
+    };
+    getLiveOverlayScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Browser script for the live preview overlay. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "public, max-age=300";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Cross-Origin-Resource-Policy"?: "cross-origin";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/javascript": string;
+                };
+            };
+        };
+    };
+    proxyMountedPreviewGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            101: components["responses"]["ShareWebSocketHandshake"];
+            400: components["responses"]["PreviewMountedBadPort"];
+            404: components["responses"]["PreviewMountedUnregistered"];
+            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
+            410: components["responses"]["PreviewMountedGone"];
+            502: components["responses"]["PreviewMountedBadGateway"];
+            503: components["responses"]["PreviewMountedUnavailable"];
+            default: components["responses"]["PreviewMountedUpstream"];
+        };
+    };
+    proxyMountedPreviewPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        /** @description Optional upstream request payload. */
+        requestBody?: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            400: components["responses"]["PreviewMountedBadPort"];
+            404: components["responses"]["PreviewMountedUnregistered"];
+            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
+            410: components["responses"]["PreviewMountedGone"];
+            502: components["responses"]["PreviewMountedBadGateway"];
+            503: components["responses"]["PreviewMountedUnavailable"];
+            default: components["responses"]["PreviewMountedUpstream"];
+        };
+    };
+    proxyMountedPreviewPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        /** @description Optional upstream request payload. */
+        requestBody?: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            400: components["responses"]["PreviewMountedBadPort"];
+            404: components["responses"]["PreviewMountedUnregistered"];
+            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
+            410: components["responses"]["PreviewMountedGone"];
+            502: components["responses"]["PreviewMountedBadGateway"];
+            503: components["responses"]["PreviewMountedUnavailable"];
+            default: components["responses"]["PreviewMountedUpstream"];
+        };
+    };
+    proxyMountedPreviewDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        /** @description Optional upstream request payload. */
+        requestBody?: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            400: components["responses"]["PreviewMountedBadPort"];
+            404: components["responses"]["PreviewMountedUnregistered"];
+            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
+            410: components["responses"]["PreviewMountedGone"];
+            502: components["responses"]["PreviewMountedBadGateway"];
+            503: components["responses"]["PreviewMountedUnavailable"];
+            default: components["responses"]["PreviewMountedUpstream"];
+        };
+    };
+    proxyMountedPreviewOptions: {
+        parameters: {
+            query?: never;
+            header?: {
+                Origin?: string;
+                "Access-Control-Request-Method"?: string;
+                "Access-Control-Request-Headers"?: string;
+            };
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful local preflight when Access-Control-Request-Method is supplied. */
+            204: {
+                headers: {
+                    "Access-Control-Allow-Origin"?: string;
+                    "Access-Control-Allow-Credentials"?: string;
+                    "Access-Control-Allow-Methods"?: string;
+                    "Access-Control-Allow-Headers"?: string;
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["PreviewMountedBadPort"];
+            404: components["responses"]["PreviewMountedUnregistered"];
+            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
+            410: components["responses"]["PreviewMountedGone"];
+            502: components["responses"]["PreviewMountedBadGateway"];
+            503: components["responses"]["PreviewMountedUnavailable"];
+            default: components["responses"]["PreviewMountedUpstream"];
+        };
+    };
+    proxyMountedPreviewHead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invalid port. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Preview not registered. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sandbox recovery unavailable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Preview expired or sandbox recycled. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Could not reach the upstream. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Preview unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Upstream status and headers. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    proxyMountedPreviewPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        /** @description Optional upstream request payload. */
+        requestBody?: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            400: components["responses"]["PreviewMountedBadPort"];
+            404: components["responses"]["PreviewMountedUnregistered"];
+            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
+            410: components["responses"]["PreviewMountedGone"];
+            502: components["responses"]["PreviewMountedBadGateway"];
+            503: components["responses"]["PreviewMountedUnavailable"];
+            default: components["responses"]["PreviewMountedUpstream"];
+        };
+    };
+    proxyMountedPreviewTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["PreviewMountedBadPort"];
+            404: components["responses"]["PreviewMountedUnregistered"];
+            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
+            410: components["responses"]["PreviewMountedGone"];
+            502: components["responses"]["PreviewMountedBadGateway"];
+            503: components["responses"]["PreviewMountedUnavailable"];
+            default: components["responses"]["PreviewMountedUpstream"];
         };
     };
 }

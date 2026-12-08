@@ -58,6 +58,8 @@ tags:
 
   - name: soloflow
     description: Solo turn execution and its waiting queue
+  - name: preview
+    description: Mounted preview, feedback, and Live sessions
 
 paths:
   /projects:
@@ -9867,6 +9869,367 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/nodes/{nodeId}/preview:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: nodeId, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getRunNodePreview
+      tags: [preview]
+      summary: Read the node's current preview registration
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: The active preview, or null when none can be resolved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview]
+                properties:
+                  preview: {$ref: '#/components/schemas/RunNodePreview'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+  /runs/{id}/nodes/{nodeId}/preview-issues:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: nodeId, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: listRunNodePreviewIssues
+      tags: [preview]
+      summary: List reported feedback for the node in creation order
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Feedback items in ascending creation order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issues]
+                properties:
+                  issues:
+                    type: array
+                    nullable: true
+                    items: {$ref: '#/components/schemas/RunNodePreviewIssue'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+    post:
+      operationId: createRunNodePreviewIssue
+      tags: [preview]
+      summary: Record feedback for the node
+      description: Supply nonblank text, at least one image, or both. The API trims text and selector.
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body: {type: string}
+                selector: {type: string}
+                port: {type: integer}
+                images:
+                  type: array
+                  nullable: true
+                  items: {$ref: '#/components/schemas/SoloSubmitImage'}
+      responses:
+        '200':
+          description: The saved feedback item.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RunNodePreviewIssue'}
+        '400': {$ref: '#/components/responses/PreviewFeedbackInvalid'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
+        '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
+  /runs/{id}/nodes/{nodeId}/preview-issues/{issueId}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: nodeId, in: path, required: true, schema: {type: string}}
+      - {name: issueId, in: path, required: true, schema: {type: string}}
+    delete:
+      operationId: deleteRunNodePreviewIssue
+      tags: [preview]
+      summary: Remove feedback within the specified run and node
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Deletion finished, including when the item is already absent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ok]}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
+        '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
+  /runs/{id}/nodes/{nodeId}/live-sessions:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: nodeId, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: listRunNodeLiveSessions
+      tags: [preview]
+      summary: Read Live support and sessions for a node
+      description: Includes completed sessions. Returns up to 50 sessions, most recent first.
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Whether Live is enabled and its current sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, sessions]
+                properties:
+                  enabled: {type: boolean}
+                  sessions:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/PreviewLiveSession'}
+                        - type: object
+                          required: [runId, nodeId]
+                          properties:
+                            runId: {type: string}
+                            nodeId: {type: string}
+                            mountAutoReported: {type: boolean}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+  /public/approvals/live-sessions:
+    servers: [{url: /}]
+    get:
+      operationId: listPublicLiveSessions
+      tags: [preview]
+      summary: Read Live sessions with a public review credential
+      security: [{ReviewShareToken: []}, {}]
+      responses:
+        '200':
+          description: The share status and, for an active review, sanitized sessions newest first.
+          headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {$ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [active, invalid, used, revoked, expired]}
+                  enabled: {type: boolean}
+                  sessions:
+                    type: array
+                    items: {$ref: '#/components/schemas/PreviewLiveSession'}
+        '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+        '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+    options:
+      operationId: preflightPublicLiveSessions
+      tags: [preview]
+      summary: Preflight for public Live sessions
+      responses:
+        '204': {$ref: '#/components/responses/SharePublicPreflight'}
+  /public/approvals/live-discard-all:
+    servers: [{url: /}]
+    post:
+      operationId: discardPublicLiveSessions
+      tags: [preview]
+      summary: Queue discard requests for the review's open Live sessions
+      description: A same-origin request and an active credential with Live permission are required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: {type: string}
+      responses:
+        '200':
+          description: The number of discard requests queued, or a share or review status when the action cannot proceed.
+          headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {$ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SharePublicAction'}
+                  - type: object
+                    properties:
+                      discarding: {type: integer, minimum: 0}
+        '400': {$ref: '#/components/responses/PreviewLiveActionError'}
+        '403': {$ref: '#/components/responses/PreviewLiveActionError'}
+        '409': {$ref: '#/components/responses/PreviewLiveActionError'}
+        '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+        '500': {$ref: '#/components/responses/PreviewLiveActionError'}
+        '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+    options:
+      operationId: preflightPublicLiveDiscardAll
+      tags: [preview]
+      summary: Preflight for public Live discard requests
+      responses:
+        '204': {$ref: '#/components/responses/SharePublicPreflight'}
+  /live-overlay.js:
+    servers: [{url: /}]
+    get:
+      operationId: getLiveOverlayScript
+      tags: [preview]
+      summary: Read the preview's Live overlay JavaScript
+      responses:
+        '200':
+          description: Browser script for the live preview overlay.
+          headers:
+            Cache-Control: {schema: {type: string, enum: ['public, max-age=300']}}
+            Access-Control-Allow-Origin: {schema: {type: string, enum: ['*']}}
+            Cross-Origin-Resource-Policy: {schema: {type: string, enum: [cross-origin]}}
+          content:
+            application/javascript:
+              schema: {type: string}
+  /preview/{runId}/{nodeId}/{port}/{path}:
+    servers: [{url: /}]
+    parameters:
+      - {name: runId, in: path, required: true, schema: {type: string}}
+      - {name: nodeId, in: path, required: true, schema: {type: string}}
+      - {name: port, in: path, required: true, schema: {type: integer, minimum: 1}}
+      - name: path
+        in: path
+        required: true
+        schema: {type: string}
+        description: The remaining upstream path, including nested path segments.
+    get:
+      operationId: proxyMountedPreviewGet
+      tags: [preview]
+      summary: Forward a GET request to the mounted preview
+      description: Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+      responses:
+        '101': {$ref: '#/components/responses/ShareWebSocketHandshake'}
+        '400': {$ref: '#/components/responses/PreviewMountedBadPort'}
+        '404': {$ref: '#/components/responses/PreviewMountedUnregistered'}
+        '409': {$ref: '#/components/responses/PreviewMountedRecoveryUnavailable'}
+        '410': {$ref: '#/components/responses/PreviewMountedGone'}
+        '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
+        '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
+        default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+    head:
+      operationId: proxyMountedPreviewHead
+      tags: [preview]
+      summary: Forward a HEAD request to the mounted preview
+      description: Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+      responses:
+        '400': {description: Invalid port.}
+        '404': {description: Preview not registered.}
+        '409': {description: Sandbox recovery unavailable.}
+        '410': {description: Preview expired or sandbox recycled.}
+        '502': {description: Could not reach the upstream.}
+        '503': {description: Preview unavailable.}
+        default: {description: Upstream status and headers.}
+    post:
+      operationId: proxyMountedPreviewPost
+      tags: [preview]
+      summary: Forward a POST request to the mounted preview
+      description: Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+      requestBody:
+        description: Optional upstream request payload.
+        content:
+          '*/*':
+            schema: {type: string, format: binary}
+      responses:
+        '400': {$ref: '#/components/responses/PreviewMountedBadPort'}
+        '404': {$ref: '#/components/responses/PreviewMountedUnregistered'}
+        '409': {$ref: '#/components/responses/PreviewMountedRecoveryUnavailable'}
+        '410': {$ref: '#/components/responses/PreviewMountedGone'}
+        '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
+        '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
+        default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+    put:
+      operationId: proxyMountedPreviewPut
+      tags: [preview]
+      summary: Forward a PUT request to the mounted preview
+      description: Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+      requestBody:
+        description: Optional upstream request payload.
+        content:
+          '*/*':
+            schema: {type: string, format: binary}
+      responses:
+        '400': {$ref: '#/components/responses/PreviewMountedBadPort'}
+        '404': {$ref: '#/components/responses/PreviewMountedUnregistered'}
+        '409': {$ref: '#/components/responses/PreviewMountedRecoveryUnavailable'}
+        '410': {$ref: '#/components/responses/PreviewMountedGone'}
+        '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
+        '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
+        default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+    patch:
+      operationId: proxyMountedPreviewPatch
+      tags: [preview]
+      summary: Forward a PATCH request to the mounted preview
+      description: Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+      requestBody:
+        description: Optional upstream request payload.
+        content:
+          '*/*':
+            schema: {type: string, format: binary}
+      responses:
+        '400': {$ref: '#/components/responses/PreviewMountedBadPort'}
+        '404': {$ref: '#/components/responses/PreviewMountedUnregistered'}
+        '409': {$ref: '#/components/responses/PreviewMountedRecoveryUnavailable'}
+        '410': {$ref: '#/components/responses/PreviewMountedGone'}
+        '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
+        '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
+        default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+    delete:
+      operationId: proxyMountedPreviewDelete
+      tags: [preview]
+      summary: Forward a DELETE request to the mounted preview
+      description: Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+      requestBody:
+        description: Optional upstream request payload.
+        content:
+          '*/*':
+            schema: {type: string, format: binary}
+      responses:
+        '400': {$ref: '#/components/responses/PreviewMountedBadPort'}
+        '404': {$ref: '#/components/responses/PreviewMountedUnregistered'}
+        '409': {$ref: '#/components/responses/PreviewMountedRecoveryUnavailable'}
+        '410': {$ref: '#/components/responses/PreviewMountedGone'}
+        '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
+        '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
+        default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+    options:
+      operationId: proxyMountedPreviewOptions
+      tags: [preview]
+      summary: Forward a OPTIONS request to the mounted preview
+      description: Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+      parameters:
+        - {name: Origin, in: header, schema: {type: string}}
+        - {name: Access-Control-Request-Method, in: header, schema: {type: string}}
+        - {name: Access-Control-Request-Headers, in: header, schema: {type: string}}
+      responses:
+        '204':
+          description: Successful local preflight when Access-Control-Request-Method is supplied.
+          headers:
+            Access-Control-Allow-Origin: {schema: {type: string}}
+            Access-Control-Allow-Credentials: {schema: {type: string}}
+            Access-Control-Allow-Methods: {schema: {type: string}}
+            Access-Control-Allow-Headers: {schema: {type: string}}
+            Vary: {schema: {type: string}}
+        '400': {$ref: '#/components/responses/PreviewMountedBadPort'}
+        '404': {$ref: '#/components/responses/PreviewMountedUnregistered'}
+        '409': {$ref: '#/components/responses/PreviewMountedRecoveryUnavailable'}
+        '410': {$ref: '#/components/responses/PreviewMountedGone'}
+        '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
+        '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
+        default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+    trace:
+      operationId: proxyMountedPreviewTrace
+      tags: [preview]
+      summary: Forward a TRACE request to the mounted preview
+      description: Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
+      responses:
+        '400': {$ref: '#/components/responses/PreviewMountedBadPort'}
+        '404': {$ref: '#/components/responses/PreviewMountedUnregistered'}
+        '409': {$ref: '#/components/responses/PreviewMountedRecoveryUnavailable'}
+        '410': {$ref: '#/components/responses/PreviewMountedGone'}
+        '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
+        '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
+        default: {$ref: '#/components/responses/PreviewMountedUpstream'}
 
 components:
   securitySchemes:
@@ -9910,6 +10273,62 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    PreviewFeedbackInvalid:
+      description: Malformed request JSON or missing feedback text and images (invalid_request_body, feedback_content_required).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    PreviewFeedbackWriteFailed:
+      description: Could not read attachments or persist the requested feedback change.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    PreviewFeedbackUnavailable:
+      description: The feedback service is unavailable (preview_feedback_unavailable).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    PreviewLiveActionError:
+      description: The Live request could not proceed. The body carries its existing application error code and message.
+      headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {$ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    PreviewMountedBadPort:
+      description: The port was missing or invalid (bad port).
+      content:
+        text/plain:
+          schema: {type: string}
+    PreviewMountedUnregistered:
+      description: The preview is not registered for the requested port (preview not registered).
+      content:
+        text/plain:
+          schema: {type: string}
+    PreviewMountedRecoveryUnavailable:
+      description: The sandbox could not be restored for the preview.
+      content:
+        text/plain:
+          schema: {type: string}
+    PreviewMountedGone:
+      description: The bound preview is stale or its sandbox was recycled.
+      content:
+        text/plain:
+          schema: {type: string}
+    PreviewMountedBadGateway:
+      description: The upstream address is invalid or the preview transport failed.
+      content:
+        text/plain:
+          schema: {type: string}
+    PreviewMountedUnavailable:
+      description: The preview service is unavailable or its upstream failed the health probe.
+      content:
+        text/plain:
+          schema: {type: string}
+    PreviewMountedUpstream:
+      description: The upstream preview determines the HTTP status, content type, and payload. Grasp rewrites mounted HTML and removes platform session cookies.
+      content:
+        '*/*':
+          schema: {type: string, format: binary}
     WorkflowOperationFailure:
       description: The workflow request could not be completed.
       content:
@@ -14878,6 +15297,67 @@ components:
       - nodes
       - edges
       - clarifyByNode
+    RunNodePreview:
+      type: object
+      nullable: true
+      required: [runId, nodeId, port, proxyUrl, healthy, registeredAt]
+      properties:
+        runId: {type: string}
+        nodeId: {type: string}
+        kind: {type: string}
+        port: {type: integer}
+        url: {type: string}
+        label: {type: string}
+        proxyUrl: {type: string}
+        mode: {type: string}
+        directUrl: {type: string}
+        healthy: {type: boolean}
+        keepalivePid: {type: integer}
+        registeredAt: {type: string, format: date-time}
+    RunNodePreviewIssue:
+      type: object
+      required: [id, runId, nodeId, workflowId, workflowName, body, status, createdAt]
+      properties:
+        id: {type: string}
+        runId: {type: string}
+        nodeId: {type: string}
+        workflowId: {type: string}
+        workflowName: {type: string}
+        body: {type: string}
+        selector: {type: string}
+        port: {type: integer}
+        images:
+          type: array
+          items: {$ref: '#/components/schemas/SharePromptImage'}
+        status: {type: string}
+        createdAt: {type: string, format: date-time}
+    PreviewLiveSession:
+      type: object
+      required: [sid, mode, state, createdAt, updatedAt]
+      properties:
+        sid: {type: string}
+        mode: {type: string}
+        action: {type: string}
+        prompt: {type: string}
+        count: {type: integer}
+        selector: {type: string}
+        summary: {type: string}
+        url: {type: string}
+        state: {type: string}
+        file: {type: string}
+        variants:
+          type: array
+          items:
+            type: object
+            required: [n]
+            properties:
+              n: {type: integer}
+              label: {type: string}
+        selected: {type: integer}
+        retryAccept: {type: boolean}
+        error: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
     RunLaunchInput:
       type: object
       properties:
