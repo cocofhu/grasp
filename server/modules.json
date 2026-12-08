@@ -292,7 +292,8 @@
       "context": "查询与引导",
       "summary": "跨会话的对话历史查询",
       "paths": [
-        "internal/services/conversation_history.go"
+        "internal/history",
+        "internal/history/internal/app"
       ],
       "tables": [],
       "deps": [
@@ -1073,6 +1074,7 @@
         "internal/codehosting/codehostingtest",
         "internal/databasetest",
         "internal/filestore/filestoretest",
+        "internal/history/historytest",
         "internal/identity/identitytest",
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",

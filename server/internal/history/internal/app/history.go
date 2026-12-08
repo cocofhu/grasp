@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -18,6 +19,7 @@ import (
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	runmodule "github.com/cocofhu/grasp/internal/run"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/rs/zerolog/log"
@@ -29,14 +31,14 @@ import (
 type ConversationScopeSource func(runID string) (sandboxapi.PreviewBinding, bool)
 
 type ConversationHistoryService struct {
-	db               *gorm.DB
+	db               database.Handle
 	binding          ConversationScopeSource
 	referenceSources refapi.Module
 }
 
-func NewConversationHistoryService(db *gorm.DB, binding ConversationScopeSource) *ConversationHistoryService {
-	s := &ConversationHistoryService{db: db, binding: binding}
-	s.referenceSources = newReferenceModule(nil, s)
+func New(db *gorm.DB, binding ConversationScopeSource) *ConversationHistoryService {
+	s := &ConversationHistoryService{db: database.NewHandle(db), binding: binding}
+	s.referenceSources = s.bindReferences()
 	return s
 }
 
@@ -69,12 +71,12 @@ func (h historyScope) cursorVersion() int {
 
 func (h historyScope) readTool() string {
 	if h.RefID != "" {
-		return referenceReadTool(h.RefID)
+		return ReferenceReadTool(h.RefID)
 	}
-	return ownHistoryTool
+	return OwnHistoryTool
 }
 
-func referenceReadTool(refID string) string {
+func ReferenceReadTool(refID string) string {
 	return fmt.Sprintf("grasp-tool.read_reference(ref=%q)", refID)
 }
 
@@ -85,7 +87,8 @@ func encodeConversationCursor(cursor conversationCursor) string {
 
 func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*models.SoloSession, error) {
 	unavailable := errors.New(prompts.Text(l, prompts.HistoryUnavailable, nil))
-	if s.db == nil || s.binding == nil {
+	db := s.db.For(context.Background())
+	if db == nil || s.binding == nil {
 		return nil, unavailable
 	}
 	sb, ok := s.binding(runID)
@@ -93,7 +96,7 @@ func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*m
 		return nil, unavailable
 	}
 	var session models.SoloSession
-	err := s.db.Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sb.ThreadID, sb.ID, sb.Profile, models.SoloStatusRunning).First(&session).Error
+	err := db.Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sb.ThreadID, sb.ID, sb.Profile, models.SoloStatusRunning).First(&session).Error
 	if err != nil {
 		return nil, unavailable
 	}
@@ -151,7 +154,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 			return page, errors.New("invalid history cursor")
 		}
 	}
-	base := soloHistoryQuery(s.db, scope.SessionID, scope.ContextID)
+	base := soloHistoryQuery(s.db.For(context.Background()), scope.SessionID, scope.ContextID)
 	var snapshot models.SoloMessage
 	switch {
 	case cursor.SnapshotID != "":
@@ -189,7 +192,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 			Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
 			return page, err
 		}
-		page.Summary = renderContextBrief(req.Language, scope.Title, anchors, scope.readTool())
+		page.Summary = RenderContextBrief(req.Language, scope.Title, solo.ProjectInstructions(anchors), scope.readTool())
 	}
 	var rows []models.SoloMessage
 	if err := query.Order("created_at desc, id desc").Limit(req.Limit + 1).Find(&rows).Error; err != nil {
@@ -253,7 +256,7 @@ func emptyReferencePage() mcp.ConversationHistoryPage {
 func (s *ConversationHistoryService) readAttachedSolo(_ context.Context, input refapi.ReadRequest) (mcp.ConversationHistoryPage, error) {
 	ref, req := input.Reference, input.Page
 	var target models.SoloSession
-	if ref.UserID == "" || s.db.Where("id = ? AND user_id = ?", ref.Target, ref.UserID).First(&target).Error != nil {
+	if ref.UserID == "" || s.db.For(context.Background()).Where("id = ? AND user_id = ?", ref.Target, ref.UserID).First(&target).Error != nil {
 		return emptyReferencePage(), errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
 	}
 	log.Debug().Str("run", input.RunID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
@@ -267,28 +270,29 @@ func (s *ConversationHistoryService) ResolveArtifactReference(l lang.Tag, runID,
 	if err != nil {
 		return "", 0, err
 	}
-	revision, err := artifactReferenceRevision(l, *ref)
+	revision, err := ArtifactReferenceRevision(l, *ref)
 	return ref.Target, revision, err
 }
 
 func (s *ConversationHistoryService) attachedReference(l lang.Tag, runID, refID string) (*models.MessageReference, error) {
+	db := s.db.For(context.Background())
 	session, err := s.sessionForRun(l, runID)
 	if err == nil {
-		ref, err := findAttachedReference(s.db, session, refID)
+		ref, err := findAttachedReference(db, session, refID)
 		if err != nil {
 			return nil, err
 		}
 		ref.UserID = session.UserID
 		return ref, nil
 	}
-	if s.db == nil || runID == "" || s.db.Select("id").First(&models.Run{}, "id = ?", runID).Error != nil {
+	if db == nil || runID == "" || !runmodule.New(db).ExistsForReference(runID) {
 		return nil, err
 	}
 	refID = strings.TrimSpace(refID)
 	if refID == "" {
 		return nil, errors.New("ref is required")
 	}
-	ref, found := runmodule.New(s.db).AttachedReference(runID, refID)
+	ref, found := runmodule.New(db).AttachedReference(runID, refID)
 	if !found {
 		return nil, errors.New("ref not attached to this run")
 	}
@@ -379,16 +383,16 @@ func isHistoryRead(tc sandbox.ReplyTool) bool {
 		strings.Contains(tc.Output, `"history_version"`) && strings.Contains(tc.Output, `"conversationId"`)
 }
 
-// ownHistoryTool reads the current conversation back; a referenced one is
+// OwnHistoryTool reads the current conversation back; a referenced one is
 // read with read_reference and its handle instead.
-const ownHistoryTool = "grasp-tool.get_history"
+const OwnHistoryTool = "grasp-tool.get_history"
 
-// renderSteers lists the input added while a turn ran, within budget runes;
+// RenderSteers lists the input added while a turn ran, within budget runes;
 // the rest is counted for get_history.
-func renderSteers(l lang.Tag, steers []string, budget int) string {
+func RenderSteers(l lang.Tag, steers []string, budget int) string {
 	var b strings.Builder
 	for i, steer := range steers {
-		line := prompts.Text(l, prompts.HistorySteer, prompts.Args{"Text": historyExcerpt(l, steer, min(2000, budget), ownHistoryTool)})
+		line := prompts.Text(l, prompts.HistorySteer, prompts.Args{"Text": historyExcerpt(l, steer, min(2000, budget), OwnHistoryTool)})
 		if n := len([]rune(line)); n <= budget {
 			b.WriteString(line)
 			budget -= n
@@ -408,10 +412,10 @@ func historyExcerpt(l lang.Tag, content string, budget int, via string) string {
 	return string(runes[:budget]) + prompts.Text(l, prompts.HistoryExcerpt, prompts.Args{"Tool": via})
 }
 
-func renderContextBrief(l lang.Tag, title string, anchors []models.SoloMessage, via string) string {
+func RenderContextBrief(l lang.Tag, title string, instructions []solo.Instruction, via string) string {
 	var b strings.Builder
 	b.WriteString(prompts.Text(l, prompts.HistorySummaryTask, prompts.Args{"Title": title}))
-	b.WriteString(renderUserInstructions(l, soloInstructions(anchors), historySummaryRunes, via))
+	b.WriteString(RenderUserInstructions(l, instructions, historySummaryRunes, via))
 	b.WriteString(prompts.Text(l, prompts.HistorySummaryFooter, nil))
 	return b.String()
 }
@@ -419,7 +423,7 @@ func renderContextBrief(l lang.Tag, title string, anchors []models.SoloMessage, 
 // Include corrections from the entire conversation, not just its beginning.
 // When a ledger itself exceeds budget, retain later user decisions first and
 // disclose the missing range instead of silently presenting stale constraints.
-func renderUserInstructions(l lang.Tag, rows []soloInstruction, budget int, via string) string {
+func RenderUserInstructions(l lang.Tag, rows []solo.Instruction, budget int, via string) string {
 	var parts []string
 	omitted := 0
 	for i := len(rows) - 1; i >= 0; i-- {
@@ -448,7 +452,7 @@ func renderUserInstructions(l lang.Tag, rows []soloInstruction, budget int, via 
 // handoff never carries an unbounded upload.
 const (
 	maxHistoryAttachments     = 8
-	maxHistoryAttachmentBytes = 32 << 20
+	MaxHistoryAttachmentBytes = 32 << 20
 	// sandboxAttachmentRoot mirrors where the sandbox bridge materializes
 	// attachments: one directory per blob id.
 	sandboxAttachmentRoot = "/tmp/sbx-attach/"
@@ -463,7 +467,7 @@ func selectHistoryAttachments(rows []models.SoloMessage) []models.PromptImage {
 	for _, row := range rows {
 		for _, image := range row.Images {
 			ref := strings.TrimSpace(image.Ref)
-			if _, dup := seen[ref]; dup || ref == "" || len(picked) >= maxHistoryAttachments || total+image.SizeBytes > maxHistoryAttachmentBytes {
+			if _, dup := seen[ref]; dup || ref == "" || len(picked) >= maxHistoryAttachments || total+image.SizeBytes > MaxHistoryAttachmentBytes {
 				continue
 			}
 			seen[ref] = struct{}{}
@@ -476,9 +480,9 @@ func selectHistoryAttachments(rows []models.SoloMessage) []models.PromptImage {
 	return picked
 }
 
-// readContextPreamble also returns the history attachments to re-send with
+// ReadContextPreamble also returns the history attachments to re-send with
 // the turn, oldest first.
-func readContextPreamble(db *gorm.DB, l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool,
+func ReadContextPreamble(db *gorm.DB, l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool,
 	renderReferences func(lang.Tag, []models.MessageReference) string,
 ) (string, []models.PromptImage, error) {
 	base := soloHistoryQuery(db, sessionID, contextID).Where("role <> ? AND id <> ?", "system", exceptMsgID)
@@ -508,14 +512,14 @@ func readContextPreamble(db *gorm.DB, l lang.Tag, sessionID, exceptMsgID, header
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString(prompts.Text(l, prompts.SoloPreambleIntro, nil))
-	b.WriteString(renderUserInstructions(l, soloInstructions(anchors), instructionBudget, ownHistoryTool))
+	b.WriteString(RenderUserInstructions(l, solo.ProjectInstructions(anchors), instructionBudget, OwnHistoryTool))
 	var references []models.MessageReference
 	for _, row := range anchors {
 		references = append(references, row.References...)
 	}
 	referenceIndex := renderReferences(l, references)
 	if compact && len([]rune(referenceIndex)) > 3000 {
-		referenceIndex = historyExcerpt(l, referenceIndex, 3000, ownHistoryTool) + "\n\n"
+		referenceIndex = historyExcerpt(l, referenceIndex, 3000, OwnHistoryTool) + "\n\n"
 	}
 	b.WriteString(referenceIndex)
 	if total > int64(len(recent)) {
@@ -532,11 +536,11 @@ func readContextPreamble(db *gorm.DB, l lang.Tag, sessionID, exceptMsgID, header
 		}
 		var part strings.Builder
 		reply := replyOf(l, row.Events)
-		content := historyExcerpt(l, strings.TrimSpace(soloHistoryContent(l, row)), min(budget-200, 8000), ownHistoryTool)
+		content := historyExcerpt(l, strings.TrimSpace(soloHistoryContent(l, row)), min(budget-200, 8000), OwnHistoryTool)
 		role := prompts.Text(l, prompts.SoloRoleUser, nil)
 		if row.Role == models.SoloMessageRoleAssistant {
 			role = prompts.Text(l, prompts.SoloRoleAssistant, nil)
-			part.WriteString(renderSteers(l, reply.Steers(), min(budget/4, 4000)))
+			part.WriteString(RenderSteers(l, reply.Steers(), min(budget/4, 4000)))
 		}
 		part.WriteString(prompts.Text(l, prompts.SoloMessage, prompts.Args{"Role": role, "Content": content, "ID": row.ID}))
 		for _, image := range row.Images {
@@ -554,12 +558,12 @@ func readContextPreamble(db *gorm.DB, l lang.Tag, sessionID, exceptMsgID, header
 		tools := conversationTools(reply)
 		for _, tool := range tools[max(0, len(tools)-3):] {
 			part.WriteString(prompts.Text(l, prompts.SoloToolResult, prompts.Args{"Title": tool.Title, "Status": tool.Status,
-				"Text": historyExcerpt(l, tool.Text, 1000, ownHistoryTool)}))
+				"Text": historyExcerpt(l, tool.Text, 1000, OwnHistoryTool)}))
 		}
 		part.WriteString("\n")
 		partText := part.String()
 		if len([]rune(partText)) > budget {
-			partText = historyExcerpt(l, partText, budget-100, ownHistoryTool) + "\n\n"
+			partText = historyExcerpt(l, partText, budget-100, OwnHistoryTool) + "\n\n"
 		}
 		parts = append(parts, partText)
 		budget -= len([]rune(partText))
