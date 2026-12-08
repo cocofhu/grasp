@@ -25,7 +25,11 @@ import type {
   PreviewPort,
   ReferenceInput,
   RepoChoice,
+  RunKeepAliveResult,
   RunNodeSandboxResult,
+  RunPriorityResult,
+  RunTagsResult,
+  RunTitleResult,
   SandboxLogView,
   SandboxView,
   SteerOutcome,
@@ -129,7 +133,7 @@ export const runsClient = {
       opts?.signal ? { signal: opts.signal } : undefined,
     ),
   listRunTags: () =>
-    req<{ tags: string[] }>(`/workspace/run-tags`),
+    req<RunTagsResult>(`/workspace/run-tags`),
   startRun: (
     workflowId: string,
     inputs: Record<string, any>,
@@ -153,7 +157,7 @@ export const runsClient = {
       repos?: RepoChoice[]
     },
   ) =>
-    req<{ id: string; status: string; priority?: string }>(`/workflows/${workflowId}/runs`, {
+    req<RunPriorityResult>(`/workflows/${workflowId}/runs`, {
       method: 'POST',
       body: JSON.stringify({
         inputs,
@@ -170,18 +174,18 @@ export const runsClient = {
       ...(opts?.signal ? { signal: opts.signal } : {}),
     }),
   updateRunPriority: (id: string, priority: string) =>
-    req<{ id: string; status: string; priority: string }>(`/runs/${id}/priority`, {
+    req<RunPriorityResult>(`/runs/${id}/priority`, {
       method: 'PATCH',
       body: JSON.stringify({ priority }),
     }),
   updateRunTitle: (id: string, title: string) =>
-    req<{ id: string; title: string }>(`/runs/${id}/title`, {
+    req<RunTitleResult>(`/runs/${id}/title`, {
       method: 'PATCH',
       body: JSON.stringify({ title }),
     }),
   /** Turns automatic idle reclaim off (true) or back on for the run's sandboxes. */
   setRunKeepAlive: (id: string, keepAlive: boolean) =>
-    req<{ id: string; keepAlive: boolean }>(`/runs/${id}/keep-alive`, {
+    req<RunKeepAliveResult>(`/runs/${id}/keep-alive`, {
       method: 'PUT',
       body: JSON.stringify({ keepAlive }),
     }),
