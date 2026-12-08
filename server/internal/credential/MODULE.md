@@ -1,10 +1,41 @@
-# Credential 模块
+# Credential
 
-工作区凭据的校验、加密持久化、设备授权会话和供运行时使用的显式选定凭据归 Credential。数据库注册沿用 `credentials` 原位置。
+## Context
 
-- `api` 提供凭据的输入与脱敏视图、模型解析投影和 Codex 续期记录。只有运行时所需的解析端口会在内部解密已选定的值。
-- `api/device` 提供两套现有设备授权的输入结果、会话状态和错误类型。GitHub 与 Codex 分别持有原有设备会话锁、每个会话的轮询间隔及原取消语义。
-- `internal/app` 保留用途校验、别名检查、GitHub 账号查找、SSH known_hosts 处理和修订号规则。`internal/store` 负责凭据表查询和条件更新。
-- Codex 登录续期由应用编排调度，凭据模块提供原读取和 compare-and-swap 保存。沙箱刷新和通知仍按原顺序发生。
-- 凭据移除工作单元由 lifecycle 编排。Credential 在同一事务中校验凭据状态、判定是否清理模型连接，并在连接清理后删除凭据。调用成功提交后执行原 Codex 清理。
-- `credentialtest` 提供测试用记录和设备授权替身数据。入口测试覆盖正常和失败响应、授权结果脱敏、撤销与清除后的修订号、删除与重放。
+Agents and models.
+
+## Responsibilities
+
+Credential owns workspace credential validation, encrypted persistence, device authorization sessions, and explicitly selected credentials used at runtime. Database registration uses the original position of `credentials`.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `Credential`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+- `api` provides credential inputs and redacted views, projections for model resolution, and Codex renewal records. The runtime resolution port decrypts the selected value internally.
+- `api/device` provides inputs, results, session states, and errors for both device authorization flows.
+- Application orchestration schedules Codex login renewal. Credential supplies the original read and compare-and-swap save operations. Sandbox refresh and notification follow their original order.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+None.
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+- `internal/app` preserves purpose validation, alias checks, GitHub account lookup, SSH known_hosts handling, and revision rules. `internal/store` owns credential queries and conditional writes.
+- Lifecycle orchestrates the credential removal unit of work. In that transaction, Credential validates status and determines whether to clear model connections. It deletes the credential after the connection cleanup. After commit, callers perform the existing Codex cleanup.
+
+## In-process state
+
+GitHub and Codex retain their separate device session locks, per-session polling intervals, and cancellation behavior.
+
+## Tests
+
+- `credentialtest` supplies test records and device authorization fixture data. Entry tests cover successful and failed responses, redacted authorization results, revisions after revoke and clear, deletion, and replay.
+- Run `go test ./internal/credential/...` from `server/`.

@@ -1,7 +1,9 @@
 # SEAM.md template
 
 Copy the sections below to `SEAM.md` in the definition package. Use the
-capability name as the title. See the [formatter example](../../server/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md).
+capability name as the title. Write the seam description and Go comments in
+English. Follow the repository's i18n rules for user-facing text. See the
+[formatter example](../../server/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md).
 
 ## Capability
 

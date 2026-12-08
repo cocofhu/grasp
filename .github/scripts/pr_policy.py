@@ -2,6 +2,7 @@
 """Check the proposed PR merge tree and audit the PR's move commits."""
 
 import argparse
+from collections import Counter
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from html import escape
@@ -15,6 +16,7 @@ import sys
 
 POLICY_PATH = ".github/pr-policy.json"
 ARCHGUARD_ALLOWLIST = "server/internal/archguard/allowlist.json"
+COMMENT_ALLOWLIST = "server/internal/i18nguard/comment_allowlist.json"
 CAP = re.compile(r"\s*([0-9]+)\s*:")
 GO_TOKEN = re.compile(
     r"(?P<space>[ \t\r\n]+)|(?P<comment>//[^\n]*|/\*.*?\*/)|"
@@ -133,6 +135,18 @@ def cap_increases(old, new):
             yield key, before[1] if before else "none", after[1]
 
 
+def comment_occurrences(entries):
+    counts = Counter()
+    for key, reason in entries.items():
+        filename, _, fingerprint = key.rpartition("#")
+        count, separator, note = reason.partition(":")
+        if (not filename.endswith(".go") or not re.fullmatch(r"[a-f0-9]{64}", fingerprint)
+                or not separator or not re.fullmatch(r"[1-9][0-9]*", count) or not note.strip()):
+            raise ValueError(f"{COMMENT_ALLOWLIST!r}: {key!r} needs a Go file, SHA-256 fingerprint, positive count, and reason")
+        counts[fingerprint] += int(count)
+    return counts
+
+
 def check_allowlists(repo, base, candidate, policy, labels, violations):
     architecture_label = policy["labels"]["architecture"]
     summary = [
@@ -145,6 +159,14 @@ def check_allowlists(repo, base, candidate, policy, labels, violations):
         try:
             old = read_allowlist(repo, base, path)
             new = read_allowlist(repo, candidate, path)
+            if path == COMMENT_ALLOWLIST:
+                before = comment_occurrences(old)
+                after = comment_occurrences(new)
+                for fingerprint in sorted(after - before):
+                    violations.append(
+                        f"{path!r}: Chinese comment occurrences for {fingerprint} "
+                        f"increased from {before[fingerprint]} to {after[fingerprint]}"
+                    )
         except ValueError as error:
             summary.append(f"| `{path}` | — | — |")
             violations.append(str(error))
