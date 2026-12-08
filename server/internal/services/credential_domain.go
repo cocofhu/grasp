@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
@@ -65,17 +64,7 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 			return ErrCredentialPurpose
 		}
 	case models.CredentialPurposeToolAuth:
-		capability, ok := modelrouting.CapabilityFor(in.ToolID)
-		if !ok {
-			return ErrCredentialPurpose
-		}
-		platform := false
-		for _, mode := range capability.Modes {
-			if mode == string(models.AgentModelModePlatform) {
-				platform = true
-			}
-		}
-		if !platform {
+		if !envauth.AllowsPlatformToolAuth(in.ToolID) {
 			return ErrCredentialPurpose
 		}
 		in.Type, in.Provider = models.CredentialTypeAI, in.ToolID

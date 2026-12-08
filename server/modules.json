@@ -111,8 +111,7 @@
         "modelconfig",
         "nodereg",
         "onboarding",
-        "runtime",
-        "workflow"
+        "runtime"
       ]
     },
     "artifact": {
@@ -226,7 +225,6 @@
         "Credential"
       ],
       "deps": [
-        "modelconfig",
         "runtime"
       ]
     },

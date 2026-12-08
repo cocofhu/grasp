@@ -42,7 +42,7 @@ func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
 		return models.ExportEnvelope{}, apperr.Wrap(err, http.StatusBadRequest, apperr.ImportJSONInvalid, "the JSON is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
 	}
 	if env.SchemaVersion != models.ExportSchemaVersion {
-		return models.ExportEnvelope{}, errSchemaUnsupported(env.SchemaVersion, models.ExportSchemaVersion)
+		return models.ExportEnvelope{}, apperr.UnsupportedImportSchema(env.SchemaVersion, models.ExportSchemaVersion)
 	}
 	if strings.TrimSpace(env.Name) == "" {
 		return models.ExportEnvelope{}, errImportFieldMissing("name")
@@ -119,11 +119,6 @@ func (s *WorkflowService) Import(l lang.Tag, raw []byte) (models.WorkflowDef, er
 		return createWorkflowWithHead(tx, &newWF, models.VersionSourceImport)
 	})
 	return newWF, err
-}
-
-func errSchemaUnsupported(version, supported int) error {
-	return apperr.New(http.StatusBadRequest, apperr.ImportSchemaUnsupported, fmt.Sprintf("schemaVersion %d is not supported; only schemaVersion=%d is", version, supported),
-		map[string]any{"version": version, "supported": supported})
 }
 
 func errImportFieldMissing(field string) error {

@@ -1,6 +1,9 @@
 package envauth
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // ToolAuth describes the workspace credential accepted by one coding tool.
 type ToolAuth struct {
@@ -27,4 +30,9 @@ func ToolCredentialEnvKey(provider string) string {
 		provider = id
 	}
 	return codingToolAuth[provider].EnvironmentKey
+}
+
+// AllowsPlatformToolAuth reports whether a canonical tool ID accepts a platform credential.
+func AllowsPlatformToolAuth(toolID string) bool {
+	return codingToolPlatformAuth[strings.TrimSpace(toolID)]
 }
