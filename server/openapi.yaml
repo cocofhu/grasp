@@ -7164,6 +7164,996 @@ paths:
               schema: {$ref: '#/components/schemas/ArtifactError'}
         '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 
+  # Model configuration and catalog routes
+  /workspace/model-connections:
+    get:
+      operationId: listModelConnections
+      tags:
+      - modelconfig
+      summary: List saved model connections
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Saved non-secret connection metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelconfigConnection'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    post:
+      operationId: createModelConnection
+      tags:
+      - modelconfig
+      summary: Save a model connection
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConnectionInput'
+      responses:
+        '201':
+          description: Created connection with its assigned identifier and revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigConnection'
+        '400':
+          description: The body is malformed or the requested model routing information is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested connection or its saved credential was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workspace/model-connections/{connectionId}:
+    parameters:
+    - name: connectionId
+      in: path
+      required: true
+      description: Saved connection identifier.
+      schema:
+        type: string
+    get:
+      operationId: getModelConnection
+      tags:
+      - modelconfig
+      summary: Read a saved model connection
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Non-secret connection metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigConnection'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested connection or its saved credential was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    put:
+      operationId: updateModelConnection
+      tags:
+      - modelconfig
+      summary: Replace a saved model connection
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConnectionInput'
+      responses:
+        '200':
+          description: Saved metadata and incremented revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigConnection'
+        '400':
+          description: The body is malformed or the requested model routing information is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested connection or its saved credential was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    patch:
+      operationId: patchModelConnection
+      tags:
+      - modelconfig
+      summary: Replace a saved model connection through the PATCH alias
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConnectionInput'
+      responses:
+        '200':
+          description: The existing PATCH route applies the same validation and replacement as PUT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigConnection'
+        '400':
+          description: The body is malformed or the requested model routing information is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested connection or its saved credential was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    delete:
+      operationId: deleteModelConnection
+      tags:
+      - modelconfig
+      summary: Remove a saved model connection
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: The connection was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - ok
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested connection or its saved credential was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workspace/model-connections/{connectionId}/models:
+    parameters:
+    - name: connectionId
+      in: path
+      required: true
+      description: Saved connection identifier.
+      schema:
+        type: string
+    get:
+      operationId: discoverConnectionModels
+      tags:
+      - modelconfig
+      summary: Read models advertised by the saved connection
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Advertised metadata without changing the saved catalog. Upstream failures return an empty list
+            and an application code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - models
+                properties:
+                  models:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelconfigCatalogModel'
+                  code:
+                    type: string
+                    description: Application error code when the upstream catalog is unavailable.
+                  error:
+                    type: string
+                  message:
+                    type: string
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested connection or its saved credential was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workspace/model-configurations:
+    get:
+      operationId: listModelConfigurations
+      tags:
+      - modelconfig
+      summary: List saved model configurations
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Saved configurations and their binding references.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelconfigConfiguration'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    post:
+      operationId: createModelConfiguration
+      tags:
+      - modelconfig
+      summary: Save a model configuration
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConfigurationCreateInput'
+      responses:
+        '201':
+          description: Created configuration with its assigned identifier and revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigConfiguration'
+        '400':
+          description: The body is malformed or the requested model routing information is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workspace/model-configurations/{configurationId}:
+    parameters:
+    - name: configurationId
+      in: path
+      required: true
+      description: Saved configuration identifier.
+      schema:
+        type: string
+    get:
+      operationId: getModelConfiguration
+      tags:
+      - modelconfig
+      summary: Read a saved model configuration
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: The saved model selection and binding references.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigConfiguration'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested model configuration was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    put:
+      operationId: updateModelConfiguration
+      tags:
+      - modelconfig
+      summary: Replace a saved model configuration
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConfigurationInput'
+      responses:
+        '200':
+          description: Revised configuration with the same coding tool.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigConfiguration'
+        '400':
+          description: The body is malformed or the requested model routing information is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested model configuration was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    delete:
+      operationId: deleteModelConfiguration
+      tags:
+      - modelconfig
+      summary: Remove a saved model configuration
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: The configuration was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - ok
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested model configuration was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The model configuration store could not complete the operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workspace/tool-capabilities:
+    get:
+      operationId: listToolCapabilities
+      tags:
+      - modelconfig
+      summary: List model routing support by coding tool
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Coding tool protocols, adapter state and recorded evidence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelconfigToolCapability'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /acp-backends/{backend}/models:
+    parameters:
+    - name: backend
+      in: path
+      required: true
+      description: Coding tool identifier.
+      schema:
+        type: string
+    get:
+      operationId: listCliBackendModels
+      tags:
+      - modelconfig
+      summary: List a coding tool’s platform models
+      security:
+      - WorkspaceSession: []
+      parameters:
+      - name: site
+        in: query
+        required: false
+        description: Optional vendor site for tools with separate site catalogs.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The site list or its platform fallback. An unknown tool yields an empty list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - models
+                properties:
+                  models:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelconfigCLIModel'
+                  code:
+                    type: string
+                    description: Application error code when the upstream catalog is unavailable.
+                  error:
+                    type: string
+                  message:
+                    type: string
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /opencode/providers:
+    get:
+      operationId: listOpenCodeProviders
+      tags:
+      - modelconfig
+      summary: List provider metadata from the OpenCode catalog
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Provider metadata and fetch time, or an empty list and error code when an upstream request fails.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - providers
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelconfigOpenCodeProvider'
+                  fetchedAt:
+                    type: string
+                    format: date-time
+                  code:
+                    type: string
+                    description: Application error code when the upstream catalog is unavailable.
+                  error:
+                    type: string
+                  message:
+                    type: string
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The OpenCode catalog service is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /opencode/providers/{provider}/models:
+    parameters:
+    - name: provider
+      in: path
+      required: true
+      description: Provider identifier.
+      schema:
+        type: string
+    get:
+      operationId: listOpenCodeProviderModels
+      tags:
+      - modelconfig
+      summary: List one OpenCode provider’s models
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Provider model identifiers and labels. An unknown provider returns an empty list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - models
+                properties:
+                  models:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - name
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                  code:
+                    type: string
+                    description: Application error code when the upstream catalog is unavailable.
+                  error:
+                    type: string
+                  message:
+                    type: string
+        '400':
+          description: A provider identifier is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The OpenCode catalog service is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /embed-api/runs/{id}/nodes/{nodeId}/model-catalog:
+    servers:
+    - url: /
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Workflow run identifier.
+      schema:
+        type: string
+    - name: nodeId
+      in: path
+      required: true
+      description: Exact workflow node identifier.
+      schema:
+        type: string
+    get:
+      operationId: getEmbedVisitModelCatalog
+      tags:
+      - modelconfig
+      summary: Read the model catalog scoped to this preview
+      security:
+      - RunEmbedBearer: []
+      responses:
+        '200':
+          description: Allowed model metadata and availability, with connection and credential details redacted.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigScopedCatalog'
+        '401':
+          description: The drawer token is missing, expired or outside this resource.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The model catalog for the bound Agent is unavailable.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /embed-api/solo/{runId}/model-catalog:
+    servers:
+    - url: /
+    parameters:
+    - name: runId
+      in: path
+      required: true
+      description: Synthetic run identifier for the owned Solo sandbox.
+      schema:
+        type: string
+    get:
+      operationId: getSoloEmbedModelCatalog
+      tags:
+      - modelconfig
+      summary: Read the model catalog scoped to this preview
+      security:
+      - SoloEmbedBearer: []
+      responses:
+        '200':
+          description: Allowed model metadata and availability, with connection and credential details redacted.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelconfigScopedCatalog'
+        '401':
+          description: The drawer token is missing, expired or outside this resource.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The model catalog for the bound Agent is unavailable.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The owned session could not be found.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The owned session could not be read.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /public/approvals/app/model-catalog:
+    servers:
+    - url: /
+    get:
+      operationId: getPublicShareAppModelCatalog
+      tags:
+      - modelconfig
+      summary: Read the catalog allowed by an active shared preview
+      security:
+      - PublicShareCredential: []
+      parameters:
+      - name: X-Gate-Share-Requested
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch
+          Metadata.
+      - name: Origin
+        in: header
+        required: false
+        schema:
+          type: string
+        description: Request origin used for the same-host check.
+      - name: Referer
+        in: header
+        required: false
+        schema:
+          type: string
+        description: Used for the same-host check when Origin is absent.
+      - name: Sec-Fetch-Site
+        in: header
+        required: false
+        schema:
+          type: string
+        description: Must be same-origin if both Origin and Referer are absent.
+      responses:
+        '200':
+          description: The scoped conversation catalog in main mode, or current bridge model options in isolated mode.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+            Pragma:
+              $ref: '#/components/headers/ShareNoCache'
+            Referrer-Policy:
+              $ref: '#/components/headers/ShareNoReferrer'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/ShareNoSniff'
+            X-Frame-Options:
+              $ref: '#/components/headers/ShareDenyFrames'
+            Content-Security-Policy:
+              $ref: '#/components/headers/ShareContentSecurityPolicy'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/ModelconfigScopedCatalog'
+                - $ref: '#/components/schemas/ModelconfigGuestCatalog'
+        '403':
+          description: The public request failed the same-origin check.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+            Pragma:
+              $ref: '#/components/headers/ShareNoCache'
+            Referrer-Policy:
+              $ref: '#/components/headers/ShareNoReferrer'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/ShareNoSniff'
+            X-Frame-Options:
+              $ref: '#/components/headers/ShareDenyFrames'
+            Content-Security-Policy:
+              $ref: '#/components/headers/ShareContentSecurityPolicy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '410':
+          $ref: '#/components/responses/ShareAppInactive'
+        '429':
+          $ref: '#/components/responses/SharePublicRateLimited'
+        '503':
+          description: The shared Agent or isolated bridge model catalog is unavailable.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+            Pragma:
+              $ref: '#/components/headers/ShareNoCache'
+            Referrer-Policy:
+              $ref: '#/components/headers/ShareNoReferrer'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/ShareNoSniff'
+            X-Frame-Options:
+              $ref: '#/components/headers/ShareDenyFrames'
+            Content-Security-Policy:
+              $ref: '#/components/headers/ShareContentSecurityPolicy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+
 components:
   securitySchemes:
     SandboxBundleBearer:
@@ -10727,3 +11717,599 @@ components:
                 $ref: '#/components/schemas/ArtifactListItem'
               description: Always an array; empty results are `[]` not `null`
           required: [items]
+
+    # Model configuration and catalog types
+    ModelconfigCatalogModel:
+      type: object
+      required:
+      - id
+      - source
+      - capabilities
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        source:
+          type: string
+          enum:
+          - manual
+          - discovered
+        capabilities:
+          type: object
+          properties:
+            toolCalls:
+              type: boolean
+            vision:
+              type: boolean
+            reasoning:
+              type: boolean
+        input:
+          type: array
+          items:
+            type: string
+            enum:
+            - text
+            - image
+        contextWindow:
+          type: integer
+        maxTokens:
+          type: integer
+        reasoningEfforts:
+          type: array
+          items:
+            type: string
+    ModelconfigConnectionInput:
+      type: object
+      required:
+      - name
+      - providerId
+      - protocol
+      - baseUrl
+      - credentialId
+      properties:
+        name:
+          type: string
+        providerId:
+          type: string
+        protocol:
+          type: string
+          enum:
+          - openai-chat-completions
+          - openai-responses
+          - anthropic-messages
+        baseUrl:
+          type: string
+        credentialId:
+          type: string
+          description: Saved credential identifier.
+        auth:
+          type: object
+          properties:
+            scheme:
+              type: string
+              enum:
+              - ''
+              - bearer
+              - x-api-key
+            headerName:
+              type: string
+              enum:
+              - ''
+        service:
+          type: object
+          properties:
+            region:
+              type: string
+            product:
+              type: string
+        models:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              source:
+                type: string
+                enum:
+                - manual
+                - discovered
+              capabilities:
+                type: object
+                properties:
+                  toolCalls:
+                    type: boolean
+                  vision:
+                    type: boolean
+                  reasoning:
+                    type: boolean
+              input:
+                type: array
+                items:
+                  type: string
+                  enum:
+                  - text
+                  - image
+              contextWindow:
+                type: integer
+              maxTokens:
+                type: integer
+              reasoningEfforts:
+                type: array
+                items:
+                  type: string
+        state:
+          type: string
+          enum:
+          - ''
+          - active
+          - disabled
+    ModelconfigConnection:
+      type: object
+      required:
+      - id
+      - name
+      - providerId
+      - protocol
+      - baseUrl
+      - credentialId
+      - auth
+      - service
+      - models
+      - state
+      - revision
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        providerId:
+          type: string
+        protocol:
+          type: string
+          enum:
+          - openai-chat-completions
+          - openai-responses
+          - anthropic-messages
+        baseUrl:
+          type: string
+        credentialId:
+          type: string
+          description: Saved credential identifier.
+        auth:
+          type: object
+          required:
+          - scheme
+          properties:
+            scheme:
+              type: string
+              enum:
+              - bearer
+              - x-api-key
+            headerName:
+              type: string
+        service:
+          type: object
+          properties:
+            region:
+              type: string
+            product:
+              type: string
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelconfigCatalogModel'
+        state:
+          type: string
+          enum:
+          - active
+          - disabled
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        modelServiceTiers:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    ModelconfigBinding:
+      type: object
+      required:
+      - kind
+      properties:
+        kind:
+          type: string
+          enum:
+          - platform
+          - connection
+        credentialId:
+          type: string
+        connectionId:
+          type: string
+        modelId:
+          type: string
+        auxiliaryModelIds:
+          type: array
+          items:
+            type: string
+        toolSettings:
+          type: object
+          properties:
+            modelRoles:
+              type: object
+              additionalProperties:
+                type: string
+            routeProfile:
+              type: string
+            modelEfforts:
+              type: object
+              additionalProperties:
+                type: string
+            site:
+              type: string
+    ModelconfigConfigurationInput:
+      type: object
+      required:
+      - name
+      - binding
+      properties:
+        name:
+          type: string
+        backend:
+          type: string
+        binding:
+          $ref: '#/components/schemas/ModelconfigBinding'
+        state:
+          type: string
+          enum:
+          - ''
+          - active
+          - disabled
+    ModelconfigConfigurationCreateInput:
+      type: object
+      required:
+      - name
+      - backend
+      - binding
+      properties:
+        name:
+          type: string
+        backend:
+          type: string
+        binding:
+          $ref: '#/components/schemas/ModelconfigBinding'
+        state:
+          type: string
+          enum:
+          - ''
+          - active
+          - disabled
+    ModelconfigConfiguration:
+      type: object
+      required:
+      - id
+      - name
+      - backend
+      - binding
+      - state
+      - revision
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        backend:
+          type: string
+        binding:
+          $ref: '#/components/schemas/ModelconfigBinding'
+        state:
+          type: string
+          enum:
+          - active
+          - disabled
+        revision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ModelconfigToolCapability:
+      type: object
+      required:
+      - toolId
+      - modes
+      - protocols
+      - transport
+      - versionConstraint
+      - adapterState
+      - verification
+      - evidence
+      properties:
+        toolId:
+          type: string
+        modes:
+          type: array
+          items:
+            type: string
+            enum:
+            - platform
+            - connection
+        protocols:
+          type: array
+          items:
+            type: string
+            enum:
+            - openai-chat-completions
+            - openai-responses
+            - anthropic-messages
+          nullable: true
+        transport:
+          type: string
+        versionConstraint:
+          type: string
+        adapterState:
+          type: string
+        verification:
+          type: string
+        routeProfiles:
+          type: array
+          items:
+            type: string
+        roleNames:
+          type: array
+          items:
+            type: string
+        evidence:
+          type: array
+          items:
+            type: object
+            required:
+            - kind
+            - url
+            properties:
+              kind:
+                type: string
+              url:
+                type: string
+          nullable: true
+    ModelconfigCLIModel:
+      type: object
+      required:
+      - id
+      - name
+      - vendor
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        vendor:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        aliases:
+          type: array
+          items:
+            type: string
+        context:
+          type: integer
+        recommended:
+          type: boolean
+        efforts:
+          type: array
+          items:
+            type: string
+        defaultEffort:
+          type: string
+        serviceTiers:
+          type: array
+          items:
+            type: string
+    ModelconfigOpenCodeProvider:
+      type: object
+      required:
+      - id
+      - models
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        api:
+          type: string
+        keyEnv:
+          type: string
+        models:
+          type: integer
+    ModelconfigScopedCatalog:
+      type: object
+      required:
+      - agent
+      - configurations
+      - connections
+      - cliModels
+      - cliFailed
+      - efforts
+      - unavailableConfigurationIds
+      properties:
+        agent:
+          type: object
+          required:
+          - name
+          - modelBinding
+          properties:
+            name:
+              type: string
+            modelBinding:
+              type: object
+              required:
+              - kind
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - configuration
+                configurationId:
+                  type: string
+                configurationIds:
+                  type: array
+                  items:
+                    type: string
+                allConfigurations:
+                  type: boolean
+              nullable: true
+        configurations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelconfigConfiguration'
+        connections:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            - providerId
+            - protocol
+            - baseUrl
+            - credentialId
+            - auth
+            - service
+            - models
+            - state
+            - revision
+            - createdAt
+            - updatedAt
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              providerId:
+                type: string
+              protocol:
+                type: string
+                enum:
+                - ''
+              baseUrl:
+                type: string
+                description: Empty in the shared projection.
+              credentialId:
+                type: string
+                description: Empty in the shared projection.
+              auth:
+                type: object
+                required:
+                - scheme
+                properties:
+                  scheme:
+                    type: string
+                    enum:
+                    - ''
+              service:
+                type: object
+                properties:
+                  region:
+                    type: string
+                  product:
+                    type: string
+              models:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModelconfigCatalogModel'
+              state:
+                type: string
+                enum:
+                - active
+                - disabled
+              revision:
+                type: integer
+              createdAt:
+                type: string
+                format: date-time
+              updatedAt:
+                type: string
+                format: date-time
+              modelServiceTiers:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
+        cliModels:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/ModelconfigCLIModel'
+        cliFailed:
+          type: boolean
+        efforts:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                type: string
+              nullable: true
+        unavailableConfigurationIds:
+          type: array
+          items:
+            type: string
+    ModelconfigGuestCatalog:
+      type: object
+      required:
+      - runtime
+      properties:
+        runtime:
+          type: object
+          required:
+          - models
+          - default
+          properties:
+            models:
+              type: array
+              items:
+                type: object
+                required:
+                - id
+                - name
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  vendor:
+                    type: string
+                  unavailable:
+                    type: boolean
+                  reasoningEfforts:
+                    type: array
+                    items:
+                      type: string
+                  serviceTiers:
+                    type: array
+                    items:
+                      type: string
+            default:
+              type: string

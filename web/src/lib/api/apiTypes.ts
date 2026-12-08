@@ -182,49 +182,36 @@ export interface AgentTemplate {
   capabilities?: AgentCapabilities
 }
 
-export type ModelProtocol = 'openai-chat-completions' | 'openai-responses' | 'anthropic-messages'
+type ModelConnectionContract = components['schemas']['ModelconfigConnection']
+type ModelConfigurationContract = components['schemas']['ModelconfigConfiguration']
+type ModelCatalogEntry = components['schemas']['ModelconfigCatalogModel']
+type ToolCapabilityContract = components['schemas']['ModelconfigToolCapability']
+
+export type ModelProtocol = ModelConnectionContract['protocol']
 export type ModelRoles = Partial<Record<'main' | 'fast' | 'reasoning' | 'subagent' | 'opus' | 'sonnet' | 'haiku', string>>
 export type ModelEfforts = Record<string, string>
 export type ConcreteModelBinding =
   | { kind: 'platform'; credentialId: string; modelId?: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts; site?: string } }
   | { kind: 'connection'; connectionId: string; modelId: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts } }
 export type ModelBinding = { kind: 'configuration'; configurationId: string; configurationIds?: string[]; allConfigurations?: boolean }
-export interface ModelConfiguration {
-  id: string
-  name: string
-  backend: string
+export interface ModelConfiguration extends Pick<ModelConfigurationContract, 'id' | 'name' | 'backend' | 'state' | 'revision'> {
   binding: ConcreteModelBinding
-  state: 'active' | 'disabled'
-  revision: number
-  createdAt?: string
-  updatedAt?: string
+  createdAt?: ModelConfigurationContract['createdAt']
+  updatedAt?: ModelConfigurationContract['updatedAt']
 }
 export type ModelConfigurationBody = Pick<ModelConfiguration, 'name' | 'backend' | 'binding'> & { state?: ModelConfiguration['state'] }
-export interface ModelConnection {
-  id: string
-  name: string
-  providerId: string
-  protocol: ModelProtocol
-  baseUrl: string
-  credentialId: string
-  auth: { scheme: 'bearer' | 'x-api-key' | 'custom-header'; headerName?: string }
-  service?: { region?: string; product?: string }
-  models: { id: string; name?: string; source: 'manual' | 'discovered'; capabilities?: { toolCalls?: boolean; vision?: boolean; reasoning?: boolean }; input?: ('text' | 'image')[]; contextWindow?: number; maxTokens?: number; reasoningEfforts?: string[] }[]
-  modelServiceTiers?: Record<string, string[]>
-  state: 'active' | 'disabled'
-  revision: number
+export interface ModelConnection extends Pick<ModelConnectionContract, 'id' | 'name' | 'providerId' | 'protocol' | 'baseUrl' | 'credentialId' | 'modelServiceTiers' | 'state' | 'revision'> {
+  auth: { scheme: ModelConnectionContract['auth']['scheme'] | 'custom-header'; headerName?: string }
+  service?: ModelConnectionContract['service']
+  models: (Omit<ModelCatalogEntry, 'capabilities'> & Partial<Pick<ModelCatalogEntry, 'capabilities'>>)[]
   discovery?: { checkedAt: string; status: 'ok' | 'unavailable' | 'failed' }
 }
 export type ModelConnectionBody = Omit<ModelConnection, 'id' | 'revision' | 'discovery' | 'modelServiceTiers'>
-export interface ToolCapability {
-  toolId: string
+export interface ToolCapability extends Pick<ToolCapabilityContract, 'toolId' | 'modes' | 'roleNames' | 'routeProfiles'> {
   versionConstraint?: string
   transport?: string
-  modes: ('platform' | 'connection')[]
   protocols?: ModelProtocol[]
-  roleNames?: string[]
   requiredRoles?: string[]
-  routeProfiles?: string[]
   adapterState: 'existing' | 'planned' | 'unsupported'
   verification?: string
   evidence?: { url: string; scope?: string; checkedAt?: string; kind?: string }[]
