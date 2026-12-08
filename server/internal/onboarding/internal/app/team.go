@@ -1,7 +1,6 @@
-package services
+package app
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -13,75 +12,30 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/onboarding/api"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/google/uuid"
 )
 
-var (
-	// ErrTeamValidation is returned for invalid bootstrap payloads.
-	ErrTeamValidation = errors.New("team bootstrap validation failed")
-	// ErrTeamAgentConflict is returned when a target agent name already exists.
-	ErrTeamAgentConflict = errors.New("agent name already exists")
-	// ErrTeamSessionNotFound is returned when a bootstrap session id is unknown.
-	ErrTeamSessionNotFound = errors.New("team bootstrap session not found")
-)
-
-// TeamBootstrapRequest is the body for POST /api/agent-teams/bootstrap.
-type TeamBootstrapRequest struct {
-	Prefix                string               `json:"prefix"`
-	ModelConfigurationID  string               `json:"modelConfigurationId"`
-	ModelConfigurationIDs []string             `json:"modelConfigurationIds,omitempty"`
-	Region                string               `json:"region,omitempty"`
-	MCP                   []agentapi.MCPServer `json:"mcp,omitempty"`
-	Env                   map[string]string    `json:"env,omitempty"`
-}
-
-// TeamBootstrapEvent is one progress log line for the UI.
-type TeamBootstrapEvent struct {
-	Kind    string `json:"kind"` // sys|ok|warn|mcp|err
-	Message string `json:"message"`
-	At      string `json:"at"`
-}
-
-// TeamBootstrapResource is one created resource for the progress panel.
-type TeamBootstrapResource struct {
-	Kind   TeamResourceKind `json:"kind"` // workspace|agent
-	Name   string           `json:"name"`
-	Detail string           `json:"detail,omitempty"`
-}
-
-// TeamBootstrapSession tracks an in-flight or finished team bootstrap.
-type TeamBootstrapSession struct {
-	ID         string                  `json:"id"`
-	Status     TeamSessionStatus       `json:"status"` // starting|running|ready|failed
-	Error      string                  `json:"error,omitempty"`
-	Prefix     string                  `json:"prefix,omitempty"`
-	AgentNames []string                `json:"agentNames,omitempty"`
-	Events     []TeamBootstrapEvent    `json:"events"`
-	Resources  []TeamBootstrapResource `json:"resources"`
-	CreatedAt  time.Time               `json:"createdAt"`
-	UpdatedAt  time.Time               `json:"updatedAt"`
-}
-
 // TeamService orchestrates Create Agent Team bootstrap + scoped template creates.
 type TeamService struct {
 	Workspace workspaceapi.ProfileReader
 	Skills    *agentcatalog.Service
-	// Credentials resolves the selected model references.
-	Credentials *CredentialService
+	models    *ModelSelection
 
 	mu         sync.Mutex
-	sessions   map[string]*TeamBootstrapSession
+	sessions   map[string]*api.TeamBootstrapSession
 	sessionReq map[string]normalizedTeamReq
 }
 
 // NewTeamService wires dependencies.
-func NewTeamService(workspace workspaceapi.ProfileReader, skills *agentcatalog.Service) *TeamService {
+func NewTeamService(workspace workspaceapi.ProfileReader, skills *agentcatalog.Service, models *ModelSelection) *TeamService {
 	return &TeamService{
 		Workspace:  workspace,
 		Skills:     skills,
-		sessions:   map[string]*TeamBootstrapSession{},
+		models:     models,
+		sessions:   map[string]*api.TeamBootstrapSession{},
 		sessionReq: map[string]normalizedTeamReq{},
 	}
 }
@@ -92,36 +46,36 @@ func (s *TeamService) ListTemplates() []agentapi.TeamRoleTemplate {
 }
 
 // GetSession returns a bootstrap session by id.
-func (s *TeamService) GetSession(id string) (TeamBootstrapSession, error) {
+func (s *TeamService) GetSession(id string) (api.TeamBootstrapSession, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess, ok := s.sessions[strings.TrimSpace(id)]
 	if !ok || sess == nil {
-		return TeamBootstrapSession{}, ErrTeamSessionNotFound
+		return api.TeamBootstrapSession{}, api.ErrTeamSessionNotFound
 	}
 	cp := *sess
-	cp.Events = append([]TeamBootstrapEvent(nil), sess.Events...)
-	cp.Resources = append([]TeamBootstrapResource(nil), sess.Resources...)
+	cp.Events = append([]api.TeamBootstrapEvent(nil), sess.Events...)
+	cp.Resources = append([]api.TeamBootstrapResource(nil), sess.Resources...)
 	cp.AgentNames = append([]string(nil), sess.AgentNames...)
 	return cp, nil
 }
 
 // Bootstrap creates engineer Agents in the existing workspace.
-func (s *TeamService) Bootstrap(req TeamBootstrapRequest) (TeamBootstrapSession, error) {
+func (s *TeamService) Bootstrap(req api.TeamBootstrapRequest) (api.TeamBootstrapSession, error) {
 	norm, err := s.normalizeRequest(req)
 	if err != nil {
-		return TeamBootstrapSession{}, err
+		return api.TeamBootstrapSession{}, err
 	}
 	for _, role := range agentcatalog.TeamTemplates() {
 		name := EngineerDisplayName(norm.Prefix, role.RoleLabelZH)
 		if _, ok := s.Skills.Get(name); ok {
-			return TeamBootstrapSession{}, fmt.Errorf("%w: %s", ErrTeamAgentConflict, name)
+			return api.TeamBootstrapSession{}, fmt.Errorf("%w: %s", api.ErrTeamAgentConflict, name)
 		}
 	}
 
-	sess := &TeamBootstrapSession{
+	sess := &api.TeamBootstrapSession{
 		ID:        "team-" + uuid.NewString()[:12],
-		Status:    TeamSessionStarting,
+		Status:    api.TeamSessionStarting,
 		Prefix:    norm.Prefix,
 		CreatedAt: time.Now().UTC(),
 		UpdatedAt: time.Now().UTC(),
@@ -137,23 +91,23 @@ func (s *TeamService) Bootstrap(req TeamBootstrapRequest) (TeamBootstrapSession,
 }
 
 // Retry continues engineer provisioning for a failed bootstrap session (existing agents are skipped).
-func (s *TeamService) Retry(sessionID string) (TeamBootstrapSession, error) {
+func (s *TeamService) Retry(sessionID string) (api.TeamBootstrapSession, error) {
 	sessionID = strings.TrimSpace(sessionID)
 	cur, err := s.GetSession(sessionID)
 	if err != nil {
-		return TeamBootstrapSession{}, err
+		return api.TeamBootstrapSession{}, err
 	}
-	if cur.Status != TeamSessionFailed {
-		return TeamBootstrapSession{}, fmt.Errorf("%w: only failed sessions can be retried", ErrTeamValidation)
+	if cur.Status != api.TeamSessionFailed {
+		return api.TeamBootstrapSession{}, fmt.Errorf("%w: only failed sessions can be retried", api.ErrTeamValidation)
 	}
 	s.mu.Lock()
 	req, ok := s.sessionReq[sessionID]
 	s.mu.Unlock()
 	if !ok {
-		return TeamBootstrapSession{}, fmt.Errorf("%w: bootstrap request no longer available", ErrTeamValidation)
+		return api.TeamBootstrapSession{}, fmt.Errorf("%w: bootstrap request no longer available", api.ErrTeamValidation)
 	}
-	s.patchSession(sessionID, func(sess *TeamBootstrapSession) {
-		sess.Status = TeamSessionStarting
+	s.patchSession(sessionID, func(sess *api.TeamBootstrapSession) {
+		sess.Status = api.TeamSessionStarting
 		sess.Error = ""
 	})
 	s.appendEvent(sessionID, "sys", "retry bootstrap "+sessionID)
@@ -178,18 +132,18 @@ func (s *TeamService) readWorkspace() (workspaceapi.Profile, error) {
 	return s.Workspace.Workspace()
 }
 
-func (s *TeamService) normalizeRequest(req TeamBootstrapRequest) (normalizedTeamReq, error) {
+func (s *TeamService) normalizeRequest(req api.TeamBootstrapRequest) (normalizedTeamReq, error) {
 	workspace, err := s.readWorkspace()
 	if err != nil {
 		return normalizedTeamReq{}, err
 	}
 	prefix := strings.TrimSpace(req.Prefix)
 	if prefix == "" {
-		return normalizedTeamReq{}, fmt.Errorf("%w: prefix is required", ErrTeamValidation)
+		return normalizedTeamReq{}, fmt.Errorf("%w: prefix is required", api.ErrTeamValidation)
 	}
-	configuration, err := s.Credentials.requireModelConfigurationSet(req.ModelConfigurationID, req.ModelConfigurationIDs)
+	configuration, err := s.models.requireModelConfigurationSet(req.ModelConfigurationID, req.ModelConfigurationIDs)
 	if err != nil {
-		return normalizedTeamReq{}, fmt.Errorf("%w: %v", ErrTeamValidation, err)
+		return normalizedTeamReq{}, fmt.Errorf("%w: %v", api.ErrTeamValidation, err)
 	}
 	mcp := req.MCP
 	if len(mcp) == 0 {
@@ -216,7 +170,7 @@ func (s *TeamService) normalizeRequest(req TeamBootstrapRequest) (normalizedTeam
 
 func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 	fail := func(err error) {
-		s.setStatus(sessionID, TeamSessionFailed, err.Error())
+		s.setStatus(sessionID, api.TeamSessionFailed, err.Error())
 		s.appendEvent(sessionID, "err", err.Error())
 	}
 
@@ -226,10 +180,10 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 		fail(err)
 		return
 	}
-	s.patchSession(sessionID, func(sess *TeamBootstrapSession) {
-		sess.Status = TeamSessionRunning
+	s.patchSession(sessionID, func(sess *api.TeamBootstrapSession) {
+		sess.Status = api.TeamSessionRunning
 	})
-	s.addResource(sessionID, TeamResourceKindWorkspace, ws.Name, "")
+	s.addResource(sessionID, api.TeamResourceKindWorkspace, ws.Name, "")
 	s.appendEvent(sessionID, "ok", "workspace ready: "+ws.Name)
 
 	s.appendEvent(sessionID, "warn", fmt.Sprintf("provision %d engineers from templates (inherit mcp/env)", len(agentcatalog.TeamTemplates())))
@@ -250,8 +204,8 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 			fail(err)
 			return
 		}
-		s.addResource(sessionID, TeamResourceKindAgent, created.Name, "template "+role.ID)
-		s.patchSession(sessionID, func(sess *TeamBootstrapSession) {
+		s.addResource(sessionID, api.TeamResourceKindAgent, created.Name, "template "+role.ID)
+		s.patchSession(sessionID, func(sess *api.TeamBootstrapSession) {
 			sess.AgentNames = append(sess.AgentNames, created.Name)
 		})
 	}
@@ -261,10 +215,10 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 
 func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 	fail := func(err error) {
-		s.setStatus(sessionID, TeamSessionFailed, err.Error())
+		s.setStatus(sessionID, api.TeamSessionFailed, err.Error())
 		s.appendEvent(sessionID, "err", err.Error())
 	}
-	s.setStatus(sessionID, TeamSessionRunning, "")
+	s.setStatus(sessionID, api.TeamSessionRunning, "")
 	s.appendEvent(sessionID, "sys", "retry: continue engineer provision (skip existing)")
 
 	for _, role := range agentcatalog.TeamTemplates() {
@@ -293,19 +247,19 @@ func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 			}
 		}
 		if !hasAgent {
-			s.patchSession(sessionID, func(sess *TeamBootstrapSession) {
+			s.patchSession(sessionID, func(sess *api.TeamBootstrapSession) {
 				sess.AgentNames = append(sess.AgentNames, created.Name)
 			})
 		}
 		hasRes := false
 		for _, r := range cur2.Resources {
-			if r.Kind == TeamResourceKindAgent && r.Name == created.Name {
+			if r.Kind == api.TeamResourceKindAgent && r.Name == created.Name {
 				hasRes = true
 				break
 			}
 		}
 		if !hasRes {
-			s.addResource(sessionID, TeamResourceKindAgent, created.Name, "template "+role.ID+" · retry")
+			s.addResource(sessionID, api.TeamResourceKindAgent, created.Name, "template "+role.ID+" · retry")
 		} else {
 			s.appendEvent(sessionID, "warn", "skip existing agent "+created.Name)
 		}
@@ -316,7 +270,7 @@ func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 
 func (s *TeamService) finishBootstrap(sessionID string) {
 	s.appendEvent(sessionID, "ok", fmt.Sprintf("done: %d engineers", len(agentcatalog.TeamTemplates())))
-	s.setStatus(sessionID, TeamSessionReady, "")
+	s.setStatus(sessionID, api.TeamSessionReady, "")
 }
 
 // CreateFromTemplateArgs is used by bootstrap.
@@ -335,24 +289,24 @@ type CreateFromTemplateArgs struct {
 func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (agentapi.Agent, error) {
 	role, ok := agentcatalog.TeamRoleByID(args.TemplateID)
 	if !ok {
-		return agentapi.Agent{}, fmt.Errorf("%w: unknown template %s", ErrTeamValidation, args.TemplateID)
+		return agentapi.Agent{}, fmt.Errorf("%w: unknown template %s", api.ErrTeamValidation, args.TemplateID)
 	}
 	name, err := agentcatalog.NormalizeAndValidateAgentName(args.Name)
 	if err != nil {
-		return agentapi.Agent{}, fmt.Errorf("%w: %v", ErrTeamValidation, err)
+		return agentapi.Agent{}, fmt.Errorf("%w: %v", api.ErrTeamValidation, err)
 	}
 	if existing, exists := s.Skills.Get(name); exists {
 		if args.SkipIfExists {
 			return existing, nil
 		}
-		return agentapi.Agent{}, fmt.Errorf("%w: %s", ErrTeamAgentConflict, name)
+		return agentapi.Agent{}, fmt.Errorf("%w: %s", api.ErrTeamAgentConflict, name)
 	}
 	tmpl, err := agentcatalog.LoadTeamAgentTemplate(role.EmbedName, lang.Default)
 	if err != nil {
 		return agentapi.Agent{}, err
 	}
 	tmpl.Name = name
-	configuration, err := s.Credentials.requireModelConfigurationSet(args.ModelConfigurationID, args.ModelConfigurationIDs)
+	configuration, err := s.models.requireModelConfigurationSet(args.ModelConfigurationID, args.ModelConfigurationIDs)
 	if err != nil {
 		return agentapi.Agent{}, err
 	}
@@ -399,31 +353,31 @@ func (s *TeamService) appendEvent(id, kind, message string) {
 	if sess == nil {
 		return
 	}
-	sess.Events = append(sess.Events, TeamBootstrapEvent{
+	sess.Events = append(sess.Events, api.TeamBootstrapEvent{
 		Kind: kind, Message: message, At: time.Now().UTC().Format(time.RFC3339),
 	})
 	sess.UpdatedAt = time.Now().UTC()
 }
 
-func (s *TeamService) addResource(id string, kind TeamResourceKind, name, detail string) {
+func (s *TeamService) addResource(id string, kind api.TeamResourceKind, name, detail string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess := s.sessions[id]
 	if sess == nil {
 		return
 	}
-	sess.Resources = append(sess.Resources, TeamBootstrapResource{Kind: kind, Name: name, Detail: detail})
+	sess.Resources = append(sess.Resources, api.TeamBootstrapResource{Kind: kind, Name: name, Detail: detail})
 	sess.UpdatedAt = time.Now().UTC()
 }
 
-func (s *TeamService) setStatus(id string, status TeamSessionStatus, errMsg string) {
-	s.patchSession(id, func(sess *TeamBootstrapSession) {
+func (s *TeamService) setStatus(id string, status api.TeamSessionStatus, errMsg string) {
+	s.patchSession(id, func(sess *api.TeamBootstrapSession) {
 		sess.Status = status
 		sess.Error = errMsg
 	})
 }
 
-func (s *TeamService) patchSession(id string, fn func(*TeamBootstrapSession)) {
+func (s *TeamService) patchSession(id string, fn func(*api.TeamBootstrapSession)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess := s.sessions[id]

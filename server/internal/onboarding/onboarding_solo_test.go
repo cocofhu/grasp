@@ -11,23 +11,25 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/onboarding"
+	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 )
 
 func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 	for _, language := range []string{"zh-CN", "en"} {
 		t.Run(language, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			key, err := svc.Credentials.Create(services.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "Solo GitHub", EnvKey: "GITHUB_TOKEN", Value: "test-git-secret"})
+			key, err := svc.Credentials.Create(credentialapi.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "Solo GitHub", EnvKey: "GITHUB_TOKEN", Value: "test-git-secret"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+			result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 				ModelConfigurationID: "model-onboarding", Language: language, RepoCredentialID: key.ID,
 				RepoURL: "https://github.com/example/app.git",
-				Agents: []services.OnboardingAgentChoice{
+				Agents: []onboardingapi.OnboardingAgentChoice{
 					{TemplateID: "clarify", ModelConfigurationID: "model-onboarding-alt"},
 					{TemplateID: "implement"}, {TemplateID: "test_review"}, {TemplateID: "deliver"},
 				},
@@ -35,7 +37,7 @@ func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result.SoloAgentID != services.OnboardingSoloAgentName || len(result.AgentIDs) != 4 {
+			if result.SoloAgentID != onboarding.OnboardingSoloAgentName || len(result.AgentIDs) != 4 {
 				t.Fatalf("Solo must be separate from workflow team: %+v", result)
 			}
 			solo, ok := svc.Skills.Get(result.SoloAgentID)
@@ -88,7 +90,7 @@ func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 				t.Fatal("default workflow is missing")
 			}
 			for _, node := range workflow.Graph.Nodes {
-				if models.AgentProfile(node.Config) == services.OnboardingSoloAgentName {
+				if models.AgentProfile(node.Config) == onboarding.OnboardingSoloAgentName {
 					t.Fatal("Solo must not become a workflow node")
 				}
 			}
@@ -99,27 +101,27 @@ func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 func TestOnboardingKeepsExistingSolo(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	if err := svc.Skills.Save(agentapi.Agent{
-		Name: services.OnboardingSoloAgentName, AcpBackend: "cursor",
+		Name: onboarding.OnboardingSoloAgentName, AcpBackend: "cursor",
 		ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "model-onboarding-alt"},
 		Files:        []agentapi.AgentFile{{Path: "AGENTS.md", Content: "My customized Solo instructions"}},
 		Env:          map[string]string{"PROJECT_LANGUAGE": "Go"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := svc.Skills.Get(services.OnboardingSoloAgentName)
+	before, _ := svc.Skills.Get(onboarding.OnboardingSoloAgentName)
 	for range 2 {
-		result, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"})
+		result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.SoloAgentID != services.OnboardingSoloAgentName {
+		if result.SoloAgentID != onboarding.OnboardingSoloAgentName {
 			t.Fatalf("existing Solo identity = %q", result.SoloAgentID)
 		}
 		if !result.SoloLanguageKept {
 			t.Fatal("expected a warning for custom instructions without a saved language")
 		}
 	}
-	after, ok := svc.Skills.Get(services.OnboardingSoloAgentName)
+	after, ok := svc.Skills.Get(onboarding.OnboardingSoloAgentName)
 	if !ok || !reflect.DeepEqual(after, before) {
 		t.Fatalf("existing Solo changed: before=%+v after=%+v", before, after)
 	}
@@ -134,7 +136,7 @@ func TestOnboardingSwitchesSoloLanguage(t *testing.T) {
 			svc := newOnboardingHarness(t)
 			bootstrap := func(language string) agentapi.Agent {
 				t.Helper()
-				result, err := svc.Bootstrap(services.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"})
+				result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"})
 				if err != nil || result.SoloLanguageKept {
 					t.Fatalf("bootstrap(%s) = %+v, %v", language, result, err)
 				}
@@ -196,7 +198,7 @@ func TestOnboardingReportsCustomizedSoloLanguage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: tc.initial}
+			req := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: tc.initial}
 			result, err := svc.Bootstrap(req)
 			if err != nil {
 				t.Fatal(err)
@@ -223,7 +225,7 @@ func TestOnboardingKeepsUnusableSoloFiles(t *testing.T) {
 	for _, file := range []string{agentcatalog.WorkDirName, "agent.json"} {
 		t.Run(file, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "zh-CN"}
+			req := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "zh-CN"}
 			result, err := svc.Bootstrap(req)
 			if err != nil {
 				t.Fatal(err)
@@ -257,7 +259,7 @@ func TestOnboardingKeepsUnusableSoloFiles(t *testing.T) {
 
 func TestOnboardingUpdatesOnlySoloLanguageFiles(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
+	req := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
 	result, err := svc.Bootstrap(req)
 	if err != nil {
 		t.Fatal(err)

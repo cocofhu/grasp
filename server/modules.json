@@ -529,10 +529,9 @@
       "context": "查询与引导",
       "summary": "团队初始化与新手引导",
       "paths": [
-        "internal/services/onboarding.go",
-        "internal/services/onboarding_names.go",
-        "internal/services/onboarding_solo_seed.go",
-        "internal/services/team*.go"
+        "internal/onboarding",
+        "internal/onboarding/api",
+        "internal/onboarding/internal/app"
       ],
       "routes": [
         "/api/agent-teams/bootstrap",
@@ -541,7 +540,6 @@
       "tables": [],
       "deps": [
         "agentcatalog",
-        "credential",
         "modelconfig",
         "project",
         "runtime",

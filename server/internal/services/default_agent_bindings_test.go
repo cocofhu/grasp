@@ -5,13 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/nodereg"
-	"github.com/cocofhu/grasp/internal/workflow"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/project"
 
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
@@ -132,35 +128,6 @@ func TestSharedDefaultsValidateReferencesBeforeWriting(t *testing.T) {
 	}
 	if shared.Get().ModelBinding.ConfigurationID != configuration.ID || shared.Get().Env["FEATURE"] != "keep" {
 		t.Fatal("rejected changes partially rewrote defaults")
-	}
-}
-
-func TestBaselineReadinessResolvesInheritedModel(t *testing.T) {
-	for _, set := range []string{"zh", "en"} {
-		t.Run(set, func(t *testing.T) {
-			db, connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
-			shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(t.TempDir())
-			wireDefaultBindingServices(t, shared, agents, connections, configurations)
-			if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
-				t.Fatal(err)
-			}
-			for _, name := range canonicalOnboardingNames(set) {
-				if err := agents.Save(agentapi.Agent{Name: name, InheritModel: true}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
-			onboarding := NewOnboardingService(agents, shared, workflows, workflows, NewCredentialService(db, modelconfig.DeleteConnectionsForCredential))
-			if err := onboarding.requireBaselineAgents(set); err != nil {
-				t.Fatalf("inherited baseline roles rejected: %v", err)
-			}
-			if err := shared.Save(agentapi.SharedAgentConfig{}); err != nil {
-				t.Fatal(err)
-			}
-			if err := onboarding.requireBaselineAgents(set); err == nil {
-				t.Fatal("unconfigured inherited baseline roles accepted")
-			}
-		})
 	}
 }
 

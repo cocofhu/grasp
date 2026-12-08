@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/onboarding"
+	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/workspace"
 	"github.com/google/uuid"
 )
@@ -65,8 +67,8 @@ func TestM4TeamHTTPContract(t *testing.T) {
 	contract.request("unavailable_retry", http.MethodPost, missing+"/retry", nil, http.StatusServiceUnavailable)
 
 	seedOnboardingModel(t, hn)
-	team := services.NewTeamService(workspace.New(hn.db), hn.agents)
-	team.Credentials = hn.h.Onboarding.Credentials
+	models := onboarding.NewModelSelection(modelconfig.NewConfigurations(hn.db), modelconfig.NewConnections(hn.db).Resolve)
+	team := onboarding.NewTeam(workspace.New(hn.db), hn.agents, models)
 	hn.h.Team = team
 	contract.request("malformed", http.MethodPost, path, 1, http.StatusBadRequest)
 	contract.request("missing_prefix", http.MethodPost, path, map[string]any{}, http.StatusBadRequest)
@@ -80,7 +82,7 @@ func TestM4TeamHTTPContract(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("bootstrap status = %d: %s", response.Code, response.Body)
 	}
-	var initial services.TeamBootstrapSession
+	var initial onboardingapi.TeamBootstrapSession
 	if err := json.Unmarshal(response.Body.Bytes(), &initial); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +113,7 @@ func TestM4TeamHTTPContract(t *testing.T) {
 	contract.assertGolden("team_m4_contract.json")
 }
 
-func waitM4TeamReady(t *testing.T, team *services.TeamService, id string) services.TeamBootstrapSession {
+func waitM4TeamReady(t *testing.T, team onboardingapi.Team, id string) onboardingapi.TeamBootstrapSession {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -120,13 +122,13 @@ func waitM4TeamReady(t *testing.T, team *services.TeamService, id string) servic
 			t.Fatal(err)
 		}
 		switch session.Status {
-		case services.TeamSessionReady:
+		case onboardingapi.TeamSessionReady:
 			return session
-		case services.TeamSessionFailed:
+		case onboardingapi.TeamSessionFailed:
 			t.Fatalf("team fixture failed: %s", session.Error)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("team %s never became ready", id)
-	return services.TeamBootstrapSession{}
+	return onboardingapi.TeamBootstrapSession{}
 }

@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"fmt"
@@ -18,7 +18,7 @@ func EngineerDisplayName(prefix, roleLabelZH string) string {
 }
 
 // loadDefaultWorkflowEnvelope reads the built-in default workflow
-// (需求澄清 → 实现 → 测试评审 → 交付, fail → 实现).
+// Clarification, implementation, review and delivery run in order; a failed review returns to implementation.
 func loadDefaultWorkflowEnvelope(validate func([]byte) (models.ExportEnvelope, error)) (models.ExportEnvelope, error) {
 	raw, err := agentcatalog.DefaultWorkflowSource()
 	if err != nil {

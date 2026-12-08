@@ -48,6 +48,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
@@ -83,17 +84,19 @@ func (fakeProvider) ReactReply(ctx context.Context, req runtime.NodeReq, history
 }
 
 type harness struct {
-	r             http.Handler
-	h             *handlers.Handlers
-	agents        *agentcatalog.Service
-	sharedAgent   *agentcatalog.Shared
-	db            *gorm.DB
-	payloadRoot   string
-	host          *mcp.Host
-	artifactStore mcp.Store
-	cookie        string
-	fg            *sandboxtest.FakeGateway
-	mgr           *sandbox.Manager
+	r                     http.Handler
+	h                     *handlers.Handlers
+	agents                *agentcatalog.Service
+	sharedAgent           *agentcatalog.Shared
+	db                    *gorm.DB
+	payloadRoot           string
+	host                  *mcp.Host
+	artifactStore         mcp.Store
+	cookie                string
+	fg                    *sandboxtest.FakeGateway
+	mgr                   *sandbox.Manager
+	onboardingCredentials *services.CredentialService
+	onboardingProjects    *project.Service
 }
 
 // runToken persists a fresh MCP token on an existing workflow run, the token
@@ -186,6 +189,9 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	runSvc := runmodule.New(db)
 	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
+	onboardingCredentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)
+	onboardingModels := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
 	h := &handlers.Handlers{
 		WF:              wfSvc,
 		WorkflowEdit:    wfSvc,
@@ -211,7 +217,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Auth:              authSvc,
 		Issues:            issues,
 		Audit:             auditSvc,
-		Onboarding:        services.NewOnboardingService(skills, sharedAgent, wfSvc, wfSvc, services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)),
+		Onboarding:        onboarding.New(skills, sharedAgent, wfSvc, wfSvc, onboardingModels, onboardingProjects),
 		GateShare:         gateShareLinks,
 		GateShareNonces:   shareModule.Nonces(),
 		GateShareTickets:  gateShareTickets,
@@ -220,11 +226,11 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Embed:             embedStore,
 		PreviewExpose:     exposePolicy,
 	}
-	h.Onboarding.Projects = project.New(db, h.Onboarding.Credentials.ResolveGitValue, nil)
 	hn := &harness{
 		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
+		onboardingCredentials: onboardingCredentials, onboardingProjects: onboardingProjects,
 	}
 	hn.cookie = hn.login(t)
 	return hn

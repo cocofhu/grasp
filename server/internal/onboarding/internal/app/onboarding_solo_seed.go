@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"

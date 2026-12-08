@@ -23,21 +23,25 @@ import (
 	"github.com/cocofhu/grasp/internal/project"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 
+	"github.com/cocofhu/grasp/internal/credential"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/onboarding"
+	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 )
 
 func TestOnboardingBootstrapRequiresModelConfiguration(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "",
 	})
-	if err != services.ErrOnboardingModelRequired {
+	if err != onboardingapi.ErrOnboardingModelRequired {
 		t.Fatalf("want ErrOnboardingModelRequired, got %v", err)
 	}
 	if n := len(svc.Skills.List()); n != 0 {
@@ -50,7 +54,7 @@ func TestOnboardingBootstrapRequiresModelConfiguration(t *testing.T) {
 
 func TestOnboardingBootstrapCreatesTeamAndDefaultWorkflow(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	res, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	res, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
 	})
 	if err != nil {
@@ -91,7 +95,7 @@ func TestOnboardingBootstrapCreatesTeamAndDefaultWorkflow(t *testing.T) {
 	if !ok {
 		t.Fatal("workflow missing")
 	}
-	if wf.Name != services.OnboardingWorkflowName || wf.Status() != "published" || !wf.NeedsRepo {
+	if wf.Name != onboarding.OnboardingWorkflowName || wf.Status() != "published" || !wf.NeedsRepo {
 		t.Fatalf("workflow meta: name=%s status=%s needsRepo=%v", wf.Name, wf.Status(), wf.NeedsRepo)
 	}
 	if !wf.ShowOnHome {
@@ -119,7 +123,7 @@ func TestOnboardingBootstrapKeepsExistingWorkflowDefaults(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}
+			req := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}
 			r1, err := svc.Bootstrap(req)
 			if err != nil {
 				t.Fatalf("first: %v", err)
@@ -128,7 +132,7 @@ func TestOnboardingBootstrapKeepsExistingWorkflowDefaults(t *testing.T) {
 			if err := svc.WF.Delete(seed.ID); err != nil {
 				t.Fatalf("delete seed: %v", err)
 			}
-			old := workflowtest.Definition{ID: "wf-old", Name: services.OnboardingWorkflowName, NeedsRepo: true, Graph: seed.Graph, Defaults: tc.defaults}
+			old := workflowtest.Definition{ID: "wf-old", Name: onboarding.OnboardingWorkflowName, NeedsRepo: true, Graph: seed.Graph, Defaults: tc.defaults}
 			if err := svc.WF.Save((*workflowapi.Definition)(&old)); err != nil {
 				t.Fatalf("save existing: %v", err)
 			}
@@ -155,11 +159,11 @@ func TestOnboardingBootstrapKeepsExistingWorkflowDefaults(t *testing.T) {
 
 func TestOnboardingBootstrapBindsWizardRepoWithItsGitSettings(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	token, err := svc.Credentials.Create(services.CredentialInput{Purpose: "git", Provider: "github", Name: "GitHub", Value: "synthetic-token"})
+	token, err := svc.Credentials.Create(credentialapi.CredentialInput{Purpose: "git", Provider: "github", Name: "GitHub", Value: "synthetic-token"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := services.OnboardingBootstrapRequest{
+	req := onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
 		RepoURL:              "https://github.com/org/web.git",
 		RepoBranch:           "develop",
@@ -206,7 +210,7 @@ func TestOnboardingBootstrapSeedsSharedBrowserMCPOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if _, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
+		if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
 			t.Fatalf("bootstrap: %v", err)
 		}
 	}
@@ -218,7 +222,7 @@ func TestOnboardingBootstrapSeedsSharedBrowserMCPOnce(t *testing.T) {
 
 func TestOnboardingBootstrapBindsNoRepoWhenSkipped(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	res, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	res, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
 	})
 	if err != nil {
@@ -235,7 +239,7 @@ func TestOnboardingBootstrapBindsNoRepoWhenSkipped(t *testing.T) {
 
 func TestOnboardingBootstrapIdempotent(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}
+	req := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}
 	r1, err := svc.Bootstrap(req)
 	if err != nil {
 		t.Fatalf("first: %v", err)
@@ -253,7 +257,7 @@ func TestOnboardingBootstrapIdempotent(t *testing.T) {
 	if len(svc.Skills.List()) != len(agentcatalog.CanonicalOnboardingNames(lang.ZH))+1 {
 		t.Fatalf("agents doubled: %d", len(svc.Skills.List()))
 	}
-	if r1.SoloAgentID != services.OnboardingSoloAgentName || r2.SoloAgentID != r1.SoloAgentID {
+	if r1.SoloAgentID != onboarding.OnboardingSoloAgentName || r2.SoloAgentID != r1.SoloAgentID {
 		t.Fatalf("Solo identity changed: %q -> %q", r1.SoloAgentID, r2.SoloAgentID)
 	}
 	if n := len(svc.WF.List()); n != 1 {
@@ -267,7 +271,7 @@ func TestOnboardingBootstrapIdempotent(t *testing.T) {
 
 func TestEnglishOnboardingPublishesLanguageWithLegacyAgent(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
+	req := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
 	if _, err := svc.Bootstrap(req); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +296,7 @@ func TestEnglishOnboardingPublishesLanguageWithLegacyAgent(t *testing.T) {
 
 func TestOnboardingBootstrapLanguageSwitchReusesWorkflow(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	req := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
+	req := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}
 	r1, err := svc.Bootstrap(req)
 	if err != nil {
 		t.Fatalf("en: %v", err)
@@ -309,14 +313,14 @@ func TestOnboardingBootstrapLanguageSwitchReusesWorkflow(t *testing.T) {
 		t.Fatalf("workflows doubled: %d", n)
 	}
 	wf, _ := svc.WF.Get(r2.WorkflowID)
-	if wf.Name != services.OnboardingWorkflowName {
-		t.Fatalf("name = %q, want %q", wf.Name, services.OnboardingWorkflowName)
+	if wf.Name != onboarding.OnboardingWorkflowName {
+		t.Fatalf("name = %q, want %q", wf.Name, onboarding.OnboardingWorkflowName)
 	}
 }
 
 func TestFirstInstallDefaultWorkflowValidates(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	res, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	res, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
 	})
 	if err != nil {
@@ -392,16 +396,16 @@ func assertDefaultWorkflowGraph(t *testing.T, g models.Graph) {
 
 func TestOnboardingBootstrapRejectsCustomNames(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
-		Agents: []services.OnboardingAgentChoice{
+		Agents: []onboardingapi.OnboardingAgentChoice{
 			{TemplateID: "clarify", Name: " 产品澄清 "},
 			{TemplateID: "implement", Name: "编码", ModelConfigurationID: "model-onboarding-alt"},
 			{TemplateID: "test_review", Name: "测试评审"},
 			{TemplateID: "deliver", Name: "交付"},
 		},
 	})
-	if !errors.Is(err, services.ErrOnboardingInvalidTeam) {
+	if !errors.Is(err, onboardingapi.ErrOnboardingInvalidTeam) {
 		t.Fatalf("want ErrOnboardingInvalidTeam, got %v", err)
 	}
 	if n := len(svc.Skills.List()); n != 0 {
@@ -414,9 +418,9 @@ func TestOnboardingBootstrapRejectsCustomNames(t *testing.T) {
 
 func TestOnboardingBootstrapSetsModelOnCanonicalName(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	res, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	res, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
-		Agents: []services.OnboardingAgentChoice{
+		Agents: []onboardingapi.OnboardingAgentChoice{
 			{TemplateID: "clarify", Name: "需求澄清"},
 			{TemplateID: "implement", Name: "实现", ModelConfigurationID: "model-onboarding-alt"},
 			{TemplateID: "test_review"},
@@ -440,10 +444,10 @@ func TestOnboardingBootstrapSetsModelOnCanonicalName(t *testing.T) {
 
 func TestOnboardingBootstrapEnglishNamesLabelTheWorkflow(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	res, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	res, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
 		Language:             "en",
-		Agents: []services.OnboardingAgentChoice{
+		Agents: []onboardingapi.OnboardingAgentChoice{
 			{TemplateID: "clarify", Name: "Clarify"},
 			{TemplateID: "implement", Name: "Implement"},
 			{TemplateID: "test_review", Name: "TestReview"},
@@ -454,7 +458,7 @@ func TestOnboardingBootstrapEnglishNamesLabelTheWorkflow(t *testing.T) {
 		t.Fatalf("bootstrap: %v", err)
 	}
 	wf, _ := svc.WF.Get(res.WorkflowID)
-	if wf.Name != services.OnboardingWorkflowNameEN || strings.ContainsAny(wf.Description, "需求澄清") {
+	if wf.Name != onboarding.OnboardingWorkflowNameEN || strings.ContainsAny(wf.Description, "需求澄清") {
 		t.Fatalf("workflow copy not English: name=%q desc=%q", wf.Name, wf.Description)
 	}
 	want := map[string]string{
@@ -497,14 +501,14 @@ func assertNoChineseInGraph(t *testing.T, g models.Graph) {
 
 func TestOnboardingBootstrapRejectsMissingRole(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
-		Agents: []services.OnboardingAgentChoice{
+		Agents: []onboardingapi.OnboardingAgentChoice{
 			{TemplateID: "clarify"},
 			{TemplateID: "implement"},
 		},
 	})
-	if !errors.Is(err, services.ErrOnboardingInvalidTeam) {
+	if !errors.Is(err, onboardingapi.ErrOnboardingInvalidTeam) {
 		t.Fatalf("want ErrOnboardingInvalidTeam, got %v", err)
 	}
 	if n := len(svc.Skills.List()); n != 0 {
@@ -521,7 +525,7 @@ func TestOnboardingBootstrapKeepsExistingAndFillsMissing(t *testing.T) {
 	if err := svc.Skills.Save(kept); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	res, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"})
+	res, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"})
 	if err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
@@ -541,7 +545,7 @@ func TestOnboardingBootstrapKeepsExistingAndFillsMissing(t *testing.T) {
 }
 
 func TestOnboardingBootstrapRejectsInvalidTeam(t *testing.T) {
-	cases := map[string][]services.OnboardingAgentChoice{
+	cases := map[string][]onboardingapi.OnboardingAgentChoice{
 		"missing clarify": {{TemplateID: "implement"}, {TemplateID: "test_review"}},
 		"unknown":         {{TemplateID: "clarify"}, {TemplateID: "implement"}, {TemplateID: "deploy"}},
 		"duplicate id":    {{TemplateID: "clarify"}, {TemplateID: "implement"}, {TemplateID: "implement"}},
@@ -550,8 +554,8 @@ func TestOnboardingBootstrapRejectsInvalidTeam(t *testing.T) {
 	for name, team := range cases {
 		t.Run(name, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			_, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Agents: team})
-			if !errors.Is(err, services.ErrOnboardingInvalidTeam) {
+			_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Agents: team})
+			if !errors.Is(err, onboardingapi.ErrOnboardingInvalidTeam) {
 				t.Fatalf("want ErrOnboardingInvalidTeam, got %v", err)
 			}
 			if n := len(svc.Skills.List()); n != 0 {
@@ -560,9 +564,9 @@ func TestOnboardingBootstrapRejectsInvalidTeam(t *testing.T) {
 		})
 	}
 	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(services.OnboardingBootstrapRequest{
+	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 		ModelConfigurationID: "model-onboarding",
-		Agents: []services.OnboardingAgentChoice{
+		Agents: []onboardingapi.OnboardingAgentChoice{
 			{TemplateID: "clarify", Name: "a/b"},
 			{TemplateID: "implement", Name: "实现"},
 			{TemplateID: "test_review", Name: "测试评审"},
@@ -579,10 +583,10 @@ func TestOnboardingBootstrapRejectsInvalidTeam(t *testing.T) {
 
 func TestCreateFromBaselineDefaultsShowOnHome(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	if _, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
+	if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
 		t.Fatal(err)
 	}
-	wf, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
+	wf, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{
 		Name:  "首页可见工作流",
 		Repos: seedRepo(t, svc),
 	})
@@ -602,7 +606,7 @@ func TestCreateFromBaselineDefaultsShowOnHome(t *testing.T) {
 	assertHasDefaults(t, wf)
 	assertHasDefaults(t, stored)
 
-	if _, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
+	if _, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{
 		Name:  "首页可见工作流",
 		Repos: seedRepo(t, svc),
 	}); !errors.Is(err, workflowapi.ErrWorkflowNameExists) {
@@ -612,16 +616,16 @@ func TestCreateFromBaselineDefaultsShowOnHome(t *testing.T) {
 		t.Fatalf("duplicate must not insert, got %d workflows", n)
 	}
 
-	if _, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
+	if _, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{
 		Name:  "无仓库",
 		Repos: []models.RepoChoice{{ProjectID: "  "}},
-	}); !errors.Is(err, services.ErrBaselineReposRequired) {
+	}); !errors.Is(err, onboardingapi.ErrBaselineReposRequired) {
 		t.Fatalf("empty repos: %v", err)
 	}
 	if n := len(svc.WF.List()); n != 2 {
 		t.Fatalf("empty repos must not insert, got %d workflows", n)
 	}
-	if _, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
+	if _, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{
 		Name:  "已删除仓库",
 		Repos: []models.RepoChoice{{ProjectID: "missing"}},
 	}); err == nil {
@@ -630,7 +634,7 @@ func TestCreateFromBaselineDefaultsShowOnHome(t *testing.T) {
 }
 
 // seedRepo registers one repository, reusing it on later calls.
-func seedRepo(t *testing.T, svc *services.OnboardingService) []models.RepoChoice {
+func seedRepo(t *testing.T, svc *onboardingFixture) []models.RepoChoice {
 	t.Helper()
 	if list, _ := svc.Projects.List(); len(list) > 0 {
 		return []models.RepoChoice{{ProjectID: list[0].ID}}
@@ -657,11 +661,11 @@ func TestCreateFromBaselineRejectsIncompleteSet(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	saveNamedAgents(t, svc, []string{"需求澄清", "实现"})
 	before := len(svc.Skills.List())
-	_, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
+	_, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{
 		Name:  "db-workbench",
 		Repos: seedRepo(t, svc),
 	})
-	if !errors.Is(err, services.ErrOnboardingAgentsIncomplete) {
+	if !errors.Is(err, onboardingapi.ErrOnboardingAgentsIncomplete) {
 		t.Fatalf("want ErrOnboardingAgentsIncomplete, got %v", err)
 	}
 	if n := len(svc.Skills.List()); n != before {
@@ -675,7 +679,7 @@ func TestCreateFromBaselineRejectsIncompleteSet(t *testing.T) {
 func TestCreateFromBaselineBindsEnglishSet(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	saveNamedAgents(t, svc, agentcatalog.CanonicalOnboardingNames(lang.EN))
-	wf, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
+	wf, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{
 		Name:  "english-baseline",
 		Repos: seedRepo(t, svc),
 	})
@@ -702,7 +706,7 @@ func TestCreateFromBaselinePrefersChineseWhenBothSetsExist(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	saveNamedAgents(t, svc, append(append([]string{}, agentcatalog.CanonicalOnboardingNames(lang.ZH)...), agentcatalog.CanonicalOnboardingNames(lang.EN)...))
 	before := len(svc.Skills.List())
-	wf, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
+	wf, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{
 		Name:  "both-sets",
 		Repos: seedRepo(t, svc),
 	})
@@ -719,7 +723,7 @@ func TestCreateFromBaselinePrefersChineseWhenBothSetsExist(t *testing.T) {
 
 func TestCreateFromBaselineReusesExistingAgents(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	if _, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
+	if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
 	before, _ := svc.Skills.Get("实现")
@@ -727,7 +731,7 @@ func TestCreateFromBaselineReusesExistingAgents(t *testing.T) {
 	if err := svc.Skills.Save(before); err != nil {
 		t.Fatalf("save: %v", err)
 	}
-	wf, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
+	wf, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{
 		Name:  "基线",
 		Repos: seedRepo(t, svc),
 	})
@@ -743,7 +747,7 @@ func TestCreateFromBaselineReusesExistingAgents(t *testing.T) {
 	}
 }
 
-func saveNamedAgents(t *testing.T, svc *services.OnboardingService, names []string) {
+func saveNamedAgents(t *testing.T, svc *onboardingFixture, names []string) {
 	t.Helper()
 	for _, name := range names {
 		if err := svc.Skills.Save(agentapi.Agent{
@@ -756,7 +760,12 @@ func saveNamedAgents(t *testing.T, svc *services.OnboardingService, names []stri
 	}
 }
 
-func newOnboardingHarness(t *testing.T) *services.OnboardingService {
+type onboardingFixture struct {
+	*onboarding.Service
+	Credentials *credential.Service
+}
+
+func newOnboardingHarness(t *testing.T) *onboardingFixture {
 	t.Helper()
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
@@ -775,8 +784,9 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 	root := t.TempDir()
 	skills := agentcatalogtest.New(root)
 	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
-	creds := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	keyRow, err := creds.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
+	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
+	creds := credential.New(db, removal.RemoveCredential)
+	keyRow, err := creds.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -794,15 +804,15 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 		_, err := modelconfig.NewConnections(db).Resolve(backend, *binding)
 		return err
 	})
-	svc := services.NewOnboardingService(skills, agentcatalogtest.NewShared(t.TempDir()), wf, wf, creds)
-	svc.Projects = project.New(db, creds.ResolveGitValue, nil)
-	return svc
+	models := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
+	svc := onboarding.New(skills, agentcatalogtest.NewShared(t.TempDir()), wf, wf, models, project.New(db, creds.ResolveGitValue, nil))
+	return &onboardingFixture{Service: svc, Credentials: creds}
 }
 
 func TestBaselineRequiresConfiguredAgents(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	_, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{Name: "Missing roles", Repos: seedRepo(t, svc)})
-	if !errors.Is(err, services.ErrOnboardingAgentsIncomplete) {
+	_, err := svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{Name: "Missing roles", Repos: seedRepo(t, svc)})
+	if !errors.Is(err, onboardingapi.ErrOnboardingAgentsIncomplete) {
 		t.Fatalf("want ErrOnboardingAgentsIncomplete, got %v", err)
 	}
 	if len(svc.Skills.List()) != 0 || len(svc.WF.List()) != 0 {
@@ -813,7 +823,7 @@ func TestBaselineRequiresConfiguredAgents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{Name: "Unconfigured roles", Repos: seedRepo(t, svc)})
+	_, err = svc.CreateFromBaseline(onboardingapi.CreateBaselineWorkflowRequest{Name: "Unconfigured roles", Repos: seedRepo(t, svc)})
 	if err == nil || !strings.Contains(err.Error(), "complete onboarding") {
 		t.Fatalf("want actionable missing configuration error, got %v", err)
 	}
@@ -823,7 +833,7 @@ func TestBaselineRequiresConfiguredAgents(t *testing.T) {
 }
 func TestOnboardingRejectsInvalidModelOverrideBeforeSaving(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Agents: []services.OnboardingAgentChoice{{TemplateID: "clarify"}, {TemplateID: "implement", ModelConfigurationID: "missing"}, {TemplateID: "test_review"}, {TemplateID: "deliver"}}})
+	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Agents: []onboardingapi.OnboardingAgentChoice{{TemplateID: "clarify"}, {TemplateID: "implement", ModelConfigurationID: "missing"}, {TemplateID: "test_review"}, {TemplateID: "deliver"}}})
 	if err == nil {
 		t.Fatal("missing model override accepted")
 	}
@@ -836,7 +846,7 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 	for _, mode := range []string{"missing-model", "revoked-model-key", "missing-git", "bad-commit-email"} {
 		t.Run(mode, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			request := services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}
+			request := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}
 			switch mode {
 			case "missing-model":
 				request.ModelConfigurationID = "missing"
@@ -872,10 +882,10 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 // packs, the Solo Agent included.
 func TestOnboardingBootstrapCreatesAgentsInWizardLanguage(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	if _, err := svc.Bootstrap(services.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
+	if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append(append([]string(nil), agentcatalog.CanonicalOnboardingNames(lang.EN)...), services.OnboardingSoloAgentName) {
+	for _, name := range append(append([]string(nil), agentcatalog.CanonicalOnboardingNames(lang.EN)...), onboarding.OnboardingSoloAgentName) {
 		agent, ok := svc.Skills.Get(name)
 		if !ok {
 			t.Fatalf("missing Agent %s", name)
