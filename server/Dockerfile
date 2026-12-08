@@ -20,14 +20,14 @@ COPY server/go.mod server/go.sum server/modules.json ./
 COPY server/cmd/gen-plugins/ ./cmd/gen-plugins/
 COPY server/cmd/gen-codingtools/ ./cmd/gen-codingtools/
 COPY server/internal/buildmanifest/ ./internal/buildmanifest/
-COPY server/internal/modelrouting/enums.go ./internal/modelrouting/enums.go
+COPY server/internal/clicatalog/backend.go ./internal/clicatalog/backend.go
 COPY web/src/locales/en/pages.json /src/web/src/locales/en/pages.json
 COPY web/src/locales/zh-CN/pages.json /src/web/src/locales/zh-CN/pages.json
 COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
 COPY sandbox-gateway/sandbox/Dockerfile sandbox-gateway/sandbox/IMAGE_LEVEL /src/sandbox-gateway/sandbox/
 COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandbox/scripts/install-agent.sh
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
-RUN mkdir -p internal/envauth internal/runtime internal/clicatalog \
+RUN mkdir -p internal/envauth internal/modelrouting internal/runtime \
         /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
     && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" \
     && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"
