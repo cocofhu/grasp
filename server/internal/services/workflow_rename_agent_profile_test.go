@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 )
 
 func graphWithProfiles(profiles map[string]string) models.Graph {
@@ -55,7 +56,7 @@ func agentProfileOf(g models.Graph, key string) string {
 
 func TestRenameAgentProfileRefs_multiNodeTypesExactReplace(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	old, neu := "research-agent", "research-pro"
 	wf := &models.WorkflowDef{
@@ -146,7 +147,7 @@ func TestRenameAgentProfileRefs_multiNodeTypesExactReplace(t *testing.T) {
 
 func TestRenameAgentProfileRefs_versionOnlyCountsAndSkipsRun(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	old, neu := "legacy-agent", "fresh-agent"
 	wf := &models.WorkflowDef{
@@ -214,7 +215,7 @@ func TestRenameAgentProfileRefs_versionOnlyCountsAndSkipsRun(t *testing.T) {
 
 func TestRenameAgentProfileRefs_keepsPublishedAndDraftStatus(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 	old, neu := "a1", "a2"
 
 	pub := &models.WorkflowDef{
@@ -268,7 +269,7 @@ func TestRenameAgentProfileRefs_keepsPublishedAndDraftStatus(t *testing.T) {
 
 func TestRenameAgentProfileRefs_failHookAbortsTransaction(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 	old, neu := "x", "y"
 	wf := &models.WorkflowDef{
 		ID: "wf-fail", Name: "Fail",

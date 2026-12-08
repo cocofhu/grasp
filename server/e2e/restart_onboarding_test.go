@@ -22,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
@@ -56,7 +57,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	credentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	connections := modelconfig.NewConnections(db)
 	configurations := modelconfig.NewConfigurations(db)
-	workflows := services.NewWorkflowService(db)
+	workflows := services.NewWorkflowService(db, project.New(db, nil))
 	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
 		_, err := connections.Resolve(backend, *binding)
 		return err

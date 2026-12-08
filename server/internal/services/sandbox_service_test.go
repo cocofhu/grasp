@@ -15,6 +15,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/project"
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -931,7 +932,7 @@ func TestSandboxAcpHostPortAttach(t *testing.T) {
 
 func TestWorkflowDeleteError(t *testing.T) {
 	db := newTestDB(t)
-	wf := NewWorkflowService(db)
+	wf := NewWorkflowService(db, project.New(db, nil))
 	sqlDB, _ := db.DB()
 	sqlDB.Close()
 	if err := wf.Delete("x"); err == nil {

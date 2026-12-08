@@ -13,6 +13,7 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -30,7 +31,7 @@ func boundSandboxFixture(t *testing.T, git bool) (*SandboxService, *models.Sandb
 	var repos []models.SessionRepo
 	if git {
 		s.gitCredential = serviceGitValue
-		s.project = serviceRepoLookup(models.Project{ID: "p-gh", CredentialID: "gh"}, models.Project{ID: "p-gl", CredentialID: "gl"})
+		s.project = serviceRepoLookup(projectapi.Project{ID: "p-gh", CredentialID: "gh"}, projectapi.Project{ID: "p-gl", CredentialID: "gl"})
 		repos = []models.SessionRepo{
 			{ProjectID: "p-gh", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 			{ProjectID: "p-gl", RepoURL: "https://gitlab.com/team/api.git", RepoDirName: "api"},

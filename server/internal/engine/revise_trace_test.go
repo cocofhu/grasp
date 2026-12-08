@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
@@ -39,7 +40,7 @@ func setupRecEngine(t *testing.T, g models.Graph, fp *fakeProvider) (*Engine, *g
 	host.SetHistoryProvider(services.NewRunService(db))
 	fp.host = host
 	fp.recordCalls = true
-	eng := New(db, fp, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
+	eng := New(db, fp, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, host
 }

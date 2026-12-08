@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/identity"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 
 	"gorm.io/gorm"
@@ -42,7 +43,7 @@ func validGraph() models.Graph {
 
 func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	if got := s.List(); len(got) != 0 {
 		t.Fatalf("expected empty list, got %d", len(got))
@@ -123,7 +124,7 @@ func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 
 func TestWorkflowPublishInvalidGraph(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 	// A graph missing an output node fails Validate.
 	bad := &models.WorkflowDef{ID: "bad", Name: "Bad", Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}},
@@ -138,7 +139,7 @@ func TestWorkflowPublishInvalidGraph(t *testing.T) {
 
 func TestWorkflowNameValidation(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	wf1 := &models.WorkflowDef{ID: "wf1", Name: "Demo", Graph: validGraph()}
 	if err := s.Save(wf1); err != nil {
@@ -197,7 +198,7 @@ func TestSuggestCopyName(t *testing.T) {
 
 func TestWorkflowCopy(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	src := &models.WorkflowDef{
 		ID: "wf-src", Name: "工作流 A", Description: "desc", NeedsRepo: true,
@@ -263,7 +264,7 @@ func TestWorkflowCopy(t *testing.T) {
 
 func TestWorkflowDeleteCascades(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 	wf := &models.WorkflowDef{ID: "wf", Name: "W", Graph: validGraph()}
 	if err := s.Save(wf); err != nil {
 		t.Fatal(err)
@@ -338,7 +339,7 @@ func TestRunDeleteStatusGate(t *testing.T) {
 
 func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	db := newTestDB(t)
-	wfSvc := NewWorkflowService(db)
+	wfSvc := NewWorkflowService(db, project.New(db, nil))
 	runSvc := NewRunService(db)
 	ctx := context.Background()
 	keySvc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)

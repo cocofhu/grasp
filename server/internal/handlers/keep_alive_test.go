@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestSoloKeepAliveEndpoint(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, services.NewProjectService(hn.db))
+	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil))
 	for _, row := range []models.SoloSession{
 		{ID: "live", UserID: "admin", Status: models.SoloStatusStopped},
 		{ID: "closed", UserID: "admin", Status: models.SoloStatusClosed},

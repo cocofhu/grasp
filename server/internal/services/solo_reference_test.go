@@ -14,6 +14,8 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	"github.com/cocofhu/grasp/internal/project/projecttest"
 	"gorm.io/gorm"
 )
 
@@ -127,7 +129,7 @@ func referenceFixture(t *testing.T) (*SoloService, *gorm.DB, *codehostingtest.Gi
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	gh, srv := codehostingtest.NewGitHub(t)
 	solo.SetGitHubAPIForTest(srv.URL, srv.Client())
-	p, err := solo.Projects().Create(ProjectInput{Name: "web", RepoURL: "https://github.com/acme/web.git", DefaultBranch: "main"}, "alice")
+	p, err := solo.Projects().Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/acme/web.git", DefaultBranch: "main"}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,8 +444,8 @@ func TestSearchLaunchReferences(t *testing.T) {
 	if res.Source != "none" || res.Hint != referenceHintNoRepo {
 		t.Fatalf("no repos picked: %+v", res)
 	}
-	var p models.Project
-	if err := db.Where("name = ?", "web").First(&p).Error; err != nil {
+	var p projecttest.Row
+	if err := projecttest.First(db.Where("name = ?", "web"), &p); err != nil {
 		t.Fatal(err)
 	}
 	res, err = solo.SearchLaunchReferences(ctx, "alice", "agentA", []string{" " + p.ID, ""}, ReferenceSearchQuery{Lane: "github", Query: "bug"})

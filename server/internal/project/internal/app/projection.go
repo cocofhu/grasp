@@ -1,22 +1,24 @@
-package services
+package app
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project/api"
+	"github.com/cocofhu/grasp/internal/repository"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
-// SessionRepoFromProject freezes a repository at a position, on branch or its
+// FromProject freezes a repository at a position, on branch or its
 // default branch.
-func SessionRepoFromProject(p *models.Project, branch string, position int) models.SessionRepo {
+func FromProject(p *api.Project, branch string, position int) repository.SessionRepo {
 	b := strings.TrimSpace(branch)
 	if b == "" {
 		b = strings.TrimSpace(p.DefaultBranch)
 	}
-	return models.SessionRepo{
+	return repository.SessionRepo{
 		Position:    position,
 		ProjectID:   p.ID,
 		Name:        p.Name,
@@ -38,14 +40,14 @@ func resolvedRepoDir(dir, repoURL string) string {
 }
 
 // ValidateSessionRepos rejects clone directories used twice and unusable branches.
-func ValidateSessionRepos(repos []models.SessionRepo) error {
+func ValidateSessionRepos(repos []repository.SessionRepo) error {
 	if err := validateRepoDirs(repos); err != nil {
 		return err
 	}
 	return validateRepoBranches(repos)
 }
 
-func validateRepoDirs(repos []models.SessionRepo) error {
+func validateRepoDirs(repos []repository.SessionRepo) error {
 	order := make([]string, 0)
 	names := map[string][]string{}
 	for _, repo := range repos {
@@ -59,20 +61,19 @@ func validateRepoDirs(repos []models.SessionRepo) error {
 		if len(names[dir]) < 2 {
 			continue
 		}
-		return soloErrParams(http.StatusBadRequest, apperr.RepoDirConflict,
-			"directory name %s is used by repositories %s",
-			map[string]any{"dir": dir, "repos": names[dir]},
-			dir, strings.Join(names[dir], ", "))
+		return apperr.New(http.StatusBadRequest, apperr.RepoDirConflict,
+			fmt.Sprintf("directory name %s is used by repositories %s", dir, strings.Join(names[dir], ", ")),
+			map[string]any{"dir": dir, "repos": names[dir]})
 	}
 	return nil
 }
 
-func validateRepoBranches(repos []models.SessionRepo) error {
+func validateRepoBranches(repos []repository.SessionRepo) error {
 	for _, repo := range repos {
 		if strings.ContainsAny(repo.Branch, " |,") {
-			return soloErrParams(http.StatusBadRequest, apperr.BranchInvalidRepo,
-				"branch name of repository %s must not contain spaces, | or ,",
-				map[string]any{"repo": repo.Name}, repo.Name)
+			return apperr.New(http.StatusBadRequest, apperr.BranchInvalidRepo,
+				fmt.Sprintf("branch name of repository %s must not contain spaces, | or ,", repo.Name),
+				map[string]any{"repo": repo.Name})
 		}
 	}
 	return nil

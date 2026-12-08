@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/project"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/authtest"
@@ -124,7 +125,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	if len(providers) > 0 {
 		provider = providers[0]
 	}
-	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
+	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
 	auditSvc := services.NewAuditService(db)
 	eng.SetAuditRecorder(func(rec services.AuditRecord) {
 		auditSvc.Record(rec)
@@ -161,7 +162,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := services.NewWorkspaceService(db)
-	wfSvc := services.NewWorkflowService(db)
+	wfSvc := services.NewWorkflowService(db, project.New(db, nil))
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	h := &handlers.Handlers{
 		WF:                wfSvc,
@@ -189,8 +190,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Embed:             embedStore,
 		PreviewExpose:     exposePolicy,
 	}
-	h.Onboarding.Projects = services.NewProjectService(db)
-	h.Onboarding.Projects.SetGitCredentialResolver(h.Onboarding.Credentials.ResolveGitValue)
+	h.Onboarding.Projects = project.New(db, h.Onboarding.Credentials.ResolveGitValue)
 	hn := &harness{
 		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
 		agents: skills, sharedAgent: sharedAgent,
@@ -1841,7 +1841,7 @@ func TestNodeEventsLiveReadFailureReturnsSoftFail(t *testing.T) {
 	h.db.Create(&models.Run{ID: "run-live-fail", Status: "running", StartedAt: time.Now()})
 
 	old := h.h.Eng
-	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db))
+	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil))
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

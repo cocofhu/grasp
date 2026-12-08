@@ -15,13 +15,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
-func serviceRepoLookup(projects ...models.Project) func(string) (name, email, credentialID string, ok bool) {
-	byID := map[string]*models.Project{}
+func serviceRepoLookup(projects ...projectapi.Project) func(string) (name, email, credentialID string, ok bool) {
+	byID := map[string]*projectapi.Project{}
 	for i := range projects {
 		byID[projects[i].ID] = &projects[i]
 	}
@@ -52,7 +53,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	ds := &dockerState{acpPort: port}
 	s := newSandboxService(t, db, ds)
 	s.gitCredential = serviceGitValue
-	s.project = serviceRepoLookup(models.Project{ID: "p-web", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"}, models.Project{ID: "p-api", CredentialID: "gh"})
+	s.project = serviceRepoLookup(projectapi.Project{ID: "p-web", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"}, projectapi.Project{ID: "p-api", CredentialID: "gh"})
 	repos := []models.SessionRepo{
 		{ProjectID: "p-web", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 		{ProjectID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
@@ -127,7 +128,7 @@ func TestRepoCredentialFailureBlocksSandboxStart(t *testing.T) {
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
 	s.gitCredential = serviceGitValue
-	s.project = serviceRepoLookup(models.Project{ID: "p", CredentialID: "gone"})
+	s.project = serviceRepoLookup(projectapi.Project{ID: "p", CredentialID: "gone"})
 	repos := []models.SessionRepo{{ProjectID: "p", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
 	agent := agentapi.Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding()}
 	row := models.Sandbox{Name: "git-invalid", Status: "creating"}

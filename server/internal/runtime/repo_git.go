@@ -1,14 +1,10 @@
 package runtime
 
 import (
-	"context"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/codehosting"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/codehosting/remote"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -31,7 +27,7 @@ func ResolveRepoCredentials(repos []RepoCredential, resolve GitCredentialFunc) (
 		if id == "" {
 			continue
 		}
-		credential, err := resolveRepoCredential(repo, id, resolve)
+		credential, err := codehosting.ResolveRepositoryCredential(repo.Repo, repo.URL, id, resolve)
 		if err != nil {
 			return nil, prompts.NewError(prompts.RuntimeRepoCredentialUnusable, prompts.Args{"Repo": repo.Repo, "Detail": err})
 		}
@@ -42,46 +38,15 @@ func ResolveRepoCredentials(repos []RepoCredential, resolve GitCredentialFunc) (
 
 // CheckRepoCredential validates a repository's credential against its URL.
 func CheckRepoCredential(repoURL, credentialID string, resolve GitCredentialFunc) error {
-	_, err := resolveRepoCredential(RepoCredential{URL: repoURL}, strings.TrimSpace(credentialID), resolve)
-	return err
+	return codehosting.CheckRepoCredential(repoURL, credentialID, resolve)
 }
 
 var (
-	ErrRepoCredentialMissing  = prompts.NewError(prompts.RuntimeRepoCredentialMissing, nil)
-	ErrRepoCredentialToken    = prompts.NewError(prompts.RuntimeRepoCredentialToken, nil)
-	ErrRepoCredentialProtocol = prompts.NewError(prompts.RuntimeRepoCredentialProtocol, nil)
-	ErrRepoCredentialHost     = prompts.NewError(prompts.RuntimeRepoCredentialHost, nil)
+	ErrRepoCredentialMissing  = codehosting.ErrRepoCredentialMissing
+	ErrRepoCredentialToken    = codehosting.ErrRepoCredentialToken
+	ErrRepoCredentialProtocol = codehosting.ErrRepoCredentialProtocol
+	ErrRepoCredentialHost     = codehosting.ErrRepoCredentialHost
 )
-
-func resolveRepoCredential(repo RepoCredential, id string, resolve GitCredentialFunc) (sandbox.GitCredential, error) {
-	var value GitCredentialValue
-	ok := false
-	if resolve != nil {
-		value, ok = resolve(id)
-	}
-	ssh := strings.TrimSpace(value.EnvKey) == envauth.EnvGitSSHPrivateKey
-	provider, hosted := codehosting.Builtins().ForCredentialEnv(value.EnvKey)
-	if !ok || strings.TrimSpace(value.Secret) == "" || !ssh && !hosted {
-		return sandbox.GitCredential{}, ErrRepoCredentialMissing
-	}
-	if !ssh && strings.ContainsAny(value.Secret, "\r\n\x00") {
-		return sandbox.GitCredential{}, ErrRepoCredentialToken
-	}
-	scope, err := models.NormalizeGitScope(repo.URL)
-	if err != nil || scope == "" || ssh != remote.IsSSHScope(scope) {
-		return sandbox.GitCredential{}, ErrRepoCredentialProtocol
-	}
-	if ssh {
-		return sandbox.GitCredential{ID: "repo:" + repo.Repo, Kind: sandbox.RepoCredentialSSH, Scope: scope, Secret: value.Secret, KnownHosts: value.KnownHosts}, nil
-	}
-	credential, err := provider.MatchRepository(context.Background(), hostingapi.RepositoryCredential{
-		Repository: repo.Repo, Origin: value.Host, Scope: scope, Secret: value.Secret, Login: value.Login,
-	})
-	if err != nil {
-		return sandbox.GitCredential{}, ErrRepoCredentialHost
-	}
-	return credential, nil
-}
 
 // IsGitAuthorizationEnvKey reports which keys carry global Git authentication.
 func IsGitAuthorizationEnvKey(key string) bool { return envauth.IsGitAuthorizationEnvKey(key) }

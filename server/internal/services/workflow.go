@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 	"github.com/cocofhu/grasp/internal/workspace"
@@ -37,12 +38,15 @@ var (
 
 // WorkflowService manages workflow definitions, versions, and publishing.
 type WorkflowService struct {
-	db     *gorm.DB
-	skills AgentGetter
+	db       *gorm.DB
+	skills   AgentGetter
+	projects projectapi.Existence
 }
 
 // NewWorkflowService builds the service.
-func NewWorkflowService(db *gorm.DB) *WorkflowService { return &WorkflowService{db: db} }
+func NewWorkflowService(db *gorm.DB, projects projectapi.Existence) *WorkflowService {
+	return &WorkflowService{db: db, projects: projects}
+}
 
 // SetAgents wires the Agent catalog used by agent_profile validation.
 func (s *WorkflowService) SetAgents(skills AgentGetter) { s.skills = skills }
@@ -202,11 +206,11 @@ func (s *WorkflowService) boundRepos(in []models.RepoChoice) ([]models.RepoChoic
 		if id == "" || seen[id] {
 			continue
 		}
-		var n int64
-		if err := s.db.Model(&models.Project{}).Where("id = ?", id).Count(&n).Error; err != nil {
+		exists, err := s.projects.Exists(id)
+		if err != nil {
 			return nil, err
 		}
-		if n == 0 {
+		if !exists {
 			return nil, apperr.New(http.StatusBadRequest, apperr.WorkflowRepoNotFound, fmt.Sprintf("repository %s bound to the workflow does not exist", id), map[string]any{"repo": id})
 		}
 		branch := strings.TrimSpace(r.Branch)
