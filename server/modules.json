@@ -538,6 +538,7 @@
         "internal/apperr",
         "internal/archguard",
         "internal/blob",
+        "internal/buildmanifest",
         "internal/clicatalog",
         "internal/codehosting",
         "internal/codehosting/api",
@@ -701,6 +702,7 @@
         "cmd/gen-configdoc",
         "cmd/gen-errcodes",
         "cmd/gen-nodereg",
+        "cmd/gen-plugins",
         "cmd/server",
         "internal/serverschema"
       ],
