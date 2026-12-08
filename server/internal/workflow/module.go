@@ -20,6 +20,10 @@ func New(db *gorm.DB, projects projectapi.Existence, agents agentapi.Getter, val
 	return app.New(store.New(db), projects, agents, validateNodes)
 }
 
+func NewDefinitionDeletion(db *gorm.DB) api.DefinitionDeletion {
+	return store.New(db)
+}
+
 func LiftInputVariables(graph *workflowgraph.Graph) {
 	app.LiftInputVariables(graph)
 }
