@@ -80,7 +80,8 @@ type stopFixture struct {
 
 func newStopFixture(t *testing.T) *stopFixture {
 	t.Helper()
-	acp, port := fakeACPServer(t)
+	bound := make(chan struct{})
+	acp, port := fakeACPServerWithConnectGate(t, bound)
 	t.Cleanup(acp.Close)
 	solo, sbx, fg, db := newSoloFixture(t, port, 3)
 	insertSoloModelConfig(t, db)
@@ -93,6 +94,8 @@ func newStopFixture(t *testing.T) *stopFixture {
 	exec := &workspaceExec{archive: "workspace-archive-v1"}
 	exec.install(t)
 	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	// Create saves the sandbox ID that the ready callback uses to find the session.
+	close(bound)
 	if err != nil {
 		t.Fatal(err)
 	}
