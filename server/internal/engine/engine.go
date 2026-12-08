@@ -18,6 +18,7 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
@@ -30,6 +31,7 @@ import (
 // Engine orchestrates workflow runs.
 type Engine struct {
 	modelConfigurations modelconfigapi.ConfigurationReader
+	projects            projectapi.Lookup
 	db                  *gorm.DB
 	provider            runtime.ExecProvider
 	host                *mcp.Host
@@ -175,10 +177,11 @@ func (e *Engine) SetReferencePinner(p ReferencePinner) { e.refs = p }
 func (e *Engine) SetPageHub(h *pagebridge.Hub) { e.pageHub = h }
 
 // New builds an engine.
-func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader) *Engine {
+func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup) *Engine {
 	e := &Engine{
 		db: db, provider: provider, host: host, store: store, ledger: ledger,
 		modelConfigurations: modelConfigurations,
+		projects:            projects,
 		broker:              NewBroker(), sem: newSema(maxRuns),
 		wake: make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},

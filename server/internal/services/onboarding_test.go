@@ -15,6 +15,8 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/project"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -628,7 +630,7 @@ func seedRepo(t *testing.T, svc *services.OnboardingService) []models.RepoChoice
 	if list, _ := svc.Projects.List(); len(list) > 0 {
 		return []models.RepoChoice{{ProjectID: list[0].ID}}
 	}
-	p, err := svc.Projects.Create(services.ProjectInput{Name: "app", RepoURL: "https://github.com/acme/app.git"}, "")
+	p, err := svc.Projects.Create(projectapi.Input{Name: "app", RepoURL: "https://github.com/acme/app.git"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -767,7 +769,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 	})
 	root := t.TempDir()
 	skills := agentcatalogtest.New(root)
-	wf := services.NewWorkflowService(db)
+	wf := services.NewWorkflowService(db, project.New(db, nil))
 	creds := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	keyRow, err := creds.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
 	if err != nil {
@@ -788,8 +790,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 		return err
 	})
 	svc := services.NewOnboardingService(skills, agentcatalogtest.NewShared(t.TempDir()), wf, creds)
-	svc.Projects = services.NewProjectService(db)
-	svc.Projects.SetGitCredentialResolver(creds.ResolveGitValue)
+	svc.Projects = project.New(db, creds.ResolveGitValue)
 	return svc
 }
 

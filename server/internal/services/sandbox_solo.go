@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/project"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -26,7 +28,7 @@ type SoloSandboxOpts struct {
 	// Repos is the frozen snapshot, in clone order. Empty starts an empty workspace.
 	Repos []models.SessionRepo
 	// Project and Branch remain for callers that still open a single repository.
-	Project                *models.Project
+	Project                *projectapi.Project
 	Branch                 string
 	InitialModelID         string
 	InitialConfigurationID string
@@ -63,7 +65,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 	}
 	snapshots := opts.Repos
 	if len(snapshots) == 0 && opts.Project != nil {
-		snapshots = []models.SessionRepo{SessionRepoFromProject(opts.Project, opts.Branch, 0)}
+		snapshots = []models.SessionRepo{project.FromProject(opts.Project, opts.Branch, 0)}
 	}
 	modelFingerprint, gitFingerprint, err := s.currentBindingFingerprints(agent, snapshots)
 	if err != nil {

@@ -38,6 +38,7 @@ import (
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/run/attribution"
 	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
@@ -214,11 +215,13 @@ func main() {
 	workspaceSvc := services.NewWorkspaceService(db)
 	auditSvc := services.NewAuditService(db)
 	credentialSvc := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	projectSvc := services.NewProjectService(db)
-	projectSvc.SetGitCredentialResolver(credentialSvc.ResolveGitValue)
-	projectLookup := func(id string) (*models.Project, bool) {
+	projectSvc := project.New(db, credentialSvc.ResolveGitValue)
+	projectLookup := func(id string) (name, email, credentialID string, ok bool) {
 		p, err := projectSvc.Get(id)
-		return p, err == nil
+		if err != nil || p == nil {
+			return "", "", "", false
+		}
+		return p.CommitName, p.CommitEmail, p.CredentialID, true
 	}
 	codexLogins := runtime.NewCodexLoginHub(nil)
 	codexLoginMgr := services.NewCodexLoginManager(credentialSvc, codexLogins, services.CodexLoginManagerConfig{
@@ -337,7 +340,7 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
-	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc)
+	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc)
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
@@ -455,13 +458,7 @@ func main() {
 		ModelBinding:         resolveModelBinding,
 		SelectedCredential:   credentialSvc.ResolveSelectedValue,
 		GitCredential:        credentialSvc.ResolveGitValue,
-		Project: func(id string) (name, email, credentialID string, ok bool) {
-			project, found := projectLookup(id)
-			if !found || project == nil {
-				return "", "", "", false
-			}
-			return project.CommitName, project.CommitEmail, project.CredentialID, true
-		},
+		Project:              projectLookup,
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
 	sbxSvc.SetWorkspaceChanges(changes.Bind)
@@ -547,7 +544,7 @@ func main() {
 
 	coord := shutdown.New(shutdownHTTPTimeout)
 
-	wfSvc := services.NewWorkflowService(db)
+	wfSvc := services.NewWorkflowService(db, projectSvc)
 	wfSvc.SetAgents(agentSvc)
 
 	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource)

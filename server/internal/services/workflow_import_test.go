@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/workspace"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
@@ -41,7 +42,7 @@ func TestValidateImportRejectsBadSchema(t *testing.T) {
 
 func TestWorkflowGraphLanguageImportAndCopy(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 	env := validEnvelope("English workflow")
 	env.Graph.Language = "en"
 	env.Graph.Nodes[0].Language = "zh-CN"
@@ -130,7 +131,7 @@ func TestValidateImportRejectsGraphValidate(t *testing.T) {
 
 func TestWorkflowImportCreatesDraft(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 
 	existing := &models.WorkflowDef{ID: "wf-x", Name: "工作流 A", Graph: validGraph()}
 	if err := s.Save(existing); err != nil {
@@ -168,7 +169,7 @@ func TestWorkflowImportCreatesDraft(t *testing.T) {
 
 func TestWorkflowImportRetainsDefaultsAndRejectsMaskedSecretAsValue(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db)
+	svc := NewWorkflowService(db, project.New(db, nil))
 	env := validEnvelope("Configured")
 	env.Defaults = &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Secret: true}, {Name: "REGION", Value: "east"}}}
 	wf, err := svc.Import(lang.ZH, envelopeJSON(env))
@@ -191,7 +192,7 @@ func TestWorkflowImportRetainsDefaultsAndRejectsMaskedSecretAsValue(t *testing.T
 
 func TestWorkflowVersionGraph(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db)
+	s := NewWorkflowService(db, project.New(db, nil))
 	wf := &models.WorkflowDef{ID: "wf-v", Name: "V", Graph: validGraph()}
 	if err := s.Save(wf); err != nil {
 		t.Fatal(err)

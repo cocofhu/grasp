@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/lang"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -120,11 +121,11 @@ func TestCreateWorkflowFromBaselineAPI(t *testing.T) {
 		t.Fatalf("bootstrap: %d %s", w.Code, w.Body.String())
 	}
 
-	app, err := hn.h.Onboarding.Projects.Create(services.ProjectInput{Name: "app", RepoURL: "https://github.com/acme/app.git"}, "")
+	app, err := hn.h.Onboarding.Projects.Create(projectapi.Input{Name: "app", RepoURL: "https://github.com/acme/app.git"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := hn.h.Onboarding.Projects.Create(services.ProjectInput{Name: "api", RepoURL: "https://github.com/acme/api.git"}, "")
+	api, err := hn.h.Onboarding.Projects.Create(projectapi.Input{Name: "api", RepoURL: "https://github.com/acme/api.git"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

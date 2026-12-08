@@ -6,12 +6,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 )
 
 // plan g1.1 / g1.4 — new rows and AutoMigrate zero-value read as false.
 func TestShowOnHomeDefaultsFalseOnCreate(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db)
+	svc := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{
 		ID:         "wf-home-new",
@@ -55,7 +56,7 @@ func TestShowOnHomeDefaultsFalseOnCreate(t *testing.T) {
 // plan g1.2 / g1.4 — PATCH-equivalent service must not demote or rewrite graph.
 func TestUpdateShowOnHomeDoesNotDemotePublished(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db)
+	svc := NewWorkflowService(db, project.New(db, nil))
 
 	wf := models.WorkflowDef{
 		ID:               "wf-home-only",
@@ -113,7 +114,7 @@ func TestUpdateShowOnHomeDoesNotDemotePublished(t *testing.T) {
 // plan g1.3 / g1.4 — copy and import never inherit an enabled flag.
 func TestCopyAndImportResetShowOnHome(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db)
+	svc := NewWorkflowService(db, project.New(db, nil))
 
 	src := &models.WorkflowDef{
 		ID: "wf-home-src", Name: "工作流 Home",
@@ -149,7 +150,7 @@ func TestCopyAndImportResetShowOnHome(t *testing.T) {
 // plan g1.3 / g1.4 — full Save that carries the stored true keeps it (and published).
 func TestSavePreservesShowOnHomeWhenSet(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db)
+	svc := NewWorkflowService(db, project.New(db, nil))
 
 	wf := &models.WorkflowDef{ID: "wf-home-save", Name: "Keep", Graph: validGraph()}
 	if err := svc.Save(wf); err != nil {

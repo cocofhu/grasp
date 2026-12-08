@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -82,7 +83,7 @@ func TestSandboxLaunchPreparedSpec(t *testing.T) {
 	}
 	s.env = map[string]string{"FEATURE": "platform", "PLATFORM_ONLY": "keep"}
 	s.credentialReferences = func() map[string]string { return map[string]string{"DEMO_REFERENCE": "template-only"} }
-	s.project = serviceRepoLookup(models.Project{ID: "docs", CredentialID: "gh", CommitName: "Fixture Author", CommitEmail: "author@example.invalid"})
+	s.project = serviceRepoLookup(projectapi.Project{ID: "docs", CredentialID: "gh", CommitName: "Fixture Author", CommitEmail: "author@example.invalid"})
 	s.gitCredential = serviceGitValue
 	repos := []models.SessionRepo{
 		{ProjectID: "docs", RepoURL: "https://github.com/example/docs.git", RepoDirName: "docs", Branch: "stable"},

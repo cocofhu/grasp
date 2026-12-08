@@ -999,7 +999,7 @@ type PreviewIssue struct {
 }
 
 // AllModels lists all tables in their original migration order.
-func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables []any) []any {
+func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, projectTables []any) []any {
 	return slices.Concat([]any{
 		&Workspace{},
 		&WorkflowDef{}, &WorkflowVersion{}, &Run{}, &StateRun{},
@@ -1012,8 +1012,8 @@ func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables,
 		&NotificationRead{},
 		&NotificationBaseline{},
 		&LiveSession{},
-	}, ledgerTables, []any{
-		&Project{}, &SoloSession{}, &SoloMessage{},
+	}, ledgerTables, projectTables, []any{
+		&SoloSession{}, &SoloMessage{},
 		&ChatPendingTurn{},
 	}, sshKeyTables)
 }

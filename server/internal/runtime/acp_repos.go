@@ -91,34 +91,17 @@ func parseGoMapBranches(s string) map[string]string {
 // branch resolves from vars.branches[name] (downstream continuity) over the
 // branch picked at launch.
 func resolveRepos(req NodeReq) []sandbox.RepoSpec {
-	repos, _ := CloneRepos(req.Repos, parseBranchesVar(req.Vars["branches"]), nil)
+	repos, _ := CloneReposWithProjectAuth(req.Repos, parseBranchesVar(req.Vars["branches"]), nil)
 	return repos
 }
 
 func (c *acpProvider) repoGit(req NodeReq) ([]sandbox.RepoSpec, []RepoCredential) {
-	return CloneRepos(req.Repos, parseBranchesVar(req.Vars["branches"]), c.opts.Project)
+	return CloneReposWithProjectAuth(req.Repos, parseBranchesVar(req.Vars["branches"]), c.opts.Project)
 }
 
-// CloneRepos turns frozen repositories into the clone list, in order, skipping
-// unusable and repeated directories. branches overrides a checkout branch by
-// directory. project, when set, adds each repository's current commit author
-// and credential; a repository deleted since the snapshot keeps neither.
-func CloneRepos(repos []models.SessionRepo, branches map[string]string, project func(id string) (*models.Project, bool)) ([]sandbox.RepoSpec, []RepoCredential) {
-	var auth func(string) (name, email, credentialID string, ok bool)
-	if project != nil {
-		auth = func(id string) (name, email, credentialID string, ok bool) {
-			p, ok := project(id)
-			if !ok || p == nil {
-				return "", "", "", false
-			}
-			return p.CommitName, p.CommitEmail, p.CredentialID, true
-		}
-	}
-	return CloneReposWithProjectAuth(repos, branches, auth)
-}
-
-// CloneReposWithProjectAuth uses the current author and credential values for
-// each usable repository in the frozen clone list.
+// CloneReposWithProjectAuth turns frozen repositories into the ordered clone
+// list. A branch override is keyed by directory. The optional project lookup
+// adds the current commit author and credential for each repository.
 func CloneReposWithProjectAuth(repos []models.SessionRepo, branches map[string]string, project func(string) (name, email, credentialID string, ok bool)) ([]sandbox.RepoSpec, []RepoCredential) {
 	seen := map[string]bool{}
 	var specs []sandbox.RepoSpec

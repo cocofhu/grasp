@@ -13,6 +13,8 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/project"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
@@ -25,6 +27,7 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
@@ -32,16 +35,16 @@ import (
 
 func TestProjectValidation(t *testing.T) {
 	db := newTestDB(t)
-	ps := NewProjectService(db)
+	ps := project.New(db, nil)
 
 	cases := []struct {
 		name string
-		in   ProjectInput
+		in   projectapi.Input
 		code apperr.Code
 	}{
-		{"empty name", ProjectInput{RepoURL: "https://x/y.git"}, "name_required"},
-		{"bad url", ProjectInput{Name: "a", RepoURL: "ftp://x"}, "repo_url_invalid"},
-		{"bad dir", ProjectInput{Name: "a", RepoURL: "https://x/y.git", RepoDirName: "../up"}, "repo_dir_invalid"},
+		{"empty name", projectapi.Input{RepoURL: "https://x/y.git"}, "name_required"},
+		{"bad url", projectapi.Input{Name: "a", RepoURL: "ftp://x"}, "repo_url_invalid"},
+		{"bad dir", projectapi.Input{Name: "a", RepoURL: "https://x/y.git", RepoDirName: "../up"}, "repo_dir_invalid"},
 	}
 	for _, tc := range cases {
 		_, err := ps.Create(tc.in, "alice")
@@ -51,7 +54,7 @@ func TestProjectValidation(t *testing.T) {
 		}
 	}
 
-	p, err := ps.Create(ProjectInput{
+	p, err := ps.Create(projectapi.Input{
 		Name: " demo ", RepoURL: "git@github.com:acme/demo.git", DefaultBranch: "main",
 	}, "alice")
 	if err != nil {
@@ -60,10 +63,10 @@ func TestProjectValidation(t *testing.T) {
 	if p.Name != "demo" || p.RepoDirName != "demo" || p.DefaultBranch != "main" || p.RepoURL != "git@github.com:acme/demo.git" {
 		t.Fatalf("normalized project: %+v", p)
 	}
-	if _, err := ps.Create(ProjectInput{Name: "demo", RepoURL: "https://x/y.git"}, "bob"); err == nil {
+	if _, err := ps.Create(projectapi.Input{Name: "demo", RepoURL: "https://x/y.git"}, "bob"); err == nil {
 		t.Fatal("duplicate name should be rejected")
 	}
-	upd, err := ps.Update(p.ID, ProjectInput{Name: "demo", RepoURL: "https://github.com/acme/demo.git", Description: "kept"})
+	upd, err := ps.Update(p.ID, projectapi.Input{Name: "demo", RepoURL: "https://github.com/acme/demo.git", Description: "kept"})
 	if err != nil || upd.RepoURL != "https://github.com/acme/demo.git" || upd.Description != "kept" || upd.RepoDirName != "demo" {
 		t.Fatalf("update keeps clone fields: %+v %v", upd, err)
 	}
@@ -105,7 +108,7 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *
 		},
 	}, ledgertest.Writer(db))
 	sbx.soloBridgeReady = bridgeAlwaysReady
-	return NewSoloService(db, sbx, skills, NewProjectService(db)), sbx, fg, db, host
+	return NewSoloService(db, sbx, skills, project.New(db, nil)), sbx, fg, db, host
 }
 
 func assertSoloEnglishClient(t *testing.T, client *sandbox.ACPClient) {
@@ -214,7 +217,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p, err := solo.Projects().Create(ProjectInput{
+	p, err := solo.Projects().Create(projectapi.Input{
 		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
 	}, "alice")
 	if err != nil {
@@ -398,13 +401,13 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 	solo, _, fg, db := newSoloFixture(t, port, 4)
 	ctx := context.Background()
 	ps := solo.Projects()
-	app, err := ps.Create(ProjectInput{
+	app, err := ps.Create(projectapi.Input{
 		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
 	}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := ps.Create(ProjectInput{
+	api, err := ps.Create(projectapi.Input{
 		Name: "api", RepoURL: "https://github.com/acme/api.git", DefaultBranch: "develop",
 	}, "alice")
 	if err != nil {
@@ -440,12 +443,12 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 		t.Fatal("every selected repository should record last used")
 	}
 
-	active, err := ps.ActiveSessions(api.ID)
+	active, err := workspaceowner.ActiveProjectSessions(solo.db, api.ID)
 	if err != nil || len(active) != 1 || active[0].ID != v.ID {
 		t.Fatalf("second repo active sessions: %+v %v", active, err)
 	}
 
-	if _, err := ps.Update(app.ID, ProjectInput{
+	if _, err := ps.Update(app.ID, projectapi.Input{
 		Name: "app", RepoURL: app.RepoURL, DefaultBranch: "dev",
 	}); err != nil {
 		t.Fatal(err)
@@ -476,25 +479,25 @@ func TestSoloCreateRejectsConflicts(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 4)
 	ctx := context.Background()
 	ps := solo.Projects()
-	web, err := ps.Create(ProjectInput{
+	web, err := ps.Create(projectapi.Input{
 		Name: "webapp", RepoURL: "https://github.com/acme/webapp.git", RepoDirName: "webapp",
 	}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout, err := ps.Create(ProjectInput{
+	checkout, err := ps.Create(projectapi.Input{
 		Name: "checkout", RepoURL: "https://github.com/acme/checkout.git", RepoDirName: "webapp",
 	}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	upper, err := ps.Create(ProjectInput{
+	upper, err := ps.Create(projectapi.Input{
 		Name: "upper", RepoURL: "https://github.com/acme/same.git", RepoDirName: "WebApp",
 	}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lower, err := ps.Create(ProjectInput{
+	lower, err := ps.Create(projectapi.Input{
 		Name: "lower", RepoURL: "https://github.com/acme/same.git", RepoDirName: "webapp",
 	}, "alice")
 	if err != nil {
@@ -554,7 +557,7 @@ func TestSoloSingleRepoSessionRestart(t *testing.T) {
 	defer acp.Close()
 	solo, _, fg, db := newSoloFixture(t, port, 3)
 	ctx := context.Background()
-	p, err := solo.Projects().Create(ProjectInput{
+	p, err := solo.Projects().Create(projectapi.Input{
 		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
 	}, "alice")
 	if err != nil {
@@ -562,12 +565,12 @@ func TestSoloSingleRepoSessionRestart(t *testing.T) {
 	}
 	row := &models.SoloSession{
 		ID: "old-session", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusClosed,
-		Repos: []models.SessionRepo{SessionRepoFromProject(p, "release", 0)},
+		Repos: []models.SessionRepo{project.FromProject(p, "release", 0)},
 	}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := solo.Projects().Update(p.ID, ProjectInput{
+	if _, err := solo.Projects().Update(p.ID, projectapi.Input{
 		Name: "app", RepoURL: p.RepoURL, DefaultBranch: "dev",
 	}); err != nil {
 		t.Fatal(err)
@@ -590,7 +593,6 @@ func TestSoloSingleRepoSessionRestart(t *testing.T) {
 
 func TestSoloActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
 	db := newTestDB(t)
-	ps := NewProjectService(db)
 	running := []models.SessionRepo{
 		{Position: 0, ProjectID: "first", Name: "first"},
 		{Position: 1, ProjectID: "second", Name: "second"},
@@ -611,15 +613,15 @@ func TestSoloActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	second, err := ps.ActiveSessions("second")
+	second, err := workspaceowner.ActiveProjectSessions(db, "second")
 	if err != nil || len(second) != 1 || second[0].ID != "multi" {
 		t.Fatalf("second: %+v %v", second, err)
 	}
-	legacy, err := ps.ActiveSessions("starting")
+	legacy, err := workspaceowner.ActiveProjectSessions(db, "starting")
 	if err != nil || len(legacy) != 1 || legacy[0].ID != "starting" {
 		t.Fatalf("legacy: %+v %v", legacy, err)
 	}
-	if got, err := ps.ActiveSessions("missing"); err != nil || len(got) != 0 {
+	if got, err := workspaceowner.ActiveProjectSessions(db, "missing"); err != nil || len(got) != 0 {
 		t.Fatalf("missing: %+v %v", got, err)
 	}
 }

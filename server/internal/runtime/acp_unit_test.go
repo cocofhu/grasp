@@ -354,8 +354,8 @@ func TestAgentConfigAndMCP(t *testing.T) {
 		GitCredential: func(string) (GitCredentialValue, bool) {
 			return GitCredentialValue{EnvKey: "GITLAB_TOKEN", Secret: "cred-tok", Host: "https://gitlab.com"}, true
 		},
-		Project: func(id string) (*models.Project, bool) {
-			return &models.Project{ID: id, CredentialID: "gl"}, id == "p"
+		Project: func(id string) (name, email, credentialID string, ok bool) {
+			return "", "", "gl", id == "p"
 		},
 	}).(*acpProvider)
 	req := NodeReq{RunID: "run9", NodeID: "n", Token: "tkn", NodeType: "agent", Caps: testPlainCaps,

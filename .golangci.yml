@@ -52,6 +52,7 @@ linters:
             - "${config-path}/server/internal/opencodecatalog/*.go"
             - "${config-path}/server/internal/previewexpose/*.go"
             - "${config-path}/server/internal/prompts/*.go"
+            - "${config-path}/server/internal/repository/*.go"
             - "${config-path}/server/internal/sandboxgw/*.go"
             - "${config-path}/server/internal/sandboxgw/acp/*.go"
             - "${config-path}/server/internal/sandboxgw/confighome/*.go"

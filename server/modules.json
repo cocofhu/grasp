@@ -585,6 +585,7 @@
         "internal/previewexpose/provider/none",
         "internal/previewexpose/provider/subdomain",
         "internal/prompts",
+        "internal/repository",
         "internal/services/enums.go",
         "internal/shutdown",
         "internal/solobackup",
@@ -630,8 +631,12 @@
       "context": "平台通用",
       "summary": "项目与仓库选择",
       "paths": [
-        "internal/services/project.go",
-        "internal/services/solo_repo_projection.go"
+        "internal/project",
+        "internal/project/api",
+        "internal/project/internal/app",
+        "internal/project/internal/fixture",
+        "internal/project/internal/store",
+        "internal/project/schema"
       ],
       "routes": [
         "/api/projects"
@@ -639,10 +644,7 @@
       "tables": [
         "Project"
       ],
-      "deps": [
-        "runtime",
-        "sandbox"
-      ]
+      "deps": []
     },
     "reference": {
       "layer": "app",
@@ -855,6 +857,7 @@
       "deps": [
         "agentcatalog",
         "modelconfig",
+        "project",
         "tokenledger",
         "workflow",
         "workspacechanges"
@@ -1047,6 +1050,7 @@
         "internal/nodereg/noderegtest",
         "internal/plugintest",
         "internal/previewexpose/previewexposetest",
+        "internal/project/projecttest",
         "internal/runtime/adaptertest",
         "internal/sandboxgw/sandboxtest",
         "internal/share/sharetest",
@@ -1113,6 +1117,7 @@
       "deps": [
         "agentcatalog",
         "nodereg",
+        "project",
         "workspace"
       ]
     },

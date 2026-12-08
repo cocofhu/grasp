@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -180,7 +181,7 @@ func TestRestartAfterParkedTakeoverThenConfirm(t *testing.T) {
 	}
 	waitRunStatus(t, env.db, run.ID, "waiting_human")
 
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db))
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil))
 	t.Cleanup(eng2.Close)
 	c, err := eng2.loadCtx(run.ID)
 	if err != nil {
