@@ -711,12 +711,7 @@
       "context": "查询与引导",
       "summary": "看板、平台状态与 Token 用量查询",
       "paths": [
-        "internal/services/dashboard.go",
-        "internal/services/global_token_stats.go",
-        "internal/services/platform_status.go",
-        "internal/services/token_*.go",
-        "internal/services/workspace_compat.go",
-        "internal/services/workspace_token_stats.go"
+        "internal/reporting"
       ],
       "routes": [
         "/api/stats"
@@ -725,7 +720,6 @@
       "deps": [
         "run",
         "solo",
-        "soloflow",
         "tokenledger",
         "workflow",
         "workspace"
@@ -1044,6 +1038,7 @@
         "modelconfig",
         "project",
         "reference",
+        "reporting",
         "runtime",
         "sandbox",
         "solo",

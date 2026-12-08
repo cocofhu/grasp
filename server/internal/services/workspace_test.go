@@ -22,7 +22,7 @@ func TestWorkspaceMissingRowReportsError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewWorkspaceService(db)
+	svc := workspace.New(db)
 	if ws, err := svc.Workspace(); err != nil || ws.ID != models.WorkspaceID {
 		t.Fatalf("%+v %v", ws, err)
 	}

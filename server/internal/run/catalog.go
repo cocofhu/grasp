@@ -75,6 +75,13 @@ type Service struct{ db *gorm.DB }
 // New builds the service.
 func New(db *gorm.DB) *Service { return &Service{db: db} }
 
+// CountByStatus reads the number of runs with the given status.
+func (s *Service) CountByStatus(ctx context.Context, status models.RunStatus) (int64, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&models.Run{}).Where("status = ?", status).Count(&count).Error
+	return count, err
+}
+
 func applyRunTagsFilter(q *gorm.DB, column string, tags []string) *gorm.DB {
 	for _, tag := range tags {
 		switch q.Dialector.Name() {

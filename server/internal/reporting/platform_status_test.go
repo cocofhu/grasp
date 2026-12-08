@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -10,7 +10,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/workspace"
+	"github.com/cocofhu/grasp/internal/workspace/workspacetest"
 )
 
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
@@ -18,8 +21,7 @@ func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := NewWorkspaceService(db)
-	dash := NewDashboardService(db, workspace)
+	dash := NewDashboard(db, true)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
@@ -68,8 +70,7 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := NewWorkspaceService(db)
-	dash := NewDashboardService(db, workspace)
+	dash := NewDashboard(db, true)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
@@ -80,7 +81,7 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 		}
 	}
 
-	_, err = workspace.CreateFixture("P", "")
+	err = workspacetest.SeedProfile(db, "P", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,8 +152,7 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			workspace := NewWorkspaceService(db)
-			dash := NewDashboardService(db, workspace)
+			dash := NewDashboard(db, true)
 			loc := time.FixedZone("UTC+8", 8*3600)
 			now := time.Date(2026, 8, 12, 0, 30, 0, 0, loc)
 			midnight := truncateLocalDay(now)
@@ -185,12 +185,12 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 				t.Fatalf("today=%v want %d", got.TodayTokens, wantToday)
 			}
 			if len(tc.sources) == 1 {
-				breakdown := workspace.TokenBreakdown()
+				breakdown := workspace.New(db).TokenBreakdown()
 				if breakdown.Workflow != nil {
 					t.Fatalf("Solo/Studio usage must not enter the workflow subtotal: %+v", breakdown)
 				}
 			}
-			global, err := workspace.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+			global, err := New(db).GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 				Window: TokenStatsWindowAll, UTCOffsetMinutes: intPtr(8 * 60), Now: now.UTC(),
 			})
 			if err != nil {
@@ -219,14 +219,14 @@ func TestPlatformStatus_activeSoloCountsStayFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	turns := []models.ChatPendingTurn{
-		{ID: "turn-a", Surface: soloPendingSurface, SessionKey: "solo-running-a", Position: 0, Started: true},
-		{ID: "turn-closed", Surface: soloPendingSurface, SessionKey: "solo-closed", Position: 0, Started: true},
+		{ID: "turn-a", Surface: soloapi.PendingTurnSurface, SessionKey: "solo-running-a", Position: 0, Started: true},
+		{ID: "turn-closed", Surface: soloapi.PendingTurnSurface, SessionKey: "solo-closed", Position: 0, Started: true},
 		{ID: "turn-other", Surface: "pm", SessionKey: "solo-running-b", Position: 0, Started: true},
 	}
 	if err := db.Create(&turns).Error; err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboardService(db, NewWorkspaceService(db))
+	dash := NewDashboard(db, true)
 	q := PlatformStatusQuery{Timezone: "UTC", Now: time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)}
 	assertCounts := func(running, queued int64) {
 		t.Helper()
@@ -241,7 +241,7 @@ func TestPlatformStatus_activeSoloCountsStayFresh(t *testing.T) {
 	// Starting and busy running-a count; idle running-b and a different
 	// surface's active turn do not.
 	assertCounts(2, 0)
-	if err := db.Create(&models.ChatPendingTurn{ID: "turn-b", Surface: soloPendingSurface, SessionKey: "solo-running-b", Position: 0, Started: true}).Error; err != nil {
+	if err := db.Create(&models.ChatPendingTurn{ID: "turn-b", Surface: soloapi.PendingTurnSurface, SessionKey: "solo-running-b", Position: 0, Started: true}).Error; err != nil {
 		t.Fatal(err)
 	}
 	assertCounts(3, 0)
@@ -269,8 +269,7 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := NewWorkspaceService(db)
-	dash := NewDashboardService(db, workspace)
+	dash := NewDashboard(db, true)
 	loc := time.FixedZone("UTC+8", 8*3600)
 	mustCreate := func(v any) {
 		t.Helper()
@@ -279,7 +278,7 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 		}
 	}
 
-	_, err = workspace.CreateFixture("P", "")
+	err = workspacetest.SeedProfile(db, "P", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,8 +315,7 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := NewWorkspaceService(db)
-	dash := NewDashboardService(db, workspace)
+	dash := NewDashboard(db, true)
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
 	mustCreate := func(v any) {
@@ -326,7 +324,7 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = workspace.CreateFixture("P", "")
+	err = workspacetest.SeedProfile(db, "P", "")
 	if err != nil {
 		t.Fatal(err)
 	}

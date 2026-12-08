@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/run/runtest"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -67,9 +68,9 @@ func seedLedgerHTTPSamples(t *testing.T, hn *harness, rows ...any) {
 
 func setLedgerHTTPPricing(t *testing.T, hn *harness) {
 	t.Helper()
-	_, err := services.SaveTokenPricing(hn.db, services.TokenPricing{
-		Currency: services.TokenPricingCurrencyUSD,
-		Models: map[string]services.TokenModelPrice{
+	_, err := reporting.SaveTokenPricing(hn.db, reporting.TokenPricing{
+		Currency: reporting.TokenPricingCurrencyUSD,
+		Models: map[string]reporting.TokenModelPrice{
 			"metered-model": {Input: 2, Output: 4, CacheRead: 1, CacheWrite: 6},
 		},
 	})

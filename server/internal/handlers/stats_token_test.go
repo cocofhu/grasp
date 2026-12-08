@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -25,8 +25,8 @@ func TestTokenStatsLedgerEndpoints(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("non-admin pricing write must be forbidden: %d %s", w.Code, w.Body.String())
 	}
-	if _, err := services.SaveTokenPricing(hn.db, services.TokenPricing{
-		Currency: "USD", Models: map[string]services.TokenModelPrice{"m1": {Input: 1.5}},
+	if _, err := reporting.SaveTokenPricing(hn.db, reporting.TokenPricing{
+		Currency: "USD", Models: map[string]reporting.TokenModelPrice{"m1": {Input: 1.5}},
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -19,9 +20,10 @@ func TestWorkspaceUpdateNameAndDescription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := workspace.New(db)
+	workflows := workspaceview.New(db)
 	name, desc := "  Alpha2 ", "d2"
-	ws, err := s.Update(&name, &desc, nil)
+	ws, err := s.Update(workspaceapi.WorkspacePatch{Name: &name, Description: &desc})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,16 +31,16 @@ func TestWorkspaceUpdateNameAndDescription(t *testing.T) {
 		t.Fatalf("update = %+v", ws)
 	}
 	blank := "  "
-	if _, err := s.Update(&blank, nil, nil); !errors.Is(err, workspaceapi.ErrEmptyWorkspaceName) {
+	if _, err := s.Update(workspaceapi.WorkspacePatch{Name: &blank}); !errors.Is(err, workspaceapi.ErrEmptyWorkspaceName) {
 		t.Fatalf("blank name: %v", err)
 	}
-	if n := s.WorkflowCount(); n != 0 {
+	if n := workflows.Count(); n != 0 {
 		t.Fatalf("workflow count = %d", n)
 	}
 	if err := db.Create(&workflowtest.Definition{ID: "wf-1", Name: "w", Version: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if n := s.WorkflowCount(); n != 1 {
+	if n := workflows.Count(); n != 1 {
 		t.Fatalf("workflow count = %d", n)
 	}
 }
@@ -136,22 +138,22 @@ func TestWorkspaceVariablesForWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := workspaceview.New(db)
 	if err := db.Create(&workflowtest.Definition{ID: "wf-bare", Name: "w", Version: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if vars := s.VariablesForWorkflow("wf-bare"); vars != nil {
+	if vars := s.Variables("wf-bare"); vars != nil {
 		t.Fatalf("workflow without defaults = %+v", vars)
 	}
 	wf := workflowtest.Definition{ID: "wf-look", Name: "look", Version: 1, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "token", Type: "string", Value: "workflow-token", Secret: true}}}}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
-	vars := s.VariablesForWorkflow("wf-look")
+	vars := s.Variables("wf-look")
 	if len(vars) != 1 || vars[0].Value != "workflow-token" || !vars[0].Secret {
 		t.Fatalf("vars=%+v", vars)
 	}
-	if s.VariablesForWorkflow("missing") != nil {
+	if s.Variables("missing") != nil {
 		t.Fatal("missing workflow should yield nil")
 	}
 }
@@ -161,7 +163,7 @@ func TestWorkspaceTokenBreakdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := workspace.New(db)
 	mustCreate := func(v any) {
 		t.Helper()
 		if err := db.Create(v).Error; err != nil {
@@ -227,13 +229,13 @@ func TestWorkspaceUpdateUnknownModelDisplayName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
-	p, err := s.CreateFixture("UnkAlias", "")
+	s := workspace.New(db)
+	p, err := createWorkspaceFixture(db, "UnkAlias", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	alias := "gpt-5"
-	p, err = s.Update(nil, nil, &alias)
+	p, err = s.Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: &alias})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +243,7 @@ func TestWorkspaceUpdateUnknownModelDisplayName(t *testing.T) {
 		t.Fatalf("alias=%q", p.UnknownModelDisplayName)
 	}
 	sameAsDefault := models.TokenUsageModelUnknownDisplay
-	p, err = s.Update(nil, nil, &sameAsDefault)
+	p, err = s.Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: &sameAsDefault})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +251,7 @@ func TestWorkspaceUpdateUnknownModelDisplayName(t *testing.T) {
 		t.Fatalf("new default name should clear, got %q", p.UnknownModelDisplayName)
 	}
 	sameAsLegacy := models.TokenUsageModelUnknown
-	p, err = s.Update(nil, nil, &sameAsLegacy)
+	p, err = s.Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: &sameAsLegacy})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,11 +259,11 @@ func TestWorkspaceUpdateUnknownModelDisplayName(t *testing.T) {
 		t.Fatalf("default name should clear, got %q", p.UnknownModelDisplayName)
 	}
 	tooLong := strings.Repeat("x", 65)
-	if _, err := s.Update(nil, nil, &tooLong); !errors.Is(err, workspaceapi.ErrUnknownModelDisplayNameTooLong) {
+	if _, err := s.Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: &tooLong}); !errors.Is(err, workspaceapi.ErrUnknownModelDisplayNameTooLong) {
 		t.Fatalf("want too-long err, got %v", err)
 	}
 	blank := "   "
-	p, err = s.Update(nil, nil, &blank)
+	p, err = s.Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: &blank})
 	if err != nil {
 		t.Fatal(err)
 	}

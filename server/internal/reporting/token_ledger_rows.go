@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -45,7 +45,7 @@ func ledgerSource(source ledgerapi.Source) models.TokenLedgerSource {
 }
 
 // loadLedgerTokenUsageRows maps ledger rows onto the global aggregation shape.
-func (s *WorkspaceService) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilter) ([]globalTokenUsageRow, error) {
+func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilter) ([]globalTokenUsageRow, error) {
 	reader := tokenledger.ReaderFor(s.db)
 	filter := ledgerapi.EventFilter{Since: f.since}
 	for _, source := range f.sources {
