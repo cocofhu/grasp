@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -15,7 +17,7 @@ import (
 func TestTakeoverSharePreviewNarration(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
-	h.db.Create(&models.WorkflowDef{ID: "wf-to", Name: "to", Version: 1, PublishedVersion: 1})
+	h.db.Create(&workflowtest.Definition{ID: "wf-to", Name: "to", Version: 1, PublishedVersion: 1})
 	h.db.Create(&models.Run{ID: "run-to", WorkflowID: "wf-to", WorkflowName: "to", Status: "waiting_human", StartedAt: now,
 		Graph: models.Graph{Nodes: []models.Node{{ID: "impl", Type: "agent", Label: "实现",
 			Caps: &models.AgentCapabilities{Interaction: models.InteractionAuto}}}}})

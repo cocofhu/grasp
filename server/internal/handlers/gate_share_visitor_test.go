@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -71,7 +73,7 @@ func newLaneShare(t *testing.T) (*harness, *laneProvider, string) {
 	runID, nodeID := "run-lanes", "design"
 	seedInboxReview(t, h, runID, nodeID, true)
 	provider := &laneProvider{}
-	eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil))
+	eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(h.db))
 	eng.SetBlobStore(blob.NewMemory())
 	h.h.Eng = eng
 	t.Cleanup(eng.Close)

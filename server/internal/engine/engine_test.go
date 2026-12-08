@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -33,20 +36,20 @@ func setupEngine(t *testing.T) (*Engine, *gorm.DB) {
 	}
 	// Self-contained: insert the test workflow directly (no seed dependency)
 	// and drive it with a deterministic test-double provider (no Docker).
-	wf := models.WorkflowDef{
+	wf := workflowtest.Definition{
 		ID: "clarify-to-design", Name: "clarify-to-design", Version: 1, PublishedVersion: 1,
 		Graph: testClarifyGraph(),
 	}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: wf.Graph}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: wf.Graph}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, db
@@ -209,16 +212,16 @@ func setupEngineGraph(t *testing.T, g models.Graph) (*Engine, *gorm.DB) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	wf := models.WorkflowDef{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
-	eng := New(db, &fakeProvider{host: host}, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
+	eng := New(db, &fakeProvider{host: host}, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, db

@@ -5,7 +5,7 @@ import (
 )
 
 func TestDefaultWorkflowEnvelopeHasDefaults(t *testing.T) {
-	env, err := loadDefaultWorkflowEnvelope()
+	env, err := loadDefaultWorkflowEnvelope(validateWorkflowImportForTest)
 	if err != nil {
 		t.Fatal(err)
 	}

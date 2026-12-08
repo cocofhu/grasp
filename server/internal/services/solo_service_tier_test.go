@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
@@ -29,7 +31,7 @@ func serviceTierFixture(t *testing.T) *SoloService {
 	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	return NewSoloService(db, nil, base.agents, project.New(db, nil))
+	return NewSoloService(db, nil, base.agents, project.New(db, nil, workflow.ClearProjectDefaults))
 }
 
 func TestSoloServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {

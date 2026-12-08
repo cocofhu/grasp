@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/services"
@@ -27,7 +29,7 @@ func TestProjectHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	h := &Handlers{Solo: services.NewSoloService(db, nil, nil, project.New(db, nil))}
+	h := &Handlers{Solo: services.NewSoloService(db, nil, nil, project.New(db, nil, workflow.ClearProjectDefaults))}
 	r := gin.New()
 	r.POST("/api/projects", h.CreateProject)
 	r.PUT("/api/projects/:id", h.UpdateProject)

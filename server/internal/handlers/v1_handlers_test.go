@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -23,14 +25,14 @@ func minimalGraph() models.Graph {
 func seedPublishedWorkflow(t *testing.T, hn *harness, id string) {
 	t.Helper()
 	graph := minimalGraph()
-	wf := models.WorkflowDef{
+	wf := workflowtest.Definition{
 		ID: id, Name: "API WF " + id, Version: 1, PublishedVersion: 1,
 		Graph: graph,
 	}
 	if err := hn.db.Create(&wf).Error; err != nil {
 		t.Fatalf("create wf: %v", err)
 	}
-	snap := models.WorkflowVersion{WorkflowID: id, Version: 1, Graph: graph}
+	snap := workflowtest.Version{WorkflowID: id, Version: 1, Graph: graph}
 	if err := hn.db.Create(&snap).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -143,7 +145,7 @@ func TestV1APIAuthAndIsolation(t *testing.T) {
 func TestV1DraftWorkflowRejected(t *testing.T) {
 	hn := newHarness(t)
 	graph := minimalGraph()
-	wf := models.WorkflowDef{ID: "wf-draft", Name: "Draft", Version: 0, Graph: graph}
+	wf := workflowtest.Definition{ID: "wf-draft", Name: "Draft", Version: 0, Graph: graph}
 	if err := hn.db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +255,7 @@ func TestInternalStartRunUsesDraftGraph(t *testing.T) {
 	hn := newHarness(t)
 	graph := minimalGraph()
 	graph.Nodes[0].Label = "draft-head"
-	wf := models.WorkflowDef{ID: "wf-internal", Name: "Internal", Version: 0, Graph: graph}
+	wf := workflowtest.Definition{ID: "wf-internal", Name: "Internal", Version: 0, Graph: graph}
 	if err := hn.db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}

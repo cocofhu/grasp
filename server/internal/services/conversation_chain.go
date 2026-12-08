@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
+
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/models/nodereg"
@@ -213,7 +215,7 @@ func (s *RunService) ConversationChain(run models.Run, until string, untilIter i
 			(hasConv && node != nil && node.Type == models.NodeTypeAgent)
 		kind, mode := ClassifyVisit(node, sr, parked)
 		seg := ChainSegment{
-			NodeID: sr.NodeID, Iteration: sr.Iteration, Name: GraphNodeLabel(run.Graph, sr.NodeID),
+			NodeID: sr.NodeID, Iteration: sr.Iteration, Name: workflowgraph.GraphNodeLabel(run.Graph, sr.NodeID),
 			Kind: kind, Mode: mode, Status: sr.Status, StartedAt: sr.StartedAt,
 			StateRunID: sr.ID, NodeType: sr.NodeType,
 		}

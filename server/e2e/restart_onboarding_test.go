@@ -16,6 +16,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -57,7 +60,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	credentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	connections := modelconfig.NewConnections(db)
 	configurations := modelconfig.NewConfigurations(db)
-	workflows := services.NewWorkflowService(db, project.New(db, nil))
+	workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
 		_, err := connections.Resolve(backend, *binding)
 		return err

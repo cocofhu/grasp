@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -33,7 +35,7 @@ func TestWorkspaceSettings(t *testing.T) {
 
 func TestWorkspaceCannotBeDeletedWithWorkflows(t *testing.T) {
 	h := newHarness(t)
-	if err := h.db.Create(&models.WorkflowDef{ID: "protected", Name: "protected"}).Error; err != nil {
+	if err := h.db.Create(&workflowtest.Definition{ID: "protected", Name: "protected"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if w := h.do("DELETE", "/api/workspace", nil); w.Code != 404 {
@@ -91,7 +93,7 @@ func TestWorkspaceTotalTokens(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(hn.db.Create(&models.WorkflowDef{ID: "wf-tok", Name: "w", Version: 1}).Error)
+	must(hn.db.Create(&workflowtest.Definition{ID: "wf-tok", Name: "w", Version: 1}).Error)
 	must(hn.db.Create(&models.Run{ID: "run-tok", WorkflowID: "wf-tok", Status: "completed"}).Error)
 	must(hn.db.Create(&models.StateRun{
 		RunID: "run-tok", NodeID: "n1", Status: "completed",

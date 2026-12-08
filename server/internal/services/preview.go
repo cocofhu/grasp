@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -24,11 +26,11 @@ type PreviewService struct {
 	db      *gorm.DB
 	mgr     *sandbox.Manager
 	browser *browser.Service
-	agents  AgentGetter
+	agents  agentapi.Getter
 }
 
 // SetAgents wires the persisted Agent capabilities used by Solo previews.
-func (s *PreviewService) SetAgents(agents AgentGetter) { s.agents = agents }
+func (s *PreviewService) SetAgents(agents agentapi.Getter) { s.agents = agents }
 
 // NewPreviewService builds a preview store backed by the platform DB.
 func NewPreviewService(db *gorm.DB, mgr *sandbox.Manager) *PreviewService {

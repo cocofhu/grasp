@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -24,12 +27,12 @@ func TestM4WorkflowHTTPContract(t *testing.T) {
 	}, Edges: []models.Edge{{ID: "edge", Source: "in", Target: "out"}}}
 	const id = "m4-workflow"
 	seedM4HTTPRows(t, hn,
-		&models.WorkflowDef{ID: id, Name: "Draft name", Description: "Latest edits", Graph: draft,
+		&workflowtest.Definition{ID: id, Name: "Draft name", Description: "Latest edits", Graph: draft,
 			Version: 2, PublishedVersion: 1, ShowOnHome: true, NeedsRepo: true, CreatedAt: stamp, UpdatedAt: draftAt},
-		&models.WorkflowVersion{WorkflowID: id, Version: 1, Name: "Published name", Description: "Review baseline", Graph: published,
-			NodeCount: 2, Source: models.VersionSourceSave, CreatedAt: stamp, PublishedAt: &publishedAt},
-		&models.WorkflowVersion{WorkflowID: id, Version: 2, Name: "Draft name", Description: "Latest edits", Graph: draft,
-			NodeCount: 2, Source: models.VersionSourceSave, CreatedAt: draftAt},
+		&workflowtest.Version{WorkflowID: id, Version: 1, Name: "Published name", Description: "Review baseline", Graph: published,
+			NodeCount: 2, Source: workflowapi.VersionSourceSave, CreatedAt: stamp, PublishedAt: &publishedAt},
+		&workflowtest.Version{WorkflowID: id, Version: 2, Name: "Draft name", Description: "Latest edits", Graph: draft,
+			NodeCount: 2, Source: workflowapi.VersionSourceSave, CreatedAt: draftAt},
 	)
 	const workflows = "/api/workflows"
 	const path = workflows + "/" + id
@@ -43,16 +46,16 @@ func TestM4WorkflowHTTPContract(t *testing.T) {
 	before := time.Now()
 	restored := c.request("restore", http.MethodPost, path+"/versions/1/restore", nil, http.StatusOK)
 	after := time.Now()
-	var current models.WorkflowDef
+	var current workflowtest.Definition
 	if err := hn.db.First(&current, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}
 	m4HTTPRequestTime(t, restored, "updatedAt", current.UpdatedAt, before, after)
-	var rev models.WorkflowVersion
+	var rev workflowtest.Version
 	if err := hn.db.First(&rev, "workflow_id = ? AND version = ?", id, 3).Error; err != nil {
 		t.Fatal(err)
 	}
-	if current.Version != 3 || current.PublishedVersion != 1 || rev.Source != models.VersionSourceRestore || rev.RestoredFrom == nil || *rev.RestoredFrom != 1 {
+	if current.Version != 3 || current.PublishedVersion != 1 || rev.Source != workflowapi.VersionSourceRestore || rev.RestoredFrom == nil || *rev.RestoredFrom != 1 {
 		t.Fatalf("restored workflow version %d, published %d, restored revision %+v", current.Version, current.PublishedVersion, rev)
 	}
 	c.assertGolden("workflow_m4_http_contract.json")

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -189,7 +191,7 @@ func TestLedgerWorkspaceHTTPContracts(t *testing.T) {
 	)
 	requireLedgerHTTPContract(t, hn.do(http.MethodGet, path, nil), "workspace_reported_zero", http.StatusOK, nil)
 	seedLedgerHTTPSamples(t, hn,
-		&models.WorkflowDef{ID: "ledger-wf", Name: "Billing"},
+		&workflowtest.Definition{ID: "ledger-wf", Name: "Billing"},
 		&ledgertest.Event{ID: 42, CreatedAt: stamp, Source: models.TokenLedgerSourceWorkflow, ModelKey: "metered-model", InputTokens: 9},
 		&ledgertest.Event{ID: 43, CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ModelKey: "metered-model", OutputTokens: 12},
 	)

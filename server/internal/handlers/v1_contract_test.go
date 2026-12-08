@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -83,9 +85,9 @@ func TestV1ContractSnapshots(t *testing.T) {
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("# hi")))
 	env := []models.EnvEntry{{Key: "EXAMPLE_PUBLIC", Value: "visible"}, {Key: "EXAMPLE_PRIVATE", Value: "fixture-secret-env", Secret: true}}
 	for _, row := range []any{
-		&models.WorkflowDef{ID: "wf-contract-draft", Name: "Contract Draft", Graph: graph},
-		&models.WorkflowDef{ID: "wf-contract-required", Name: "Contract Required", Version: 1, PublishedVersion: 1, Graph: requiredGraph},
-		&models.WorkflowVersion{WorkflowID: "wf-contract-required", Version: 1, Graph: requiredGraph},
+		&workflowtest.Definition{ID: "wf-contract-draft", Name: "Contract Draft", Graph: graph},
+		&workflowtest.Definition{ID: "wf-contract-required", Name: "Contract Required", Version: 1, PublishedVersion: 1, Graph: requiredGraph},
+		&workflowtest.Version{WorkflowID: "wf-contract-required", Version: 1, Graph: requiredGraph},
 		&models.Run{ID: "run-contract-complete", WorkflowID: v1FixtureWorkflow, Status: models.RunStatusCompleted, Trigger: models.TriggerAPI, Graph: graph},
 		&models.Run{ID: "run-contract-active", WorkflowID: v1FixtureWorkflow, Status: models.RunStatusWaitingHuman, Trigger: models.TriggerManual, Graph: graph, SandboxEnv: env},
 		&models.Run{ID: "run-contract-failed", WorkflowID: v1FixtureWorkflow, Status: models.RunStatusFailed, Trigger: models.TriggerAPI, Graph: graph},

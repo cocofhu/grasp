@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
@@ -26,7 +28,7 @@ func seedHumanGate(t *testing.T, h *harness, runID, nodeID string, actions []mod
 			{ID: "revise", Label: "驳回", RequireForm: true},
 		}
 	}
-	h.db.Create(&models.WorkflowDef{
+	h.db.Create(&workflowtest.Definition{
 		ID: "wf-" + runID, Name: "share-" + runID,
 		Version: 1, PublishedVersion: 1,
 	})
@@ -673,7 +675,7 @@ func TestGateSharePreviewDoesNotLeakOtherNodeArtifacts(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
 	runID, nodeID := "run-share-leak", "hg-leak"
-	h.db.Create(&models.WorkflowDef{
+	h.db.Create(&workflowtest.Definition{
 		ID: "wf-" + runID, Name: "share-" + runID,
 		Version: 1, PublishedVersion: 1,
 	})

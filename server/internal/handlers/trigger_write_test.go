@@ -8,13 +8,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestInternalStartRunTriggerDefaultsAndRejects(t *testing.T) {
 	hn := newHarness(t)
 	graph := minimalGraph()
-	wf := models.WorkflowDef{ID: "wf-trig", Name: "Trig", Version: 0, Graph: graph}
+	wf := workflowtest.Definition{ID: "wf-trig", Name: "Trig", Version: 0, Graph: graph}
 	if err := hn.db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}

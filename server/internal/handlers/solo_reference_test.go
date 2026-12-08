@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/services"
@@ -13,7 +15,7 @@ import (
 
 func TestSoloReferenceEndpoints(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil))
+	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, workflow.ClearProjectDefaults))
 	for _, row := range []models.SoloSession{
 		{ID: "cur", UserID: "admin", Title: "当前", Status: models.SoloStatusRunning},
 		{ID: "old", UserID: "admin", Title: "登录重构", Status: models.SoloStatusClosed},

@@ -2,6 +2,7 @@ package services
 
 import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -29,7 +30,7 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 	s.finishSavedGuestRelease = reclaimer.FinishSavedReleaseLocked
 	s.resumeGuest = (sandboxops.Resumer{Gateway: s.Manager}).EnsureRunningLocked
 	if host != nil {
-		var agents AgentGetter
+		var agents agentapi.Getter
 		if skills != nil {
 			agents = skills
 		}

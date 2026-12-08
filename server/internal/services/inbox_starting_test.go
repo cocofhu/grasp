@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -143,8 +145,8 @@ func TestStartingClarifyRespectsWorkflowFilter(t *testing.T) {
 	s := NewRunService(db)
 	now := time.Now().UTC().Truncate(time.Second)
 
-	db.Create(&models.WorkflowDef{ID: "wf-a", Name: "A"})
-	db.Create(&models.WorkflowDef{ID: "wf-b", Name: "B"})
+	db.Create(&workflowtest.Definition{ID: "wf-a", Name: "A"})
+	db.Create(&workflowtest.Definition{ID: "wf-b", Name: "B"})
 	db.Create(&models.Run{ID: "run-a", WorkflowID: "wf-a", Status: "running", StartedAt: now, Graph: approveGraph()})
 	db.Create(&models.StateRun{RunID: "run-a", NodeID: "ap", NodeType: "agent", Iteration: 1, Status: "running"})
 	db.Create(&models.Run{ID: "run-b", WorkflowID: "wf-b", Status: "running", StartedAt: now, Graph: approveGraph()})

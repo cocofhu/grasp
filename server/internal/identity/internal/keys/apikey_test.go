@@ -5,8 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 )
 
@@ -15,7 +16,7 @@ func TestAPIKeyServiceLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.WorkflowDef{ID: "wf-a", Name: "A", Version: 1, PublishedVersion: 1}).Error; err != nil {
+	if err := db.Create(&workflowtest.Definition{ID: "wf-a", Name: "A", Version: 1, PublishedVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()

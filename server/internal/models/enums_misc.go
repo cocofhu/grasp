@@ -74,17 +74,6 @@ const (
 	CallerKindExternal CallerKind = "external"
 )
 
-// VersionSource records how a WorkflowVersion was created.
-//
-//grasp:enum
-type VersionSource string
-
-const (
-	VersionSourceSave    VersionSource = "save"
-	VersionSourceRestore VersionSource = "restore"
-	VersionSourceImport  VersionSource = "import"
-)
-
 // HandoffSource identifies the author in UpstreamHandoff.Source.
 //
 //grasp:enum

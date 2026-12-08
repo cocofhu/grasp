@@ -4,6 +4,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -28,7 +33,7 @@ func TestValidateAgentProfiles(t *testing.T) {
 			{ID: "n1", Type: "agent", Label: "调研", Config: map[string]any{"agent_profile": ""}},
 			{ID: "n2", Type: "human_gate", Label: "门禁", Config: map[string]any{}},
 		}}
-		if err := ValidateAgentProfiles(skills, g); err != nil {
+		if err := workflow.ValidateAgentProfiles(skills, g); err != nil {
 			t.Fatalf("unexpected: %v", err)
 		}
 	})
@@ -38,7 +43,7 @@ func TestValidateAgentProfiles(t *testing.T) {
 			{ID: "n1", Type: "agent", Label: "实现", Config: map[string]any{"agent_profile": "ok-agent"}},
 			{ID: "n2", Type: "agent", Label: "预览", Config: map[string]any{"agent_profile": "ok-agent"}},
 		}}
-		if err := ValidateAgentProfiles(skills, g); err != nil {
+		if err := workflow.ValidateAgentProfiles(skills, g); err != nil {
 			t.Fatalf("unexpected: %v", err)
 		}
 	})
@@ -47,7 +52,7 @@ func TestValidateAgentProfiles(t *testing.T) {
 		g2 := models.Graph{Nodes: []models.Node{
 			{ID: "c", Type: "agent", Label: "计划", Config: map[string]any{"agent_profile": "ghost"}},
 		}}
-		err := ValidateAgentProfiles(skills, g2)
+		err := workflow.ValidateAgentProfiles(skills, g2)
 		if !hasCode(err, apperr.WorkflowAgentsDeleted) || !slices.Equal(err.(*apperr.Error).Params["agents"].([]string), []string{"计划 → ghost"}) {
 			t.Fatalf("got %v", err)
 		}
@@ -57,12 +62,12 @@ func TestValidateAgentProfiles(t *testing.T) {
 
 func TestWorkflowServiceSavePublishAgentProfileGate(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	s.SetAgents(fakeAgentLookup{
 		"ok-agent": {Name: "ok-agent"},
 	})
 
-	wf := &models.WorkflowDef{
+	wf := &workflowtest.Definition{
 		ID:      "wf-skill-1",
 		Name:    "skill-gate",
 		Version: 1,
@@ -75,12 +80,12 @@ func TestWorkflowServiceSavePublishAgentProfileGate(t *testing.T) {
 			{ID: "e2", Source: "ag", Target: "out"},
 		}},
 	}
-	if err := s.Save(wf); !hasCode(err, apperr.WorkflowAgentsDeleted) {
+	if err := s.Save((*workflowapi.Definition)(wf)); !hasCode(err, apperr.WorkflowAgentsDeleted) {
 		t.Fatalf("Save want deleted reject, got %v", err)
 	}
 
 	wf.Graph.Nodes[1].Config["agent_profile"] = "ok-agent"
-	if err := s.Save(wf); err != nil {
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatalf("Save ok: %v", err)
 	}
 

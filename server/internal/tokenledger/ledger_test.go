@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
@@ -68,7 +70,7 @@ func TestRecordResolvesRunWorkflowAndWorkspace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(&models.WorkflowDef{ID: "wf1", Name: "main", Version: 1})
+	must(&workflowtest.Definition{ID: "wf1", Name: "main", Version: 1})
 	must(&models.Run{ID: "r1", WorkflowID: "wf1", WorkflowName: "main", Title: "Run One", Status: "running"})
 
 	ledgertest.Record(db, ledgertest.Entry{

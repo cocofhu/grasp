@@ -5,6 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 )
@@ -56,10 +61,10 @@ func agentProfileOf(g models.Graph, key string) string {
 
 func TestRenameAgentProfileRefs_multiNodeTypesExactReplace(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
 	old, neu := "research-agent", "research-pro"
-	wf := &models.WorkflowDef{
+	wf := &workflowtest.Definition{
 		ID: "wf-multi", Name: "Multi",
 		Graph: graphWithProfiles(map[string]string{
 			"research":  old,
@@ -69,7 +74,7 @@ func TestRenameAgentProfileRefs_multiNodeTypesExactReplace(t *testing.T) {
 			"agent":     old + "-extra", // substring must not match
 		}),
 	}
-	if err := s.Save(wf); err != nil {
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	pub, err := s.Publish("wf-multi")
@@ -81,11 +86,11 @@ func TestRenameAgentProfileRefs_multiNodeTypesExactReplace(t *testing.T) {
 	}
 
 	// Unrelated workflow must stay untouched.
-	other := &models.WorkflowDef{
+	other := &workflowtest.Definition{
 		ID: "wf-other", Name: "Other",
 		Graph: graphWithProfiles(map[string]string{"plan": "planner"}),
 	}
-	if err := s.Save(other); err != nil {
+	if err := s.Save((*workflowapi.Definition)(other)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -147,25 +152,25 @@ func TestRenameAgentProfileRefs_multiNodeTypesExactReplace(t *testing.T) {
 
 func TestRenameAgentProfileRefs_versionOnlyCountsAndSkipsRun(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
 	old, neu := "legacy-agent", "fresh-agent"
-	wf := &models.WorkflowDef{
+	wf := &workflowtest.Definition{
 		ID: "wf-ver", Name: "VerOnly",
 		Graph: graphWithProfiles(map[string]string{"react": old}),
 	}
-	if err := s.Save(wf); err != nil {
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("wf-ver"); err != nil {
 		t.Fatal(err)
 	}
 	// Current Def no longer references old name; Version snapshot still does.
-	upd := &models.WorkflowDef{
+	upd := &workflowtest.Definition{
 		ID: "wf-ver", Name: "VerOnly",
 		Graph: graphWithProfiles(map[string]string{"react": "orchestrator"}),
 	}
-	if err := s.Save(upd); err != nil {
+	if err := s.Save((*workflowapi.Definition)(upd)); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Get("wf-ver")
@@ -215,14 +220,14 @@ func TestRenameAgentProfileRefs_versionOnlyCountsAndSkipsRun(t *testing.T) {
 
 func TestRenameAgentProfileRefs_keepsPublishedAndDraftStatus(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	old, neu := "a1", "a2"
 
-	pub := &models.WorkflowDef{
+	pub := &workflowtest.Definition{
 		ID: "wf-pub", Name: "Pub",
 		Graph: graphWithProfiles(map[string]string{"test": old}),
 	}
-	if err := s.Save(pub); err != nil {
+	if err := s.Save((*workflowapi.Definition)(pub)); err != nil {
 		t.Fatal(err)
 	}
 	published, err := s.Publish("wf-pub")
@@ -231,11 +236,11 @@ func TestRenameAgentProfileRefs_keepsPublishedAndDraftStatus(t *testing.T) {
 	}
 	pubVer := published.Version
 
-	draft := &models.WorkflowDef{
+	draft := &workflowtest.Definition{
 		ID: "wf-draft2", Name: "Draft",
 		Graph: graphWithProfiles(map[string]string{"review": old}),
 	}
-	if err := s.Save(draft); err != nil {
+	if err := s.Save((*workflowapi.Definition)(draft)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -269,18 +274,17 @@ func TestRenameAgentProfileRefs_keepsPublishedAndDraftStatus(t *testing.T) {
 
 func TestRenameAgentProfileRefs_failHookAbortsTransaction(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	old, neu := "x", "y"
-	wf := &models.WorkflowDef{
+	wf := &workflowtest.Definition{
 		ID: "wf-fail", Name: "Fail",
 		Graph: graphWithProfiles(map[string]string{"visual": old}),
 	}
-	if err := s.Save(wf); err != nil {
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 
-	renameAgentProfileRefsFailHook = func() error { return errors.New("inject persist fail") }
-	t.Cleanup(func() { renameAgentProfileRefsFailHook = nil })
+	t.Cleanup(workflowtest.SetRenameAgentProfileRefsFailHookForTest(func() error { return errors.New("inject persist fail") }))
 
 	n, err := s.RenameAgentProfileRefs(old, neu)
 	if err == nil {

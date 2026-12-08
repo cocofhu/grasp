@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/blob"
@@ -215,7 +217,7 @@ func main() {
 	workspaceSvc := services.NewWorkspaceService(db)
 	auditSvc := services.NewAuditService(db)
 	credentialSvc := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	projectSvc := project.New(db, credentialSvc.ResolveGitValue)
+	projectSvc := project.New(db, credentialSvc.ResolveGitValue, workflow.ClearProjectDefaults)
 	projectLookup := func(id string) (name, email, credentialID string, ok bool) {
 		p, err := projectSvc.Get(id)
 		if err != nil || p == nil {
@@ -340,7 +342,7 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
-	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc)
+	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db))
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
@@ -544,8 +546,7 @@ func main() {
 
 	coord := shutdown.New(shutdownHTTPTimeout)
 
-	wfSvc := services.NewWorkflowService(db, projectSvc)
-	wfSvc.SetAgents(agentSvc)
+	wfSvc := workflow.New(db, projectSvc, agentSvc, nodereg.ValidateNodeTypes)
 
 	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource)
 	fileDelivery.CurrentTurn = func(runID, nodeID string) (services.ArtifactTurn, error) {

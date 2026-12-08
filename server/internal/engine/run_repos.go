@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
@@ -12,7 +14,7 @@ import (
 // snapshotRunRepos freezes the repositories a run clones. A nil picked list
 // takes every repository bound to the workflow on its default branch; an
 // explicit list (including an empty one) may only pick bound repositories.
-func (e *Engine) snapshotRunRepos(def models.WorkflowDef, picked *[]models.RepoChoice) ([]models.SessionRepo, error) {
+func (e *Engine) snapshotRunRepos(def workflowapi.Definition, picked *[]models.RepoChoice) ([]models.SessionRepo, error) {
 	var bound []models.RepoChoice
 	if def.Defaults != nil {
 		bound = def.Defaults.Repos

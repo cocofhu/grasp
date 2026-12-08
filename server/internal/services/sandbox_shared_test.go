@@ -4,6 +4,11 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 )
@@ -50,13 +55,13 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 
 func TestSaveAcceptsLegacySandboxModeDefaults(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	var defaults models.WorkflowDefaults
 	if err := json.Unmarshal([]byte(`{"inheritWorkspace":true,"variables":[],"sandbox":{"mode":"per_node"}}`), &defaults); err != nil {
 		t.Fatal(err)
 	}
-	wf := &models.WorkflowDef{ID: "wf-legacy", Name: "Legacy", Graph: validGraph(), Defaults: &defaults}
-	if err := s.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-legacy", Name: "Legacy", Graph: validGraph(), Defaults: &defaults}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	got, ok := s.Get(wf.ID)

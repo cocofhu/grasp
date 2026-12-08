@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -57,7 +59,7 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	must(&models.WorkflowDef{ID: "wf-g", Name: "main", Version: 1})
+	must(&workflowtest.Definition{ID: "wf-g", Name: "main", Version: 1})
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
 	must(&models.Run{ID: "run-g1", WorkflowID: "wf-g", WorkflowName: "main", Status: "completed", StartedAt: dayIn, Title: "Global Run"})
 	must(&models.StateRun{
@@ -119,7 +121,7 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 	if _, err := s.Update(nil, nil, aliasPtr("kimi-k3")); err != nil {
 		t.Fatal(err)
 	}
-	must(&models.WorkflowDef{ID: "wf-rb", Name: "main", Version: 1})
+	must(&workflowtest.Definition{ID: "wf-rb", Name: "main", Version: 1})
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
 	must(&models.Run{ID: "run-rb1", WorkflowID: "wf-rb", WorkflowName: "main", Status: "completed", StartedAt: dayIn, Title: "Rebucket Run"})
 	must(&models.StateRun{
@@ -196,7 +198,7 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 	if _, err := s.Update(nil, nil, aliasPtr("kimi-k3")); err != nil {
 		t.Fatal(err)
 	}
-	must(&models.WorkflowDef{ID: "wf-rbf", Name: "main", Version: 1})
+	must(&workflowtest.Definition{ID: "wf-rbf", Name: "main", Version: 1})
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
 	must(&models.Run{ID: "run-rbf1", WorkflowID: "wf-rbf", WorkflowName: "main", Status: "completed", StartedAt: dayIn, Title: "Rebucket Filter Run"})
 	must(&models.StateRun{
@@ -275,7 +277,7 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	must(&models.WorkflowDef{ID: "wf-g24", Name: "main", Version: 1})
+	must(&workflowtest.Definition{ID: "wf-g24", Name: "main", Version: 1})
 
 	// Previous 24h: [Jul 23 20:00, Jul 24 20:00) Shanghai — 100 tokens at Jul 24 10:00.
 	prevTS := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
@@ -141,7 +143,7 @@ func TestCreateWorkflowFromBaselineAPI(t *testing.T) {
 	if w := hn.do("POST", "/api/workflows/from-baseline", map[string]any{
 		"name":  "　 ",
 		"repos": []map[string]any{{"projectId": app.ID}},
-	}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), services.ErrEmptyWorkflowName.Error()) {
+	}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), workflowapi.ErrEmptyWorkflowName.Error()) {
 		t.Fatalf("empty name: %d %s", w.Code, w.Body.String())
 	}
 
@@ -208,7 +210,7 @@ func TestCreateWorkflowFromBaselineAPI(t *testing.T) {
 		"name":  "Requirements pipeline",
 		"repos": []map[string]any{{"projectId": app.ID}},
 	})
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), services.ErrWorkflowNameExists.Error()) {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), workflowapi.ErrWorkflowNameExists.Error()) {
 		t.Fatalf("duplicate workflow name not rejected: %d %s", w.Code, w.Body.String())
 	}
 

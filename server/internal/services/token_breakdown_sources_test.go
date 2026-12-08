@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -28,14 +30,14 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 		t.Fatalf("no usage: want null tokens, got %+v", bd)
 	}
 
-	mustCreate(&models.WorkflowDef{ID: "wf-partial", Name: "w", Version: 1})
+	mustCreate(&workflowtest.Definition{ID: "wf-partial", Name: "w", Version: 1})
 	mustCreate(&models.Run{ID: "run-partial", WorkflowID: "wf-partial", Status: "completed"})
 	mustCreate(&models.StateRun{
 		RunID: "run-partial", NodeID: "n1", Status: "completed",
 		Usage: &models.TokenUsage{InputTokens: 100, OutputTokens: 28},
 	})
 
-	mustCreate(&models.WorkflowDef{ID: "wf-zero", Name: "w-zero", Version: 1})
+	mustCreate(&workflowtest.Definition{ID: "wf-zero", Name: "w-zero", Version: 1})
 	mustCreate(&models.Run{ID: "run-zero", WorkflowID: "wf-zero", Status: "cancelled"})
 	mustCreate(&models.StateRun{
 		RunID: "run-zero", NodeID: "n1", Status: "cancelled",
@@ -68,7 +70,7 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2 := NewWorkspaceService(db2)
-	if err := db2.Create(&models.WorkflowDef{ID: "wf-z", Name: "w", Version: 1}).Error; err != nil {
+	if err := db2.Create(&workflowtest.Definition{ID: "wf-z", Name: "w", Version: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db2.Create(&models.Run{ID: "run-z", WorkflowID: "wf-z", Status: "completed"}).Error; err != nil {

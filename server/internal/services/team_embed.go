@@ -19,12 +19,12 @@ func EngineerDisplayName(prefix, roleLabelZH string) string {
 
 // loadDefaultWorkflowEnvelope reads the built-in default workflow
 // (需求澄清 → 实现 → 测试评审 → 交付, fail → 实现).
-func loadDefaultWorkflowEnvelope() (models.ExportEnvelope, error) {
+func loadDefaultWorkflowEnvelope(validate func([]byte) (models.ExportEnvelope, error)) (models.ExportEnvelope, error) {
 	raw, err := agentcatalog.DefaultWorkflowSource()
 	if err != nil {
 		return models.ExportEnvelope{}, fmt.Errorf("read default workflow embed: %w", err)
 	}
-	env, err := ValidateImport(raw)
+	env, err := validate(raw)
 	if err != nil {
 		return models.ExportEnvelope{}, err
 	}

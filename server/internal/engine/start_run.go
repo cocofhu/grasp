@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -57,8 +59,8 @@ func (e *Engine) StartRunWithFirstMessage(workflowID string, inputs map[string]a
 	if err != nil {
 		return nil, err
 	}
-	var def models.WorkflowDef
-	if err := e.db.First(&def, "id = ?", workflowID).Error; err != nil {
+	def, err := e.workflows.Head(workflowID)
+	if err != nil {
 		return nil, fmt.Errorf("workflow not found: %w", err)
 	}
 	// def.Graph is the latest saved version (def.Version); the run freezes its
@@ -69,17 +71,17 @@ func (e *Engine) StartRunWithFirstMessage(workflowID string, inputs map[string]a
 // publishedSnapshot loads the head and the WorkflowVersion row numbered
 // PublishedVersion. The returned def.Version is that published number so the
 // run pins to the snapshot. The head name is left unchanged.
-func (e *Engine) publishedSnapshot(workflowID string) (models.WorkflowDef, models.WorkflowVersion, error) {
-	var def models.WorkflowDef
-	if err := e.db.First(&def, "id = ?", workflowID).Error; err != nil {
-		return def, models.WorkflowVersion{}, fmt.Errorf("workflow not found: %w", err)
+func (e *Engine) publishedSnapshot(workflowID string) (workflowapi.Definition, workflowapi.Version, error) {
+	def, err := e.workflows.Head(workflowID)
+	if err != nil {
+		return def, workflowapi.Version{}, fmt.Errorf("workflow not found: %w", err)
 	}
 	if def.PublishedVersion == 0 {
-		return def, models.WorkflowVersion{}, apperr.New(http.StatusBadRequest, apperr.WorkflowNotPublished, "workflow not published", nil)
+		return def, workflowapi.Version{}, apperr.New(http.StatusBadRequest, apperr.WorkflowNotPublished, "workflow not published", nil)
 	}
-	var snap models.WorkflowVersion
-	if err := e.db.Where("workflow_id = ? AND version = ?", def.ID, def.PublishedVersion).First(&snap).Error; err != nil {
-		return def, models.WorkflowVersion{}, fmt.Errorf("published version not found: %w", err)
+	snap, err := e.workflows.Version(def.ID, def.PublishedVersion)
+	if err != nil {
+		return def, workflowapi.Version{}, fmt.Errorf("published version not found: %w", err)
 	}
 	def.Version = def.PublishedVersion
 	return def, snap, nil
@@ -127,7 +129,7 @@ func (e *Engine) StartRunFromPublishedWithFirstMessage(workflowID string, inputs
 	return e.startRun(def, snap.Graph, inputs, trigger, pri, tags, env, title, firstMessage, launch)
 }
 
-func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map[string]any, trigger string, priority int, tags []string, env []models.EnvEntry, titleOverride string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
+func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs map[string]any, trigger string, priority int, tags []string, env []models.EnvEntry, titleOverride string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
 
 	if err := graph.Validate(); err != nil {
 		return nil, err
@@ -222,7 +224,7 @@ func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map
 				return err
 			}
 		}
-		return tx.Model(&models.WorkflowDef{}).Where("id = ?", def.ID).Update("last_run_at", now).Error
+		return e.workflows.TouchLastRun(tx, def.ID, now)
 	}); err != nil {
 		return nil, err
 	}

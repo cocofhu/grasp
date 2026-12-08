@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -32,23 +35,23 @@ func TestM4WorkflowWritesAndCatalog(t *testing.T) {
 	edges := []models.Edge{{ID: "edge", Source: "in", Target: "out"}}
 	graph := models.Graph{Nodes: nodes, Edges: edges, Language: "en"}
 	seedM4HTTPRows(t, hn,
-		&models.WorkflowDef{ID: alternate, Name: "Other", Graph: graph, Version: 1, CreatedAt: stamp, UpdatedAt: stamp},
-		&models.WorkflowVersion{WorkflowID: alternate, Version: 1, Name: "Other", Graph: graph,
-			NodeCount: len(nodes), Source: models.VersionSourceSave, CreatedAt: stamp},
+		&workflowtest.Definition{ID: alternate, Name: "Other", Graph: graph, Version: 1, CreatedAt: stamp, UpdatedAt: stamp},
+		&workflowtest.Version{WorkflowID: alternate, Version: 1, Name: "Other", Graph: graph,
+			NodeCount: len(nodes), Source: workflowapi.VersionSourceSave, CreatedAt: stamp},
 	)
 	contract.request("catalog", http.MethodGet, workflows+"/catalog", nil, http.StatusOK)
 
-	current := func(id string) models.WorkflowDef {
+	current := func(id string) workflowtest.Definition {
 		t.Helper()
-		var row models.WorkflowDef
+		var row workflowtest.Definition
 		if err := hn.db.First(&row, "id = ?", id).Error; err != nil {
 			t.Fatal(err)
 		}
 		return row
 	}
-	version := func(id string, n int) models.WorkflowVersion {
+	version := func(id string, n int) workflowtest.Version {
 		t.Helper()
-		var row models.WorkflowVersion
+		var row workflowtest.Version
 		if err := hn.db.First(&row, "workflow_id = ? AND version = ?", id, n).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +72,7 @@ func TestM4WorkflowWritesAndCatalog(t *testing.T) {
 	created := current(id)
 	m4HTTPRequestTime(t, reply, "updatedAt", created.UpdatedAt, started, time.Now())
 	if created.Version != 1 || created.PublishedVersion != 0 || created.ShowOnHome ||
-		version(id, 1).Source != models.VersionSourceSave {
+		version(id, 1).Source != workflowapi.VersionSourceSave {
 		t.Fatalf("created workflow: %+v", created)
 	}
 
@@ -127,7 +130,7 @@ func TestM4WorkflowWritesAndCatalog(t *testing.T) {
 		t.Fatalf("copy ID = %q: %v", copyID, err)
 	}
 	copiedRow := current(copyID)
-	if copiedRow.Version != 1 || copiedRow.PublishedVersion != 0 || copiedRow.ShowOnHome || version(copyID, 1).Source != models.VersionSourceSave {
+	if copiedRow.Version != 1 || copiedRow.PublishedVersion != 0 || copiedRow.ShowOnHome || version(copyID, 1).Source != workflowapi.VersionSourceSave {
 		t.Fatalf("copy state: %+v", copiedRow)
 	}
 	m4HTTPRequestTime(t, copied, "updatedAt", copiedRow.UpdatedAt, started, time.Now())
@@ -144,8 +147,8 @@ func TestM4WorkflowDeleteRollbackContract(t *testing.T) {
 	stamp := time.Date(2026, time.August, 2, 14, 0, 0, 0, time.UTC)
 	graph := models.Graph{Nodes: []models.Node{{ID: "in", Type: models.NodeTypeInput}, {ID: "out", Type: models.NodeTypeOutput}}}
 	seedM4HTTPRows(t, hn,
-		&models.WorkflowDef{ID: id, Name: "Delete", Version: 1, PublishedVersion: 1, Graph: graph, CreatedAt: stamp, UpdatedAt: stamp},
-		&models.WorkflowVersion{WorkflowID: id, Version: 1, Name: "Delete", Graph: graph, NodeCount: len(graph.Nodes), Source: models.VersionSourceSave, CreatedAt: stamp},
+		&workflowtest.Definition{ID: id, Name: "Delete", Version: 1, PublishedVersion: 1, Graph: graph, CreatedAt: stamp, UpdatedAt: stamp},
+		&workflowtest.Version{WorkflowID: id, Version: 1, Name: "Delete", Graph: graph, NodeCount: len(graph.Nodes), Source: workflowapi.VersionSourceSave, CreatedAt: stamp},
 		&models.Run{ID: "delete-running", WorkflowID: id, Status: models.RunStatusRunning, StartedAt: stamp},
 		&models.Run{ID: "delete-completed", WorkflowID: id, Status: models.RunStatusCompleted, StartedAt: stamp},
 		&models.Run{ID: "keep-run", WorkflowID: "other", Status: models.RunStatusRunning, StartedAt: stamp},

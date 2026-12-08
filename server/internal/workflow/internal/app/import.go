@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"encoding/json"
@@ -9,24 +9,27 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/internal/store"
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 	"github.com/cocofhu/grasp/internal/workspace"
-
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
+
+func (s *Service) ValidateImport(raw []byte) (workflowgraph.ExportEnvelope, error) {
+	return ValidateImport(raw, s.validateNodes)
+}
 
 // LiftInputVariables moves the editor's input-node variables into
 // Graph.Variables. The editor DTO (handlers.graphNodesDTO) mirrors
 // Graph.Variables into the input node config, so SaveWorkflow lifts them back.
-func LiftInputVariables(g *models.Graph) {
+func LiftInputVariables(g *workflowgraph.Graph) {
 	for i := range g.Nodes {
-		if g.Nodes[i].Type != models.NodeTypeInput {
+		if g.Nodes[i].Type != workflowgraph.NodeTypeInput {
 			continue
 		}
 		if raw, ok := g.Nodes[i].Config["variables"]; ok {
-			var vars []models.Variable
+			var vars []workflowgraph.Variable
 			if bts, err := json.Marshal(raw); err == nil && json.Unmarshal(bts, &vars) == nil {
 				g.Variables = vars
 			}
@@ -37,31 +40,31 @@ func LiftInputVariables(g *models.Graph) {
 }
 
 // ValidateImport parses and validates an import envelope.
-func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
-	var env models.ExportEnvelope
+func ValidateImport(raw []byte, validateNodes func(*workflowgraph.Graph) error) (workflowgraph.ExportEnvelope, error) {
+	var env workflowgraph.ExportEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return models.ExportEnvelope{}, apperr.Wrap(err, http.StatusBadRequest, apperr.ImportJSONInvalid, "the JSON is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
+		return workflowgraph.ExportEnvelope{}, apperr.Wrap(err, http.StatusBadRequest, apperr.ImportJSONInvalid, "the JSON is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
 	}
-	if env.SchemaVersion != models.ExportSchemaVersion {
-		return models.ExportEnvelope{}, apperr.UnsupportedImportSchema(env.SchemaVersion, models.ExportSchemaVersion)
+	if env.SchemaVersion != workflowgraph.ExportSchemaVersion {
+		return workflowgraph.ExportEnvelope{}, apperr.UnsupportedImportSchema(env.SchemaVersion, workflowgraph.ExportSchemaVersion)
 	}
 	if strings.TrimSpace(env.Name) == "" {
-		return models.ExportEnvelope{}, errImportFieldMissing("name")
+		return workflowgraph.ExportEnvelope{}, errImportFieldMissing("name")
 	}
 	if env.Graph.Nodes == nil {
-		return models.ExportEnvelope{}, errImportFieldMissing("graph.nodes")
+		return workflowgraph.ExportEnvelope{}, errImportFieldMissing("graph.nodes")
 	}
 	if env.Graph.Edges == nil {
-		return models.ExportEnvelope{}, errImportFieldMissing("graph.edges")
+		return workflowgraph.ExportEnvelope{}, errImportFieldMissing("graph.edges")
 	}
 	if env.Graph.Variables == nil {
-		env.Graph.Variables = []models.Variable{}
+		env.Graph.Variables = []workflowgraph.Variable{}
 	}
 	if err := prepareWorkflowGraph(&env.Graph); err != nil {
-		return models.ExportEnvelope{}, err
+		return workflowgraph.ExportEnvelope{}, err
 	}
-	if err := nodereg.ValidateNodeTypes(&env.Graph); err != nil {
-		return models.ExportEnvelope{}, err
+	if err := validateNodes(&env.Graph); err != nil {
+		return workflowgraph.ExportEnvelope{}, err
 	}
 	nodeIDs := make(map[string]struct{}, len(env.Graph.Nodes))
 	for _, n := range env.Graph.Nodes {
@@ -69,19 +72,19 @@ func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
 	}
 	for _, e := range env.Graph.Edges {
 		if _, ok := nodeIDs[e.Source]; !ok {
-			return models.ExportEnvelope{}, errImportEdgeDangling(e.ID, "source", e.Source)
+			return workflowgraph.ExportEnvelope{}, errImportEdgeDangling(e.ID, "source", e.Source)
 		}
 		if _, ok := nodeIDs[e.Target]; !ok {
-			return models.ExportEnvelope{}, errImportEdgeDangling(e.ID, "target", e.Target)
+			return workflowgraph.ExportEnvelope{}, errImportEdgeDangling(e.ID, "target", e.Target)
 		}
 	}
 	if err := env.Graph.Validate(); err != nil {
-		return models.ExportEnvelope{}, err
+		return workflowgraph.ExportEnvelope{}, err
 	}
 	if env.Defaults != nil {
 		vars, err := workspace.MergeVars(nil, env.Defaults.Variables)
 		if err != nil {
-			return models.ExportEnvelope{}, err
+			return workflowgraph.ExportEnvelope{}, err
 		}
 		env.Defaults.Variables = vars
 		// Repository IDs are workspace-local; bind them again after import.
@@ -92,21 +95,20 @@ func ValidateImport(raw []byte) (models.ExportEnvelope, error) {
 
 // Import creates a new draft workflow from a validated import envelope. A
 // taken name gets a copy suffix in language l.
-func (s *WorkflowService) Import(l lang.Tag, raw []byte) (models.WorkflowDef, error) {
-	env, err := ValidateImport(raw)
+func (s *Service) Import(l lang.Tag, raw []byte) (api.Definition, error) {
+	env, err := s.ValidateImport(raw)
 	if err != nil {
-		return models.WorkflowDef{}, err
+		return api.Definition{}, err
 	}
-	var newWF models.WorkflowDef
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		svc := &WorkflowService{db: tx}
-		name := SuggestCopyName(l, env.Name, svc.listNames())
+	var newWF api.Definition
+	err = s.store.InTransaction(func(tx *store.Store) error {
+		name := SuggestCopyName(l, env.Name, tx.Names())
 		graph, err := deepCopyGraph(env.Graph)
 		if err != nil {
 			return err
 		}
 		now := time.Now()
-		newWF = models.WorkflowDef{
+		newWF = api.Definition{
 			ID:          "wf-" + uuid.NewString()[:8],
 			Name:        name,
 			Description: env.Description,
@@ -117,7 +119,7 @@ func (s *WorkflowService) Import(l lang.Tag, raw []byte) (models.WorkflowDef, er
 			CreatedAt:   now,
 			UpdatedAt:   now,
 		}
-		return createWorkflowWithHead(tx, &newWF, models.VersionSourceImport)
+		return tx.CreateWithHead(&newWF, api.VersionSourceImport)
 	})
 	return newWF, err
 }

@@ -8,6 +8,7 @@ package engine
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -24,14 +25,22 @@ import (
 	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"gorm.io/gorm"
 )
+
+type workflowLaunchCatalog interface {
+	Head(id string) (workflowapi.Definition, error)
+	Version(id string, version int) (workflowapi.Version, error)
+	TouchLastRun(tx *gorm.DB, id string, at time.Time) error
+}
 
 // Engine orchestrates workflow runs.
 type Engine struct {
 	modelConfigurations modelconfigapi.ConfigurationReader
 	projects            projectapi.Lookup
+	workflows           workflowLaunchCatalog
 	db                  *gorm.DB
 	provider            runtime.ExecProvider
 	host                *mcp.Host
@@ -177,11 +186,12 @@ func (e *Engine) SetReferencePinner(p ReferencePinner) { e.refs = p }
 func (e *Engine) SetPageHub(h *pagebridge.Hub) { e.pageHub = h }
 
 // New builds an engine.
-func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup) *Engine {
+func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup, workflows workflowLaunchCatalog) *Engine {
 	e := &Engine{
 		db: db, provider: provider, host: host, store: store, ledger: ledger,
 		modelConfigurations: modelConfigurations,
 		projects:            projects,
+		workflows:           workflows,
 		broker:              NewBroker(), sem: newSema(maxRuns),
 		wake: make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},

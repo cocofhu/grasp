@@ -6,6 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
@@ -21,7 +26,7 @@ func projectErrCode(err error) apperr.Code {
 }
 
 func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
-	s := project.New(newTestDB(t), nil)
+	s := project.New(newTestDB(t), nil, workflow.ClearProjectDefaults)
 	base := projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}
 	if _, err := s.Create(projectapi.Input{Name: "x", RepoURL: base.RepoURL, CredentialID: "gh"}, ""); projectErrCode(err) != "credential_unavailable" {
 		t.Fatalf("missing resolver = %v", err)
@@ -66,8 +71,8 @@ func TestProjectValidatesCredentialAndCommitAuthor(t *testing.T) {
 
 func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 	db := newTestDB(t)
-	projects := project.New(db, nil)
-	workflows := NewWorkflowService(db, project.New(db, nil))
+	projects := project.New(db, nil, workflow.ClearProjectDefaults)
+	workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	web, err := projects.Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -76,11 +81,11 @@ func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wf := models.WorkflowDef{ID: "wf-repos", Name: "repos", Graph: models.Graph{
+	wf := workflowtest.Definition{ID: "wf-repos", Name: "repos", Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 		Edges: []models.Edge{{ID: "e", Source: "in", Target: "out"}},
 	}, Defaults: &models.WorkflowDefaults{Repos: []models.RepoChoice{{ProjectID: web.ID, Branch: "main"}, {ProjectID: api.ID}}}}
-	if err := workflows.Save(&wf); err != nil {
+	if err := workflows.Save((*workflowapi.Definition)(&wf)); err != nil {
 		t.Fatal(err)
 	}
 	if err := projects.Delete(web.ID); err != nil {
@@ -97,8 +102,8 @@ func TestProjectDeleteUnbindsWorkflows(t *testing.T) {
 
 func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 	db := newTestDB(t)
-	projects := project.New(db, nil)
-	workflows := NewWorkflowService(db, project.New(db, nil))
+	projects := project.New(db, nil, workflow.ClearProjectDefaults)
+	workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	web, err := projects.Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -107,10 +112,10 @@ func TestWorkflowSaveValidatesBoundRepos(t *testing.T) {
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 		Edges: []models.Edge{{ID: "e", Source: "in", Target: "out"}},
 	}
-	wf := models.WorkflowDef{ID: "wf-bind", Name: "bind", Graph: graph, Defaults: &models.WorkflowDefaults{Repos: []models.RepoChoice{
+	wf := workflowtest.Definition{ID: "wf-bind", Name: "bind", Graph: graph, Defaults: &models.WorkflowDefaults{Repos: []models.RepoChoice{
 		{ProjectID: " " + web.ID + " ", Branch: " dev "}, {ProjectID: web.ID}, {ProjectID: " "},
 	}}}
-	if err := workflows.Save(&wf); err != nil {
+	if err := workflows.Save((*workflowapi.Definition)(&wf)); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := workflows.Get(wf.ID)

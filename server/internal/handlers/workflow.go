@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -71,9 +74,9 @@ func (h *Handlers) SaveWorkflow(c *gin.Context) {
 	}
 
 	graph := models.Graph{Nodes: b.Nodes, Edges: b.Edges, Variables: b.Variables, Language: b.Language}
-	services.LiftInputVariables(&graph)
+	workflow.LiftInputVariables(&graph)
 
-	wf := models.WorkflowDef{
+	wf := workflowapi.Definition{
 		Defaults: b.Defaults, ID: b.ID, Name: b.Name, Description: b.Description, NeedsRepo: b.NeedsRepo,
 		Graph: graph,
 	}
@@ -133,7 +136,7 @@ func (h *Handlers) PatchWorkflowHomeVisibility(c *gin.Context) {
 	wf, err := h.WF.UpdateShowOnHome(id, *b.ShowOnHome)
 	if err != nil {
 		switch {
-		case errors.Is(err, services.ErrWorkflowNotFound):
+		case errors.Is(err, workflowapi.ErrWorkflowNotFound):
 			writeErrorStatus(c, http.StatusNotFound, err)
 		default:
 			writeError(c, err)
@@ -160,7 +163,7 @@ func (h *Handlers) PublishWorkflow(c *gin.Context) {
 	wf, err := h.WF.Publish(c.Param("id"))
 	if err != nil {
 		code := http.StatusBadRequest
-		if errors.Is(err, services.ErrWorkflowNotFound) {
+		if errors.Is(err, workflowapi.ErrWorkflowNotFound) {
 			code = http.StatusNotFound
 		}
 		writeErrorStatus(c, code, err)
@@ -224,7 +227,7 @@ func (h *Handlers) RestoreWorkflowVersion(c *gin.Context) {
 	wf, err := h.WF.Restore(c.Param("id"), version)
 	if err != nil {
 		status := http.StatusBadRequest
-		if errors.Is(err, services.ErrWorkflowNotFound) || errors.Is(err, services.ErrWorkflowVersionNotFound) {
+		if errors.Is(err, workflowapi.ErrWorkflowNotFound) || errors.Is(err, workflowapi.ErrWorkflowVersionNotFound) {
 			status = http.StatusNotFound
 		}
 		writeErrorStatus(c, status, err)
@@ -266,7 +269,7 @@ func (h *Handlers) DeleteWorkflow(c *gin.Context) {
 
 func (h *Handlers) CopyWorkflowPreview(c *gin.Context) {
 	suggested, sourceName, sourceID, err := h.WF.CopyPreview(requestLanguage(c), c.Param("id"))
-	if errors.Is(err, services.ErrWorkflowNotFound) {
+	if errors.Is(err, workflowapi.ErrWorkflowNotFound) {
 		writeError(c, errWorkflowNotFound)
 		return
 	}
@@ -292,7 +295,7 @@ func (h *Handlers) CopyWorkflow(c *gin.Context) {
 		return
 	}
 	wf, err := h.WF.Copy(c.Param("id"), b.Name)
-	if errors.Is(err, services.ErrWorkflowNotFound) {
+	if errors.Is(err, workflowapi.ErrWorkflowNotFound) {
 		writeError(c, errWorkflowNotFound)
 		return
 	}

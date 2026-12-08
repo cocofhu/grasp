@@ -5,6 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -15,8 +20,8 @@ import (
 func TestTokenUsageOutlivesDeletedRunsWorkflowsAndSoloSessions(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 3)
 	ctx := context.Background()
-	wf := NewWorkflowService(db, project.New(db, nil))
-	if err := wf.Save(&models.WorkflowDef{ID: "wf-gone", Name: "Gone workflow", Graph: validGraph()}); err != nil {
+	wf := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	if err := wf.Save((*workflowapi.Definition)(&workflowtest.Definition{ID: "wf-gone", Name: "Gone workflow", Graph: validGraph()})); err != nil {
 		t.Fatal(err)
 	}
 	for _, run := range []models.Run{

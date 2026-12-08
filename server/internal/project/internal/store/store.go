@@ -4,15 +4,17 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
 
 type Store struct {
-	db *gorm.DB
+	db                    *gorm.DB
+	clearWorkflowDefaults func(*gorm.DB, string) error
 }
 
-func New(db *gorm.DB) *Store { return &Store{db: db} }
+func New(db *gorm.DB, clearWorkflowDefaults func(*gorm.DB, string) error) *Store {
+	return &Store{db: db, clearWorkflowDefaults: clearWorkflowDefaults}
+}
 
 func (s *Store) List() ([]Project, error) {
 	var rows []Project
@@ -47,28 +49,8 @@ func (s *Store) Save(row *Project) error { return s.db.Save(row).Error }
 
 func (s *Store) Delete(id string) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		var defs []models.WorkflowDef
-		if err := tx.Select("id", "defaults").Find(&defs).Error; err != nil {
+		if err := s.clearWorkflowDefaults(tx, id); err != nil {
 			return err
-		}
-		for _, def := range defs {
-			if def.Defaults == nil {
-				continue
-			}
-			kept := make([]models.RepoChoice, 0, len(def.Defaults.Repos))
-			for _, r := range def.Defaults.Repos {
-				if r.ProjectID != id {
-					kept = append(kept, r)
-				}
-			}
-			if len(kept) == len(def.Defaults.Repos) {
-				continue
-			}
-			next := *def.Defaults
-			next.Repos = kept
-			if err := tx.Model(&models.WorkflowDef{}).Where("id = ?", def.ID).Select("Defaults").Updates(&models.WorkflowDef{Defaults: &next}).Error; err != nil {
-				return err
-			}
 		}
 		return tx.Delete(&Project{}, "id = ?", id).Error
 	})

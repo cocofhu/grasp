@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -125,7 +129,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	if len(providers) > 0 {
 		provider = providers[0]
 	}
-	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
+	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
 	auditSvc := services.NewAuditService(db)
 	eng.SetAuditRecorder(func(rec services.AuditRecord) {
 		auditSvc.Record(rec)
@@ -162,7 +166,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := services.NewWorkspaceService(db)
-	wfSvc := services.NewWorkflowService(db, project.New(db, nil))
+	wfSvc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	h := &handlers.Handlers{
 		WF:                wfSvc,
@@ -190,7 +194,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Embed:             embedStore,
 		PreviewExpose:     exposePolicy,
 	}
-	h.Onboarding.Projects = project.New(db, h.Onboarding.Credentials.ResolveGitValue)
+	h.Onboarding.Projects = project.New(db, h.Onboarding.Credentials.ResolveGitValue, workflow.ClearProjectDefaults)
 	hn := &harness{
 		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
 		agents: skills, sharedAgent: sharedAgent,
@@ -473,7 +477,7 @@ func TestRunPriorityEndpoints(t *testing.T) {
 	g := models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 	}
-	h.db.Create(&models.WorkflowDef{ID: "wf-pri", Name: "pri", Version: 1, PublishedVersion: 1, Graph: g})
+	h.db.Create(&workflowtest.Definition{ID: "wf-pri", Name: "pri", Version: 1, PublishedVersion: 1, Graph: g})
 	h.db.Create(&models.Run{
 		ID: "rp-q", Status: "queued", Priority: models.PriorityNormal, StartedAt: now, Graph: g,
 	})
@@ -1841,7 +1845,7 @@ func TestNodeEventsLiveReadFailureReturnsSoftFail(t *testing.T) {
 	h.db.Create(&models.Run{ID: "run-live-fail", Status: "running", StartedAt: time.Now()})
 
 	old := h.h.Eng
-	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil))
+	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(h.db))
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

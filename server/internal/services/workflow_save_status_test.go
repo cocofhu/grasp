@@ -5,21 +5,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 )
 
-func versionCount(t *testing.T, s *WorkflowService, id string) int {
+func versionCount(t *testing.T, s *workflow.Service, id string) int {
 	t.Helper()
 	return len(s.Versions(id))
 }
 
 func TestSaveIdenticalContentIsNoop(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{ID: "wf-same", Name: "S", Graph: validGraph()}
-	if err := s.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-same", Name: "S", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("wf-same"); err != nil {
@@ -28,12 +33,12 @@ func TestSaveIdenticalContentIsNoop(t *testing.T) {
 	before, _ := s.Get("wf-same")
 
 	time.Sleep(2 * time.Millisecond)
-	upd := &models.WorkflowDef{ID: "wf-same", Name: "S", Version: 99, Graph: validGraph()}
-	if err := s.Save(upd); err != nil {
+	upd := &workflowtest.Definition{ID: "wf-same", Name: "S", Version: 99, Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(upd)); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Get("wf-same")
-	if got.Version != 1 || got.Status() != models.WorkflowStatusPublished {
+	if got.Version != 1 || got.Status() != workflowapi.WorkflowStatusPublished {
 		t.Fatalf("identical save changed head: v=%d status=%s", got.Version, got.Status())
 	}
 	if !got.UpdatedAt.Equal(before.UpdatedAt) {
@@ -46,26 +51,26 @@ func TestSaveIdenticalContentIsNoop(t *testing.T) {
 
 func TestSaveContentChangeAppendsVersion(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{ID: "wf-graph", Name: "G", Graph: validGraph()}
-	if err := s.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-graph", Name: "G", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("wf-graph"); err != nil {
 		t.Fatal(err)
 	}
 
-	for i, mutate := range []func(*models.WorkflowDef){
-		func(w *models.WorkflowDef) { w.Graph.Nodes[0].Label = "Changed" },
-		func(w *models.WorkflowDef) { w.Graph.Nodes[0].Position = models.Position{X: -136, Y: -88} },
-		func(w *models.WorkflowDef) { w.Name = "G renamed" },
-		func(w *models.WorkflowDef) { w.Description = "d" },
+	for i, mutate := range []func(*workflowtest.Definition){
+		func(w *workflowtest.Definition) { w.Graph.Nodes[0].Label = "Changed" },
+		func(w *workflowtest.Definition) { w.Graph.Nodes[0].Position = models.Position{X: -136, Y: -88} },
+		func(w *workflowtest.Definition) { w.Name = "G renamed" },
+		func(w *workflowtest.Definition) { w.Description = "d" },
 	} {
 		cur, _ := s.Get("wf-graph")
-		upd := &models.WorkflowDef{ID: cur.ID, Name: cur.Name, Description: cur.Description, Graph: cur.Graph}
+		upd := &workflowtest.Definition{ID: cur.ID, Name: cur.Name, Description: cur.Description, Graph: cur.Graph}
 		mutate(upd)
-		if err := s.Save(upd); err != nil {
+		if err := s.Save((*workflowapi.Definition)(upd)); err != nil {
 			t.Fatalf("save %d: %v", i, err)
 		}
 		if upd.Version != i+2 {
@@ -73,11 +78,11 @@ func TestSaveContentChangeAppendsVersion(t *testing.T) {
 		}
 	}
 	got, _ := s.Get("wf-graph")
-	if got.Version != 5 || got.PublishedVersion != 1 || got.Status() != models.WorkflowStatusDraft {
+	if got.Version != 5 || got.PublishedVersion != 1 || got.Status() != workflowapi.WorkflowStatusDraft {
 		t.Fatalf("head: v=%d pub=%d status=%s", got.Version, got.PublishedVersion, got.Status())
 	}
 	vs := s.Versions("wf-graph")
-	if len(vs) != 5 || vs[0].Version != 5 || vs[0].Name != "G renamed" || vs[0].Description != "d" || vs[0].Source != models.VersionSourceSave {
+	if len(vs) != 5 || vs[0].Version != 5 || vs[0].Name != "G renamed" || vs[0].Description != "d" || vs[0].Source != workflowapi.VersionSourceSave {
 		t.Fatalf("versions: %+v", vs[0])
 	}
 	if vs[0].NodeCount != len(validGraph().Nodes) {
@@ -87,43 +92,43 @@ func TestSaveContentChangeAppendsVersion(t *testing.T) {
 
 func TestSaveSettingsOnlyKeepsVersion(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{ID: "wf-meta", Name: "M", Graph: validGraph()}
-	if err := s.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-meta", Name: "M", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("wf-meta"); err != nil {
 		t.Fatal(err)
 	}
-	upd := &models.WorkflowDef{ID: "wf-meta", Name: "M", NeedsRepo: true, Graph: validGraph()}
-	if err := s.Save(upd); err != nil {
+	upd := &workflowtest.Definition{ID: "wf-meta", Name: "M", NeedsRepo: true, Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(upd)); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Get("wf-meta")
 	if !got.NeedsRepo {
 		t.Fatal("needsRepo not persisted")
 	}
-	if got.Version != 1 || got.Status() != models.WorkflowStatusPublished || versionCount(t, s, "wf-meta") != 1 {
+	if got.Version != 1 || got.Status() != workflowapi.WorkflowStatusPublished || versionCount(t, s, "wf-meta") != 1 {
 		t.Fatalf("settings-only save must not version: v=%d status=%s", got.Version, got.Status())
 	}
 }
 
 func TestSaveAsRecordsSource(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{ID: "wf-src", Name: "P", Graph: validGraph()}
-	if err := s.SaveAs(wf, models.VersionSourceImport); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-src", Name: "P", Graph: validGraph()}
+	if err := s.SaveAs((*workflowapi.Definition)(wf), workflowapi.VersionSourceImport); err != nil {
 		t.Fatal(err)
 	}
 	g := validGraph()
 	g.Nodes[0].Label = "by import"
-	if err := s.SaveAs(&models.WorkflowDef{ID: "wf-src", Name: "P", Graph: g}, models.VersionSourceImport); err != nil {
+	if err := s.SaveAs((*workflowapi.Definition)(&workflowtest.Definition{ID: "wf-src", Name: "P", Graph: g}), workflowapi.VersionSourceImport); err != nil {
 		t.Fatal(err)
 	}
 	for _, v := range s.Versions("wf-src") {
-		if v.Source != models.VersionSourceImport {
+		if v.Source != workflowapi.VersionSourceImport {
 			t.Fatalf("v%d source = %q", v.Version, v.Source)
 		}
 	}
@@ -131,15 +136,15 @@ func TestSaveAsRecordsSource(t *testing.T) {
 
 func TestPublishStampsVersionRow(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{ID: "wf-pub", Name: "P", Graph: validGraph()}
-	if err := s.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-pub", Name: "P", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	g := validGraph()
 	g.Nodes[0].Label = "v2"
-	if err := s.Save(&models.WorkflowDef{ID: "wf-pub", Name: "P", Graph: g}); err != nil {
+	if err := s.Save((*workflowapi.Definition)(&workflowtest.Definition{ID: "wf-pub", Name: "P", Graph: g})); err != nil {
 		t.Fatal(err)
 	}
 	pub, err := s.Publish("wf-pub")
@@ -163,15 +168,15 @@ func TestPublishStampsVersionRow(t *testing.T) {
 
 func TestRestoreAppendsVersion(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{ID: "wf-r", Name: "R", Graph: validGraph()}
-	if err := s.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-r", Name: "R", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	g := validGraph()
 	g.Nodes[0].Label = "v2"
-	if err := s.Save(&models.WorkflowDef{ID: "wf-r", Name: "R", Graph: g}); err != nil {
+	if err := s.Save((*workflowapi.Definition)(&workflowtest.Definition{ID: "wf-r", Name: "R", Graph: g})); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Restore("wf-r", 1)
@@ -193,10 +198,10 @@ func TestRestoreAppendsVersion(t *testing.T) {
 
 func TestPruneKeepsPublishedAndRunReferencedVersions(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{ID: "wf-prune", Name: "P", Graph: validGraph()}
-	if err := s.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-prune", Name: "P", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("wf-prune"); err != nil { // v1 published
@@ -205,7 +210,7 @@ func TestPruneKeepsPublishedAndRunReferencedVersions(t *testing.T) {
 	save := func(i int) {
 		g := validGraph()
 		g.Nodes[0].Label = fmt.Sprintf("rev %d", i)
-		if err := s.Save(&models.WorkflowDef{ID: "wf-prune", Name: "P", Graph: g}); err != nil {
+		if err := s.Save((*workflowapi.Definition)(&workflowtest.Definition{ID: "wf-prune", Name: "P", Graph: g})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -213,7 +218,7 @@ func TestPruneKeepsPublishedAndRunReferencedVersions(t *testing.T) {
 	if err := db.Create(&models.Run{ID: "run-v2", WorkflowID: "wf-prune", WorkflowVersion: 2, Status: "completed"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	total := MaxUnpinnedWorkflowVersions + 5
+	total := workflowapi.MaxUnpinnedWorkflowVersions + 5
 	for i := 3; i <= total; i++ {
 		save(i)
 	}
@@ -232,7 +237,7 @@ func TestPruneKeepsPublishedAndRunReferencedVersions(t *testing.T) {
 	if present[3] || present[4] {
 		t.Fatal("oldest unpinned versions should be pruned")
 	}
-	if got := len(present); got != MaxUnpinnedWorkflowVersions+3 {
-		t.Fatalf("kept %d versions, want %d", got, MaxUnpinnedWorkflowVersions+3)
+	if got := len(present); got != workflowapi.MaxUnpinnedWorkflowVersions+3 {
+		t.Fatalf("kept %d versions, want %d", got, workflowapi.MaxUnpinnedWorkflowVersions+3)
 	}
 }

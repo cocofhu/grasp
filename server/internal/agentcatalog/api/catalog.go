@@ -1,9 +1,14 @@
 package api
 
+// Getter looks up an Agent definition by name.
+type Getter interface {
+	Get(name string) (Agent, bool)
+}
+
 // Profiles is the Agent definition port used by the Studio API.
 type Profiles interface {
+	Getter
 	List() []Agent
-	Get(name string) (Agent, bool)
 	Effective(Agent) Agent
 	Exists(name string) bool
 	Save(Agent) error

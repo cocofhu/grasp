@@ -5,6 +5,8 @@ import (
 	"maps"
 	"net/http"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -43,14 +45,14 @@ var serviceErrorCodes = []struct {
 	{chatsession.ErrNotFound, apperr.TurnNotFound},
 	{chatsession.ErrItemActive, apperr.QueueItemActive},
 	{services.ErrRunNotFound, apperr.RunNotFound},
-	{services.ErrWorkflowNotFound, apperr.WorkflowNotFound},
+	{workflowapi.ErrWorkflowNotFound, apperr.WorkflowNotFound},
 	{services.ErrArtifactNotFound, apperr.ArtifactRecordNotFound},
 	{agentcatalog.ErrInvalidAgentName, apperr.AgentNameInvalid},
 	{agentcatalog.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
 	{agentcatalog.ErrInvalidAgent, apperr.AgentInvalid},
 	{services.ErrArtifactRunNotTerminal, apperr.ArtifactDeleteRunActive},
 	{services.ErrRunNotDeletable, apperr.RunDeleteActive},
-	{services.ErrWorkflowVersionNotFound, apperr.WorkflowVersionNotFound},
+	{workflowapi.ErrWorkflowVersionNotFound, apperr.WorkflowVersionNotFound},
 	{services.ErrTeamValidation, apperr.TeamSetupInvalid},
 	{services.ErrTeamAgentConflict, apperr.AgentNameTaken},
 	{services.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},

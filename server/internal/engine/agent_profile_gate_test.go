@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -18,7 +20,7 @@ func TestCheckAgentProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	wf := models.WorkflowDef{ID: "wf-sp", Name: "SP", Graph: models.Graph{}}
+	wf := workflowtest.Definition{ID: "wf-sp", Name: "SP", Graph: models.Graph{}}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("wf: %v", err)
 	}
