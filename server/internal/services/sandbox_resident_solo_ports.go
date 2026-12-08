@@ -80,6 +80,14 @@ type soloRouteOps interface {
 }
 
 // soloResidentPorts uses the Solo-specific policy while manipulating the shared resident.
+type soloRecovery interface {
+	EnsureSoloRunning(context.Context, uint) error
+	RecoverSoloSandboxes(context.Context)
+	RunSoloRecovery(context.Context)
+	ReleaseVanishedSoloSandboxes(context.Context)
+	ResumeSolo(context.Context, uint) (bool, error)
+}
+
 type soloResidentRecords interface {
 	SandboxSessionStatus(uint) (models.SoloStatus, error)
 	OwnsSandbox(uint, string) bool
@@ -90,7 +98,9 @@ type soloResidentRecords interface {
 
 type soloResidentPorts struct {
 	records      soloResidentRecords
+	recovery     soloRecovery
 	align        func(context.Context, uint, agentapi.Agent, *sandboxapi.RouteSelection) (bool, error)
+	open         func(context.Context, sandboxapi.SoloSandboxOptions) (*sandboxapi.Resident, error)
 	appliedAgent func(*sandboxapi.Resident, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
 	platformMCP  func(*sandboxapi.Resident) []sandbox.MCPServerSpec
 	reconcile    func(context.Context, *sandboxapi.Resident, map[string]bool, map[string]bool)
@@ -103,4 +113,13 @@ type residentRecoveryArchives interface {
 	Verify(context.Context, models.SandboxRecoveryPoint) error
 	Prune(context.Context, *[]models.SandboxRecoveryPoint, int, func([]models.SandboxRecoveryPoint) error) error
 	Restore(context.Context, func(context.Context, io.Reader) error, models.SandboxRecoveryPoint) error
+}
+
+func (s *SandboxService) invokeSoloRecoveredHook(id uint) {
+	s.mu.Lock()
+	fn := s.soloOnRecovered
+	s.mu.Unlock()
+	if fn != nil {
+		fn(id)
+	}
 }

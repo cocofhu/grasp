@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	"gorm.io/gorm"
 )
@@ -47,8 +48,38 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 		Gateway: s.Manager, Language: s.recoveryLanguage, Keep: s.keepRecoveryPoints,
 	}).Retry
 	routes := s.residentRoutes(sandboxRows, soloflow.NewResidentRouteRecords(db))
+	recovery := soloflow.ResidentRecovery{
+		Records: sandboxRows, Sessions: soloRows, Closed: errSoloClosed, Stopped: errSoloStopped,
+		Gateway: s.Manager, Get: s.Get, EnsureRunning: s.EnsureRunning, EnsureLocked: s.ensureRunningLocked,
+		Lock: s.lockSoloRecovery, Busy: func(id uint) bool { return s.soloBusy != nil && s.soloBusy(id) },
+		Paused: s.invokeSoloPausedHook, Recovered: s.invokeSoloRecoveredHook, Drop: s.destroyLocalSandbox,
+		Language: s.Language, RowLanguage: s.rowLanguage, RenderFailure: failureText,
+		BridgeOverride: func() func(context.Context, *sandbox.Sandbox) error { return s.soloBridgeReady },
+	}
+	open := soloflow.ResidentOpening{
+		FindAgent: routes.FindAgent, Effective: s.effectiveAgent, Bindings: s.currentBindingFingerprints,
+		Select: func(agent agentapi.Agent, configurationID string) (agentapi.Agent, error) {
+			return visitmodel.SelectConfiguration(db, agent, configurationID)
+		},
+		ArtifactRunID: func(sessionID string) string {
+			return models.SoloArtifactRunPrefix + sanitizeID(sessionID) + "-" + randID()
+		},
+		MCPEndpoint: func() string { return s.mcpEndpoint }, RepositoryURL: firstRepoURL,
+		Admit: s.createSandboxRow,
+		Activate: func(runID string, capabilities *models.AgentCapabilities, language lang.Tag) {
+			if s.soloScope != nil {
+				s.soloScope.ActivateSolo(runID, capabilities.Clone(), language)
+			}
+		},
+		Start: func(start soloflow.ResidentStart) {
+			s.startAgentContainer(start.ID, start.Name, start.Profile, start.SessionID, start.RunID, start.Token, start.MCP, start.Agent, agentContainerExtra{
+				Repos: start.Repos, Language: start.Language, Resident: true, OnEnv: start.OnEnv, OnReady: start.OnReady, OnFail: start.OnFail,
+				InitialChatModel: start.Model, InitialChatReasoningEffort: start.Effort, InitialChatServiceTier: start.Tier,
+			})
+		},
+	}
 	s.soloResident = soloResidentPorts{
-		records: soloRows, align: routes.Align, platformMCP: routes.PlatformMCP, reconcile: s.reconcileSoloSandbox,
+		records: soloRows, recovery: recovery, align: routes.Align, open: open.Open, platformMCP: routes.PlatformMCP, reconcile: recovery.Reconcile,
 		appliedAgent: func(row *sandboxapi.Resident, live *liveSandbox, agent agentapi.Agent) (agentapi.Agent, error) {
 			if live != nil {
 				return routes.AppliedAgent(row, live.soloRouteAgent, agent)

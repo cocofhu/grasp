@@ -17,8 +17,6 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const ()
-
 func firstRepoURL(repos []models.SessionRepo) string {
 	if len(repos) == 0 {
 		return ""

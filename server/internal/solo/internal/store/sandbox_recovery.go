@@ -73,3 +73,14 @@ func (s *Records) HoldsMCPScope(threadID string, sandboxID uint, profile string)
 		Count(&sessions).Error
 	return err == nil && sessions > 0
 }
+
+// RecoverySessionStatus reads the exact saved session ID attached to a guest.
+func (s *Records) RecoverySessionStatus(threadID string) (models.SoloStatus, error) {
+	var session models.SoloSession
+	err := s.db.First(&session, "id = ?", threadID).Error
+	return session.Status, err
+}
+
+func (s *Records) MarkSandboxResumeContext(id uint) {
+	s.db.Model(&models.SoloSession{}).Where("sandbox_id = ?", id).Update("resume_context_pending", true)
+}
