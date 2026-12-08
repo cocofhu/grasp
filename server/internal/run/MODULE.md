@@ -46,6 +46,8 @@ transaction boundaries and order for #1474.
 
 ## Public API
 
+`SandboxAgentLanguage` reads the frozen Run graph with the original `id` and `graph` projection. It returns the node language or the agreed language for a shared sandbox.
+
 The catalog and visit projections are exposed through the module and `api`.
 
 ## Allowed dependencies

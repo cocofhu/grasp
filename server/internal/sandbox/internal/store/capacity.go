@@ -10,14 +10,14 @@ import (
 // Occupied counts compute slots that have not been released by the provider.
 func (s *Records) Occupied() (int64, error) {
 	var used int64
-	err := s.db.Model(&models.Sandbox{}).Where("status <> ?", models.SandboxStatusStopped).Count(&used).Error
+	err := s.connection().Model(&models.Sandbox{}).Where("status <> ?", models.SandboxStatusStopped).Count(&used).Error
 	return used, err
 }
 
-func (s *Records) Insert(row *models.Sandbox) error { return s.db.Create(row).Error }
+func (s *Records) Insert(row *models.Sandbox) error { return s.connection().Create(row).Error }
 
 func (s *Records) ReserveRecovery(id uint) error {
-	result := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
+	result := s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
 		Updates(map[string]any{"status": models.SandboxStatusResuming, "updated_at": time.Now()})
 	if result.Error != nil {
 		return result.Error
@@ -29,6 +29,6 @@ func (s *Records) ReserveRecovery(id uint) error {
 }
 
 func (s *Records) ReleaseRecovery(id uint) error {
-	return s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusResuming).
+	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusResuming).
 		Update("status", models.SandboxStatusStopped).Error
 }

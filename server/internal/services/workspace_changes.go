@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -85,7 +86,7 @@ func (s *SandboxService) WorkspaceForChanges(ctx context.Context, scope changesa
 	case workspace != "":
 		err = query.Where("name = ?", workspace).Take(&row).Error
 	case scope.Kind == changesapi.RunOwner && scope.NodeID != "":
-		row, err = runNodeSandboxRow(s.db.WithContext(ctx), scope.OwnerID, scope.NodeID)
+		row, err = sandboxrecords.ReadRunNode(s.db.WithContext(ctx), scope.OwnerID, scope.NodeID)
 	default:
 		err = query.Order("updated_at DESC").Take(&row).Error
 	}
