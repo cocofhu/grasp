@@ -105,3 +105,16 @@ workload, and an interrupted save can reattach to the original guest.
 
 Verify with
 `go test ./internal/services -run 'Test.*(Resume|Restore|Recovery|Release|SharedCapacity)'`.
+
+## Node observation and desktop
+
+The Sandbox record owner selects the run node or shared resident and provides
+the original archive lookup. `ObserveRunNode` checks the live workload and
+returns its view. A live log read failure keeps the same HTTP error shape.
+
+`Desktop` applies status, control and clipboard operations to the resident's
+existing ACP connection. HTTP keeps session and Solo ownership checks before
+desktop access.
+
+Verify with
+`go test ./internal/services ./internal/handlers -run 'Test.*(M4|Desktop|SandboxLog|SandboxViewForRunNode)'`.

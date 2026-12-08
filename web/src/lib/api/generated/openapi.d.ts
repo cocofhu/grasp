@@ -113,6 +113,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sandboxes/{id}/desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the desktop state of a running sandbox */
+        get: operations["getSandboxDesktop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/desktop/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Take or return control of a sandbox desktop */
+        put: operations["setSandboxDesktopControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/sandbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Observe the sandbox assigned to a run node */
+        get: operations["getRunNodeSandbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/sandbox-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the live or archived log of a run node sandbox */
+        get: operations["getRunNodeSandboxLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/solo/sessions/{id}/references/search": {
         parameters: {
             query?: never;
@@ -2300,6 +2368,21 @@ export interface components {
         SandboxDestroyResult: {
             /** @enum {string} */
             status: "deleted";
+        };
+        RunNodeSandboxResult: components["schemas"]["SandboxView"] | {
+            /** @enum {boolean} */
+            found: false;
+        };
+        SandboxDesktopStatus: {
+            /** @description Current bundle mode such as desktop or browser. */
+            mode: string;
+            shellReady: boolean;
+            agentActive: boolean;
+            /** @description Current desktop controller such as user or agent. */
+            holder: string;
+            expiresAt?: string;
+            fallbackReason?: string;
+            apps: string[];
         };
         SandboxLogView: {
             content: string;
@@ -4865,6 +4948,125 @@ export interface operations {
             400: components["responses"]["SandboxReadFailure"];
             401: components["responses"]["SandboxReadFailure"];
             403: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getSandboxDesktop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current desktop state. A bundle without desktop status reports browser mode. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxDesktopStatus"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    setSandboxDesktopControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Either user or agent after trimming whitespace. */
+                    holder: string;
+                    /** @description Viewer key scoped to the signed-in user. */
+                    client?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Desktop state after the control update. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxDesktopStatus"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getRunNodeSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The live or provisioning sandbox view, or a confirmed absence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodeSandboxResult"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+        };
+    };
+    getRunNodeSandboxLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Logs, a confirmed absence, or a coded log read failure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxLogView"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
         };
     };
     searchSoloReferences: {

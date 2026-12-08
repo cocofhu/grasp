@@ -1,0 +1,71 @@
+{
+  "bridge_failure": {
+    "status": 502,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "desktop_status_unavailable",
+      "error": "desktop status unavailable",
+      "message": "desktop status unavailable"
+    }
+  },
+  "browser_fallback": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentActive": false,
+      "apps": [],
+      "holder": "agent",
+      "mode": "browser",
+      "shellReady": false
+    }
+  },
+  "control": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentActive": false,
+      "apps": [],
+      "holder": "user",
+      "mode": "desktop",
+      "shellReady": false
+    }
+  },
+  "invalid_holder_precedes_lookup": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "desktop_holder_invalid",
+      "error": "holder must be user or agent",
+      "message": "holder must be user or agent"
+    }
+  },
+  "not_running": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "sandbox_not_running",
+      "error": "sandbox not running",
+      "message": "sandbox not running",
+      "params": {
+        "status": "stopped"
+      }
+    }
+  },
+  "status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentActive": true,
+      "apps": [],
+      "holder": "agent",
+      "mode": "desktop",
+      "shellReady": true
+    }
+  }
+}

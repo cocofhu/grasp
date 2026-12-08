@@ -24,6 +24,8 @@ import type {
   PreviewPort,
   ReferenceInput,
   RepoChoice,
+  RunNodeSandboxResult,
+  SandboxLogView,
   SandboxView,
   SteerOutcome,
 } from '../apiTypes'
@@ -451,7 +453,7 @@ export const runsClient = {
   // `error` is set when the control plane should have logs but the read failed
   // (distinct from found=false = no log source).
   nodeSandboxLog: (runId: string, nodeId: string, opts?: { signal?: AbortSignal }) =>
-    req<{ content: string; live: boolean; found: boolean; error?: string }>(
+    req<SandboxLogView>(
       `/runs/${runId}/nodes/${nodeId}/sandbox-log`,
       opts?.signal ? { signal: opts.signal } : undefined,
     ),
@@ -463,7 +465,7 @@ export const runsClient = {
     if (!res.ok) {
       throw await responseError(res, `${res.status} /runs/${runId}/nodes/${nodeId}/sandbox`)
     }
-    const body = await res.json()
+    const body: RunNodeSandboxResult = await res.json()
     apiState.checked = true
     apiState.online = true
     // found:false is confirmed absence. Never turn that into a sandbox with no id.
