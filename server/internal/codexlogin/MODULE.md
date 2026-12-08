@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-`CodexLoginManager` uses Credential renewal records and Runtime's attached sandbox interface.
+[New](module.go) binds Credential renewal records to Runtime's attached sandbox interface. The module exposes `Start` and `Stop` for the background renewal loop.
 
 ## Allowed dependencies
 
@@ -27,12 +27,12 @@ None.
 
 ## Invariants
 
-Credential persists renewal with the existing compare-and-swap operation. Sandbox notification follows a successful save.
+Credential persists a renewal with the existing compare-and-swap operation. The successful save precedes notification. Failed saves keep the rotated login in memory for retry while sharing only the sandbox-safe copy. A later user sign-in takes precedence.
 
 ## In-process state
 
-The manager owns periodic renewal and sandbox notification coordination.
+The manager owns periodic renewal, in-flight requests and pending saves. Stop drains a rotation already in progress and retries any pending save.
 
 ## Tests
 
-Run `go test ./internal/services -run 'TestCodexLogin'` from `server/`.
+Run `go test ./internal/codexlogin/...` from `server/`. The [sandbox continuation test](../services/codex_live_auth_test.go) also covers a live resident during renewal and re-login.
