@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
@@ -25,8 +26,8 @@ func selectSoloConfiguration(db *gorm.DB, agent Agent, configurationID string) (
 	if !modelrouting.HasConfiguration(agent.ModelBinding, id) {
 		return Agent{}, soloErr(http.StatusBadRequest, apperr.ConfigurationNotBound, "model group is not bound to the agent")
 	}
-	configuration, err := NewModelConfigurationService(db).Get(id)
-	if err != nil || configuration.State != models.ModelRoutingStateActive {
+	configuration, err := modelconfig.NewConfigurations(db).Get(id)
+	if err != nil || configuration.State != modelrouting.RoutingActive {
 		return Agent{}, configurationUnavailable()
 	}
 	if _, err := ParseAcpBackend(string(configuration.Backend)); err != nil {

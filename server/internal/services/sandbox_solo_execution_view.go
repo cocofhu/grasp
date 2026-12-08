@@ -4,6 +4,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -19,7 +21,7 @@ func (s *SoloService) turnExecutionSnapshot(row *models.SoloSession, sandboxID u
 				result.ConfigurationID = applied.ConfigurationID
 			}
 		}
-		if result.Backend != models.AcpBackendUnset {
+		if result.Backend != clicatalog.BackendUnset {
 			return result
 		}
 	}
@@ -29,12 +31,12 @@ func (s *SoloService) turnExecutionSnapshot(row *models.SoloSession, sandboxID u
 		result.Backend = agent.AcpBackend
 		result.ConfigurationID = agent.ModelBinding.ConfigurationID
 		if result.ModelID == "" {
-			if configuration, err := NewModelConfigurationService(s.db).Get(result.ConfigurationID); err == nil {
+			if configuration, err := modelconfig.NewConfigurations(s.db).Get(result.ConfigurationID); err == nil {
 				result.ModelID = strings.TrimSpace(configuration.Binding.ModelID)
 			}
 		}
 	}
-	if result.Backend == models.AcpBackendUnset {
+	if result.Backend == clicatalog.BackendUnset {
 		return nil
 	}
 	return result

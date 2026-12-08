@@ -5,15 +5,16 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
 // ModelConnectionHandlers is registered inside the existing authenticated
 // workspace router; it exposes metadata only and never resolves secret values.
 type ModelConnectionHandlers struct {
-	Service *services.ModelConnectionService
+	Service modelconfigapi.Connections
 }
 
 func (h *ModelConnectionHandlers) List(c *gin.Context) {
@@ -36,7 +37,7 @@ func (h *ModelConnectionHandlers) Get(c *gin.Context) {
 
 func (h *ModelConnectionHandlers) Models(c *gin.Context) {
 	models, err := h.Service.DiscoverModels(c.Request.Context(), c.Param("connectionId"))
-	if errors.Is(err, services.ErrModelDiscovery) {
+	if errors.Is(err, modelconfigapi.ErrModelDiscovery) {
 		_ = c.Error(err)
 		writeCodedError(c, apperr.New(http.StatusOK, apperr.ModelDiscoveryFailed, "The models for this connection could not be loaded", nil), gin.H{"models": []modelrouting.Model{}})
 		return
@@ -90,9 +91,9 @@ func (h *ModelConnectionHandlers) Capabilities(c *gin.Context) {
 
 func writeModelConnectionErr(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, services.ErrModelConnectionNotFound), errors.Is(err, services.ErrCredentialNotFound):
+	case errors.Is(err, modelconfigapi.ErrModelConnectionNotFound), errors.Is(err, credentialapi.ErrCredentialNotFound):
 		writeErrorStatus(c, http.StatusNotFound, err)
-	case errors.Is(err, services.ErrModelConnectionInvalid), errors.Is(err, services.ErrModelBindingInvalid):
+	case errors.Is(err, modelconfigapi.ErrModelConnectionInvalid), errors.Is(err, modelconfigapi.ErrModelBindingInvalid):
 		writeErrorStatus(c, http.StatusBadRequest, err)
 	default:
 		writeError(c, apperr.New(http.StatusInternalServerError, apperr.ModelConnectionFailed, "model connection operation failed", nil))

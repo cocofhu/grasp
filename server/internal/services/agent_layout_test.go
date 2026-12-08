@@ -2,7 +2,7 @@ package services
 
 import (
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,7 +17,7 @@ func TestAgentLayoutPersistRoundTrip(t *testing.T) {
 
 	// Save with a custom workspaceDir but no configRoot.
 	in := Agent{
-		AcpBackend: models.AcpBackendCursor,
+		AcpBackend: clicatalog.BackendCursor,
 		Name:       "x-agent",
 		Files:      []AgentFile{{Path: "rules/x.md", Content: "# x"}},
 		Layout:     AgentLayout{WorkspaceDir: "/srv/code"},

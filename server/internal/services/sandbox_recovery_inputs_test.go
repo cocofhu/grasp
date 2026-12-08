@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
@@ -102,7 +103,7 @@ func TestColdRecoveryUsesAppliedToolAfterSwitchAndProcessRestart(t *testing.T) {
 	if err := f.sbx.skills.Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.Create(&models.ModelConfiguration{ID: "recovery-codex", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "selected", ModelID: "primary"}}).Error; err != nil {
+	if err := f.db.Create(&modelconfigtest.Configuration{ID: "recovery-codex", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "selected", ModelID: "primary"}}).Error; err != nil {
 		t.Fatal(err)
 	}
 	row := f.recovery(t)

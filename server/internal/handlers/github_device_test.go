@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -37,7 +38,7 @@ func newDeviceGitHub(t *testing.T, authorized *atomic.Bool) *httptest.Server {
 
 func TestGitHubDeviceRoutesDisabled(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	w := hn.do(http.MethodGet, "/api/workspace/credentials/github/device", nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"enabled":false`) {
 		t.Fatalf("status=%d %s", w.Code, w.Body.String())
@@ -57,7 +58,7 @@ func TestGitHubDeviceRoutesDisabled(t *testing.T) {
 func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	gh := newDeviceGitHub(t, &authorized)
 	svc := services.NewGitHubDeviceFlowService(hn.h.Credentials, func() string { return "cid" })
@@ -112,7 +113,7 @@ func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 func TestGitHubDeviceRoutesSavesCredentialWithoutLeakingToken(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	authorized.Store(true)
 	gh := newDeviceGitHub(t, &authorized)

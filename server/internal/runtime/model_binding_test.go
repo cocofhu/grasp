@@ -57,7 +57,7 @@ func TestApplyModelBindingKeepsSecretSeparateAndClearsPreviousSource(t *testing.
 	if env["ANTHROPIC_API_KEY"] != "" || env["OPENAI_BASE_URL"] != "" || env["CODEBUDDY_BIG_SLOW_MODEL"] != "" || env["CLAUDE_CODE_USE_VERTEX"] != "" || env[EnvACPBridgeServiceTier] != "" || env["GITHUB_TOKEN"] != "git" || env["MCP_URL"] != "mcp" {
 		t.Fatalf("incorrect environment isolation: %v", env)
 	}
-	if _, err := PrepareBoundAuth(models.AcpBackendCodex, env, ""); err != nil {
+	if _, err := PrepareBoundAuth(modelrouting.BackendCodex, env, ""); err != nil {
 		t.Fatalf("connection mode required a platform login: %v", err)
 	}
 	if id := CodexLoginCredentialID(env); id != "key-a" {
@@ -76,7 +76,7 @@ func TestApplyModelBindingFailureDoesNotFallback(t *testing.T) {
 	}); err == nil {
 		t.Fatal("revoked credential accepted")
 	}
-	if _, err := PrepareBoundAuth(models.AcpBackendCodex, map[string]string{EnvModelConnection: "{}"}, ""); err == nil {
+	if _, err := PrepareBoundAuth(modelrouting.BackendCodex, map[string]string{EnvModelConnection: "{}"}, ""); err == nil {
 		t.Fatal("connection without a key accepted")
 	}
 }
@@ -100,7 +100,7 @@ func TestApplyOfficialToolBindingReplacesConnectionAndOtherToolCredentials(t *te
 			if key == "" || env[key] != "selected-test-key" || env[EnvModelCredentialID] != "selected" || env[EnvModelConnection] != "" || env[EnvModelAPIKey] != "" || env["GRASP_OPENCODE_BASE_URL"] != "" || env["GITHUB_TOKEN"] != "git-test-key" {
 				t.Fatal("official selection did not replace the previous model route")
 			}
-			prepared, err := PrepareBoundAuth(models.AcpBackend(tool), env, "")
+			prepared, err := PrepareBoundAuth(modelrouting.Backend(tool), env, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -173,7 +173,7 @@ func TestApplyModelBindingPlatformConfiguration(t *testing.T) {
 	if err := ApplyModelBinding(env, "cursor", nil, nil); err == nil {
 		t.Fatal("unconfigured Agent accepted")
 	}
-	if _, err := PrepareBoundAuth(models.AcpBackendCodex, map[string]string{}, ""); !errors.Is(err, ErrCodexLoginFileMissing) {
+	if _, err := PrepareBoundAuth(modelrouting.BackendCodex, map[string]string{}, ""); !errors.Is(err, ErrCodexLoginFileMissing) {
 		t.Fatalf("platform login gate was lost: %v", err)
 	}
 }
@@ -218,7 +218,7 @@ func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := PrepareBoundAuth(models.AcpBackend(tc.backend), tc.env, "")
+		out, err := PrepareBoundAuth(modelrouting.Backend(tc.backend), tc.env, "")
 		if err != nil || !tc.check(out) {
 			t.Fatalf("%s site %q: %v %v", tc.backend, tc.site, out, err)
 		}
@@ -226,7 +226,7 @@ func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
 }
 
 func TestCodexConnectionAuthErrorDoesNotRequestPlatformLogin(t *testing.T) {
-	c := &acpProvider{backend: models.AcpBackendCodex}
+	c := &acpProvider{backend: modelrouting.BackendCodex}
 	req := NodeReq{RunID: "connection-auth-error", NodeID: "node"}
 	key := c.backendKey(codexLoginKey(req))
 	codexConnectionRuns.Store(key, true)
@@ -256,7 +256,7 @@ func TestSpecResolvesBindingAfterAllUserEnvironmentSources(t *testing.T) {
 		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 			return modelrouting.Resolved{Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "selected", ModelID: "vendor/raw/model"}, CredentialID: "selected-key", Secret: "selected-secret", Connection: &modelrouting.Connection{ID: "selected", Protocol: modelrouting.ProtocolResponses, BaseURL: "https://selected.example/v1", Auth: modelrouting.Auth{Scheme: "bearer"}, Models: []modelrouting.Model{{ID: "vendor/raw/model"}}}}, nil
 		},
-	}, models.AcpBackendCodex).(*acpProvider)
+	}, modelrouting.BackendCodex).(*acpProvider)
 	if got := p.agentConfig("bound"); got.ModelBinding == nil {
 		t.Fatalf("agent config not read: %+v (root %s)", got, root)
 	}
@@ -292,7 +292,7 @@ func TestSpecRequiresExplicitNamedConfiguration(t *testing.T) {
 		p := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID, ProfilesRoot: root, ModelBinding: func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
 			called = true
 			return modelrouting.Resolved{}, nil
-		}}, models.AcpBackendOpenCode).(*acpProvider)
+		}}, modelrouting.BackendOpenCode).(*acpProvider)
 		_, err := p.spec(NodeReq{Config: map[string]any{"agent_profile": "unconfigured"}})
 		if err == nil || !strings.Contains(err.Error(), "model configuration") || called {
 			t.Fatalf("invalid Agent binding reached resolver: called=%v err=%v", called, err)
@@ -315,7 +315,7 @@ func TestSpecNamedConfigurationResolvesCurrentModelAndRejectsMissingConfiguratio
 			}
 			return modelrouting.Resolved{Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "service", ModelID: selected}, CredentialID: "key", Secret: "selected-key", Connection: &modelrouting.Connection{ID: "service", Protocol: modelrouting.ProtocolResponses, BaseURL: "https://models.example/v1", Auth: modelrouting.Auth{Scheme: "bearer"}, Models: []modelrouting.Model{{ID: selected}}}}, nil
 		},
-	}, models.AcpBackendCodex).(*acpProvider)
+	}, modelrouting.BackendCodex).(*acpProvider)
 	req := NodeReq{RunID: "named-config", NodeID: "n", Caps: testPlainCaps, Config: map[string]any{"agent_profile": "named"}}
 	for _, model := range []string{"vendor/main", "vendor/updated"} {
 		selected = model

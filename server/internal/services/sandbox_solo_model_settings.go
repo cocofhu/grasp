@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -141,11 +142,11 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 }
 
 func (s *SoloService) reasoningEfforts(agent Agent, requestedModel string) []string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return nil
 	}
-	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != models.ModelRoutingStateActive || configuration.Backend != models.AcpBackend(strings.TrimSpace(string(agent.AcpBackend))) {
+	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != modelrouting.Backend(strings.TrimSpace(string(agent.AcpBackend))) {
 		return nil
 	}
 	id := strings.TrimSpace(requestedModel)
@@ -156,15 +157,15 @@ func (s *SoloService) reasoningEfforts(agent Agent, requestedModel string) []str
 		return nil
 	}
 	var connection *modelrouting.Connection
-	if configuration.Binding.Kind == models.ModelBindingConnection {
-		value, err := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
-		if err != nil || value.State != models.ModelRoutingStateActive {
+	if configuration.Binding.Kind == modelrouting.BindingConnection {
+		value, err := modelconfig.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
+		if err != nil || value.State != modelrouting.RoutingActive {
 			return nil
 		}
 		connection = &value
 	}
 	efforts := modelrouting.ReasoningEfforts(string(configuration.Backend), id, connection)
-	if configuration.Backend == models.AcpBackendOpenCode {
+	if configuration.Backend == modelrouting.BackendOpenCode {
 		efforts = modelrouting.SessionEffortChoices(efforts, configuration.Binding.ToolSettings.ModelEfforts[id])
 	}
 	return efforts
@@ -189,11 +190,11 @@ func (s *SoloService) lockedEffort(agent Agent, model string) (string, bool) {
 // result means the run uses OpenCode's default. A session can still change the
 // variant afterwards without writing it back here.
 func (s *SoloService) configuredOpenCodeEffort(agent Agent, model string) string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration || strings.TrimSpace(string(agent.AcpBackend)) != string(models.AcpBackendOpenCode) {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(string(agent.AcpBackend)) != string(modelrouting.BackendOpenCode) {
 		return ""
 	}
-	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != models.ModelRoutingStateActive || configuration.Backend != models.AcpBackendOpenCode {
+	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != modelrouting.BackendOpenCode {
 		return ""
 	}
 	id := strings.TrimSpace(model)
@@ -229,11 +230,11 @@ func (s *SoloService) validateReasoningEffort(agent Agent, model, effort string)
 // for that exact current model. It never assigns those choices to another model
 // or writes them into the shared model catalog.
 func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.SoloSession, agent Agent, model string) []string {
-	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != models.AcpBackendDeepSeekHarness || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
+	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != modelrouting.BackendDeepSeekHarness || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
 		return nil
 	}
-	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != models.ModelRoutingStateActive || configuration.Backend != agent.AcpBackend {
+	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != agent.AcpBackend {
 		return nil
 	}
 	id := strings.TrimSpace(model)
@@ -243,9 +244,9 @@ func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.Solo
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, id) {
 		return nil
 	}
-	if configuration.Binding.Kind == models.ModelBindingConnection {
-		connection, err := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
-		if err != nil || connection.State != models.ModelRoutingStateActive {
+	if configuration.Binding.Kind == modelrouting.BindingConnection {
+		connection, err := modelconfig.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
+		if err != nil || connection.State != modelrouting.RoutingActive {
 			return nil
 		}
 		found := false
@@ -440,11 +441,11 @@ func (s *SoloService) resolveChatEffort(ctx context.Context, row *models.SoloSes
 // toolDefaultEffort is the level a platform tool runs the model at when its
 // catalog says; empty otherwise.
 func (s *SoloService) toolDefaultEffort(agent Agent, requestedModel string) string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return ""
 	}
-	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.Binding.Kind != models.ModelBindingPlatform {
+	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	if err != nil || configuration.Binding.Kind != modelrouting.BindingPlatform {
 		return ""
 	}
 	id := strings.TrimSpace(requestedModel)

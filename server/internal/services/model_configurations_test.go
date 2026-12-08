@@ -10,21 +10,25 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
 
-func newModelConfigurationFixture(t *testing.T) (*ModelConnectionService, *ModelConfigurationService, CredentialView, modelrouting.Connection, modelrouting.Configuration) {
+func newModelConfigurationFixture(t *testing.T) (*gorm.DB, modelconfigapi.Connections, modelconfigapi.Configurations, CredentialView, modelrouting.Connection, modelrouting.Configuration) {
 	t.Helper()
-	return modelConfigurationFixtureWithDB(t, newTestDB(t))
+	db := newTestDB(t)
+	connections, configurations, key, connection, configuration := modelConfigurationFixtureWithDB(t, db)
+	return db, connections, configurations, key, connection, configuration
 }
 
-func modelConfigurationFixtureWithDB(t *testing.T, db *gorm.DB) (*ModelConnectionService, *ModelConfigurationService, CredentialView, modelrouting.Connection, modelrouting.Configuration) {
+func modelConfigurationFixtureWithDB(t *testing.T, db *gorm.DB) (modelconfigapi.Connections, modelconfigapi.Configurations, CredentialView, modelrouting.Connection, modelrouting.Configuration) {
 	t.Helper()
 	setCredentialKey(t)
-	connections, configurations := NewModelConnectionService(db), NewModelConfigurationService(db)
-	key := newModelKey(t, NewCredentialService(db), "Saved model key")
+	connections, configurations := modelconfig.NewConnections(db), modelconfig.NewConfigurations(db)
+	key := newModelKey(t, NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), "Saved model key")
 	connection, err := connections.Create(connectionInput(key.ID))
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +101,7 @@ func checkModelConfigurationLifecycleAndMetadata(t *testing.T, db *gorm.DB) {
 		t.Fatalf("updated timestamp = %v, stored timestamp = %v", updated.UpdatedAt, stored.UpdatedAt)
 	}
 	configuration.Backend = "codebuddy"
-	if _, err := configurations.Update(configuration.ID, configuration); !errors.Is(err, ErrModelConfigurationInvalid) {
+	if _, err := configurations.Update(configuration.ID, configuration); !errors.Is(err, modelconfigapi.ErrModelConfigurationInvalid) {
 		t.Fatalf("coding tool changed: %v", err)
 	}
 	stored.Backend, stored.State = "", "disabled"
@@ -108,13 +112,13 @@ func checkModelConfigurationLifecycleAndMetadata(t *testing.T, db *gorm.DB) {
 	if err := configurations.Delete(configuration.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := configurations.Get(configuration.ID); !errors.Is(err, ErrModelConfigurationNotFound) {
+	if _, err := configurations.Get(configuration.ID); !errors.Is(err, modelconfigapi.ErrModelConfigurationNotFound) {
 		t.Fatalf("get deleted: %v", err)
 	}
-	if err := configurations.Delete(configuration.ID); !errors.Is(err, ErrModelConfigurationNotFound) {
+	if err := configurations.Delete(configuration.ID); !errors.Is(err, modelconfigapi.ErrModelConfigurationNotFound) {
 		t.Fatalf("delete missing: %v", err)
 	}
-	if _, err := configurations.Update(configuration.ID, configuration); !errors.Is(err, ErrModelConfigurationNotFound) {
+	if _, err := configurations.Update(configuration.ID, configuration); !errors.Is(err, modelconfigapi.ErrModelConfigurationNotFound) {
 		t.Fatalf("update missing: %v", err)
 	}
 	items, err = configurations.List()
@@ -124,7 +128,7 @@ func checkModelConfigurationLifecycleAndMetadata(t *testing.T, db *gorm.DB) {
 }
 
 func TestModelConfigurationRequiresConcreteValidSource(t *testing.T) {
-	_, configurations, _, connection, configuration := newModelConfigurationFixture(t)
+	_, _, configurations, _, connection, configuration := newModelConfigurationFixture(t)
 	for name, mutate := range map[string]func(*modelrouting.Configuration){
 		"missing name":    func(c *modelrouting.Configuration) { c.Name = " " },
 		"missing backend": func(c *modelrouting.Configuration) { c.Backend = "" },
@@ -143,7 +147,7 @@ func TestModelConfigurationRequiresConcreteValidSource(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			candidate := modelrouting.Configuration{Name: "Candidate", Backend: "opencode", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: connection.Models[0].ID}}
 			mutate(&candidate)
-			if _, err := configurations.Create(candidate); !errors.Is(err, ErrModelConfigurationInvalid) {
+			if _, err := configurations.Create(candidate); !errors.Is(err, modelconfigapi.ErrModelConfigurationInvalid) {
 				t.Fatalf("invalid configuration accepted: %v", err)
 			}
 		})
@@ -154,13 +158,13 @@ func TestModelConfigurationRequiresConcreteValidSource(t *testing.T) {
 }
 
 func TestModelConfigurationResolvesConcreteBindingAndCurrentSecret(t *testing.T) {
-	connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
+	db, connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
 	ref := modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}
 	resolved, err := connections.Resolve("opencode", ref)
 	if err != nil || resolved.Binding.Kind != "connection" || resolved.Binding.ConnectionID != connection.ID || resolved.Secret != "private-model-key" {
 		t.Fatalf("configuration was not expanded: %+v %v", resolved, err)
 	}
-	credentials := NewCredentialService(configurations.db)
+	credentials := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	if _, err := credentials.Update(key.ID, CredentialInput{Value: "rotated-model-key"}); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +189,7 @@ func TestModelConfigurationResolvesConcreteBindingAndCurrentSecret(t *testing.T)
 func TestModelConfigurationFailsClosedAfterReferencesChange(t *testing.T) {
 	for _, reason := range []string{"disabled", "deleted", "different tool", "cleared key", "disabled connection", "deleted connection", "removed model", "corrupt recursive binding", "mixed reference"} {
 		t.Run(reason, func(t *testing.T) {
-			connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
+			db, connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
 			ref := modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}
 			backend := "opencode"
 			var err error
@@ -198,7 +202,7 @@ func TestModelConfigurationFailsClosedAfterReferencesChange(t *testing.T) {
 			case "different tool":
 				backend = "codebuddy"
 			case "cleared key":
-				err = NewCredentialService(configurations.db).Clear(key.ID)
+				err = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Clear(key.ID)
 			case "disabled connection":
 				connection.State = "disabled"
 				_, err = connections.Update(connection.ID, connection)
@@ -209,8 +213,8 @@ func TestModelConfigurationFailsClosedAfterReferencesChange(t *testing.T) {
 				_, err = connections.Update(connection.ID, connection)
 			case "corrupt recursive binding":
 				configuration.Binding = ref
-				row := models.ModelConfiguration(configuration)
-				err = configurations.db.Save(&row).Error
+				row := modelconfigtest.Configuration(configuration)
+				err = db.Save(&row).Error
 			case "mixed reference":
 				ref.ConnectionID = connection.ID
 			}
@@ -231,7 +235,7 @@ func TestModelConfigurationFailsClosedAfterReferencesChange(t *testing.T) {
 }
 
 func TestModelConfigurationAuxiliaryModels(t *testing.T) {
-	connections, configurations, _, connection, _ := newModelConfigurationFixture(t)
+	db, connections, configurations, _, connection, _ := newModelConfigurationFixture(t)
 	connection.Models = append(connection.Models, modelrouting.Model{ID: "vendor/aux-b", Source: "manual"}, modelrouting.Model{ID: "vendor/aux-a", Source: "manual"})
 	updatedConnection, err := connections.Update(connection.ID, connection)
 	if err != nil {
@@ -258,11 +262,11 @@ func TestModelConfigurationAuxiliaryModels(t *testing.T) {
 		{Kind: "connection", ConnectionID: updatedConnection.ID, AuxiliaryModelIDs: []string{"vendor/aux-a"}},
 		{Kind: "connection", ConnectionID: updatedConnection.ID, ModelID: updatedConnection.Models[0].ID, AuxiliaryModelIDs: []string{" "}},
 	} {
-		if _, err := configurations.Create(modelrouting.Configuration{Name: "Bad", Backend: "opencode", Binding: bad}); !errors.Is(err, ErrModelConfigurationInvalid) {
+		if _, err := configurations.Create(modelrouting.Configuration{Name: "Bad", Backend: "opencode", Binding: bad}); !errors.Is(err, modelconfigapi.ErrModelConfigurationInvalid) {
 			t.Fatalf("accepted %+v: %v", bad, err)
 		}
 	}
-	credentials := NewCredentialService(configurations.db)
+	credentials := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	platform, err := credentials.Create(CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor", Value: "cursor-key"})
 	if err != nil {
 		t.Fatal(err)
@@ -278,8 +282,8 @@ func TestModelConfigurationAuxiliaryModels(t *testing.T) {
 }
 
 func TestModelConfigurationStorageErrors(t *testing.T) {
-	_, configurations, _, _, configuration := newModelConfigurationFixture(t)
-	sqlDB, err := configurations.db.DB()
+	db, _, configurations, _, _, configuration := newModelConfigurationFixture(t)
+	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,13 +304,13 @@ func TestModelConfigurationStorageErrors(t *testing.T) {
 func TestInvalidModelConfigurationCanBeDisabledWithoutEditingItsBinding(t *testing.T) {
 	for _, reason := range []string{"cleared credential", "revoked credential", "deleted connection", "removed model"} {
 		t.Run(reason, func(t *testing.T) {
-			connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
+			db, connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
 			var err error
 			switch reason {
 			case "cleared credential":
-				err = NewCredentialService(configurations.db).Clear(key.ID)
+				err = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Clear(key.ID)
 			case "revoked credential":
-				err = NewCredentialService(configurations.db).Revoke(key.ID)
+				err = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Revoke(key.ID)
 			case "deleted connection":
 				err = connections.Delete(connection.ID)
 			case "removed model":
@@ -340,9 +344,9 @@ func TestInvalidModelConfigurationCanBeDisabledWithoutEditingItsBinding(t *testi
 }
 
 func TestModelConfigurationDoesNotReportFailedWritesAsSaved(t *testing.T) {
-	_, configurations, _, _, configuration := newModelConfigurationFixture(t)
+	db, _, configurations, _, _, configuration := newModelConfigurationFixture(t)
 	failure := errors.New("configuration storage unavailable")
-	if err := configurations.db.Callback().Create().Before("gorm:create").Register("reject-model-configuration-create", func(tx *gorm.DB) {
+	if err := db.Callback().Create().Before("gorm:create").Register("reject-model-configuration-create", func(tx *gorm.DB) {
 		if tx.Statement.Table == "model_configurations" {
 			tx.AddError(failure)
 		}
@@ -352,7 +356,7 @@ func TestModelConfigurationDoesNotReportFailedWritesAsSaved(t *testing.T) {
 	if _, err := configurations.Create(configuration); !errors.Is(err, failure) {
 		t.Fatalf("failed create was reported as saved: %v", err)
 	}
-	if err := configurations.db.Callback().Update().Before("gorm:update").Register("reject-model-configuration-update", func(tx *gorm.DB) {
+	if err := db.Callback().Update().Before("gorm:update").Register("reject-model-configuration-update", func(tx *gorm.DB) {
 		if tx.Statement.Table == "model_configurations" {
 			tx.AddError(failure)
 		}

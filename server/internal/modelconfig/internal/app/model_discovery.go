@@ -1,9 +1,8 @@
-package services
+package app
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,15 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 const (
 	jsonLiteralNull = "null"
 )
-
-var ErrModelDiscovery = errors.New("model discovery unavailable")
 
 const (
 	modelDiscoveryTimeout = 20 * time.Second
@@ -35,16 +32,16 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.validateConnection(&connection); err != nil || connection.State != models.ModelRoutingStateActive {
-		return nil, fmt.Errorf("%w: connection is not active or valid", ErrModelDiscovery)
+	if err := s.validateConnection(&connection); err != nil || connection.State != modelrouting.RoutingActive {
+		return nil, fmt.Errorf("%w: connection is not active or valid", api.ErrModelDiscovery)
 	}
 	credential, err := s.modelCredential(connection.CredentialID)
 	if err != nil || !credential.Enabled || credential.RevokedAt != nil || !credential.HasSecret {
-		return nil, fmt.Errorf("%w: credential is unavailable", ErrModelDiscovery)
+		return nil, fmt.Errorf("%w: credential is unavailable", api.ErrModelDiscovery)
 	}
 	secret, err := credential.DecryptSecret()
 	if err != nil || strings.TrimSpace(secret) == "" {
-		return nil, fmt.Errorf("%w: credential is unavailable", ErrModelDiscovery)
+		return nil, fmt.Errorf("%w: credential is unavailable", api.ErrModelDiscovery)
 	}
 	base := strings.TrimRight(connection.BaseURL, "/")
 	if connection.Protocol == modelrouting.ProtocolAnthropic {
@@ -54,7 +51,7 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 	}
 	endpoint, err := url.Parse(base + "/models")
 	if err != nil {
-		return nil, fmt.Errorf("%w: invalid endpoint", ErrModelDiscovery)
+		return nil, fmt.Errorf("%w: invalid endpoint", api.ErrModelDiscovery)
 	}
 	ctx, cancel := context.WithTimeout(ctx, modelDiscoveryTimeout)
 	defer cancel()
@@ -79,7 +76,7 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
 		if err != nil {
-			return nil, fmt.Errorf("%w: invalid request", ErrModelDiscovery)
+			return nil, fmt.Errorf("%w: invalid request", api.ErrModelDiscovery)
 		}
 		req.Header.Set("Accept", "application/json")
 		if connection.Auth.Scheme == modelrouting.AuthAPIKey {
@@ -92,16 +89,16 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 		}
 		response, err := client.Do(req)
 		if err != nil {
-			return nil, fmt.Errorf("%w: request failed; retry or enter a model manually", ErrModelDiscovery)
+			return nil, fmt.Errorf("%w: request failed; retry or enter a model manually", api.ErrModelDiscovery)
 		}
 		if response.StatusCode != http.StatusOK {
 			_ = response.Body.Close()
-			return nil, fmt.Errorf("%w: upstream HTTP %d", ErrModelDiscovery, response.StatusCode)
+			return nil, fmt.Errorf("%w: upstream HTTP %d", api.ErrModelDiscovery, response.StatusCode)
 		}
 		body, readErr := io.ReadAll(io.LimitReader(response.Body, remaining+1))
 		_ = response.Body.Close()
 		if readErr != nil || int64(len(body)) > remaining {
-			return nil, fmt.Errorf("%w: response exceeds the size limit or could not be read", ErrModelDiscovery)
+			return nil, fmt.Errorf("%w: response exceeds the size limit or could not be read", api.ErrModelDiscovery)
 		}
 		remaining -= int64(len(body))
 		var result struct {
@@ -110,11 +107,11 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 			LastID  string          `json:"last_id"`
 		}
 		if err := json.Unmarshal(body, &result); err != nil || len(result.Data) == 0 || result.Data[0] != '[' {
-			return nil, fmt.Errorf("%w: invalid model list response", ErrModelDiscovery)
+			return nil, fmt.Errorf("%w: invalid model list response", api.ErrModelDiscovery)
 		}
 		var rows []json.RawMessage
 		if err := json.Unmarshal(result.Data, &rows); err != nil || len(rows) > modelDiscoveryCount {
-			return nil, fmt.Errorf("%w: invalid or oversized model list", ErrModelDiscovery)
+			return nil, fmt.Errorf("%w: invalid or oversized model list", api.ErrModelDiscovery)
 		}
 		for _, raw := range rows {
 			var row discoveredModel
@@ -129,17 +126,17 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 			models = append(models, model)
 		}
 		if len(models) > modelDiscoveryCount {
-			return nil, fmt.Errorf("%w: model list exceeds the limit", ErrModelDiscovery)
+			return nil, fmt.Errorf("%w: model list exceeds the limit", api.ErrModelDiscovery)
 		}
 		if connection.Protocol != modelrouting.ProtocolAnthropic || !result.HasMore {
 			return models, nil
 		}
 		if result.LastID == "" || result.LastID == after || remaining == 0 {
-			return nil, fmt.Errorf("%w: incomplete model list response", ErrModelDiscovery)
+			return nil, fmt.Errorf("%w: incomplete model list response", api.ErrModelDiscovery)
 		}
 		after = result.LastID
 	}
-	return nil, fmt.Errorf("%w: model list exceeds the page limit", ErrModelDiscovery)
+	return nil, fmt.Errorf("%w: model list exceeds the page limit", api.ErrModelDiscovery)
 }
 
 // Providers often add metadata to the standard list shape. Preserve only
@@ -148,12 +145,12 @@ type discoveredModel map[string]json.RawMessage
 
 func (row discoveredModel) model() modelrouting.Model {
 	model := modelrouting.Model{
-		ID: row.stringValue("id"), Name: row.stringValue("name", "display_name"), Source: models.ModelCatalogSourceDiscovered,
+		ID: row.stringValue("id"), Name: row.stringValue("name", "display_name"), Source: modelrouting.CatalogSourceDiscovered,
 		ContextWindow: row.positiveInt("context_window", "max_input_tokens"),
 		MaxTokens:     row.positiveInt("max_tokens", "max_output_tokens"),
 	}
 	for _, input := range row.stringList("input") {
-		if input == string(models.ModelInputText) || input == string(models.ModelInputImage) {
+		if input == string(modelrouting.InputText) || input == string(modelrouting.InputImage) {
 			model.Input = append(model.Input, input)
 		}
 	}

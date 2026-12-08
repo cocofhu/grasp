@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -36,7 +37,7 @@ var (
 // ProviderRegistry routes agent/react execution to the ExecProvider matching
 // each agent_profile's acpBackend field.
 type ProviderRegistry struct {
-	providers       map[models.AcpBackend]ExecProvider
+	providers       map[clicatalog.Backend]ExecProvider
 	profilesRoot    string
 	sharedAgent     func() SharedAgentView
 	emit            func(runID, nodeID string, events []models.AcpEvent, busy bool)
@@ -86,39 +87,39 @@ func (r *ProviderRegistry) InstallLiveGuard(ctx context.Context, runID, nodeID s
 	}
 }
 
-func (r *ProviderRegistry) backendFor(req NodeReq) (models.AcpBackend, error) {
+func (r *ProviderRegistry) backendFor(req NodeReq) (clicatalog.Backend, error) {
 	profile := models.AgentProfile(req.Config)
 	if profile == "" {
-		return models.AcpBackendUnset, prompts.NewError(prompts.RuntimeNodeUnbound, nil)
+		return clicatalog.BackendUnset, prompts.NewError(prompts.RuntimeNodeUnbound, nil)
 	}
 	if r.profilesRoot == "" {
-		return models.AcpBackendUnset, prompts.NewError(prompts.RuntimeProfilesRootMissing, nil)
+		return clicatalog.BackendUnset, prompts.NewError(prompts.RuntimeProfilesRootMissing, nil)
 	}
 	dir, err := profileDir(r.profilesRoot, profile)
 	if err != nil {
-		return models.AcpBackendUnset, err
+		return clicatalog.BackendUnset, err
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "agent.json"))
 	if err != nil {
-		return models.AcpBackendUnset, prompts.NewError(prompts.RuntimeAgentConfigReadFailed, prompts.Args{"Agent": profile, "Detail": err})
+		return clicatalog.BackendUnset, prompts.NewError(prompts.RuntimeAgentConfigReadFailed, prompts.Args{"Agent": profile, "Detail": err})
 	}
 	var cfg agentFile
 	if err := json.Unmarshal(b, &cfg); err != nil {
-		return models.AcpBackendUnset, prompts.NewError(prompts.RuntimeAgentConfigParseFailed, prompts.Args{"Agent": profile, "Detail": err})
+		return clicatalog.BackendUnset, prompts.NewError(prompts.RuntimeAgentConfigParseFailed, prompts.Args{"Agent": profile, "Detail": err})
 	}
 	if cfg.InheritModel {
 		if r.sharedAgent == nil {
-			return models.AcpBackendUnset, errors.New("workspace default model is not configured")
+			return clicatalog.BackendUnset, errors.New("workspace default model is not configured")
 		}
 		shared := r.sharedAgent()
 		if shared.ModelBinding == nil {
-			return models.AcpBackendUnset, errors.New("workspace default model is not configured")
+			return clicatalog.BackendUnset, errors.New("workspace default model is not configured")
 		}
 		cfg.AcpBackend = shared.AcpBackend
 	}
 	backend, err := ParseBackend(string(cfg.AcpBackend))
 	if err != nil {
-		return models.AcpBackendUnset, fmt.Errorf("Agent %q: %w", profile, err)
+		return clicatalog.BackendUnset, fmt.Errorf("Agent %q: %w", profile, err)
 	}
 	return backend, nil
 }
@@ -156,7 +157,7 @@ func (r *ProviderRegistry) RunAgent(ctx context.Context, req NodeReq) (NodeResul
 		return NodeResult{}, err
 	}
 	log.Debug().Str("run", req.RunID).Str("node", req.NodeID).
-		Str("acpBackend", p.Name()).Str("bridge", AgentRuntimeLabel(models.AcpBackend(p.Name()))).
+		Str("acpBackend", p.Name()).Str("bridge", AgentRuntimeLabel(clicatalog.Backend(p.Name()))).
 		Msg("provider route")
 	return p.RunAgent(ctx, req)
 }

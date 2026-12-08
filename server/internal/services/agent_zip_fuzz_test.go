@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
 func FuzzAgentImportZIP(f *testing.F) {
@@ -41,7 +41,7 @@ func FuzzAgentImportZIP(f *testing.F) {
 		mode := ImportZIPCreate
 		switch shape % 3 {
 		case 1:
-			if err := service.Save(Agent{Name: target, AcpBackend: models.AcpBackendCursor}); err != nil {
+			if err := service.Save(Agent{Name: target, AcpBackend: clicatalog.BackendCursor}); err != nil {
 				t.Fatal(err)
 			}
 			mode = ImportZIPOverwrite

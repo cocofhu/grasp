@@ -2,7 +2,7 @@ package services
 
 import (
 	"errors"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"testing"
 )
 
@@ -10,7 +10,7 @@ func TestProtectedOnboardingAgentDeleteAndRename(t *testing.T) {
 	s := NewAgentService(t.TempDir())
 	names := append(append([]string{}, OnboardingAgentNames...), OnboardingAgentNamesEN...)
 	for _, name := range names {
-		if err := s.Save(Agent{Name: name, AcpBackend: models.AcpBackendCursor}); err != nil {
+		if err := s.Save(Agent{Name: name, AcpBackend: clicatalog.BackendCursor}); err != nil {
 			t.Fatalf("save %s: %v", name, err)
 		}
 		if err := s.Delete(name); !errors.Is(err, ErrProtectedOnboardingAgent) {
@@ -28,7 +28,7 @@ func TestProtectedOnboardingAgentDeleteAndRename(t *testing.T) {
 	}
 
 	fresh := NewAgentService(t.TempDir())
-	if err := fresh.Save(Agent{Name: "scratch", AcpBackend: models.AcpBackendCursor}); err != nil {
+	if err := fresh.Save(Agent{Name: "scratch", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
 	if err := fresh.Rename("scratch", "Deliver"); !errors.Is(err, ErrProtectedOnboardingAgent) {

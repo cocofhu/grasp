@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -26,12 +27,13 @@ import (
 
 // Engine orchestrates workflow runs.
 type Engine struct {
-	db       *gorm.DB
-	provider runtime.ExecProvider
-	host     *mcp.Host
-	store    mcp.Store
-	ledger   ledgerapi.Writer
-	broker   *Broker
+	modelConfigurations modelconfigapi.ConfigurationReader
+	db                  *gorm.DB
+	provider            runtime.ExecProvider
+	host                *mcp.Host
+	store               mcp.Store
+	ledger              ledgerapi.Writer
+	broker              *Broker
 	// sem bounds the number of runs actively executing (in the "running"
 	// state). Its capacity follows the effective max_sandboxes and can be
 	// changed at runtime via SetMaxConcurrent (settings page).
@@ -171,10 +173,11 @@ func (e *Engine) SetReferencePinner(p ReferencePinner) { e.refs = p }
 func (e *Engine) SetPageHub(h *pagebridge.Hub) { e.pageHub = h }
 
 // New builds an engine.
-func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer) *Engine {
+func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader) *Engine {
 	e := &Engine{
 		db: db, provider: provider, host: host, store: store, ledger: ledger,
-		broker: NewBroker(), sem: newSema(maxRuns),
+		modelConfigurations: modelConfigurations,
+		broker:              NewBroker(), sem: newSema(maxRuns),
 		wake: make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},
 		execRuns:    map[string]bool{}, execGen: map[string]uint64{},

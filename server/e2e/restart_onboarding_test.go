@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -51,9 +52,9 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	agents := services.NewAgentService(t.TempDir())
 	shared := services.NewSharedAgentService(t.TempDir())
-	credentials := services.NewCredentialService(db)
-	connections := services.NewModelConnectionService(db)
-	configurations := services.NewModelConfigurationService(db)
+	credentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	connections := modelconfig.NewConnections(db)
+	configurations := modelconfig.NewConfigurations(db)
 	workflows := services.NewWorkflowService(db)
 	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
 		_, err := connections.Resolve(backend, *binding)

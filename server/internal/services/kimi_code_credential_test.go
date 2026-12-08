@@ -2,12 +2,13 @@ package services
 
 import (
 	"errors"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"testing"
 )
 
 func TestKimiCodeRejectsOAuthLoginFile(t *testing.T) {
 	setCredentialKey(t)
-	service := NewCredentialService(newTestDB(t))
+	service := NewCredentialService(newTestDB(t), modelconfig.DeleteConnectionsForCredential)
 	plain, err := service.Create(CredentialInput{
 		Purpose: "tool_auth", ToolID: "kimi_code", Name: "Platform", Value: "sk-kimi-plain-test",
 	})

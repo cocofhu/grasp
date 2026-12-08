@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
@@ -34,7 +36,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	workspace := NewWorkspaceService(db)
 	team := NewTeamService(workspace, skills)
 	initTeamModel(t, team, db)
-	var alternate models.ModelConfiguration
+	var alternate modelconfigtest.Configuration
 	if err := db.First(&alternate, "id = ?", "model-team").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -148,21 +150,21 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 func initTeamModel(t *testing.T, team *TeamService, db *gorm.DB) {
 	t.Helper()
 	setCredentialKey(t)
-	team.Credentials = NewCredentialService(db)
+	team.Credentials = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	credential, err := team.Credentials.Create(CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Team key", Value: "test-key"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := models.ModelConfiguration(modelrouting.Configuration{ID: "model-team", Name: "Team model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: credential.ID, ModelID: "composer-2.5"}})
+	row := modelconfigtest.Configuration(modelrouting.Configuration{ID: "model-team", Name: "Team model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: credential.ID, ModelID: "composer-2.5"}})
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	team.Skills.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := NewModelConnectionService(db).Resolve(backend, *binding)
+		_, err := modelconfig.NewConnections(db).Resolve(backend, *binding)
 		return err
 	})
 	team.Skills.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
-		configuration, err := NewModelConfigurationService(db).Get(binding.ConfigurationID)
+		configuration, err := modelconfig.NewConfigurations(db).Get(binding.ConfigurationID)
 		return string(configuration.Backend), err
 	})
 }
@@ -173,7 +175,7 @@ func TestTeamRequiresSavedModel(t *testing.T) {
 	}
 	agents := NewAgentService(t.TempDir())
 	team := NewTeamService(NewWorkspaceService(db), agents)
-	team.Credentials = NewCredentialService(db)
+	team.Credentials = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	_, err := team.Bootstrap(TeamBootstrapRequest{Prefix: "Demo"})
 	if !errors.Is(err, ErrTeamValidation) {
 		t.Fatalf("want model selection error, got %v", err)

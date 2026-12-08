@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"context"
@@ -6,23 +6,38 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/credential"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 )
 
-func discoveryFixture(t *testing.T, handler http.HandlerFunc, protocol, scheme, prefix string) (*ModelConnectionService, *CredentialService, modelrouting.Connection) {
+func discoveryFixture(t *testing.T, handler http.HandlerFunc, protocol, scheme, prefix string) (modelconfigapi.Connections, *credential.Service, modelrouting.Connection) {
 	t.Helper()
-	setCredentialKey(t)
-	db := newTestDB(t)
-	credentials := NewCredentialService(db)
-	key := newModelKey(t, credentials, "Discovery account")
+	credentialtest.SetKey(t)
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	credentials := credential.New(db, store.DeleteConnectionsForCredential)
+	key, err := credentials.Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Name: "Discovery account", Value: "private-model-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	upstream := httptest.NewServer(handler)
 	t.Cleanup(upstream.Close)
-	service := NewModelConnectionService(db)
+	service := NewModelConnectionService(store.New(db), credentials)
 	connection, err := service.Create(modelrouting.Connection{
 		Name: "Discovery service", ProviderID: "custom", Protocol: protocol,
 		BaseURL: upstream.URL + prefix, CredentialID: key.ID, Auth: modelrouting.Auth{Scheme: modelrouting.AuthScheme(scheme)},
@@ -113,7 +128,7 @@ func TestDiscoverModelsFailsSafelyAndCanRetry(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":[{"id":"retry-worked"}]}`))
 	}, modelrouting.ProtocolChat, "bearer", "/v1")
 	models, err := service.DiscoverModels(context.Background(), connection.ID)
-	if !errors.Is(err, ErrModelDiscovery) || !strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "private-model-key") || len(models) != 0 {
+	if !errors.Is(err, modelconfigapi.ErrModelDiscovery) || !strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "private-model-key") || len(models) != 0 {
 		t.Fatalf("unsafe provider error: %v", err)
 	}
 	fail.Store(false)
@@ -132,7 +147,7 @@ func TestDiscoverModelsNeverFollowsRedirects(t *testing.T) {
 	service, _, connection := discoveryFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target.URL+"/models", http.StatusTemporaryRedirect)
 	}, modelrouting.ProtocolChat, "bearer", "/v1")
-	if _, err := service.DiscoverModels(context.Background(), connection.ID); !errors.Is(err, ErrModelDiscovery) || targetCalls.Load() != 0 {
+	if _, err := service.DiscoverModels(context.Background(), connection.ID); !errors.Is(err, modelconfigapi.ErrModelDiscovery) || targetCalls.Load() != 0 {
 		t.Fatalf("redirect could expose selected authorization: calls=%d %v", targetCalls.Load(), err)
 	}
 }
@@ -142,13 +157,13 @@ func TestDiscoverModelsRejectsUnavailableCredentialAndMissingConnection(t *testi
 	service, credentials, connection := discoveryFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 	}, modelrouting.ProtocolChat, "bearer", "/v1")
-	if _, err := service.DiscoverModels(context.Background(), "missing"); !errors.Is(err, ErrModelConnectionNotFound) {
+	if _, err := service.DiscoverModels(context.Background(), "missing"); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
 		t.Fatalf("missing connection: %v", err)
 	}
 	if err := credentials.Revoke(connection.CredentialID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.DiscoverModels(context.Background(), connection.ID); !errors.Is(err, ErrModelDiscovery) || calls.Load() != 0 {
+	if _, err := service.DiscoverModels(context.Background(), connection.ID); !errors.Is(err, modelconfigapi.ErrModelDiscovery) || calls.Load() != 0 {
 		t.Fatalf("revoked credential reached upstream: calls=%d %v", calls.Load(), err)
 	}
 }
@@ -159,7 +174,7 @@ func TestDiscoverModelsResponseLimitsAndCancellation(t *testing.T) {
 		service, _, connection := discoveryFixture(t, func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(body))
 		}, modelrouting.ProtocolChat, "bearer", "/v1")
-		if _, err := service.DiscoverModels(context.Background(), connection.ID); !errors.Is(err, ErrModelDiscovery) || strings.Contains(err.Error(), "private-model-key") {
+		if _, err := service.DiscoverModels(context.Background(), connection.ID); !errors.Is(err, modelconfigapi.ErrModelDiscovery) || strings.Contains(err.Error(), "private-model-key") {
 			t.Fatalf("invalid response (%d bytes): %v", len(body), err)
 		}
 	}
@@ -168,7 +183,7 @@ func TestDiscoverModelsResponseLimitsAndCancellation(t *testing.T) {
 	}, modelrouting.ProtocolChat, "bearer", "/v1")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := service.DiscoverModels(ctx, connection.ID); !errors.Is(err, ErrModelDiscovery) {
+	if _, err := service.DiscoverModels(ctx, connection.ID); !errors.Is(err, modelconfigapi.ErrModelDiscovery) {
 		t.Fatalf("cancellation ignored: %v", err)
 	}
 }

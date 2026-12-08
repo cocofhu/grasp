@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 )
 
@@ -35,7 +34,7 @@ func (h *Handlers) cliSiteModels(ctx context.Context, backend, site string) ([]c
 }
 
 func (h *Handlers) cliBackendModels(ctx context.Context, backend string) ([]clicatalog.Model, error) {
-	if strings.ToLower(strings.TrimSpace(backend)) == string(models.AcpBackendOpenCode) && h.OpenCodeCatalog != nil {
+	if strings.ToLower(strings.TrimSpace(backend)) == string(clicatalog.BackendOpenCode) && h.OpenCodeCatalog != nil {
 		out := make([]clicatalog.Model, 0)
 		var failure error
 		for _, providerID := range []string{"opencode", "opencode-go"} {

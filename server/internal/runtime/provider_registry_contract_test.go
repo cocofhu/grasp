@@ -4,22 +4,19 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestProviderRegistryKeepsBackendInstances(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
 	root := t.TempDir()
 	registry := NewProviderRegistry(host, Options{InstallationID: testInstallationID, ProfilesRoot: root})
-	backends := []models.AcpBackend{
-		models.AcpBackendCursor, models.AcpBackendClaudeCode, models.AcpBackendCodeBuddy, models.AcpBackendTrae,
-		models.AcpBackendOpenCode, models.AcpBackendCodex, models.AcpBackendDeepSeekHarness, models.AcpBackendKimiCode,
-	}
+	backends := []clicatalog.Backend{clicatalog.BackendCursor, clicatalog.BackendClaudeCode, clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendOpenCode, clicatalog.BackendCodex, clicatalog.BackendDeepSeekHarness, clicatalog.BackendKimiCode}
 	if len(registry.providers) != len(backends) {
 		t.Fatalf("registered backends = %d, want %d", len(registry.providers), len(backends))
 	}
-	managers := make(map[sandboxManager]models.AcpBackend, len(backends))
+	managers := make(map[sandboxManager]clicatalog.Backend, len(backends))
 	for _, name := range backends {
 		t.Run(string(name), func(t *testing.T) {
 			writeProfileInto(t, root, "adapter", fmt.Sprintf(`{"inheritModel":false,"acpBackend":%q}`, name))

@@ -63,7 +63,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	skillsRoot := t.TempDir()
 	skills := NewAgentService(skillsRoot)
 	// Create an agent so sandbox starts can resolve a profile.
-	if err := skills.Save(Agent{Name: "agentA", AcpBackend: models.AcpBackendCursor, ModelBinding: sandboxTestModelBinding(), Files: []AgentFile{{Path: "rules/a.md", Content: "# a"}}}); err != nil {
+	if err := skills.Save(Agent{Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(), Files: []AgentFile{{Path: "rules/a.md", Content: "# a"}}}); err != nil {
 		t.Fatal(err)
 	}
 	ds.host = mcp.NewHost(NewArtifactService(db))

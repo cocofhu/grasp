@@ -3,13 +3,13 @@ package services
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // PreparedExecution is the resident's applied Agent route.
 type PreparedExecution struct {
-	Backend          models.AcpBackend
+	Backend          clicatalog.Backend
 	ModelID          string
 	ConfigurationID  string
 	HasConfiguration bool

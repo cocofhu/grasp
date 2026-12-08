@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -11,7 +12,7 @@ func TestTierOnlyLaunchUsesPrimaryAndCarriesSpeedToVisit(t *testing.T) {
 	graph := launchModelGraph()
 	eng, db, _ := setupEngineGraphP(t, graph)
 	seedLaunchModels(t, db)
-	if err := db.Save(&models.ModelConfiguration{ID: "group", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "login", ModelID: "gpt-6.2-sol"}}).Error; err != nil {
+	if err := db.Save(&modelconfigtest.Configuration{ID: "group", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "login", ModelID: "gpt-6.2-sol"}}).Error; err != nil {
 		t.Fatal(err)
 	}
 	eng.SetAgents(launchAgents())

@@ -4,7 +4,8 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/run/visitselection"
 	"github.com/cocofhu/grasp/internal/visitmodel"
 	"gorm.io/gorm"
@@ -15,8 +16,8 @@ type VisitModelChoice = visitmodel.VisitModelChoice
 func visitModels(db *gorm.DB) visitmodel.Visits {
 	return visitmodel.Visits{
 		Store:         visitselection.New(db),
-		Configuration: NewModelConfigurationService(db).Get,
-		Connection:    NewModelConnectionService(db).Get,
+		Configuration: modelconfig.NewConfigurations(db).Get,
+		Connection:    modelconfig.NewConnections(db).Get,
 		ServiceTiers: func(configID, modelID string) []string {
 			return configuredServiceTiers(db, configID, modelID)
 		},
@@ -60,6 +61,6 @@ func visitResponseError(err error) error {
 	}
 }
 
-func AcceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend models.AcpBackend, err error) {
+func AcceptVisitSelection(db *gorm.DB, agent Agent, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend clicatalog.Backend, err error) {
 	return visitModels(db).Accept(visitGroup(db, agent), configurationID, modelID, effort)
 }

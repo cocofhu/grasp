@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -20,7 +20,7 @@ func TestInstallLiveCodexWithoutHubWritesTokenFreeCopy(t *testing.T) {
 	access := testAccess(3, time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC))
 	body := testCodexLogin(t, access, "rt-fixture")
 	env := map[string]string{runtime.EnvModelCredentialID: "fixture-login"}
-	credential, version, err := s.codex.Install(models.AcpBackendCodex, home, body, env)
+	credential, version, err := s.codex.Install(clicatalog.BackendCodex, home, body, env)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime/adapter/claudecode"
 	"github.com/cocofhu/grasp/internal/runtime/adapter/codebuddy"
 	"github.com/cocofhu/grasp/internal/runtime/adapter/codex"
@@ -29,14 +29,14 @@ func newAgentAdapterRegistry[P any]() *api.Registry[P] {
 	return registry
 }
 
-func buildAgentProviders(host *mcp.Host, opts Options) map[models.AcpBackend]ExecProvider {
+func buildAgentProviders(host *mcp.Host, opts Options) map[clicatalog.Backend]ExecProvider {
 	ctx := context.Background()
 	create := func(_ context.Context, name api.Name) ExecProvider {
-		return newBaseACPProvider(host, opts, models.AcpBackend(name))
+		return newBaseACPProvider(host, opts, clicatalog.Backend(name))
 	}
-	providers := map[models.AcpBackend]ExecProvider{}
+	providers := map[clicatalog.Backend]ExecProvider{}
 	for _, adapter := range newAgentAdapterRegistry[ExecProvider]().Entries() {
-		providers[models.AcpBackend(adapter.Name)] = adapter.Build(ctx, create)
+		providers[clicatalog.Backend(adapter.Name)] = adapter.Build(ctx, create)
 	}
 	return providers
 }

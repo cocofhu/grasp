@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -21,21 +20,21 @@ func NewCodexResidents(hub *runtime.CodexLoginHub) *CodexResidents {
 
 func liveCodexKey(id uint) string { return fmt.Sprintf("sandbox:%d", id) }
 
-func codexLiveAuthPath(backend models.AcpBackend, configRoot string) string {
-	if runtime.NormalizeBackend(string(backend)) != models.AcpBackendCodex {
+func codexLiveAuthPath(backend modelrouting.Backend, configRoot string) string {
+	if runtime.NormalizeBackend(string(backend)) != modelrouting.BackendCodex {
 		return ""
 	}
 	return runtime.CodexAuthPath(configRoot)
 }
 
 // Install writes the token-free Codex login copy into home.
-func (c *CodexResidents) Install(backend models.AcpBackend, home, body string, env map[string]string) (credentialID, version string, err error) {
+func (c *CodexResidents) Install(backend modelrouting.Backend, home, body string, env map[string]string) (credentialID, version string, err error) {
 	return runtime.InstallCodexLoginCopy(context.Background(), c.hub, backend, home, body, env)
 }
 
 // RegisterApplied records the installed copy for pushes from the original Hub.
 // An empty version means the sandbox's copy is unknown.
-func (c *CodexResidents) RegisterApplied(id uint, sb *sandbox.Sandbox, credentialID string, backend models.AcpBackend, configRoot, version string) {
+func (c *CodexResidents) RegisterApplied(id uint, sb *sandbox.Sandbox, credentialID string, backend modelrouting.Backend, configRoot, version string) {
 	key := liveCodexKey(id)
 	path := codexLiveAuthPath(backend, configRoot)
 	if credentialID == "" || path == "" || sb == nil {
@@ -46,7 +45,7 @@ func (c *CodexResidents) RegisterApplied(id uint, sb *sandbox.Sandbox, credentia
 }
 
 // AfterAttach binds a known registration or derives the login for a cold attach.
-func (c *CodexResidents) AfterAttach(id uint, sb *sandbox.Sandbox, backend models.AcpBackend, configRoot string, binding *modelrouting.Binding, resolve func(string, *modelrouting.Binding) (modelrouting.Resolved, error)) {
+func (c *CodexResidents) AfterAttach(id uint, sb *sandbox.Sandbox, backend modelrouting.Backend, configRoot string, binding *modelrouting.Binding, resolve func(string, *modelrouting.Binding) (modelrouting.Resolved, error)) {
 	key := liveCodexKey(id)
 	if c.hub.Registered(key) {
 		c.hub.Bind(key, sb)

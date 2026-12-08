@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -12,7 +13,7 @@ func knownHostsPtr(s string) *string { return &s }
 
 func TestSSHKeyCredentialStoresKnownHosts(t *testing.T) {
 	setCredentialKey(t)
-	s := NewCredentialService(newTestDB(t))
+	s := NewCredentialService(newTestDB(t), modelconfig.DeleteConnectionsForCredential)
 	created, err := s.Create(CredentialInput{Purpose: "ssh", Name: "Deploy key", Value: "synthetic-private-key", KnownHosts: knownHostsPtr("  a.example ssh-ed25519 AAAA\r\nb.example ssh-ed25519 BBBB\r\n")})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +81,7 @@ func TestSSHKeyCredentialStoresKnownHosts(t *testing.T) {
 
 func TestKnownHostsRejectedOutsideSSHKeys(t *testing.T) {
 	setCredentialKey(t)
-	s := NewCredentialService(newTestDB(t))
+	s := NewCredentialService(newTestDB(t), modelconfig.DeleteConnectionsForCredential)
 	if _, err := s.Create(CredentialInput{Purpose: "git", Provider: "github", Name: "GitHub", Value: "token", KnownHosts: knownHostsPtr("host key")}); !errors.Is(err, ErrCredentialPurpose) {
 		t.Fatalf("Git credential accepted known hosts: %v", err)
 	}

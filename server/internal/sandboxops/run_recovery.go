@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	runapi "github.com/cocofhu/grasp/internal/run/api"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -19,7 +20,7 @@ type runRecoveryReader interface {
 
 // RunRecoveryAgent is the Agent configuration selected for an applied visit.
 type RunRecoveryAgent struct {
-	Backend         models.AcpBackend
+	Backend         clicatalog.Backend
 	ConfigurationID string
 }
 

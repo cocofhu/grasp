@@ -25,7 +25,7 @@ type agentExportJSON struct {
 	ModelBinding       *modelrouting.Binding     `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string        `json:"credentialBindings,omitempty"`
 	Name               string                    `json:"name"`
-	AcpBackend         models.AcpBackend         `json:"acpBackend,omitempty"`
+	AcpBackend         modelrouting.Backend      `json:"acpBackend,omitempty"`
 	Language           string                    `json:"language,omitempty"`
 	MCP                []MCPServer               `json:"mcp,omitempty"`
 	Env                map[string]string         `json:"env,omitempty"`

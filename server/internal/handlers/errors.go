@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/services"
@@ -61,11 +62,11 @@ var serviceErrorCodes = []struct {
 	{services.ErrCredentialTarget, apperr.CredentialTargetRequired},
 	{services.ErrCredentialEnvKey, apperr.CredentialEnvKeyInvalid},
 	{services.ErrCredentialNotFound, apperr.CredentialNotFound},
-	{services.ErrModelConfigurationNotFound, apperr.ModelConfigurationNotFound},
-	{services.ErrModelConfigurationInvalid, apperr.ModelConfigRequestInvalid},
-	{services.ErrModelConnectionNotFound, apperr.ModelConnectionNotFound},
-	{services.ErrModelConnectionInvalid, apperr.ModelConnectionRequestInvalid},
-	{services.ErrModelBindingInvalid, apperr.ModelBindingInvalid},
+	{modelconfigapi.ErrModelConfigurationNotFound, apperr.ModelConfigurationNotFound},
+	{modelconfigapi.ErrModelConfigurationInvalid, apperr.ModelConfigRequestInvalid},
+	{modelconfigapi.ErrModelConnectionNotFound, apperr.ModelConnectionNotFound},
+	{modelconfigapi.ErrModelConnectionInvalid, apperr.ModelConnectionRequestInvalid},
+	{modelconfigapi.ErrModelBindingInvalid, apperr.ModelBindingInvalid},
 	{services.ErrInvalidTokenStatsWindow, apperr.StatsWindowInvalid},
 	{services.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
 	{services.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},

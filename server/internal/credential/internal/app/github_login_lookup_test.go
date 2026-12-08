@@ -10,7 +10,7 @@ import (
 
 func TestManualGitHubTokenRecordsAccountForGitHubDotComOnly(t *testing.T) {
 	setCredentialKey(t)
-	s := NewCredentialService(newTestDB(t))
+	s := NewCredentialService(newTestDB(t), nil)
 	var asked []string
 	s.SetGitHubLoginLookup(func(ctx context.Context, token string) string {
 		if _, ok := ctx.Deadline(); !ok {
@@ -60,7 +60,7 @@ func TestManualGitHubTokenRecordsAccountForGitHubDotComOnly(t *testing.T) {
 func TestGitHubTokenRotationConflictRetryLooksUpOnce(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, nil)
 	key, err := s.Create(CredentialInput{Purpose: "git", Provider: "github", Name: "Mine", Value: "ghp_first"})
 	if err != nil {
 		t.Fatal(err)

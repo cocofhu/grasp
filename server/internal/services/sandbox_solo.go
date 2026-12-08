@@ -57,7 +57,7 @@ func (s *SandboxService) OpenSoloSandbox(ctx context.Context, opts SoloSandboxOp
 			return nil, err
 		}
 	} else if agent.ModelBinding != nil {
-		agent.ModelBinding = &modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: agent.ModelBinding.ConfigurationID}
+		agent.ModelBinding = &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: agent.ModelBinding.ConfigurationID}
 	}
 	snapshots := opts.Repos
 	if len(snapshots) == 0 && opts.Project != nil {

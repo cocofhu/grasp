@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -63,7 +64,7 @@ func TestAlignChatRoutePostsOnTheNextTurnAndRollsBack(t *testing.T) {
 	host, port := splitRouteHost(t, srv.URL)
 	acp := sandbox.NewACPClient(host, port).WithPassword("secret").WithBridgeModel("primary").WithExecution(&models.ChatExecution{ModelID: "primary", Backend: "cursor"})
 	acp.SeedBridgeForTest(sandbox.BridgeState{}, "", "")
-	p := &acpProvider{sessions: map[string]*reactSession{}, backend: models.AcpBackendCursor}
+	p := &acpProvider{sessions: map[string]*reactSession{}, backend: clicatalog.BackendCursor}
 	req := NodeReq{RunID: "run", NodeID: "clarify", ChatRoute: &ChatRoute{ModelID: "new", ReasoningEffort: "high", ServiceTier: "fast", Set: true}, AppliedRoute: &ChatRoute{ModelID: "old", ReasoningEffort: "low", Set: true}}
 	p.sessions[reactKey(req)] = &reactSession{sb: &sandbox.Sandbox{Host: host, Port: port, Password: "secret"}, acp: acp}
 
@@ -151,7 +152,7 @@ func TestAlignChatRouteTreatsLostSandboxAsUnaligned(t *testing.T) {
 			if tc.connect {
 				acp.SeedBridgeForTest(sandbox.BridgeState{}, "", "")
 			}
-			p := &acpProvider{sessions: map[string]*reactSession{}, backend: models.AcpBackendCursor}
+			p := &acpProvider{sessions: map[string]*reactSession{}, backend: clicatalog.BackendCursor}
 			req := NodeReq{RunID: "run", NodeID: "clarify", ChatRoute: &ChatRoute{ModelID: "new", ReasoningEffort: "high", Set: true}, AppliedRoute: &ChatRoute{ModelID: "old", ReasoningEffort: "low", Set: true}}
 			p.sessions[reactKey(req)] = &reactSession{sb: &sandbox.Sandbox{Host: host, Port: port, Password: "secret"}, acp: acp}
 
@@ -212,7 +213,7 @@ func TestParkReactSessionRecordsLaunchedModelGroup(t *testing.T) {
 	}))
 	defer srv.Close()
 	host, port := splitRouteHost(t, srv.URL)
-	p := &acpProvider{sessions: map[string]*reactSession{}, live: map[string]liveNodeSandbox{}, backend: models.AcpBackendCursor}
+	p := &acpProvider{sessions: map[string]*reactSession{}, live: map[string]liveNodeSandbox{}, backend: clicatalog.BackendCursor}
 	req := NodeReq{RunID: "run", NodeID: "clarify", ChatRoute: &ChatRoute{ConfigurationID: "grp-b", ModelID: "aux", ReasoningEffort: "high", Set: true}}
 
 	launched := sandbox.NewACPClient(host, port).WithPassword("secret").WithBridgeModel("aux").
@@ -293,7 +294,7 @@ func TestResetLiveChatModelUsesTheSessionChat(t *testing.T) {
 	defer srv.Close()
 	host, port := splitRouteHost(t, srv.URL)
 	acp := sandbox.NewACPClient(host, port).WithPassword("secret").WithChat("node-chat").WithBridgeModel("primary")
-	p := &acpProvider{backend: models.AcpBackendCursor}
+	p := &acpProvider{backend: clicatalog.BackendCursor}
 	if err := p.resetLiveChatModel(context.Background(), &sandbox.Sandbox{Host: host, Port: port, Password: "secret"}, acp); err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +331,7 @@ func TestResetLiveChatModelErrorsWhenSettingsUnread(t *testing.T) {
 	defer srv.Close()
 	host, port := splitRouteHost(t, srv.URL)
 	acp := sandbox.NewACPClient(host, port).WithPassword("secret").WithChat("node-chat").WithBridgeModel("primary")
-	p := &acpProvider{backend: models.AcpBackendCursor}
+	p := &acpProvider{backend: clicatalog.BackendCursor}
 	err := p.resetLiveChatModel(context.Background(), &sandbox.Sandbox{Host: host, Port: port, Password: "secret"}, acp)
 	if err == nil || posts != 0 {
 		t.Fatalf("unread settings treated as primary: err=%v posts=%d", err, posts)

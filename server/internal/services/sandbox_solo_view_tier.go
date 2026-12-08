@@ -1,9 +1,12 @@
 package services
 
-import "github.com/cocofhu/grasp/internal/models"
+import (
+	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
+)
 
 func (s *SoloService) serviceTiers(agent Agent, modelID string) []string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return []string{}
 	}
 	return configuredServiceTiers(s.db, agent.ModelBinding.ConfigurationID, modelID)

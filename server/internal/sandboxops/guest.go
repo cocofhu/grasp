@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatcmd"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
@@ -25,7 +26,7 @@ type GuestChat interface {
 // GuestAgent preserves the raw Agent layout and reads effective settings on demand.
 type GuestAgent struct {
 	WorkspaceDir     string
-	Backend          models.AcpBackend
+	Backend          clicatalog.Backend
 	ConfiguredSkills func() []string
 	ConfigRoot       func() string
 }
