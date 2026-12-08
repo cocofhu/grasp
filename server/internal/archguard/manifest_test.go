@@ -79,18 +79,26 @@ func inventory(fsys fs.FS) ([]sourceFile, error) {
 		if !strings.HasSuffix(filename, ".go") || strings.HasSuffix(filename, "_test.go") {
 			return nil
 		}
-		data, err := fs.ReadFile(fsys, filename)
+		file, err := readSourceFile(fsys, filename)
 		if err != nil {
 			return err
 		}
-		lines := bytes.Count(data, []byte("\n"))
-		if len(data) > 0 && data[len(data)-1] != '\n' {
-			lines++
-		}
-		files = append(files, sourceFile{filename, lines})
+		files = append(files, file)
 		return nil
 	})
 	return files, err
+}
+
+func readSourceFile(filesystem fs.FS, filename string) (sourceFile, error) {
+	data, err := fs.ReadFile(filesystem, filename)
+	if err != nil {
+		return sourceFile{}, err
+	}
+	lines := bytes.Count(data, []byte("\n"))
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		lines++
+	}
+	return sourceFile{filename, lines}, nil
 }
 
 type pathRule struct {
