@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -41,7 +43,7 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 		}
 		incomplete := prompts.Args{"Detail": err}
 		s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", row.ID, models.SoloStatusStopping).
-			Updates(map[string]any{"status": status, "error": failureText(row.Language(), prompts.NewError(prompts.StatusStopIncomplete, incomplete))})
+			Updates(map[string]any{"status": status, "error": prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusStopIncomplete, incomplete))})
 		s.AppendSystem(row.ID, prompts.StatusStopIncomplete, incomplete)
 		s.publishStatus(row.ID)
 		return
@@ -65,7 +67,7 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 			s.publishStatus(row.ID)
 			return
 		}
-		if !errors.Is(err, ErrSoloSandboxGone) {
+		if !errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
 			s.failResume(row, err)
 			return
 		}
@@ -76,7 +78,7 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 
 func (s *SoloService) failResume(row models.SoloSession, err error) {
 	log.Warn().Err(err).Str("session", row.ID).Msg("solo resume failed; session kept stopped")
-	msg := failureText(row.Language(), prompts.NewError(prompts.StatusResumeIncomplete, prompts.Args{"Detail": err}))
+	msg := prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusResumeIncomplete, prompts.Args{"Detail": err}))
 	s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", row.ID, models.SoloStatusStarting).
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": msg})
 	s.publishStatus(row.ID)

@@ -5,9 +5,10 @@ import (
 	"net/http"
 	"testing"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/workspace"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
@@ -21,7 +22,7 @@ func TestCapacityEndpointCountsAllPurposesAndUncertainCleanup(t *testing.T) {
 		}
 	}
 	w := h.do(http.MethodGet, "/api/sandboxes/capacity", nil)
-	var result services.SandboxCapacity
+	var result sandboxapi.Capacity
 	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}

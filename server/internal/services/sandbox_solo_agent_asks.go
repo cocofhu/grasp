@@ -6,14 +6,10 @@ import (
 
 // soloAskRunID is the MCP run namespace of a Solo sandbox ("" when unknown).
 func (s *SoloService) soloAskRunID(sandboxID uint) string {
-	if s.sbx == nil || s.sbx.soloScope == nil || sandboxID == 0 {
+	if s.sbx == nil {
 		return ""
 	}
-	sb, err := s.sbx.Get(sandboxID)
-	if err != nil {
-		return ""
-	}
-	return sb.RunID
+	return s.sbx.SoloAskNamespace(sandboxID)
 }
 
 // takeSoloAsks returns and clears what the Agent raised through ask_question
@@ -22,5 +18,5 @@ func (s *SoloService) takeSoloAsks(runID string) ([]models.ReactQuestion, []mode
 	if runID == "" {
 		return nil, nil
 	}
-	return s.sbx.soloScope.TakeSoloAsks(runID)
+	return s.sbx.TakeSandboxAsks(runID)
 }

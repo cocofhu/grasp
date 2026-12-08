@@ -1,0 +1,113 @@
+package sandboxtest
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/gorilla/websocket"
+)
+
+// ACPServer starts an httptest server whose /ws endpoint speaks enough of
+// the ACP protocol for Connect + ChatStream: it acks connect with a connected
+// frame and answers each chat with one event + prompt_done.
+func ACPServer(t *testing.T) (*httptest.Server, int) {
+	return ACPServerWithConnectGate(t, nil)
+}
+
+func ACPServerWithConnectGate(t *testing.T, gate <-chan struct{}) (*httptest.Server, int) {
+	t.Helper()
+	return ACPServerGatedStream(t, nil, false, gate,
+		map[string]any{
+			"type": "session_update",
+			"update": map[string]any{
+				"sessionUpdate": "agent_message_chunk",
+				"content":       map[string]any{"type": "text", "text": "hi"},
+			},
+		},
+		map[string]any{"type": "prompt_done"},
+	)
+}
+
+// ACPServerFrames sends the supplied event bodies for each chat, through
+// the real ACP client's WebSocket and dispatch path.
+func ACPServerFrames(t *testing.T, frames ...map[string]any) (*httptest.Server, int) {
+	t.Helper()
+	return ACPServerFramesOnChat(t, nil, frames...)
+}
+
+func ACPServerFramesOnChat(t *testing.T, onChat func([]byte), frames ...map[string]any) (*httptest.Server, int) {
+	return ACPServerStream(t, onChat, false, frames...)
+}
+
+func ACPServerStream(t *testing.T, onChat func([]byte), closeAfterChat bool, frames ...map[string]any) (*httptest.Server, int) {
+	t.Helper()
+	return ACPServerGatedStream(t, onChat, closeAfterChat, nil, frames...)
+}
+
+func ACPServerGatedStream(t *testing.T, onChat func([]byte), closeAfterChat bool, gate <-chan struct{}, frames ...map[string]any) (*httptest.Server, int) {
+	t.Helper()
+	up := websocket.Upgrader{}
+	mux := http.NewServeMux()
+	// Mirror the real bridge's unified-auth login: hand out a session cookie so
+	// the platform's WaitForACPReady / ACP client can authenticate before /ws.
+	mux.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "test-cookie", Path: "/"})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"next":"/"}`))
+	})
+	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+		c, err := up.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		generation := 1
+		for {
+			_, msg, err := c.ReadMessage()
+			if err != nil {
+				return
+			}
+			var m struct {
+				Op   string `json:"op"`
+				OpID string `json:"opId"`
+			}
+			_ = json.Unmarshal(msg, &m)
+			const connect, restart, chat = "connect", "restart_agent", "chat"
+			switch m.Op {
+			case connect:
+				if gate != nil {
+					select {
+					case <-gate:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
+			case restart:
+				generation++
+				_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
+			case chat:
+				if onChat != nil {
+					onChat(msg)
+				}
+				for _, frame := range frames {
+					if err := c.WriteJSON(map[string]any{"op": "event", "opId": m.OpID, "data": frame}); err != nil {
+						return
+					}
+				}
+				if closeAfterChat {
+					return
+				}
+			}
+		}
+	})
+	srv := httptest.NewServer(mux)
+	_, portStr, _ := strings.Cut(srv.Listener.Addr().String(), ":")
+	port, _ := strconv.Atoi(portStr)
+	return srv, port
+}

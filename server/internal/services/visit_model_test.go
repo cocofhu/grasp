@@ -1,6 +1,7 @@
 package services
 
 import (
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"testing"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -38,36 +39,36 @@ func TestVisitModelStaysOnTheVisitAndRejectsUnboundModels(t *testing.T) {
 	db.Create(&models.ReactConversation{RunID: "run-1", NodeID: "clarify", Iteration: 2})
 
 	primary := ""
-	choice, err := NewVisitModels(db).Set(agent, "run-1", "clarify", 1, &primary, &primary, &primary, nil)
+	choice, err := visitmodel.New(db).Set(agent, "run-1", "clarify", 1, &primary, &primary, &primary, nil)
 	if err != nil || !choice.CurrentModelSet || choice.CurrentModelID != "" || choice.CurrentConfigurationID != "group-a" {
 		t.Fatalf("selecting the default primary: %+v %v", choice, err)
 	}
 	fast := "composer-fast"
-	choice, err = NewVisitModels(db).Set(agent, "run-1", "clarify", 1, nil, &fast, nil, nil)
+	choice, err = visitmodel.New(db).Set(agent, "run-1", "clarify", 1, nil, &fast, nil, nil)
 	if err != nil || choice.CurrentModelID != "composer-fast" || choice.CurrentConfigurationID != "group-a" {
 		t.Fatalf("auxiliary: %+v %v", choice, err)
 	}
 	composer := "composer"
-	choice, err = NewVisitModels(db).Set(agent, "run-1", "clarify", 1, nil, &composer, nil, nil)
+	choice, err = visitmodel.New(db).Set(agent, "run-1", "clarify", 1, nil, &composer, nil, nil)
 	if err != nil || choice.CurrentModelID != "" || !choice.CurrentModelSet {
 		t.Fatalf("selecting the primary id stores the default: %+v %v", choice, err)
 	}
 	otherGroup := "group-b"
-	choice, err = NewVisitModels(db).Set(agent, "run-1", "clarify", 1, &otherGroup, &primary, &primary, nil)
+	choice, err = visitmodel.New(db).Set(agent, "run-1", "clarify", 1, &otherGroup, &primary, &primary, nil)
 	if err != nil || choice.CurrentConfigurationID != "group-b" || choice.CurrentModelID != "" || choice.Backend != "opencode" {
 		t.Fatalf("other group: %+v %v", choice, err)
 	}
 
 	before := choice
 	missing := "not-bound"
-	if _, err = NewVisitModels(db).Set(agent, "run-1", "clarify", 1, nil, &missing, nil, nil); err == nil {
+	if _, err = visitmodel.New(db).Set(agent, "run-1", "clarify", 1, nil, &missing, nil, nil); err == nil {
 		t.Fatal("unbound model was accepted")
 	}
 	off := "group-off"
-	if _, err = NewVisitModels(db).Set(agent, "run-1", "clarify", 1, &off, &primary, nil, nil); err == nil {
+	if _, err = visitmodel.New(db).Set(agent, "run-1", "clarify", 1, &off, &primary, nil, nil); err == nil {
 		t.Fatal("disabled group was accepted")
 	}
-	reloaded, err := NewVisitModels(db).Get("run-1", "clarify", 1)
+	reloaded, err := visitmodel.New(db).Get("run-1", "clarify", 1)
 	if err != nil || reloaded.CurrentConfigurationID != before.CurrentConfigurationID || reloaded.CurrentModelID != before.CurrentModelID {
 		t.Fatalf("rejected switch changed the stored choice: %+v %v", reloaded, err)
 	}
@@ -81,7 +82,7 @@ func TestVisitModelStaysOnTheVisitAndRejectsUnboundModels(t *testing.T) {
 	if conv.AppliedModelSet {
 		t.Fatal("saving a choice aligned the sandbox")
 	}
-	next, err := NewVisitModels(db).Get("run-1", "clarify", 2)
+	next, err := visitmodel.New(db).Get("run-1", "clarify", 2)
 	if err != nil || next.CurrentModelSet || next.CurrentModelID != "" {
 		t.Fatalf("next visit inherited the choice: %+v %v", next, err)
 	}
@@ -102,22 +103,22 @@ func TestVisitModelRejectsUnavailableEffort(t *testing.T) {
 	db.Create(&models.ReactConversation{RunID: "run-e", NodeID: "clarify", Iteration: 1})
 	empty := ""
 	high := "high"
-	choice, err := NewVisitModels(db).Set(agent, "run-e", "clarify", 1, &empty, &empty, &high, nil)
+	choice, err := visitmodel.New(db).Set(agent, "run-e", "clarify", 1, &empty, &empty, &high, nil)
 	if err != nil || choice.ReasoningEffort != "high" || choice.CurrentModelID != "" {
 		t.Fatalf("effort: %+v %v", choice, err)
 	}
 	nope := "ultra"
-	if _, err = NewVisitModels(db).Set(agent, "run-e", "clarify", 1, nil, nil, &nope, nil); err == nil {
+	if _, err = visitmodel.New(db).Set(agent, "run-e", "clarify", 1, nil, nil, &nope, nil); err == nil {
 		t.Fatal("unknown effort was accepted")
 	}
-	reloaded, err := NewVisitModels(db).Get("run-e", "clarify", 1)
+	reloaded, err := visitmodel.New(db).Get("run-e", "clarify", 1)
 	if err != nil || reloaded.ReasoningEffort != "high" {
 		t.Fatalf("failed effort overwrote the choice: %+v %v", reloaded, err)
 	}
 	if err := db.Model(&models.ReactConversation{}).Where("run_id = ?", "run-e").Update("done", true).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err = NewVisitModels(db).Set(agent, "run-e", "clarify", 1, nil, nil, &empty, nil); err == nil {
+	if _, err = visitmodel.New(db).Set(agent, "run-e", "clarify", 1, nil, nil, &empty, nil); err == nil {
 		t.Fatal("ended visit accepted a switch")
 	}
 }

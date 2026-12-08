@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"reflect"
 	"strings"
 	"sync"
@@ -410,7 +411,7 @@ func TestSoloConfigurationSelectionKeepsCustomLayoutAndRejectsInvalidGroups(t *t
 		t.Fatal(err)
 	}
 	agent := agentapi.Agent{AcpBackend: "cursor", Layout: agentapi.AgentLayout{ConfigRoot: agentcatalog.DefaultConfigRootForBackend("cursor")}, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "default", ConfigurationIDs: []string{"default", configuration.ID}}}
-	selected, err := selectSoloConfiguration(db, agent, configuration.ID)
+	selected, err := visitmodel.SelectConfiguration(db, agent, configuration.ID)
 	if err != nil || selected.AcpBackend != "codex" || selected.Layout.ConfigRoot != agentcatalog.DefaultConfigRootForBackend("codex") || len(selected.ModelBinding.ConfigurationIDs) != 0 {
 		t.Fatalf("execution route: %+v %v", selected, err)
 	}
@@ -418,21 +419,21 @@ func TestSoloConfigurationSelectionKeepsCustomLayoutAndRejectsInvalidGroups(t *t
 		t.Fatal("selection mutated source Agent")
 	}
 	agent.Layout.ConfigRoot = "/custom/config"
-	selected, err = selectSoloConfiguration(db, agent, configuration.ID)
+	selected, err = visitmodel.SelectConfiguration(db, agent, configuration.ID)
 	if err != nil || selected.Layout.ConfigRoot != "/custom/config" {
 		t.Fatalf("custom config root lost: %+v %v", selected, err)
 	}
-	if _, err := selectSoloConfiguration(db, agentapi.Agent{}, configuration.ID); err == nil {
+	if _, err := visitmodel.SelectConfiguration(db, agentapi.Agent{}, configuration.ID); err == nil {
 		t.Fatal("unconfigured Agent accepted")
 	}
 	if err := db.Delete(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := selectSoloConfiguration(db, agent, configuration.ID); err == nil {
+	if _, err := visitmodel.SelectConfiguration(db, agent, configuration.ID); err == nil {
 		t.Fatal("deleted model group accepted")
 	}
 	var se *SoloError
-	if _, err := selectSoloConfiguration(db, agent, "not-bound"); !errors.As(err, &se) {
+	if _, err := visitmodel.SelectConfiguration(db, agent, "not-bound"); !errors.As(err, &se) {
 		t.Fatalf("selection lacks actionable error: %v", err)
 	}
 }
