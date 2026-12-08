@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workspace"
 	"gorm.io/gorm"
 )
 
@@ -662,7 +663,7 @@ func rebucketGlobalModelKey(mk string, unknownAlias string) string {
 		return mk
 	}
 	alias := strings.TrimSpace(unknownAlias)
-	if IsConfiguredUnknownAlias(alias) {
+	if workspace.IsConfiguredUnknownAlias(alias) {
 		return alias
 	}
 	return mk
@@ -1077,7 +1078,7 @@ func buildGlobalModelStats(cur, prev *globalAgg, unknownAlias string, topN int) 
 		}
 		name := m.Name
 		if m.Unknown {
-			if IsConfiguredUnknownAlias(unknownAlias) {
+			if workspace.IsConfiguredUnknownAlias(unknownAlias) {
 				name = unknownAlias
 			}
 		}
@@ -1245,9 +1246,9 @@ func sortOptions(list []GlobalTokenStatsFilterOption) []GlobalTokenStatsFilterOp
 
 // unknownModelAlias is the workspace's configured display model for unknown usage.
 func unknownModelAlias(db *gorm.DB) string {
-	ws, err := loadWorkspace(db)
+	ws, err := workspace.New(db).Workspace()
 	if err != nil {
-		return ResolveUnknownModelDisplayName("")
+		return workspace.ResolveUnknownModelDisplayName("")
 	}
-	return ResolveUnknownModelDisplayName(ws.UnknownModelDisplayName)
+	return workspace.ResolveUnknownModelDisplayName(ws.UnknownModelDisplayName)
 }

@@ -7,6 +7,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workspace"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 func TestWorkspaceMissingRowReportsError(t *testing.T) {
@@ -21,7 +23,7 @@ func TestWorkspaceMissingRowReportsError(t *testing.T) {
 	if err = db.Delete(&models.Workspace{}, "id = ?", models.WorkspaceID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err = svc.Workspace(); !errors.Is(err, ErrWorkspaceMissing) {
+	if _, err = svc.Workspace(); !errors.Is(err, workspaceapi.ErrWorkspaceMissing) {
 		t.Fatal(err)
 	}
 }
@@ -51,9 +53,9 @@ func TestWorkflowDefaultsCannotExposeMaskedSecretWhenClearingFlag(t *testing.T) 
 	if err := svc.Save(&wf); err != nil {
 		t.Fatal(err)
 	}
-	wf.Defaults.Variables = MaskedWorkspaceVars(wf.Defaults.Variables)
+	wf.Defaults.Variables = workspace.MaskedWorkspaceVars(wf.Defaults.Variables)
 	wf.Defaults.Variables[0].Secret = false
-	if err := svc.Save(&wf); !errors.Is(err, ErrSecretPlaceholderOnPublicValue) {
+	if err := svc.Save(&wf); !errors.Is(err, workspaceapi.ErrSecretPlaceholderOnPublicValue) {
 		t.Fatalf("masked secret was exposed: %v", err)
 	}
 	wf.Defaults.Variables[0].Value = ""

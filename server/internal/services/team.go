@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/google/uuid"
 )
@@ -62,7 +63,7 @@ type TeamBootstrapSession struct {
 
 // TeamService orchestrates Create Agent Team bootstrap + scoped template creates.
 type TeamService struct {
-	Workspace *WorkspaceService
+	Workspace workspaceapi.ProfileReader
 	Skills    *AgentService
 	// Credentials resolves the selected model references.
 	Credentials *CredentialService
@@ -73,7 +74,7 @@ type TeamService struct {
 }
 
 // NewTeamService wires dependencies.
-func NewTeamService(workspace *WorkspaceService, skills *AgentService) *TeamService {
+func NewTeamService(workspace workspaceapi.ProfileReader, skills *AgentService) *TeamService {
 	return &TeamService{
 		Workspace:  workspace,
 		Skills:     skills,
@@ -167,8 +168,15 @@ type normalizedTeamReq struct {
 	Env                   map[string]string
 }
 
+func (s *TeamService) readWorkspace() (workspaceapi.Profile, error) {
+	if s.Workspace == nil {
+		return workspaceapi.Profile{}, workspaceapi.ErrWorkspaceMissing
+	}
+	return s.Workspace.Workspace()
+}
+
 func (s *TeamService) normalizeRequest(req TeamBootstrapRequest) (normalizedTeamReq, error) {
-	workspace, err := s.Workspace.Workspace()
+	workspace, err := s.readWorkspace()
 	if err != nil {
 		return normalizedTeamReq{}, err
 	}
@@ -210,7 +218,7 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 	}
 
 	s.appendEvent(sessionID, "sys", "preparing workspace "+req.WorkspaceName)
-	ws, err := s.Workspace.Workspace()
+	ws, err := s.readWorkspace()
 	if err != nil {
 		fail(err)
 		return

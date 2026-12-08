@@ -1,27 +1,17 @@
-package services
+package workspace
 
 import (
-	"net/http"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 // SecretMask is the placeholder returned for secret values on read and accepted
 // on write to mean "keep the previously stored plaintext".
-const SecretMask = "****"
-
-var (
-	// ErrSecretPlaceholderOnNewKey is returned when a new/renamed key is saved with only the mask.
-	ErrSecretPlaceholderOnNewKey = apperr.New(http.StatusBadRequest, apperr.SecretPlaceholderNewKey, "a new or renamed key cannot keep the masked value", nil)
-	// ErrSecretPlaceholderOnPublicValue prevents a masked secret from becoming
-	// readable merely because its Secret flag was cleared.
-	ErrSecretPlaceholderOnPublicValue = apperr.New(http.StatusBadRequest, apperr.SecretPlaceholderPublicValue, "a value that is no longer secret cannot keep the mask", nil)
-	// ErrUnknownModelDisplayNameTooLong is returned when the alias exceeds 64 runes.
-	ErrUnknownModelDisplayNameTooLong = apperr.New(http.StatusBadRequest, apperr.ModelDisplayNameTooLong, "the display name can have at most 64 characters", nil)
-)
+const SecretMask = textutil.SecretMask
 
 // UnknownModelDisplayNameMaxLen is the max rune length for UnknownModelDisplayName.
 const UnknownModelDisplayNameMaxLen = 64
@@ -34,7 +24,7 @@ func NormalizeUnknownModelDisplayName(raw string) (string, error) {
 		return "", nil
 	}
 	if utf8.RuneCountInString(v) > UnknownModelDisplayNameMaxLen {
-		return "", ErrUnknownModelDisplayNameTooLong
+		return "", api.ErrUnknownModelDisplayNameTooLong
 	}
 	return v, nil
 }
@@ -54,7 +44,7 @@ func IsConfiguredUnknownAlias(alias string) bool {
 	return v != "" && v != models.TokenUsageModelUnknown && v != models.TokenUsageModelUnknownDisplay
 }
 
-func sanitizeWorkspaceVars(in []models.WorkspaceVariable) ([]models.WorkspaceVariable, error) {
+func SanitizeVars(in []models.WorkspaceVariable) ([]models.WorkspaceVariable, error) {
 	out := make([]models.WorkspaceVariable, 0, len(in))
 	seen := map[string]struct{}{}
 	for _, v := range in {
@@ -71,14 +61,14 @@ func sanitizeWorkspaceVars(in []models.WorkspaceVariable) ([]models.WorkspaceVar
 			v.Type = models.VariableTypeString
 		}
 		if v.Value == SecretMask {
-			return nil, ErrSecretPlaceholderOnNewKey
+			return nil, api.ErrSecretPlaceholderOnNewKey
 		}
 		out = append(out, v)
 	}
 	return out, nil
 }
 
-func mergeWorkspaceVars(existing, incoming []models.WorkspaceVariable) ([]models.WorkspaceVariable, error) {
+func MergeVars(existing, incoming []models.WorkspaceVariable) ([]models.WorkspaceVariable, error) {
 	byName := make(map[string]models.WorkspaceVariable, len(existing))
 	for _, v := range existing {
 		byName[v.Name] = v
@@ -102,7 +92,7 @@ func mergeWorkspaceVars(existing, incoming []models.WorkspaceVariable) ([]models
 			if old, ok := byName[n]; ok {
 				if old.Secret && !v.Secret {
 					if v.Value == SecretMask {
-						return nil, ErrSecretPlaceholderOnPublicValue
+						return nil, api.ErrSecretPlaceholderOnPublicValue
 					}
 					// Empty/nil is the editor's explicit clear when changing a
 					// secret to a public value; never reveal the stored secret.
@@ -110,7 +100,7 @@ func mergeWorkspaceVars(existing, incoming []models.WorkspaceVariable) ([]models
 					v.Value = old.Value
 				}
 			} else if v.Value == SecretMask {
-				return nil, ErrSecretPlaceholderOnNewKey
+				return nil, api.ErrSecretPlaceholderOnNewKey
 			}
 		}
 		out = append(out, v)
