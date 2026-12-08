@@ -32,6 +32,8 @@ import (
 	"github.com/cocofhu/grasp/internal/project"
 
 	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
@@ -147,18 +149,16 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	}
 	issues := previewtest.NewIssues(db, nil)
 	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), issues)
-	auditSvc := services.NewAuditService(db)
-	eng.SetAuditRecorder(func(rec services.AuditRecord) {
-		auditSvc.Record(rec)
-	})
+	auditSvc := audit.New(db)
+	eng.SetAuditRecorder(auditSvc.Record)
 	runShareView := shareview.New(db)
 	shareModule := share.New(db, share.RunReaders{
 		Runs: runShareView, Gates: runShareView, Reviews: runShareView,
 	}, func(entry share.AuditEntry) {
-		auditSvc.Record(services.AuditRecord{
-			Actor: services.ActorFromUsername(entry.ActorUsername), CallerKind: entry.CallerKind,
+		auditSvc.Record(auditapi.Record{
+			Actor: audit.ActorFromUsername(entry.ActorUsername), CallerKind: string(entry.CallerKind),
 			Action: entry.Action, ResourceType: "gate_share", ResourceID: entry.NodeID,
-			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: models.AuditOutcomeOK,
+			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: string(models.AuditOutcomeOK),
 			Summary: entry.Summary, Payload: entry.Payload,
 		})
 	})

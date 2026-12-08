@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -102,30 +103,30 @@ func (s *SoloService) publishStatus(id string) {
 	}, chatsession.KeepNone)
 }
 
-func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (ArtifactTurn, error) {
+func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (artifact.Turn, error) {
 	if nodeID != models.SoloNodeID {
-		return ArtifactTurn{}, errors.New("invalid Solo node")
+		return artifact.Turn{}, errors.New("invalid Solo node")
 	}
 	var sb models.Sandbox
 	if err := s.db.Where("run_id = ? AND purpose = ? AND status = ?", runID, models.SandboxPurposeSolo, models.SandboxStatusRunning).First(&sb).Error; err != nil {
-		return ArtifactTurn{}, err
+		return artifact.Turn{}, err
 	}
 	var session models.SoloSession
 	if err := s.db.Where("id = ? AND sandbox_id = ? AND status = ?", sb.ThreadID, sb.ID, models.SoloStatusRunning).First(&session).Error; err != nil {
-		return ArtifactTurn{}, err
+		return artifact.Turn{}, err
 	}
 	c := s.lookup(sb.ThreadID)
 	if c == nil {
-		return ArtifactTurn{}, errors.New("there is no active Solo turn")
+		return artifact.Turn{}, errors.New("there is no active Solo turn")
 	}
 	v := c.sess.View()
 	if !v.HasActive || v.Active == nil || v.Active.Command.ChangesContext() {
-		return ArtifactTurn{}, errors.New("there is no active Solo turn")
+		return artifact.Turn{}, errors.New("there is no active Solo turn")
 	}
-	return ArtifactTurn{SessionID: sb.ThreadID, TurnID: v.Active.ID, SandboxID: sb.ID, ContextID: session.ContextID}, nil
+	return artifact.Turn{SessionID: sb.ThreadID, TurnID: v.Active.ID, SandboxID: sb.ID, ContextID: session.ContextID}, nil
 }
 
-func (s *SoloService) ArtifactDelivered(_, _ string, turn ArtifactTurn, file models.ArtifactAttachment) {
+func (s *SoloService) ArtifactDelivered(_, _ string, turn artifact.Turn, file models.ArtifactAttachment) {
 	if c := s.lookup(turn.SessionID); c != nil {
 		c.stream.Session(string(SoloEventArtifact), map[string]any{"userMsgId": turn.TurnID, "file": file}, chatsession.KeepAppend)
 	}

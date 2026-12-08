@@ -16,6 +16,7 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -26,7 +27,6 @@ import (
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
@@ -121,7 +121,7 @@ type Engine struct {
 
 	// auditRecorder, when set, receives lifecycle events
 	// (run terminal states, gate decisions). Fail-open is the recorder's job.
-	auditRecorder func(rec services.AuditRecord)
+	auditRecorder func(rec auditapi.Record)
 
 	issues previewapi.GateFeedback
 
@@ -262,11 +262,11 @@ func (e *Engine) SetShareRevoker(r shareapi.Revocations) {
 }
 
 // SetAuditRecorder wires audit recording for run lifecycle / gate events.
-func (e *Engine) SetAuditRecorder(fn func(rec services.AuditRecord)) {
+func (e *Engine) SetAuditRecorder(fn func(rec auditapi.Record)) {
 	e.auditRecorder = fn
 }
 
-func (e *Engine) recordAudit(rec services.AuditRecord) {
+func (e *Engine) recordAudit(rec auditapi.Record) {
 	if e == nil || e.auditRecorder == nil {
 		return
 	}

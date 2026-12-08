@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/preview/previewtest"
 
@@ -38,7 +40,7 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 	})
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
-	hostMCP := mcp.NewHost(services.NewArtifactService(db))
+	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
 	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	preview := previewtest.New(db, mgr, preview.Options{})
 	hostMCP.SetPreviewStore(preview)
@@ -80,7 +82,7 @@ func TestSandboxVNCDisabledPaths(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
-	hostMCP := mcp.NewHost(services.NewArtifactService(db))
+	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
 	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 
 	h := &Handlers{Sbx: sbx} // Browser nil

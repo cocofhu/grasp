@@ -1,4 +1,4 @@
-package services
+package notification_test
 
 import (
 	"fmt"
@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/notification"
+	"github.com/cocofhu/grasp/internal/notification/api"
+	"github.com/cocofhu/grasp/internal/run"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -44,14 +47,22 @@ func seedTerminalRun(t *testing.T, db *gorm.DB, id string, status models.RunStat
 	}
 }
 
+func listNotifications(svc *notification.Service, username string) ([]api.Item, error) {
+	res, err := svc.ListPage(username, "all", 1, 1<<31-1)
+	if err != nil {
+		return nil, err
+	}
+	return res.Items, nil
+}
+
 func TestNotificationListFirstAccessHistoryRead(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := NewNotificationService(db, nil)
+	svc := notification.New(db, run.New(db))
 	past := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	seedTerminalRun(t, db, "old-1", "completed", "历史完成", past, 60)
 	seedTerminalRun(t, db, "old-2", "failed", "历史失败", past.Add(time.Hour), 30)
 
-	items, err := svc.List("alice")
+	items, err := listNotifications(svc, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +78,7 @@ func TestNotificationListFirstAccessHistoryRead(t *testing.T) {
 		}
 	}
 
-	again, err := svc.List("alice")
+	again, err := listNotifications(svc, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +99,7 @@ func TestNotificationListFirstAccessHistoryRead(t *testing.T) {
 
 func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := NewNotificationService(db, nil)
+	svc := notification.New(db, run.New(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	seedTerminalRun(t, db, "a", "completed", "A", start, 1)
 	seedTerminalRun(t, db, "b", "failed", "B", start.Add(time.Hour), 1)
@@ -101,7 +112,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, err := svc.List("alice")
+	items, err := listNotifications(svc, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +138,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 		t.Fatalf("idempotent insert grew rows: %d", n)
 	}
 
-	alice, err := svc.List("alice")
+	alice, err := listNotifications(svc, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +155,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 		t.Fatalf("alice after mark a: %+v", alice)
 	}
 
-	bob, err := svc.List("bob")
+	bob, err := listNotifications(svc, "bob")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +173,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 
 func TestNotificationMarkAllReadScansPool(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := NewNotificationService(db, nil)
+	svc := notification.New(db, run.New(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	seedTerminalRun(t, db, "a", "completed", "A", start, 1)
 	seedTerminalRun(t, db, "b", "failed", "B", start.Add(time.Minute), 1)
@@ -177,7 +188,7 @@ func TestNotificationMarkAllReadScansPool(t *testing.T) {
 	if err := svc.MarkAllRead("alice"); err != nil {
 		t.Fatal(err)
 	}
-	items, err := svc.List("alice")
+	items, err := listNotifications(svc, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +226,7 @@ func TestNotificationSurviveReopen(t *testing.T) {
 	if err := db1.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.Run{}); err != nil {
 		t.Fatal(err)
 	}
-	svc1 := NewNotificationService(db1, nil)
+	svc1 := notification.New(db1, run.New(db1))
 	if err := svc1.MarkRead("alice", "persist-me"); err != nil {
 		t.Fatal(err)
 	}
@@ -238,8 +249,8 @@ func TestNotificationSurviveReopen(t *testing.T) {
 
 func TestNotificationValidation(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := NewNotificationService(db, nil)
-	if _, err := svc.List("  "); err == nil {
+	svc := notification.New(db, run.New(db))
+	if _, err := listNotifications(svc, "  "); err == nil {
 		t.Fatal("expected username required")
 	}
 	if err := svc.MarkRead("alice", "  "); err == nil {
@@ -249,7 +260,7 @@ func TestNotificationValidation(t *testing.T) {
 
 func TestNotificationListPageBeyondFifty(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := NewNotificationService(db, nil)
+	svc := notification.New(db, run.New(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 55; i++ {
 		seedTerminalRun(t, db, fmt.Sprintf("run-%02d", i), "completed", fmt.Sprintf("N%d", i),
@@ -290,7 +301,7 @@ func TestNotificationListPageBeyondFifty(t *testing.T) {
 
 func TestNotificationListPageFilterAndCounts(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := NewNotificationService(db, nil)
+	svc := notification.New(db, run.New(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	seedTerminalRun(t, db, "a", "completed", "A", start, 1)
 	seedTerminalRun(t, db, "b", "failed", "B", start.Add(time.Minute), 1)
@@ -325,7 +336,7 @@ func TestNotificationListPageFilterAndCounts(t *testing.T) {
 
 func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := NewNotificationService(db, nil)
+	svc := notification.New(db, run.New(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 60; i++ {
 		seedTerminalRun(t, db, fmt.Sprintf("run-%02d", i), "completed", fmt.Sprintf("N%d", i),
@@ -367,7 +378,7 @@ func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 
 func TestNotificationListSortsByFinishedDesc(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := NewNotificationService(db, nil)
+	svc := notification.New(db, run.New(db))
 	// a starts earlier but finishes later (1h); b finishes 1 min after its start.
 	aStart := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	bStart := time.Date(2026, 8, 10, 13, 0, 0, 0, time.UTC)
@@ -380,7 +391,7 @@ func TestNotificationListSortsByFinishedDesc(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	items, err := svc.List("alice")
+	items, err := listNotifications(svc, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}

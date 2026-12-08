@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 
 	preview "github.com/cocofhu/grasp/internal/preview"
@@ -25,7 +27,6 @@ import (
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/share/sharetest"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -99,7 +100,7 @@ func setupVisitorEngine(t *testing.T) (*Engine, *gorm.DB, *visitorFake) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	p := &visitorFake{fakeProvider: &fakeProvider{host: host}}
 	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))

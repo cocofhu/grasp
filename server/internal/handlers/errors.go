@@ -12,10 +12,12 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
+	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/services"
@@ -49,11 +51,11 @@ var serviceErrorCodes = []struct {
 	{chatsession.ErrItemActive, apperr.QueueItemActive},
 	{runmodule.ErrRunNotFound, apperr.RunNotFound},
 	{workflowapi.ErrWorkflowNotFound, apperr.WorkflowNotFound},
-	{services.ErrArtifactNotFound, apperr.ArtifactRecordNotFound},
+	{artifact.ErrNotFound, apperr.ArtifactRecordNotFound},
 	{agentcatalog.ErrInvalidAgentName, apperr.AgentNameInvalid},
 	{agentcatalog.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
 	{agentcatalog.ErrInvalidAgent, apperr.AgentInvalid},
-	{services.ErrArtifactRunNotTerminal, apperr.ArtifactDeleteRunActive},
+	{artifact.ErrRunNotTerminal, apperr.ArtifactDeleteRunActive},
 	{runmodule.ErrRunNotDeletable, apperr.RunDeleteActive},
 	{workflowapi.ErrWorkflowVersionNotFound, apperr.WorkflowVersionNotFound},
 	{services.ErrTeamValidation, apperr.TeamSetupInvalid},
@@ -78,8 +80,8 @@ var serviceErrorCodes = []struct {
 	{reporting.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
 	{reporting.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},
 	{reporting.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
-	{services.ErrNotificationRunIDRequired, apperr.NotificationRunRequired},
-	{services.ErrNotificationUsernameRequired, apperr.AuthenticationRequired},
+	{notificationapi.ErrRunIDRequired, apperr.NotificationRunRequired},
+	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
 	{services.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},
 	{models.ErrInvalidRunTag, apperr.RunTagInvalid},
 }

@@ -27,7 +27,6 @@ See the [module manifest](../../modules.json). This phase uses the existing tabl
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
 - `mcp`
-- `preview`
 - `run`
 - `workflow`
 <!-- END GENERATED: allowed dependencies -->

@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/models"
@@ -158,7 +159,7 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 	if !reflect.DeepEqual(run.Repos, []models.SessionRepo{frozen}) || !reflect.DeepEqual(solo.Repos, []models.SessionRepo{frozen}) {
 		t.Fatalf("frozen Run/Solo repositories changed: %+v, %+v", run.Repos, solo.Repos)
 	}
-	events, err := hn.h.Audit.ListAllMatching(services.AuditListFilter{Action: models.AuditActionWorkspaceConfig}, 10)
+	events, err := hn.h.Audit.ListAllMatching(auditapi.Filter{Action: models.AuditActionWorkspaceConfig}, 10)
 	if err != nil || len(events) != 3 {
 		t.Fatalf("project audit: %+v, err %v", events, err)
 	}

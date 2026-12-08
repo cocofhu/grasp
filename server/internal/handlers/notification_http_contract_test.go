@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/notification"
+	"github.com/cocofhu/grasp/internal/run"
 )
 
 func TestM4NotificationHTTPContract(t *testing.T) {
@@ -19,7 +20,7 @@ func TestM4NotificationHTTPContract(t *testing.T) {
 	contract.request("unavailable_list", http.MethodGet, path, nil, http.StatusServiceUnavailable)
 	contract.request("unavailable_mark_read", http.MethodPost, path+"/read", map[string]any{"runId": "sentinel"}, http.StatusServiceUnavailable)
 	contract.request("unavailable_mark_all", http.MethodPost, path+"/read-all", nil, http.StatusServiceUnavailable)
-	hn.h.Notifications = services.NewNotificationService(hn.db, nil)
+	hn.h.Notifications = notification.New(hn.db, run.New(hn.db))
 
 	anonymous := httptest.NewRecorder()
 	hn.r.ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, path, nil))

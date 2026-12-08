@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -96,7 +98,7 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *
 	}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcp.NewHost(NewArtifactService(db))
+	host := mcp.NewHost(artifact.NewLegacyService(db))
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
 		ProfilesRoot: root, MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
 		ModelBinding: sandboxTestModelResolver,
