@@ -677,6 +677,42 @@ paths:
         '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /embed-api/solo/{runId}/chat:
+    servers: [{url: /}]
+    get:
+      operationId: connectSoloEmbedChat
+      tags: [soloflow]
+      summary: Open the embedded drawer's Solo chat subscription
+      description: The token is bound to the current owned Solo sandbox. The worker keeps running when the subscription closes.
+      security: [{SoloDrawerWebSocket: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+        - {$ref: '#/components/parameters/SoloChatAfter'}
+        - {name: Origin, in: header, required: true, schema: {type: string}, description: The current Grasp origin.}
+      responses:
+        '101':
+          description: The Solo WebSocket was negotiated with the fixed subprotocol.
+          headers:
+            Sec-WebSocket-Protocol:
+              schema: {type: string, enum: [grasp-solo-embed]}
+        '400':
+          description: The drawer credential was accepted and the request did not negotiate a WebSocket upgrade.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            text/plain:
+              schema: {type: string}
+        '401':
+          description: The required origin or subprotocol is missing, or the drawer token is invalid for the current binding. Token validation failures include Cache-Control no-store.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueEmbedInvalid'}
+        '404':
+          description: The owned session disappeared between credential validation and subscription.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
   /embed-api/solo/{runId}/turns:
     servers: [{url: /}]
     post:
@@ -1947,6 +1983,32 @@ paths:
         '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
         '500':
           description: The dashboard is unavailable (dashboard_unavailable), or a storage query failed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/chat:
+    get:
+      operationId: connectSoloChat
+      tags: [soloflow]
+      summary: Open the browser's Solo chat subscription
+      description: The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running.
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+        - {$ref: '#/components/parameters/SoloChatAfter'}
+      responses:
+        '101':
+          description: The Solo WebSocket was negotiated.
+        '400': {$ref: '#/components/responses/SoloChatInvalidUpgrade'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The session is missing or belongs to a different user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: Solo is unavailable.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ArtifactError'}
@@ -5800,6 +5862,11 @@ components:
       type: apiKey
       in: cookie
       name: cf_session
+    SoloDrawerWebSocket:
+      type: apiKey
+      in: header
+      name: Sec-WebSocket-Protocol
+      description: The list contains grasp-solo-embed followed by the scoped drawer session token. Only grasp-solo-embed is returned in the response.
     SoloEmbedBearer:
       type: http
       scheme: bearer
@@ -5838,6 +5905,11 @@ components:
                 properties:
                   status: {type: string, enum: [shutting_down]}
                   grace_remaining_seconds: {type: integer}
+    SoloChatInvalidUpgrade:
+      description: The request did not negotiate a WebSocket upgrade.
+      content:
+        text/plain:
+          schema: {type: string}
     SoloQueueEmbedUnauthorized:
       description: The drawer credential is absent or outside the currently owned Solo sandbox scope.
       headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
@@ -6462,6 +6534,11 @@ components:
     V1ArtifactContentTypeOptions:
       schema: { type: string, enum: [nosniff] }
   parameters:
+    SoloChatAfter:
+      name: after
+      in: query
+      schema: {type: integer}
+      description: Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available.
     SoloQueueSessionID:
       name: id
       in: path

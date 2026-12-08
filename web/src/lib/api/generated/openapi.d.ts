@@ -388,6 +388,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/embed-api/solo/{runId}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open the embedded drawer's Solo chat subscription
+         * @description The token is bound to the current owned Solo sandbox. The worker keeps running when the subscription closes.
+         */
+        get: operations["connectSoloEmbedChat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/embed-api/solo/{runId}/turns": {
         parameters: {
             query?: never;
@@ -1138,6 +1158,26 @@ export interface paths {
         };
         /** Read workspace execution counts and token totals */
         get: operations["getPlatformStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open the browser's Solo chat subscription
+         * @description The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running.
+         */
+        get: operations["connectSoloChat"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4026,6 +4066,15 @@ export interface components {
                 };
             };
         };
+        /** @description The request did not negotiate a WebSocket upgrade. */
+        SoloChatInvalidUpgrade: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
         /** @description The drawer credential is absent or outside the currently owned Solo sandbox scope. */
         SoloQueueEmbedUnauthorized: {
             headers: {
@@ -5017,6 +5066,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
+        SoloChatAfter: number;
         /** @description The owned Solo session. */
         SoloQueueSessionID: string;
         /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
@@ -6212,6 +6263,64 @@ export interface operations {
             404: components["responses"]["ReferenceSearchFailure"];
             500: components["responses"]["ReferenceSearchFailure"];
             503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    connectSoloEmbedChat: {
+        parameters: {
+            query?: {
+                /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
+                after?: components["parameters"]["SoloChatAfter"];
+            };
+            header: {
+                /** @description The current Grasp origin. */
+                Origin: string;
+            };
+            path: {
+                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
+                runId: components["parameters"]["SoloQueueEmbedRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Solo WebSocket was negotiated with the fixed subprotocol. */
+            101: {
+                headers: {
+                    "Sec-WebSocket-Protocol"?: "grasp-solo-embed";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The drawer credential was accepted and the request did not negotiate a WebSocket upgrade. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The required origin or subprotocol is missing, or the drawer token is invalid for the current binding. Token validation failures include Cache-Control no-store. */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueEmbedInvalid"];
+                };
+            };
+            /** @description The owned session disappeared between credential validation and subscription. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
         };
     };
     startSoloEmbedTurn: {
@@ -7969,6 +8078,51 @@ export interface operations {
             403: components["responses"]["ArtifactCrossOrigin"];
             /** @description The dashboard is unavailable (dashboard_unavailable), or a storage query failed. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    connectSoloChat: {
+        parameters: {
+            query?: {
+                /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
+                after?: components["parameters"]["SoloChatAfter"];
+            };
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Solo WebSocket was negotiated. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SoloChatInvalidUpgrade"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The session is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Solo is unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
