@@ -591,7 +591,8 @@
         "internal/solobackup",
         "internal/sshkey",
         "internal/textutil",
-        "internal/version"
+        "internal/version",
+        "internal/workflowgraph/models"
       ],
       "tables": [],
       "deps": []

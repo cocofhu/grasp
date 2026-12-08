@@ -1,5 +1,7 @@
 package models
 
+import workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
+
 // RunStatus is Run.Status. The nonzero values are persisted and part of the
 // public API.
 //
@@ -112,18 +114,15 @@ const (
 	NodeStateEntering NodeState = "entering"
 )
 
-// NodeType is Node.Type. The node registry defines how each type executes.
-//
-//grasp:enum
-type NodeType string
+type NodeType = workflowgraph.NodeType
 
 const (
-	NodeTypeInput     NodeType = "input"
-	NodeTypeOutput    NodeType = "output"
-	NodeTypeSetVar    NodeType = "set_var"
-	NodeTypeBranch    NodeType = "branch"
-	NodeTypeAgent     NodeType = "agent"
-	NodeTypeHumanGate NodeType = "human_gate"
+	NodeTypeInput     = workflowgraph.NodeTypeInput
+	NodeTypeOutput    = workflowgraph.NodeTypeOutput
+	NodeTypeSetVar    = workflowgraph.NodeTypeSetVar
+	NodeTypeBranch    = workflowgraph.NodeTypeBranch
+	NodeTypeAgent     = workflowgraph.NodeTypeAgent
+	NodeTypeHumanGate = workflowgraph.NodeTypeHumanGate
 )
 
 // NodeMode identifies automatic or manual execution in StateRun.Mode.

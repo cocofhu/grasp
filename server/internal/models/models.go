@@ -14,6 +14,7 @@ import (
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 )
 
 // EnvEntry is one run-scoped sandbox OS environment variable (key/value + secret flag).
@@ -24,19 +25,7 @@ type EnvEntry struct {
 	Secret bool   `json:"secret,omitempty"`
 }
 
-// WorkspaceVariable is a workflow default variable definition (vars.* namespace).
-// Shape aligns with Variable, plus an optional Secret flag for read masking.
-type WorkspaceVariable struct {
-	Name     string       `json:"name"`
-	Type     VariableType `json:"type"` // string | paragraph | number | bool | select
-	Value    any          `json:"value,omitempty"`
-	Desc     string       `json:"desc,omitempty"`
-	Ask      bool         `json:"ask,omitempty"`
-	Required bool         `json:"required,omitempty"`
-	Editable bool         `json:"editable,omitempty"`
-	Options  string       `json:"options,omitempty"`
-	Secret   bool         `json:"secret,omitempty"`
-}
+type WorkspaceVariable = workflowgraph.WorkspaceVariable
 
 // Workspace is a workspace that owns workflows. Credential is the workspace secret store; shared Agent
 // env holds non-secret sandbox env. Run.SandboxEnv is the per-run snapshot for
@@ -53,15 +42,10 @@ type Workspace struct {
 	UpdatedAt               time.Time `json:"updatedAt"`
 }
 
+type WorkflowDefaults = workflowgraph.WorkflowDefaults
+
 // WorkflowDef is the editable workflow head. Graph/Name/Description always
 // equal the WorkflowVersion row numbered Version (the latest save).
-type WorkflowDefaults struct {
-	Variables []WorkspaceVariable `json:"variables"`
-	// Repos are the repositories bound to the workflow, in clone order. A run
-	// takes all of them unless the launcher picks a subset.
-	Repos []RepoChoice `json:"repos,omitempty"`
-}
-
 type WorkflowDef struct {
 	Defaults    *WorkflowDefaults `gorm:"serializer:json" json:"defaults,omitempty"`
 	ID          string            `gorm:"primaryKey" json:"id"`

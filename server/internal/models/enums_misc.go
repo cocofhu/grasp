@@ -1,19 +1,19 @@
 package models
 
-import "github.com/cocofhu/grasp/internal/agentcapabilities"
+import (
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
+)
 
-// VariableType identifies the declared value type on a workflow or workspace variable.
-//
-//grasp:enum
-type VariableType string
+type VariableType = workflowgraph.VariableType
 
 const (
-	VariableTypeUnset     VariableType = ""
-	VariableTypeString    VariableType = "string"
-	VariableTypeParagraph VariableType = "paragraph"
-	VariableTypeNumber    VariableType = "number"
-	VariableTypeBool      VariableType = "bool"
-	VariableTypeSelect    VariableType = "select"
+	VariableTypeUnset     = workflowgraph.VariableTypeUnset
+	VariableTypeString    = workflowgraph.VariableTypeString
+	VariableTypeParagraph = workflowgraph.VariableTypeParagraph
+	VariableTypeNumber    = workflowgraph.VariableTypeNumber
+	VariableTypeBool      = workflowgraph.VariableTypeBool
+	VariableTypeSelect    = workflowgraph.VariableTypeSelect
 )
 
 // RunVariableType records the type of a variable stored for a run. It also

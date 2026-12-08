@@ -23,7 +23,7 @@ import (
 
 const (
 	serverModule = "github.com/cocofhu/grasp"
-	nodeTypeID   = serverModule + "/internal/models.NodeType"
+	nodeTypeID   = serverModule + "/internal/workflowgraph/models.NodeType"
 	errorCodeID  = serverModule + "/internal/apperr.Code"
 )
 
@@ -97,7 +97,7 @@ func (f finding) canAllow() bool {
 func TestGuardSample(t *testing.T) {
 	root := serverRoot(t)
 	const fixture = "./internal/enumguard/testdata/sample"
-	pkgs := load(t, root, "./internal/models", "./internal/apperr", fixture)
+	pkgs := load(t, root, "./internal/models", "./internal/workflowgraph/models", "./internal/apperr", fixture)
 	guard := newGuard(t, pkgs)
 	for _, pkg := range pkgs {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {
@@ -443,7 +443,7 @@ func namedTypeID(t types.Type) string {
 
 func checkBindings(path string) bool {
 	switch strings.TrimPrefix(path, serverModule+"/internal/") {
-	case "engine", "services", "gateshare", "handlers", "models", "nodereg":
+	case "engine", "services", "gateshare", "handlers", "models", "nodereg", "workflowgraph/models":
 		return true
 	}
 	return path == serverModule+"/internal/enumguard/testdata/sample"
