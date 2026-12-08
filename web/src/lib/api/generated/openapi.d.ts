@@ -388,6 +388,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/embed-api/solo/{runId}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a turn to the Solo worker
+         * @description The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
+         */
+        post: operations["startSoloEmbedTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/embed-api/solo/{runId}/turns/cancel": {
         parameters: {
             query?: never;
@@ -1120,6 +1140,26 @@ export interface paths {
         get: operations["getPlatformStatus"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a turn to the Solo worker
+         * @description The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
+         */
+        post: operations["startSoloTurn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2585,6 +2625,46 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SoloSubmitInput: {
+            text?: string;
+            images?: components["schemas"]["SoloSubmitImage"][] | null;
+            annotations?: components["schemas"]["SoloSubmitAnnotation"][] | null;
+            references?: components["schemas"]["SoloSubmitReference"][] | null;
+            steer?: boolean;
+        } | null;
+        /** @description An attachment with inline base64 data or a stored blob reference. */
+        SoloSubmitImage: {
+            mimeType?: string;
+            data?: string;
+            ref?: string;
+            name?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+            history?: boolean;
+        };
+        SoloSubmitAnnotation: {
+            jsonPath?: string;
+            selector?: string;
+            url?: string;
+            label?: string;
+            note?: string;
+            quote?: string;
+            truncated?: boolean;
+            tagName?: string;
+            text?: string;
+            outerHTML?: string;
+        };
+        SoloSubmitReference: {
+            /** @enum {string} */
+            kind: "solo" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
+            target: string;
+            /** @description An artifact revision to pin. The current revision is used when a positive revision is not supplied. */
+            revision?: number;
+        };
+        SoloSubmitWaiting: {
+            /** @description Pending count when this turn joins the queue. It includes this turn and excludes the active turn. */
+            waiting: number;
+        };
         SoloQueueOrder: {
             ids?: string[] | null;
         } | null;
@@ -3933,6 +4013,19 @@ export interface components {
         };
     };
     responses: {
+        /** @description The workspace and queue are recovering, Solo is unavailable, or the server is draining. */
+        SoloSubmitUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"] & {
+                    /** @enum {string} */
+                    status?: "shutting_down";
+                    grace_remaining_seconds?: number;
+                };
+            };
+        };
         /** @description The drawer credential is absent or outside the currently owned Solo sandbox scope. */
         SoloQueueEmbedUnauthorized: {
             headers: {
@@ -6121,6 +6214,75 @@ export interface operations {
             503: components["responses"]["ReferenceSearchFailure"];
         };
     };
+    startSoloEmbedTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
+                runId: components["parameters"]["SoloQueueEmbedRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoloSubmitInput"];
+            };
+        };
+        responses: {
+            /** @description The original queue's waiting count or the outcome of a steer request. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSubmitWaiting"] | components["schemas"]["SoloQueueSteered"];
+                };
+            };
+            /** @description The request body, turn content, reference or command cannot be accepted. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["SoloQueueEmbedUnauthorized"];
+            /** @description The owned session or one of its referenced records cannot be found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session is closed, unavailable or stopped, the queue is full, or the turn cannot be admitted. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session's workspace and queue are still recovering. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
     cancelSoloEmbedTurn: {
         parameters: {
             query?: never;
@@ -7814,6 +7976,63 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
+        };
+    };
+    startSoloTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoloSubmitInput"];
+            };
+        };
+        responses: {
+            /** @description The original queue's waiting count or the outcome of a steer request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloSubmitWaiting"] | components["schemas"]["SoloQueueSteered"];
+                };
+            };
+            /** @description The request body, turn content, reference or command cannot be accepted. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The owned session or one of its referenced records cannot be found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session is closed, unavailable or stopped, the queue is full, or the turn cannot be admitted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["SoloSubmitUnavailable"];
         };
     };
     cancelSoloTurn: {
