@@ -46,10 +46,10 @@ func TestCodexRefreshTargetsSelectedCredentialAndCannotReviveIt(t *testing.T) {
 }
 
 func saveCodexLoginForTest(svc *CredentialService, id, content string) error {
-	prev, err := svc.codexLogin(id)
+	prev, err := svc.ReadCodexLogin(id)
 	if err != nil {
 		return err
 	}
-	_, err = svc.saveCodexLogin(prev, content)
+	_, err = svc.SaveCodexLogin(prev, content)
 	return err
 }

@@ -93,7 +93,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 	if _, err := modelconfig.NewConnections(db).Create(connectionInput("old-model")); err == nil {
 		t.Fatal("model connection accepted incomplete credential metadata")
 	}
-	if _, err := s.codexLogin("old-codex"); err == nil {
+	if _, err := s.ReadCodexLogin("old-codex"); err == nil {
 		t.Fatal("login refresh read an old credential")
 	}
 	var after []credentialtest.Record
