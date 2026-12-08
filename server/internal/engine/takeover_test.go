@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -71,11 +74,11 @@ func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	wf := models.WorkflowDef{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 	arts := services.NewArtifactService(db)
@@ -83,7 +86,7 @@ func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 	provider := &fakeProvider{host: host,
 		runHold:    map[string]chan struct{}{"impl": make(chan struct{})},
 		runStarted: make(chan string, 4)}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
 	cleanupEngineDB(t, eng, db)
 	t.Cleanup(func() { provider.releaseHold("impl") })
 	return takeoverEnv{eng: eng, db: db, provider: provider, host: host, arts: arts}
@@ -527,7 +530,7 @@ func TestRestartParksTakenOverVisitManual(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverPlainGraph(capsPlain))
 	run := insertRunningVisit(t, env, "manual")
 
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil))
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(env.db))
 	t.Cleanup(eng2.Close)
 
 	sr := latestVisit(t, env.db, run.ID, "impl")

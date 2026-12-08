@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -96,7 +98,7 @@ func setupVisitorEngine(t *testing.T) (*Engine, *gorm.DB, *visitorFake) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	p := &visitorFake{fakeProvider: &fakeProvider{host: host}}
-	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
+	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 

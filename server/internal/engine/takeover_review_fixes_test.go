@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -181,7 +183,7 @@ func TestRestartAfterParkedTakeoverThenConfirm(t *testing.T) {
 	}
 	waitRunStatus(t, env.db, run.ID, "waiting_human")
 
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil))
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(env.db))
 	t.Cleanup(eng2.Close)
 	c, err := eng2.loadCtx(run.ID)
 	if err != nil {

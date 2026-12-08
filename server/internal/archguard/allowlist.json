@@ -15,8 +15,6 @@
   "engine -> Sandbox": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> Setting": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> StateRun": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
-  "engine -> WorkflowDef": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
-  "engine -> WorkflowVersion": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "history -> Run": "The history query currently assembles persisted session and run rows; use module APIs in #1472.",
   "history -> RunReference": "The history query currently assembles persisted session and run rows; use module APIs in #1472.",
   "history -> Sandbox": "The history query currently assembles persisted session and run rows; use module APIs in #1472.",
@@ -29,8 +27,6 @@
   "http -> SandboxLog": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "http -> SoloSession": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "http -> StateRun": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
-  "http -> WorkflowDef": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
-  "http -> WorkflowVersion": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "inbox -> Gate": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
   "inbox -> ReactConversation": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
   "inbox -> Run": "The read-only inbox projection still reads run and artifact data directly; use module APIs in #1469 and #1472.",
@@ -43,7 +39,6 @@
   "mcp -> LiveSession": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "mcp -> Run": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "mcp -> StateRun": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
-  "onboarding -> WorkflowDef": "Onboarding reads or writes workflow definitions directly; route through workflow in #1472.",
   "platform -> ArtifactDelivery": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
   "platform -> LiveSession": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
   "platform -> StateRun": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
@@ -52,7 +47,6 @@
   "preview -> Sandbox": "Preview services load run and sandbox ownership directly; use the owning APIs in #1472.",
   "preview -> browser": "Preview services currently coordinate the browser and live tools; split orchestration in #1472.",
   "preview -> mcp": "Preview services currently coordinate the browser and live tools; split orchestration in #1472.",
-  "project -> WorkflowDef": "Project repository use and deletion inspect Solo and workflow rows; move orchestration in #1472 and #1474.",
   "reporting -> Run": "Existing read-only reporting assembles raw rows while projections are pending; isolate with #1471 and #1472.",
   "reporting -> SoloSession": "Existing read-only reporting assembles raw rows while projections are pending; isolate with #1471 and #1472.",
   "root -> ReactConversation": "Server composition reads legacy row types during startup and service assembly; use module APIs in #1472.",
@@ -78,6 +72,5 @@
   "workflow -> ReactConversation": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
   "workflow -> Run": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
   "workflow -> RunVariable": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> StateRun": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474.",
-  "workflow -> nodereg": "Workflow services still call the engine node registry for graph validation; separate the boundary in #1472."
+  "workflow -> StateRun": "Workflow queries and deletion still access run, artifact or project rows; move orchestration in #1472 and #1474."
 }

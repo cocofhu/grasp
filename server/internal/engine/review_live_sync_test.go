@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -42,11 +45,11 @@ func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
 			{ID: "e2", Source: "page", Target: "output"},
 		},
 	}
-	wf := models.WorkflowDef{ID: "vr-sync", Name: "vr-sync", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "vr-sync", Name: "vr-sync", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatal(err)
 	}
 	arts := services.NewArtifactService(db)
@@ -57,7 +60,7 @@ func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
 			"page": {"<!doctype html><html><body><h1>v2</h1></body></html>"},
 		},
 	}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
 	cleanupEngineDB(t, eng, db)
 
 	run, err := eng.StartRun("vr-sync", nil, "test")
@@ -360,13 +363,13 @@ func TestReviewReplyFailureDoesNotSyncOutputs(t *testing.T) {
 			{ID: "e2", Source: "page", Target: "output"},
 		},
 	}
-	wf := models.WorkflowDef{ID: "vr-fail", Name: "vr-fail", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "vr-fail", Name: "vr-fail", Version: 1, PublishedVersion: 1, Graph: g}
 	db.Create(&wf)
-	db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g})
+	db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g})
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host, reviseErr: errReviseBoom, reviseSkipWrite: true}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))
 	cleanupEngineDB(t, eng, db)
 
 	run, err := eng.StartRun("vr-fail", nil, "test")

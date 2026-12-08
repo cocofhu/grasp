@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/workspace"
@@ -33,7 +35,7 @@ func TestWorkspaceUpdateNameAndDescription(t *testing.T) {
 	if n := s.WorkflowCount(); n != 0 {
 		t.Fatalf("workflow count = %d", n)
 	}
-	if err := db.Create(&models.WorkflowDef{ID: "wf-1", Name: "w", Version: 1}).Error; err != nil {
+	if err := db.Create(&workflowtest.Definition{ID: "wf-1", Name: "w", Version: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if n := s.WorkflowCount(); n != 1 {
@@ -135,13 +137,13 @@ func TestWorkspaceVariablesForWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := NewWorkspaceService(db)
-	if err := db.Create(&models.WorkflowDef{ID: "wf-bare", Name: "w", Version: 1}).Error; err != nil {
+	if err := db.Create(&workflowtest.Definition{ID: "wf-bare", Name: "w", Version: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if vars := s.VariablesForWorkflow("wf-bare"); vars != nil {
 		t.Fatalf("workflow without defaults = %+v", vars)
 	}
-	wf := models.WorkflowDef{ID: "wf-look", Name: "look", Version: 1, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "token", Type: "string", Value: "workflow-token", Secret: true}}}}
+	wf := workflowtest.Definition{ID: "wf-look", Name: "look", Version: 1, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "token", Type: "string", Value: "workflow-token", Secret: true}}}}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +173,7 @@ func TestWorkspaceTokenBreakdown(t *testing.T) {
 		t.Fatalf("empty breakdown = %+v", bd)
 	}
 
-	mustCreate(&models.WorkflowDef{ID: "wf-partial", Name: "w", Version: 1})
+	mustCreate(&workflowtest.Definition{ID: "wf-partial", Name: "w", Version: 1})
 	mustCreate(&models.Run{ID: "run-partial-a", WorkflowID: "wf-partial", Status: "failed"})
 	mustCreate(&models.Run{ID: "run-partial-b", WorkflowID: "wf-partial", Status: "running"})
 	mustCreate(&models.StateRun{RunID: "run-partial-a", NodeID: "n1", Status: "failed"}) // no usage

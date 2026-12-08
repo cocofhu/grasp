@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -14,7 +16,7 @@ func TestWorkspaceCatalogHidesGraphAndSecrets(t *testing.T) {
 	if response := h.do("GET", "/api/workspace/token-stats", nil); response.Code != 404 {
 		t.Fatalf("removed board analytics endpoint = %d", response.Code)
 	}
-	if err := h.db.Create(&models.WorkflowDef{ID: "catalog", Name: "Unsaved graph", Version: 2, PublishedVersion: 1, Graph: models.Graph{Variables: []models.Variable{{Name: "sensitive", Value: "never-in-catalog"}}}, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "token", Secret: true, Value: "never-in-catalog"}}}}).Error; err != nil {
+	if err := h.db.Create(&workflowtest.Definition{ID: "catalog", Name: "Unsaved graph", Version: 2, PublishedVersion: 1, Graph: models.Graph{Variables: []models.Variable{{Name: "sensitive", Value: "never-in-catalog"}}}, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "token", Secret: true, Value: "never-in-catalog"}}}}).Error; err != nil {
 		t.Fatal(err)
 	}
 	w := h.do("GET", "/api/workflows/catalog", nil)
@@ -50,7 +52,7 @@ func TestWorkspaceMaintenanceReportsPendingDrain(t *testing.T) {
 
 func TestWorkflowDefaultsSecretFlagCannotRevealStoredValue(t *testing.T) {
 	h := newHarness(t)
-	wf := models.WorkflowDef{ID: "secret-defaults", Name: "Private defaults", Version: 1, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Secret: true, Value: "private-original-token"}}}}
+	wf := workflowtest.Definition{ID: "secret-defaults", Name: "Private defaults", Version: 1, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Secret: true, Value: "private-original-token"}}}}
 	if err := h.db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}

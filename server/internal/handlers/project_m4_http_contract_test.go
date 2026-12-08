@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
@@ -19,7 +22,7 @@ import (
 
 func TestM4ProjectHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	projects := project.New(hn.db, nil)
+	projects := project.New(hn.db, nil, workflow.ClearProjectDefaults)
 	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, projects)
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/projects"
@@ -100,8 +103,8 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 	variables := []models.WorkspaceVariable{{Name: "REGION", Type: models.VariableTypeString, Value: "west"}}
 	defaults := &models.WorkflowDefaults{Variables: variables, Repos: []models.RepoChoice{{ProjectID: recent, Branch: "first"}, {ProjectID: other, Branch: "untouched"}, {ProjectID: recent, Branch: "again"}}}
 	seedM4HTTPRows(t, hn,
-		&models.WorkflowDef{ID: "project-workflow", Name: "Bound workflow", Defaults: defaults},
-		&models.WorkflowDef{ID: "project-unrelated", Name: "Unbound workflow"},
+		&workflowtest.Definition{ID: "project-workflow", Name: "Bound workflow", Defaults: defaults},
+		&workflowtest.Definition{ID: "project-unrelated", Name: "Unbound workflow"},
 		&models.Run{ID: "project-run", WorkflowID: "project-workflow", Status: models.RunStatusRunning, Repos: []models.SessionRepo{frozen}},
 		&models.SoloSession{ID: "project-starting", UserID: "another", Status: models.SoloStatusStarting, Repos: []models.SessionRepo{frozen}},
 		&models.SoloSession{ID: "project-running", UserID: "admin", Status: models.SoloStatusRunning, Repos: []models.SessionRepo{frozen, frozen}},
@@ -113,9 +116,9 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 	if active["activeSessions"] != json.Number("2") {
 		t.Fatalf("activeSessions = %v", active["activeSessions"])
 	}
-	readWorkflow := func(id string) models.WorkflowDef {
+	readWorkflow := func(id string) workflowtest.Definition {
 		t.Helper()
-		var def models.WorkflowDef
+		var def workflowtest.Definition
 		if err := hn.db.First(&def, "id = ?", id).Error; err != nil {
 			t.Fatal(err)
 		}

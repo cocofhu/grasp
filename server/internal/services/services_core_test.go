@@ -7,6 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity"
@@ -31,19 +36,11 @@ func newTestDB(t *testing.T) *gorm.DB {
 }
 
 // validGraph returns a minimal structurally-valid pipeline (input -> output).
-func validGraph() models.Graph {
-	return models.Graph{
-		Nodes: []models.Node{
-			{ID: "in", Type: "input", Label: "Start"},
-			{ID: "out", Type: "output", Label: "End"},
-		},
-		Edges: []models.Edge{{ID: "e1", Source: "in", Target: "out"}},
-	}
-}
+func validGraph() models.Graph { return workflowtest.ValidGraph() }
 
 func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
 	if got := s.List(); len(got) != 0 {
 		t.Fatalf("expected empty list, got %d", len(got))
@@ -52,8 +49,8 @@ func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 		t.Fatal("Get on missing should be false")
 	}
 
-	wf := &models.WorkflowDef{ID: "wf1", Name: "Demo", Graph: validGraph()}
-	if err := s.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf1", Name: "Demo", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	if wf.Version != 1 || wf.Status() != "draft" {
@@ -63,7 +60,7 @@ func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 	// Rename is a content change: v2. A client-sent Version is ignored.
 	wf.Name = "Demo v2"
 	wf.Version = 0
-	if err := s.Save(wf); err != nil {
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if wf.Version != 2 {
@@ -108,7 +105,7 @@ func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 		t.Fatalf("restore result: v=%d pub=%d status=%s name=%s", rest.Version, rest.PublishedVersion, rest.Status(), rest.Name)
 	}
 	vs = s.Versions("wf1")
-	if len(vs) != 3 || vs[0].Source != models.VersionSourceRestore || vs[0].RestoredFrom == nil || *vs[0].RestoredFrom != 1 {
+	if len(vs) != 3 || vs[0].Source != workflowapi.VersionSourceRestore || vs[0].RestoredFrom == nil || *vs[0].RestoredFrom != 1 {
 		t.Fatalf("restore version row: %+v", vs[0])
 	}
 	if g, err := s.VersionGraph("wf1", 1); err != nil || len(g.Nodes) == 0 {
@@ -124,12 +121,12 @@ func TestWorkflowServiceCRUDPublishRestore(t *testing.T) {
 
 func TestWorkflowPublishInvalidGraph(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	// A graph missing an output node fails Validate.
-	bad := &models.WorkflowDef{ID: "bad", Name: "Bad", Graph: models.Graph{
+	bad := &workflowtest.Definition{ID: "bad", Name: "Bad", Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}},
 	}}
-	if err := s.Save(bad); err != nil {
+	if err := s.Save((*workflowapi.Definition)(bad)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("bad"); err == nil {
@@ -139,37 +136,37 @@ func TestWorkflowPublishInvalidGraph(t *testing.T) {
 
 func TestWorkflowNameValidation(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf1 := &models.WorkflowDef{ID: "wf1", Name: "Demo", Graph: validGraph()}
-	if err := s.Save(wf1); err != nil {
+	wf1 := &workflowtest.Definition{ID: "wf1", Name: "Demo", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf1)); err != nil {
 		t.Fatal(err)
 	}
 
 	for _, name := range []string{"", "   ", "\t"} {
-		err := s.Save(&models.WorkflowDef{ID: "wf-new", Name: name, Graph: validGraph()})
-		if !errors.Is(err, ErrEmptyWorkflowName) {
+		err := s.Save((*workflowapi.Definition)(&workflowtest.Definition{ID: "wf-new", Name: name, Graph: validGraph()}))
+		if !errors.Is(err, workflowapi.ErrEmptyWorkflowName) {
 			t.Fatalf("name %q: want ErrEmptyWorkflowName, got %v", name, err)
 		}
 	}
 
-	err := s.Save(&models.WorkflowDef{ID: "wf2", Name: "Demo", Graph: validGraph()})
-	if !errors.Is(err, ErrWorkflowNameExists) {
+	err := s.Save((*workflowapi.Definition)(&workflowtest.Definition{ID: "wf2", Name: "Demo", Graph: validGraph()}))
+	if !errors.Is(err, workflowapi.ErrWorkflowNameExists) {
 		t.Fatalf("duplicate: want ErrWorkflowNameExists, got %v", err)
 	}
 
-	wfDemo := &models.WorkflowDef{ID: "wf-demo", Name: "demo", Graph: validGraph()}
-	if err := s.Save(wfDemo); err != nil {
+	wfDemo := &workflowtest.Definition{ID: "wf-demo", Name: "demo", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wfDemo)); err != nil {
 		t.Fatalf("case variant: %v", err)
 	}
 
 	wf1.Name = "Demo"
-	if err := s.Save(wf1); err != nil {
+	if err := s.Save((*workflowapi.Definition)(wf1)); err != nil {
 		t.Fatalf("self update: %v", err)
 	}
 
 	wf1.Name = "demo"
-	if err := s.Save(wf1); !errors.Is(err, ErrWorkflowNameExists) {
+	if err := s.Save((*workflowapi.Definition)(wf1)); !errors.Is(err, workflowapi.ErrWorkflowNameExists) {
 		t.Fatalf("rename conflict: want ErrWorkflowNameExists, got %v", err)
 	}
 }
@@ -189,7 +186,7 @@ func TestSuggestCopyName(t *testing.T) {
 		{lang.EN, "Demo", []string{"Demo copy", "Demo copy (2)"}, "Demo copy (3)"},
 	}
 	for _, tc := range cases {
-		got := SuggestCopyName(tc.lang, tc.source, tc.existing)
+		got := workflow.SuggestCopyName(tc.lang, tc.source, tc.existing)
 		if got != tc.want {
 			t.Fatalf("SuggestCopyName(%s, %q, %v) = %q, want %q", tc.lang, tc.source, tc.existing, got, tc.want)
 		}
@@ -198,13 +195,13 @@ func TestSuggestCopyName(t *testing.T) {
 
 func TestWorkflowCopy(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	src := &models.WorkflowDef{
+	src := &workflowtest.Definition{
 		ID: "wf-src", Name: "工作流 A", Description: "desc", NeedsRepo: true,
 		Graph: validGraph(),
 	}
-	if err := s.Save(src); err != nil {
+	if err := s.Save((*workflowapi.Definition)(src)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("wf-src"); err != nil {
@@ -243,7 +240,7 @@ func TestWorkflowCopy(t *testing.T) {
 		t.Fatalf("runs copied: %d", runCount)
 	}
 	var verCount int64
-	db.Model(&models.WorkflowVersion{}).Where("workflow_id = ?", copied.ID).Count(&verCount)
+	db.Model(&workflowtest.Version{}).Where("workflow_id = ?", copied.ID).Count(&verCount)
 	if verCount != 1 {
 		t.Fatalf("copy should start with its own v1 only, got %d versions", verCount)
 	}
@@ -253,20 +250,20 @@ func TestWorkflowCopy(t *testing.T) {
 		t.Fatalf("CopyPreview second: %q err=%v", suggested2, err)
 	}
 
-	if _, err := s.Copy("wf-src", suggested); !errors.Is(err, ErrWorkflowNameExists) {
+	if _, err := s.Copy("wf-src", suggested); !errors.Is(err, workflowapi.ErrWorkflowNameExists) {
 		t.Fatalf("duplicate copy name: %v", err)
 	}
 
-	if _, _, _, err := s.CopyPreview(lang.ZH, "ghost"); !errors.Is(err, ErrWorkflowNotFound) {
+	if _, _, _, err := s.CopyPreview(lang.ZH, "ghost"); !errors.Is(err, workflowapi.ErrWorkflowNotFound) {
 		t.Fatalf("CopyPreview missing: %v", err)
 	}
 }
 
 func TestWorkflowDeleteCascades(t *testing.T) {
 	db := newTestDB(t)
-	s := NewWorkflowService(db, project.New(db, nil))
-	wf := &models.WorkflowDef{ID: "wf", Name: "W", Graph: validGraph()}
-	if err := s.Save(wf); err != nil {
+	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	wf := &workflowtest.Definition{ID: "wf", Name: "W", Graph: validGraph()}
+	if err := s.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("wf"); err != nil {
@@ -295,7 +292,7 @@ func TestWorkflowDeleteCascades(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("artifacts not cascaded: %d", n)
 	}
-	db.Model(&models.WorkflowVersion{}).Where("workflow_id = ?", "wf").Count(&n)
+	db.Model(&workflowtest.Version{}).Where("workflow_id = ?", "wf").Count(&n)
 	if n != 0 {
 		t.Fatalf("versions not cascaded: %d", n)
 	}
@@ -339,13 +336,13 @@ func TestRunDeleteStatusGate(t *testing.T) {
 
 func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	db := newTestDB(t)
-	wfSvc := NewWorkflowService(db, project.New(db, nil))
+	wfSvc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	runSvc := NewRunService(db)
 	ctx := context.Background()
 	keySvc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
 
-	wf := &models.WorkflowDef{ID: "wf-del-run", Name: "KeepMe", Graph: validGraph()}
-	if err := wfSvc.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-del-run", Name: "KeepMe", Graph: validGraph()}
+	if err := wfSvc.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := keySvc.Create(ctx, "wf-del-run", "ops"); err != nil {
@@ -699,7 +696,7 @@ func idsOf(runs []models.Run) []string {
 
 func TestArtifactService(t *testing.T) {
 	db := newTestDB(t)
-	db.Create(&models.WorkflowDef{ID: "wf", Name: "WF"})
+	db.Create(&workflowtest.Definition{ID: "wf", Name: "WF"})
 	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "WF"})
 	s := NewArtifactService(db)
 
@@ -762,7 +759,7 @@ func TestArtifactService(t *testing.T) {
 func TestArtifactServiceDeleteByID(t *testing.T) {
 	db := newTestDB(t)
 	s := NewArtifactService(db)
-	db.Create(&models.WorkflowDef{ID: "wf", Name: "WF"})
+	db.Create(&workflowtest.Definition{ID: "wf", Name: "WF"})
 
 	if err := s.DeleteByID("ghost"); !errors.Is(err, ErrArtifactNotFound) {
 		t.Fatalf("missing id: %v", err)

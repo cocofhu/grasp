@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -80,7 +82,7 @@ func graphEdgesDTO(g models.Graph) []models.Edge {
 // saved head so the editor is unchanged. When published is the row for
 // wf.PublishedVersion, publishedSnapshot carries that version's name,
 // description, nodes, and edges for the home page.
-func workflowDTO(wf models.WorkflowDef, published ...*models.WorkflowVersion) gin.H {
+func workflowDTO(wf workflowapi.Definition, published ...*workflowapi.Version) gin.H {
 	out := gin.H{
 		"id": wf.ID, "name": wf.Name, "description": wf.Description,
 		"status": wf.Status(), "version": wf.Version, "publishedVersion": wf.PublishedVersion,
@@ -97,7 +99,7 @@ func workflowDTO(wf models.WorkflowDef, published ...*models.WorkflowVersion) gi
 	return out
 }
 
-func publishedSnapshotDTO(wf models.WorkflowDef, published []*models.WorkflowVersion) gin.H {
+func publishedSnapshotDTO(wf workflowapi.Definition, published []*workflowapi.Version) gin.H {
 	if wf.PublishedVersion <= 0 || len(published) == 0 || published[0] == nil {
 		return nil
 	}

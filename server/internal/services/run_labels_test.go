@@ -3,6 +3,8 @@ package services
 import (
 	"testing"
 
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -12,13 +14,13 @@ func TestGraphNodeLabel(t *testing.T) {
 		{ID: "b", Label: "   "},
 		{ID: "c"},
 	}}
-	if got := GraphNodeLabel(g, "a"); got != "实现" {
+	if got := workflowgraph.GraphNodeLabel(g, "a"); got != "实现" {
 		t.Fatalf("trimmed label: got %q", got)
 	}
-	if got := GraphNodeLabel(g, "b"); got != "" {
+	if got := workflowgraph.GraphNodeLabel(g, "b"); got != "" {
 		t.Fatalf("blank label: got %q", got)
 	}
-	if got := GraphNodeLabel(g, "missing"); got != "" {
+	if got := workflowgraph.GraphNodeLabel(g, "missing"); got != "" {
 		t.Fatalf("missing node: got %q", got)
 	}
 }

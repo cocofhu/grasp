@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/share/sharetest"
@@ -15,7 +17,7 @@ import (
 func seedInboxReview(t *testing.T, h *harness, runID, nodeID string, withArtifact bool) {
 	t.Helper()
 	now := time.Now()
-	h.db.Create(&models.WorkflowDef{
+	h.db.Create(&workflowtest.Definition{
 		ID: "wf-" + runID, Name: "review-" + runID,
 		Version: 1, PublishedVersion: 1,
 	})
@@ -338,7 +340,7 @@ func TestReviewShareReplyAndCancelDoNotConsume(t *testing.T) {
 func seedAppPreviewReview(t *testing.T, h *harness, runID, nodeID string) {
 	t.Helper()
 	now := time.Now()
-	h.db.Create(&models.WorkflowDef{
+	h.db.Create(&workflowtest.Definition{
 		ID: "wf-" + runID, Name: "preview-" + runID,
 		Version: 1, PublishedVersion: 1,
 	})
@@ -451,7 +453,7 @@ func TestAppPreviewShareCreateAttachPreviewAndGateAPIRejected(t *testing.T) {
 func seedInboxClarify(t *testing.T, h *harness, runID, nodeID string) {
 	t.Helper()
 	now := time.Now()
-	h.db.Create(&models.WorkflowDef{
+	h.db.Create(&workflowtest.Definition{
 		ID: "wf-" + runID, Name: "clarify-" + runID,
 		Version: 1, PublishedVersion: 1,
 	})

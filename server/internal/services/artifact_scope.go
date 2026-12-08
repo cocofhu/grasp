@@ -1,6 +1,7 @@
 package services
 
 import (
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 
@@ -13,7 +14,7 @@ import (
 // session points at; starting and stopping count as live because the agent
 // initializes MCP before the session is running and may still write while a
 // backup runs.
-func SandboxScopes(db *gorm.DB, agents AgentGetter) mcp.ScopeSource {
+func SandboxScopes(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
 	return func(runID string) (string, bool, bool) {
 		var row models.Sandbox
 		if db.Select("id", "token", "purpose", "status", "thread_id", "profile").

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -91,7 +93,7 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 		{ID: "legacy-run", WorkflowID: "legacy-wf", Title: "Legacy sandbox run", Status: "completed"},
 		{ID: "unlinked-run", WorkflowID: "wf", WorkflowName: "Release checks", Title: "Another task", Status: "running"},
 	}
-	if err := hn.db.Create(&models.WorkflowDef{ID: "legacy-wf", Name: "Legacy checks"}).Error; err != nil {
+	if err := hn.db.Create(&workflowtest.Definition{ID: "legacy-wf", Name: "Legacy checks"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := hn.db.Create(&runs).Error; err != nil {

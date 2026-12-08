@@ -11,6 +11,11 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -96,7 +101,7 @@ func TestOnboardingBootstrapCreatesTeamAndDefaultWorkflow(t *testing.T) {
 	assertDefaultWorkflowGraph(t, wf.Graph)
 }
 
-func assertHasDefaults(t *testing.T, wf models.WorkflowDef) {
+func assertHasDefaults(t *testing.T, wf workflowapi.Definition) {
 	t.Helper()
 	if wf.Defaults == nil {
 		t.Fatal("defaults missing")
@@ -123,8 +128,8 @@ func TestOnboardingBootstrapKeepsExistingWorkflowDefaults(t *testing.T) {
 			if err := svc.WF.Delete(seed.ID); err != nil {
 				t.Fatalf("delete seed: %v", err)
 			}
-			old := models.WorkflowDef{ID: "wf-old", Name: services.OnboardingWorkflowName, NeedsRepo: true, Graph: seed.Graph, Defaults: tc.defaults}
-			if err := svc.WF.Save(&old); err != nil {
+			old := workflowtest.Definition{ID: "wf-old", Name: services.OnboardingWorkflowName, NeedsRepo: true, Graph: seed.Graph, Defaults: tc.defaults}
+			if err := svc.WF.Save((*workflowapi.Definition)(&old)); err != nil {
 				t.Fatalf("save existing: %v", err)
 			}
 			r2, err := svc.Bootstrap(req)
@@ -276,7 +281,7 @@ func TestEnglishOnboardingPublishesLanguageWithLegacyAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	wf, _ := svc.WF.Get(res.WorkflowID)
-	graph, err := svc.WF.VersionGraph(wf.ID, wf.PublishedVersion)
+	graph, err := svc.WF.(workflowapi.History).VersionGraph(wf.ID, wf.PublishedVersion)
 	if err != nil || graph.Language != "en" {
 		t.Fatalf("published workflow: language=%q err=%v", graph.Language, err)
 	}
@@ -600,7 +605,7 @@ func TestCreateFromBaselineDefaultsShowOnHome(t *testing.T) {
 	if _, err := svc.CreateFromBaseline(services.CreateBaselineWorkflowRequest{
 		Name:  "首页可见工作流",
 		Repos: seedRepo(t, svc),
-	}); !errors.Is(err, services.ErrWorkflowNameExists) {
+	}); !errors.Is(err, workflowapi.ErrWorkflowNameExists) {
 		t.Fatalf("duplicate name: %v", err)
 	}
 	if n := len(svc.WF.List()); n != 2 {
@@ -637,7 +642,7 @@ func seedRepo(t *testing.T, svc *services.OnboardingService) []models.RepoChoice
 	return []models.RepoChoice{{ProjectID: p.ID}}
 }
 
-func baselineAgentProfiles(t *testing.T, wf models.WorkflowDef) map[string]string {
+func baselineAgentProfiles(t *testing.T, wf workflowapi.Definition) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, n := range wf.Graph.Nodes {
@@ -769,7 +774,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 	})
 	root := t.TempDir()
 	skills := agentcatalogtest.New(root)
-	wf := services.NewWorkflowService(db, project.New(db, nil))
+	wf := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	creds := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	keyRow, err := creds.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
 	if err != nil {
@@ -789,8 +794,8 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 		_, err := modelconfig.NewConnections(db).Resolve(backend, *binding)
 		return err
 	})
-	svc := services.NewOnboardingService(skills, agentcatalogtest.NewShared(t.TempDir()), wf, creds)
-	svc.Projects = project.New(db, creds.ResolveGitValue)
+	svc := services.NewOnboardingService(skills, agentcatalogtest.NewShared(t.TempDir()), wf, wf, creds)
+	svc.Projects = project.New(db, creds.ResolveGitValue, workflow.ClearProjectDefaults)
 	return svc
 }
 

@@ -14,6 +14,7 @@ import (
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 )
 
 // EnvEntry is one run-scoped sandbox OS environment variable (key/value + secret flag).
@@ -24,19 +25,7 @@ type EnvEntry struct {
 	Secret bool   `json:"secret,omitempty"`
 }
 
-// WorkspaceVariable is a workflow default variable definition (vars.* namespace).
-// Shape aligns with Variable, plus an optional Secret flag for read masking.
-type WorkspaceVariable struct {
-	Name     string       `json:"name"`
-	Type     VariableType `json:"type"` // string | paragraph | number | bool | select
-	Value    any          `json:"value,omitempty"`
-	Desc     string       `json:"desc,omitempty"`
-	Ask      bool         `json:"ask,omitempty"`
-	Required bool         `json:"required,omitempty"`
-	Editable bool         `json:"editable,omitempty"`
-	Options  string       `json:"options,omitempty"`
-	Secret   bool         `json:"secret,omitempty"`
-}
+type WorkspaceVariable = workflowgraph.WorkspaceVariable
 
 // Workspace is a workspace that owns workflows. Credential is the workspace secret store; shared Agent
 // env holds non-secret sandbox env. Run.SandboxEnv is the per-run snapshot for
@@ -53,63 +42,7 @@ type Workspace struct {
 	UpdatedAt               time.Time `json:"updatedAt"`
 }
 
-// WorkflowDef is the editable workflow head. Graph/Name/Description always
-// equal the WorkflowVersion row numbered Version (the latest save).
-type WorkflowDefaults struct {
-	Variables []WorkspaceVariable `json:"variables"`
-	// Repos are the repositories bound to the workflow, in clone order. A run
-	// takes all of them unless the launcher picks a subset.
-	Repos []RepoChoice `json:"repos,omitempty"`
-}
-
-type WorkflowDef struct {
-	Defaults    *WorkflowDefaults `gorm:"serializer:json" json:"defaults,omitempty"`
-	ID          string            `gorm:"primaryKey" json:"id"`
-	Name        string            `gorm:"size:191;uniqueIndex:idx_wf_name" json:"name"`
-	Description string            `json:"description"`
-	// Version is the latest saved WorkflowVersion number.
-	Version int `json:"version"`
-	// PublishedVersion is the version /v1 API runs execute; 0 = never published.
-	PublishedVersion int  `gorm:"default:0" json:"publishedVersion"`
-	NeedsRepo        bool `json:"needsRepo"`
-	// ShowOnHome gates Home cards + Home workflow search.
-	ShowOnHome bool       `json:"showOnHome"`
-	Graph      Graph      `gorm:"serializer:json" json:"-"`
-	CreatedAt  time.Time  `json:"-"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
-	LastRunAt  *time.Time `json:"lastRunAt,omitempty"`
-}
-
-// Workflow status values derived by WorkflowDef.Status.
-const (
-	WorkflowStatusDraft     = "draft"
-	WorkflowStatusPublished = "published"
-)
-
-// Status is published when the latest saved version is the published one.
-func (w WorkflowDef) Status() string {
-	if w.PublishedVersion > 0 && w.PublishedVersion == w.Version {
-		return WorkflowStatusPublished
-	}
-	return WorkflowStatusDraft
-}
-
-// WorkflowVersion is one immutable saved revision of a workflow. Every save
-// with changed content appends Version+1; publishing stamps PublishedAt.
-type WorkflowVersion struct {
-	ID          uint   `gorm:"primaryKey" json:"-"`
-	WorkflowID  string `gorm:"index;uniqueIndex:idx_wf_version" json:"workflowId"`
-	Version     int    `gorm:"uniqueIndex:idx_wf_version" json:"version"`
-	Graph       Graph  `gorm:"serializer:json" json:"-"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	NodeCount   int    `gorm:"default:0" json:"nodeCount"`
-	// Source is save | restore | import.
-	Source       VersionSource `json:"source"`
-	RestoredFrom *int          `json:"restoredFrom,omitempty"`
-	CreatedAt    time.Time     `json:"createdAt"`
-	PublishedAt  *time.Time    `json:"publishedAt,omitempty"`
-}
+type WorkflowDefaults = workflowgraph.WorkflowDefaults
 
 // Run is one workflow execution (FSM instance).
 type Run struct {
@@ -999,10 +932,11 @@ type PreviewIssue struct {
 }
 
 // AllModels lists all tables in their original migration order.
-func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, projectTables []any) []any {
+func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, projectTables, workflowTables []any) []any {
 	return slices.Concat([]any{
 		&Workspace{},
-		&WorkflowDef{}, &WorkflowVersion{}, &Run{}, &StateRun{},
+	}, workflowTables, []any{
+		&Run{}, &StateRun{},
 		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{}, &RunReference{},
 		&Sandbox{}, &SandboxLog{}, &Setting{},
 	}, identityTables, workspaceChangeTables, []any{

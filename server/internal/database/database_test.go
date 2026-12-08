@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
@@ -68,7 +70,7 @@ func TestOpenMemory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open memory: %v", err)
 	}
-	if !db.Migrator().HasTable(&models.WorkflowDef{}) {
+	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
 		t.Fatal("workflow table missing in memory db")
 	}
 }
@@ -79,7 +81,7 @@ func TestOpenWithExistingQueryAndBadPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open with query: %v", err)
 	}
-	if !db.Migrator().HasTable(&models.WorkflowDef{}) {
+	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
 		t.Fatal("migrate failed for dsn with query")
 	}
 	// An unwritable path surfaces an open error rather than panicking.
@@ -105,7 +107,7 @@ func TestOpenSQLiteDriver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open sqlite via Open: %v", err)
 	}
-	if !db.Migrator().HasTable(&models.WorkflowDef{}) {
+	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
 		t.Fatal("workflow table missing")
 	}
 }

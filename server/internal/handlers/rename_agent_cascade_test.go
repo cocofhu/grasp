@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"testing"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestRenameAgent_cascadesWorkflowAndReturnsCount(t *testing.T) {
@@ -27,13 +29,13 @@ func TestRenameAgent_cascadesWorkflowAndReturnsCount(t *testing.T) {
 			{ID: "e3", Source: "p", Target: "out"},
 		},
 	}
-	wf := &models.WorkflowDef{
+	wf := &workflowtest.Definition{
 		ID: "wf-cascade", Name: "Cascade", Graph: g,
 	}
-	if err := hn.h.WF.Save(wf); err != nil {
+	if err := hn.h.WorkflowEdit.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.h.WF.Publish("wf-cascade"); err != nil {
+	if _, err := hn.h.WorkflowEdit.Publish("wf-cascade"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -78,7 +80,7 @@ func TestRenameAgent_workflowCascadeFailureRollsBackSkill(t *testing.T) {
 	hn := newHarness(t)
 	seedAgent(t, hn, "old-agent")
 
-	clear := services.SetRenameAgentProfileRefsFailHookForTest(func() error {
+	clear := workflowtest.SetRenameAgentProfileRefsFailHookForTest(func() error {
 		return errors.New("inject cascade fail")
 	})
 	t.Cleanup(clear)

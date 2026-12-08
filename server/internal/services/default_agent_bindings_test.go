@@ -5,6 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -146,7 +149,8 @@ func TestBaselineReadinessResolvesInheritedModel(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			onboarding := NewOnboardingService(agents, shared, NewWorkflowService(db, project.New(db, nil)), NewCredentialService(db, modelconfig.DeleteConnectionsForCredential))
+			workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+			onboarding := NewOnboardingService(agents, shared, workflows, workflows, NewCredentialService(db, modelconfig.DeleteConnectionsForCredential))
 			if err := onboarding.requireBaselineAgents(set); err != nil {
 				t.Fatalf("inherited baseline roles rejected: %v", err)
 			}

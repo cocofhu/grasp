@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
@@ -21,7 +23,7 @@ func TestM4WorkflowImportHTTPContract(t *testing.T) {
 	contract.request("schema_argument_missing", http.MethodPost, url, map[string]any{"schemaVersion": models.ExportSchemaVersion}, 400)
 	contract.request("invalid_json_shape", http.MethodPost, url, "old scalar body", 400)
 	var count int64
-	if err := hn.db.Model(&models.WorkflowDef{}).Count(&count).Error; err != nil || count != 0 {
+	if err := hn.db.Model(&workflowtest.Definition{}).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("rejected import wrote a workflow: %d, %v", count, err)
 	}
 	before := time.Now()
@@ -42,7 +44,7 @@ func TestM4WorkflowImportHTTPContract(t *testing.T) {
 	if !ok || !strings.HasPrefix(id, "wf-") {
 		t.Fatalf("import ID = %v", obj["id"])
 	}
-	var row models.WorkflowDef
+	var row workflowtest.Definition
 	if err := hn.db.First(&row, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}

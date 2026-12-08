@@ -4,13 +4,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestArtifactSaveOverwriteBumpsRevision(t *testing.T) {
 	db := newTestDB(t)
 	arts := NewArtifactService(db)
-	db.Create(&models.WorkflowDef{ID: "wf1", Name: "W"})
+	db.Create(&workflowtest.Definition{ID: "wf1", Name: "W"})
 	db.Create(&models.Run{ID: "run-wf", WorkflowID: "wf1", WorkflowName: "W"})
 
 	if _, err := arts.Save("run-wf", "n", "out.md", "markdown", "x"); err != nil {
@@ -29,8 +31,8 @@ func TestArtifactTree(t *testing.T) {
 	db := newTestDB(t)
 	arts := NewArtifactService(db)
 	now := time.Now()
-	db.Create(&models.WorkflowDef{ID: "wf-z", Name: "Zeta"})
-	db.Create(&models.WorkflowDef{ID: "wf-b", Name: "Build"})
+	db.Create(&workflowtest.Definition{ID: "wf-z", Name: "Zeta"})
+	db.Create(&workflowtest.Definition{ID: "wf-b", Name: "Build"})
 	for i, a := range []models.Artifact{
 		{WorkflowID: "wf-z", WorkflowName: "Zeta"},
 		{WorkflowID: "wf-b", WorkflowName: "old name"},

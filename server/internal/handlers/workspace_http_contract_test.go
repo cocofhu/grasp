@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/config"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
@@ -45,8 +47,8 @@ func TestM4WorkspaceHTTPContract(t *testing.T) {
 		t.Fatalf("failed update wrote row: %+v, was %+v", current, row)
 	}
 	seedM4HTTPRows(t, hn,
-		&models.WorkflowDef{ID: "workspace-earlier", Name: "Earlier"},
-		&models.WorkflowDef{ID: "workspace-later", Name: "Later"},
+		&workflowtest.Definition{ID: "workspace-earlier", Name: "Earlier"},
+		&workflowtest.Definition{ID: "workspace-later", Name: "Later"},
 		&models.Run{ID: "workspace-run", WorkflowID: "workspace-earlier", Status: models.RunStatusCompleted},
 		&models.StateRun{RunID: "workspace-run", NodeID: "node", Status: models.NodeRunStatusCompleted, Usage: &models.TokenUsage{InputTokens: 143, OutputTokens: 7}},
 	)

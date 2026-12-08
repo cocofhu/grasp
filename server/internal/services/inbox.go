@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	"gorm.io/gorm"
@@ -22,7 +24,7 @@ func pendingGateScope(db *gorm.DB) *gorm.DB {
 }
 
 func nodeLabel(g models.Graph, nodeID string) string {
-	if label := GraphNodeLabel(g, nodeID); label != "" {
+	if label := workflowgraph.GraphNodeLabel(g, nodeID); label != "" {
 		return label
 	}
 	return nodeID

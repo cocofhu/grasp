@@ -7,19 +7,22 @@ import (
 	"testing"
 	"time"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestStartRunAcceptsTitleOverride(t *testing.T) {
 	h := newHarness(t)
-	if err := h.h.WF.Save(&models.WorkflowDef{
+	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-title", Name: "WF Title",
 		Graph: models.Graph{
 			Variables: []models.Variable{{Name: "topic", Type: "string", Ask: true, Value: "approving"}},
 			Nodes:     []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 			Edges:     []models.Edge{{ID: "e1", Source: "in", Target: "out"}},
 		},
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("save workflow: %v", err)
 	}
 
@@ -47,13 +50,13 @@ func TestStartRunAcceptsTitleOverride(t *testing.T) {
 // once the approve node parks, so it must survive on the run row.
 func TestStartRunPersistsFirstMessage(t *testing.T) {
 	h := newHarness(t)
-	if err := h.h.WF.Save(&models.WorkflowDef{
+	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-first", Name: "WF First",
 		Graph: models.Graph{
 			Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 			Edges: []models.Edge{{ID: "e1", Source: "in", Target: "out"}},
 		},
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("save workflow: %v", err)
 	}
 
@@ -86,13 +89,13 @@ func TestStartRunPersistsFirstMessage(t *testing.T) {
 // A blank opening message must not be persisted at all.
 func TestStartRunIgnoresBlankFirstMessage(t *testing.T) {
 	h := newHarness(t)
-	if err := h.h.WF.Save(&models.WorkflowDef{
+	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-blank", Name: "WF Blank",
 		Graph: models.Graph{
 			Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 			Edges: []models.Edge{{ID: "e1", Source: "in", Target: "out"}},
 		},
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("save workflow: %v", err)
 	}
 

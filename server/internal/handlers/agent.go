@@ -196,7 +196,7 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 	}
 	updatedWorkflowCount := 0
 	if h.WF != nil && name != old {
-		n, err := h.WF.RenameAgentProfileRefs(old, name)
+		n, err := h.WorkflowEdit.RenameAgentProfileRefs(old, name)
 		if err != nil {
 
 			if rbErr := h.Agents.Rename(name, old); rbErr != nil {

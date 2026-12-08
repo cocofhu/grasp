@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -47,7 +48,7 @@ func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testi
 	if err := hn.db.First(&stored, "id = ?", old.ID).Error; err != nil || stored.ValueEnc != ciphertext || stored.Purpose != "" {
 		t.Fatal("old encrypted data was changed")
 	}
-	workflow := models.WorkflowDef{ID: "credential-workflow", Name: "Workflow service"}
+	workflow := workflowtest.Definition{ID: "credential-workflow", Name: "Workflow service"}
 	if err := hn.db.Create(&workflow).Error; err != nil {
 		t.Fatal(err)
 	}

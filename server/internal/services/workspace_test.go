@@ -5,6 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
@@ -34,11 +39,11 @@ func TestWorkflowCatalogNeverLoadsGraphOrDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wf := models.WorkflowDef{ID: "catalog", Name: "Draft", Version: 2, PublishedVersion: 1, Graph: models.Graph{Variables: []models.Variable{{Name: "secret", Value: "sensitive"}}}, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "token", Value: "sensitive", Secret: true}}}}
+	wf := workflowtest.Definition{ID: "catalog", Name: "Draft", Version: 2, PublishedVersion: 1, Graph: models.Graph{Variables: []models.Variable{{Name: "secret", Value: "sensitive"}}}, Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "token", Value: "sensitive", Secret: true}}}}
 	if err = db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
-	rows := NewWorkflowService(db, project.New(db, nil)).Catalog()
+	rows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes).Catalog()
 	if len(rows) != 1 || rows[0].Status() != "draft" || len(rows[0].Graph.Variables) != 0 || rows[0].Defaults != nil {
 		t.Fatalf("catalog = %+v", rows)
 	}
@@ -49,18 +54,18 @@ func TestWorkflowDefaultsCannotExposeMaskedSecretWhenClearingFlag(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewWorkflowService(db, project.New(db, nil))
-	wf := models.WorkflowDef{ID: "secret-defaults", Name: "Secret defaults", Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Type: "string", Secret: true, Value: "private-token"}}}}
-	if err := svc.Save(&wf); err != nil {
+	svc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	wf := workflowtest.Definition{ID: "secret-defaults", Name: "Secret defaults", Defaults: &models.WorkflowDefaults{Variables: []models.WorkspaceVariable{{Name: "TOKEN", Type: "string", Secret: true, Value: "private-token"}}}}
+	if err := svc.Save((*workflowapi.Definition)(&wf)); err != nil {
 		t.Fatal(err)
 	}
 	wf.Defaults.Variables = workspace.MaskedWorkspaceVars(wf.Defaults.Variables)
 	wf.Defaults.Variables[0].Secret = false
-	if err := svc.Save(&wf); !errors.Is(err, workspaceapi.ErrSecretPlaceholderOnPublicValue) {
+	if err := svc.Save((*workflowapi.Definition)(&wf)); !errors.Is(err, workspaceapi.ErrSecretPlaceholderOnPublicValue) {
 		t.Fatalf("masked secret was exposed: %v", err)
 	}
 	wf.Defaults.Variables[0].Value = ""
-	if err := svc.Save(&wf); err != nil {
+	if err := svc.Save((*workflowapi.Definition)(&wf)); err != nil {
 		t.Fatal(err)
 	}
 	stored, ok := svc.Get(wf.ID)

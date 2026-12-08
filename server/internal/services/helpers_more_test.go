@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 )
@@ -34,7 +36,7 @@ func TestEscapeLikeAndInboxHelpers(t *testing.T) {
 func TestArtifactAllPage(t *testing.T) {
 	db := newTestDB(t)
 	arts := NewArtifactService(db)
-	db.Create(&models.WorkflowDef{ID: "wf", Name: "W"})
+	db.Create(&workflowtest.Definition{ID: "wf", Name: "W"})
 	db.Create(&models.Run{ID: "r-art", WorkflowID: "wf", WorkflowName: "W", Title: "Run Title", Status: "succeeded"})
 	id, err := arts.Save("r-art", "n", "a.md", "markdown", "hi")
 	if err != nil {

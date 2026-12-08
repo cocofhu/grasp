@@ -7,6 +7,8 @@ import (
 	"context"
 	"sync"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
@@ -32,7 +34,9 @@ import (
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
 	Maintenance         func(context.Context, bool) (map[string]any, error)
-	WF                  *services.WorkflowService
+	WF                  workflowapi.Catalog
+	WorkflowEdit        workflowapi.Editor
+	WorkflowHistory     workflowapi.History
 	Workspace           *services.WorkspaceService
 	Runs                *services.RunService
 	Arts                api.Service

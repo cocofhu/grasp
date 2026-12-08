@@ -4,6 +4,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
@@ -12,15 +17,15 @@ import (
 // plan g1.1 / g1.4 — new rows and AutoMigrate zero-value read as false.
 func TestShowOnHomeDefaultsFalseOnCreate(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db, project.New(db, nil))
+	svc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{
+	wf := &workflowtest.Definition{
 		ID:         "wf-home-new",
 		Name:       "HomeNew",
 		Graph:      validGraph(),
 		ShowOnHome: true, // client cannot force-on via create Save
 	}
-	if err := svc.Save(wf); err != nil {
+	if err := svc.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	got, ok := svc.Get("wf-home-new")
@@ -32,7 +37,7 @@ func TestShowOnHomeDefaultsFalseOnCreate(t *testing.T) {
 	}
 
 	// Seed a legacy row without the field (zero value) — reads as hidden.
-	legacy := models.WorkflowDef{
+	legacy := workflowtest.Definition{
 		ID:               "wf-home-legacy",
 		Name:             "Legacy",
 		Version:          1,
@@ -56,9 +61,9 @@ func TestShowOnHomeDefaultsFalseOnCreate(t *testing.T) {
 // plan g1.2 / g1.4 — PATCH-equivalent service must not demote or rewrite graph.
 func TestUpdateShowOnHomeDoesNotDemotePublished(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db, project.New(db, nil))
+	svc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := models.WorkflowDef{
+	wf := workflowtest.Definition{
 		ID:               "wf-home-only",
 		Name:             "HomeOnly",
 		Version:          3,
@@ -106,7 +111,7 @@ func TestUpdateShowOnHomeDoesNotDemotePublished(t *testing.T) {
 		t.Fatalf("persisted row corrupted: show=%v status=%s label=%s", reloaded.ShowOnHome, reloaded.Status(), reloaded.Graph.Nodes[0].Label)
 	}
 
-	if _, err := svc.UpdateShowOnHome("wf-missing", true); err != ErrWorkflowNotFound {
+	if _, err := svc.UpdateShowOnHome("wf-missing", true); err != workflowapi.ErrWorkflowNotFound {
 		t.Fatalf("missing id: %v", err)
 	}
 }
@@ -114,13 +119,13 @@ func TestUpdateShowOnHomeDoesNotDemotePublished(t *testing.T) {
 // plan g1.3 / g1.4 — copy and import never inherit an enabled flag.
 func TestCopyAndImportResetShowOnHome(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db, project.New(db, nil))
+	svc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	src := &models.WorkflowDef{
+	src := &workflowtest.Definition{
 		ID: "wf-home-src", Name: "工作流 Home",
 		Graph: validGraph(),
 	}
-	if err := svc.Save(src); err != nil {
+	if err := svc.Save((*workflowapi.Definition)(src)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Publish("wf-home-src"); err != nil {
@@ -150,10 +155,10 @@ func TestCopyAndImportResetShowOnHome(t *testing.T) {
 // plan g1.3 / g1.4 — full Save that carries the stored true keeps it (and published).
 func TestSavePreservesShowOnHomeWhenSet(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewWorkflowService(db, project.New(db, nil))
+	svc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 
-	wf := &models.WorkflowDef{ID: "wf-home-save", Name: "Keep", Graph: validGraph()}
-	if err := svc.Save(wf); err != nil {
+	wf := &workflowtest.Definition{ID: "wf-home-save", Name: "Keep", Graph: validGraph()}
+	if err := svc.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Publish("wf-home-save"); err != nil {
@@ -163,10 +168,10 @@ func TestSavePreservesShowOnHomeWhenSet(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	upd := &models.WorkflowDef{
+	upd := &workflowtest.Definition{
 		ID: "wf-home-save", Name: "Keep", Graph: validGraph(), ShowOnHome: true,
 	}
-	if err := svc.Save(upd); err != nil {
+	if err := svc.Save((*workflowapi.Definition)(upd)); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := svc.Get("wf-home-save")

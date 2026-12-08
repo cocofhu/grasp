@@ -1,0 +1,291 @@
+// Package models defines the graph and settings shared by workflow definitions and run snapshots.
+// The package name is part of the existing workflow import decoder's error messages.
+package models
+
+import (
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
+)
+
+// Graph is the workflow definition body (mirrors the frontend WFNode/WFEdge
+// shape). It is stored as a JSON column on WorkflowDef / WorkflowVersion.
+type Graph struct {
+	Nodes     []Node     `json:"nodes"`
+	Edges     []Edge     `json:"edges"`
+	Variables []Variable `json:"variables,omitempty"`
+	// Language overrides the language of all Agent nodes. Empty follows each Agent.
+	Language string `json:"language,omitempty"`
+}
+
+// Node is a single FSM state.
+type Node struct {
+	ID         string         `json:"id"`
+	Type       NodeType       `json:"type"`
+	Label      string         `json:"label"`
+	Position   Position       `json:"position"`
+	Config     map[string]any `json:"config"`
+	Checkpoint bool           `json:"checkpoint,omitempty"`
+	// Caps is the agent node's Agent capabilities, snapshotted at run start.
+	// Workflow definitions never carry it.
+	Caps *agentcapabilities.AgentCapabilities `json:"caps,omitempty"`
+	// Language is snapshotted at run start. Workflow definitions never carry it.
+	Language string `json:"language,omitempty"`
+}
+
+// EffectiveLanguage resolves the snapshot, defaulting older run graphs to Chinese.
+func (n Node) EffectiveLanguage() lang.Tag { return lang.OrDefault(lang.Tag(n.Language)) }
+
+// LanguageOf is the language of text about node n: an Agent node's own, and
+// the run's agreed language for nodes that run no Agent.
+func (g Graph) LanguageOf(n *Node) lang.Tag {
+	if n.Type == NodeTypeAgent {
+		return n.EffectiveLanguage()
+	}
+	return g.AgreedLanguage()
+}
+
+// NodeLanguage is LanguageOf node id, or the default when the graph has no
+// such node.
+func (g Graph) NodeLanguage(id string) lang.Tag {
+	if n := g.FindNode(id); n != nil {
+		return g.LanguageOf(n)
+	}
+	return lang.Default
+}
+
+// AgreedLanguage is the language of a run graph's Agent nodes when they all
+// share one, and the default otherwise. Text that belongs to the run as a
+// whole renders in it.
+func (g Graph) AgreedLanguage() lang.Tag {
+	var agreed lang.Tag
+	for _, n := range g.Nodes {
+		if n.Type != NodeTypeAgent {
+			continue
+		}
+		if l := n.EffectiveLanguage(); agreed == "" {
+			agreed = l
+		} else if l != agreed {
+			return lang.Default
+		}
+	}
+	return lang.OrDefault(agreed)
+}
+
+// Position is the canvas coordinate (carried for round-tripping the UI).
+type Position struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// EdgeKind enumerates FSM transition semantics.
+type EdgeKind string
+
+const (
+	EdgeSuccess  EdgeKind = "success"
+	EdgeFailure  EdgeKind = "failure"
+	EdgeRollback EdgeKind = "rollback"
+)
+
+// Edge is an FSM transition between two states.
+//
+// SourceHandle names the source node outlet the edge leaves from. Nodes with
+// named outlets (branch cases, gate agents' pass/fail, human gate actions)
+// report the taken outlet as outputs.action; the engine follows the edge whose
+// SourceHandle equals it. Edges without a handle leave the default outlet.
+type Edge struct {
+	ID           string   `json:"id"`
+	Source       string   `json:"source"`
+	SourceHandle string   `json:"sourceHandle,omitempty"`
+	Target       string   `json:"target"`
+	When         string   `json:"when,omitempty"`
+	Label        string   `json:"label,omitempty"`
+	Kind         EdgeKind `json:"kind,omitempty"`
+	Carry        []string `json:"carry,omitempty"`
+	MaxAttempts  int      `json:"maxAttempts,omitempty"`
+}
+
+// KindOrDefault returns the transition kind; an omitted kind means success.
+func (e Edge) KindOrDefault() EdgeKind {
+	if e.Kind == "" {
+		return EdgeSuccess
+	}
+	return e.Kind
+}
+
+// Variable is a workflow-level global variable definition. All run state is a
+// global variable: those with Ask=true are collected at run start (the former
+// "input fields"), the rest are engine-seeded working state mutated by set_var.
+type Variable struct {
+	Name     string       `json:"name"`
+	Type     VariableType `json:"type"` // string | paragraph | number | bool | select
+	Value    any          `json:"value,omitempty"`
+	Desc     string       `json:"desc,omitempty"`     // label shown when collected at start
+	Ask      bool         `json:"ask,omitempty"`      // collect from the launcher at run start
+	Required bool         `json:"required,omitempty"` // ask: must be provided
+	Editable bool         `json:"editable,omitempty"` // ask: launcher may override the default
+	Options  string       `json:"options,omitempty"`  // select: comma-separated choices
+}
+
+// FindNode returns the node with the given id, or nil.
+func (g Graph) FindNode(id string) *Node {
+	for i := range g.Nodes {
+		if g.Nodes[i].ID == id {
+			return &g.Nodes[i]
+		}
+	}
+	return nil
+}
+
+// OutEdges returns edges leaving the given node, preserving definition order.
+func (g Graph) OutEdges(nodeID string) []Edge {
+	var out []Edge
+	for _, e := range g.Edges {
+		if e.Source == nodeID {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// StartNode returns the entry state: the input node if present, else the
+// node with no incoming edges, else the first node.
+func (g Graph) StartNode() *Node {
+	if n := g.firstOfType(NodeTypeInput); n != nil {
+		return n
+	}
+	incoming := map[string]bool{}
+	for _, e := range g.Edges {
+		incoming[e.Target] = true
+	}
+	for i := range g.Nodes {
+		if !incoming[g.Nodes[i].ID] {
+			return &g.Nodes[i]
+		}
+	}
+	if len(g.Nodes) > 0 {
+		return &g.Nodes[0]
+	}
+	return nil
+}
+
+// Validate enforces the structural contract for a runnable workflow: it must
+// have exactly one input node (the start) and at least one output node (the
+// end), with the input having no incoming edges and outputs no outgoing edges,
+// so the workflow always begins at the input and terminates at an output.
+func (g Graph) Validate() error {
+	if len(g.Nodes) == 0 {
+		return prompts.NewError(prompts.GraphEmpty, nil)
+	}
+	var inputs, outputs []Node
+	for _, n := range g.Nodes {
+		switch n.Type {
+		case NodeTypeInput:
+			inputs = append(inputs, n)
+		case NodeTypeOutput:
+			outputs = append(outputs, n)
+		case NodeTypeSetVar, NodeTypeBranch, NodeTypeAgent, NodeTypeHumanGate:
+		}
+	}
+	if len(inputs) == 0 {
+		return prompts.NewError(prompts.GraphInputMissing, nil)
+	}
+	if len(inputs) > 1 {
+		return prompts.NewError(prompts.GraphInputMultiple, nil)
+	}
+	if len(outputs) == 0 {
+		return prompts.NewError(prompts.GraphOutputMissing, nil)
+	}
+	incoming := map[string]bool{}
+	outgoing := map[string]bool{}
+	for _, e := range g.Edges {
+		incoming[e.Target] = true
+		outgoing[e.Source] = true
+	}
+	if incoming[inputs[0].ID] {
+		return prompts.NewError(prompts.GraphInputHasIncoming, nil)
+	}
+	for _, o := range outputs {
+		if outgoing[o.ID] {
+			return prompts.NewError(prompts.GraphOutputHasOutgoing, nil)
+		}
+	}
+	for _, e := range g.Edges {
+		if g.FindNode(e.Source) == nil || g.FindNode(e.Target) == nil {
+			return prompts.NewError(prompts.GraphEdgeDangling, prompts.Args{"Edge": e.ID})
+		}
+	}
+	for _, n := range g.Nodes {
+		if err := validateNodeLimits(n); err != nil {
+			return err
+		}
+	}
+	return g.validateSuccessFanout()
+}
+
+// MaxNudgeRetries bounds a node's config.nudgeRetries.
+const MaxNudgeRetries = 10
+
+// validateNodeLimits checks the run-limit knobs a node may carry: timeout
+// (node total minutes; 0 or absent = unlimited) and nudgeRetries (re-prompts
+// per kind, 0..MaxNudgeRetries; absent = default).
+func validateNodeLimits(n Node) error {
+	name := n.Label
+	if name == "" {
+		name = n.ID
+	}
+	if v, ok := n.Config["timeout"]; ok && v != nil {
+		f, isNum := v.(float64)
+		if iv, isInt := v.(int); isInt {
+			f, isNum = float64(iv), true
+		}
+		if !isNum || f < 0 {
+			return prompts.NewError(prompts.GraphTimeoutInvalid, prompts.Args{"Node": name})
+		}
+	}
+	if v, ok := n.Config["nudgeRetries"]; ok && v != nil {
+		f, isNum := v.(float64)
+		if iv, isInt := v.(int); isInt {
+			f, isNum = float64(iv), true
+		}
+		if !isNum || f != float64(int(f)) || f < 0 || f > MaxNudgeRetries {
+			return prompts.NewError(prompts.GraphNudgeInvalid, prompts.Args{"Node": name, "Max": MaxNudgeRetries})
+		}
+	}
+	return nil
+}
+
+// validateSuccessFanout rejects an ambiguous success fan-out: more than one
+// unconditional (no `when` guard) success edge leaving the same outlet. The
+// FSM takes exactly one outgoing edge per node — it never forks — so two
+// guardless edges on one outlet mean only the first ever runs.
+func (g Graph) validateSuccessFanout() error {
+	type outlet struct{ source, handle string }
+	counts := map[outlet]int{}
+	for _, e := range g.Edges {
+		if e.KindOrDefault() != EdgeSuccess || strings.TrimSpace(e.When) != "" {
+			continue
+		}
+		key := outlet{e.Source, e.SourceHandle}
+		counts[key]++
+		if counts[key] > 1 {
+			name := e.Source
+			if n := g.FindNode(e.Source); n != nil && strings.TrimSpace(n.Label) != "" {
+				name = n.Label
+			}
+			return prompts.NewError(prompts.GraphFanoutAmbiguous, prompts.Args{"Node": name})
+		}
+	}
+	return nil
+}
+
+func (g Graph) firstOfType(t NodeType) *Node {
+	for i := range g.Nodes {
+		if g.Nodes[i].Type == t {
+			return &g.Nodes[i]
+		}
+	}
+	return nil
+}

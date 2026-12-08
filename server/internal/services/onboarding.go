@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/envauth"
@@ -95,6 +97,21 @@ type CreateBaselineWorkflowRequest struct {
 	Repos []models.RepoChoice `json:"repos"`
 }
 
+type workflowBootstrap interface {
+	Get(id string) (workflowapi.Definition, bool)
+	List() []workflowapi.Definition
+	Save(*workflowapi.Definition) error
+	Publish(id string) (workflowapi.Definition, error)
+	UpdateShowOnHome(id string, show bool) (workflowapi.Definition, error)
+	Delete(id string) error
+}
+
+type workflowBaselineInput interface {
+	ValidateName(name, excludeID string) error
+	BoundRepos([]models.RepoChoice) ([]models.RepoChoice, error)
+	ValidateImport([]byte) (models.ExportEnvelope, error)
+}
+
 type onboardingProjects interface {
 	List() ([]projectapi.Project, error)
 	Update(string, projectapi.Input) (*projectapi.Project, error)
@@ -104,52 +121,53 @@ type onboardingProjects interface {
 
 // OnboardingService configures the built-in team, a role-free Solo Agent and 默认工作流.
 type OnboardingService struct {
-	Skills      *agentcatalog.Service
-	SharedAgent *agentcatalog.Shared
-	WF          *WorkflowService
-	Credentials *CredentialService
-	Projects    onboardingProjects
+	Skills        *agentcatalog.Service
+	SharedAgent   *agentcatalog.Shared
+	WF            workflowBootstrap
+	workflowInput workflowBaselineInput
+	Credentials   *CredentialService
+	Projects      onboardingProjects
 }
 
 // NewOnboardingService wires dependencies. Credentials are resolved by reference.
-func NewOnboardingService(skills *agentcatalog.Service, shared *agentcatalog.Shared, wf *WorkflowService, credentials *CredentialService) *OnboardingService {
-	return &OnboardingService{Skills: skills, SharedAgent: shared, WF: wf, Credentials: credentials}
+func NewOnboardingService(skills *agentcatalog.Service, shared *agentcatalog.Shared, wf workflowBootstrap, workflowInput workflowBaselineInput, credentials *CredentialService) *OnboardingService {
+	return &OnboardingService{Skills: skills, SharedAgent: shared, WF: wf, workflowInput: workflowInput, Credentials: credentials}
 }
 
 // CreateFromBaseline clones the embedded first-install workflow into a new
 // published workflow. It does not modify the existing onboarding workflow.
-func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest) (models.WorkflowDef, error) {
+func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest) (workflowapi.Definition, error) {
 	name := strings.TrimSpace(req.Name)
-	if err := s.WF.validateWorkflowName(name, ""); err != nil {
-		return models.WorkflowDef{}, err
+	if err := s.workflowInput.ValidateName(name, ""); err != nil {
+		return workflowapi.Definition{}, err
 	}
-	repos, err := s.WF.boundRepos(req.Repos)
+	repos, err := s.workflowInput.BoundRepos(req.Repos)
 	if err != nil {
-		return models.WorkflowDef{}, err
+		return workflowapi.Definition{}, err
 	}
 	if len(repos) == 0 {
-		return models.WorkflowDef{}, ErrBaselineReposRequired
+		return workflowapi.Definition{}, ErrBaselineReposRequired
 	}
-	envelope, err := loadDefaultWorkflowEnvelope()
+	envelope, err := loadDefaultWorkflowEnvelope(s.workflowInput.ValidateImport)
 	if err != nil {
-		return models.WorkflowDef{}, err
+		return workflowapi.Definition{}, err
 	}
 	set := BaselineOnboardingSet(s.existingAgentNames())
 	if set == "" {
-		return models.WorkflowDef{}, ErrOnboardingAgentsIncomplete
+		return workflowapi.Definition{}, ErrOnboardingAgentsIncomplete
 	}
 	if set == string(lang.EN) {
 		rebindBaselineProfilesToEnglish(&envelope.Graph)
 		localizeOnboardingGraph(&envelope.Graph, onboardingLocaleEN)
 	}
 	if err := envelope.Graph.Validate(); err != nil {
-		return models.WorkflowDef{}, fmt.Errorf("default workflow graph invalid: %w", err)
+		return workflowapi.Definition{}, fmt.Errorf("default workflow graph invalid: %w", err)
 	}
 	if err := s.requireBaselineAgents(set); err != nil {
-		return models.WorkflowDef{}, err
+		return workflowapi.Definition{}, err
 	}
 
-	wf := models.WorkflowDef{
+	wf := workflowapi.Definition{
 		ID:          "wf-" + uuid.NewString()[:8],
 		Name:        name,
 		Description: onboardingLocaleFor(set).BaselineDesc,
@@ -158,18 +176,18 @@ func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest
 		Defaults:    withBoundRepos(envelope.Defaults, repos),
 	}
 	if err := s.WF.Save(&wf); err != nil {
-		return models.WorkflowDef{}, err
+		return workflowapi.Definition{}, err
 	}
 	published, err := s.WF.Publish(wf.ID)
 	if err != nil {
 		_ = s.WF.Delete(wf.ID)
-		return models.WorkflowDef{}, fmt.Errorf("publish baseline workflow: %w", err)
+		return workflowapi.Definition{}, fmt.Errorf("publish baseline workflow: %w", err)
 	}
 	// Align with Bootstrap: Save still forces showOnHome=false; open Home after publish.
 	published, err = s.WF.UpdateShowOnHome(published.ID, true)
 	if err != nil {
 		_ = s.WF.Delete(published.ID)
-		return models.WorkflowDef{}, fmt.Errorf("show workflow on home: %w", err)
+		return workflowapi.Definition{}, fmt.Errorf("show workflow on home: %w", err)
 	}
 	return published, nil
 }
@@ -297,7 +315,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		nameMap[m.Role.RoleLabelZH] = m.Name
 	}
 
-	envelope, err := loadDefaultWorkflowEnvelope()
+	envelope, err := loadDefaultWorkflowEnvelope(s.workflowInput.ValidateImport)
 	if err != nil {
 		return OnboardingBootstrapResult{}, err
 	}
@@ -386,7 +404,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		SoloAgentID:      OnboardingSoloAgentName,
 		SoloLanguageKept: soloLanguageKept,
 		WorkflowID:       published.ID,
-		Published:        published.Status() == models.WorkflowStatusPublished,
+		Published:        published.Status() == workflowapi.WorkflowStatusPublished,
 	}, nil
 }
 
@@ -584,13 +602,13 @@ func (s *OnboardingService) seedSharedMCP() error {
 
 // upsertDefaultWorkflow saves the default workflow. A non-empty repo is bound
 // to it, also on an existing workflow that does not bind it yet.
-func (s *OnboardingService) upsertDefaultWorkflow(envelope models.ExportEnvelope, repo string) (models.WorkflowDef, error) {
+func (s *OnboardingService) upsertDefaultWorkflow(envelope models.ExportEnvelope, repo string) (workflowapi.Definition, error) {
 	graph := envelope.Graph
 	if err := graph.Validate(); err != nil {
-		return models.WorkflowDef{}, fmt.Errorf("default workflow graph invalid: %w", err)
+		return workflowapi.Definition{}, fmt.Errorf("default workflow graph invalid: %w", err)
 	}
 
-	var existing *models.WorkflowDef
+	var existing *workflowapi.Definition
 	for _, wf := range s.WF.List() {
 		if isOnboardingWorkflowName(wf.Name) {
 			full, ok := s.WF.Get(wf.ID)
@@ -615,11 +633,11 @@ func (s *OnboardingService) upsertDefaultWorkflow(envelope models.ExportEnvelope
 		existing.Graph = graph
 		existing.Defaults = withBoundRepos(existing.Defaults, repos)
 		if err := s.WF.Save(existing); err != nil {
-			return models.WorkflowDef{}, err
+			return workflowapi.Definition{}, err
 		}
 		return *existing, nil
 	}
-	wf := models.WorkflowDef{
+	wf := workflowapi.Definition{
 		ID:          uuid.NewString(),
 		Name:        envelope.Name,
 		Description: desc,
@@ -628,7 +646,7 @@ func (s *OnboardingService) upsertDefaultWorkflow(envelope models.ExportEnvelope
 		Defaults:    withBoundRepos(envelope.Defaults, repos),
 	}
 	if err := s.WF.Save(&wf); err != nil {
-		return models.WorkflowDef{}, err
+		return workflowapi.Definition{}, err
 	}
 	return wf, nil
 }

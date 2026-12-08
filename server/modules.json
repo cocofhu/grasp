@@ -136,6 +136,7 @@
         "ArtifactVersion"
       ],
       "deps": [
+        "agentcatalog",
         "mcp",
         "preview",
         "run",
@@ -591,7 +592,8 @@
         "internal/solobackup",
         "internal/sshkey",
         "internal/textutil",
-        "internal/version"
+        "internal/version",
+        "internal/workflowgraph/models"
       ],
       "tables": [],
       "deps": []
@@ -620,6 +622,7 @@
         "RunPreviewPort"
       ],
       "deps": [
+        "agentcatalog",
         "browser",
         "mcp",
         "sandbox",
@@ -1055,6 +1058,7 @@
         "internal/sandboxgw/sandboxtest",
         "internal/share/sharetest",
         "internal/tokenledger/ledgertest",
+        "internal/workflow/workflowtest",
         "internal/workspacechanges/workspacechangestest"
       ],
       "tables": [],
@@ -1102,9 +1106,13 @@
       "context": "工作流与运行",
       "summary": "工作流定义、版本与图",
       "paths": [
-        "internal/services/graph_*.go",
-        "internal/services/workflow*.go",
+        "internal/workflow",
+        "internal/workflow/api",
+        "internal/workflow/internal/app",
+        "internal/workflow/internal/fixture",
+        "internal/workflow/internal/store",
         "internal/workflow/keyowner",
+        "internal/workflow/schema",
         "internal/workflow/workspaceview"
       ],
       "routes": [
@@ -1116,7 +1124,6 @@
       ],
       "deps": [
         "agentcatalog",
-        "nodereg",
         "project",
         "workspace"
       ]

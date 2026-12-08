@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -82,7 +84,7 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustCreate(&models.WorkflowDef{ID: "wf1", Name: "w", Version: 1})
+	mustCreate(&workflowtest.Definition{ID: "wf1", Name: "w", Version: 1})
 
 	morning := time.Date(2026, 8, 12, 11, 22, 0, 0, loc)
 	mustCreate(&models.Run{ID: "run-a", WorkflowID: "wf1", Status: "completed", StartedAt: morning.UTC(), CreatedAt: morning.UTC()})
@@ -281,7 +283,7 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustCreate(&models.WorkflowDef{ID: "wf1", Name: "w", Version: 1})
+	mustCreate(&workflowtest.Definition{ID: "wf1", Name: "w", Version: 1})
 
 	day1 := time.Date(2026, 8, 11, 12, 2, 0, 0, loc)
 	mustCreate(&models.Run{ID: "run-d1", WorkflowID: "wf1", Status: "completed", StartedAt: day1.UTC(), CreatedAt: day1.UTC()})
@@ -328,7 +330,7 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustCreate(&models.WorkflowDef{ID: "wf1", Name: "w", Version: 1})
+	mustCreate(&workflowtest.Definition{ID: "wf1", Name: "w", Version: 1})
 	ts := time.Date(2026, 8, 12, 14, 6, 0, 0, loc).UTC()
 	mustCreate(&models.Run{ID: "run1", WorkflowID: "wf1", Status: "completed", StartedAt: ts, CreatedAt: ts})
 	mustCreate(&models.StateRun{

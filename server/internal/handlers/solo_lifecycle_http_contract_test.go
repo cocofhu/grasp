@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
@@ -18,7 +20,7 @@ import (
 
 func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, project.New(hn.db, nil))
+	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, project.New(hn.db, nil, workflow.ClearProjectDefaults))
 	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
 	stamp := time.Date(2025, time.January, 3, 1, 2, 3, 0, time.UTC)
 	config := modelconfigtest.Configuration{

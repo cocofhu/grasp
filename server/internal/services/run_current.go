@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -167,7 +169,7 @@ func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 		if cn.ID == "" {
 			continue
 		}
-		cn.Name = GraphNodeLabel(r.Graph, cn.ID)
+		cn.Name = workflowgraph.GraphNodeLabel(r.Graph, cn.ID)
 		out[id] = cn
 	}
 	return out

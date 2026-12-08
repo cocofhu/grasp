@@ -3,26 +3,23 @@ package keyowner
 
 import (
 	"context"
-	"errors"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/cocofhu/grasp/internal/workflow/internal/store"
 	"gorm.io/gorm"
 )
 
-var ErrNotFound = errors.New("workflow not found")
+var ErrNotFound = api.ErrWorkflowNotFound
 
-type Lookup struct {
-	db *gorm.DB
-}
+type Lookup struct{ store *store.Store }
 
 func New(db *gorm.DB) Lookup {
-	return Lookup{db: db}
+	return Lookup{store: store.New(db)}
 }
 
 // Check executes the original lookup using the context already bound to the DB.
 func (l Lookup) Check(_ context.Context, id string) error {
-	var workflow models.WorkflowDef
-	if err := l.db.First(&workflow, "id = ?", id).Error; err != nil {
+	if _, err := l.store.Head(id); err != nil {
 		return ErrNotFound
 	}
 	return nil

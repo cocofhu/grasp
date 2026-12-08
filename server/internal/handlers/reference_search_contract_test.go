@@ -9,6 +9,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -21,7 +23,7 @@ func TestReferenceSearchHTTPContract(t *testing.T) {
 	if err := h.db.Create(&current).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := h.db.Create(&models.WorkflowDef{ID: "reference-wf", Name: "Reference workflow", Version: 1, PublishedVersion: 1}).Error; err != nil {
+	if err := h.db.Create(&workflowtest.Definition{ID: "reference-wf", Name: "Reference workflow", Version: 1, PublishedVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	seedDialogueRun(h, "reference-run")

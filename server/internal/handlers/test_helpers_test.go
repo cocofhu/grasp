@@ -3,6 +3,8 @@ package handlers_test
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
@@ -58,7 +60,7 @@ func seedArtifactOwner(t *testing.T, db *gorm.DB, runID string) {
 // seedWorkflowForRun ensures a WorkflowDef with wfID exists.
 func seedWorkflowForRun(t *testing.T, db *gorm.DB, wfID string) {
 	t.Helper()
-	wf := models.WorkflowDef{ID: wfID, Name: wfID}
+	wf := workflowtest.Definition{ID: wfID, Name: wfID}
 	if err := db.Where("id = ?", wfID).FirstOrCreate(&wf).Error; err != nil {
 		t.Fatalf("seed workflow %s: %v", wfID, err)
 	}
