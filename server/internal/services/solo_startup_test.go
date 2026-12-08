@@ -19,24 +19,26 @@ func TestSoloRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			acp, port := fakeACPServer(t)
 			defer acp.Close()
-			solo, sbx, gateway, db := newSoloFixture(t, port, 3)
 			creating, release := make(chan struct{}), make(chan struct{})
 			var once sync.Once
 			unblock := func() { once.Do(func() { close(release) }) }
-			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodPost && r.URL.Path == "/api/v1/sandboxes" {
-					close(creating)
-					select {
-					case <-release:
-					case <-r.Context().Done():
-						return
+			var proxy *httptest.Server
+			solo, sbx, _, db, _ := newSoloFixtureWithManager(t, port, 3, func(gateway *sandboxtest.FakeGateway) *sandbox.Manager {
+				proxy = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method == http.MethodPost && r.URL.Path == "/api/v1/sandboxes" {
+						close(creating)
+						select {
+						case <-release:
+						case <-r.Context().Done():
+							return
+						}
 					}
-				}
-				gateway.Server.Config.Handler.ServeHTTP(w, r)
-			}))
+					gateway.Server.Config.Handler.ServeHTTP(w, r)
+				}))
+				return sandbox.NewManager(sandbox.NewGatewayClient(proxy.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+			})
 			defer proxy.Close()
 			defer unblock()
-			sbx.mgr = sandbox.NewManager(sandbox.NewGatewayClient(proxy.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 			view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", Text: "evaluate this plan"})
 			if err != nil {
 				t.Fatal(err)

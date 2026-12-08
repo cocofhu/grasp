@@ -21,3 +21,8 @@ func NewConfigurationUnavailable() *Error {
 func NewReasoningEffortUnavailable() *Error {
 	return New(http.StatusBadRequest, ReasoningEffortUnavailable, "model does not support this reasoning effort", nil)
 }
+
+// NewVisitSelectionEnded returns the model endpoint's conflict for a finished visit.
+func NewVisitSelectionEnded() *Error {
+	return New(http.StatusConflict, VisitEnded, "visit has ended", nil)
+}

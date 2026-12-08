@@ -70,7 +70,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 			in.Images = append(slices.Clone(q.Images), history...)
 		}
 		if in.Err != nil {
-			s.RecordSoloPromptFailure(q.ID, failureText(l, in.Err))
+			s.RecordSoloPromptFailure(q.ID, prompts.StoredFailureText(l, in.Err))
 		}
 		in.UsedPreamble = true
 	}
@@ -89,7 +89,7 @@ func soloSkills(files []agentapi.AgentFile) []string {
 func (s *SoloService) configuredSkillNames(agentName string) []string {
 	if s.agents != nil {
 		if agent, ok := s.agents.Get(agentName); ok {
-			return soloSkills(s.sbx.effectiveAgent(agent).Files)
+			return soloSkills(s.sbx.EffectiveAgent(agent).Files)
 		}
 	}
 	return nil
@@ -123,21 +123,21 @@ func (c *soloChat) executeContextCommand(ctx context.Context, turn *soloTurn, st
 }
 
 func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPrep, turnID string) func(bool) {
-	if s.sbx == nil || s.sbx.changes == nil {
+	if s.sbx == nil || s.sbx.WorkspaceCaptureBinder() == nil {
 		return func(bool) {}
 	}
 	scope := workspacechanges.SoloScope(prep.row.ID, prep.row.Restarts, prep.row.Repos)
 	if len(scope.Repos) == 0 {
 		return func(bool) {}
 	}
-	sb, err := s.sbx.soloHandle(ctx, prep.sandboxID)
+	sb, err := s.sbx.AttachResident(ctx, prep.sandboxID)
 	if err != nil {
 		return func(bool) {}
 	}
 	scope.Workspace = sb.Name
-	before := s.sbx.changes.For(sb).Begin(ctx, scope)
+	before := s.sbx.WorkspaceCaptureBinder().For(sb).Begin(ctx, scope)
 	return func(interrupted bool) {
-		s.sbx.changes.For(sb).Finish(ctx, scope, turnID, before, interrupted)
+		s.sbx.WorkspaceCaptureBinder().For(sb).Finish(ctx, scope, turnID, before, interrupted)
 	}
 }
 

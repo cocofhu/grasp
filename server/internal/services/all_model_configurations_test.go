@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"reflect"
 	"testing"
 
@@ -59,7 +60,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 		t.Fatal(err)
 	}
 	inherited, _ := agents.Get("inherited-all")
-	selected, err := selectSoloConfiguration(db, agents.Effective(inherited), later.ID)
+	selected, err := visitmodel.SelectConfiguration(db, agents.Effective(inherited), later.ID)
 	if err != nil || string(selected.AcpBackend) != string(later.Backend) || selected.ModelBinding.ConfigurationID != later.ID {
 		t.Fatalf("later group not available through inherited defaults: %+v %v", selected, err)
 	}
@@ -67,11 +68,11 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: modelrouting.ConfigurationReference(primary.ID)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := selectSoloConfiguration(db, agents.Effective(inherited), later.ID); err == nil {
+	if _, err := visitmodel.SelectConfiguration(db, agents.Effective(inherited), later.ID); err == nil {
 		t.Fatal("inherited Agent retained all groups after shared option was cleared")
 	}
 	local, _ := agents.Get("local-all")
-	if _, err := selectSoloConfiguration(db, agents.Effective(local), later.ID); err != nil {
+	if _, err := visitmodel.SelectConfiguration(db, agents.Effective(local), later.ID); err != nil {
 		t.Fatal("shared edit changed an explicit local binding", err)
 	}
 }
@@ -92,7 +93,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	resolve := func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 		return connections.Resolve(backend, *binding)
 	}
-	selected, err := selectSoloConfiguration(db, agent, later.ID)
+	selected, err := visitmodel.SelectConfiguration(db, agent, later.ID)
 	if err != nil || selected.AcpBackend != "cursor" || selected.ModelBinding.AllConfigurations {
 		t.Fatalf("dynamic selection did not construct one concrete execution: %+v %v", selected, err)
 	}
@@ -110,12 +111,12 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		t.Fatal(err)
 	}
 	auxiliary, empty := "composer-fast", ""
-	choice, err := NewVisitModels(db).Set(agent, "all-run", "all-node", 1, &later.ID, &auxiliary, &empty, nil)
+	choice, err := visitmodel.New(db).Set(agent, "all-run", "all-node", 1, &later.ID, &auxiliary, &empty, nil)
 	if err != nil || choice.CurrentConfigurationID != later.ID || choice.CurrentModelID != auxiliary || string(choice.Backend) != string(later.Backend) {
 		t.Fatalf("workflow visit cannot use a later dynamic group: %+v %v", choice, err)
 	}
 	invalid := "outside-model"
-	if _, err := NewVisitModels(db).Set(agent, "all-run", "all-node", 1, &later.ID, &invalid, nil, nil); err == nil {
+	if _, err := visitmodel.New(db).Set(agent, "all-run", "all-node", 1, &later.ID, &invalid, nil, nil); err == nil {
 		t.Fatal("all groups expanded a group's own configured models")
 	}
 	if err := credentials.Revoke(key.ID); err != nil {
@@ -141,21 +142,21 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		t.Fatal(err)
 	}
 	for _, id := range []string{later.ID, "never-configured"} {
-		if _, err := selectSoloConfiguration(db, agent, id); err == nil {
+		if _, err := visitmodel.SelectConfiguration(db, agent, id); err == nil {
 			t.Fatalf("unavailable dynamic group was selectable: %s", id)
 		}
-		if _, err := NewVisitModels(db).Set(agent, "all-run", "all-node", 1, &id, &empty, nil, nil); err == nil {
+		if _, err := visitmodel.New(db).Set(agent, "all-run", "all-node", 1, &id, &empty, nil, nil); err == nil {
 			t.Fatalf("workflow accepted unavailable dynamic group: %s", id)
 		}
 	}
-	stored, err := NewVisitModels(db).Get("all-run", "all-node", 1)
+	stored, err := visitmodel.New(db).Get("all-run", "all-node", 1)
 	if err != nil || stored.CurrentConfigurationID != choice.CurrentConfigurationID || stored.CurrentModelID != choice.CurrentModelID {
 		t.Fatalf("rejected dynamic selection changed visit choice: %+v %v", stored, err)
 	}
 	if err := configurations.Delete(primary.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := selectSoloConfiguration(db, agent, ""); err == nil {
+	if _, err := visitmodel.SelectConfiguration(db, agent, ""); err == nil {
 		t.Fatal("missing default silently switched to another configured group")
 	}
 	if err := agents.Save(agent); !errors.Is(err, agentcatalog.ErrInvalidAgent) {

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
 	"strings"
 
@@ -8,7 +9,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 // LaunchChoice is the optional model and repository selection on a start-run
@@ -48,12 +48,12 @@ func (e *Engine) normalizeLaunchModel(graph *models.Graph, launch LaunchChoice) 
 	}); ok {
 		agent = catalog.Effective(agent)
 	}
-	cfg, modelID, effort, _, err := services.AcceptVisitSelection(e.db, agent, launch.ConfigurationID, launch.ModelID, launch.ReasoningEffort)
+	cfg, modelID, effort, _, err := visitmodel.New(e.db).Accept(agent, launch.ConfigurationID, launch.ModelID, launch.ReasoningEffort)
 	if err != nil {
 		return LaunchChoice{}, err
 	}
 	tier := strings.TrimSpace(launch.ServiceTier)
-	if err := services.AcceptServiceTier(e.db, cfg, modelID, tier); err != nil {
+	if err := visitmodel.AcceptServiceTier(e.db, cfg, modelID, tier); err != nil {
 		return LaunchChoice{}, err
 	}
 	return LaunchChoice{Set: true, ConfigurationID: cfg, ModelID: modelID, ReasoningEffort: effort, ServiceTier: tier}, nil

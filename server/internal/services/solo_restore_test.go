@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -13,45 +12,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
-
-// restoreChat blocks every turn until release closes and records prompts.
-type restoreChat struct {
-	mu      sync.Mutex
-	prompts []string
-	started chan string
-	release chan struct{}
-}
-
-func newRestoreChat(blocking bool) *restoreChat {
-	c := &restoreChat{started: make(chan string, 16), release: make(chan struct{})}
-	if !blocking {
-		close(c.release)
-	}
-	return c
-}
-
-func (c *restoreChat) ChatWithTimeout(ctx context.Context, _ uint, text string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
-	c.mu.Lock()
-	c.prompts = append(c.prompts, text)
-	c.mu.Unlock()
-	c.started <- text
-	select {
-	case <-ctx.Done():
-		return nil, nil, ctx.Err()
-	case <-c.release:
-	}
-	event, _ := json.Marshal(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "reply to " + text}})
-	onEvent(event)
-	return nil, nil, nil
-}
-
-func (*restoreChat) Cancel(uint) {}
-
-func (c *restoreChat) seen() []string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]string(nil), c.prompts...)
-}
 
 func pendingTurnCount(t *testing.T, solo *SoloService, id string) (total int, started int) {
 	t.Helper()

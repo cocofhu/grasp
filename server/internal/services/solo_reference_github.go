@@ -21,13 +21,13 @@ type githubItem = hostingapi.GitHubItem
 // beats a host scope; the first equal match wins. A credential that no longer
 // resolves is skipped. Empty means anonymous.
 func (s *SoloService) githubToken(repos []models.SessionRepo, owner, repo string) string {
-	if s.sbx == nil || s.sbx.gitCredential == nil {
+	if s.sbx == nil || s.sbx.GitCredentialResolver() == nil {
 		return ""
 	}
-	_, repoCreds := runtime.CloneReposWithProjectAuth(repos, nil, s.sbx.project)
+	_, repoCreds := runtime.CloneReposWithProjectAuth(repos, nil, s.sbx.ProjectCommitLookup())
 	var credentials []sandbox.GitCredential
 	for _, rc := range repoCreds {
-		if resolved, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{rc}, s.sbx.gitCredential); err == nil {
+		if resolved, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{rc}, s.sbx.GitCredentialResolver()); err == nil {
 			credentials = append(credentials, resolved...)
 		}
 	}
