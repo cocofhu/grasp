@@ -1,8 +1,11 @@
 import { req } from '../httpCore'
 import type { SSHGatewayInfo, UserSSHKey } from '../apiTypes'
+import type { operations } from '../generated/openapi'
+
+type SSHGatewayResponse = operations['getWorkspaceSshGateway']['responses'][200]['content']['application/json']
 
 export const sshClient = {
-  sshGateway: () => req<SSHGatewayInfo>('/ssh-gateway'),
+  sshGateway: (): Promise<SSHGatewayInfo> => req<SSHGatewayResponse>('/ssh-gateway'),
   listSSHKeys: () => req<{ keys: UserSSHKey[] }>('/me/ssh-keys'),
   addSSHKey: (publicKey: string, name = '') =>
     req<UserSSHKey>('/me/ssh-keys', { method: 'POST', body: JSON.stringify({ name, publicKey }) }),

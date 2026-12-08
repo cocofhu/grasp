@@ -4,6 +4,86 @@
  */
 
 export interface paths {
+    "/blobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+            };
+            path: {
+                /** @description Stored attachment ID without the blob URI prefix. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a stored attachment
+         * @description The response media type comes from supported image bytes, the stored media type, or the attachment name. Seekable storage supports single and multipart byte ranges.
+         */
+        get: operations["getStoredAttachmentBlob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Read response headers for a stored attachment
+         * @description The status and headers describe the selected attachment response. HEAD responses have an empty body.
+         */
+        head: operations["headStoredAttachmentBlob"];
+        patch?: never;
+        trace?: never;
+    };
+    "/ssh-gateway": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read this user's SSH gateway connection information
+         * @description The service reports its enabled state, its connection details when enabled, and whether the current account can use it and has a registered public key.
+         */
+        get: operations["getWorkspaceSshGateway"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/": {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the workspace application shell
+         * @description The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its workspace framing marker, including on requests with conditional or range headers.
+         */
+        get: operations["getWorkspaceRootPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Read response headers for the workspace application shell */
+        head: operations["headWorkspaceRootPage"];
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -4696,6 +4776,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        WorkspaceSshGatewayDisabled: {
+            /** @enum {boolean} */
+            enabled: false;
+        };
+        WorkspaceSshGatewayEnabled: {
+            /** @enum {boolean} */
+            enabled: true;
+            host: string;
+            port: number;
+            hostKeyFingerprint: string;
+            adminsOnly: boolean;
+            allowed: boolean;
+            hasKey: boolean;
+        };
         NodeQueueItemInput: {
             /** @description ID of an item in this queue. */
             itemId: string;
@@ -9078,6 +9172,504 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getStoredAttachmentBlob: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+            };
+            path: {
+                /** @description Stored attachment ID without the blob URI prefix. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bytes of the current attachment. */
+            200: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Length"?: number;
+                    /** @description Set by seekable storage. */
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description One byte range, or a multipart body whose parts carry their own Content-Range. */
+            206: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Length"?: number;
+                    /** @description Set by seekable storage. */
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Range of the body for a single-range response. */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                    "multipart/byteranges": string;
+                };
+            };
+            /** @description The existing attachment met the If-None-Match precondition. The response body is empty. */
+            304: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The attachment ID is invalid (blob_id_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The attachment could not be opened (attachment_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The If-Match precondition failed. The response body is empty. */
+            412: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The byte-range request is invalid or unsatisfiable. */
+            416: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Representation length when the requested bytes do not overlap it. */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The attachment could not be read or rewound (blob_read_failed). */
+            500: {
+                headers: {
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Attachment storage is unavailable (blob_store_unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    headStoredAttachmentBlob: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+            };
+            path: {
+                /** @description Stored attachment ID without the blob URI prefix. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Headers for the full attachment. */
+            200: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Length"?: number;
+                    /** @description Set by seekable storage. */
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Headers for a single or multipart byte range. */
+            206: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Length"?: number;
+                    /** @description Set by seekable storage. */
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Range of the body for a single-range response. */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The existing attachment met the If-None-Match precondition. The response body is empty. */
+            304: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The attachment ID is invalid (blob_id_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The browser session is missing or invalid (authentication_required). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request origin is rejected (cross_origin_session_request). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The attachment could not be opened (attachment_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The If-Match precondition failed. The response body is empty. */
+            412: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The byte-range request is invalid or unsatisfiable. */
+            416: {
+                headers: {
+                    /** @description Inline filename, when the attachment has a name. */
+                    "Content-Disposition"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Representation length when the requested bytes do not overlap it. */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The attachment could not be read or rewound (blob_read_failed). */
+            500: {
+                headers: {
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Attachment storage is unavailable (blob_store_unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getWorkspaceSshGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disabled state or enabled connection details. An enabled gateway with an ineligible account returns allowed=false. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSshGatewayDisabled"] | components["schemas"]["WorkspaceSshGatewayEnabled"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+        };
+    };
+    getWorkspaceRootPage: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace application shell. */
+            200: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    "Content-Length"?: number;
+                    /** @description Set for a response backed by the file. */
+                    "Accept-Ranges"?: "bytes";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Selected HTML byte range or multipart byte ranges from the file. */
+            206: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    "Content-Length"?: number;
+                    /** @description Set for a response backed by the file. */
+                    "Accept-Ranges"?: "bytes";
+                    /** @description Range selected in a single-range response. */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                    "multipart/byteranges": string;
+                };
+            };
+            /** @description The file met an HTTP cache precondition. The body is empty. */
+            304: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The built workspace HTML file could not be found. */
+            404: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A file precondition failed. The body is empty. */
+            412: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range is invalid or unsatisfiable. */
+            416: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description File size when the requested range does not overlap the file. */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    headWorkspaceRootPage: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Headers for the workspace shell. */
+            200: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    "Content-Length"?: number;
+                    /** @description Set for a response backed by the file. */
+                    "Accept-Ranges"?: "bytes";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Headers for a single or multipart byte range. */
+            206: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    "Content-Length"?: number;
+                    /** @description Set for a response backed by the file. */
+                    "Accept-Ranges"?: "bytes";
+                    /** @description Range selected in a single-range response. */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file met an HTTP cache precondition. The body is empty. */
+            304: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The built workspace HTML file could not be found. */
+            404: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A file precondition failed. The body is empty. */
+            412: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range is invalid or unsatisfiable. */
+            416: {
+                headers: {
+                    /** @description Frame ancestor policy from workspace configuration. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description File size when the requested range does not overlap the file. */
+                    "Content-Range"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listProjects: {
         parameters: {
             query?: never;
