@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -28,7 +28,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // Saturday
 	at := time.Date(2026, 7, 24, 9, 30, 0, 0, time.UTC)  // Friday 09:xx UTC
 	seedLedger(t, db,
@@ -135,7 +135,7 @@ func TestGlobalTokenStatsCacheHitRateCountsCacheWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 
 	empty, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{Window: TokenStatsWindow7d, Timezone: "UTC", Now: now})
@@ -164,7 +164,7 @@ func TestGlobalTokenStatsCustomRangeAndGranularity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	seedLedger(t, db,
 		ledgertest.Event{CreatedAt: time.Date(2026, 7, 10, 3, 0, 0, 0, time.UTC), Source: "workflow", Status: "ok", ModelKey: "m", InputTokens: 10},
@@ -222,7 +222,7 @@ func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	var rows []ledgertest.Event
 	for i := 0; i < 5; i++ {

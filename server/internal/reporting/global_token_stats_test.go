@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -11,6 +11,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workspace"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
+	"github.com/cocofhu/grasp/internal/workspace/workspacetest"
 )
 
 func TestGlobalTokenStatsEmpty(t *testing.T) {
@@ -18,7 +21,7 @@ func TestGlobalTokenStatsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 
 	syncTokenLedger(t, db)
@@ -40,7 +43,7 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	must := func(v any) {
 		t.Helper()
 		if err := db.Create(v).Error; err != nil {
@@ -55,7 +58,7 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 	}
 	ptr := func(tt time.Time) *time.Time { return &tt }
 
-	_, err = s.CreateFixture("GlobalStats", "")
+	err = workspacetest.SeedProfile(db, "GlobalStats", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +102,7 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	must := func(v any) {
 		t.Helper()
 		if err := db.Create(v).Error; err != nil {
@@ -114,11 +117,11 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 	}
 	ptr := func(tt time.Time) *time.Time { return &tt }
 
-	_, err = s.CreateFixture("Grasp", "")
+	err = workspacetest.SeedProfile(db, "Grasp", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Update(nil, nil, aliasPtr("kimi-k3")); err != nil {
+	if _, err := workspace.New(db).Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
 		t.Fatal(err)
 	}
 	must(&workflowtest.Definition{ID: "wf-rb", Name: "main", Version: 1})
@@ -176,7 +179,7 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	must := func(v any) {
 		t.Helper()
 		if err := db.Create(v).Error; err != nil {
@@ -191,11 +194,11 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 	}
 	ptr := func(tt time.Time) *time.Time { return &tt }
 
-	_, err = s.CreateFixture("Grasp", "")
+	err = workspacetest.SeedProfile(db, "Grasp", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Update(nil, nil, aliasPtr("kimi-k3")); err != nil {
+	if _, err := workspace.New(db).Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
 		t.Fatal(err)
 	}
 	must(&workflowtest.Definition{ID: "wf-rbf", Name: "main", Version: 1})
@@ -260,7 +263,7 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	must := func(v any) {
 		t.Helper()
 		if err := db.Create(v).Error; err != nil {
@@ -273,7 +276,7 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 	}
 	ptr := func(tt time.Time) *time.Time { return &tt }
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // 20:00 Shanghai
-	_, err = s.CreateFixture("G24h", "")
+	err = workspacetest.SeedProfile(db, "G24h", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,9 +336,9 @@ func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
-	if _, err := s.CreateFixture("EmptyG24h", ""); err != nil {
+	if err := workspacetest.SeedProfile(db, "EmptyG24h", ""); err != nil {
 		t.Fatal(err)
 	}
 	syncTokenLedger(t, db)
@@ -357,7 +360,7 @@ func TestGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	syncTokenLedger(t, db)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{

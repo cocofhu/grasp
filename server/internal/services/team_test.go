@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/internal/workspace"
 
 	"github.com/cocofhu/grasp/internal/filestore"
 	"gorm.io/driver/sqlite"
@@ -36,8 +37,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	if err := db.Create(&models.Workspace{ID: models.WorkspaceID, Name: models.DefaultWorkspaceName}).Error; err != nil {
 		t.Fatal(err)
 	}
-	workspace := NewWorkspaceService(db)
-	team := NewTeamService(workspace, skills)
+	team := NewTeamService(workspace.New(db), skills)
 	initTeamModel(t, team, db)
 	var alternate modelconfigtest.Configuration
 	if err := db.First(&alternate, "id = ?", "model-team").Error; err != nil {
@@ -110,8 +110,7 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 	if err := db.Create(&models.Workspace{ID: models.WorkspaceID, Name: models.DefaultWorkspaceName}).Error; err != nil {
 		t.Fatal(err)
 	}
-	workspace := NewWorkspaceService(db)
-	team := NewTeamService(workspace, skills)
+	team := NewTeamService(workspace.New(db), skills)
 	initTeamModel(t, team, db)
 
 	_, err = team.CreateAgentFromTemplate(CreateFromTemplateArgs{
@@ -156,11 +155,11 @@ func initTeamModel(t *testing.T, team *TeamService, db *gorm.DB) {
 }
 func TestTeamRequiresSavedModel(t *testing.T) {
 	db := newTestDB(t)
-	if _, err := NewWorkspaceService(db).CreateFixture("Team", ""); err != nil {
+	if _, err := createWorkspaceFixture(db, "Team", ""); err != nil {
 		t.Fatal(err)
 	}
 	agents := agentcatalogtest.New(t.TempDir())
-	team := NewTeamService(NewWorkspaceService(db), agents)
+	team := NewTeamService(workspace.New(db), agents)
 	team.Credentials = NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	_, err := team.Bootstrap(TeamBootstrapRequest{Prefix: "Demo"})
 	if !errors.Is(err, ErrTeamValidation) {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -48,10 +49,10 @@ func TestTokenUsageOutlivesDeletedRunsWorkflowsAndSoloSessions(t *testing.T) {
 	} {
 		ledgertest.Record(db, e)
 	}
-	ws := NewWorkspaceService(db)
-	stats := func() GlobalTokenStatsKPI {
+	ws := reporting.New(db)
+	stats := func() reporting.GlobalTokenStatsKPI {
 		t.Helper()
-		out, err := ws.GlobalTokenStats(ctx, GlobalTokenStatsQuery{Window: TokenStatsWindowAll, Timezone: "UTC", Now: at.Add(time.Minute)})
+		out, err := ws.GlobalTokenStats(ctx, reporting.GlobalTokenStatsQuery{Window: reporting.TokenStatsWindowAll, Timezone: "UTC", Now: at.Add(time.Minute)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +82,7 @@ func TestTokenUsageOutlivesDeletedRunsWorkflowsAndSoloSessions(t *testing.T) {
 	if after := stats(); after.Total != before.Total || after.WorkflowTotal != before.WorkflowTotal || after.SoloTotal != before.SoloTotal || after.RunCount != before.RunCount {
 		t.Fatalf("stats changed after deletion: before=%+v after=%+v", before, after)
 	}
-	events, err := ws.TokenUsageEvents(ctx, TokenUsageEventsQuery{GlobalTokenStatsQuery: GlobalTokenStatsQuery{Window: TokenStatsWindowAll, Timezone: "UTC", Now: at.Add(time.Minute)}})
+	events, err := ws.TokenUsageEvents(ctx, reporting.TokenUsageEventsQuery{GlobalTokenStatsQuery: reporting.GlobalTokenStatsQuery{Window: reporting.TokenStatsWindowAll, Timezone: "UTC", Now: at.Add(time.Minute)}})
 	if err != nil {
 		t.Fatal(err)
 	}

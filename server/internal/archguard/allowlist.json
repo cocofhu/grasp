@@ -29,8 +29,6 @@
   "platform -> ArtifactDelivery": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
   "platform -> StateRun": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
   "platform -> Workspace": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
-  "reporting -> Run": "Existing read-only reporting assembles raw rows while projections are pending; isolate with #1471 and #1472.",
-  "reporting -> SoloSession": "Existing read-only reporting assembles raw rows while projections are pending; isolate with #1471 and #1472.",
   "root -> ReactConversation": "Server composition reads legacy row types during startup and service assembly; use module APIs in #1472.",
   "root -> Run": "Server composition reads legacy row types during startup and service assembly; use module APIs in #1472.",
   "root -> Sandbox": "Server composition reads legacy row types during startup and service assembly; use module APIs in #1472.",

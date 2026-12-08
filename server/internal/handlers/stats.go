@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -18,23 +18,23 @@ var errWorkspaceUnavailable = apperr.New(http.StatusInternalServerError, apperr.
 // range, overrides window), granularity=hour|day|week, timezone,
 // utcOffsetMinutes, source=all|workflow|solo, status=ok|failed|cancelled,
 // phase=production|interactive|chat, modelKey, workflowId, nodeType, runId.
-func parseGlobalTokenStatsQuery(c *gin.Context) (services.GlobalTokenStatsQuery, bool) {
-	return parseTokenStatsQuery(c, services.TokenStatsWindowAll)
+func parseGlobalTokenStatsQuery(c *gin.Context) (reporting.GlobalTokenStatsQuery, bool) {
+	return parseTokenStatsQuery(c, reporting.TokenStatsWindowAll)
 }
 
 // parseTokenStatsQuery reads the shared stats filters. defaultWindow is used
 // only when the request omits window.
-func parseTokenStatsQuery(c *gin.Context, defaultWindow services.TokenStatsWindow) (services.GlobalTokenStatsQuery, bool) {
+func parseTokenStatsQuery(c *gin.Context, defaultWindow reporting.TokenStatsWindow) (reporting.GlobalTokenStatsQuery, bool) {
 	if strings.TrimSpace(string(defaultWindow)) == "" {
-		defaultWindow = services.TokenStatsWindowAll
+		defaultWindow = reporting.TokenStatsWindowAll
 	}
-	q := services.GlobalTokenStatsQuery{
-		Window:      services.TokenStatsWindow(c.DefaultQuery("window", string(defaultWindow))),
+	q := reporting.GlobalTokenStatsQuery{
+		Window:      reporting.TokenStatsWindow(c.DefaultQuery("window", string(defaultWindow))),
 		From:        strings.TrimSpace(c.Query("from")),
 		To:          strings.TrimSpace(c.Query("to")),
-		Granularity: services.TokenStatsBucket(strings.TrimSpace(c.Query("granularity"))),
+		Granularity: reporting.TokenStatsBucket(strings.TrimSpace(c.Query("granularity"))),
 		Timezone:    c.Query("timezone"),
-		Source:      services.GlobalTokenStatsSource(c.DefaultQuery("source", string(services.GlobalTokenStatsSourceAll))),
+		Source:      reporting.GlobalTokenStatsSource(c.DefaultQuery("source", string(reporting.GlobalTokenStatsSourceAll))),
 		Status:      strings.TrimSpace(c.Query("status")),
 		Phase:       strings.TrimSpace(c.Query("phase")),
 		ModelKey:    strings.TrimSpace(c.Query("modelKey")),
@@ -55,11 +55,11 @@ func parseTokenStatsQuery(c *gin.Context, defaultWindow services.TokenStatsWindo
 
 func writeTokenStatsError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, services.ErrInvalidTokenStatsWindow),
-		errors.Is(err, services.ErrInvalidTokenStatsTimezone),
-		errors.Is(err, services.ErrInvalidTokenStatsRange):
+	case errors.Is(err, reporting.ErrInvalidTokenStatsWindow),
+		errors.Is(err, reporting.ErrInvalidTokenStatsTimezone),
+		errors.Is(err, reporting.ErrInvalidTokenStatsRange):
 		writeErrorStatus(c, http.StatusBadRequest, err)
-	case errors.Is(err, services.ErrTokenStatsTimeout):
+	case errors.Is(err, reporting.ErrTokenStatsTimeout):
 		writeCodedError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.TokenStatsTimeout, err.Error(), nil), gin.H{"retryable": true})
 	default:
 		writeError(c, err)
@@ -68,7 +68,7 @@ func writeTokenStatsError(c *gin.Context, err error) {
 
 // GetGlobalTokenStats returns workspace-wide token analytics for /stats.
 func (h *Handlers) GetGlobalTokenStats(c *gin.Context) {
-	if h.Workspace == nil {
+	if h.Reporting == nil {
 		writeError(c, errWorkspaceUnavailable)
 		return
 	}
@@ -76,7 +76,7 @@ func (h *Handlers) GetGlobalTokenStats(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.Workspace.GlobalTokenStats(c.Request.Context(), q)
+	result, err := h.Reporting.GlobalTokenStats(c.Request.Context(), q)
 	if err != nil {
 		writeTokenStatsError(c, err)
 		return
@@ -87,7 +87,7 @@ func (h *Handlers) GetGlobalTokenStats(c *gin.Context) {
 // ListTokenUsageEvents pages raw ledger rows (drill-down detail) under the
 // same filters as GetGlobalTokenStats. Extra query: page, pageSize, sort.
 func (h *Handlers) ListTokenUsageEvents(c *gin.Context) {
-	if h.Workspace == nil {
+	if h.Reporting == nil {
 		writeError(c, errWorkspaceUnavailable)
 		return
 	}
@@ -97,9 +97,9 @@ func (h *Handlers) ListTokenUsageEvents(c *gin.Context) {
 	}
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("pageSize", "50"))
-	query := services.TokenUsageEventsQuery{GlobalTokenStatsQuery: q, Page: page, PageSize: size}
+	query := reporting.TokenUsageEventsQuery{GlobalTokenStatsQuery: q, Page: page, PageSize: size}
 	query.SetSort(c.Query("sort"))
-	result, err := h.Workspace.TokenUsageEvents(c.Request.Context(), query)
+	result, err := h.Reporting.TokenUsageEvents(c.Request.Context(), query)
 	if err != nil {
 		writeTokenStatsError(c, err)
 		return
@@ -109,30 +109,30 @@ func (h *Handlers) ListTokenUsageEvents(c *gin.Context) {
 
 // GetTokenPricing returns the model price table used for cost estimation.
 func (h *Handlers) GetTokenPricing(c *gin.Context) {
-	if h.Workspace == nil {
+	if h.Reporting == nil {
 		writeError(c, errWorkspaceUnavailable)
 		return
 	}
-	c.JSON(http.StatusOK, h.Workspace.TokenPricing())
+	c.JSON(http.StatusOK, h.Reporting.TokenPricing())
 }
 
 // UpdateTokenPricing replaces the model price table (admin only).
 func (h *Handlers) UpdateTokenPricing(c *gin.Context) {
-	if h.Workspace == nil {
+	if h.Reporting == nil {
 		writeError(c, errWorkspaceUnavailable)
 		return
 	}
 	if !h.requireAdmin(c) {
 		return
 	}
-	var body services.TokenPricing
+	var body reporting.TokenPricing
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	out, err := h.Workspace.SaveTokenPricing(body)
+	out, err := h.Reporting.SaveTokenPricing(body)
 	if err != nil {
-		if errors.Is(err, services.ErrInvalidTokenPricing) {
+		if errors.Is(err, reporting.ErrInvalidTokenPricing) {
 			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}

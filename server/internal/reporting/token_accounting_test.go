@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -16,8 +16,8 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := NewWorkspaceService(db)
-	d := NewDashboardService(db, w)
+	w := New(db)
+	d := NewDashboard(db, true)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	entry := ledgertest.Entry{ID: "missing", At: now, Source: models.TokenLedgerSourceSolo}
 	ledgertest.Record(db, entry)
@@ -68,7 +68,7 @@ func TestPlatformStatusReturnsDatabaseError(t *testing.T) {
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewDashboardService(db, NewWorkspaceService(db)).PlatformStatus(context.Background(), PlatformStatusQuery{}); err == nil {
+	if _, err := NewDashboard(db, true).PlatformStatus(context.Background(), PlatformStatusQuery{}); err == nil {
 		t.Fatal("database failure must not become zero activity or missing token values")
 	}
 }

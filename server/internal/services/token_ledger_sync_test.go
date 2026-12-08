@@ -15,3 +15,10 @@ func syncTokenLedger(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 }
+
+func seedLedger(t *testing.T, db *gorm.DB, rows ...ledgertest.Event) {
+	t.Helper()
+	if err := ledgertest.CreateEvents(db, rows); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"encoding/json"
@@ -12,9 +12,6 @@ import (
 	"github.com/cocofhu/grasp/internal/workspace"
 	"gorm.io/gorm"
 )
-
-// TokenPricingSettingKey is the Setting row holding the model price table.
-const TokenPricingSettingKey = workspace.TokenPricingSettingKey
 
 // Supported pricing currencies.
 const (
@@ -97,10 +94,10 @@ func SaveTokenPricing(db *gorm.DB, p TokenPricing) (TokenPricing, error) {
 }
 
 // TokenPricing returns the current price table.
-func (s *WorkspaceService) TokenPricing() TokenPricing { return LoadTokenPricing(s.db) }
+func (s *Service) TokenPricing() TokenPricing { return LoadTokenPricing(s.db) }
 
 // SaveTokenPricing validates and persists the price table.
-func (s *WorkspaceService) SaveTokenPricing(p TokenPricing) (TokenPricing, error) {
+func (s *Service) SaveTokenPricing(p TokenPricing) (TokenPricing, error) {
 	return SaveTokenPricing(s.db, p)
 }
 

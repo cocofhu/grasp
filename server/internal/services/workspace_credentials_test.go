@@ -25,7 +25,7 @@ func setCredentialKey(t *testing.T) {
 func TestWorkspaceCredentialsCRUDAndResolution(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	_, err := NewWorkspaceService(db).CreateFixture("Credential workspace", "")
+	_, err := createWorkspaceFixture(db, "Credential workspace", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestWorkspaceCredentialsCRUDAndResolution(t *testing.T) {
 func TestWorkspaceCredentialEmptyStoreDoesNotCreateSlots(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	_, err := NewWorkspaceService(db).CreateFixture("Empty slots", "")
+	_, err := createWorkspaceFixture(db, "Empty slots", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestWorkspaceCredentialEmptyStoreDoesNotCreateSlots(t *testing.T) {
 func TestWorkspaceCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	_, err := NewWorkspaceService(db).CreateFixture("Reserved keys", "")
+	_, err := createWorkspaceFixture(db, "Reserved keys", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestWorkspaceCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 func TestWorkspaceCredentialEnvKeysIgnoreEmptySlots(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	_, err := NewWorkspaceService(db).CreateFixture("Empty slots", "")
+	_, err := createWorkspaceFixture(db, "Empty slots", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestWorkspaceCredentialEnvKeysIgnoreEmptySlots(t *testing.T) {
 func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	_, err := NewWorkspaceService(db).CreateFixture("Codex login", "")
+	_, err := createWorkspaceFixture(db, "Codex login", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 func TestCredentialAliasIsUniqueWithinKind(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	_, err := NewWorkspaceService(db).CreateFixture("Alias workspace", "")
+	_, err := createWorkspaceFixture(db, "Alias workspace", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestCredentialAliasIsUniqueWithinKind(t *testing.T) {
 
 func TestWorkspaceCredentialRequiresMasterKey(t *testing.T) {
 	db := newTestDB(t)
-	_, err := NewWorkspaceService(db).CreateFixture("No key", "")
+	_, err := createWorkspaceFixture(db, "No key", "")
 	if err != nil {
 		t.Fatal(err)
 	}

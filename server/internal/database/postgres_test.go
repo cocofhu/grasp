@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/workspace"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -94,7 +95,7 @@ func TestPostgresPersistence(t *testing.T) {
 	}
 
 	db = open()
-	ws, err := services.NewWorkspaceService(db).Workspace()
+	ws, err := workspace.New(db).Workspace()
 	if err != nil || ws.ID != models.WorkspaceID {
 		t.Fatalf("workspace on restart: id=%q err=%v", ws.ID, err)
 	}

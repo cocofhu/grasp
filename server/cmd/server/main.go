@@ -51,6 +51,7 @@ import (
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/run/attribution"
 	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
@@ -70,6 +71,8 @@ import (
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
+	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
+	"github.com/cocofhu/grasp/internal/workspace"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
 	"github.com/gin-gonic/gin"
@@ -224,7 +227,8 @@ func main() {
 		log.Fatal().Err(err).Msg("blob store init failed")
 	}
 
-	workspaceSvc := services.NewWorkspaceService(db)
+	workspaceSvc := workspace.New(db)
+	workspaceWorkflows := workspaceview.New(db)
 	auditSvc := services.NewAuditService(db)
 	credentialSvc := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	projectRemoval := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db), workflow.NewProjectDefaultsCleaner(db))
@@ -360,9 +364,7 @@ func main() {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
 	eng.SetBlobStore(blobStore)
-	eng.SetDefaultVarsLookup(func(workflowID string) []models.WorkspaceVariable {
-		return workspaceSvc.VariablesForWorkflow(workflowID)
-	})
+	eng.SetDefaultVarsLookup(workspaceWorkflows.Variables)
 	eng.SetAuditRecorder(func(rec services.AuditRecord) {
 		auditSvc.Record(rec)
 	})
@@ -583,7 +585,8 @@ func main() {
 		WF:              wfSvc,
 		WorkflowEdit:    wfSvc,
 		WorkflowHistory: wfSvc,
-		Workspace:       workspaceSvc,
+		Workspace:       reporting.NewWorkspaceView(workspaceSvc, workspaceWorkflows),
+		Reporting:       reporting.New(db),
 		Runs:            runSvc,
 		Inbox:           inbox.New(runSvc, runSvc),
 		VisitModels:     services.NewVisitModels(db),
@@ -592,7 +595,7 @@ func main() {
 		Agents:          agentSvc,
 		AgentWorkspace:  agentSvc,
 		SharedAgent:     sharedAgentSvc,
-		Dash:            services.NewDashboardService(db, workspaceSvc),
+		Dash:            reporting.NewDashboard(db, true),
 		Sbx:             sbxSvc,
 		SandboxGuest:    services.NewSandboxGuest(sbxSvc),
 		Changes:         changes.Reader(),
