@@ -1,0 +1,456 @@
+{
+  "after_rollback": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "brand": {
+        "home_subtitle": "",
+        "product_name": ""
+      },
+      "items": [
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "locked": false,
+          "min": 1,
+          "source": "config",
+          "value": 60
+        },
+        {
+          "key": "max_sandboxes",
+          "locked": false,
+          "min": 1,
+          "source": "db",
+          "value": 5
+        },
+        {
+          "key": "node_auto_retry_max",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 2
+        },
+        {
+          "key": "sandbox_memory_mb",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 8192
+        },
+        {
+          "key": "agent_idle_timeout_minutes",
+          "locked": false,
+          "max": 120,
+          "min": 2,
+          "source": "config",
+          "value": 21
+        }
+      ]
+    }
+  },
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "before_brand": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "brand": {
+        "home_subtitle": "",
+        "product_name": ""
+      },
+      "items": [
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "locked": false,
+          "min": 1,
+          "source": "config",
+          "value": 60
+        },
+        {
+          "key": "max_sandboxes",
+          "locked": false,
+          "min": 1,
+          "source": "db",
+          "value": 5
+        },
+        {
+          "key": "node_auto_retry_max",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 2
+        },
+        {
+          "key": "sandbox_memory_mb",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 8192
+        },
+        {
+          "key": "agent_idle_timeout_minutes",
+          "locked": false,
+          "max": 120,
+          "min": 2,
+          "source": "config",
+          "value": 21
+        }
+      ]
+    }
+  },
+  "body_limit": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "brand_requires_admin": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "admin_required",
+      "error": "admin required",
+      "message": "admin required"
+    }
+  },
+  "defaults": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "brand": {
+        "home_subtitle": "",
+        "product_name": ""
+      },
+      "items": [
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "locked": false,
+          "min": 1,
+          "source": "config",
+          "value": 60
+        },
+        {
+          "key": "max_sandboxes",
+          "locked": false,
+          "min": 1,
+          "source": "config",
+          "value": 15
+        },
+        {
+          "key": "node_auto_retry_max",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 2
+        },
+        {
+          "key": "sandbox_memory_mb",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 8192
+        },
+        {
+          "key": "agent_idle_timeout_minutes",
+          "locked": false,
+          "max": 120,
+          "min": 2,
+          "source": "config",
+          "value": 21
+        }
+      ]
+    }
+  },
+  "empty_brand_and_db_idle": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "brand": {
+        "home_subtitle": "Studio",
+        "product_name": ""
+      },
+      "items": [
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "locked": false,
+          "min": 1,
+          "source": "config",
+          "value": 60
+        },
+        {
+          "key": "max_sandboxes",
+          "locked": false,
+          "min": 1,
+          "source": "db",
+          "value": 8
+        },
+        {
+          "key": "node_auto_retry_max",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 2
+        },
+        {
+          "key": "sandbox_memory_mb",
+          "locked": false,
+          "min": 0,
+          "source": "db",
+          "value": 0
+        },
+        {
+          "key": "agent_idle_timeout_minutes",
+          "locked": false,
+          "max": 120,
+          "min": 2,
+          "source": "db",
+          "value": 25
+        }
+      ]
+    }
+  },
+  "failed_final_write_rolls_back": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_invalid",
+      "error": "Bad Request",
+      "message": "Bad Request"
+    }
+  },
+  "idle_above_max": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "setting_above_max",
+      "error": "agent_idle_timeout_minutes cannot be greater than 120",
+      "message": "agent_idle_timeout_minutes cannot be greater than 120",
+      "params": {
+        "max": 120,
+        "setting": "agent_idle_timeout_minutes"
+      }
+    }
+  },
+  "invalid_db_value_falls_back": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "brand": {
+        "home_subtitle": "Studio",
+        "product_name": ""
+      },
+      "items": [
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "locked": false,
+          "min": 1,
+          "source": "config",
+          "value": 60
+        },
+        {
+          "key": "max_sandboxes",
+          "locked": false,
+          "min": 1,
+          "source": "db",
+          "value": 8
+        },
+        {
+          "key": "node_auto_retry_max",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 2
+        },
+        {
+          "key": "sandbox_memory_mb",
+          "locked": false,
+          "min": 0,
+          "source": "db",
+          "value": 0
+        },
+        {
+          "key": "agent_idle_timeout_minutes",
+          "locked": false,
+          "max": 120,
+          "min": 2,
+          "source": "config",
+          "value": 21
+        }
+      ]
+    }
+  },
+  "memory_below_floor": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "setting_memory_too_small",
+      "error": "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB",
+      "message": "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB"
+    }
+  },
+  "null_brand_allows_scheduling": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "brand": {
+        "home_subtitle": "",
+        "product_name": ""
+      },
+      "items": [
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "locked": false,
+          "min": 1,
+          "source": "config",
+          "value": 60
+        },
+        {
+          "key": "max_sandboxes",
+          "locked": false,
+          "min": 1,
+          "source": "db",
+          "value": 5
+        },
+        {
+          "key": "node_auto_retry_max",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 2
+        },
+        {
+          "key": "sandbox_memory_mb",
+          "locked": false,
+          "min": 0,
+          "source": "config",
+          "value": 8192
+        },
+        {
+          "key": "agent_idle_timeout_minutes",
+          "locked": false,
+          "max": 120,
+          "min": 2,
+          "source": "config",
+          "value": 21
+        }
+      ]
+    }
+  },
+  "overlong_brand_does_not_apply_scheduling": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "brand_product_name_too_long",
+      "error": "the product name can have at most 40 characters",
+      "message": "the product name can have at most 40 characters",
+      "params": {
+        "max": 40
+      }
+    }
+  },
+  "persist_and_ignore_locked": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "brand": {
+        "home_subtitle": "Studio",
+        "product_name": "Acme"
+      },
+      "items": [
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "locked": false,
+          "min": 1,
+          "source": "config",
+          "value": 60
+        },
+        {
+          "key": "max_sandboxes",
+          "locked": false,
+          "min": 1,
+          "source": "db",
+          "value": 8
+        },
+        {
+          "key": "node_auto_retry_max",
+          "locked": true,
+          "min": 0,
+          "source": "env",
+          "value": 2
+        },
+        {
+          "key": "sandbox_memory_mb",
+          "locked": false,
+          "min": 0,
+          "source": "db",
+          "value": 0
+        },
+        {
+          "key": "agent_idle_timeout_minutes",
+          "locked": false,
+          "max": 120,
+          "min": 2,
+          "source": "config",
+          "value": 21
+        }
+      ]
+    }
+  },
+  "sandbox_count_below_min": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "setting_below_min",
+      "error": "max_sandboxes cannot be less than 1",
+      "message": "max_sandboxes cannot be less than 1",
+      "params": {
+        "min": 1,
+        "setting": "max_sandboxes"
+      }
+    }
+  },
+  "trailing_json": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "unknown_field": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  }
+}
