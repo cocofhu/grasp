@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
@@ -173,7 +175,9 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		WorkflowEdit:      wfSvc,
 		WorkflowHistory:   wfSvc,
 		Workspace:         workspaceSvc,
-		Runs:              services.NewRunService(db),
+		Runs:              runmodule.New(db),
+		Inbox:             services.NewInboxService(db, runmodule.New(db)),
+		VisitModels:       services.NewVisitModels(db),
 		Arts:              artifactModule.API(),
 		APIKeys:           identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:            skills,

@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
@@ -6,7 +6,7 @@ import (
 )
 
 // TerminalRunsForNotifications reads the terminal inbox through the existing Run query.
-func (s *RunService) TerminalRunsForNotifications() []runapi.NotificationRun {
+func (s *Service) TerminalRunsForNotifications() []runapi.NotificationRun {
 	runs := s.List([]models.RunStatus{models.RunStatusCompleted, models.RunStatusFailed}, "", "started_at", "desc")
 	out := make([]runapi.NotificationRun, len(runs))
 	for i, run := range runs {

@@ -29,34 +29,34 @@ func TestVisitServiceTierPersistsIndependentlyAndRejectsCompatibleAccounts(t *te
 	}
 	fast, turbo := "fast", "turbo"
 	high := "high"
-	choice, err := SetVisitModel(db, agent, conv.RunID, conv.NodeID, 1, nil, nil, &high, &fast)
+	choice, err := NewVisitModels(db).Set(agent, conv.RunID, conv.NodeID, 1, nil, nil, &high, &fast)
 	if err != nil || choice.ServiceTier != "fast" || !slices.Equal(choice.ServiceTiers, []string{"fast"}) || choice.CurrentModelID != "" || choice.ReasoningEffort != high {
 		t.Fatalf("tier-only primary selection: %+v %v", choice, err)
 	}
-	reloaded, err := GetVisitModel(db, conv.RunID, conv.NodeID, 1)
+	reloaded, err := NewVisitModels(db).Get(conv.RunID, conv.NodeID, 1)
 	if err != nil || reloaded.ServiceTier != "fast" || !slices.Equal(reloaded.ServiceTiers, []string{"fast"}) {
 		t.Fatalf("tier not persisted: %+v %v", reloaded, err)
 	}
-	if _, err := SetVisitModel(db, agent, conv.RunID, conv.NodeID, 1, nil, nil, nil, &turbo); err == nil {
+	if _, err := NewVisitModels(db).Set(agent, conv.RunID, conv.NodeID, 1, nil, nil, nil, &turbo); err == nil {
 		t.Fatal("an undeclared tier was accepted")
 	}
 	astra := "gpt-6.2-astra"
-	choice, err = SetVisitModel(db, agent, conv.RunID, conv.NodeID, 1, nil, &astra, nil, nil)
+	choice, err = NewVisitModels(db).Set(agent, conv.RunID, conv.NodeID, 1, nil, &astra, nil, nil)
 	if err != nil || choice.ServiceTier != "fast" || choice.ReasoningEffort != high {
 		t.Fatalf("known model lost compatible tier/effort: %+v %v", choice, err)
 	}
 	custom := "custom"
-	choice, err = SetVisitModel(db, agent, conv.RunID, conv.NodeID, 1, nil, &custom, effortPointer(""), nil)
+	choice, err = NewVisitModels(db).Set(agent, conv.RunID, conv.NodeID, 1, nil, &custom, effortPointer(""), nil)
 	if err != nil || choice.ServiceTier != "" || len(choice.ServiceTiers) != 0 {
 		t.Fatalf("unknown model inherited the tier: %+v %v", choice, err)
 	}
 	account, primary := "account", ""
-	_, err = SetVisitModel(db, agent, conv.RunID, conv.NodeID, 1, &account, &primary, nil, &fast)
+	_, err = NewVisitModels(db).Set(agent, conv.RunID, conv.NodeID, 1, &account, &primary, nil, &fast)
 	var inputErr *SoloError
 	if !errors.As(err, &inputErr) || inputErr.Code != "service_tier_unavailable" {
 		t.Fatalf("API account silently accepted a platform tier: %v", err)
 	}
-	reloaded, err = GetVisitModel(db, conv.RunID, conv.NodeID, 1)
+	reloaded, err = NewVisitModels(db).Get(conv.RunID, conv.NodeID, 1)
 	if err != nil || reloaded.CurrentConfigurationID != "official" || reloaded.CurrentModelID != custom || reloaded.ServiceTier != "" {
 		t.Fatalf("rejected request wrote the route: %+v %v", reloaded, err)
 	}

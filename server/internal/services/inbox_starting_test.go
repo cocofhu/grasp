@@ -27,7 +27,7 @@ func approveGraph() models.Graph {
 // approval appears the moment the run starts.
 func TestStartingClarifyListedAsStarting(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 	started := now.Add(-5 * time.Second)
 
@@ -75,7 +75,7 @@ func TestStartingClarifyListedAsStarting(t *testing.T) {
 // the starting flag (the parked clarify path owns it).
 func TestStartingClarifyBecomesParkedWithoutDuplicate(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 
 	db.Create(&models.Run{
@@ -106,7 +106,7 @@ func TestStartingClarifyBecomesParkedWithoutDuplicate(t *testing.T) {
 // Failed / terminal runs and non-approve running nodes stay out of the inbox.
 func TestStartingClarifyExcludesFailedAndAutoAgents(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 
 	db.Create(&models.Run{ID: "run-failed", Status: "failed", StartedAt: now, Graph: approveGraph()})
@@ -142,7 +142,7 @@ func TestStartingClarifyExcludesFailedAndAutoAgents(t *testing.T) {
 
 func TestStartingClarifyRespectsWorkflowFilter(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 
 	db.Create(&workflowtest.Definition{ID: "wf-a", Name: "A"})

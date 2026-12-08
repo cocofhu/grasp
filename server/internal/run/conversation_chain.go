@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"errors"
@@ -104,7 +104,7 @@ var chainStateColumns = []string{
 // in the database so the event payloads are never loaded. On a dialect
 // without a JSON length function, or a row whose events are not valid JSON,
 // it falls back to loading just (id, events).
-func (s *RunService) chainEventCounts(runID string) map[uint]int {
+func (s *Service) chainEventCounts(runID string) map[uint]int {
 	type idCount struct {
 		ID uint
 		N  int
@@ -152,7 +152,7 @@ func (s *RunService) chainEventCounts(runID string) map[uint]int {
 // Gate hot-revise (gate-ReAct) turns are stored on the upstream producer's
 // conversation; they are moved to the gate visit they happened in
 // (attributeGateTurns), and the producer keeps its own kind / mode.
-func (s *RunService) ConversationChain(run models.Run, until string, untilIter int) ([]ChainSegment, []models.StateRun, error) {
+func (s *Service) ConversationChain(run models.Run, until string, untilIter int) ([]ChainSegment, []models.StateRun, error) {
 	var states []models.StateRun
 	if err := s.db.Select(chainStateColumns).Where("run_id = ?", run.ID).Order("id asc").Find(&states).Error; err != nil {
 		return nil, nil, err
@@ -255,7 +255,7 @@ func (s *RunService) ConversationChain(run models.Run, until string, untilIter i
 
 // bootingSandboxes maps node id → status of the run's node sandboxes still
 // starting (pulling / creating).
-func (s *RunService) bootingSandboxes(runID string) map[string]string {
+func (s *Service) bootingSandboxes(runID string) map[string]string {
 	var rows []models.Sandbox
 	s.db.Select("node_id", "status").
 		Where("run_id = ? AND purpose = ? AND status IN ?", runID, "run", []string{string(models.SandboxStatusPulling), string(models.SandboxStatusCreating)}).

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -96,7 +98,7 @@ func TestPostgresPersistence(t *testing.T) {
 	if err != nil || ws.ID != models.WorkspaceID {
 		t.Fatalf("workspace on restart: id=%q err=%v", ws.ID, err)
 	}
-	rows, total, err := services.NewRunService(db).ListPageByTags(nil, "", []string{"database", "迁移"}, 1, 10)
+	rows, total, err := runmodule.New(db).ListPageByTags(nil, "", []string{"database", "迁移"}, 1, 10)
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != run.ID || rows[0].Inputs["prompt"] != "check PostgreSQL" {
 		t.Fatalf("tag filter after restart: rows=%+v total=%d err=%v", rows, total, err)
 	}

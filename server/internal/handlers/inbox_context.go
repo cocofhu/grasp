@@ -36,7 +36,7 @@ func (h *Handlers) RunInboxContext(c *gin.Context) {
 		return
 	}
 
-	kind, ok := h.Runs.InboxContextKind(runID, nodeID, iteration)
+	kind, ok := h.Inbox.InboxContextKind(runID, nodeID, iteration)
 	if !ok {
 		writeInboxLeftPending(c)
 		return
@@ -75,7 +75,7 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 
 	gateNode := run.Graph.FindNode(gateNodeID)
 	upstreamIDs := services.GateUpstreamNodeIDs(gateNode)
-	slimExecs := h.Runs.SlimNodeExecutions(runID, upstreamIDs)
+	slimExecs := h.Inbox.SlimNodeExecutions(runID, upstreamIDs)
 
 	out := gin.H{
 		"type":           "gate",
@@ -83,7 +83,7 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 		"edges":          graphEdgesDTO(run.Graph),
 		"artifacts":      artsDTO,
 		"nodeExecutions": slimExecs,
-		"nodeRuns":       h.Runs.NodeStatuses(runID),
+		"nodeRuns":       h.Inbox.NodeStatuses(runID),
 	}
 	// Gate DTO subset + reactSessions for Inbox hard-refresh seed-then-live
 	// (parity with runDetailDTO / clarify inbox-context).
@@ -132,13 +132,13 @@ func (h *Handlers) inboxContextStarting(c *gin.Context, run models.Run, nodeID s
 		"edges":          graphEdgesDTO(run.Graph),
 		"artifacts":      []gin.H{},
 		"nodeExecutions": map[string][]map[string]any{},
-		"nodeRuns":       h.Runs.NodeStatuses(run.ID),
+		"nodeRuns":       h.Inbox.NodeStatuses(run.ID),
 		"clarify":        clarify,
 	})
 }
 
 func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, iteration int) {
-	conv, run, ok := h.Runs.ClarifyContext(runID, nodeID, iteration)
+	conv, run, ok := h.Inbox.ClarifyContext(runID, nodeID, iteration)
 	if !ok {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.DialogueNotFound, "The conversation for this node and visit was not found", nil))
 		return
@@ -151,7 +151,7 @@ func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, ite
 
 	clarifyNode := run.Graph.FindNode(nodeID)
 	slimIDs := services.ClarifySlimNodeIDs(clarifyNode, nodeID, arts)
-	slimExecs := h.Runs.SlimNodeExecutions(runID, slimIDs)
+	slimExecs := h.Inbox.SlimNodeExecutions(runID, slimIDs)
 
 	clarify := gin.H{
 		"nodeId":    conv.NodeID,
@@ -179,7 +179,7 @@ func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, ite
 		"edges":          graphEdgesDTO(run.Graph),
 		"artifacts":      artsDTO,
 		"nodeExecutions": slimExecs,
-		"nodeRuns":       h.Runs.NodeStatuses(runID),
+		"nodeRuns":       h.Inbox.NodeStatuses(runID),
 		"clarify":        clarify,
 	}
 	// Authoritative busy/queue for GatesInbox refresh-resume (parity with runDetailDTO).

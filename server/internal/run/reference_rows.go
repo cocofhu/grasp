@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"time"
@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func writeRunReferenceRows(db *gorm.DB, runID, nodeID, userID string, out []models.MessageReference) error {
+func WriteReferenceRows(db *gorm.DB, runID, nodeID, userID string, out []models.MessageReference) error {
 	rows := make([]models.RunReference, 0, len(out))
 	for i := range out {
 		out[i].UserID = userID

@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -11,7 +13,7 @@ import (
 
 func TestRunServiceListByTagsANDExactMatch(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	base := time.Date(2026, 7, 27, 10, 0, 0, 0, time.UTC)
 
 	db.Create(&models.Run{ID: "run-both", Status: "running", WorkflowID: "wf-1", Tags: []string{"bugfix", "spike"}, StartedAt: base.Add(3 * time.Second), CreatedAt: base})
@@ -31,7 +33,7 @@ func TestRunServiceListByTagsANDExactMatch(t *testing.T) {
 
 func TestWorkspaceRunTags(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	db.Create(&workflowtest.Definition{ID: "wf-1", Name: "WF 1", Graph: validGraph()})
 	db.Create(&workflowtest.Definition{ID: "wf-2", Name: "WF 2", Graph: validGraph()})
 	db.Create(&models.Run{ID: "r1", WorkflowID: "wf-1", Status: "completed", Tags: []string{"bugfix", "spike"}})

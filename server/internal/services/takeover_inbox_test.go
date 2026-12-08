@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -12,7 +14,7 @@ import (
 // its state follows the review rule (replying while its session is busy).
 func TestPendingInboxTakeoverAsReview(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 	graph := models.Graph{Nodes: []models.Node{{ID: "impl", Type: "agent", Label: "实现", Caps: testAutoCaps}}}
 	db.Create(&models.Run{ID: "run-to", WorkflowID: "wf", WorkflowName: "WF", Status: "waiting_human", StartedAt: now, Graph: graph})
@@ -42,7 +44,7 @@ func TestPendingInboxTakeoverAsReview(t *testing.T) {
 // node shape; mode is auto only for a non-taken-over auto agent.
 func TestCurrentNodesKindAndMode(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	review := &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true, Reads: []string{"*"}}
 	clarify := &models.AgentCapabilities{Interaction: models.InteractionClarify, Reads: []string{"*"}}
 	graph := models.Graph{Nodes: []models.Node{
@@ -101,21 +103,5 @@ func TestCurrentNodesKindAndMode(t *testing.T) {
 	}
 	if cn := got["r-older-run"]; cn.ID != "cl" || cn.Name != "澄清" {
 		t.Fatalf("older running visit must not hide the later human wait: %+v", cn)
-	}
-}
-
-// TestRunListOrderByLastActivity: the last_activity sort is whitelisted in
-// both directions and falls back for legacy rows.
-func TestRunListOrderByLastActivity(t *testing.T) {
-	for dir, want := range map[string]string{"desc": "DESC", "asc": "ASC"} {
-		got := runListOrderBy("last_activity", dir)
-		if got.SQL != "COALESCE(last_activity_at, CASE WHEN status = ? THEN created_at ELSE started_at END) "+want+", id DESC" ||
-			len(got.Vars) != 1 || got.Vars[0] != models.RunStatus("queued") {
-			t.Fatalf("%s: %+v", dir, got)
-		}
-	}
-	if got := runListOrderBy("last_activity", "sideways"); got.SQL != defaultRunListOrder ||
-		len(got.Vars) != 1 || got.Vars[0] != models.RunStatus("queued") {
-		t.Fatalf("bad order must fall back, got %+v", got)
 	}
 }

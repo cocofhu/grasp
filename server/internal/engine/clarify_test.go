@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -309,7 +311,7 @@ func TestApproveOpenParksEmptyTranscript(t *testing.T) {
 		t.Fatalf("clarify open must persist empty transcript, got %d", len(conv.Messages))
 	}
 	found := false
-	items, _ := services.NewRunService(db).PendingInboxItems("", nil, 0, 0)
+	items, _ := services.NewInboxService(db, runmodule.New(db)).PendingInboxItems("", nil, 0, 0)
 	for _, it := range items {
 		if c, ok := it.(services.ClarifyInboxItem); ok && c.RunID == run.ID && c.NodeID == "predev" {
 			found = true

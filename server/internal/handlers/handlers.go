@@ -7,6 +7,8 @@ import (
 	"context"
 	"sync"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -31,6 +33,11 @@ import (
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
+type visitModelAccess interface {
+	Get(runID, nodeID string, iteration int) (services.VisitModelChoice, error)
+	Set(agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (services.VisitModelChoice, error)
+}
+
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
 	Maintenance         func(context.Context, bool) (map[string]any, error)
@@ -38,7 +45,9 @@ type Handlers struct {
 	WorkflowEdit        workflowapi.Editor
 	WorkflowHistory     workflowapi.History
 	Workspace           *services.WorkspaceService
-	Runs                *services.RunService
+	Runs                *runmodule.Service
+	Inbox               *services.InboxService
+	VisitModels         visitModelAccess
 	Arts                api.Service
 	APIKeys             identityapi.WorkflowAPIKeys
 	Agents              agentapi.Profiles

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
@@ -40,7 +42,7 @@ func setupRecEngine(t *testing.T, g models.Graph, fp *fakeProvider) (*Engine, *g
 	}
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
-	host.SetHistoryProvider(services.NewRunService(db))
+	host.SetHistoryProvider(runmodule.New(db))
 	fp.host = host
 	fp.recordCalls = true
 	eng := New(db, fp, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db))

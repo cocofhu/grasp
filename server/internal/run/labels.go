@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
@@ -6,7 +6,7 @@ import (
 
 // CurrentNodeIDs returns the current node id of every active run, as decided
 // by CurrentNodes. An entering successor has no visit yet, so it is omitted.
-func (s *RunService) CurrentNodeIDs(runs []models.Run) map[string]string {
+func (s *Service) CurrentNodeIDs(runs []models.Run) map[string]string {
 	nodes := s.CurrentNodes(runs)
 	if nodes == nil {
 		return nil

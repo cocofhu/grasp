@@ -10,7 +10,7 @@ import (
 
 func TestInboxContextKind(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC()
 
 	db.Create(&models.Run{
@@ -39,7 +39,7 @@ func TestInboxContextKind(t *testing.T) {
 
 func TestInboxContextKindClarify(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC()
 
 	db.Create(&models.Run{
@@ -105,7 +105,7 @@ func TestClarifySlimNodeIDs(t *testing.T) {
 
 func TestSlimNodeExecutions(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	db.Create(&models.StateRun{
 		RunID: "r1", NodeID: "up", Iteration: 1, Status: "completed",
 		Outputs: map[string]any{"page": "<html/>"},
@@ -137,7 +137,7 @@ func TestSlimNodeExecutions(t *testing.T) {
 
 func TestSlimNodeExecutionsKeepsPerExecutionJSON(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	db.Create(&models.StateRun{
 		RunID: "r-slim-json", NodeID: "up", Iteration: 1, Status: "failed",
 		Outputs: map[string]any{

@@ -19,12 +19,8 @@ var clarifyArtifactRef = regexp.MustCompile(`artifact\s*\(\s*["']([^"']+)["']\s*
 // InboxContextKind reports whether run+node+iteration is a pending gate, a
 // parked clarify item, or a still-booting clarify node. Gate takes priority when
 // both could match. Returns ("", false) when nothing is pending.
-func (s *RunService) InboxContextKind(runID, nodeID string, iteration int) (InboxKind, bool) {
-	var gate models.Gate
-	if err := pendingGateScope(s.db).
-		Where("gates.run_id = ? AND gates.node_id = ? AND gates.iteration = ?",
-			runID, nodeID, iteration).
-		First(&gate).Error; err == nil {
+func (s *InboxService) InboxContextKind(runID, nodeID string, iteration int) (InboxKind, bool) {
+	if s.runs.PendingGateAt(runID, nodeID, iteration) {
 		return InboxKindGate, true
 	}
 	if s.isPendingClarification(runID, nodeID, iteration) {
@@ -42,7 +38,7 @@ func (s *RunService) InboxContextKind(runID, nodeID string, iteration int) (Inbo
 
 // IsStartingClarify reports whether run+node+iteration is a clarify Agent whose
 // sandbox is still booting: StateRun is running and no conversation exists yet.
-func (s *RunService) IsStartingClarify(runID, nodeID string, iteration int) bool {
+func (s *InboxService) IsStartingClarify(runID, nodeID string, iteration int) bool {
 	var run models.Run
 	if err := s.db.Select("id", "status", "graph").First(&run, "id = ?", runID).Error; err != nil {
 		return false
@@ -64,7 +60,7 @@ func (s *RunService) IsStartingClarify(runID, nodeID string, iteration int) bool
 	return sr.Status == models.NodeRunStatusRunning && run.Graph.FindNode(nodeID).Caps.Clarify()
 }
 
-func (s *RunService) isPendingClarification(runID, nodeID string, iteration int) bool {
+func (s *InboxService) isPendingClarification(runID, nodeID string, iteration int) bool {
 	var conv models.ReactConversation
 	if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ? AND done = ?",
 		runID, nodeID, iteration, false).First(&conv).Error; err != nil {
@@ -173,7 +169,7 @@ func ClarifySlimNodeIDs(node *models.Node, currentNodeID string, artifacts []api
 // NodeStatuses returns each executed node's latest visit (nodeId, iteration,
 // status) so inbox views can show where the whole run stands; nodes never
 // entered are absent.
-func (s *RunService) NodeStatuses(runID string) map[string]map[string]any {
+func (s *InboxService) NodeStatuses(runID string) map[string]map[string]any {
 	var states []models.StateRun
 	s.db.Select("id", "node_id", "iteration", "status").
 		Where("run_id = ?", runID).Order("iteration asc, id asc").Find(&states)
@@ -190,7 +186,7 @@ func (s *RunService) NodeStatuses(runID string) map[string]map[string]any {
 // panel binds the selected visit the same way run detail does; the live
 // artifact row is one name per run and must not fill a later visit that
 // never wrote its own snapshot.
-func (s *RunService) SlimNodeExecutions(runID string, nodeIDs []string) map[string][]map[string]any {
+func (s *InboxService) SlimNodeExecutions(runID string, nodeIDs []string) map[string][]map[string]any {
 	out := make(map[string][]map[string]any, len(nodeIDs))
 	for _, nodeID := range nodeIDs {
 		var states []models.StateRun
@@ -223,13 +219,13 @@ func copyOutputs(outputs map[string]any) map[string]any {
 }
 
 // ClarifyContext loads the react conversation for inbox-context clarify branch.
-func (s *RunService) ClarifyContext(runID, nodeID string, iteration int) (models.ReactConversation, models.Run, bool) {
+func (s *InboxService) ClarifyContext(runID, nodeID string, iteration int) (models.ReactConversation, models.Run, bool) {
 	var conv models.ReactConversation
 	if err := s.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration).
 		First(&conv).Error; err != nil {
 		return models.ReactConversation{}, models.Run{}, false
 	}
-	run, ok := s.Get(runID)
+	run, ok := s.runs.Get(runID)
 	if !ok {
 		return models.ReactConversation{}, models.Run{}, false
 	}

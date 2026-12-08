@@ -9,7 +9,10 @@ import (
 	"gorm.io/gorm"
 )
 
-const soloReferencePageSize = 20
+const (
+	soloReferencePageSize = 20
+	postgresDialectName   = "postgres"
+)
 
 type soloReferenceTarget struct {
 	ID    string
@@ -65,7 +68,7 @@ func (s *soloRows) readReferenceCandidatePage(userID, skipID, term string, page 
 		Where("user_id = ? AND id <> ?", userID, skipID)
 	if term = strings.TrimSpace(term); term != "" {
 		match := "title LIKE ? ESCAPE ?"
-		if db.Name() == gormDialectPostgres {
+		if db.Name() == postgresDialectName {
 			match = `title COLLATE "C" ILIKE ? ESCAPE ?`
 		}
 		db = db.Where(match, "%"+textutil.EscapeLikePattern(term)+"%", `\`)

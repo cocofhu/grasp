@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 type replyIdentityProvider struct{ *fakeProvider }
@@ -67,7 +68,7 @@ func TestChatIdentitySeparatesConcurrentSameTextRequestsAfterHistoryReload(t *te
 
 			// Run/history responses use these reloaded conversations and Turns().
 			// Round-trip their JSON too, so an in-memory-only or non-JSON id fails.
-			history := services.NewRunService(db).Conversations(run.ID)
+			history := runmodule.New(db).Conversations(run.ID)
 			if len(history) != 1 {
 				t.Fatalf("history conversations = %d", len(history))
 			}
@@ -136,7 +137,7 @@ func TestChatIdentityRetryKeepsOriginalHumanGroupWithoutBackfillingLegacy(t *tes
 			if err := eng.waitReviewReadyForTest(run.ID, "clarify", 5*time.Second); err != nil {
 				t.Fatal(err)
 			}
-			convs := services.NewRunService(db).Conversations(run.ID)
+			convs := runmodule.New(db).Conversations(run.ID)
 			if len(convs) != 1 {
 				t.Fatalf("history conversations = %d", len(convs))
 			}

@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -20,7 +22,7 @@ func pendingAutoRun(id string, status models.RunStatus, visit uint) models.Run {
 	return models.Run{
 		ID: id, WorkflowID: "wf", Status: status, Graph: pendingAutoGraph(),
 		Checkpoints: map[string]map[string]any{
-			PendingAutoCheckpoint: {"node": "impl", "from": "clarify", "visit": visit},
+			runmodule.PendingAutoCheckpoint: {"node": "impl", "from": "clarify", "visit": visit},
 		},
 	}
 }
@@ -30,7 +32,7 @@ func pendingAutoRun(id string, status models.RunStatus, visit uint) models.Run {
 // currentNode with no page memory.
 func TestCurrentNodesReportsPendingAutoSuccessor(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	g := pendingAutoGraph()
 	now := time.Now().UTC()
 	db.Create(&models.Run{ID: "early", WorkflowID: "wf", Status: "waiting_human", Graph: g, StartedAt: now})
@@ -56,7 +58,7 @@ func TestCurrentNodesReportsPendingAutoSuccessor(t *testing.T) {
 
 	for _, r := range []models.Run{stored, storedRunning} {
 		cn, ok := s.CurrentNodes([]models.Run{r})[r.ID]
-		if !ok || cn.ID != "impl" || cn.Name != "实现" || cn.Kind != CurrentKindAgent || cn.Mode != models.NodeModeAuto || cn.State != models.NodeStateEntering {
+		if !ok || cn.ID != "impl" || cn.Name != "实现" || cn.Kind != runmodule.CurrentKindAgent || cn.Mode != models.NodeModeAuto || cn.State != models.NodeStateEntering {
 			t.Fatalf("status %s: got %+v ok=%v", r.Status, cn, ok)
 		}
 	}
@@ -64,7 +66,7 @@ func TestCurrentNodesReportsPendingAutoSuccessor(t *testing.T) {
 
 func TestCurrentNodesPendingAutoYieldsToRealState(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	g := pendingAutoGraph()
 	mk := func(id string, status models.RunStatus) {
 		db.Create(&models.Run{ID: id, WorkflowID: "wf", Status: status, Graph: g, StartedAt: time.Now().UTC()})
@@ -86,7 +88,7 @@ func TestCurrentNodesPendingAutoYieldsToRealState(t *testing.T) {
 	}
 	stamp := func(id string, visit uint) {
 		t.Helper()
-		cp := map[string]map[string]any{PendingAutoCheckpoint: {"node": "impl", "from": "clarify", "visit": visit}}
+		cp := map[string]map[string]any{runmodule.PendingAutoCheckpoint: {"node": "impl", "from": "clarify", "visit": visit}}
 		db.Model(&models.Run{}).Where("id = ?", id).Select("Checkpoints").Updates(&models.Run{Checkpoints: cp})
 	}
 
@@ -127,13 +129,13 @@ func TestCurrentNodesPendingAutoYieldsToRealState(t *testing.T) {
 	db.Where("id IN ?", []string{"moved", "failed-confirm", "gate", "review", "reopened", "done", "gap", "branch"}).Find(&runs)
 	got := s.CurrentNodes(runs)
 	want := map[string][4]string{
-		"moved":          {"impl", string(CurrentKindAgent), string(models.NodeModeAuto), "running"},
-		"failed-confirm": {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
-		"gate":           {"gate", string(CurrentKindGate), string(models.NodeModeManual), "waiting_human"},
-		"review":         {"impl", string(CurrentKindReview), string(models.NodeModeManual), "waiting_human"},
-		"reopened":       {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
-		"gap":            {"impl", string(CurrentKindAgent), string(models.NodeModeAuto), string(models.NodeStateEntering)},
-		"branch":         {"clarify", string(CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
+		"moved":          {"impl", string(runmodule.CurrentKindAgent), string(models.NodeModeAuto), "running"},
+		"failed-confirm": {"clarify", string(runmodule.CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
+		"gate":           {"gate", string(runmodule.CurrentKindGate), string(models.NodeModeManual), "waiting_human"},
+		"review":         {"impl", string(runmodule.CurrentKindReview), string(models.NodeModeManual), "waiting_human"},
+		"reopened":       {"clarify", string(runmodule.CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
+		"gap":            {"impl", string(runmodule.CurrentKindAgent), string(models.NodeModeAuto), string(models.NodeStateEntering)},
+		"branch":         {"clarify", string(runmodule.CurrentKindClarify), string(models.NodeModeManual), "waiting_human"},
 	}
 	for id, w := range want {
 		cn, ok := got[id]
@@ -157,31 +159,31 @@ func TestCurrentNodesRetainsWaitingVisitWhileRunIsRunning(t *testing.T) {
 		runStatus   string
 		staleMark   bool
 		runningNode string
-		want        CurrentNode
+		want        runmodule.CurrentNode
 	}{
 		{
 			name: "clarify", node: "clarify",
-			want: CurrentNode{ID: "clarify", Name: "需求澄清", Iteration: 2, Kind: CurrentKindClarify, Mode: models.NodeModeManual, State: "waiting_human"},
+			want: runmodule.CurrentNode{ID: "clarify", Name: "需求澄清", Iteration: 2, Kind: runmodule.CurrentKindClarify, Mode: models.NodeModeManual, State: "waiting_human"},
 		},
 		{
 			name: "review", node: "impl",
-			want: CurrentNode{ID: "impl", Name: "实现", Iteration: 2, Kind: CurrentKindReview, Mode: models.NodeModeManual, State: "waiting_human"},
+			want: runmodule.CurrentNode{ID: "impl", Name: "实现", Iteration: 2, Kind: runmodule.CurrentKindReview, Mode: models.NodeModeManual, State: "waiting_human"},
 		},
 		{
 			name: "takeover", node: "impl", mode: string(models.NodeModeManual),
-			want: CurrentNode{ID: "impl", Name: "实现", Iteration: 2, Kind: CurrentKindTakeover, Mode: models.NodeModeManual, State: "waiting_human"},
+			want: runmodule.CurrentNode{ID: "impl", Name: "实现", Iteration: 2, Kind: runmodule.CurrentKindTakeover, Mode: models.NodeModeManual, State: "waiting_human"},
 		},
 		{
 			name: "gate", node: "gate",
-			want: CurrentNode{ID: "gate", Name: "审批", Iteration: 2, Kind: CurrentKindGate, Mode: models.NodeModeManual, State: "waiting_human"},
+			want: runmodule.CurrentNode{ID: "gate", Name: "审批", Iteration: 2, Kind: runmodule.CurrentKindGate, Mode: models.NodeModeManual, State: "waiting_human"},
 		},
 		{
 			name: "reopened visit ignores old pending successor", node: "clarify", staleMark: true,
-			want: CurrentNode{ID: "clarify", Name: "需求澄清", Iteration: 2, Kind: CurrentKindClarify, Mode: models.NodeModeManual, State: "waiting_human"},
+			want: runmodule.CurrentNode{ID: "clarify", Name: "需求澄清", Iteration: 2, Kind: runmodule.CurrentKindClarify, Mode: models.NodeModeManual, State: "waiting_human"},
 		},
 		{
 			name: "running successor takes precedence", node: "clarify", runningNode: "impl",
-			want: CurrentNode{ID: "impl", Name: "实现", Iteration: 3, Kind: CurrentKindAgent, Mode: models.NodeModeAuto, State: "running"},
+			want: runmodule.CurrentNode{ID: "impl", Name: "实现", Iteration: 3, Kind: runmodule.CurrentKindAgent, Mode: models.NodeModeAuto, State: "running"},
 		},
 		{name: "completed run", node: "clarify", runStatus: "completed"},
 		{name: "failed run", node: "clarify", runStatus: "failed"},
@@ -189,7 +191,7 @@ func TestCurrentNodesRetainsWaitingVisitWhileRunIsRunning(t *testing.T) {
 		{name: "no active visit"},
 	}
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	var runs []models.Run
 	for _, tc := range cases {
 		status := tc.runStatus

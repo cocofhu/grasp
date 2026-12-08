@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func readPinnedSoloWorkflowRuns(tx *gorm.DB, sessionID, userID string, out *[]runapi.PinnedWorkflowRun) error {
+func ReadPinnedSoloWorkflowRuns(tx *gorm.DB, sessionID, userID string, out *[]runapi.PinnedWorkflowRun) error {
 	// A workflow turn can pin an explicit @ reference to this Solo session.
 	runs := tx.Model(&models.RunReference{}).Select("run_id").
 		Where("kind = ? AND target = ? AND user_id = ?", models.ReferenceKindSolo, sessionID, userID)

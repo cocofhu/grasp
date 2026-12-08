@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
@@ -300,9 +302,9 @@ func TestWorkflowDeleteCascades(t *testing.T) {
 
 func TestRunDeleteStatusGate(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 
-	if err := s.Delete("ghost"); !errors.Is(err, ErrRunNotFound) {
+	if err := s.Delete("ghost"); !errors.Is(err, runmodule.ErrRunNotFound) {
 		t.Fatalf("missing run: %v", err)
 	}
 
@@ -310,7 +312,7 @@ func TestRunDeleteStatusGate(t *testing.T) {
 		id := "r-" + status
 		db.Create(&models.Run{ID: id, WorkflowID: "wf", Status: models.RunStatus(status)})
 		err := s.Delete(id)
-		if !errors.Is(err, ErrRunNotDeletable) {
+		if !errors.Is(err, runmodule.ErrRunNotDeletable) {
 			t.Fatalf("status %s: want ErrRunNotDeletable, got %v", status, err)
 		}
 		if _, ok := s.Get(id); !ok {
@@ -328,7 +330,7 @@ func TestRunDeleteStatusGate(t *testing.T) {
 			t.Fatalf("status %s: run should be gone", status)
 		}
 		// Second delete is a safe not-found failure.
-		if err := s.Delete(id); !errors.Is(err, ErrRunNotFound) {
+		if err := s.Delete(id); !errors.Is(err, runmodule.ErrRunNotFound) {
 			t.Fatalf("status %s second delete: %v", status, err)
 		}
 	}
@@ -337,7 +339,7 @@ func TestRunDeleteStatusGate(t *testing.T) {
 func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	db := newTestDB(t)
 	wfSvc := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
-	runSvc := NewRunService(db)
+	runSvc := runmodule.New(db)
 	ctx := context.Background()
 	keySvc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
 
@@ -394,106 +396,9 @@ func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	}
 }
 
-func TestRunService(t *testing.T) {
-	db := newTestDB(t)
-	s := NewRunService(db)
-	if s.DB() != db {
-		t.Fatal("DB() mismatch")
-	}
-	if got := s.List(nil, "", ""); len(got) != 0 {
-		t.Fatal("empty list")
-	}
-	if _, ok := s.Get("nope"); ok {
-		t.Fatal("missing run")
-	}
-
-	now := time.Now()
-	db.Create(&models.Run{ID: "r1", Status: "running", StartedAt: now})
-	db.Create(&models.Run{ID: "r2", Status: "completed", StartedAt: now.Add(time.Second)})
-
-	if len(s.List(nil, "", "")) != 2 {
-		t.Fatal("list=2")
-	}
-	if run, ok := s.Get("r1"); !ok || run.Status != "running" {
-		t.Fatalf("get r1: %+v %v", run, ok)
-	}
-
-	// StateRuns ordering + latest.
-	db.Create(&models.StateRun{RunID: "r1", NodeID: "n1", Iteration: 1, OutputMd: "first"})
-	db.Create(&models.StateRun{RunID: "r1", NodeID: "n1", Iteration: 2, OutputMd: "second"})
-	states := s.States("r1")
-	if len(states) != 2 || states[0].OutputMd != "first" {
-		t.Fatalf("states order: %+v", states)
-	}
-	sr, ok := s.StateRun("r1", "n1")
-	if !ok || sr.OutputMd != "second" {
-		t.Fatalf("latest staterun: %+v %v", sr, ok)
-	}
-	if _, ok := s.StateRun("r1", "ghost"); ok {
-		t.Fatal("missing node staterun")
-	}
-
-	// Variables.
-	db.Create(&models.RunVariable{RunID: "r1", Name: "a", Value: 1})
-	if len(s.Variables("r1")) != 1 {
-		t.Fatal("vars")
-	}
-
-	// Gates.
-	db.Create(&models.Gate{RunID: "r1", NodeID: "g1", Resolved: false, RequestedAt: now})
-	db.Create(&models.StateRun{RunID: "r1", NodeID: "g1", Iteration: 0, Status: "waiting_human"})
-	db.Create(&models.Gate{RunID: "r2", NodeID: "g2", Resolved: false, RequestedAt: now.Add(time.Second)})
-	// r2 is completed — dangling unresolved gate must not enter the inbox even
-	// if a stale waiting_human StateRun were present; terminal run excludes it.
-	if g, ok := s.PendingGate("r1"); !ok || g.NodeID != "g1" {
-		t.Fatalf("pending gate: %+v %v", g, ok)
-	}
-	if _, ok := s.PendingGate("rX"); ok {
-		t.Fatal("no gate for rX")
-	}
-	pendingGates := func() int {
-		var gates []models.Gate
-		pendingGateScope(s.db).Find(&gates)
-		return len(gates)
-	}
-	// Only r1's gate is actionable: r2 is completed, so its dangling gate is
-	// excluded from the inbox.
-	if pendingGates() != 1 {
-		t.Fatal("all pending gates")
-	}
-	// Live run with unresolved gate but node already left waiting_human.
-	db.Create(&models.Run{ID: "r3", Status: "running", StartedAt: now, CreatedAt: now})
-	db.Create(&models.Gate{RunID: "r3", NodeID: "g3", Resolved: false, RequestedAt: now.Add(2 * time.Second)})
-	db.Create(&models.StateRun{RunID: "r3", NodeID: "g3", Iteration: 0, Status: "completed"})
-	if _, ok := s.PendingGate("r3"); ok {
-		t.Fatal("transferred node gate must not be pending")
-	}
-	if pendingGates() != 1 {
-		t.Fatal("transferred gate must stay out of pending gates")
-	}
-
-	// Conversations: active (done=false) preferred.
-	db.Create(&models.ReactConversation{RunID: "r1", NodeID: "c1", Done: true})
-	db.Create(&models.ReactConversation{RunID: "r1", NodeID: "c2", Done: false})
-	if conv, ok := s.Conversation("r1"); !ok || conv.NodeID != "c2" {
-		t.Fatalf("conversation active: %+v %v", conv, ok)
-	}
-	if len(s.Conversations("r1")) != 2 {
-		t.Fatal("conversations list")
-	}
-	// When all done, latest completed returned.
-	db.Model(&models.ReactConversation{}).Where("run_id = ?", "r1").Update("done", true)
-	if conv, ok := s.Conversation("r1"); !ok || !conv.Done {
-		t.Fatalf("conversation done fallback: %+v %v", conv, ok)
-	}
-	if _, ok := s.Conversation("rZ"); ok {
-		t.Fatal("no conversation")
-	}
-}
-
 func TestRunServiceListMixedSort(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	base := time.Date(2026, 7, 4, 18, 30, 0, 0, time.UTC)
 
 	// running runs sort by started_at DESC
@@ -532,7 +437,7 @@ func TestRunServiceListMixedSort(t *testing.T) {
 
 func TestRunServiceListSortWhitelist(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	base := time.Date(2026, 7, 4, 18, 30, 0, 0, time.UTC)
 
 	db.Create(&models.Run{ID: "run-high", Status: "running", Priority: models.PriorityHigh, StartedAt: base.Add(5 * time.Second), CreatedAt: base})
@@ -590,7 +495,7 @@ func TestRunServiceListSortWhitelist(t *testing.T) {
 
 func TestRunServiceListPageSortGlobalOrder(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	base := time.Date(2026, 7, 4, 18, 30, 0, 0, time.UTC)
 
 	// Priorities 3,2,1 with two of each → global priority DESC across pages.
@@ -621,7 +526,7 @@ func TestRunServiceListPageSortGlobalOrder(t *testing.T) {
 
 func TestRunServiceListFilters(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	base := time.Date(2026, 7, 4, 18, 30, 0, 0, time.UTC)
 
 	db.Create(&models.Run{ID: "run-a", Status: "running", WorkflowID: "wf-1", StartedAt: base.Add(12 * time.Second), CreatedAt: base})

@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"encoding/json"
@@ -15,7 +15,7 @@ import (
 
 func TestAggregateRunFailureFromStateRun(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := New(db)
 	db.Create(&models.Run{ID: "rf1", Status: "failed"})
 	db.Create(&models.StateRun{RunID: "rf1", NodeID: "research", Status: "failed", Error: "sandbox setup failed: create timeout"})
 
@@ -40,7 +40,7 @@ func TestAggregateRunFailureFromStateRun(t *testing.T) {
 
 func TestAggregateRunFailureLastErrorFallback(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := New(db)
 	db.Create(&models.Run{ID: "rf2", Status: "failed"})
 	db.Create(&models.RunVariable{RunID: "rf2", Name: "last_error", Type: "string", Value: "加载运行上下文失败: not found"})
 
@@ -55,7 +55,7 @@ func TestAggregateRunFailureLastErrorFallback(t *testing.T) {
 
 func TestAggregateRunFailureFlagsRefusedCodexLogins(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := New(db)
 	for id, reason := range map[string]string{
 		"zh":     prompts.Message(lang.ZH, runtime.ErrCodexLoginRejected),
 		"en":     prompts.Message(lang.EN, runtime.CodexLoginRejected(errors.New("agent chat: 401"))),
@@ -74,7 +74,7 @@ func TestAggregateRunFailureFlagsRefusedCodexLogins(t *testing.T) {
 
 func TestAggregateRunFailureDefaultFallback(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := New(db)
 	db.Create(&models.Run{ID: "rf3", Status: "failed"})
 	info := s.AggregateRunFailure("rf3", "")
 	if info.Reason != prompts.Text(lang.ZH, prompts.RunFailureDefaultReason, nil) {
@@ -87,7 +87,7 @@ func TestAggregateRunFailureDefaultFallback(t *testing.T) {
 
 func TestAggregateRunFailureWithSandboxLog(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := New(db)
 	db.Create(&models.Run{ID: "rf4", Status: "failed"})
 	db.Create(&models.StateRun{RunID: "rf4", NodeID: "research", Status: "failed", Error: "agent exit 1"})
 	lines := make([]string, 50)

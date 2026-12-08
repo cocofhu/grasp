@@ -8,7 +8,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -24,7 +23,7 @@ type visitModelBody struct {
 // GetVisitModel handles GET /api/runs/:id/nodes/:nodeId/model?iteration=.
 func (h *Handlers) GetVisitModel(c *gin.Context) {
 	iteration, _ := strconv.Atoi(c.Query("iteration"))
-	choice, err := services.GetVisitModel(h.Runs.DB(), c.Param("id"), c.Param("nodeId"), iteration)
+	choice, err := h.VisitModels.Get(c.Param("id"), c.Param("nodeId"), iteration)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -61,7 +60,7 @@ func (h *Handlers) SetVisitModel(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.AgentNotFound, "agent not found", map[string]any{"agent": models.AgentProfile(node.Config)}))
 		return
 	}
-	choice, err := services.SetVisitModel(h.Runs.DB(), agent, runID, nodeID, body.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
+	choice, err := h.VisitModels.Set(agent, runID, nodeID, body.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
 		writeError(c, err)
 		return

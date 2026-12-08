@@ -837,12 +837,7 @@ func (h *Handlers) publicConversation(runID, nodeID string) *models.ReactConvers
 	if h.Runs == nil || strings.TrimSpace(runID) == "" || strings.TrimSpace(nodeID) == "" {
 		return nil
 	}
-	var conv models.ReactConversation
-	if err := h.Runs.DB().Where("run_id = ? AND node_id = ?", runID, nodeID).
-		Order("iteration desc, id desc").First(&conv).Error; err != nil {
-		return nil
-	}
-	return &conv
+	return h.Runs.LatestNodeConversation(runID, nodeID)
 }
 
 func (h *Handlers) publicUpstreamArtifact(runID, primaryName string) (name, content string) {

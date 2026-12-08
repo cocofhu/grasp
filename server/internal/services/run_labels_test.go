@@ -3,6 +3,8 @@ package services
 import (
 	"testing"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -27,7 +29,7 @@ func TestGraphNodeLabel(t *testing.T) {
 
 func TestCurrentNodeLabels(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 
 	graphWithLabels := models.Graph{Nodes: []models.Node{
 		{ID: "impl", Label: "实现"},

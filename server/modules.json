@@ -743,6 +743,7 @@
         "history",
         "http",
         "identity",
+        "inbox",
         "mcp",
         "modelconfig",
         "nodereg",
@@ -762,6 +763,7 @@
         "soloflow",
         "sshgateway",
         "tokenledger",
+        "visitmodel",
         "workflow",
         "workspace",
         "workspacechanges"
@@ -772,9 +774,7 @@
       "context": "工作流与运行",
       "summary": "运行、节点记录、门禁与运行引用",
       "paths": [
-        "internal/services/conversation_chain.go",
-        "internal/services/effective_caps.go",
-        "internal/services/run*.go",
+        "internal/run",
         "internal/run/api",
         "internal/run/attribution",
         "internal/run/sandboxrecovery",
@@ -799,7 +799,6 @@
         "StateRun"
       ],
       "deps": [
-        "inbox",
         "workflow",
         "workspacechanges"
       ]

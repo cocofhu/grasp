@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"math"
@@ -73,7 +73,7 @@ func currentFromVisit(r models.Run, sr models.StateRun, state models.NodeState, 
 
 // CurrentNodes returns the current node of every running / waiting_human run
 // in runs, in a fixed number of queries (no per-run N+1).
-func (s *RunService) CurrentNodes(runs []models.Run) map[string]CurrentNode {
+func (s *Service) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 	activeIDs := make([]string, 0)
 	runByID := make(map[string]models.Run)
 	for _, r := range runs {
