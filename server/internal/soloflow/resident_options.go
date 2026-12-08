@@ -1,4 +1,4 @@
-package api
+package soloflow
 
 import (
 	"github.com/cocofhu/grasp/internal/lang"

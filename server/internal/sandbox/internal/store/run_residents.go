@@ -6,10 +6,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 func (s *Records) CreateRunPlaceholder(ctx context.Context, info sandboxapi.RunRegistration, at time.Time) error {
-	row := &sandboxapi.Resident{
+	row := &sandboxrecord.Resident{
 		Name: info.Name, Profile: info.Profile, Purpose: models.SandboxPurposeRun, Status: models.SandboxStatusCreating,
 		RepoURL: info.RepoURL, RunID: info.RunID, WorkflowID: info.WorkflowID, WorkflowName: info.WorkflowName,
 		NodeID: info.NodeID, HomeDir: info.HomeDir, Token: info.Token, Shared: info.Shared, LastActiveAt: &at, ModelActiveAt: &at,

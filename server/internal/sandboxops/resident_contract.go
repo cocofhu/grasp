@@ -8,11 +8,13 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 // SandboxView is the API shape: the persisted record plus live-derived flags.
 type SandboxView struct {
-	sandboxapi.Resident
+	sandboxrecord.
+		Resident
 	ContainerStatus models.SandboxObservationStatus `json:"containerStatus"`
 	Busy            bool                            `json:"busy"`
 	Connected       bool                            `json:"connected"`

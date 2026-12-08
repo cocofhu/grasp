@@ -6,11 +6,10 @@ import (
 	"io"
 	"time"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"gorm.io/gorm"
@@ -30,7 +29,7 @@ func (s *Service) keepRecoveryPoints() int {
 	return 1
 }
 
-func (s *Service) saveWorkspace(ctx context.Context, row *sandboxapi.Resident, sb *sandbox.Sandbox) error {
+func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox) error {
 	return s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID))
 }
 
@@ -38,7 +37,7 @@ func (s *Service) verifyRecoveryPoint(ctx context.Context, point models.SandboxR
 	return s.archives.Verify(ctx, point)
 }
 
-func (s *Service) persistRecoveryPoints(row *sandboxapi.Resident) error {
+func (s *Service) persistRecoveryPoints(row *sandboxrecord.Resident) error {
 	return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(row.ID, row.RecoveryPoints)
 }
 
@@ -48,11 +47,11 @@ func (s *Service) writeRecoveryPoints(id uint) func([]models.SandboxRecoveryPoin
 	}
 }
 
-func (s *Service) pruneRecoveryPoints(ctx context.Context, row *sandboxapi.Resident, keep int) error {
+func (s *Service) pruneRecoveryPoints(ctx context.Context, row *sandboxrecord.Resident, keep int) error {
 	return s.archives.Prune(ctx, &row.RecoveryPoints, keep, s.writeRecoveryPoints(row.ID))
 }
 
-func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxapi.Resident, cause error) {
+func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.Resident, cause error) {
 	if errors.Is(cause, sandbox.ErrPausePending) {
 		return // The existing release intent will confirm the same pause.
 	}
@@ -76,16 +75,16 @@ func (s *Service) restoreWorkspace(ctx context.Context, extract func(context.Con
 	return s.archives.Restore(ctx, extract, point)
 }
 
-func (s *Service) idleDue(row *sandboxapi.Resident, now time.Time) bool {
+func (s *Service) idleDue(row *sandboxrecord.Resident, now time.Time) bool {
 	return !s.reclaimIdleSince(row).Add(s.IdleTTL()).After(now)
 }
 
 // modelBusy reports control-plane turns and queued requests.
-func (s *Service) modelBusy(row *sandboxapi.Resident) bool {
+func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
 	return s.isBusyRow(row) || s.soloBusy != nil && s.soloBusy(row.ID)
 }
 
-func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxapi.Resident, sb *sandbox.Sandbox, idleSince time.Time, automatic bool) error {
+func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox, idleSince time.Time, automatic bool) error {
 	fresh, err := s.Get(row.ID)
 	if err != nil {
 		return err

@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -59,11 +60,11 @@ type ResidentRoutes struct {
 	Gateway     func() *sandbox.Manager
 	Operations  func() RouteRuntime
 	Bindings    func(agentapi.Agent, []models.SessionRepo) (string, string, error)
-	Begin       func(*sandboxapi.Resident, string) (*LiveRoute, func(), error)
+	Begin       func(*sandboxrecord.Resident, string) (*LiveRoute, func(), error)
 	FindAgent   func(string) (agentapi.Agent, bool)
 	Effective   func(agentapi.Agent) agentapi.Agent
-	PlatformMCP func(*sandboxapi.Resident) []sandbox.MCPServerSpec
-	Prepare     func(*sandboxapi.Resident, []sandbox.MCPServerSpec, agentapi.Agent, RouteLaunch) (*sandboxapi.PreparedLaunch, error)
+	PlatformMCP func(*sandboxrecord.Resident) []sandbox.MCPServerSpec
+	Prepare     func(*sandboxrecord.Resident, []sandbox.MCPServerSpec, agentapi.Agent, RouteLaunch) (*sandboxapi.PreparedLaunch, error)
 }
 
 type gatewayRouteRuntime struct{ manager *sandbox.Manager }
@@ -85,7 +86,7 @@ func (gatewayRouteRuntime) Connect(ctx context.Context, sb *sandbox.Sandbox, spe
 	return acp, nil
 }
 
-func PlatformMCP(endpoint string, row *sandboxapi.Resident) []sandbox.MCPServerSpec {
+func PlatformMCP(endpoint string, row *sandboxrecord.Resident) []sandbox.MCPServerSpec {
 	base := strings.TrimRight(config.ResolveMCPAdvertise(endpoint), "/")
 	if base == "" {
 		return nil
@@ -98,7 +99,7 @@ func PlatformMCP(endpoint string, row *sandboxapi.Resident) []sandbox.MCPServerS
 
 // AppliedAgent resolves the route the container actually uses. Current
 // selection may already point at a later turn, so it must never be used here.
-func (r ResidentRoutes) AppliedAgent(row *sandboxapi.Resident, liveAgent *agentapi.Agent, agent agentapi.Agent) (agentapi.Agent, error) {
+func (r ResidentRoutes) AppliedAgent(row *sandboxrecord.Resident, liveAgent *agentapi.Agent, agent agentapi.Agent) (agentapi.Agent, error) {
 	configurationID := ""
 	if liveAgent != nil && liveAgent.ModelBinding != nil {
 		configurationID = liveAgent.ModelBinding.ConfigurationID

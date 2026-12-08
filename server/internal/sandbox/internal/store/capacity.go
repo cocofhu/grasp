@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 // Occupied counts compute slots that have not been released by the provider.
@@ -24,7 +24,7 @@ func (s *Records) Insert(row *models.Sandbox) error {
 	return s.db.For(context.Background()).Create(row).Error
 }
 
-func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxapi.Resident) error {
+func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxrecord.Resident) error {
 	return s.db.For(ctx).Create((*models.Sandbox)(resident)).Error
 }
 

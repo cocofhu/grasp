@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/rs/zerolog/log"
@@ -28,23 +29,23 @@ type ResidentRecovery struct {
 	Stopped  error
 
 	Gateway        func() *sandbox.Manager
-	Get            func(uint) (*sandboxapi.Resident, error)
+	Get            func(uint) (*sandboxrecord.Resident, error)
 	EnsureRunning  func(context.Context, uint) (*sandbox.Sandbox, bool, error)
 	EnsureLocked   func(context.Context, uint) (*sandbox.Sandbox, bool, error)
 	Lock           func(context.Context, uint) (func(), error)
 	Busy           func(uint) bool
 	Paused         func(uint)
 	Recovered      func(uint)
-	Drop           func(context.Context, *sandboxapi.Resident)
+	Drop           func(context.Context, *sandboxrecord.Resident)
 	Language       func(uint) lang.Tag
-	RowLanguage    func(*sandboxapi.Resident) lang.Tag
+	RowLanguage    func(*sandboxrecord.Resident) lang.Tag
 	RenderFailure  func(lang.Tag, error) string
 	BridgeOverride func() func(context.Context, *sandbox.Sandbox) error
 }
 
 // Reconcile only observes on boot. Cold resumes run after HTTP is
 // serving bootstrap/MCP, before the persisted message queues are restored.
-func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxapi.Resident, tracked, correlated map[string]bool) {
+func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resident, tracked, correlated map[string]bool) {
 	if s.soloSessionClosed(row) {
 		s.Drop(ctx, row)
 		return
@@ -95,7 +96,7 @@ func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxapi.Residen
 	s.recordSoloRecoveryFailure(row.ID, err)
 }
 
-func (s ResidentRecovery) soloSessionClosed(row *sandboxapi.Resident) bool {
+func (s ResidentRecovery) soloSessionClosed(row *sandboxrecord.Resident) bool {
 	if row.ThreadID == "" {
 		return false
 	}
@@ -103,7 +104,7 @@ func (s ResidentRecovery) soloSessionClosed(row *sandboxapi.Resident) bool {
 	return err == nil && status == models.SoloStatusClosed
 }
 
-func (s ResidentRecovery) recordSoloRecovered(row *sandboxapi.Resident, sb *sandbox.Sandbox) error {
+func (s ResidentRecovery) recordSoloRecovered(row *sandboxrecord.Resident, sb *sandbox.Sandbox) error {
 	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
 	if err := s.Records.RecordSoloRecovered(row.ID, endpoint); err != nil {
 		return err
@@ -167,7 +168,7 @@ func (s ResidentRecovery) EnsureSoloRunning(ctx context.Context, id uint) error 
 	return s.recordSoloRecovered(row, sb)
 }
 
-func (s ResidentRecovery) waitSoloBridge(ctx context.Context, row *sandboxapi.Resident, sb *sandbox.Sandbox) error {
+func (s ResidentRecovery) waitSoloBridge(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox) error {
 	if sb == nil {
 		return nil
 	}
@@ -242,7 +243,7 @@ func (s ResidentRecovery) ReleaseVanishedSoloSandboxes(ctx context.Context) {
 	}
 }
 
-func (s ResidentRecovery) releaseIfVanished(ctx context.Context, row *sandboxapi.Resident) {
+func (s ResidentRecovery) releaseIfVanished(ctx context.Context, row *sandboxrecord.Resident) {
 	if s.soloSessionClosed(row) || s.soloSessionStopped(row) {
 		return
 	}
@@ -292,7 +293,7 @@ func (s ResidentRecovery) ResumeSolo(ctx context.Context, id uint) (bool, error)
 
 // soloSessionStopped keeps background recovery from starting a sandbox the
 // user stopped.
-func (s ResidentRecovery) soloSessionStopped(row *sandboxapi.Resident) bool {
+func (s ResidentRecovery) soloSessionStopped(row *sandboxrecord.Resident) bool {
 	if row.ThreadID == "" {
 		return false
 	}

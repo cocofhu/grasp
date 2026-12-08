@@ -18,11 +18,6 @@ func soloErrParams(status int, code apperr.Code, format string, params map[strin
 	return apperr.New(status, code, fmt.Sprintf(format, args...), params)
 }
 
-// soloWrap keeps err matchable with errors.Is behind a coded API error.
-func soloWrap(err error, status int, code apperr.Code, msg string, params map[string]any) error {
-	return apperr.Wrap(err, status, code, msg, params)
-}
-
 func agentNotFound(name string) error {
 	return soloErrParams(http.StatusBadRequest, apperr.AgentNotFound, "agent %q not found", map[string]any{"agent": name}, name)
 }
@@ -37,10 +32,6 @@ func modelNotInConfiguration() error {
 
 func modelUnavailable() error {
 	return apperr.NewModelUnavailable()
-}
-
-func configurationUnavailable() error {
-	return apperr.NewConfigurationUnavailable()
 }
 
 func reasoningEffortUnavailable() error {

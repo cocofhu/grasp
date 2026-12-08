@@ -2,7 +2,7 @@ package store
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 // CompleteSandboxStop finishes the session side of a manual stop after release.
@@ -43,12 +43,12 @@ func (s *Records) OwnsSandbox(id uint, username string) bool {
 	return err == nil && count > 0
 }
 
-func (s *Records) RecoverSandboxSession(threadID string, id uint) (sandboxapi.SoloRecoverySession, error) {
+func (s *Records) RecoverSandboxSession(threadID string, id uint) (sandboxrecord.SoloRecoverySession, error) {
 	var row models.SoloSession
 	if err := s.db.Where("id = ? AND sandbox_id = ?", threadID, id).First(&row).Error; err != nil {
-		return sandboxapi.SoloRecoverySession{}, err
+		return sandboxrecord.SoloRecoverySession{}, err
 	}
-	return sandboxapi.SoloRecoverySession{
+	return sandboxrecord.SoloRecoverySession{
 		Status: row.Status, Language: row.Language(), AppliedModelSet: row.AppliedModelSet, AppliedModelID: row.AppliedModelID,
 		InitialModelID: row.InitialModelID, AppliedReasoningEffort: row.AppliedReasoningEffort, AppliedServiceTier: row.AppliedServiceTier,
 	}, nil

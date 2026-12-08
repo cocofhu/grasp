@@ -7,7 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
@@ -37,7 +37,7 @@ func (p WorkspaceChanges) InitializeSolo(ctx context.Context, sb *sandbox.Sandbo
 	p.Bind().For(sb).Initialize(ctx, scope)
 }
 
-func (p WorkspaceChanges) scope(ctx context.Context, row sandboxapi.WorkspaceCapture) changesapi.Scope {
+func (p WorkspaceChanges) scope(ctx context.Context, row sandboxrecord.WorkspaceCapture) changesapi.Scope {
 	switch row.Purpose {
 	case models.SandboxPurposeSolo:
 		if session, err := p.Solo.ResidentWorkspaceCapture(ctx, row.ThreadID, row.ID); err == nil {
@@ -53,7 +53,7 @@ func (p WorkspaceChanges) scope(ctx context.Context, row sandboxapi.WorkspaceCap
 	return changesapi.Scope{}
 }
 
-func (p WorkspaceChanges) Archive(ctx context.Context, row sandboxapi.WorkspaceCapture, sb *sandbox.Sandbox) {
+func (p WorkspaceChanges) Archive(ctx context.Context, row sandboxrecord.WorkspaceCapture, sb *sandbox.Sandbox) {
 	if p.Bind() == nil || row.Status != models.SandboxStatusRunning {
 		return
 	}
@@ -72,7 +72,7 @@ func (p WorkspaceChanges) Archive(ctx context.Context, row sandboxapi.WorkspaceC
 }
 
 // Resolve looks up the owned workspace without waking its resident.
-func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, workspace string) (*sandboxapi.WorkspaceResident, error) {
+func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, workspace string) (*sandboxrecord.WorkspaceResident, error) {
 	var currentID uint
 	if scope.Kind == changesapi.SoloOwner && workspace == "" {
 		var err error

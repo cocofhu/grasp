@@ -5,10 +5,12 @@ import (
 	"io"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/soloflow"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -91,7 +93,7 @@ type soloRecovery interface {
 type soloResidentRecords interface {
 	SandboxSessionStatus(uint) (models.SoloStatus, error)
 	OwnsSandbox(uint, string) bool
-	RecoverSandboxSession(string, uint) (sandboxapi.SoloRecoverySession, error)
+	RecoverSandboxSession(string, uint) (sandboxrecord.SoloRecoverySession, error)
 	MarkSandboxSessionReset(uint)
 	ConfirmManualSandboxStop(uint)
 }
@@ -100,10 +102,10 @@ type soloResidentPorts struct {
 	records      soloResidentRecords
 	recovery     soloRecovery
 	align        func(context.Context, uint, agentapi.Agent, *sandboxapi.RouteSelection) (bool, error)
-	open         func(context.Context, sandboxapi.SoloSandboxOptions) (*sandboxapi.Resident, error)
-	appliedAgent func(*sandboxapi.Resident, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
-	platformMCP  func(*sandboxapi.Resident) []sandbox.MCPServerSpec
-	reconcile    func(context.Context, *sandboxapi.Resident, map[string]bool, map[string]bool)
+	open         func(context.Context, soloflow.SoloSandboxOptions) (*sandboxrecord.Resident, error)
+	appliedAgent func(*sandboxrecord.Resident, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
+	platformMCP  func(*sandboxrecord.Resident) []sandbox.MCPServerSpec
+	reconcile    func(context.Context, *sandboxrecord.Resident, map[string]bool, map[string]bool)
 }
 
 // residentRecoveryArchives performs archive I/O while Sandbox holds the lock

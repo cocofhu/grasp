@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
@@ -217,7 +218,7 @@ func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
 
 // resumeForAccess restores every sandbox purpose for an explicit IDE or
 // terminal request. Polling/list endpoints never call it.
-func (s *Service) resumeForAccess(ctx context.Context, row *sandboxapi.Resident) error {
+func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Resident) error {
 	if s.mgr == nil || row.Name == "" {
 		return nil
 	}
@@ -230,7 +231,7 @@ func (s *Service) resumeForAccess(ctx context.Context, row *sandboxapi.Resident)
 
 // soloStoppedByUser rejects a Solo environment the user stopped (or, with
 // closed, also one whose session was closed).
-func (s *Service) soloStoppedByUser(row *sandboxapi.Resident, closed bool) error {
+func (s *Service) soloStoppedByUser(row *sandboxrecord.Resident, closed bool) error {
 	if row.Purpose != models.SandboxPurposeSolo {
 		return nil
 	}
@@ -339,7 +340,7 @@ func (s *Service) List(ctx context.Context) ([]sandboxapi.View, error) {
 }
 
 // Get returns the persisted record for one sandbox.
-func (s *Service) Get(id uint) (*sandboxapi.Resident, error) {
+func (s *Service) Get(id uint) (*sandboxrecord.Resident, error) {
 	row, err := sandboxrecords.NewRecords(s.db).Get(id)
 	if err != nil {
 		return nil, fmt.Errorf("not found")
@@ -452,7 +453,7 @@ func isSensitiveDirectAddr(addr string) bool {
 	return strings.HasSuffix(addr, ":9222") || strings.HasSuffix(addr, ":6080")
 }
 
-func (s *Service) view(ctx context.Context, row *sandboxapi.Resident) sandboxops.SandboxView {
+func (s *Service) view(ctx context.Context, row *sandboxrecord.Resident) sandboxops.SandboxView {
 	return s.viewWithStatus(ctx, row, nil, false)
 }
 
@@ -460,7 +461,7 @@ func (s *Service) view(ctx context.Context, row *sandboxapi.Resident) sandboxops
 // ContainerStatus is looked up from the map (missing → "not_found"). When
 // dockerFailed is true, every row gets "unknown". Otherwise (GetView path) a
 // single docker inspect is used via mgr.Status.
-func (s *Service) viewWithStatus(ctx context.Context, row *sandboxapi.Resident, statusMap map[string]string, dockerFailed bool) sandboxops.SandboxView {
+func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Resident, statusMap map[string]string, dockerFailed bool) sandboxops.SandboxView {
 	s.mu.Lock()
 	ls := s.live[row.ID]
 	busy := ls != nil && (ls.busy || ls.switching)
@@ -506,7 +507,7 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxapi.Resident, 
 // local row so UI polls see status=pulling while the image downloads (plan g2.2).
 // Local DB may still say "creating" because WaitRunning blocks inside Manager.Create;
 // the gateway record (by id or grasp.name correlation) is the source of truth.
-func (s *Service) applyGatewayLifecycle(ctx context.Context, row *sandboxapi.Resident, v *sandboxops.SandboxView) {
+func (s *Service) applyGatewayLifecycle(ctx context.Context, row *sandboxrecord.Resident, v *sandboxops.SandboxView) {
 	if row == nil || v == nil {
 		return
 	}

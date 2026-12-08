@@ -5,10 +5,9 @@ import (
 	"strings"
 	"time"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 // TouchActivity records user access for display. It does not extend the idle
@@ -54,7 +53,7 @@ func (s *Service) sandboxIDByName(name string) uint {
 
 // modelIdleSince is when the current idle interval began. Rows written before
 // ModelActiveAt existed fall back to their last access.
-func (s *Service) modelIdleSince(row *sandboxapi.Resident) time.Time {
+func (s *Service) modelIdleSince(row *sandboxrecord.Resident) time.Time {
 	since := row.CreatedAt
 	switch {
 	case row.ModelActiveAt != nil:
@@ -73,7 +72,7 @@ func (s *Service) modelIdleSince(row *sandboxapi.Resident) time.Time {
 // reclaimIdleSince starts the automatic reclaim countdown: the later of the
 // last model activity and the moment the last local IDE disconnected. Manual
 // stop compares model activity only, so closing an IDE never fails it.
-func (s *Service) reclaimIdleSince(row *sandboxapi.Resident) time.Time {
+func (s *Service) reclaimIdleSince(row *sandboxrecord.Resident) time.Time {
 	since := s.modelIdleSince(row)
 	s.mu.Lock()
 	if t := s.externalEnded[row.ID]; t.After(since) {
@@ -96,7 +95,7 @@ func (s *Service) forgetModelActivity(id uint) {
 // removes the container and stops every process, so idle time never does;
 // only manual Stop, Cancel or Close release them. An unresolved kind keeps
 // the environment until the gateway answers.
-func (s *Service) idleReclaimExempt(ctx context.Context, row *sandboxapi.Resident) bool {
+func (s *Service) idleReclaimExempt(ctx context.Context, row *sandboxrecord.Resident) bool {
 	kind, ok := s.cachedRecoveryKind(row)
 	if !ok {
 		k, err := s.mgr.RecoveryKind(ctx, row.Name)
@@ -116,7 +115,7 @@ func (s *Service) idleReclaimExempt(ctx context.Context, row *sandboxapi.Residen
 
 // knownIdleReclaimExempt is idleReclaimExempt without a gateway call; an
 // unresolved kind reads as reclaimable.
-func (s *Service) knownIdleReclaimExempt(row *sandboxapi.Resident) bool {
+func (s *Service) knownIdleReclaimExempt(row *sandboxrecord.Resident) bool {
 	kind, ok := s.cachedRecoveryKind(row)
 	return ok && kind != models.SandboxRecoveryKindSnapshot
 }
@@ -146,7 +145,7 @@ func (s *Service) RunsIdleReclaimExempt(runIDs []string) map[string]bool {
 	return out
 }
 
-func (s *Service) cachedRecoveryKind(row *sandboxapi.Resident) (models.SandboxRecoveryKind, bool) {
+func (s *Service) cachedRecoveryKind(row *sandboxrecord.Resident) (models.SandboxRecoveryKind, bool) {
 	if row.RecoveryKind != models.SandboxRecoveryKindUnset {
 		return row.RecoveryKind, true
 	}
@@ -158,6 +157,6 @@ func (s *Service) cachedRecoveryKind(row *sandboxapi.Resident) (models.SandboxRe
 
 // keepAlive reports whether the owning Solo session or run disabled automatic
 // idle reclaim. Lookup failures keep the environment.
-func (s *Service) keepAlive(row *sandboxapi.Resident) bool {
+func (s *Service) keepAlive(row *sandboxrecord.Resident) bool {
 	return s.runResidents.KeepAlive(row.Purpose, row.ID, row.RunID)
 }

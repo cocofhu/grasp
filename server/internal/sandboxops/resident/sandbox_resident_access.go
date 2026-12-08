@@ -6,7 +6,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
@@ -31,11 +31,11 @@ func (s *Service) RestartSoloAgent(ctx context.Context, id uint) error {
 	return s.restartSoloAgent(ctx, id)
 }
 
-func (s *Service) CachedRecoveryKind(row *sandboxapi.Resident) (models.SandboxRecoveryKind, bool) {
+func (s *Service) CachedRecoveryKind(row *sandboxrecord.Resident) (models.SandboxRecoveryKind, bool) {
 	return s.cachedRecoveryKind(row)
 }
 
-func (s *Service) KnownIdleReclaimExempt(row *sandboxapi.Resident) bool {
+func (s *Service) KnownIdleReclaimExempt(row *sandboxrecord.Resident) bool {
 	return s.knownIdleReclaimExempt(row)
 }
 

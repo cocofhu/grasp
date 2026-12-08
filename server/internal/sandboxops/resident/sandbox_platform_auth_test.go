@@ -6,7 +6,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
@@ -19,7 +19,7 @@ func TestOfficialToolCredentialRotationInvalidatesExistingSandbox(t *testing.T) 
 		if previous == current {
 			t.Fatalf("%s credential rotation did not invalidate the live sandbox", tool)
 		}
-		if err := checkAppliedBindings(sandboxBindings{model: current}, &sandboxapi.Resident{ModelBindingFingerprint: previous}, nil); err == nil {
+		if err := checkAppliedBindings(sandboxBindings{model: current}, &sandboxrecord.Resident{ModelBindingFingerprint: previous}, nil); err == nil {
 			t.Fatalf("%s reused a sandbox carrying the previous authorization", tool)
 		}
 	}

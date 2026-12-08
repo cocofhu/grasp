@@ -9,6 +9,7 @@ import (
 	"time"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -159,7 +160,7 @@ func (s *Service) Cancel(id uint) {
 
 // ensureConnected returns the live connection of a Solo sandbox, re-establishing
 // it lazily if the process restarted while the container kept running.
-func (s *Service) ensureConnected(ctx context.Context, id uint) (*liveSandbox, *sandboxapi.Resident, error) {
+func (s *Service) ensureConnected(ctx context.Context, id uint) (*liveSandbox, *sandboxrecord.Resident, error) {
 	row, err := sandboxrecords.NewRecords(s.db).Get(id)
 	if err != nil {
 		return nil, nil, fmt.Errorf("sandbox not found")
@@ -241,12 +242,12 @@ type idleSweeper interface {
 	CleanupIdle(context.Context) (int, int)
 	Run(context.Context)
 	Sweep(context.Context)
-	SweepRows(context.Context, []sandboxapi.Resident)
+	SweepRows(context.Context, []sandboxrecord.Resident)
 }
 
 type startupReconciler interface {
 	ReconcileOnStartup(context.Context, map[string]bool)
-	Drop(context.Context, *sandboxapi.Resident)
+	Drop(context.Context, *sandboxrecord.Resident)
 }
 
 func (s *Service) CleanupIdle(ctx context.Context) (destroyed, skipped int) {
@@ -261,7 +262,7 @@ func (s *Service) sweepOnce(ctx context.Context) {
 	s.idleSweep.Sweep(ctx)
 }
 
-func (s *Service) sweepRows(ctx context.Context, rows []sandboxapi.Resident) {
+func (s *Service) sweepRows(ctx context.Context, rows []sandboxrecord.Resident) {
 	s.idleSweep.SweepRows(ctx, rows)
 }
 
@@ -269,11 +270,11 @@ func (s *Service) ReconcileOnStartup(ctx context.Context, adopted map[string]boo
 	s.startup.ReconcileOnStartup(ctx, adopted)
 }
 
-func (s *Service) destroyLocalSandbox(ctx context.Context, row *sandboxapi.Resident) {
+func (s *Service) destroyLocalSandbox(ctx context.Context, row *sandboxrecord.Resident) {
 	s.startup.Drop(ctx, row)
 }
 
-func (s *Service) isBusyRow(row *sandboxapi.Resident) bool {
+func (s *Service) isBusyRow(row *sandboxrecord.Resident) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ls := s.live[row.ID]; ls != nil && (ls.busy || ls.switching) {

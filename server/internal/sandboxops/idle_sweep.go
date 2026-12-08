@@ -5,7 +5,7 @@ import (
 	"time"
 
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	"github.com/rs/zerolog/log"
 )
 
@@ -14,14 +14,14 @@ type IdleSweeper struct {
 	Records *sandboxrecords.Records
 
 	Retry          func(context.Context)
-	Exempt         func(context.Context, *sandboxapi.Resident) bool
-	ModelBusy      func(*sandboxapi.Resident) bool
-	ModelIdleSince func(*sandboxapi.Resident) time.Time
+	Exempt         func(context.Context, *sandboxrecord.Resident) bool
+	ModelBusy      func(*sandboxrecord.Resident) bool
+	ModelIdleSince func(*sandboxrecord.Resident) time.Time
 	MarkActivity   func(uint)
 	ExternalBusy   func(uint) bool
-	Due            func(*sandboxapi.Resident, time.Time) bool
-	KeepAlive      func(*sandboxapi.Resident) bool
-	Trim           func(context.Context, sandboxapi.Resident, time.Time)
+	Due            func(*sandboxrecord.Resident, time.Time) bool
+	KeepAlive      func(*sandboxrecord.Resident) bool
+	Trim           func(context.Context, sandboxrecord.Resident, time.Time)
 	LockResident   func(context.Context, uint) (func(), error)
 	Reclaim        func(context.Context, uint) error
 	ReclaimLocked  func(context.Context, uint, bool) error
@@ -65,7 +65,7 @@ func (s IdleSweeper) Sweep(ctx context.Context) {
 	}
 }
 
-func (s IdleSweeper) SweepRows(ctx context.Context, rows []sandboxapi.Resident) {
+func (s IdleSweeper) SweepRows(ctx context.Context, rows []sandboxrecord.Resident) {
 	for _, row := range rows {
 		if ctx.Err() != nil {
 			return

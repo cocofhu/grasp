@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -44,7 +45,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 	})
 }
 
-func (s *Service) resumeTarget(id uint, row *sandboxapi.Resident) sandboxapi.ResumeTarget {
+func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ResumeTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxapi.ResumeTarget{
 		Name: row.Name, Password: row.Token,

@@ -3,16 +3,15 @@ package services
 import (
 	"context"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
 	sid := row.ID
 	model := chatModelID(row)
-	sb, err := s.sbx.OpenSoloSandbox(ctx, sandboxapi.SoloSandboxOptions{
+	sb, err := s.sbx.OpenSoloSandbox(ctx, soloflow.SoloSandboxOptions{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
 		Language:               row.Language(),
 		InitialConfigurationID: chatConfigurationID(row),

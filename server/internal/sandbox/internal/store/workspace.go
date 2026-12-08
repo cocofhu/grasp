@@ -4,11 +4,11 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
-func (s *Records) WorkspaceResident(ctx context.Context, scope changesapi.Scope, name string, currentID uint) (*sandboxapi.WorkspaceResident, error) {
+func (s *Records) WorkspaceResident(ctx context.Context, scope changesapi.Scope, name string, currentID uint) (*sandboxrecord.WorkspaceResident, error) {
 	db := s.connection().WithContext(ctx)
 	query := db.Model(&models.Sandbox{})
 	if scope.Kind == changesapi.SoloOwner {
@@ -29,7 +29,7 @@ func (s *Records) WorkspaceResident(ctx context.Context, scope changesapi.Scope,
 	default:
 		err = query.Order("updated_at DESC").Take(&row).Error
 	}
-	return &sandboxapi.WorkspaceResident{
+	return &sandboxrecord.WorkspaceResident{
 		ID: row.ID, Name: row.Name, NodeID: row.NodeID, Status: row.Status, CleanupPending: row.CleanupPending,
 	}, err
 }

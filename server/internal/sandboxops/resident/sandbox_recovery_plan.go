@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -20,7 +21,7 @@ func (s *Service) SetRunRecoveryPreparer(preparer runRecoveryPreparation) {
 	s.runRecoveryPreparer = preparer
 }
 
-func (s *Service) prepareRecoveryInputs(row *sandboxapi.Resident) (sandbox.Spec, error) {
+func (s *Service) prepareRecoveryInputs(row *sandboxrecord.Resident) (sandbox.Spec, error) {
 	switch row.Purpose {
 	case models.SandboxPurposeRun:
 		return s.prepareRunRecoveryInputs(row)
@@ -62,7 +63,7 @@ func (s *Service) prepareRecoveryInputs(row *sandboxapi.Resident) (sandbox.Spec,
 	return prepared.Spec, nil
 }
 
-func (s *Service) prepareRunRecoveryInputs(row *sandboxapi.Resident) (sandbox.Spec, error) {
+func (s *Service) prepareRunRecoveryInputs(row *sandboxrecord.Resident) (sandbox.Spec, error) {
 	if s.runRecoveryPreparer == nil {
 		return sandbox.Spec{}, errors.New("workflow recovery configuration builder is unavailable")
 	}

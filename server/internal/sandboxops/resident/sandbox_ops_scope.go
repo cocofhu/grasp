@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/solo"
@@ -82,7 +83,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}
 	s.soloResident = soloResidentPorts{
 		records: soloRows, recovery: recovery, align: routes.Align, open: open.Open, platformMCP: routes.PlatformMCP, reconcile: recovery.Reconcile,
-		appliedAgent: func(row *sandboxapi.Resident, live *liveSandbox, agent agentapi.Agent) (agentapi.Agent, error) {
+		appliedAgent: func(row *sandboxrecord.Resident, live *liveSandbox, agent agentapi.Agent) (agentapi.Agent, error) {
 			if live != nil {
 				return routes.AppliedAgent(row, live.soloRouteAgent, agent)
 			}
@@ -132,7 +133,7 @@ func (s *Service) loadRecoveryState(id uint) (sandboxops.RecoveryState, error) {
 	}, nil
 }
 
-func (s *Service) recoveryLanguage(row sandboxapi.RecoveryCandidate) lang.Tag {
+func (s *Service) recoveryLanguage(row sandboxrecord.RecoveryCandidate) lang.Tag {
 	return s.agentLanguage(sandboxapi.AgentLanguageScope{
 		Solo: row.Purpose == models.SandboxPurposeSolo, ThreadID: row.ThreadID, RunID: row.RunID, NodeID: row.NodeID,
 	})

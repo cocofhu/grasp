@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 // Reclaim saves one successful recovery point before releasing any runtime
@@ -55,7 +56,7 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row), automatic)
 }
 
-func (s *Service) reclaimTarget(id uint, row *sandboxapi.Resident) sandboxapi.ReclaimTarget {
+func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ReclaimTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
@@ -113,7 +114,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxapi.Resident) sandboxapi.Re
 	}
 }
 
-func (s *Service) reclaimRelease(id uint, row *sandboxapi.Resident) sandboxapi.ReclaimRelease {
+func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxapi.ReclaimRelease {
 	return sandboxapi.ReclaimRelease{
 		Name:          row.Name,
 		RecordFailure: func(ctx context.Context, err error) { s.recordReclaimFailure(ctx, row, err) },
@@ -122,7 +123,7 @@ func (s *Service) reclaimRelease(id uint, row *sandboxapi.Resident) sandboxapi.R
 	}
 }
 
-func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxapi.Resident) error {
+func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxrecord.Resident) error {
 	release := s.reclaimRelease(row.ID, row)
 	release.RecordStopped = func() error {
 		return sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID)

@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo"
 )
@@ -26,7 +26,7 @@ type RecoverySweep struct {
 	Paused    func(uint)
 	Load      func(uint) (RecoveryState, error)
 	Gateway   func() *sandbox.Manager
-	Language  func(sandboxapi.RecoveryCandidate) lang.Tag
+	Language  func(sandboxrecord.RecoveryCandidate) lang.Tag
 	Keep      func() int
 	Lock      func(context.Context, uint) (func(), error)
 	Prune     func(context.Context, uint)
@@ -69,6 +69,8 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 					_ = s.Reclaim(ctx, row.ID)
 					continue
 				}
+			default:
+				// Other statuses continue through the common recovery sweep.
 			}
 		}
 		if row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming || row.Phase == models.SandboxRecoveryPhaseReleasing {
@@ -99,7 +101,7 @@ type RecoveryState struct {
 
 // reconcile observes a process exit between the gateway operation and the
 // local commit. It never replays a destructive save.
-func (s RecoverySweep) reconcile(ctx context.Context, row sandboxapi.RecoveryCandidate) {
+func (s RecoverySweep) reconcile(ctx context.Context, row sandboxrecord.RecoveryCandidate) {
 	unlock, err := s.Lock(ctx, row.ID)
 	if err != nil {
 		return
@@ -122,7 +124,7 @@ func (s RecoverySweep) reconcile(ctx context.Context, row sandboxapi.RecoveryCan
 	s.reconcileObserved(ctx, row, fresh)
 }
 
-func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxapi.RecoveryCandidate, fresh RecoveryState) {
+func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.RecoveryCandidate, fresh RecoveryState) {
 	observed, err := s.Gateway().ProbeStatus(ctx, row.Name)
 	if err != nil {
 		return

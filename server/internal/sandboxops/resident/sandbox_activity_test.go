@@ -5,9 +5,8 @@ import (
 	"testing"
 	"time"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 // expireModelIdle moves the sandbox's model idle interval past the TTL.
@@ -29,7 +28,7 @@ func TestIdleSweepReadsLatestActivityNotStaleCandidate(t *testing.T) {
 	old := expireModelIdle(t, f.sbx, row.ID)
 	row.ModelActiveAt = &old
 	f.sbx.MarkModelActivity(row.ID)
-	f.sbx.sweepRows(context.Background(), []sandboxapi.Resident{*residentRecord(row)})
+	f.sbx.sweepRows(context.Background(), []sandboxrecord.Resident{*residentRecord(row)})
 	if fresh := f.recovery(t); fresh.Status != "running" {
 		t.Fatal("stale sweep reclaimed active sandbox")
 	}

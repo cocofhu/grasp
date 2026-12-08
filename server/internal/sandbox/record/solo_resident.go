@@ -1,4 +1,4 @@
-package api
+package record
 
 import (
 	"github.com/cocofhu/grasp/internal/lang"

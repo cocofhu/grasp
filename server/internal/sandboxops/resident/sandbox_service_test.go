@@ -13,9 +13,8 @@ import (
 	"testing"
 	"time"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/artifact"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
@@ -1261,6 +1260,6 @@ func TestAlignChatModelDoesNotRestartWhenUnread(t *testing.T) {
 	}
 }
 
-func residentRecord(row *models.Sandbox) *sandboxapi.Resident {
-	return (*sandboxapi.Resident)(row)
+func residentRecord(row *models.Sandbox) *sandboxrecord.Resident {
+	return (*sandboxrecord.Resident)(row)
 }

@@ -5,7 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
 )
@@ -15,7 +15,7 @@ type StartupReconciler struct {
 	Records *sandboxrecords.Records
 
 	Gateway       func() *sandbox.Manager
-	ReconcileSolo func(context.Context, *sandboxapi.Resident, map[string]bool, map[string]bool)
+	ReconcileSolo func(context.Context, *sandboxrecord.Resident, map[string]bool, map[string]bool)
 	Activate      func(string)
 	Archive       func(context.Context, string)
 	Cancel        func(context.Context, uint) error
@@ -81,7 +81,7 @@ func (s StartupReconciler) ReconcileOnStartup(ctx context.Context, adopted map[s
 // reconcileRunSandbox keeps a live per-run node sandbox across a restart. An
 // adopted one is marked in use for the reattaching driver; other live rows
 // start the shared idle interval. Missing rows remain available for diagnosis.
-func (s StartupReconciler) reconcileRunSandbox(ctx context.Context, row *sandboxapi.Resident, adopted bool, tracked map[string]bool) {
+func (s StartupReconciler) reconcileRunSandbox(ctx context.Context, row *sandboxrecord.Resident, adopted bool, tracked map[string]bool) {
 	status, err := s.Gateway().ProbeStatus(ctx, row.Name)
 	if sandbox.GatewayRecordMissing(err) {
 		status, err = "not_found", nil
@@ -106,7 +106,7 @@ func (s StartupReconciler) reconcileRunSandbox(ctx context.Context, row *sandbox
 
 // Drop tears down the gateway instance (by Name and by
 // grasp.name correlation) then deletes the local list row.
-func (s StartupReconciler) Drop(ctx context.Context, row *sandboxapi.Resident) {
+func (s StartupReconciler) Drop(ctx context.Context, row *sandboxrecord.Resident) {
 	if err := s.Cancel(ctx, row.ID); err != nil {
 		log.Warn().Err(err).Str("name", row.Name).Msg("sandbox cleanup retained for retry")
 	}

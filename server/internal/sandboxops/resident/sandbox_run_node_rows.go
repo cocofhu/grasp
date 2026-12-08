@@ -6,6 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 func (s *Service) loadRunNodeView(runID, nodeID string) (sandboxapi.RunNodeRecord, error) {
@@ -21,7 +22,7 @@ func (s *Service) loadRunNodeView(runID, nodeID string) (sandboxapi.RunNodeRecor
 }
 
 func (s *Service) loadRunNodeLog(runID, nodeID string) sandboxapi.NodeLogRecord {
-	var row sandboxapi.Resident
+	var row sandboxrecord.Resident
 	var err error
 	if nodeID != "" {
 		row, err = sandboxrecords.ReadRunNode(s.db, runID, nodeID)

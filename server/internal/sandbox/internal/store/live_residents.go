@@ -3,35 +3,36 @@ package store
 import (
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	"gorm.io/gorm"
 )
 
-func (s *Records) RetiringByName(name string) (*sandboxapi.Resident, error) {
+func (s *Records) RetiringByName(name string) (*sandboxrecord.Resident, error) {
 	var row models.Sandbox
 	if err := s.connection().Where("name = ?", name).Take(&row).Error; err != nil {
 		return nil, err
 	}
-	resident := sandboxapi.Resident(row)
+	resident := sandboxrecord.Resident(row)
 	return &resident, nil
 }
 
-func (s *Records) RunningResidents() ([]sandboxapi.Resident, error) {
+func (s *Records) RunningResidents() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("status = ?", models.SandboxStatusRunning))
 }
 
-func (s *Records) IdleSweepResidents() ([]sandboxapi.Resident, error) {
+func (s *Records) IdleSweepResidents() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("status = ? AND cleanup_pending = ?", models.SandboxStatusRunning, false))
 }
 
-func (s *Records) StartupResidents() ([]sandboxapi.Resident, error) {
+func (s *Records) StartupResidents() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection())
 }
 
-func (s *Records) InteractiveResidents() ([]sandboxapi.Resident, error) {
+func (s *Records) InteractiveResidents() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("purpose <> ?", "run"))
 }
 
-func (s *Records) ForRuns(runIDs []string) ([]sandboxapi.Resident, error) {
+func (s *Records) ForRuns(runIDs []string) ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("run_id IN ? AND purpose = ?", runIDs, "run"))
 }
 
@@ -54,16 +55,16 @@ func (s *Records) RecordCleanupFailure(id uint, message string, workloadReleased
 	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error
 }
 
-func (s *Records) SoloRecovering() ([]sandboxapi.Resident, error) {
+func (s *Records) SoloRecovering() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("purpose = ? AND status NOT IN ?", models.SandboxPurposeSolo,
 		[]string{string(models.SandboxStatusRunning), string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}))
 }
 
-func (s *Records) SoloRunning() ([]sandboxapi.Resident, error) {
+func (s *Records) SoloRunning() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning))
 }
 
-func (s *Records) AdoptResidentName(row *sandboxapi.Resident, name string) error {
+func (s *Records) AdoptResidentName(row *sandboxrecord.Resident, name string) error {
 	return s.connection().Model((*models.Sandbox)(row)).Update("name", name).Error
 }
 
@@ -87,12 +88,12 @@ func (s *Records) RecordBridgePending(id uint, message string) {
 	s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("error", message)
 }
 
-func (s *Records) SoloScopeBinding(runID string) (sandboxapi.MCPScopeBinding, error) {
+func (s *Records) SoloScopeBinding(runID string) (sandboxrecord.MCPScopeBinding, error) {
 	var row models.Sandbox
 	err := s.connection().Select("id", "token", "purpose", "status", "thread_id", "profile").
 		Where("run_id = ? AND purpose = ?", runID, models.SandboxPurposeSolo).
 		Order("id desc").First(&row).Error
-	return sandboxapi.MCPScopeBinding{
+	return sandboxrecord.MCPScopeBinding{
 		ID: row.ID, Token: row.Token, Status: row.Status, ThreadID: row.ThreadID, Profile: row.Profile,
 	}, err
 }

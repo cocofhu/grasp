@@ -6,10 +6,9 @@ import (
 	"testing"
 	"time"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 func TestExternalSessionCountAndIdempotentRelease(t *testing.T) {
@@ -140,7 +139,7 @@ func TestDialSSHRefusesMissingAndUserStoppedSandboxes(t *testing.T) {
 			t.Fatalf("%s session = %v", status, err)
 		}
 	}
-	if err := f.sbx.resumeForAccess(context.Background(), &sandboxapi.Resident{ID: row.ID, Name: row.Name, Purpose: models.SandboxPurposeSolo}); hasCode(err, apperr.SessionClosed) {
+	if err := f.sbx.resumeForAccess(context.Background(), &sandboxrecord.Resident{ID: row.ID, Name: row.Name, Purpose: models.SandboxPurposeSolo}); hasCode(err, apperr.SessionClosed) {
 		t.Fatal("the web IDE path must keep its previous closed-session behavior")
 	}
 	noMgr := &SandboxService{db: f.db}

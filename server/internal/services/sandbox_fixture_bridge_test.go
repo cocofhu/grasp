@@ -6,13 +6,14 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
 type SandboxService = resident.Service
 type SandboxOptions = resident.Options
 type MemoryTrimPolicy = resident.MemoryTrimPolicy
 type SandboxCapacity = sandboxapi.Capacity
-type SoloSandboxOpts = sandboxapi.SoloSandboxOptions
+type SoloSandboxOpts = soloflow.SoloSandboxOptions
 type ChatSwitch = sandboxops.ChatSwitch
 type ErrSandboxLimit = sandboxops.ErrSandboxLimit
 

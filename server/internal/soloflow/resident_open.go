@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
 )
@@ -40,7 +40,7 @@ type ResidentOpening struct {
 	ArtifactRunID func(string) string
 	MCPEndpoint   func() string
 	RepositoryURL func([]models.SessionRepo) string
-	Admit         func(*sandboxapi.Resident) error
+	Admit         func(*sandboxrecord.Resident) error
 	Activate      func(string, *models.AgentCapabilities, lang.Tag)
 	Start         func(ResidentStart)
 }
@@ -48,7 +48,7 @@ type ResidentOpening struct {
 // Open creates a resident sandbox for a Solo session. It returns
 // the "creating" row immediately; the container starts in the background and
 // OnReady / OnFail report the outcome.
-func (s ResidentOpening) Open(ctx context.Context, opts sandboxapi.SoloSandboxOptions) (*sandboxapi.Resident, error) {
+func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sandboxrecord.Resident, error) {
 	profile := strings.TrimSpace(opts.Profile)
 	sessionID := strings.TrimSpace(opts.SessionID)
 	if profile == "" || sessionID == "" {
@@ -79,9 +79,9 @@ func (s ResidentOpening) Open(ctx context.Context, opts sandboxapi.SoloSandboxOp
 
 	runID := s.ArtifactRunID(sessionID)
 	token := mcp.NewToken()
-	platformSpecs := append([]sandbox.MCPServerSpec{}, PlatformMCP(s.MCPEndpoint(), &sandboxapi.Resident{RunID: runID, Token: token})...)
+	platformSpecs := append([]sandbox.MCPServerSpec{}, PlatformMCP(s.MCPEndpoint(), &sandboxrecord.Resident{RunID: runID, Token: token})...)
 	name := sandbox.NewContainerName()
-	row := &sandboxapi.Resident{
+	row := &sandboxrecord.Resident{
 		ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint,
 		Name: name, Profile: profile, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusCreating,
 		RunID: runID, Token: token, ThreadID: sessionID, RepoURL: s.RepositoryURL(snapshots), Repos: snapshots,

@@ -7,6 +7,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/soloflow"
 )
@@ -17,10 +18,10 @@ func (s *Service) residentRoutes(records *sandboxrecords.Records, routes soloflo
 		Gateway: s.Manager, Operations: func() soloflow.RouteRuntime { return s.soloRouteRuntime },
 		Bindings: s.currentBindingFingerprints, Begin: s.beginRoute, Effective: s.effectiveAgent,
 		FindAgent: func(profile string) (agentapi.Agent, bool) { return s.skills.Get(profile) },
-		PlatformMCP: func(row *sandboxapi.Resident) []sandbox.MCPServerSpec {
+		PlatformMCP: func(row *sandboxrecord.Resident) []sandbox.MCPServerSpec {
 			return soloflow.PlatformMCP(s.mcpEndpoint, row)
 		},
-		Prepare: func(row *sandboxapi.Resident, mcp []sandbox.MCPServerSpec, agent agentapi.Agent, launch soloflow.RouteLaunch) (*sandboxapi.PreparedLaunch, error) {
+		Prepare: func(row *sandboxrecord.Resident, mcp []sandbox.MCPServerSpec, agent agentapi.Agent, launch soloflow.RouteLaunch) (*sandboxapi.PreparedLaunch, error) {
 			extra := agentContainerExtra{
 				Resident: true, Repos: launch.Repos, Language: launch.Language, InitialChatModel: launch.Model,
 				InitialChatReasoningEffort: launch.Effort, InitialChatServiceTier: launch.Tier,
@@ -30,7 +31,7 @@ func (s *Service) residentRoutes(records *sandboxrecords.Records, routes soloflo
 	}
 }
 
-func (s *Service) beginRoute(row *sandboxapi.Resident, target string) (*soloflow.LiveRoute, func(), error) {
+func (s *Service) beginRoute(row *sandboxrecord.Resident, target string) (*soloflow.LiveRoute, func(), error) {
 	id := row.ID
 	s.mu.Lock()
 	live := s.live[id]

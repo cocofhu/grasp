@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 func (s *Records) SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoint) error {
@@ -73,14 +74,14 @@ func (s *Records) AgentLanguageScope(id uint) (sandboxapi.AgentLanguageScope, er
 	}, err
 }
 
-func (s *Records) RecoveryCandidates() ([]sandboxapi.RecoveryCandidate, error) {
+func (s *Records) RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error) {
 	var rows []models.Sandbox
 	if err := s.connection().Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	candidates := make([]sandboxapi.RecoveryCandidate, len(rows))
+	candidates := make([]sandboxrecord.RecoveryCandidate, len(rows))
 	for i, row := range rows {
-		candidates[i] = sandboxapi.RecoveryCandidate{
+		candidates[i] = sandboxrecord.RecoveryCandidate{
 			ID: row.ID, Name: row.Name, RunID: row.RunID, NodeID: row.NodeID, ThreadID: row.ThreadID,
 			Purpose: row.Purpose, Status: row.Status, Phase: row.RecoveryPhase,
 			CleanupPending: row.CleanupPending, HasRecoveryPoints: len(row.RecoveryPoints) != 0,

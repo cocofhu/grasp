@@ -5,10 +5,11 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
-func (s *Service) soloPlatformSpecs(row *sandboxapi.Resident) []sandbox.MCPServerSpec {
+func (s *Service) soloPlatformSpecs(row *sandboxrecord.Resident) []sandbox.MCPServerSpec {
 	return s.soloResident.platformMCP(row)
 }
 

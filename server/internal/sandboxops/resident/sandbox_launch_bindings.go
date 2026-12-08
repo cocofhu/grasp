@@ -3,9 +3,8 @@ package resident
 import (
 	"strings"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
@@ -33,7 +32,7 @@ func (s *Service) currentSandboxBindings(agent agentapi.Agent, repos []models.Se
 	return sandboxBindings{model: model, git: git}, err
 }
 
-func checkAppliedBindings(bindings sandboxBindings, row *sandboxapi.Resident, live *liveSandbox) error {
+func checkAppliedBindings(bindings sandboxBindings, row *sandboxrecord.Resident, live *liveSandbox) error {
 	appliedModel, appliedGit := "", ""
 	if live != nil {
 		appliedModel, appliedGit = live.modelBindingFingerprint, live.gitBindingsFingerprint

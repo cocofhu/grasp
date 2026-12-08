@@ -6,6 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 type SandboxCapacity = sandboxapi.Capacity
@@ -25,7 +26,7 @@ type sandboxAdmission interface {
 }
 
 // createSandboxRow reserves capacity before any asynchronous provisioning.
-func (s *Service) createSandboxRow(row *sandboxapi.Resident) error {
+func (s *Service) createSandboxRow(row *sandboxrecord.Resident) error {
 	return s.admitSandbox(func(ctx context.Context) error {
 		return sandboxrecords.NewRecords(s.db).InsertAdmitted(ctx, row)
 	})
