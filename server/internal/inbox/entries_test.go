@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
 )
 
 func reactGraph() models.Graph {
@@ -319,19 +320,19 @@ func TestClarifyInboxKind(t *testing.T) {
 }
 
 func TestIsShareableReviewSession(t *testing.T) {
-	if !IsShareableReviewSession(&models.Node{Type: "agent", Caps: testReviewCaps}) {
+	if !sharefacts.IsShareableReviewSession(&models.Node{Type: "agent", Caps: testReviewCaps}) {
 		t.Fatal("review Agent must be shareable")
 	}
-	if !IsShareableReviewSession(&models.Node{Type: "agent", Caps: testClarifyCaps}) {
+	if !sharefacts.IsShareableReviewSession(&models.Node{Type: "agent", Caps: testClarifyCaps}) {
 		t.Fatal("clarify Agent must be shareable")
 	}
-	if IsShareableReviewSession(&models.Node{Type: "agent", Caps: testAutoCaps}) {
+	if sharefacts.IsShareableReviewSession(&models.Node{Type: "agent", Caps: testAutoCaps}) {
 		t.Fatal("auto Agent without review must not be shareable")
 	}
-	if IsShareableReviewSession(&models.Node{Type: "human_gate"}) {
+	if sharefacts.IsShareableReviewSession(&models.Node{Type: "human_gate"}) {
 		t.Fatal("human_gate must not be shareable via review session")
 	}
-	if IsShareableReviewSession(nil) {
+	if sharefacts.IsShareableReviewSession(nil) {
 		t.Fatal("nil must not be shareable")
 	}
 }

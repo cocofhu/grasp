@@ -8,7 +8,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	runapi "github.com/cocofhu/grasp/internal/run/api"
-	"github.com/cocofhu/grasp/internal/run/sharefacts"
 	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 )
 
@@ -145,13 +144,6 @@ type ClarifyInboxItem struct {
 	UpdatedAt   time.Time             `json:"updatedAt"`
 	Tags        []string              `json:"tags"`
 	ShareLink   *GateShareInboxStatus `json:"shareLink,omitempty"`
-}
-
-// IsShareableReviewSession reports whether the node can mint a
-// ShareLinkKindReview temp link: any Agent node holding a human conversation
-// (clarify dialogue or post-run review).
-func IsShareableReviewSession(node *models.Node) bool {
-	return sharefacts.IsShareableReviewSession(node)
 }
 
 // clarifyInboxKind returns the badge semantic for a waiting_human
