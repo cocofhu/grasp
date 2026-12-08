@@ -9,6 +9,8 @@ import (
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -139,15 +141,15 @@ func (h *Handlers) StartRun(c *gin.Context) {
 			"runId":      run.ID,
 		}
 		if len(run.SandboxEnv) > 0 {
-			payload["env"] = services.MaskSandboxEnvForAudit(run.SandboxEnv)
+			payload["env"] = audit.MaskSandboxEnvForAudit(run.SandboxEnv)
 		}
-		h.recordAudit(services.AuditRecord{
+		h.recordAudit(auditapi.Record{
 			Actor:        h.auditActorFromContext(c),
 			Action:       models.AuditActionRunStart,
 			ResourceType: "run",
 			ResourceID:   run.ID,
 			RunID:        run.ID,
-			Outcome:      models.AuditOutcomeOK,
+			Outcome:      string(models.AuditOutcomeOK),
 			Summary:      "start run",
 			Payload:      payload,
 		})
@@ -272,13 +274,13 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor:        actor,
 		Action:       models.AuditActionRunCancel,
 		ResourceType: "run",
 		ResourceID:   runID,
 		RunID:        runID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "cancel run",
 		Payload:      map[string]any{"workflowId": run.WorkflowID, "runId": runID},
 	})

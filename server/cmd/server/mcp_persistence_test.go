@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	preview "github.com/cocofhu/grasp/internal/preview"
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
@@ -71,7 +73,7 @@ func TestSoloHistoryMCPRestoresScopeAndRevokesOldSandbox(t *testing.T) {
 	}
 	preview := previewtest.New(db, nil, preview.Options{})
 	preview.SetAgentsForTest(agents)
-	host := mcp.NewHost(services.NewArtifactService(db))
+	host := mcp.NewHost(artifact.NewLegacyService(db))
 	host.AddScopeSource(services.SandboxScopes(db, agents))
 	wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
 	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
@@ -147,7 +149,7 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 			preview := previewtest.New(db, nil, preview.Options{})
 			preview.SetAgentsForTest(agents)
 			// A fresh host has no in-memory state for the namespace.
-			host := mcp.NewHost(services.NewArtifactService(db))
+			host := mcp.NewHost(artifact.NewLegacyService(db))
 			host.AddScopeSource(services.SandboxScopes(db, agents))
 			wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
 			token := sb.Token
@@ -221,7 +223,7 @@ func TestArtifactMCPPersistenceResolvesWorkflowNode(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			host := mcp.NewHost(services.NewArtifactService(db))
+			host := mcp.NewHost(artifact.NewLegacyService(db))
 			wireArtifactMCPPersistence(host, db, runmodule.New(db), previewtest.New(db, nil, preview.Options{}))
 			if got := host.ActiveLanguage(run.ID); got != wantLanguage {
 				t.Fatalf("restored workflow language = %q, want %q", got, wantLanguage)

@@ -8,6 +8,8 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/workspace"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 func TestCapacityEndpointCountsAllPurposesAndUncertainCleanup(t *testing.T) {
@@ -36,9 +38,9 @@ func TestCapacityEndpointCountsAllPurposesAndUncertainCleanup(t *testing.T) {
 
 func TestSettingsRejectsRetiredPolicyKeysAtomically(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = services.NewSettingsService(h.db, h.h.Eng, h.h.Sbx, config.GetConfig)
+	h.h.Settings = workspace.NewSettingsService(h.db, h.h.Eng, h.h.Sbx, config.GetConfig)
 	for _, key := range []string{"max_test_sandboxes", "max_solo_sandboxes", "run_sandbox_ttl_minutes", "run_sandbox_max_retention_hours", "test_sandbox_ttl_minutes"} {
-		w := h.do(http.MethodPut, "/api/settings", map[string]int{key: 20, services.KeyMaxSandboxes: 30})
+		w := h.do(http.MethodPut, "/api/settings", map[string]int{key: 20, workspaceapi.KeyMaxSandboxes: 30})
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("retired %s accepted: %d", key, w.Code)
 		}
@@ -46,7 +48,7 @@ func TestSettingsRejectsRetiredPolicyKeysAtomically(t *testing.T) {
 			t.Fatal("invalid mixed patch partially applied")
 		}
 	}
-	w := h.do(http.MethodPut, "/api/settings", map[string]int{services.KeySandboxIdleTTLMin: 90, services.KeyMaxSandboxes: 30})
+	w := h.do(http.MethodPut, "/api/settings", map[string]int{workspaceapi.KeySandboxIdleTTLMin: 90, workspaceapi.KeyMaxSandboxes: 30})
 	if w.Code != http.StatusOK || h.h.Sbx.MaxSandboxes() != 30 {
 		t.Fatalf("unified policy rejected: %d %s", w.Code, w.Body)
 	}

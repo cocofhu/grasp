@@ -10,12 +10,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/config"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/workspace"
 )
 
 func TestM4WorkspaceHTTPContract(t *testing.T) {
@@ -74,7 +75,7 @@ func TestM4WorkspaceHTTPContract(t *testing.T) {
 	if current.Name != "Studio" || current.Description != " exact " || current.UnknownModelDisplayName != "" {
 		t.Fatalf("patch affected unrelated fields: %+v", current)
 	}
-	events, err := hn.h.Audit.ListAllMatching(services.AuditListFilter{Action: models.AuditActionWorkspaceConfig}, 10)
+	events, err := hn.h.Audit.ListAllMatching(auditapi.Filter{Action: models.AuditActionWorkspaceConfig}, 10)
 	if err != nil || len(events) != 2 {
 		t.Fatalf("workspace audit events: %v, err %v", events, err)
 	}
@@ -114,7 +115,7 @@ func TestM4WorkspaceSettingsHTTPContract(t *testing.T) {
 		Engine:  config.EngineConfig{NodeAutoRetryMax: 2},
 		Sandbox: config.SandboxConfig{IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1201},
 	}
-	hn.h.Settings = services.NewSettingsService(hn.db, nil, nil, func() *config.Config { return cfg })
+	hn.h.Settings = workspace.NewSettingsService(hn.db, nil, nil, func() *config.Config { return cfg })
 	anonymous := httptest.NewRecorder()
 	hn.r.ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, path, nil))
 	contract.record("anonymous", anonymous, http.StatusUnauthorized)

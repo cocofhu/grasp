@@ -12,14 +12,14 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/internal/workspace"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 func TestSettingsAndLiveEndpoints(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = services.NewSettingsService(h.db, h.h.Eng, h.h.Sbx, config.GetConfig)
+	h.h.Settings = workspace.NewSettingsService(h.db, h.h.Eng, h.h.Sbx, config.GetConfig)
 	h.h.Shutdown = shutdown.New(600 * time.Second)
 
 	if w := h.do("GET", "/api/live", nil); w.Code != 200 {

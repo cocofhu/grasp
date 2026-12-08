@@ -9,6 +9,10 @@ import (
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -83,7 +87,7 @@ func TestPostgresPersistence(t *testing.T) {
 	if err := db.Create(&other).Error; err != nil {
 		t.Fatal(err)
 	}
-	artifacts := services.NewArtifactService(db)
+	artifacts := artifact.NewLegacyService(db)
 	if _, err := artifacts.Save(run.ID, "node", "Report_final.md", "markdown", "persistent report"); err != nil {
 		t.Fatal(err)
 	}
@@ -103,11 +107,11 @@ func TestPostgresPersistence(t *testing.T) {
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != run.ID || rows[0].Inputs["prompt"] != "check PostgreSQL" {
 		t.Fatalf("tag filter after restart: rows=%+v total=%d err=%v", rows, total, err)
 	}
-	artifacts = services.NewArtifactService(db)
+	artifacts = artifact.NewLegacyService(db)
 	if content, ok := artifacts.Get(run.ID, "Report_final.md"); !ok || content != "persistent report" {
 		t.Fatalf("artifact after restart: content=%q found=%v", content, ok)
 	}
-	list, total := artifacts.AllPage(services.ArtifactFilter{Q: "report_"}, 1, 10)
+	list, total := artifacts.AllPage(artifactapi.Filter{Q: "report_"}, 1, 10)
 	if total != 1 || len(list) != 1 || list[0].Name != "Report_final.md" {
 		t.Fatalf("artifact search: rows=%+v total=%d", list, total)
 	}
@@ -165,18 +169,18 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 			})
 
 			t.Run("audit", func(t *testing.T) {
-				audit := services.NewAuditService(db)
-				audit.Record(services.AuditRecord{
+				audits := audit.New(db)
+				audits.Record(auditapi.Record{
 					Action: "workflow.save", ResourceType: "workflow", ResourceID: "Example",
 					Summary: `Saved workflow/Example to C:\Workspace`,
 				})
-				for _, filter := range []services.AuditListFilter{
+				for _, filter := range []auditapi.Filter{
 					{Search: `c:\workspace`},
 					{Resource: `c:\workspace`},
 					{Resource: "workflow/example"},
 					{Action: "WORKFLOW"},
 				} {
-					items, total, err := audit.ListPage(filter)
+					items, total, err := audits.ListPage(filter)
 					if err != nil || total != 1 || len(items) != 1 {
 						t.Errorf("audit filter %+v: total=%d rows=%d err=%v", filter, total, len(items), err)
 					}
@@ -191,8 +195,8 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 				if err := db.Create(&artifacts).Error; err != nil {
 					t.Fatal(err)
 				}
-				svc := services.NewArtifactService(db)
-				items, total := svc.AllPage(services.ArtifactFilter{}, 1, 10)
+				svc := artifact.NewLegacyService(db)
+				items, total := svc.AllPage(artifactapi.Filter{}, 1, 10)
 				if total != 1 || len(items) != 1 || items[0].ID != "report" {
 					t.Errorf("artifact list: total=%d items=%+v", total, items)
 				}
@@ -207,7 +211,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 				if err := db.Create(&localized).Error; err != nil {
 					t.Fatal(err)
 				}
-				items, total = svc.AllPage(services.ArtifactFilter{Q: "Ébauche"}, 1, 10)
+				items, total = svc.AllPage(artifactapi.Filter{Q: "Ébauche"}, 1, 10)
 				if total != 1 || len(items) != 1 || items[0].ID != "lower" {
 					t.Errorf("localized artifact search: total=%d items=%+v", total, items)
 				}

@@ -9,13 +9,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/preview"
 )
 
 func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 	db := newTestDB(t)
-	s := NewArtifactService(db)
+	s := artifact.NewLegacyService(db)
 	ctx := context.Background()
 	first := []byte("%PDF-1.7\noriginal PDF bytes\n")
 	a, err := s.SaveFile(ctx, "run", "writer", "报告.pdf", "session", bytes.NewReader(first))
@@ -65,9 +67,10 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 
 func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	db := newTestDB(t)
-	s := NewArtifactDeliveryService(db, NewArtifactService(db), nil)
-	turn := ArtifactTurn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
-	s.CurrentTurn = func(string, string) (ArtifactTurn, error) { return turn, nil }
+	var source *preview.Service
+	s := artifact.NewLegacyDelivery(db, artifact.NewLegacyService(db), source.OpenArtifactSource)
+	turn := artifact.Turn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
+	s.CurrentTurn = func(string, string) (artifact.Turn, error) { return turn, nil }
 	s.OpenSource = func(context.Context, string, string, string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "solo-session", nil
 	}
@@ -107,7 +110,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("late delivery count=%d", count)
 	}
-	s.CurrentTurn = func(string, string) (ArtifactTurn, error) { return ArtifactTurn{}, errors.New("turn ended") }
+	s.CurrentTurn = func(string, string) (artifact.Turn, error) { return artifact.Turn{}, errors.New("turn ended") }
 	if _, err = s.SendExisting(ctx, "solo-run", "solo", a.ArtifactID, 1, ""); err == nil {
 		t.Fatal("sent without active turn")
 	}
