@@ -12,23 +12,27 @@ import (
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
 
 var errAuditUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.AuditUnavailable, "audit unavailable", nil)
 
+type auditService interface {
+	auditapi.Reader
+	auditapi.Recorder
+}
+
 // auditActorFromContext returns the Session username or system+unattributable.
-func (h *Handlers) auditActorFromContext(c *gin.Context) services.AuditActor {
+func (h *Handlers) auditActorFromContext(c *gin.Context) auditapi.Actor {
 	if h.Auth == nil {
-		return services.SystemActor()
+		return audit.SystemActor()
 	}
 	sess, ok := auth.GetSession(c)
 	if !ok || sess == nil || strings.TrimSpace(sess.Username) == "" {
-		return services.SystemActor()
+		return audit.SystemActor()
 	}
-	return services.ActorFromUsername(sess.Username)
+	return audit.ActorFromUsername(sess.Username)
 }
 
 // canViewAudit reports whether the caller may list/export audit.
@@ -65,28 +69,8 @@ func (h *Handlers) requireAuditAccess(c *gin.Context) bool {
 	return true
 }
 
-func parseAuditTimeWindow(raw string) (from *time.Time, to *time.Time) {
-	now := time.Now()
-	switch strings.TrimSpace(raw) {
-	case "", string(auditTimeWindow24h):
-		t := now.Add(-24 * time.Hour)
-		return &t, nil
-	case string(auditTimeWindow7d):
-		t := now.Add(-7 * 24 * time.Hour)
-		return &t, nil
-	case string(auditTimeWindow30d):
-		t := now.Add(-30 * 24 * time.Hour)
-		return &t, nil
-	case string(auditTimeWindowAll):
-		return nil, nil
-	default:
-		t := now.Add(-24 * time.Hour)
-		return &t, nil
-	}
-}
-
 func (h *Handlers) parseAuditListFilter(c *gin.Context) (auditapi.Filter, bool) {
-	from, to := parseAuditTimeWindow(c.DefaultQuery("time", "24h"))
+	from, to := audit.TimeWindow(c.DefaultQuery("time", "24h"))
 	// Optional explicit from/to override window presets.
 	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
@@ -126,7 +110,7 @@ func (h *Handlers) parseAuditListFilter(c *gin.Context) (auditapi.Filter, bool) 
 // parseAuditFacetsFilter parses time (+ optional runId / from / to) for facets.
 // Action-namespace cascade is no longer used.
 func (h *Handlers) parseAuditFacetsFilter(c *gin.Context) (auditapi.Filter, bool) {
-	from, to := parseAuditTimeWindow(c.DefaultQuery("time", "24h"))
+	from, to := audit.TimeWindow(c.DefaultQuery("time", "24h"))
 	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
@@ -265,12 +249,12 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 		"from":       f.From,
 		"to":         f.To,
 	}
-	h.Audit.Record(services.AuditRecord{
+	h.Audit.Record(auditapi.Record{
 		Actor:        actor,
 		Action:       models.AuditActionAuditExport,
 		ResourceType: "audit",
 		ResourceID:   "export",
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      fmt.Sprintf("export %s · %d events", format, len(items)),
 		Payload: map[string]any{
 			"format":  format,
@@ -284,7 +268,7 @@ func (h *Handlers) ExportAudit(c *gin.Context) {
 }
 
 // recordAudit is a nil-safe helper for write-path instrumentation.
-func (h *Handlers) recordAudit(rec services.AuditRecord) {
+func (h *Handlers) recordAudit(rec auditapi.Record) {
 	if h == nil || h.Audit == nil {
 		return
 	}

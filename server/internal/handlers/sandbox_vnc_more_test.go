@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 
 	"github.com/cocofhu/grasp/internal/browser"
@@ -29,7 +31,7 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
-	hostMCP := mcp.NewHost(services.NewArtifactService(db))
+	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
 	sbx := services.NewSandboxService(db, mgr, skills, hostMCP, services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
 

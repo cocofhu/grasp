@@ -7,12 +7,13 @@ import (
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
@@ -259,14 +260,14 @@ func (e *Engine) finish(runID string, status models.RunStatus) bool {
 		case models.RunStatusCancelled:
 			action = models.AuditActionRunCancelled
 		} //exhaustive:ignore Only failures and cancellations replace the completion audit action.
-		e.recordAudit(services.AuditRecord{
-			Actor:        services.SystemActor(),
-			CallerKind:   models.CallerKindSystem,
+		e.recordAudit(auditapi.Record{
+			Actor:        audit.SystemActor(),
+			CallerKind:   string(models.CallerKindSystem),
 			Action:       action,
 			ResourceType: "run",
 			ResourceID:   runID,
 			RunID:        runID,
-			Outcome:      models.AuditOutcomeOK,
+			Outcome:      string(models.AuditOutcomeOK),
 			Summary:      "run " + string(status),
 			Payload:      map[string]any{"status": status, "trigger": "engine", "runId": runID},
 		})
