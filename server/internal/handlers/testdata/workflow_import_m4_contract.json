@@ -1,0 +1,93 @@
+{
+  "import_draft": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaults": null,
+      "description": "Existing portable workflow format",
+      "edges": [
+        {
+          "id": "edge",
+          "source": "start",
+          "target": "end"
+        }
+      ],
+      "id": "\u003cpersisted-workflow-id\u003e",
+      "language": "en",
+      "lastRunAt": null,
+      "name": "Contract import 副本",
+      "needsRepo": true,
+      "nodes": [
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "start",
+          "label": "Start",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "input"
+        },
+        {
+          "checkpoint": false,
+          "config": {},
+          "id": "end",
+          "label": "End",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "output"
+        }
+      ],
+      "publishedVersion": 0,
+      "showOnHome": false,
+      "status": "draft",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "variables": null,
+      "version": 1
+    }
+  },
+  "invalid_json_shape": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "import_json_invalid",
+      "error": "the JSON is invalid: json: cannot unmarshal string into Go value of type models.ExportEnvelope",
+      "message": "the JSON is invalid: json: cannot unmarshal string into Go value of type models.ExportEnvelope",
+      "params": {
+        "detail": "json: cannot unmarshal string into Go value of type models.ExportEnvelope"
+      }
+    }
+  },
+  "schema_argument_missing": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "import_field_missing",
+      "error": "the required field name is missing",
+      "message": "the required field name is missing",
+      "params": {
+        "field": "name"
+      }
+    }
+  },
+  "schema_unsupported": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "import_schema_unsupported",
+      "error": "schemaVersion 100 is not supported; only schemaVersion=1 is",
+      "message": "schemaVersion 100 is not supported; only schemaVersion=1 is",
+      "params": {
+        "supported": 1,
+        "version": 100
+      }
+    }
+  }
+}

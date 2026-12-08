@@ -3,6 +3,8 @@ package apperr
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
 
 	"github.com/cocofhu/grasp/internal/lang"
 )
@@ -84,4 +86,10 @@ func (e *Error) Response(readerLanguage lang.Tag) Response {
 		}
 	}
 	return r
+}
+
+// UnsupportedImportSchema describes a package with a version this server cannot import.
+func UnsupportedImportSchema(version, supported int) *Error {
+	return New(http.StatusBadRequest, ImportSchemaUnsupported, fmt.Sprintf("schemaVersion %d is not supported; only schemaVersion=%d is", version, supported),
+		map[string]any{"version": version, "supported": supported})
 }

@@ -188,7 +188,7 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (
 				return agentExportJSON{}, nil, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentJSONInvalid, "agent.json is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
 			}
 			if export.SchemaVersion != AgentExportSchemaVersion {
-				return agentExportJSON{}, nil, errSchemaUnsupported(export.SchemaVersion, AgentExportSchemaVersion)
+				return agentExportJSON{}, nil, apperr.UnsupportedImportSchema(export.SchemaVersion, AgentExportSchemaVersion)
 			}
 			if err := validateAgentLanguage(export.Language); err != nil {
 				return agentExportJSON{}, nil, err

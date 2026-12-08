@@ -50,8 +50,9 @@ type webOutput struct {
 var tables string
 
 var templates = template.Must(template.New("codingtools").Funcs(template.FuncMap{
-	"strings": func(values []string) string { return fmt.Sprintf("%#v", values) },
-	"suffix":  func(constant string) string { return strings.TrimPrefix(constant, "Backend") },
+	"strings":      func(values []string) string { return fmt.Sprintf("%#v", values) },
+	"suffix":       func(constant string) string { return strings.TrimPrefix(constant, "Backend") },
+	"platformMode": func(modes []string) bool { return slices.Contains(modes, "platform") },
 }).Parse(tables))
 
 func render(tools []tool) ([]output, error) {
