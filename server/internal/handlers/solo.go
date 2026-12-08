@@ -492,20 +492,22 @@ func referenceQuery(c *gin.Context) services.ReferenceSearchQuery {
 	return q
 }
 
+type soloTurnRequest struct {
+	Text        string                    `json:"text"`
+	Images      []models.PromptImage      `json:"images"`
+	Annotations []models.ReactAnnotation  `json:"annotations"`
+	References  []services.ReferenceInput `json:"references"`
+	// Steer handles the turn now instead of in queue order.
+	Steer bool `json:"steer"`
+}
+
 // StartSoloTurn handles POST /api/solo/sessions/:id/turns.
 func (h *Handlers) StartSoloTurn(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
 	}
-	var body struct {
-		Text        string                    `json:"text"`
-		Images      []models.PromptImage      `json:"images"`
-		Annotations []models.ReactAnnotation  `json:"annotations"`
-		References  []services.ReferenceInput `json:"references"`
-		// Steer handles the turn now instead of in queue order.
-		Steer bool `json:"steer"`
-	}
+	var body soloTurnRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -516,7 +518,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 			writeErrorStatus(c, http.StatusConflict, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"steer": outcome})
+		c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
 		return
 	}
 	waiting, err := h.Solo.SendWithReferences(c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
@@ -524,7 +526,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"waiting": waiting})
+	c.JSON(http.StatusOK, soloflowapi.TurnWaiting{Waiting: waiting})
 }
 
 // CancelSoloTurn handles POST /api/solo/sessions/:id/turns/cancel.

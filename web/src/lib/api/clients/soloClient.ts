@@ -22,6 +22,8 @@ const enc = encodeURIComponent
 type SoloQueueAcknowledged = components['schemas']['SoloQueueAcknowledged']
 type SoloQueueOrder = components['schemas']['SoloQueueOrder']
 type SoloQueueSteered = components['schemas']['SoloQueueSteered']
+type SoloSubmitInput = components['schemas']['SoloSubmitInput']
+type SoloSubmitWaiting = components['schemas']['SoloSubmitWaiting']
 
 export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
 
@@ -53,7 +55,7 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
       return Array.isArray(page) ? { messages: cursor ? [] : page, hasMore: false } : page
     },
     sendSoloTurn: (id: string, body: { text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
-      req<{ waiting: number }>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body) }),
+      req<SoloSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies SoloSubmitInput) }),
     searchSoloReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
       req<ReferenceSearchResult<T>>(`${path(id)}/references/search?${referenceQuery(params)}`, { signal }),
     cancelSoloTurn: (id: string) =>

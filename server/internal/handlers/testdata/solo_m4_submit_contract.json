@@ -1,0 +1,144 @@
+{
+  "browser_bad_command": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "skill_required",
+      "error": "/skill requires a skill name",
+      "message": "/skill requires a skill name"
+    }
+  },
+  "browser_closed_precedes_content": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_closed",
+      "error": "session is closed; restart it first",
+      "message": "session is closed; restart it first"
+    }
+  },
+  "browser_empty": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "content_required",
+      "error": "message is empty",
+      "message": "message is empty"
+    }
+  },
+  "browser_first": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "waiting": 1
+    }
+  },
+  "browser_malformed": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "browser_missing_owner": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
+    }
+  },
+  "browser_missing_reference": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "reference_session_not_found",
+      "error": "referenced session not found",
+      "message": "referenced session not found"
+    }
+  },
+  "browser_recovering": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_recovering",
+      "error": "workspace and message queue are recovering; retry shortly",
+      "message": "workspace and message queue are recovering; retry shortly"
+    }
+  },
+  "browser_stopped_precedes_content": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_stopped",
+      "error": "session is stopped; resume it first",
+      "message": "session is stopped; resume it first"
+    }
+  },
+  "browser_waiting": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "waiting": 2
+    }
+  },
+  "embed_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "error": "invalid_session",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  },
+  "embed_full": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "solo_queue_full",
+      "error": "the Solo session queue is full; wait a moment",
+      "message": "the Solo session queue is full; wait a moment"
+    }
+  },
+  "embed_null": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "content_required",
+      "error": "message is empty",
+      "message": "message is empty"
+    }
+  },
+  "embed_steer_joins": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "steer": "joined"
+    }
+  },
+  "embed_waiting": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "waiting": 1
+    }
+  }
+}

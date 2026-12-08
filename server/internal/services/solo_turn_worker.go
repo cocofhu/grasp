@@ -11,9 +11,11 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/soloflow"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm/clause"
 )
@@ -139,7 +141,7 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 
 // recordPreparationFailure leaves a reply even when the CLI never starts. The
 // transcript renders failures on assistant rows, including after a reload.
-func (c *soloChat) recordPreparationFailure(ctx context.Context, user models.SoloMessage, started time.Time, err error) {
+func (c *soloChat) recordPreparationFailure(ctx context.Context, user soloflow.SavedTurn, started time.Time, err error) {
 	turnID := user.ID
 	status := models.SoloMessageStatusFailed
 	if ctx.Err() != nil {
@@ -162,37 +164,21 @@ func (c *soloChat) recordPreparationFailure(ctx context.Context, user models.Sol
 // message, prepare the sandbox and model, build the prompt, call the Agent and
 // save the result. The bool reports a turn stopped by its context.
 func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
-	started := time.Now()
-	if q.Command.ChangesContext() {
-		err := c.executeContextCommand(ctx, q, started)
-		if err != nil {
-			if user, saveErr := c.saveUserMessage(q, started); saveErr == nil {
-				c.recordPreparationFailure(ctx, user, started, err)
-			}
-		}
-		return ctx.Err() != nil, err
-	}
-	userMsg, err := c.saveUserMessage(q, started)
-	if err != nil {
-		return false, err
-	}
-	prep, stopped, err := c.prepareTurn(ctx, q.ID, started)
-	if err != nil {
-		c.recordPreparationFailure(ctx, userMsg, started, err)
-		return stopped, err
-	}
-	in := c.svc.buildTurnInput(c.id, q, userMsg.References, prep)
-	finishChanges := c.svc.beginWorkspaceChanges(ctx, prep, q.ID)
-	if q.Command.Name == "" {
-		ctx = sandbox.WithSoloChat(ctx)
-	}
-	out := c.runAgent(ctx, prep, in)
-	finishChanges(out.err != nil || ctx.Err() != nil)
-	c.saveTurnResult(q.ID, started, prep, in, out)
-	if out.err != nil {
-		return ctx.Err() != nil, out.err
-	}
-	return false, nil
+	return soloflow.ExecuteTurn(ctx, q, soloflow.ExecutionSteps[soloTurnPrep]{
+		ContextCommand: c.executeContextCommand,
+		SaveUser: func(q *soloTurn, started time.Time) (soloflow.SavedTurn, error) {
+			row, err := c.saveUserMessage(q, started)
+			return soloflow.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
+		},
+		PreparationFailed: c.recordPreparationFailure,
+		Prepare:           c.prepareTurn,
+		BuildInput: func(q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloflow.TurnInput {
+			return c.svc.buildTurnInput(c.id, q, refs, prep)
+		},
+		BeginChanges: c.svc.beginWorkspaceChanges,
+		RunAgent:     c.runAgent,
+		SaveResult:   c.saveTurnResult,
+	})
 }
 
 // soloTurnPrep is what preparing a turn settled: the running sandbox, the
@@ -205,28 +191,6 @@ type soloTurnPrep struct {
 	// noticeBefore is the model notice an earlier turn left in place.
 	noticeBefore string
 	execution    *models.ChatExecution
-}
-
-// soloTurnInput is the prompt for the Agent. err is a context preamble
-// failure; the Agent is then not called and the turn fails.
-type soloTurnInput struct {
-	prompt       string
-	images       []models.PromptImage
-	usedPreamble bool
-	err          error
-}
-
-// soloTurnOutput is what the Agent call produced and how the turn ended.
-type soloTurnOutput struct {
-	text      string
-	events    []json.RawMessage
-	usage     *models.TokenUsage
-	byModel   models.TokenUsageByModel
-	questions []models.ReactQuestion
-	forms     []models.ReactForm
-	status    models.SoloMessageStatus
-	errText   string
-	err       error
 }
 
 // saveUserMessage persists the user row, pinning its references first.
@@ -296,7 +260,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 
 // buildTurnInput renders the prompt: annotations, pinned references and, when
 // the coding agent lost its own history, a context preamble of the dialogue.
-func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloTurnInput {
+func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloflow.TurnInput {
 	row := prep.row
 	l := row.Language()
 	text := q.Text
@@ -314,11 +278,11 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 	if block := s.renderReferenceBlock(l, refs); block != "" {
 		prompt = block + "\n\n" + prompt
 	}
-	in := soloTurnInput{images: q.Images}
+	in := soloflow.TurnInput{Images: q.Images}
 	if q.Command.Name == chatcmd.Skill {
 		configRoot, err := s.skillConfigRoot(prep)
 		if err != nil {
-			in.err = err
+			in.Err = err
 			return in
 		}
 		prompt = chatcmd.WithSkill(l, configRoot, q.Command.Skill, prompt)
@@ -327,7 +291,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 	// restarts the coding agent, so it must not claim the sandbox or the
 	// repository was rebuilt.
 	var pre string
-	in.usedPreamble = row.ContextResetPending != ""
+	in.UsedPreamble = row.ContextResetPending != ""
 	if row.ContextResetPending == chatcmd.Compact || row.NeedsPreamble || prep.switched || row.ModelContextPending || row.ResumeContextPending || row.SessionContextPending {
 		header := prompts.SoloModelHeader
 		if row.NeedsPreamble {
@@ -342,60 +306,52 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 			header = prompts.SoloSettingsHeader
 		}
 		var history []models.PromptImage
-		pre, history, in.err = s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, row.ContextResetPending == chatcmd.Compact)
+		pre, history, in.Err = s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, row.ContextResetPending == chatcmd.Compact)
 		if len(history) > 0 {
-			in.images = append(slices.Clone(q.Images), history...)
+			in.Images = append(slices.Clone(q.Images), history...)
 		}
-		if in.err != nil {
-			s.db.Model(&models.SoloMessage{}).Where("id = ?", q.ID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": failureText(l, in.err)})
+		if in.Err != nil {
+			s.db.Model(&models.SoloMessage{}).Where("id = ?", q.ID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": failureText(l, in.Err)})
 		}
-		in.usedPreamble = true
+		in.UsedPreamble = true
 	}
 	if pre != "" {
 		prompt = pre + prompts.Text(l, prompts.SoloTurnLabel, nil) + prompt
 	}
-	in.prompt = prompt
+	in.Prompt = prompt
 	return in
 }
 
 // runAgent sends the prompt (unless building it failed), collects the asks and
 // streamed reply, and classifies how the turn ended.
-func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloTurnInput) soloTurnOutput {
-	s, sandboxID := c.svc, prep.sandboxID
-	out := soloTurnOutput{err: in.err}
-	askRunID := s.soloAskRunID(sandboxID)
-	s.takeSoloAsks(askRunID)
-	if out.err == nil {
-		out.usage, out.byModel, out.err = s.chat.ChatWithTimeout(ctx, sandboxID, in.prompt, in.images, 0, prep.execution, c.onAcp)
-	}
-	out.questions, out.forms = s.takeSoloAsks(askRunID)
-
-	c.mu.Lock()
-	out.text = strings.TrimSpace(c.reply.Text())
-	out.events = c.events.Frames()
-	c.events = soloEventLog{}
-	c.mu.Unlock()
-
-	out.status = models.SoloMessageStatusOK
-	switch {
-	case ctx.Err() != nil:
-		// Stopped, or interrupted for a steer: partial output is kept, but the
-		// turn did not finish.
-		out.status, out.errText = models.SoloMessageStatusStopped, prompts.Text(prep.row.Language(), prompts.StatusTurnStopped, nil)
-	case out.err != nil:
-		out.status, out.errText = models.SoloMessageStatusFailed, failureText(prep.row.Language(), out.err)
-	}
-	return out
+func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput) soloflow.TurnOutput {
+	s := c.svc
+	return soloflow.RunAgent(ctx, prep.sandboxID, in, soloflow.AgentSteps{
+		AskRunID: s.soloAskRunID,
+		TakeAsks: s.takeSoloAsks,
+		Chat: func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+			return s.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
+		},
+		DrainReply: func() (string, []json.RawMessage) {
+			c.mu.Lock()
+			text, frames := strings.TrimSpace(c.reply.Text()), c.events.Frames()
+			c.events = soloEventLog{}
+			c.mu.Unlock()
+			return text, frames
+		},
+		Language:    func() lang.Tag { return prep.row.Language() },
+		FailureText: func(err error) string { return failureText(prep.row.Language(), err) },
+	})
 }
 
 // saveTurnResult persists the reply with its delivered files, settles the
 // user row and session flags, and ledgers the usage.
-func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTurnPrep, in soloTurnInput, out soloTurnOutput) {
+func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) {
 	s := c.svc
 	reply := models.SoloMessage{
-		ID: "reply:" + turnID, TurnID: turnID, SessionID: c.id, ContextID: prep.row.ContextID, Role: models.SoloMessageRoleAssistant, Content: out.text, Events: out.events,
-		Status: out.status, Error: out.errText, Usage: out.usage, UsageByModel: out.byModel,
-		Questions: out.questions, Forms: out.forms,
+		ID: "reply:" + turnID, TurnID: turnID, SessionID: c.id, ContextID: prep.row.ContextID, Role: models.SoloMessageRoleAssistant, Content: out.Text, Events: out.Events,
+		Status: out.Status, Error: out.ErrorText, Usage: out.Usage, UsageByModel: out.ByModel,
+		Questions: out.Questions, Forms: out.Forms,
 		Execution:  prep.execution,
 		DurationMs: time.Since(started).Milliseconds(),
 	}
@@ -406,17 +362,17 @@ func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTur
 	for _, file := range deliveries {
 		reply.Files = append(reply.Files, artifact.LegacyAttachment(file))
 	}
-	if out.text != "" || len(out.events) > 0 || out.err != nil || len(reply.Files) > 0 || len(out.questions) > 0 || len(out.forms) > 0 {
+	if out.Text != "" || len(out.Events) > 0 || out.Err != nil || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the
 		// delivery query above and this upsert; never overwrite its attachments.
 		if perr := s.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"})}).Create(&reply).Error; perr != nil {
 			log.Warn().Err(perr).Str("session", c.id).Msg("solo reply persist failed")
 		}
 	}
-	if out.status != models.SoloMessageStatusOK {
-		s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.status)
+	if out.Status != models.SoloMessageStatusOK {
+		s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.Status)
 	}
-	if in.usedPreamble && out.status == models.SoloMessageStatusOK {
+	if in.UsedPreamble && out.Status == models.SoloMessageStatusOK {
 		s.db.Model(&models.SoloSession{}).Where("id = ?", c.id).Updates(map[string]any{
 			"needs_preamble": false, "model_context_pending": false, "resume_context_pending": false,
 			"session_context_pending": false, "context_reset_pending": "",
@@ -425,7 +381,7 @@ func (c *soloChat) saveTurnResult(turnID string, started time.Time, prep soloTur
 	// A switch that failed on an earlier turn leaves model_notice set. Once a
 	// later turn succeeds on the model that is already applied, the banner is
 	// stale. A failure from this turn's own alignment never reaches here.
-	if out.status == models.SoloMessageStatusOK && prep.noticeBefore != "" {
+	if out.Status == models.SoloMessageStatusOK && prep.noticeBefore != "" {
 		s.db.Model(&models.SoloSession{}).Where("id = ? AND model_notice = ?", c.id, prep.noticeBefore).Update("model_notice", "")
 	}
 	now := time.Now()

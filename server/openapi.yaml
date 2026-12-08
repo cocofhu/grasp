@@ -677,6 +677,56 @@ paths:
         '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /embed-api/solo/{runId}/turns:
+    servers: [{url: /}]
+    post:
+      operationId: startSoloEmbedTurn
+      tags: [soloflow]
+      summary: Submit a turn to the Solo worker
+      description: The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
+      security: [{SoloEmbedBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SoloSubmitInput'}
+      responses:
+        '200':
+          description: The original queue's waiting count or the outcome of a steer request.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/SoloSubmitWaiting'}
+                  - {$ref: '#/components/schemas/SoloQueueSteered'}
+        '401': {$ref: '#/components/responses/SoloQueueEmbedUnauthorized'}
+        '400':
+          description: The request body, turn content, reference or command cannot be accepted.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The owned session or one of its referenced records cannot be found.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The session is closed, unavailable or stopped, the queue is full, or the turn cannot be admitted.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The session's workspace and queue are still recovering.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
   /embed-api/solo/{runId}/turns/cancel:
     servers: [{url: /}]
     post:
@@ -1900,6 +1950,47 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/turns:
+    post:
+      operationId: startSoloTurn
+      tags: [soloflow]
+      summary: Submit a turn to the Solo worker
+      description: The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SoloSubmitInput'}
+      responses:
+        '200':
+          description: The original queue's waiting count or the outcome of a steer request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/SoloSubmitWaiting'}
+                  - {$ref: '#/components/schemas/SoloQueueSteered'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '400':
+          description: The request body, turn content, reference or command cannot be accepted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The owned session or one of its referenced records cannot be found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The session is closed, unavailable or stopped, the queue is full, or the turn cannot be admitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': {$ref: '#/components/responses/SoloSubmitUnavailable'}
   /solo/sessions/{id}/turns/cancel:
     post:
       operationId: cancelSoloTurn
@@ -5736,6 +5827,17 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    SoloSubmitUnavailable:
+      description: The workspace and queue are recovering, Solo is unavailable, or the server is draining.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/ArtifactError'}
+              - type: object
+                properties:
+                  status: {type: string, enum: [shutting_down]}
+                  grace_remaining_seconds: {type: integer}
     SoloQueueEmbedUnauthorized:
       description: The drawer credential is absent or outside the currently owned Solo sandbox scope.
       headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
@@ -6658,6 +6760,63 @@ components:
         example: run
 
   schemas:
+    SoloSubmitInput:
+      type: object
+      nullable: true
+      properties:
+        text: {type: string}
+        images:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/SoloSubmitImage'}
+        annotations:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/SoloSubmitAnnotation'}
+        references:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/SoloSubmitReference'}
+        steer: {type: boolean}
+    SoloSubmitImage:
+      type: object
+      description: An attachment with inline base64 data or a stored blob reference.
+      properties:
+        mimeType: {type: string}
+        data: {type: string}
+        ref: {type: string}
+        name: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        history: {type: boolean}
+    SoloSubmitAnnotation:
+      type: object
+      properties:
+        jsonPath: {type: string}
+        selector: {type: string}
+        url: {type: string}
+        label: {type: string}
+        note: {type: string}
+        quote: {type: string}
+        truncated: {type: boolean}
+        tagName: {type: string}
+        text: {type: string}
+        outerHTML: {type: string}
+    SoloSubmitReference:
+      type: object
+      required: [kind, target]
+      properties:
+        kind: {type: string, enum: [solo, github_issue, github_pr, github_discussion, artifact]}
+        target: {type: string}
+        revision:
+          type: integer
+          description: An artifact revision to pin. The current revision is used when a positive revision is not supplied.
+    SoloSubmitWaiting:
+      type: object
+      required: [waiting]
+      properties:
+        waiting:
+          type: integer
+          description: Pending count when this turn joins the queue. It includes this turn and excludes the active turn.
     SoloQueueOrder:
       type: object
       nullable: true

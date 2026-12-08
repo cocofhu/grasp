@@ -990,6 +990,7 @@
         "chatsession",
         "mcp",
         "modelconfig",
+        "reference",
         "runtime",
         "sandbox",
         "solo"
