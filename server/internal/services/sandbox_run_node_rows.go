@@ -9,7 +9,7 @@ import (
 )
 
 func (s *SandboxService) loadRunNodeView(runID, nodeID string) (sandboxapi.RunNodeRecord, error) {
-	row, err := runNodeSandboxRow(s.db, runID, nodeID)
+	row, err := sandboxrecords.ReadRunNode(s.db, runID, nodeID)
 	if err != nil {
 		return sandboxapi.RunNodeRecord{}, err
 	}
@@ -24,7 +24,7 @@ func (s *SandboxService) loadRunNodeLog(runID, nodeID string) sandboxapi.NodeLog
 	var row models.Sandbox
 	var err error
 	if nodeID != "" {
-		row, err = runNodeSandboxRow(s.db, runID, nodeID)
+		row, err = sandboxrecords.ReadRunNode(s.db, runID, nodeID)
 	} else {
 		row, err = sandboxrecords.NewRecords(s.db).LatestForRun(runID)
 	}
