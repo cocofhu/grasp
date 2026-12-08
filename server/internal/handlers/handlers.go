@@ -21,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/internal/engine"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/mcp"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
@@ -48,7 +49,7 @@ type Handlers struct {
 	WorkflowHistory     workflowapi.History
 	Workspace           *services.WorkspaceService
 	Runs                *runmodule.Service
-	Inbox               *services.InboxService
+	Inbox               inbox.Reader
 	VisitModels         visitModelAccess
 	Arts                api.Service
 	APIKeys             identityapi.WorkflowAPIKeys

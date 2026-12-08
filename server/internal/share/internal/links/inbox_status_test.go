@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/inbox/sharestatus"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run/shareview"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/share"
 )
 
@@ -25,21 +25,21 @@ func TestAttachInboxStatusSkipsStarting(t *testing.T) {
 	s := share.New(db, share.RunReaders{Runs: view, Gates: view, Reviews: view}, nil)
 
 	items := []any{
-		services.ClarifyInboxItem{
+		inbox.ClarifyInboxItem{
 			Type: "clarify", Kind: "clarify", State: "starting",
 			RunID: "run-1", NodeID: "ap", Iteration: 1,
 		},
-		services.ClarifyInboxItem{
+		inbox.ClarifyInboxItem{
 			Type: "clarify", Kind: "clarify",
 			RunID: "run-1", NodeID: "ap2", Iteration: 1,
 		},
 	}
 	sharestatus.Attach(t.Context(), s.Links().Inbox, items)
 
-	if got := items[0].(services.ClarifyInboxItem); got.ShareLink != nil {
+	if got := items[0].(inbox.ClarifyInboxItem); got.ShareLink != nil {
 		t.Fatalf("starting item must not carry share state: %+v", got.ShareLink)
 	}
-	if got := items[1].(services.ClarifyInboxItem); got.ShareLink == nil {
+	if got := items[1].(inbox.ClarifyInboxItem); got.ShareLink == nil {
 		t.Fatal("parked clarify item should carry share state")
 	}
 }

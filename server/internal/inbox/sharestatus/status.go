@@ -3,8 +3,9 @@ package sharestatus
 
 import (
 	"context"
+
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 )
 
@@ -30,7 +31,7 @@ func Attach(ctx context.Context, shares shareapi.InboxStatusReader, items []any)
 	}
 	for i, status := range shares.InboxStatuses(ctx, keys, targets) {
 		index := positions[i]
-		summary := &services.GateShareInboxStatus{
+		summary := &inbox.GateShareInboxStatus{
 			State:            string(status.State),
 			TTLTier:          status.TTLTier,
 			PermissionPreset: status.PermissionPreset,
@@ -44,10 +45,10 @@ func Attach(ctx context.Context, shares shareapi.InboxStatusReader, items []any)
 			HasFail:          status.HasFail,
 		}
 		switch item := items[index].(type) {
-		case services.GateInboxItem:
+		case inbox.GateInboxItem:
 			item.ShareLink = summary
 			items[index] = item
-		case services.ClarifyInboxItem:
+		case inbox.ClarifyInboxItem:
 			item.ShareLink = summary
 			items[index] = item
 		}
@@ -56,12 +57,12 @@ func Attach(ctx context.Context, shares shareapi.InboxStatusReader, items []any)
 
 func targetForItem(item any) (target shareapi.InboxTarget, eligible, ok bool) {
 	switch entry := item.(type) {
-	case services.GateInboxItem:
+	case inbox.GateInboxItem:
 		return shareapi.InboxTarget{
 			Key:     shareapi.InboxKey{RunID: entry.RunID, NodeID: entry.NodeID, Iteration: entry.Iteration},
 			Actions: entry.Actions,
 		}, entry.Type == models.InboxItemTypeGate, true
-	case services.ClarifyInboxItem:
+	case inbox.ClarifyInboxItem:
 		if entry.State != models.InboxConversationStateStarting &&
 			(entry.Kind == models.ConversationKindReview || entry.Kind == models.ConversationKindClarify) {
 			return shareapi.InboxTarget{
