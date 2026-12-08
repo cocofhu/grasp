@@ -963,7 +963,8 @@
       "paths": [
         "internal/services/sandbox_solo*.go",
         "internal/soloflow",
-        "internal/soloflow/api"
+        "internal/soloflow/api",
+        "internal/soloflow/httpapi"
       ],
       "routes": [
         "/api/solo/sessions/:id/chat",

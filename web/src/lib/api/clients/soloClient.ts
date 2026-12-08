@@ -24,6 +24,7 @@ type SoloQueueOrder = components['schemas']['SoloQueueOrder']
 type SoloQueueSteered = components['schemas']['SoloQueueSteered']
 type SoloSubmitInput = components['schemas']['SoloSubmitInput']
 type SoloSubmitWaiting = components['schemas']['SoloSubmitWaiting']
+type SoloModelInput = components['schemas']['SoloModelInput']
 
 export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
 
@@ -41,13 +42,13 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
     getSoloSession: (id: string) => req<SoloSession>(path(id)),
     /** Empty modelId selects the primary model. The sandbox changes on the next turn. */
     setSoloSessionModel: (id: string, modelId: string, reasoningEffort?: string, configurationId?: string) =>
-      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ modelId, ...(reasoningEffort === undefined ? {} : { reasoningEffort }), ...(configurationId === undefined ? {} : { configurationId }) }) }),
+      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ modelId, ...(reasoningEffort === undefined ? {} : { reasoningEffort }), ...(configurationId === undefined ? {} : { configurationId }) } satisfies SoloModelInput) }),
     /** Omit modelId so changing effort preserves the selected model. */
     setSoloSessionReasoningEffort: (id: string, reasoningEffort: string) =>
-      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ reasoningEffort }) }),
+      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ reasoningEffort } satisfies SoloModelInput) }),
     /** Fast mode changes preserve both the selected model and reasoning effort. */
     setSoloSessionServiceTier: (id: string, serviceTier: string) =>
-      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier }) }),
+      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier } satisfies SoloModelInput) }),
     listSoloMessages: (id: string) => req<SoloMessage[]>(`${path(id)}/messages`),
     /** The latest limit messages, or those before the message cursor. A server without paging answers the whole history. */
     listSoloMessagePage: async (id: string, limit: number, cursor?: string): Promise<SoloMessagePage> => {

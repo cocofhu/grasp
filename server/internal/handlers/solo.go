@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
+	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -306,7 +307,7 @@ func (h *Handlers) SetSoloSessionModel(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // DeleteSoloSession handles DELETE /api/solo/sessions/:id.
@@ -333,7 +334,7 @@ func (h *Handlers) CloseSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // StopSoloSession handles POST /api/solo/sessions/:id/stop.
@@ -347,7 +348,7 @@ func (h *Handlers) StopSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // WakeSoloSession handles POST /api/solo/sessions/:id/wake.
@@ -361,7 +362,7 @@ func (h *Handlers) WakeSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // ResumeSoloSession handles POST /api/solo/sessions/:id/resume.
@@ -388,7 +389,7 @@ func (h *Handlers) ResumeSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // RestartSoloSession handles POST /api/solo/sessions/:id/restart.
@@ -402,7 +403,7 @@ func (h *Handlers) RestartSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // ListSoloMessages handles GET /api/solo/sessions/:id/messages.
