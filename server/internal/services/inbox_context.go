@@ -85,15 +85,6 @@ func (s *RunService) isPendingClarification(runID, nodeID string, iteration int)
 	return true
 }
 
-func containsString(ss []string, v string) bool {
-	for _, s := range ss {
-		if s == v {
-			return true
-		}
-	}
-	return false
-}
-
 // GateUpstreamNodeIDs collects upstream node ids referenced by a gate's
 // body_template ({{nodes.<id>.outputs.*}}).
 func GateUpstreamNodeIDs(gateNode *models.Node) []string {
