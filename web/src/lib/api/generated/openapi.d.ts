@@ -715,6 +715,233 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List workflow definitions
+         * @description Each definition contains the working graph and, when present, the published snapshot.
+         */
+        get: operations["listWorkflows"];
+        put?: never;
+        /**
+         * Save a workflow definition
+         * @description A missing ID is generated. New definitions start at version one and are hidden on Home. An existing ID uses the same version rules as editing.
+         */
+        post: operations["createWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List metadata for the workflow catalog
+         * @description The catalog orders workflows from newest to oldest update, then by ascending ID.
+         */
+        get: operations["listWorkflowCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a workflow definition
+         * @description Returns the working graph together with the published snapshot when the published revision exists.
+         */
+        get: operations["getWorkflow"];
+        /**
+         * Save a workflow definition
+         * @description The path ID selects the definition. Content edits append a version. Settings-only writes retain the version. A valid save for an absent ID creates the initial version.
+         */
+        put: operations["updateWorkflow"];
+        post?: never;
+        /**
+         * Delete a workflow and its recorded runs
+         * @description Deleting an already absent workflow also succeeds.
+         */
+        delete: operations["deleteWorkflow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/home-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set workflow visibility on Home
+         * @description The setting does not create a workflow revision.
+         */
+        patch: operations["setWorkflowHomeVisibility"];
+        trace?: never;
+    };
+    "/workflows/{id}/copy-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Suggest a name for a workflow copy
+         * @description Accept-Language controls the suffix used when suggesting a name.
+         */
+        get: operations["getWorkflowCopyPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy the working definition as a new draft
+         * @description The copy starts at version one and starts hidden on Home.
+         */
+        post: operations["copyWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the current workflow revision
+         * @description Publishing the current published version again returns the same definition.
+         */
+        post: operations["publishWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List saved workflow revisions
+         * @description Returns metadata without graph content, newest version first.
+         */
+        get: operations["listWorkflowVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/versions/{version}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** Get the saved graph for a workflow revision */
+        get: operations["getWorkflowVersionGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a saved workflow revision
+         * @description Changed content creates a new working version with the original version as its predecessor.
+         */
+        post: operations["restoreWorkflowVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/import": {
         parameters: {
             query?: never;
@@ -3616,6 +3843,80 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        WorkflowCatalogItem: {
+            id: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            status: "draft" | "published";
+            version: number;
+            publishedVersion: number;
+            needsRepo: boolean;
+            showOnHome: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            lastRunAt: string | null;
+        };
+        WorkflowView: components["schemas"]["WorkflowCatalogItem"] & {
+            nodes: components["schemas"]["ImportedWorkflowNode"][];
+            edges: components["schemas"]["PortableWorkflowEdge"][] | null;
+            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
+            language: string;
+            defaults: components["schemas"]["PortableWorkflowDefaults"];
+            publishedSnapshot?: components["schemas"]["WorkflowPublishedSnapshot"];
+        };
+        WorkflowPublishedSnapshot: {
+            version: number;
+            name: string;
+            description: string;
+            nodes: components["schemas"]["ImportedWorkflowNode"][];
+            edges: components["schemas"]["PortableWorkflowEdge"][] | null;
+            language: string;
+        };
+        WorkflowSaveInput: {
+            nodes?: components["schemas"]["PortableWorkflowNode"][] | null;
+            edges?: components["schemas"]["PortableWorkflowEdge"][] | null;
+            variables?: components["schemas"]["PortableWorkflowVariable"][] | null;
+            language?: string;
+            id?: string;
+            name: string;
+            description?: string;
+            needsRepo?: boolean;
+            showOnHome?: boolean;
+            defaults?: components["schemas"]["PortableWorkflowDefaults"];
+        };
+        WorkflowHomeVisibilityInput: {
+            showOnHome: boolean;
+        };
+        WorkflowCopyInput: {
+            name: string;
+        };
+        WorkflowCopyPreview: {
+            suggestedName: string;
+            sourceName: string;
+            sourceId: string;
+        };
+        WorkflowSavedGraph: {
+            nodes: components["schemas"]["ImportedWorkflowNode"][];
+            edges: components["schemas"]["PortableWorkflowEdge"][] | null;
+            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
+            language: string;
+        };
+        WorkflowVersionMetadata: {
+            workflowId: string;
+            name: string;
+            description: string;
+            version: number;
+            nodeCount: number;
+            /** @enum {string} */
+            source: "save" | "restore" | "import";
+            restoredFrom?: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            publishedAt?: string;
+        };
         ProjectInput: {
             /** @description Repository name, at most 80 characters after trimming. */
             name: string;
@@ -5870,6 +6171,28 @@ export interface components {
         };
     };
     responses: {
+        /** @description The workflow request could not be completed. */
+        WorkflowOperationFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The server is draining workflow writes. */
+        WorkflowWriteUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"] & {
+                    /** @enum {string} */
+                    status?: "shutting_down";
+                    grace_remaining_seconds?: number;
+                };
+            };
+        };
         /** @description The request, session or repository could not be accepted. The error code identifies the reason. */
         ProjectFailure: {
             headers: {
@@ -9165,6 +9488,358 @@ export interface operations {
             429: components["responses"]["ReferenceSearchFailure"];
             500: components["responses"]["ReferenceSearchFailure"];
             503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    listWorkflows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List workflow definitions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"][];
+                };
+            };
+            401: components["responses"]["WorkflowOperationFailure"];
+        };
+    };
+    createWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowSaveInput"];
+            };
+        };
+        responses: {
+            /** @description Save a workflow definition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"];
+                };
+            };
+            400: components["responses"]["WorkflowOperationFailure"];
+            401: components["responses"]["WorkflowOperationFailure"];
+            403: components["responses"]["WorkflowOperationFailure"];
+            409: components["responses"]["WorkflowOperationFailure"];
+            500: components["responses"]["WorkflowOperationFailure"];
+            503: components["responses"]["WorkflowWriteUnavailable"];
+        };
+    };
+    listWorkflowCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List metadata for the workflow catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowCatalogItem"][];
+                };
+            };
+            401: components["responses"]["WorkflowOperationFailure"];
+        };
+    };
+    getWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a workflow definition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"];
+                };
+            };
+            401: components["responses"]["WorkflowOperationFailure"];
+            404: components["responses"]["WorkflowOperationFailure"];
+        };
+    };
+    updateWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowSaveInput"];
+            };
+        };
+        responses: {
+            /** @description Save a workflow definition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"];
+                };
+            };
+            400: components["responses"]["WorkflowOperationFailure"];
+            401: components["responses"]["WorkflowOperationFailure"];
+            403: components["responses"]["WorkflowOperationFailure"];
+            409: components["responses"]["WorkflowOperationFailure"];
+            500: components["responses"]["WorkflowOperationFailure"];
+            503: components["responses"]["WorkflowWriteUnavailable"];
+        };
+    };
+    deleteWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delete a workflow and its recorded runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "deleted";
+                    };
+                };
+            };
+            401: components["responses"]["WorkflowOperationFailure"];
+            403: components["responses"]["WorkflowOperationFailure"];
+            500: components["responses"]["WorkflowOperationFailure"];
+            503: components["responses"]["WorkflowWriteUnavailable"];
+        };
+    };
+    setWorkflowHomeVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowHomeVisibilityInput"];
+            };
+        };
+        responses: {
+            /** @description Set workflow visibility on Home. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"];
+                };
+            };
+            400: components["responses"]["WorkflowOperationFailure"];
+            401: components["responses"]["WorkflowOperationFailure"];
+            403: components["responses"]["WorkflowOperationFailure"];
+            404: components["responses"]["WorkflowOperationFailure"];
+            500: components["responses"]["WorkflowOperationFailure"];
+            503: components["responses"]["WorkflowWriteUnavailable"];
+        };
+    };
+    getWorkflowCopyPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suggest a name for a workflow copy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowCopyPreview"];
+                };
+            };
+            401: components["responses"]["WorkflowOperationFailure"];
+            404: components["responses"]["WorkflowOperationFailure"];
+            500: components["responses"]["WorkflowOperationFailure"];
+        };
+    };
+    copyWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowCopyInput"];
+            };
+        };
+        responses: {
+            /** @description Copy the working definition as a new draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"];
+                };
+            };
+            400: components["responses"]["WorkflowOperationFailure"];
+            401: components["responses"]["WorkflowOperationFailure"];
+            403: components["responses"]["WorkflowOperationFailure"];
+            404: components["responses"]["WorkflowOperationFailure"];
+            409: components["responses"]["WorkflowOperationFailure"];
+            500: components["responses"]["WorkflowOperationFailure"];
+            503: components["responses"]["WorkflowWriteUnavailable"];
+        };
+    };
+    publishWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Publish the current workflow revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"];
+                };
+            };
+            400: components["responses"]["WorkflowOperationFailure"];
+            401: components["responses"]["WorkflowOperationFailure"];
+            403: components["responses"]["WorkflowOperationFailure"];
+            404: components["responses"]["WorkflowOperationFailure"];
+            503: components["responses"]["WorkflowWriteUnavailable"];
+        };
+    };
+    listWorkflowVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List saved workflow revisions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowVersionMetadata"][];
+                };
+            };
+            401: components["responses"]["WorkflowOperationFailure"];
+            404: components["responses"]["WorkflowOperationFailure"];
+        };
+    };
+    getWorkflowVersionGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get the saved graph for a workflow revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSavedGraph"];
+                };
+            };
+            400: components["responses"]["WorkflowOperationFailure"];
+            401: components["responses"]["WorkflowOperationFailure"];
+            404: components["responses"]["WorkflowOperationFailure"];
+        };
+    };
+    restoreWorkflowVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restore a saved workflow revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowView"];
+                };
+            };
+            400: components["responses"]["WorkflowOperationFailure"];
+            401: components["responses"]["WorkflowOperationFailure"];
+            403: components["responses"]["WorkflowOperationFailure"];
+            404: components["responses"]["WorkflowOperationFailure"];
+            503: components["responses"]["WorkflowWriteUnavailable"];
         };
     };
     importWorkflow: {

@@ -1420,6 +1420,414 @@ paths:
         '429': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /workflows:
+    get:
+      operationId: listWorkflows
+      tags:
+      - workflow
+      summary: List workflow definitions
+      description: Each definition contains the working graph and, when present, the
+        published snapshot.
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: List workflow definitions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkflowView'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+    post:
+      operationId: createWorkflow
+      tags:
+      - workflow
+      summary: Save a workflow definition
+      description: A missing ID is generated. New definitions start at version one and
+        are hidden on Home. An existing ID uses the same version rules as editing.
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowSaveInput'
+      responses:
+        '200':
+          description: Save a workflow definition.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowView'
+        '400':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '403':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '409':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '500':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '503':
+          $ref: '#/components/responses/WorkflowWriteUnavailable'
+  /workflows/catalog:
+    get:
+      operationId: listWorkflowCatalog
+      tags:
+      - workflow
+      summary: List metadata for the workflow catalog
+      description: The catalog orders workflows from newest to oldest update, then by
+        ascending ID.
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: List metadata for the workflow catalog.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkflowCatalogItem'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+  /workflows/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getWorkflow
+      tags:
+      - workflow
+      summary: Get a workflow definition
+      description: Returns the working graph together with the published snapshot when
+        the published revision exists.
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Get a workflow definition.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowView'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '404':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+    put:
+      operationId: updateWorkflow
+      tags:
+      - workflow
+      summary: Save a workflow definition
+      description: The path ID selects the definition. Content edits append a version.
+        Settings-only writes retain the version. A valid save for an absent ID creates
+        the initial version.
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowSaveInput'
+      responses:
+        '200':
+          description: Save a workflow definition.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowView'
+        '400':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '403':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '409':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '500':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '503':
+          $ref: '#/components/responses/WorkflowWriteUnavailable'
+    delete:
+      operationId: deleteWorkflow
+      tags:
+      - workflow
+      summary: Delete a workflow and its recorded runs
+      description: Deleting an already absent workflow also succeeds.
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Delete a workflow and its recorded runs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - deleted
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '403':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '500':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '503':
+          $ref: '#/components/responses/WorkflowWriteUnavailable'
+  /workflows/{id}/home-visibility:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    patch:
+      operationId: setWorkflowHomeVisibility
+      tags:
+      - workflow
+      summary: Set workflow visibility on Home
+      description: The setting does not create a workflow revision.
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowHomeVisibilityInput'
+      responses:
+        '200':
+          description: Set workflow visibility on Home.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowView'
+        '400':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '403':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '404':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '500':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '503':
+          $ref: '#/components/responses/WorkflowWriteUnavailable'
+  /workflows/{id}/copy-preview:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getWorkflowCopyPreview
+      tags:
+      - workflow
+      summary: Suggest a name for a workflow copy
+      description: Accept-Language controls the suffix used when suggesting a name.
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Suggest a name for a workflow copy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowCopyPreview'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '404':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '500':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+  /workflows/{id}/copy:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: copyWorkflow
+      tags:
+      - workflow
+      summary: Copy the working definition as a new draft
+      description: The copy starts at version one and starts hidden on Home.
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowCopyInput'
+      responses:
+        '201':
+          description: Copy the working definition as a new draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowView'
+        '400':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '403':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '404':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '409':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '500':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '503':
+          $ref: '#/components/responses/WorkflowWriteUnavailable'
+  /workflows/{id}/publish:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: publishWorkflow
+      tags:
+      - workflow
+      summary: Publish the current workflow revision
+      description: Publishing the current published version again returns the same definition.
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Publish the current workflow revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowView'
+        '400':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '403':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '404':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '503':
+          $ref: '#/components/responses/WorkflowWriteUnavailable'
+  /workflows/{id}/versions:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: listWorkflowVersions
+      tags:
+      - workflow
+      summary: List saved workflow revisions
+      description: Returns metadata without graph content, newest version first.
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: List saved workflow revisions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkflowVersionMetadata'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '404':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+  /workflows/{id}/versions/{version}/graph:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: version
+      in: path
+      required: true
+      schema:
+        type: integer
+    get:
+      operationId: getWorkflowVersionGraph
+      tags:
+      - workflow
+      summary: Get the saved graph for a workflow revision
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Get the saved graph for a workflow revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowSavedGraph'
+        '400':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '404':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+  /workflows/{id}/versions/{version}/restore:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: version
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      operationId: restoreWorkflowVersion
+      tags:
+      - workflow
+      summary: Restore a saved workflow revision
+      description: Changed content creates a new working version with the original version
+        as its predecessor.
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Restore a saved workflow revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowView'
+        '400':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '401':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '403':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '404':
+          $ref: '#/components/responses/WorkflowOperationFailure'
+        '503':
+          $ref: '#/components/responses/WorkflowWriteUnavailable'
   /workflows/import:
     post:
       operationId: importWorkflow
@@ -8643,6 +9051,27 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    WorkflowOperationFailure:
+      description: The workflow request could not be completed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ArtifactError'
+    WorkflowWriteUnavailable:
+      description: The server is draining workflow writes.
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/ArtifactError'
+            - type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - shutting_down
+                grace_remaining_seconds:
+                  type: integer
     ProjectFailure:
       description: The request, session or repository could not be accepted. The error code identifies the reason.
       content:
@@ -9747,6 +10176,224 @@ components:
         example: run
 
   schemas:
+    WorkflowCatalogItem:
+      type: object
+      required:
+      - id
+      - name
+      - description
+      - status
+      - version
+      - publishedVersion
+      - needsRepo
+      - showOnHome
+      - updatedAt
+      - lastRunAt
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+          - published
+        version:
+          type: integer
+        publishedVersion:
+          type: integer
+        needsRepo:
+          type: boolean
+        showOnHome:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+        lastRunAt:
+          type: string
+          format: date-time
+          nullable: true
+    WorkflowView:
+      allOf:
+      - $ref: '#/components/schemas/WorkflowCatalogItem'
+      - type: object
+        required:
+        - nodes
+        - edges
+        - variables
+        - language
+        - defaults
+        properties:
+          nodes:
+            type: array
+            items:
+              $ref: '#/components/schemas/ImportedWorkflowNode'
+          edges:
+            type: array
+            items:
+              $ref: '#/components/schemas/PortableWorkflowEdge'
+            nullable: true
+          variables:
+            type: array
+            items:
+              $ref: '#/components/schemas/PortableWorkflowVariable'
+            nullable: true
+          language:
+            type: string
+          defaults:
+            $ref: '#/components/schemas/PortableWorkflowDefaults'
+          publishedSnapshot:
+            $ref: '#/components/schemas/WorkflowPublishedSnapshot'
+    WorkflowPublishedSnapshot:
+      type: object
+      required:
+      - version
+      - name
+      - description
+      - nodes
+      - edges
+      - language
+      properties:
+        version:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportedWorkflowNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableWorkflowEdge'
+          nullable: true
+        language:
+          type: string
+    WorkflowSaveInput:
+      type: object
+      required:
+      - name
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableWorkflowNode'
+          nullable: true
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableWorkflowEdge'
+          nullable: true
+        variables:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableWorkflowVariable'
+          nullable: true
+        language:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        needsRepo:
+          type: boolean
+        showOnHome:
+          type: boolean
+        defaults:
+          $ref: '#/components/schemas/PortableWorkflowDefaults'
+    WorkflowHomeVisibilityInput:
+      type: object
+      required:
+      - showOnHome
+      properties:
+        showOnHome:
+          type: boolean
+    WorkflowCopyInput:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+    WorkflowCopyPreview:
+      type: object
+      required:
+      - suggestedName
+      - sourceName
+      - sourceId
+      properties:
+        suggestedName:
+          type: string
+        sourceName:
+          type: string
+        sourceId:
+          type: string
+    WorkflowSavedGraph:
+      type: object
+      required:
+      - nodes
+      - edges
+      - variables
+      - language
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportedWorkflowNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableWorkflowEdge'
+          nullable: true
+        variables:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableWorkflowVariable'
+          nullable: true
+        language:
+          type: string
+    WorkflowVersionMetadata:
+      type: object
+      required:
+      - workflowId
+      - name
+      - description
+      - version
+      - nodeCount
+      - source
+      - createdAt
+      properties:
+        workflowId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        version:
+          type: integer
+        nodeCount:
+          type: integer
+        source:
+          type: string
+          enum:
+          - save
+          - restore
+          - import
+        restoredFrom:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
     ProjectInput:
       type: object
       required: [name, repoUrl]
