@@ -1,4 +1,5 @@
 import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo, TokenAccountingStatus } from '../api/apiTypes'
+import type { components } from '../api/generated/openapi'
 import type { ContextCommand } from '../chat/chatCommands'
 
 export type AgentLanguage = 'zh-CN' | 'en'
@@ -136,54 +137,19 @@ export interface Workspace {
   updatedAt?: string
 }
 
-/** One append-only audit event (masked payload). */
-export interface AuditEvent {
-  id: string
-  occurredAt: string
-  actor: string
-  unattributable: boolean
-  /** Product attribution class: member | apikey | system | external */
-  callerKind?: string
-  action: string
-  resourceType: string
-  resourceId: string
-  resource?: string
-  runId?: string
-  nodeId?: string
-  outcome: string
-  summary: string
-  payload?: Record<string, unknown>
-}
+type AuditWireEvent = components['schemas']['AuditEvent']
+type OptionalAuditFields = 'callerKind' | 'resource' | 'runId' | 'nodeId'
 
-export interface AuditFacetRun {
-  runId: string
-  label: string
-  failed: boolean
-  mcp: boolean
-}
+/** Masked audit event, including older responses with omitted fields. */
+export type AuditEvent = Omit<AuditWireEvent, OptionalAuditFields | 'payload'>
+  & Partial<Pick<AuditWireEvent, OptionalAuditFields>>
+  & { payload?: NonNullable<AuditWireEvent['payload']> }
 
-export interface AuditFacetNode {
-  nodeId: string
-  label: string
-}
-
-export interface AuditFacetResource {
-  resourceType: string
-  resourceId: string
-  resource: string
-}
-
-export interface AuditFacets {
-  runs: AuditFacetRun[]
-  nodes: AuditFacetNode[]
-  resources: AuditFacetResource[]
-}
-
-export interface AuditStats {
-  total: number
-  mcp: number
-  fail: number
-}
+export type AuditFacetRun = components['schemas']['AuditFacetRun']
+export type AuditFacetNode = components['schemas']['AuditFacetNode']
+export type AuditFacetResource = components['schemas']['AuditFacetResource']
+export type AuditFacets = components['schemas']['AuditFacets']
+export type AuditStats = components['schemas']['AuditStats']
 
 /** Preset time windows for token usage analytics. */
 export type TokenStatsWindow = '24h' | '7d' | '30d' | '90d' | 'all'
