@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -40,10 +39,10 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 		return nil, fmt.Errorf("%w: connection is not active or valid", ErrModelDiscovery)
 	}
 	credential, err := s.modelCredential(connection.CredentialID)
-	if err != nil || !credential.Enabled || credential.RevokedAt != nil || credential.ValueEnc == "" {
+	if err != nil || !credential.Enabled || credential.RevokedAt != nil || !credential.HasSecret {
 		return nil, fmt.Errorf("%w: credential is unavailable", ErrModelDiscovery)
 	}
-	secret, err := crypto.Decrypt(credential.ValueEnc)
+	secret, err := credential.DecryptSecret()
 	if err != nil || strings.TrimSpace(secret) == "" {
 		return nil, fmt.Errorf("%w: credential is unavailable", ErrModelDiscovery)
 	}

@@ -322,56 +322,24 @@ export interface CredentialPutBody extends WorkspaceCredentialInput {
   knownHosts?: string
 }
 
-export interface GitHubDeviceLoginStatus {
-  enabled: boolean
-  host?: string
-  scopes?: string[]
-}
+export type DeviceLoginStartBody = components['schemas']['WorkspaceDeviceLoginInput']
 
-export interface GitHubDeviceLoginSession {
-  sessionId: string
-  userCode: string
-  verificationUri: string
-  expiresIn: number
-  interval: number
-}
+type GitHubDeviceStatusResponse = components['schemas']['GitHubDeviceLoginStatus']
+export type GitHubDeviceLoginStatus = Pick<GitHubDeviceStatusResponse, 'enabled'>
+  & Partial<Pick<GitHubDeviceStatusResponse, 'host' | 'scopes'>>
 
-export interface GitHubDeviceLoginPoll {
-  status: 'pending' | 'authorized' | 'denied' | 'expired' | 'error'
-  interval?: number
-  expiresIn?: number
+export type GitHubDeviceLoginSession = components['schemas']['WorkspaceDeviceLoginSession']
+export type GitHubDeviceLoginPoll = Omit<components['schemas']['GitHubDeviceLoginPoll'], 'credential'> & {
   credential?: CredentialItem
-  githubLogin?: string
-  scopes?: string[]
-  scopeWarning?: boolean
-  /** Error code, e.g. alias_taken, credential_unavailable, device_flow_disabled. */
-  error?: string
-  alias?: string
-  updated?: boolean
 }
 
-export interface CodexDeviceLoginStatus {
-  enabled: boolean
-}
-
-export interface CodexDeviceLoginSession {
-  sessionId: string
-  userCode: string
-  verificationUri: string
-  expiresIn: number
-  interval: number
-}
-
-export interface CodexDeviceLoginPoll {
-  status: 'pending' | 'success' | 'denied' | 'expired' | 'not_enabled' | 'error'
-  interval?: number
-  expiresIn?: number
+export type CodexDeviceLoginStatus = components['schemas']['CodexDeviceLoginStatus']
+export type CodexDeviceLoginSession = components['schemas']['WorkspaceDeviceLoginSession']
+type CodexDevicePollResponse = components['schemas']['CodexDeviceLoginPoll']
+export type CodexDeviceLoginPoll = Omit<CodexDevicePollResponse, 'credential' | 'status'> & {
+  // The client also handles the legacy not_enabled terminal state.
+  status: CodexDevicePollResponse['status'] | 'not_enabled'
   credential?: CredentialItem
-  email?: string
-  /** Error code, e.g. alias_taken, credential_unavailable, exchange_failed. */
-  error?: string
-  alias?: string
-  updated?: boolean
 }
 
 /** Result of POST /workspace/agents/import. */

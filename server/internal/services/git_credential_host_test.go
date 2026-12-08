@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
@@ -92,7 +93,7 @@ func TestGitCredentialHostRejectsInvalidEditsAndHidesStandaloneURL(t *testing.T)
 	if _, err := s.Create(CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Host: "https://gitlab.com", Name: "Wrong host", Value: "value"}); !errors.Is(err, models.ErrGitCredentialHost) {
 		t.Fatal("non-Git credential accepted a Git host")
 	}
-	if err := db.Create(&models.Credential{ID: "old-url", Type: "git", Provider: "gitlab_url", EnvKey: "GITLAB_URL", Name: "GitLab URL", ValueEnc: "untouched-ciphertext"}).Error; err != nil {
+	if err := db.Create(&credentialtest.Record{ID: "old-url", Type: "git", Provider: "gitlab_url", EnvKey: "GITLAB_URL", Name: "GitLab URL", ValueEnc: "untouched-ciphertext"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	views, err := s.List()
@@ -104,7 +105,7 @@ func TestGitCredentialHostRejectsInvalidEditsAndHidesStandaloneURL(t *testing.T)
 			t.Fatal("standalone GitLab URL is still listed as a credential")
 		}
 	}
-	var row models.Credential
+	var row credentialtest.Record
 	if err := db.First(&row, "id = ?", "old-url").Error; err != nil || row.ValueEnc != "untouched-ciphertext" {
 		t.Fatal("listing credentials modified or deleted the hidden old URL row")
 	}

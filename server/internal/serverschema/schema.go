@@ -2,6 +2,7 @@
 package serverschema
 
 import (
+	credentialschema "github.com/cocofhu/grasp/internal/credential/schema"
 	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	shareschema "github.com/cocofhu/grasp/internal/share/schema"
@@ -13,7 +14,7 @@ import (
 // Tables returns the model registrations in production migration order.
 func Tables() []any {
 	identityTables, sshKeyTables := identityschema.Tables()
-	return models.AllModels(ledgerschema.Tables(), changesschema.Tables(), shareschema.Tables(), identityTables, sshKeyTables)
+	return models.AllModels(ledgerschema.Tables(), changesschema.Tables(), shareschema.Tables(), identityTables, sshKeyTables, credentialschema.Tables())
 }
 
 // SeedInstallation supplies the identity seed for fresh database startup.

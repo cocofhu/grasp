@@ -5,51 +5,6 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 )
 
-// GitHubDeviceStatus describes the state of a GitHub device authorization request.
-//
-//grasp:enum
-type GitHubDeviceStatus string
-
-const (
-	GitHubDevicePending    GitHubDeviceStatus = "pending"
-	GitHubDeviceAuthorized GitHubDeviceStatus = "authorized"
-	GitHubDeviceDenied     GitHubDeviceStatus = "denied"
-	GitHubDeviceExpired    GitHubDeviceStatus = "expired"
-	GitHubDeviceError      GitHubDeviceStatus = "error"
-	GitHubDeviceCancelled  GitHubDeviceStatus = "cancelled"
-)
-
-// CodexDeviceStatus describes the state of a Codex device authorization request.
-//
-//grasp:enum
-type CodexDeviceStatus string
-
-const (
-	CodexDevicePending   CodexDeviceStatus = "pending"
-	CodexDeviceSuccess   CodexDeviceStatus = "success"
-	CodexDeviceExpired   CodexDeviceStatus = "expired"
-	CodexDeviceDenied    CodexDeviceStatus = "denied"
-	CodexDeviceError     CodexDeviceStatus = "error"
-	CodexDeviceCancelled CodexDeviceStatus = "cancelled"
-)
-
-// DeviceLoginError identifies a failure in a GitHub or Codex device poll, including errors returned by the provider.
-//
-//grasp:enum
-type DeviceLoginError string
-
-const (
-	DeviceLoginErrorUnset                 DeviceLoginError = ""
-	DeviceLoginAliasTaken                 DeviceLoginError = "alias_taken"
-	DeviceLoginCredentialUnavailable      DeviceLoginError = "credential_unavailable"
-	DeviceLoginExchangeFailed             DeviceLoginError = "exchange_failed"
-	DeviceLoginInvalidResponse            DeviceLoginError = "invalid_response"
-	DeviceLoginInvalidRequest             DeviceLoginError = "invalid_request"
-	DeviceLoginSaveFailed                 DeviceLoginError = "save_failed"
-	DeviceLoginFlowDisabled               DeviceLoginError = "device_flow_disabled"
-	DeviceLoginIncorrectClientCredentials DeviceLoginError = "incorrect_client_credentials"
-)
-
 // TeamSessionStatus tracks the lifecycle of a team bootstrap session.
 //
 //grasp:enum
@@ -187,17 +142,6 @@ const (
 	VcsSourceUnset   VcsSource = ""
 )
 
-// CodexLoginStatus describes the health of a saved Codex credential.
-//
-//grasp:enum
-type CodexLoginStatus string
-
-const (
-	CodexLoginOK           CodexLoginStatus = "ok"
-	CodexLoginNeedsRelogin CodexLoginStatus = "needs_relogin"
-	CodexLoginNetworkError CodexLoginStatus = "network_error"
-)
-
 const (
 	githubErrNotFound     = conversationwire.GitHubNotFound
 	githubErrUnauthorized = conversationwire.GitHubUnauthorized
@@ -253,16 +197,6 @@ type tokenUsageOrder string
 const (
 	tokenUsageOrderTotal tokenUsageOrder = "total"
 	tokenUsageOrderCost  tokenUsageOrder = "cost"
-)
-
-// CredentialViewSource distinguishes personal workspace credentials from workflow declarations.
-//
-//grasp:enum
-type CredentialViewSource string
-
-const (
-	CredentialViewSourceWorkspace CredentialViewSource = "workspace"
-	CredentialViewSourceWorkflow  CredentialViewSource = "workflow"
 )
 
 // agentIconField identifies a recognized field inside an agent icon object.

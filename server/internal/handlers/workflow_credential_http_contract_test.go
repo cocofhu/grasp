@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -62,7 +63,7 @@ func TestM4CredentialPlatformHTTPContract(t *testing.T) {
 	contract.request("wrong_secret_kind", http.MethodPost, url,
 		map[string]any{"purpose": "tool_auth", "toolId": "cursor", "secretKind": "ssh_private_key", "name": "Type rejection", "value": fixtureSecret}, 400)
 	var count int64
-	if err := hn.db.Model(&models.Credential{}).Count(&count).Error; err != nil || count != 0 {
+	if err := hn.db.Model(&credentialtest.Record{}).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("rejected credential wrote a row: %d, %v", count, err)
 	}
 	before := time.Now()
@@ -74,7 +75,7 @@ func TestM4CredentialPlatformHTTPContract(t *testing.T) {
 	if !ok || id == "" {
 		t.Fatalf("credential ID = %v", obj["id"])
 	}
-	var stored models.Credential
+	var stored credentialtest.Record
 	if err := hn.db.First(&stored, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -29,7 +30,7 @@ func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := models.Credential{ID: "old-credential", Type: "ai", Provider: "cursor", Name: "Cursor", EnvKey: "GRASP_CURSOR_API_KEY", ValueEnc: ciphertext, Enabled: true}
+	old := credentialtest.Record{ID: "old-credential", Type: "ai", Provider: "cursor", Name: "Cursor", EnvKey: "GRASP_CURSOR_API_KEY", ValueEnc: ciphertext, Enabled: true}
 	if err := hn.db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testi
 	if response.Code != http.StatusNotFound {
 		t.Fatal("clear accepted an old credential")
 	}
-	var stored models.Credential
+	var stored credentialtest.Record
 	if err := hn.db.First(&stored, "id = ?", old.ID).Error; err != nil || stored.ValueEnc != ciphertext || stored.Purpose != "" {
 		t.Fatal("old encrypted data was changed")
 	}

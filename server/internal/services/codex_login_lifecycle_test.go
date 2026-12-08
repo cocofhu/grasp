@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
@@ -20,7 +21,7 @@ func TestCodexCredentialEditDuringRenewal(t *testing.T) {
 			loaded, release := make(chan struct{}), make(chan struct{})
 			var blocked atomic.Bool
 			if err := fx.creds.db.Callback().Update().Before("gorm:begin_transaction").Register("test:pause_credential_edit", func(tx *gorm.DB) {
-				if row, ok := tx.Statement.Dest.(*models.Credential); ok && row.ID == fx.id && !blocked.Swap(true) {
+				if row, ok := tx.Statement.Dest.(*credentialtest.Record); ok && row.ID == fx.id && !blocked.Swap(true) {
 					close(loaded)
 					<-release
 				}
