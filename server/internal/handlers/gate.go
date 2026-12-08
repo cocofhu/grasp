@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/inbox/sharestatus"
 	"github.com/cocofhu/grasp/internal/models"
@@ -253,17 +254,9 @@ func (h *Handlers) GateReactRevise(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "waiting": waiting, "producerNodeId": producerID})
 }
 
-type reactQueueItemBody struct {
-	ItemID string `json:"itemId"`
-}
-
-type reactQueueReorderBody struct {
-	ItemIDs []string `json:"itemIds"`
-}
-
 // ReactQueueRemove drops one waiting item from the node-inline review/clarify FIFO.
 func (h *Handlers) ReactQueueRemove(c *gin.Context) {
-	var b reactQueueItemBody
+	var b chatsession.QueueItemInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -273,13 +266,13 @@ func (h *Handlers) ReactQueueRemove(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, chatsession.QueueResult{Status: apiStatusOK})
 }
 
 // ReactQueueSteer handles one waiting item of the node-inline review/clarify
 // FIFO now.
 func (h *Handlers) ReactQueueSteer(c *gin.Context) {
-	var b reactQueueItemBody
+	var b chatsession.QueueItemInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -289,12 +282,12 @@ func (h *Handlers) ReactQueueSteer(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "steer": outcome})
+	c.JSON(http.StatusOK, chatsession.QueueSteerResult{Status: apiStatusOK, Steer: outcome})
 }
 
 // ReactQueueReorder reorders waiting items for a node-inline review/clarify session.
 func (h *Handlers) ReactQueueReorder(c *gin.Context) {
-	var b reactQueueReorderBody
+	var b chatsession.QueueReorderInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -304,12 +297,12 @@ func (h *Handlers) ReactQueueReorder(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, chatsession.QueueResult{Status: apiStatusOK})
 }
 
 // GateReactQueueRemove drops one waiting item from the upstream producer FIFO.
 func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
-	var b reactQueueItemBody
+	var b chatsession.QueueItemInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -324,12 +317,12 @@ func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, chatsession.QueueResult{Status: apiStatusOK, ProducerNodeID: producerID})
 }
 
 // GateReactQueueSteer handles one waiting item of the upstream producer FIFO now.
 func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
-	var b reactQueueItemBody
+	var b chatsession.QueueItemInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -345,12 +338,12 @@ func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "steer": outcome, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, chatsession.QueueSteerResult{Status: apiStatusOK, Steer: outcome, ProducerNodeID: producerID})
 }
 
 // GateReactQueueReorder reorders waiting items on the upstream producer FIFO.
 func (h *Handlers) GateReactQueueReorder(c *gin.Context) {
-	var b reactQueueReorderBody
+	var b chatsession.QueueReorderInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -365,7 +358,7 @@ func (h *Handlers) GateReactQueueReorder(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, chatsession.QueueResult{Status: apiStatusOK, ProducerNodeID: producerID})
 }
 
 // GateReactCancel cancels the upstream producer's review turn/queue from a gate.
