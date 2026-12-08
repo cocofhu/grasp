@@ -23,7 +23,7 @@ import (
 func TestTokenUsageOutlivesDeletedRunsWorkflowsAndSoloSessions(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 3)
 	ctx := context.Background()
-	wf := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	if err := wf.Save((*workflowapi.Definition)(&workflowtest.Definition{ID: "wf-gone", Name: "Gone workflow", Graph: validGraph()})); err != nil {
 		t.Fatal(err)
 	}

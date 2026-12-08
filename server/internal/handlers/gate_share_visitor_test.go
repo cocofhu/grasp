@@ -77,7 +77,7 @@ func newLaneShare(t *testing.T) (*harness, *laneProvider, string) {
 	runID, nodeID := "run-lanes", "design"
 	seedInboxReview(t, h, runID, nodeID, true)
 	provider := &laneProvider{}
-	eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
+	eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
 	eng.SetBlobStore(blob.NewMemory())
 	h.h.Eng = eng
 	t.Cleanup(eng.Close)

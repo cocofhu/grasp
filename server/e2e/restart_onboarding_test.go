@@ -60,7 +60,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	credentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	connections := modelconfig.NewConnections(db)
 	configurations := modelconfig.NewConfigurations(db)
-	workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
 		_, err := connections.Resolve(backend, *binding)
 		return err

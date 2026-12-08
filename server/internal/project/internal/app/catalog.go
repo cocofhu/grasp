@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"regexp"
@@ -20,10 +21,11 @@ import (
 type Service struct {
 	store         *store.Store
 	gitCredential envauth.GitCredentialFunc
+	remove        api.Removal
 }
 
-func New(store *store.Store, resolve envauth.GitCredentialFunc) *Service {
-	return &Service{store: store, gitCredential: resolve}
+func New(store *store.Store, resolve envauth.GitCredentialFunc, remove api.Removal) *Service {
+	return &Service{store: store, gitCredential: resolve, remove: remove}
 }
 
 // SetGitCredentialResolver wires credential resolution for catalog saves.
@@ -238,7 +240,10 @@ func (s *Service) Delete(id string) error {
 	if _, err := s.get(id); err != nil {
 		return err
 	}
-	return s.store.Delete(id)
+	if s.remove == nil {
+		return errors.New("project removal is not configured")
+	}
+	return s.remove.RemoveProject(context.Background(), id)
 }
 
 // Snapshot freezes the chosen repositories in order, each on its chosen
