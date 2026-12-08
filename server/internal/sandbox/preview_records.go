@@ -33,18 +33,7 @@ func previewBinding(row models.Sandbox) api.PreviewBinding {
 // is returned instead. Runs without a shared sandbox see the plain run+node
 // lookup.
 func ReadRunNode(db *gorm.DB, runID, nodeID string) (models.Sandbox, error) {
-	var row models.Sandbox
-	err := db.Where("run_id = ? AND node_id = ? AND purpose = ?", runID, nodeID, "run").
-		Order("updated_at desc").First(&row).Error
-	if err == nil || runID == "" {
-		return row, err
-	}
-	var shared models.Sandbox
-	if db.Where("run_id = ? AND purpose = ? AND shared = ?", runID, "run", true).
-		Order("updated_at desc").First(&shared).Error != nil {
-		return row, err
-	}
-	return shared, nil
+	return NewRecords(db).RunNode(runID, nodeID)
 }
 
 // soloPreviewSandbox resolves only the current sandbox of a running Solo

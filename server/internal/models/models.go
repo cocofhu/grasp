@@ -932,14 +932,14 @@ type PreviewIssue struct {
 }
 
 // AllModels lists all tables in their original migration order.
-func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, projectTables, workflowTables, runReferenceTables, soloTables []any, liveSession any) []any {
+func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, projectTables, workflowTables, runReferenceTables, sandboxTables, soloTables []any, liveSession any) []any {
 	return slices.Concat([]any{
 		&Workspace{},
 	}, workflowTables, []any{
 		&Run{}, &StateRun{},
 		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{},
-	}, runReferenceTables, []any{
-		&Sandbox{}, &SandboxLog{}, &Setting{},
+	}, runReferenceTables, sandboxTables, []any{
+		&Setting{},
 	}, identityTables, workspaceChangeTables, []any{
 		&RunPreviewPort{}, &PreviewIssue{},
 		&AuditEvent{},

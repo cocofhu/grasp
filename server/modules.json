@@ -863,6 +863,8 @@
       "paths": [
         "internal/sandbox",
         "internal/sandbox/api",
+        "internal/sandbox/internal/store",
+        "internal/sandbox/schema",
         "internal/services/language.go",
         "internal/services/maintenance.go",
         "internal/services/sandbox*.go",

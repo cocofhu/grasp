@@ -17,6 +17,7 @@ import (
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/services"
@@ -218,7 +219,7 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: session.ID})
-	row, err := f.h.Sbx.Get(id)
+	row, err := f.h.Sbx.ConnectionRecord(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +252,7 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 	if _, err := opts.clipboardState(t.Context(), sandbox.DesktopClipboardState{}); err == nil {
 		t.Fatal("clipboard state must reject after the Solo session is removed")
 	}
-	if f.h.desktopClipboardOptions(&models.Sandbox{Purpose: models.SandboxPurposeSolo}, "alice").setClipboard != nil {
+	if f.h.desktopClipboardOptions(&sandboxapi.ConnectionRecord{Solo: true}, "alice").setClipboard != nil {
 		t.Fatal("Solo sandbox without a session received a clipboard writer")
 	}
 }

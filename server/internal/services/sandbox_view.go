@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
@@ -326,11 +327,11 @@ func (s *SandboxService) AuthorizeSSH(username string, id uint) error {
 // EnsureRunningByName wakes an explicitly accessed environment, including a
 // workflow sandbox waiting for a human response.
 func (s *SandboxService) EnsureRunningByName(ctx context.Context, name string) error {
-	var row models.Sandbox
-	if err := s.db.Where("name = ?", name).First(&row).Error; err != nil {
+	row, err := sandboxrecords.NewRecords(s.db).ByName(name)
+	if err != nil {
 		return err
 	}
-	return s.resumeForAccess(ctx, &row)
+	return s.resumeForAccess(ctx, row)
 }
 
 // List returns all interactive sandboxes with live-derived status.
@@ -338,8 +339,8 @@ func (s *SandboxService) EnsureRunningByName(ctx context.Context, name string) e
 // instead of N serial inspects. If Docker is unavailable, every row gets
 // ContainerStatus "unknown" and the list still succeeds (HTTP 200).
 func (s *SandboxService) List(ctx context.Context) ([]sandboxapi.View, error) {
-	var rows []models.Sandbox
-	if err := s.db.Order("created_at desc").Find(&rows).Error; err != nil {
+	rows, err := sandboxrecords.NewRecords(s.db).List()
+	if err != nil {
 		return nil, err
 	}
 	statusMap, dockerErr := s.mgr.ListStatuses(ctx)
@@ -355,11 +356,25 @@ func (s *SandboxService) List(ctx context.Context) ([]sandboxapi.View, error) {
 
 // Get returns the persisted record for one sandbox.
 func (s *SandboxService) Get(id uint) (*models.Sandbox, error) {
-	var row models.Sandbox
-	if err := s.db.First(&row, id).Error; err != nil {
+	row, err := sandboxrecords.NewRecords(s.db).Get(id)
+	if err != nil {
 		return nil, fmt.Errorf("not found")
 	}
-	return &row, nil
+	return row, nil
+}
+
+// ConnectionRecord loads the persisted details needed by desktop and proxy
+// authorization without asking the gateway to observe the sandbox.
+func (s *SandboxService) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error) {
+	row, err := s.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	return &sandboxapi.ConnectionRecord{
+		ID: row.ID, Name: row.Name, ThreadID: row.ThreadID, Status: string(row.Status),
+		Solo: row.Purpose == models.SandboxPurposeSolo, Running: row.Status == models.SandboxStatusRunning,
+		CodeServerPort: row.CodeServerPort, ACPPort: row.ACPPort, Token: row.Token,
+	}, nil
 }
 
 // GetView returns one sandbox with live-derived status (used by the UI to poll

@@ -1,0 +1,80 @@
+{
+  "create_auth_required": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "create_gateway_failure": {
+    "status": 502,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "upstream_unavailable",
+      "error": "Bad Gateway",
+      "message": "Bad Gateway"
+    }
+  },
+  "create_local": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "id": "gw-sb-001"
+    }
+  },
+  "create_non_loopback": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "create_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "sandbox_service_unavailable",
+      "error": "sandbox service unavailable",
+      "message": "sandbox service unavailable"
+    }
+  },
+  "delete_gateway_failure": {
+    "status": 502,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "upstream_unavailable",
+      "error": "Bad Gateway",
+      "message": "Bad Gateway"
+    }
+  },
+  "delete_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "sandbox_service_unavailable",
+      "error": "sandbox service unavailable",
+      "message": "sandbox service unavailable"
+    }
+  },
+  "delete_wrong_token": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  }
+}

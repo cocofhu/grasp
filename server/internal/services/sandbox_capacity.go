@@ -1,13 +1,13 @@
 package services
 
 import (
-	"fmt"
 	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -28,20 +28,12 @@ func (e ErrSandboxLimit) Is(target error) bool { return target == sandboxapi.Err
 
 type SandboxCapacity = sandboxapi.Capacity
 
-// Only provider-confirmed stopped workloads release their slot. Backup deletion
-// can remain pending after compute is released; an observation error proves
-// neither. This counts API-level allocations, not physical host reclamation.
-func occupiedSandboxes(db *gorm.DB) *gorm.DB {
-	return db.Model(&models.Sandbox{}).Where("status <> ?", models.SandboxStatusStopped)
-}
-
 func workloadReleasedStatus(status string) bool {
 	return status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) || status == string(models.SandboxObservationNotFound)
 }
 
 func (s *SandboxService) Capacity() (SandboxCapacity, error) {
-	var used int64
-	err := occupiedSandboxes(s.db).Count(&used).Error
+	used, err := sandboxrecords.NewRecords(s.db).Occupied()
 	return SandboxCapacity{Used: int(used), Limit: s.MaxSandboxes()}, err
 }
 
@@ -55,8 +47,8 @@ func lockCapacity(tx *gorm.DB) error {
 }
 
 func (s *SandboxService) checkCapacity(tx *gorm.DB) error {
-	var used int64
-	if err := occupiedSandboxes(tx).Count(&used).Error; err != nil {
+	used, err := sandboxrecords.NewRecords(tx).Occupied()
+	if err != nil {
 		return err
 	}
 	if used >= int64(s.MaxSandboxes()) {
@@ -77,7 +69,7 @@ func (s *SandboxService) createSandboxRow(row *models.Sandbox) error {
 		if err := s.checkCapacity(tx); err != nil {
 			return err
 		}
-		return tx.Create(row).Error
+		return sandboxrecords.NewRecords(tx).Insert(row)
 	})
 }
 
@@ -88,13 +80,14 @@ func (s *SandboxService) createSandboxRow(row *models.Sandbox) error {
 func (s *SandboxService) reserveSandbox(id uint) (release func(bool), err error) {
 	s.capacityMu.Lock()
 	defer s.capacityMu.Unlock()
-	var row models.Sandbox
 	reserved := false
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockCapacity(tx); err != nil {
 			return err
 		}
-		if err := tx.First(&row, id).Error; err != nil {
+		records := sandboxrecords.NewRecords(tx)
+		row, err := records.Get(id)
+		if err != nil {
 			return err
 		}
 		if row.Status != models.SandboxStatusStopped {
@@ -103,13 +96,8 @@ func (s *SandboxService) reserveSandbox(id uint) (release func(bool), err error)
 		if err := s.checkCapacity(tx); err != nil {
 			return err
 		}
-		res := tx.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
-			Updates(map[string]any{"status": models.SandboxStatusResuming, "updated_at": time.Now()})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected != 1 {
-			return fmt.Errorf("sandbox changed while reserving recovery capacity")
+		if err := records.ReserveRecovery(id); err != nil {
+			return err
 		}
 		reserved = true
 		return nil
@@ -123,8 +111,7 @@ func (s *SandboxService) reserveSandbox(id uint) (release func(bool), err error)
 			if !reserved || keepReservation {
 				return
 			}
-			if err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusResuming).
-				Update("status", models.SandboxStatusStopped).Error; err != nil {
+			if err := sandboxrecords.NewRecords(s.db).ReleaseRecovery(id); err != nil {
 				log.Error().Err(err).Uint("sandbox", id).Msg("persist sandbox capacity reservation result")
 			}
 		})
