@@ -9,9 +9,6 @@ import (
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
-// SoloRepoChoice is one repository selected when a Solo session starts.
-type SoloRepoChoice = models.RepoChoice
-
 // SessionRepoFromProject freezes a repository at a position, on branch or its
 // default branch.
 func SessionRepoFromProject(p *models.Project, branch string, position int) models.SessionRepo {
