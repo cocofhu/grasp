@@ -453,13 +453,7 @@ func (s *CredentialService) Remove(id string) error {
 	if id == "" {
 		return ErrCredentialNotFound
 	}
-	err := s.rows.Remove(id, func(row store.Credential) (bool, error) {
-		if !currentCredential(row) {
-			return false, ErrCredentialNotFound
-		}
-		purpose, _, _, _ := credentialDomain(row)
-		return purpose == string(models.CredentialPurposeModelAPI), nil
-	})
+	err := s.rows.Remove(id, requiresConnectionCleanup)
 	if err == nil {
 		s.forgetCodexLogin(id)
 	}
