@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -22,6 +23,16 @@ import (
 type Records struct{ db *gorm.DB }
 
 func NewRecords(db *gorm.DB) *Records { return &Records{db: db} }
+
+// CountActiveForPlatform counts opening sessions and sessions with an executing turn.
+func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&models.SoloSession{}).
+		Where("status = ? OR (status = ? AND EXISTS (SELECT 1 FROM chat_pending_turns pending WHERE pending.surface = ? AND pending.session_key = solo_sessions.id AND pending.started = ?))",
+			models.SoloStatusStarting, models.SoloStatusRunning, api.PendingTurnSurface, true).
+		Count(&count).Error
+	return count, err
+}
 
 func (s *Records) Load(id string) (*models.SoloSession, error) {
 	var row models.SoloSession

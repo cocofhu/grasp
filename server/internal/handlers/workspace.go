@@ -48,7 +48,7 @@ func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	p, err := h.Workspace.Update(b.Name, b.Description, b.UnknownModelDisplayName)
+	p, err := h.Workspace.Update(b)
 	if err != nil {
 		writeWorkspaceErr(c, err)
 		return

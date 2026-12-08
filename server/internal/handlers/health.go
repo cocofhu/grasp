@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/version"
 	"github.com/gin-gonic/gin"
 )
@@ -93,7 +93,7 @@ func (h *Handlers) PlatformStatus(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusInternalServerError, apperr.DashboardUnavailable, "dashboard unavailable", nil))
 		return
 	}
-	q := services.PlatformStatusQuery{
+	q := reporting.PlatformStatusQuery{
 		Timezone: c.Query("timezone"),
 	}
 	if raw := strings.TrimSpace(c.Query("utcOffsetMinutes")); raw != "" {
@@ -106,7 +106,7 @@ func (h *Handlers) PlatformStatus(c *gin.Context) {
 	}
 	st, err := h.Dash.PlatformStatus(c.Request.Context(), q)
 	if err != nil {
-		if errors.Is(err, services.ErrInvalidTokenStatsTimezone) {
+		if errors.Is(err, reporting.ErrInvalidTokenStatsTimezone) {
 			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}

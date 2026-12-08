@@ -47,6 +47,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/run/shareview"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -57,6 +58,9 @@ import (
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
+	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
+	"github.com/cocofhu/grasp/internal/workspace"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -178,7 +182,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
-	workspaceSvc := services.NewWorkspaceService(db)
+	workspaceSvc := workspace.New(db)
 	runSvc := runmodule.New(db)
 	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
@@ -186,7 +190,8 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		WF:              wfSvc,
 		WorkflowEdit:    wfSvc,
 		WorkflowHistory: wfSvc,
-		Workspace:       workspaceSvc,
+		Workspace:       reporting.NewWorkspaceView(workspaceSvc, workspaceview.New(db)),
+		Reporting:       reporting.New(db),
 		Runs:            runSvc,
 		Inbox:           inbox.New(runSvc, runSvc),
 		VisitModels:     services.NewVisitModels(db),
@@ -195,7 +200,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Agents:          skills,
 		AgentWorkspace:  skills,
 		SharedAgent:     sharedAgent,
-		Dash:            services.NewDashboardService(db, workspaceSvc),
+		Dash:            reporting.NewDashboard(db, true),
 		Sbx:             sbx,
 		SandboxGuest:    services.NewSandboxGuest(sbx),
 		Eng:             eng,
@@ -1978,7 +1983,7 @@ func (hn *harness) seedWorkspace(body any) *httptest.ResponseRecorder {
 	if name == "" {
 		name = p.Name
 	}
-	p, err = hn.h.Workspace.Update(&name, &in.Description, nil)
+	p, err = hn.h.Workspace.Update(workspaceapi.WorkspacePatch{Name: &name, Description: &in.Description})
 	if err != nil {
 		w.WriteHeader(400)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})

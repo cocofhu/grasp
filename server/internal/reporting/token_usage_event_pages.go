@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -59,7 +59,7 @@ type TokenUsageEventsResult struct {
 }
 
 // TokenUsageEvents lists ledger rows in the current window under the stats filters.
-func (s *WorkspaceService) TokenUsageEvents(ctx context.Context, q TokenUsageEventsQuery) (TokenUsageEventsResult, error) {
+func (s *Service) TokenUsageEvents(ctx context.Context, q TokenUsageEventsQuery) (TokenUsageEventsResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}

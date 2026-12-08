@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -30,21 +30,17 @@ type SoloTaskUsage struct {
 	UnpricedTotal int64                    `json:"unpricedTotal,omitempty"`
 }
 
-// TaskInfo summarizes the entire owned Solo session, including previous sandboxes.
-func (s *SoloService) TaskInfo(ctx context.Context, id, user string) (SoloTaskInfo, error) {
-	session, err := s.Require(id, user)
-	if err != nil {
-		return SoloTaskInfo{}, err
-	}
+// ReadSoloTask summarizes an authorized session across its sandboxes.
+func ReadSoloTask(ctx context.Context, db *gorm.DB, sessionID, userID string) (SoloTaskInfo, error) {
 	out := SoloTaskInfo{WorkflowRuns: []SoloTaskRun{}}
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		usage, err := soloTaskUsage(tx, session.ID)
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		usage, err := soloTaskUsage(tx, sessionID)
 		if err != nil {
 			return err
 		}
 		out.Usage = usage
 
-		return runmodule.ReadPinnedSoloWorkflowRuns(tx, session.ID, session.UserID, &out.WorkflowRuns)
+		return runmodule.ReadPinnedSoloWorkflowRuns(tx, sessionID, userID, &out.WorkflowRuns)
 	}, &sql.TxOptions{ReadOnly: true})
 	return out, err
 }

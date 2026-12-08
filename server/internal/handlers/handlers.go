@@ -27,6 +27,7 @@ import (
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
+	"github.com/cocofhu/grasp/internal/reporting"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/services"
@@ -47,7 +48,8 @@ type Handlers struct {
 	WF                  workflowapi.Catalog
 	WorkflowEdit        workflowapi.Editor
 	WorkflowHistory     workflowapi.History
-	Workspace           *services.WorkspaceService
+	Workspace           *reporting.WorkspaceView
+	Reporting           *reporting.Service
 	Runs                *runmodule.Service
 	Inbox               inbox.Reader
 	VisitModels         visitModelAccess
@@ -56,7 +58,7 @@ type Handlers struct {
 	Agents              agentapi.Profiles
 	AgentWorkspace      agentapi.Workspace
 	SharedAgent         agentapi.SharedSettings
-	Dash                *services.DashboardService
+	Dash                *reporting.Dashboard
 	Sbx                 *services.SandboxService
 	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader

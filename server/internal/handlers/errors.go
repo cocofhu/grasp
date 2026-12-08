@@ -17,6 +17,7 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/services"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/gin-gonic/gin"
@@ -73,10 +74,10 @@ var serviceErrorCodes = []struct {
 	{modelconfigapi.ErrModelConnectionNotFound, apperr.ModelConnectionNotFound},
 	{modelconfigapi.ErrModelConnectionInvalid, apperr.ModelConnectionRequestInvalid},
 	{modelconfigapi.ErrModelBindingInvalid, apperr.ModelBindingInvalid},
-	{services.ErrInvalidTokenStatsWindow, apperr.StatsWindowInvalid},
-	{services.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
-	{services.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},
-	{services.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
+	{reporting.ErrInvalidTokenStatsWindow, apperr.StatsWindowInvalid},
+	{reporting.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
+	{reporting.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},
+	{reporting.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
 	{services.ErrNotificationRunIDRequired, apperr.NotificationRunRequired},
 	{services.ErrNotificationUsernameRequired, apperr.AuthenticationRequired},
 	{services.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},

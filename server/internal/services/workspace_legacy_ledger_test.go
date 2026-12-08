@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/workspace"
 )
 
 func TestWorkspaceTokenBreakdownIncludesLegacySourceInWorkflow(t *testing.T) {
@@ -18,7 +19,7 @@ func TestWorkspaceTokenBreakdownIncludesLegacySourceInWorkflow(t *testing.T) {
 		ledgertest.Event{Source: models.TokenLedgerSource("legacy-workflow"), InputTokens: 31},
 		ledgertest.Event{Source: models.TokenLedgerSourceSolo, InputTokens: 17},
 	)
-	breakdown := NewWorkspaceService(db).TokenBreakdown()
+	breakdown := workspace.New(db).TokenBreakdown()
 	if breakdown.Total == nil || *breakdown.Total != 48 || breakdown.Workflow == nil || *breakdown.Workflow != 31 {
 		t.Fatalf("workspace totals = %+v, want total 48 and workflow 31", breakdown)
 	}

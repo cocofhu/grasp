@@ -10,10 +10,11 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 // PendingSurface identifies Solo's persisted queues across process restarts.
-const PendingSurface = "solo"
+const PendingSurface = soloapi.PendingTurnSurface
 
 const (
 	queueCapacity = 16

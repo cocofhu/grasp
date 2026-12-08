@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/workspace"
 )
 
 func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
@@ -16,7 +17,7 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewWorkspaceService(db)
+	s := workspace.New(db)
 
 	mustCreate := func(v any) {
 		t.Helper()
@@ -69,7 +70,7 @@ func TestWorkspaceTokenBreakdownSourcesAndZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s2 := NewWorkspaceService(db2)
+	s2 := workspace.New(db2)
 	if err := db2.Create(&workflowtest.Definition{ID: "wf-z", Name: "w", Version: 1}).Error; err != nil {
 		t.Fatal(err)
 	}

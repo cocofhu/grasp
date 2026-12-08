@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -191,7 +191,7 @@ type windowSlice struct {
 }
 
 // GlobalTokenStats aggregates ledger usage with optional filters.
-func (s *WorkspaceService) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery) (GlobalTokenStatsResult, error) {
+func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery) (GlobalTokenStatsResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}

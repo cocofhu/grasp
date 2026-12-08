@@ -1,4 +1,4 @@
-package services
+package reporting
 
 import (
 	"context"
@@ -32,7 +32,7 @@ type PlatformStatusMetrics struct {
 // PlatformStatus reads both token totals in one SQL snapshot. The cumulative
 // path already scans ledger totals, so a conditional today sum avoids the old
 // second scan, materialized usage points, and stale process-local day cache.
-func (s *DashboardService) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (PlatformStatusMetrics, error) {
+func (s *Dashboard) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (PlatformStatusMetrics, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -47,27 +47,20 @@ func (s *DashboardService) PlatformStatus(ctx context.Context, q PlatformStatusQ
 		now = time.Now().UTC()
 	}
 	out := PlatformStatusMetrics{AsOf: now, Timezone: label}
-	var solos int64
-	for _, item := range []struct {
-		model any
-		where string
-		args  []any
-		dest  *int64
-	}{
-		{&models.Run{}, "status = ?", []any{models.RunStatusRunning}, &out.RunningCount},
-		{&models.Run{}, "status = ?", []any{models.RunStatusQueued}, &out.QueuedCount},
-		// A running Solo only means its environment is alive. Count it as
-		// executing only while its chat has an active turn. Starting sessions
-		// remain visible because their first turn is still being prepared.
-		{&models.SoloSession{}, "status = ? OR (status = ? AND EXISTS (SELECT 1 FROM chat_pending_turns pending WHERE pending.surface = ? AND pending.session_key = solo_sessions.id AND pending.started = ?))",
-			[]any{models.SoloStatusStarting, models.SoloStatusRunning, soloPendingSurface, true}, &solos},
-	} {
-		if err := s.db.WithContext(ctx).Model(item.model).Where(item.where, item.args...).Count(item.dest).Error; err != nil {
-			return PlatformStatusMetrics{}, err
-		}
+	out.RunningCount, err = s.runs.CountByStatus(ctx, models.RunStatusRunning)
+	if err != nil {
+		return PlatformStatusMetrics{}, err
+	}
+	out.QueuedCount, err = s.runs.CountByStatus(ctx, models.RunStatusQueued)
+	if err != nil {
+		return PlatformStatusMetrics{}, err
+	}
+	solos, err := s.solo.CountActiveForPlatform(ctx)
+	if err != nil {
+		return PlatformStatusMetrics{}, err
 	}
 	out.RunningCount += solos
-	if s.workspace != nil {
+	if s.includeTokenTotals {
 		start := truncateLocalDay(now.In(loc)).UTC()
 		totals, err := tokenledger.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())
 		if err != nil {
