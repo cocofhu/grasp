@@ -25,6 +25,7 @@ import type {
   ModelConfiguration,
   ModelConfigurationBody,
 } from '../apiTypes'
+import type { components } from '../generated/openapi'
 
 type CredentialStatusResponse<Operation extends 'cancelGitHubDeviceLogin' | 'cancelCodexDeviceLogin' | 'removeWorkspaceCredentialAccount'> =
   operations[Operation]['responses'][200]['content']['application/json']
@@ -39,7 +40,7 @@ export const workspaceClient = {
   createModelConnection: (body: ModelConnectionBody) => req<ModelConnection>('/workspace/model-connections', { method: 'POST', body: JSON.stringify(body) }),
   updateModelConnection: (id: string, body: Partial<ModelConnectionBody>) => req<ModelConnection>(`/workspace/model-connections/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   listToolCapabilities: () => req<{ items: ToolCapability[] }>('/workspace/tool-capabilities'),
-  updateWorkspace: (body: Partial<Workspace>) =>
+  updateWorkspace: (body: components['schemas']['WorkspaceDetailsUpdate']) =>
     req<Workspace>('/workspace', { method: 'PATCH', body: JSON.stringify(body) }),
   getWorkspace: (opts?: { signal?: AbortSignal }) =>
     req<Workspace>('/workspace', opts?.signal ? { signal: opts.signal } : undefined),

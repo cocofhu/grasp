@@ -117,25 +117,9 @@ export interface WorkspaceVariable {
   secret?: boolean
 }
 
-export interface Workspace {
-  name: string
-  description: string
-  workflowCount?: number
-  /**
-   * Sum of all token ledger usage (workflows, Solo and usage of retired features).
-   * null/undefined = no reported usage (UI "—"); 0 = reported usage totaling zero.
-   */
-  totalTokens?: number | null
-  /** Workflow-only portion of totalTokens (null = no reported workflow usage). */
-  workflowTokens?: number | null
-  /**
-   * Optional display alias for the 「未知/未分桶」token bucket.
-   * Empty/omitted → show the default label. Does not change persisted keys.
-   */
-  unknownModelDisplayName?: string
-  createdAt?: string
-  updatedAt?: string
-}
+type WorkspaceWireDetails = components['schemas']['WorkspaceDetails']
+export type Workspace = Pick<WorkspaceWireDetails, 'name' | 'description'>
+  & Partial<Omit<WorkspaceWireDetails, 'name' | 'description'>>
 
 type AuditWireEvent = components['schemas']['AuditEvent']
 type OptionalAuditFields = 'callerKind' | 'resource' | 'runId' | 'nodeId'

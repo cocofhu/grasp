@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 func TestSettingsAndLiveEndpoints(t *testing.T) {
@@ -34,14 +35,14 @@ func TestSettingsAndLiveEndpoints(t *testing.T) {
 		t.Fatalf("read-only/unknown setting accepted: %d %s", w.Code, w.Body)
 	}
 	if w := h.do("PUT", "/api/settings", map[string]any{
-		services.KeyBrandProductName: "Acme",
+		workspaceapi.KeyBrandProductName: "Acme",
 	}); w.Code != http.StatusForbidden {
 		t.Fatalf("non-admin brand update: %d %s", w.Code, w.Body)
 	}
 	enableAdmin(t, h.db)
 	if w := h.do("PUT", "/api/settings", map[string]any{
-		services.KeyBrandProductName:  " Acme ",
-		services.KeyBrandHomeSubtitle: " Build clearly ",
+		workspaceapi.KeyBrandProductName:  " Acme ",
+		workspaceapi.KeyBrandHomeSubtitle: " Build clearly ",
 	}); w.Code != http.StatusOK {
 		t.Fatalf("admin brand update: %d %s", w.Code, w.Body)
 	}
@@ -49,13 +50,13 @@ func TestSettingsAndLiveEndpoints(t *testing.T) {
 		t.Fatalf("saved brand: %+v", got)
 	}
 	if w := h.do("PUT", "/api/settings", map[string]any{
-		services.KeyBrandProductName: string(make([]rune, services.BrandProductNameMaxLength+1)),
+		workspaceapi.KeyBrandProductName: string(make([]rune, workspaceapi.BrandProductNameMaxLength+1)),
 	}); w.Code != http.StatusBadRequest {
 		t.Fatalf("overlong brand update: %d %s", w.Code, w.Body)
 	}
 	if w := h.do("PUT", "/api/settings", map[string]int{
-		services.KeyMaxSandboxes: 3,
-		services.KeyAgentIdleMin: 25,
+		workspaceapi.KeyMaxSandboxes: 3,
+		workspaceapi.KeyAgentIdleMin: 25,
 	}); w.Code != 200 || !strings.Contains(w.Body.String(), `"agent_idle_timeout_minutes"`) {
 		t.Fatalf("update settings: %d %s", w.Code, w.Body)
 	}
@@ -63,7 +64,7 @@ func TestSettingsAndLiveEndpoints(t *testing.T) {
 		t.Fatalf("update settings bad body: %d", w.Code)
 	}
 	if w := h.do("PUT", "/api/settings", map[string]int{
-		services.KeyMaxSandboxes: 0,
+		workspaceapi.KeyMaxSandboxes: 0,
 	}); w.Code != 400 {
 		t.Fatalf("update settings below min: %d", w.Code)
 	}

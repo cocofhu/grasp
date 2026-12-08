@@ -1718,6 +1718,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read effective scheduling settings and brand overrides */
+        get: operations["getWorkspaceSettings"];
+        /**
+         * Save scheduling settings and brand overrides
+         * @description Only supplied, non-null fields are updated. Environment-locked settings ignore a valid incoming value. Brand overrides require an administrator. The JSON request is limited to 16 KiB.
+         */
+        put: operations["putWorkspaceSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -4348,6 +4369,38 @@ export interface components {
             /** @description Optional display alias of up to 64 characters after trimming. Empty resets to the default. */
             unknownModelDisplayName?: string | null;
         };
+        WorkspaceSettingsResponse: {
+            items: components["schemas"]["WorkspaceSettingItem"][];
+            brand: components["schemas"]["WorkspaceBrandSettings"];
+        };
+        WorkspaceSettingItem: {
+            /** @enum {string} */
+            key: "sandbox_idle_ttl_minutes" | "max_sandboxes" | "node_auto_retry_max" | "sandbox_memory_mb" | "agent_idle_timeout_minutes";
+            value: number;
+            min: number;
+            /** @description Omitted for settings without a maximum. */
+            max?: number;
+            /** @enum {string} */
+            source: "env" | "db" | "config";
+            /** @description True when an environment value controls this setting. */
+            locked: boolean;
+        };
+        WorkspaceBrandSettings: {
+            product_name: string;
+            home_subtitle: string;
+        };
+        WorkspaceSettingsPatch: {
+            sandbox_idle_ttl_minutes?: number | null;
+            max_sandboxes?: number | null;
+            node_auto_retry_max?: number | null;
+            /** @description Zero follows the gateway, or specify at least 1024 MiB. */
+            sandbox_memory_mb?: number | null;
+            agent_idle_timeout_minutes?: number | null;
+            /** @description Up to 40 characters after trimming. An empty value restores the default. */
+            brand_product_name?: string | null;
+            /** @description Up to 80 characters after trimming. An empty value restores the default. */
+            brand_home_subtitle?: string | null;
+        } | null;
         TokenStatsRetryableError: components["schemas"]["ArtifactError"] & {
             /** @enum {boolean} */
             retryable: true;
@@ -10676,6 +10729,72 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
+        };
+    };
+    getWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective settings in display order and the configured brand overrides. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettingsResponse"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+        };
+    };
+    putWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Effective settings and brand overrides after saving. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettingsResponse"];
+                };
+            };
+            /** @description Invalid JSON or unknown fields, an invalid value, or a settings write failure. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            /** @description A cross-origin request or a brand change by a user without administrator rights. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["ArtifactServerHalting"];
         };
     };
     getWorkspaceDetails: {

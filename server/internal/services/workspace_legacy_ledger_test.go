@@ -1,0 +1,25 @@
+package services
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+)
+
+func TestWorkspaceTokenBreakdownIncludesLegacySourceInWorkflow(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "legacy_tokens.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedLedger(t, db,
+		ledgertest.Event{Source: models.TokenLedgerSource("legacy-workflow"), InputTokens: 31},
+		ledgertest.Event{Source: models.TokenLedgerSourceSolo, InputTokens: 17},
+	)
+	breakdown := NewWorkspaceService(db).TokenBreakdown()
+	if breakdown.Total == nil || *breakdown.Total != 48 || breakdown.Workflow == nil || *breakdown.Workflow != 31 {
+		t.Fatalf("workspace totals = %+v, want total 48 and workflow 31", breakdown)
+	}
+}

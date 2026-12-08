@@ -1,0 +1,142 @@
+{
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "bad_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "blank_name": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workspace_name_required",
+      "error": "enter a workspace name",
+      "message": "enter a workspace name"
+    }
+  },
+  "empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "createdAt": "2026-08-10T12:00:00Z",
+      "description": "",
+      "name": "工作区",
+      "totalTokens": null,
+      "unknownModelDisplayName": "",
+      "updatedAt": "2026-08-10T12:00:00Z",
+      "workflowCount": 0,
+      "workflowTokens": null
+    }
+  },
+  "long_alias": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_display_name_too_long",
+      "error": "the display name can have at most 64 characters",
+      "message": "the display name can have at most 64 characters"
+    }
+  },
+  "missing_profile": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workspace_missing",
+      "error": "workspace not initialized",
+      "message": "workspace not initialized"
+    }
+  },
+  "missing_profile_update": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workspace_missing",
+      "error": "workspace not initialized",
+      "message": "workspace not initialized"
+    }
+  },
+  "patch_clears_alias": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "createdAt": "2026-08-10T12:00:00Z",
+      "description": " exact ",
+      "name": "Studio",
+      "totalTokens": 150,
+      "unknownModelDisplayName": "",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "workflowCount": 2,
+      "workflowTokens": 150
+    }
+  },
+  "profile_database_error": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_failed",
+      "error": "Internal Server Error",
+      "message": "Internal Server Error"
+    }
+  },
+  "put_profile": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "createdAt": "2026-08-10T12:00:00Z",
+      "description": " exact ",
+      "name": "Studio",
+      "totalTokens": 150,
+      "unknownModelDisplayName": "Other",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "workflowCount": 2,
+      "workflowTokens": 150
+    }
+  },
+  "service_unavailable": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workspace_unavailable",
+      "error": "workspace unavailable",
+      "message": "workspace unavailable"
+    }
+  },
+  "with_workflows_and_usage": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "createdAt": "2026-08-10T12:00:00Z",
+      "description": "",
+      "name": "工作区",
+      "totalTokens": 150,
+      "unknownModelDisplayName": "",
+      "updatedAt": "2026-08-10T12:00:00Z",
+      "workflowCount": 2,
+      "workflowTokens": 150
+    }
+  }
+}

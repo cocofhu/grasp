@@ -694,6 +694,7 @@
         "internal/services/global_token_stats.go",
         "internal/services/platform_status.go",
         "internal/services/token_*.go",
+        "internal/services/workspace_compat.go",
         "internal/services/workspace_token_stats.go"
       ],
       "routes": [
@@ -705,6 +706,7 @@
         "solo",
         "soloflow",
         "tokenledger",
+        "workflow",
         "workspace"
       ]
     },
@@ -1101,7 +1103,8 @@
       "paths": [
         "internal/services/graph_*.go",
         "internal/services/workflow*.go",
-        "internal/workflow/keyowner"
+        "internal/workflow/keyowner",
+        "internal/workflow/workspaceview"
       ],
       "routes": [
         "/api/workflows"
@@ -1121,9 +1124,11 @@
       "context": "平台通用",
       "summary": "工作区、设置与变量",
       "paths": [
-        "internal/services/settings.go",
-        "internal/services/workspace.go",
-        "internal/services/workspace_vars.go"
+        "internal/services/settings_compat.go",
+        "internal/workspace",
+        "internal/workspace/api",
+        "internal/workspace/internal/store",
+        "internal/workspace/workspacetest"
       ],
       "routes": [
         "/api/settings",
@@ -1134,7 +1139,6 @@
         "Workspace"
       ],
       "deps": [
-        "reporting",
         "tokenledger"
       ]
     },

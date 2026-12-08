@@ -7,30 +7,21 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/services"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/gin-gonic/gin"
 )
-
-type updateSettingsBody struct {
-	SandboxIdleTTLMin *int    `json:"sandbox_idle_ttl_minutes"`
-	MaxSandboxes      *int    `json:"max_sandboxes"`
-	NodeAutoRetryMax  *int    `json:"node_auto_retry_max"`
-	SandboxMemoryMB   *int    `json:"sandbox_memory_mb"`
-	AgentIdleMin      *int    `json:"agent_idle_timeout_minutes"`
-	BrandProductName  *string `json:"brand_product_name"`
-	BrandHomeSubtitle *string `json:"brand_home_subtitle"`
-}
 
 // GetSettings returns scheduling params and instance brand overrides to every
 // authenticated shell user.
 func (h *Handlers) GetSettings(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"items": h.Settings.Effective(), "brand": h.Settings.Brand()})
+	items := h.Settings.Effective()
+	c.JSON(http.StatusOK, workspaceapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
 }
 
 // UpdateSettings persists a patch of platform scheduling params and applies
 // them at runtime. Only keys present are changed; env-locked keys are ignored.
 func (h *Handlers) UpdateSettings(c *gin.Context) {
-	var body updateSettingsBody
+	var body workspaceapi.SettingsPatch
 	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil {
@@ -46,24 +37,24 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 	}
 	patch := map[string]int{}
 	for key, value := range map[string]*int{
-		services.KeySandboxIdleTTLMin: body.SandboxIdleTTLMin,
-		services.KeyMaxSandboxes:      body.MaxSandboxes,
-		services.KeyNodeAutoRetryMax:  body.NodeAutoRetryMax,
-		services.KeySandboxMemoryMB:   body.SandboxMemoryMB,
-		services.KeyAgentIdleMin:      body.AgentIdleMin,
+		workspaceapi.KeySandboxIdleTTLMin: body.SandboxIdleTTLMin,
+		workspaceapi.KeyMaxSandboxes:      body.MaxSandboxes,
+		workspaceapi.KeyNodeAutoRetryMax:  body.NodeAutoRetryMax,
+		workspaceapi.KeySandboxMemoryMB:   body.SandboxMemoryMB,
+		workspaceapi.KeyAgentIdleMin:      body.AgentIdleMin,
 	} {
 		if value != nil {
 			patch[key] = *value
 		}
 	}
-	items, err := h.Settings.UpdateWithBrand(patch, services.BrandPatch{
+	items, err := h.Settings.UpdateWithBrand(patch, workspaceapi.BrandPatch{
 		ProductName: body.BrandProductName, HomeSubtitle: body.BrandHomeSubtitle,
 	})
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "brand": h.Settings.Brand()})
+	c.JSON(http.StatusOK, workspaceapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
 }
 
 // requireAdmin writes 403 and returns false unless the session is an admin.

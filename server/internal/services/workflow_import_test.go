@@ -8,6 +8,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/workspace"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 func envelopeJSON(env models.ExportEnvelope) []byte {
@@ -181,8 +183,8 @@ func TestWorkflowImportRetainsDefaultsAndRejectsMaskedSecretAsValue(t *testing.T
 	if err != nil || copy.Defaults == nil || copy.Defaults.Variables[1].Value != "east" {
 		t.Fatalf("copy defaults=%+v %v", copy.Defaults, err)
 	}
-	env.Defaults.Variables[0].Value = SecretMask
-	if _, err = svc.Import(lang.ZH, envelopeJSON(env)); !errors.Is(err, ErrSecretPlaceholderOnNewKey) {
+	env.Defaults.Variables[0].Value = workspace.SecretMask
+	if _, err = svc.Import(lang.ZH, envelopeJSON(env)); !errors.Is(err, workspaceapi.ErrSecretPlaceholderOnNewKey) {
 		t.Fatalf("masked secret accepted: %v", err)
 	}
 }

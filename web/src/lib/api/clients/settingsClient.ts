@@ -1,14 +1,14 @@
 import type { InboxItem } from '../../shared/types'
 import { req, rootWsUrl } from '../httpCore'
 import type {
-  BrandSettings,
   HealthResponse,
   PaginatedResponse,
   PlatformStatusMetrics,
-  SettingItem,
 } from '../apiTypes'
+import type { components } from '../generated/openapi'
 
-type SettingsResponse = { items: SettingItem[]; brand: BrandSettings }
+type SettingsResponse = components['schemas']['WorkspaceSettingsResponse']
+type SettingsPatch = components['schemas']['WorkspaceSettingsPatch']
 
 export const settingsClient = {
   health: () => req<HealthResponse>(`/health`),
@@ -46,7 +46,7 @@ export const settingsClient = {
   },
   // platform settings (scheduling params)
   getSettings: () => req<SettingsResponse>('/settings'),
-  updateSettings: (patch: Record<string, number | string>) =>
+  updateSettings: (patch: SettingsPatch | Record<string, number | string>) =>
     req<SettingsResponse>('/settings', {
       method: 'PUT',
       body: JSON.stringify(patch),

@@ -8,22 +8,22 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/gin-gonic/gin"
 )
 
 // workspaceForAgents loads the workspace for the workspace-level Agent endpoints.
-func (h *Handlers) workspaceForAgents(c *gin.Context) (models.Workspace, bool) {
+func (h *Handlers) workspaceForAgents(c *gin.Context) (workspaceapi.Profile, bool) {
 	if h.Workspace == nil || h.Agents == nil {
 		writeError(c, apperr.New(http.StatusInternalServerError, apperr.AgentServiceUnavailable, "agent service unavailable", nil))
-		return models.Workspace{}, false
+		return workspaceapi.Profile{}, false
 	}
 	p, err := h.Workspace.Workspace()
 	if err != nil {
 		writeWorkspaceErr(c, err)
-		return models.Workspace{}, false
+		return workspaceapi.Profile{}, false
 	}
 	return p, true
 }
