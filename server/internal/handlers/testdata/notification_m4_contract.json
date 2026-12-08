@@ -1,0 +1,328 @@
+{
+  "after_mark_all": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "allCount": 3,
+      "items": [],
+      "page": 1,
+      "pageSize": 20,
+      "readCount": 3,
+      "total": 0,
+      "unreadCount": 0
+    }
+  },
+  "after_mark_read": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "allCount": 3,
+      "items": [
+        {
+          "beforeBaseline": false,
+          "finishedApprox": "2026-08-10T12:00:03Z",
+          "runId": "later-z",
+          "startedAt": "2026-08-10T12:00:02Z",
+          "status": "failed",
+          "title": "ship · failed",
+          "titleNeutral": true,
+          "unread": true,
+          "workflowName": "ship"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "readCount": 2,
+      "total": 1,
+      "unreadCount": 1
+    }
+  },
+  "anonymous_list": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "bad_filters_and_pagination_default": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "allCount": 3,
+      "items": [
+        {
+          "beforeBaseline": false,
+          "finishedApprox": "2026-08-10T12:00:03Z",
+          "runId": "later-z",
+          "startedAt": "2026-08-10T12:00:02Z",
+          "status": "failed",
+          "title": "ship · failed",
+          "titleNeutral": true,
+          "unread": true,
+          "workflowName": "ship"
+        },
+        {
+          "beforeBaseline": false,
+          "finishedApprox": "2026-08-10T12:00:03Z",
+          "runId": "later-a",
+          "startedAt": "2026-08-10T12:00:01Z",
+          "status": "completed",
+          "title": "ship",
+          "titleNeutral": false,
+          "unread": true,
+          "workflowName": "ship"
+        },
+        {
+          "beforeBaseline": true,
+          "finishedApprox": "2026-08-10T12:00:00Z",
+          "runId": "at-baseline",
+          "startedAt": "2026-08-10T11:59:59Z",
+          "status": "completed",
+          "title": "at-baseline",
+          "titleNeutral": false,
+          "unread": false,
+          "workflowName": ""
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "readCount": 1,
+      "total": 3,
+      "unreadCount": 2
+    }
+  },
+  "cross_origin_mark_all": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "first_empty_list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "allCount": 0,
+      "items": [],
+      "page": 1,
+      "pageSize": 20,
+      "readCount": 0,
+      "total": 0,
+      "unreadCount": 0
+    }
+  },
+  "list_with_history_and_tie": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "allCount": 3,
+      "items": [
+        {
+          "beforeBaseline": false,
+          "finishedApprox": "2026-08-10T12:00:03Z",
+          "runId": "later-z",
+          "startedAt": "2026-08-10T12:00:02Z",
+          "status": "failed",
+          "title": "ship · failed",
+          "titleNeutral": true,
+          "unread": true,
+          "workflowName": "ship"
+        },
+        {
+          "beforeBaseline": false,
+          "finishedApprox": "2026-08-10T12:00:03Z",
+          "runId": "later-a",
+          "startedAt": "2026-08-10T12:00:01Z",
+          "status": "completed",
+          "title": "ship",
+          "titleNeutral": false,
+          "unread": true,
+          "workflowName": "ship"
+        },
+        {
+          "beforeBaseline": true,
+          "finishedApprox": "2026-08-10T12:00:00Z",
+          "runId": "at-baseline",
+          "startedAt": "2026-08-10T11:59:59Z",
+          "status": "completed",
+          "title": "at-baseline",
+          "titleNeutral": false,
+          "unread": false,
+          "workflowName": ""
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "readCount": 1,
+      "total": 3,
+      "unreadCount": 2
+    }
+  },
+  "malformed_mark_read": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "mark_all": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "mark_all_twice": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "mark_read": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "mark_read_twice": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "mark_unknown_id": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "missing_run_id": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "notification_run_required",
+      "error": "runId required",
+      "message": "runId required"
+    }
+  },
+  "past_end_empty_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "allCount": 3,
+      "items": [],
+      "page": 10,
+      "pageSize": 3,
+      "readCount": 1,
+      "total": 3,
+      "unreadCount": 2
+    }
+  },
+  "read_filter": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "allCount": 3,
+      "items": [
+        {
+          "beforeBaseline": true,
+          "finishedApprox": "2026-08-10T12:00:00Z",
+          "runId": "at-baseline",
+          "startedAt": "2026-08-10T11:59:59Z",
+          "status": "completed",
+          "title": "at-baseline",
+          "titleNeutral": false,
+          "unread": false,
+          "workflowName": ""
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "readCount": 1,
+      "total": 1,
+      "unreadCount": 2
+    }
+  },
+  "unavailable_list": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "notifications_unavailable",
+      "error": "notifications unavailable",
+      "message": "notifications unavailable"
+    }
+  },
+  "unavailable_mark_all": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "notifications_unavailable",
+      "error": "notifications unavailable",
+      "message": "notifications unavailable"
+    }
+  },
+  "unavailable_mark_read": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "notifications_unavailable",
+      "error": "notifications unavailable",
+      "message": "notifications unavailable"
+    }
+  },
+  "unread_filter_and_second_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "allCount": 3,
+      "items": [
+        {
+          "beforeBaseline": false,
+          "finishedApprox": "2026-08-10T12:00:03Z",
+          "runId": "later-a",
+          "startedAt": "2026-08-10T12:00:01Z",
+          "status": "completed",
+          "title": "ship",
+          "titleNeutral": false,
+          "unread": true,
+          "workflowName": "ship"
+        }
+      ],
+      "page": 2,
+      "pageSize": 1,
+      "readCount": 1,
+      "total": 2,
+      "unreadCount": 2
+    }
+  }
+}
