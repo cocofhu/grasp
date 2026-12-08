@@ -6,7 +6,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/crypto"
+	"github.com/cocofhu/grasp/internal/credential"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
@@ -165,19 +166,15 @@ func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) 
 	return nil
 }
 
-func (s *ModelConnectionService) modelCredential(id string) (models.Credential, error) {
-	var credential models.Credential
-	if err := s.db.First(&credential, "id = ?", strings.TrimSpace(id)).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return credential, ErrCredentialNotFound
-		}
-		return credential, err
+func (s *ModelConnectionService) modelCredential(id string) (credentialapi.ModelCredential, error) {
+	account, err := credential.New(s.db).ModelCredential(strings.TrimSpace(id), "")
+	if err != nil {
+		return account, err
 	}
-	purpose, _, _, _ := credentialDomain(credential)
-	if !currentCredential(credential) || purpose != string(models.CredentialPurposeModelAPI) {
-		return credential, fmt.Errorf("model connection requires a model_api credential")
+	if !account.Current || account.Purpose != models.CredentialPurposeModelAPI {
+		return account, fmt.Errorf("model connection requires a model_api credential")
 	}
-	return credential, nil
+	return account, nil
 }
 
 // Resolve expands a named configuration or validates its concrete internal source.
@@ -204,7 +201,7 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 		concrete, err := s.Resolve(backend, configuration.Binding)
 		return concrete, err
 	}
-	var credential models.Credential
+	var account credentialapi.ModelCredential
 	var err error
 	if binding.Kind == models.ModelBindingConnection {
 		connection, getErr := s.Get(binding.ConnectionID)
@@ -215,17 +212,11 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 		if connection.State != models.ModelRoutingStateActive {
 			return resolved, fmt.Errorf("%w: connection is not active", ErrModelBindingInvalid)
 		}
-		credential, err = s.modelCredential(connection.CredentialID)
+		account, err = s.modelCredential(connection.CredentialID)
 	} else if binding.Kind == models.ModelBindingPlatform {
-		err = s.db.First(&credential, "id = ?", binding.CredentialID).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			err = ErrCredentialNotFound
-		}
-		if err == nil {
-			purpose, _, tool, _ := credentialDomain(credential)
-			if !currentCredential(credential) || purpose != string(models.CredentialPurposeToolAuth) || tool != backend {
-				err = fmt.Errorf("platform credential does not match coding tool")
-			}
+		account, err = credential.New(s.db).ModelCredential(binding.CredentialID, backend)
+		if err == nil && (!account.Current || account.Purpose != models.CredentialPurposeToolAuth || !account.MatchesTool) {
+			err = fmt.Errorf("platform credential does not match coding tool")
 		}
 	} else {
 		return resolved, fmt.Errorf("%w: concrete binding is required", ErrModelBindingInvalid)
@@ -245,14 +236,14 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 			return resolved, err
 		}
 	}
-	if !credential.Enabled || credential.RevokedAt != nil || strings.TrimSpace(credential.ValueEnc) == "" {
+	if !account.Enabled || account.RevokedAt != nil || !account.HasNonBlankSecret {
 		return resolved, fmt.Errorf("%w: credential is cleared, revoked or disabled", ErrModelBindingInvalid)
 	}
-	secret, err := crypto.Decrypt(credential.ValueEnc)
+	secret, err := account.DecryptSecret()
 	if err != nil || strings.TrimSpace(secret) == "" {
 		return resolved, fmt.Errorf("%w: credential could not be decrypted", ErrModelBindingInvalid)
 	}
-	_, _, _, resolved.SecretKind = credentialDomain(credential)
+	resolved.SecretKind = string(account.SecretKind)
 	if binding.Kind == models.ModelBindingConnection || resolved.Backend != models.AcpBackendCodex {
 		if resolved.SecretKind != string(models.CredentialSecretKindAPIKey) && resolved.SecretKind != string(models.CredentialSecretKindToken) {
 			return resolved, fmt.Errorf("%w: credential has an incompatible secret kind", ErrModelBindingInvalid)
@@ -260,7 +251,7 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 	} else if resolved.SecretKind != string(models.CredentialSecretKindLoginFile) {
 		return resolved, fmt.Errorf("%w: Codex requires a login file", ErrModelBindingInvalid)
 	}
-	resolved.CredentialID, resolved.SecretRevision, resolved.Secret = credential.ID, credential.SecretRevision, secret
+	resolved.CredentialID, resolved.SecretRevision, resolved.Secret = account.ID, account.SecretRevision, secret
 	return resolved, nil
 }
 

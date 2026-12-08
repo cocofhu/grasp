@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -63,7 +63,7 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	if err == nil || resolved.Secret != "" {
 		t.Fatalf("configuration did not fail closed: %+v %v", resolved, err)
 	}
-	var stored models.Credential
+	var stored credentialtest.Record
 	if err := hn.db.First(&stored, "id = ?", created.ID).Error; err == nil {
 		t.Fatal("removed account row remained")
 	}
