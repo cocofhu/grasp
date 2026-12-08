@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
 type statusSteerer struct{ status sandbox.SteerStatus }
@@ -17,14 +18,14 @@ func (f statusSteerer) Steer(context.Context, uint, string, []models.PromptImage
 
 func TestSteerSandboxTurn(t *testing.T) {
 	ctx := context.Background()
-	if got := steerSandboxTurn(ctx, struct{}{}, 1, "x", nil); got != chatsession.SteerRejected {
+	if got := soloflow.SteerSandboxTurn(ctx, struct{}{}, 1, "x", nil); got != chatsession.SteerRejected {
 		t.Fatalf("backend without steer = %v", got)
 	}
 	steerer := statusSteerer{status: sandbox.SteerNoTurn}
-	if got := steerSandboxTurn(ctx, steerer, 0, "x", nil); got != chatsession.SteerRejected {
+	if got := soloflow.SteerSandboxTurn(ctx, steerer, 0, "x", nil); got != chatsession.SteerRejected {
 		t.Fatalf("no sandbox = %v", got)
 	}
-	if got := steerSandboxTurn(ctx, steerer, 1, "x", nil); got != chatsession.SteerDeferred {
+	if got := soloflow.SteerSandboxTurn(ctx, steerer, 1, "x", nil); got != chatsession.SteerDeferred {
 		t.Fatalf("no turn = %v", got)
 	}
 	svc := &SandboxService{live: map[uint]*liveSandbox{}}

@@ -1,4 +1,4 @@
-package services
+package soloflow
 
 import (
 	"context"
@@ -15,9 +15,9 @@ type turnSteerer interface {
 	Steer(ctx context.Context, id uint, text string, images []models.PromptImage) (sandbox.SteerStatus, error)
 }
 
-// steerSandboxTurn delivers text into sandbox id's running turn and maps the
+// SteerSandboxTurn delivers text into the sandbox's running turn and maps the
 // bridge's answer onto the chatsession contract.
-func steerSandboxTurn(ctx context.Context, backend any, id uint, text string, images []models.PromptImage) chatsession.SteerResult {
+func SteerSandboxTurn(ctx context.Context, backend any, id uint, text string, images []models.PromptImage) chatsession.SteerResult {
 	st, ok := backend.(turnSteerer)
 	if !ok || id == 0 {
 		return chatsession.SteerRejected

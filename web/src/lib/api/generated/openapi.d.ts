@@ -388,6 +388,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/embed-api/solo/{runId}/turns/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel the active Solo turn and clear its waiting queue */
+        post: operations["cancelSoloEmbedTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/solo/{runId}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Apply the order of the waiting Solo turns */
+        put: operations["reorderSoloEmbedQueue"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/solo/{runId}/queue/{turnId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a waiting Solo turn */
+        delete: operations["removeSoloEmbedQueuedTurn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/solo/{runId}/queue/{turnId}/steer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Steer a waiting Solo turn into the active worker */
+        post: operations["steerSoloEmbedQueuedTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/embed-api/solo/{runId}/references/search": {
         parameters: {
             query?: never;
@@ -1052,6 +1120,74 @@ export interface paths {
         get: operations["getPlatformStatus"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/turns/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel the active Solo turn and clear its waiting queue */
+        post: operations["cancelSoloTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Apply the order of the waiting Solo turns */
+        put: operations["reorderSoloQueue"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/queue/{turnId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a waiting Solo turn */
+        delete: operations["removeSoloQueuedTurn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/queue/{turnId}/steer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Steer a waiting Solo turn into the active worker */
+        post: operations["steerSoloQueuedTurn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2449,6 +2585,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SoloQueueOrder: {
+            ids?: string[] | null;
+        } | null;
+        SoloQueueAcknowledged: {
+            /** @enum {boolean} */
+            ok: true;
+        };
+        SoloQueueSteered: {
+            /** @enum {string} */
+            steer: "joined" | "next" | "queued";
+        };
+        SoloQueueEmbedInvalid: {
+            /** @enum {string} */
+            code: "embed_session_invalid";
+            /** @enum {string} */
+            error: "invalid_session";
+            message: string;
+        };
         SandboxView: {
             id: number;
             name: string;
@@ -3779,6 +3933,29 @@ export interface components {
         };
     };
     responses: {
+        /** @description The drawer credential is absent or outside the currently owned Solo sandbox scope. */
+        SoloQueueEmbedUnauthorized: {
+            headers: {
+                "Cache-Control": components["headers"]["IdentityNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SoloQueueEmbedInvalid"];
+            };
+        };
+        /** @description The Solo service is unavailable or the server is draining. */
+        SoloQueueUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"] & {
+                    /** @enum {string} */
+                    status?: "shutting_down";
+                    grace_remaining_seconds?: number;
+                };
+            };
+        };
         /** @description Sandbox transport or request could not be established. */
         SandboxTransportTextFailure: {
             headers: {
@@ -4747,6 +4924,12 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The owned Solo session. */
+        SoloQueueSessionID: string;
+        /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
+        SoloQueueEmbedRunID: string;
+        /** @description The original queued turn identifier. */
+        SoloQueueTurnID: string;
         /** @description Sandbox record ID. */
         SandboxReadID: number;
         ReferenceLaneQuery: components["schemas"]["ReferenceSearchLane"];
@@ -5936,6 +6119,194 @@ export interface operations {
             404: components["responses"]["ReferenceSearchFailure"];
             500: components["responses"]["ReferenceSearchFailure"];
             503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    cancelSoloEmbedTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
+                runId: components["parameters"]["SoloQueueEmbedRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation and pending cleanup were requested. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueAcknowledged"];
+                };
+            };
+            401: components["responses"]["SoloQueueEmbedUnauthorized"];
+            /** @description The Solo session is missing or belongs to another user. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    reorderSoloEmbedQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
+                runId: components["parameters"]["SoloQueueEmbedRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoloQueueOrder"];
+            };
+        };
+        responses: {
+            /** @description The waiting order was accepted. An absent worker accepts a syntactically valid request as a no-op. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueAcknowledged"];
+                };
+            };
+            /** @description The JSON body cannot be decoded. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["SoloQueueEmbedUnauthorized"];
+            /** @description The Solo session is missing or belongs to another user. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The submitted order does not list exactly the current waiting turns of an existing worker. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    removeSoloEmbedQueuedTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
+                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description The original queued turn identifier. */
+                turnId: components["parameters"]["SoloQueueTurnID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A waiting turn was removed. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueAcknowledged"];
+                };
+            };
+            401: components["responses"]["SoloQueueEmbedUnauthorized"];
+            /** @description The session is missing or not owned by the caller, or no worker was found for the requested turn. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The turn is active or absent from an existing worker queue. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    steerSoloEmbedQueuedTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
+                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description The original queued turn identifier. */
+                turnId: components["parameters"]["SoloQueueTurnID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The original worker determined how to handle the turn. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueSteered"];
+                };
+            };
+            401: components["responses"]["SoloQueueEmbedUnauthorized"];
+            /** @description The Solo session or requested waiting turn could not be found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The queue transition could not be applied. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
         };
     };
     searchSoloEmbedReferences: {
@@ -7443,6 +7814,190 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
+        };
+    };
+    cancelSoloTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation and pending cleanup were requested. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueAcknowledged"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The Solo session is missing or belongs to another user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["SoloQueueUnavailable"];
+        };
+    };
+    reorderSoloQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoloQueueOrder"];
+            };
+        };
+        responses: {
+            /** @description The waiting order was accepted. An absent worker accepts a syntactically valid request as a no-op. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueAcknowledged"];
+                };
+            };
+            /** @description The JSON body cannot be decoded. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The Solo session is missing or belongs to another user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The submitted order does not list exactly the current waiting turns of an existing worker. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["SoloQueueUnavailable"];
+        };
+    };
+    removeSoloQueuedTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+                /** @description The original queued turn identifier. */
+                turnId: components["parameters"]["SoloQueueTurnID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A waiting turn was removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueAcknowledged"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The session is missing or not owned by the caller, or no worker was found for the requested turn. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The turn is active or absent from an existing worker queue. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["SoloQueueUnavailable"];
+        };
+    };
+    steerSoloQueuedTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Solo session. */
+                id: components["parameters"]["SoloQueueSessionID"];
+                /** @description The original queued turn identifier. */
+                turnId: components["parameters"]["SoloQueueTurnID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The original worker determined how to handle the turn. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoloQueueSteered"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The Solo session or requested waiting turn could not be found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The queue transition could not be applied. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["SoloQueueUnavailable"];
         };
     };
     getSoloTaskInfo: {

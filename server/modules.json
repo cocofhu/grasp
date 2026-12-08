@@ -962,9 +962,11 @@
     "soloflow": {
       "layer": "app",
       "context": "Solo 与会话",
-      "summary": "Solo 专用的沙箱会话编排",
+      "summary": "Solo 会话队列与专用沙箱编排",
       "paths": [
-        "internal/services/sandbox_solo*.go"
+        "internal/services/sandbox_solo*.go",
+        "internal/soloflow",
+        "internal/soloflow/api"
       ],
       "routes": [
         "/api/solo/sessions/:id/chat",
@@ -984,6 +986,7 @@
       "tables": [],
       "deps": [
         "agentcatalog",
+        "chatcmd",
         "chatsession",
         "mcp",
         "modelconfig",

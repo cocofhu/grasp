@@ -48,6 +48,9 @@ tags:
   - name: sandbox
     description: Sandbox observation and admission capacity
 
+  - name: soloflow
+    description: Solo turn execution and its waiting queue
+
 paths:
   /sandboxes:
     get:
@@ -674,6 +677,129 @@ paths:
         '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /embed-api/solo/{runId}/turns/cancel:
+    servers: [{url: /}]
+    post:
+      operationId: cancelSoloEmbedTurn
+      tags: [soloflow]
+      summary: Cancel the active Solo turn and clear its waiting queue
+      security: [{SoloEmbedBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      responses:
+        '200':
+          description: Cancellation and pending cleanup were requested.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueAcknowledged'}
+        '401': {$ref: '#/components/responses/SoloQueueEmbedUnauthorized'}
+        '404':
+          description: The Solo session is missing or belongs to another user.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /embed-api/solo/{runId}/queue:
+    servers: [{url: /}]
+    put:
+      operationId: reorderSoloEmbedQueue
+      tags: [soloflow]
+      summary: Apply the order of the waiting Solo turns
+      security: [{SoloEmbedBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SoloQueueOrder'}
+      responses:
+        '200':
+          description: The waiting order was accepted. An absent worker accepts a syntactically valid request as a no-op.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueAcknowledged'}
+        '401': {$ref: '#/components/responses/SoloQueueEmbedUnauthorized'}
+        '400':
+          description: The JSON body cannot be decoded.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The Solo session is missing or belongs to another user.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The submitted order does not list exactly the current waiting turns of an existing worker.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /embed-api/solo/{runId}/queue/{turnId}:
+    servers: [{url: /}]
+    delete:
+      operationId: removeSoloEmbedQueuedTurn
+      tags: [soloflow]
+      summary: Remove a waiting Solo turn
+      security: [{SoloEmbedBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+        - {$ref: '#/components/parameters/SoloQueueTurnID'}
+      responses:
+        '200':
+          description: A waiting turn was removed.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueAcknowledged'}
+        '401': {$ref: '#/components/responses/SoloQueueEmbedUnauthorized'}
+        '404':
+          description: The session is missing or not owned by the caller, or no worker was found for the requested turn.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The turn is active or absent from an existing worker queue.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /embed-api/solo/{runId}/queue/{turnId}/steer:
+    servers: [{url: /}]
+    post:
+      operationId: steerSoloEmbedQueuedTurn
+      tags: [soloflow]
+      summary: Steer a waiting Solo turn into the active worker
+      security: [{SoloEmbedBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+        - {$ref: '#/components/parameters/SoloQueueTurnID'}
+      responses:
+        '200':
+          description: The original worker determined how to handle the turn.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueSteered'}
+        '401': {$ref: '#/components/responses/SoloQueueEmbedUnauthorized'}
+        '404':
+          description: The Solo session or requested waiting turn could not be found.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The queue transition could not be applied.
+          headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
   /embed-api/solo/{runId}/references/search:
     servers: [{url: /}]
     get:
@@ -1774,6 +1900,121 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ArtifactError'}
+  /solo/sessions/{id}/turns/cancel:
+    post:
+      operationId: cancelSoloTurn
+      tags: [soloflow]
+      summary: Cancel the active Solo turn and clear its waiting queue
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      responses:
+        '200':
+          description: Cancellation and pending cleanup were requested.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueAcknowledged'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The Solo session is missing or belongs to another user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
+  /solo/sessions/{id}/queue:
+    put:
+      operationId: reorderSoloQueue
+      tags: [soloflow]
+      summary: Apply the order of the waiting Solo turns
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SoloQueueOrder'}
+      responses:
+        '200':
+          description: The waiting order was accepted. An absent worker accepts a syntactically valid request as a no-op.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueAcknowledged'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '400':
+          description: The JSON body cannot be decoded.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The Solo session is missing or belongs to another user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The submitted order does not list exactly the current waiting turns of an existing worker.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
+  /solo/sessions/{id}/queue/{turnId}:
+    delete:
+      operationId: removeSoloQueuedTurn
+      tags: [soloflow]
+      summary: Remove a waiting Solo turn
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+        - {$ref: '#/components/parameters/SoloQueueTurnID'}
+      responses:
+        '200':
+          description: A waiting turn was removed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueAcknowledged'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The session is missing or not owned by the caller, or no worker was found for the requested turn.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The turn is active or absent from an existing worker queue.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
+  /solo/sessions/{id}/queue/{turnId}/steer:
+    post:
+      operationId: steerSoloQueuedTurn
+      tags: [soloflow]
+      summary: Steer a waiting Solo turn into the active worker
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/SoloQueueSessionID'}
+        - {$ref: '#/components/parameters/SoloQueueTurnID'}
+      responses:
+        '200':
+          description: The original worker determined how to handle the turn.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoloQueueSteered'}
+        '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The Solo session or requested waiting turn could not be found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The queue transition could not be applied.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
   /solo/sessions/{id}/task-info:
     parameters:
       - name: id
@@ -5495,6 +5736,23 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    SoloQueueEmbedUnauthorized:
+      description: The drawer credential is absent or outside the currently owned Solo sandbox scope.
+      headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SoloQueueEmbedInvalid'}
+    SoloQueueUnavailable:
+      description: The Solo service is unavailable or the server is draining.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/ArtifactError'}
+              - type: object
+                properties:
+                  status: {type: string, enum: [shutting_down]}
+                  grace_remaining_seconds: {type: integer}
     SandboxTransportTextFailure:
       description: Sandbox transport or request could not be established.
       content:
@@ -6102,6 +6360,24 @@ components:
     V1ArtifactContentTypeOptions:
       schema: { type: string, enum: [nosniff] }
   parameters:
+    SoloQueueSessionID:
+      name: id
+      in: path
+      required: true
+      description: The owned Solo session.
+      schema: {type: string}
+    SoloQueueEmbedRunID:
+      name: runId
+      in: path
+      required: true
+      description: Run identifier of the sandbox currently bound to the Solo drawer.
+      schema: {type: string}
+    SoloQueueTurnID:
+      name: turnId
+      in: path
+      required: true
+      description: The original queued turn identifier.
+      schema: {type: string}
     SandboxReadID:
       name: id
       in: path
@@ -6382,6 +6658,31 @@ components:
         example: run
 
   schemas:
+    SoloQueueOrder:
+      type: object
+      nullable: true
+      properties:
+        ids:
+          type: array
+          nullable: true
+          items: {type: string}
+    SoloQueueAcknowledged:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean, enum: [true]}
+    SoloQueueSteered:
+      type: object
+      required: [steer]
+      properties:
+        steer: {type: string, enum: [joined, next, queued]}
+    SoloQueueEmbedInvalid:
+      type: object
+      required: [code, error, message]
+      properties:
+        code: {type: string, enum: [embed_session_invalid]}
+        error: {type: string, enum: [invalid_session]}
+        message: {type: string}
     SandboxView:
       type: object
       required: [id, name, profile, purpose, status, createdAt, updatedAt, containerStatus, busy, connected, hasCodeServer, hasAcp]
