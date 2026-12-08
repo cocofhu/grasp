@@ -312,27 +312,14 @@ export interface CredentialsResponse {
   items: CredentialItem[]
 }
 
-export interface CredentialPutBody {
+type WorkspaceCredentialInput = components['schemas']['WorkspaceCredentialInput']
+
+export interface CredentialPutBody extends WorkspaceCredentialInput {
   purpose?: CredentialItem['purpose']
-  issuer?: string
-  toolId?: string
   secretKind?: CredentialItem['secretKind']
-  type?: string
-  name?: string
-  target?: string
-  targetType?: string
-  targetId?: string
-  provider?: string
-  /** Git hosting origin; HTTPS is assumed when no scheme is supplied. */
-  host?: string
-  envKey?: string
-  /** Empty values keep an existing secret; clear/delete removes it. */
-  value?: string
-  /** SSH keys only. Omitted keeps the stored text; an empty string clears it. */
-  knownHosts?: string
   metadata?: Record<string, unknown>
   enabled?: boolean
-  clear?: boolean
+  knownHosts?: string
 }
 
 export interface GitHubDeviceLoginStatus {

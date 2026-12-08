@@ -564,6 +564,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a portable workflow as a new draft */
+        post: operations["importWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List current credentials and read-only workflow keys */
+        get: operations["listWorkspaceCredentials"];
+        put?: never;
+        /** Store a workspace credential */
+        post: operations["createWorkspaceCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/credentials/{credentialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a current workspace credential */
+        put: operations["updateWorkspaceCredential"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Apply the same credential update through PATCH */
+        patch: operations["patchWorkspaceCredential"];
+        trace?: never;
+    };
     "/workflows/from-baseline": {
         parameters: {
             query?: never;
@@ -4320,6 +4375,173 @@ export interface components {
         Error: {
             error: string;
         };
+        WorkspaceWorkflowCredentialError: {
+            /** @description Legacy message or symbolic error alias. */
+            error: string;
+            /** @description Registered apperr.Code identifier. */
+            code: string;
+            message: string;
+            params?: {
+                [key: string]: unknown;
+            };
+        };
+        PortableWorkflowImport: {
+            /** @enum {integer} */
+            schemaVersion: 1;
+            /** Format: date-time */
+            exportedAt?: string | null;
+            name: string;
+            description?: string;
+            needsRepo?: boolean;
+            defaults?: components["schemas"]["PortableWorkflowDefaults"];
+            graph: {
+                nodes: components["schemas"]["PortableWorkflowNode"][];
+                edges: components["schemas"]["PortableWorkflowEdge"][];
+                variables?: components["schemas"]["PortableWorkflowVariable"][] | null;
+                language?: string;
+            };
+        };
+        PortableWorkflowNode: {
+            id: string;
+            type: string;
+            label?: string;
+            position?: {
+                x?: number;
+                y?: number;
+            };
+            config?: {
+                [key: string]: unknown;
+            } | null;
+            checkpoint?: boolean;
+            language?: string;
+            caps?: components["schemas"]["SoloAgentCapabilities"];
+        };
+        PortableWorkflowEdge: {
+            id: string;
+            source: string;
+            sourceHandle?: string;
+            target: string;
+            when?: string;
+            label?: string;
+            /** @enum {string} */
+            kind?: "success" | "failure" | "rollback";
+            carry?: string[];
+            maxAttempts?: number;
+        };
+        PortableWorkflowVariable: {
+            name: string;
+            type: string;
+            value?: unknown;
+            desc?: string;
+            ask?: boolean;
+            required?: boolean;
+            editable?: boolean;
+            options?: string;
+        };
+        PortableWorkflowDefaults: {
+            variables: (components["schemas"]["PortableWorkflowVariable"] & {
+                secret?: boolean;
+            })[] | null;
+            repos?: {
+                projectId: string;
+                branch?: string;
+            }[];
+        } | null;
+        ImportedWorkflow: {
+            id: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            status: "draft";
+            version: number;
+            publishedVersion: number;
+            defaults: components["schemas"]["PortableWorkflowDefaults"];
+            needsRepo: boolean;
+            showOnHome: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            lastRunAt: string | null;
+            nodes: components["schemas"]["ImportedWorkflowNode"][];
+            edges: components["schemas"]["PortableWorkflowEdge"][];
+            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
+            language: string;
+        };
+        ImportedWorkflowNode: {
+            id: string;
+            type: string;
+            label: string;
+            position: {
+                x: number;
+                y: number;
+            };
+            config: {
+                [key: string]: unknown;
+            };
+            checkpoint: boolean;
+            caps?: components["schemas"]["SoloAgentCapabilities"];
+        };
+        WorkspaceCredentialInput: {
+            purpose?: string;
+            issuer?: string;
+            toolId?: string;
+            secretKind?: string;
+            /** @description Git hosting origin; HTTPS is assumed when no scheme is supplied. */
+            host?: string;
+            type?: string;
+            provider?: string;
+            name?: string;
+            target?: string;
+            targetType?: string;
+            targetId?: string;
+            envKey?: string;
+            /** @description For updates, omit or leave blank to preserve the stored secret unless clear is true. */
+            value?: string;
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+            enabled?: boolean | null;
+            clear?: boolean;
+            /** @description SSH keys only. Omit or send null to retain the stored text; an empty string clears it. */
+            knownHosts?: string | null;
+        };
+        WorkspaceCredentialView: {
+            id: string;
+            purpose?: string;
+            issuer?: string;
+            toolId?: string;
+            secretKind?: string;
+            host?: string;
+            type: string;
+            provider?: string;
+            name: string;
+            target?: string;
+            targetType?: string;
+            targetId?: string;
+            envKey?: string;
+            knownHosts?: string;
+            masked?: string;
+            source?: string;
+            /** Format: int64 */
+            secretRevision: number;
+            configured: boolean;
+            enabled: boolean;
+            /** Format: date-time */
+            revokedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            metadata?: {
+                [key: string]: unknown;
+            };
+            codexLogin?: {
+                email?: string;
+                /** Format: date-time */
+                lastRefresh?: string;
+                status: string;
+            };
+        };
         CreateBaselineWorkflowRequest: {
             /** @description Required workflow display name; trimmed and unique */
             name: string;
@@ -4377,6 +4599,24 @@ export interface components {
         };
     };
     responses: {
+        /** @description Request could not be completed */
+        WorkspaceWorkflowCredentialError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["WorkspaceWorkflowCredentialError"];
+            };
+        };
+        /** @description The resulting credential metadata and masked value */
+        WorkspaceCredentialView: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["WorkspaceCredentialView"];
+            };
+        };
         /** @description The workspace and queue are recovering, Solo is unavailable, or the server is draining. */
         SoloSubmitUnavailable: {
             headers: {
@@ -7088,6 +7328,140 @@ export interface operations {
             429: components["responses"]["ReferenceSearchFailure"];
             500: components["responses"]["ReferenceSearchFailure"];
             503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    importWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortableWorkflowImport"];
+            };
+        };
+        responses: {
+            /** @description New draft and its first working version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportedWorkflow"];
+                };
+            };
+            400: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["WorkspaceWorkflowCredentialError"];
+            403: components["responses"]["WorkspaceWorkflowCredentialError"];
+            500: components["responses"]["WorkspaceWorkflowCredentialError"];
+            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+        };
+    };
+    listWorkspaceCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Credential metadata and masked values */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WorkspaceCredentialView"][];
+                    };
+                };
+            };
+            401: components["responses"]["WorkspaceWorkflowCredentialError"];
+            403: components["responses"]["WorkspaceWorkflowCredentialError"];
+            500: components["responses"]["WorkspaceWorkflowCredentialError"];
+            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+        };
+    };
+    createWorkspaceCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCredentialInput"] & {
+                    purpose: string;
+                    name: string;
+                    value: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["WorkspaceCredentialView"];
+            400: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["WorkspaceWorkflowCredentialError"];
+            403: components["responses"]["WorkspaceWorkflowCredentialError"];
+            409: components["responses"]["WorkspaceWorkflowCredentialError"];
+            412: components["responses"]["WorkspaceWorkflowCredentialError"];
+            500: components["responses"]["WorkspaceWorkflowCredentialError"];
+            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+        };
+    };
+    updateWorkspaceCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCredentialInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["WorkspaceCredentialView"];
+            400: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["WorkspaceWorkflowCredentialError"];
+            403: components["responses"]["WorkspaceWorkflowCredentialError"];
+            404: components["responses"]["WorkspaceWorkflowCredentialError"];
+            409: components["responses"]["WorkspaceWorkflowCredentialError"];
+            412: components["responses"]["WorkspaceWorkflowCredentialError"];
+            500: components["responses"]["WorkspaceWorkflowCredentialError"];
+            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+        };
+    };
+    patchWorkspaceCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCredentialInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["WorkspaceCredentialView"];
+            400: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["WorkspaceWorkflowCredentialError"];
+            403: components["responses"]["WorkspaceWorkflowCredentialError"];
+            404: components["responses"]["WorkspaceWorkflowCredentialError"];
+            409: components["responses"]["WorkspaceWorkflowCredentialError"];
+            412: components["responses"]["WorkspaceWorkflowCredentialError"];
+            500: components["responses"]["WorkspaceWorkflowCredentialError"];
+            503: components["responses"]["WorkspaceWorkflowCredentialError"];
         };
     };
     createWorkflowFromBaseline: {

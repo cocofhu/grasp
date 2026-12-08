@@ -49,6 +49,12 @@ var codingToolAuth = map[string]ToolAuth{
 	{{ end -}}
 }
 
+var codingToolPlatformAuth = map[string]bool{
+   {{ range .Tools }}{{ if platformMode .Capability.Modes -}}
+   {{ printf "%q" .ID }}: true,
+   {{ end }}{{ end -}}
+}
+
 var codingToolCredentialAliases = map[string]string{
 	{{ range .Tools }}{{ $tool := . }}{{ range .Credential.ProviderAliases -}}
 	{{ printf "%q" . }}: {{ printf "%q" $tool.ID }},

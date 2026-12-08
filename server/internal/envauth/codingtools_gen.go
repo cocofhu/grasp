@@ -48,6 +48,17 @@ var codingToolAuth = map[string]ToolAuth{
 	},
 }
 
+var codingToolPlatformAuth = map[string]bool{
+	"cursor":           true,
+	"claude_code":      true,
+	"codebuddy":        true,
+	"trae":             true,
+	"opencode":         true,
+	"codex":            true,
+	"deepseek_harness": true,
+	"kimi_code":        true,
+}
+
 var codingToolCredentialAliases = map[string]string{
 	"claude":    "claude_code",
 	"anthropic": "claude_code",

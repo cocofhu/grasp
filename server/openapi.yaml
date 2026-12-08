@@ -1004,6 +1004,181 @@ paths:
         '429': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /workflows/import:
+    post:
+      operationId: importWorkflow
+      tags:
+      - workflow
+      summary: Import a portable workflow as a new draft
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PortableWorkflowImport'
+      responses:
+        '200':
+          description: New draft and its first working version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportedWorkflow'
+        '400':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials:
+    get:
+      operationId: listWorkspaceCredentials
+      tags:
+      - credential
+      summary: List current credentials and read-only workflow keys
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Credential metadata and masked values
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WorkspaceCredentialView'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+    post:
+      operationId: createWorkspaceCredential
+      tags:
+      - credential
+      summary: Store a workspace credential
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/WorkspaceCredentialInput'
+              - type: object
+                required:
+                - purpose
+                - name
+                - value
+                properties:
+                  purpose:
+                    type: string
+                  name:
+                    type: string
+                  value:
+                    type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkspaceCredentialView'
+        '400':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '409':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '412':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+  /workspace/credentials/{credentialId}:
+    parameters:
+    - name: credentialId
+      in: path
+      required: true
+      schema:
+        type: string
+    put:
+      operationId: updateWorkspaceCredential
+      tags:
+      - credential
+      summary: Update a current workspace credential
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceCredentialInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkspaceCredentialView'
+        '400':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '409':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '412':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+    patch:
+      operationId: patchWorkspaceCredential
+      tags:
+      - credential
+      summary: Apply the same credential update through PATCH
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceCredentialInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkspaceCredentialView'
+        '400':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '401':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '403':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '404':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '409':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '412':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '500':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
+        '503':
+          $ref: '#/components/responses/WorkspaceWorkflowCredentialError'
   /workflows/from-baseline:
     post:
       operationId: createWorkflowFromBaseline
@@ -6369,6 +6544,18 @@ components:
       name: X-Gate-Share-Token
       description: Raw share credential or an associated drawer credential when supported by the operation.
   responses:
+    WorkspaceWorkflowCredentialError:
+      description: Request could not be completed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WorkspaceWorkflowCredentialError'
+    WorkspaceCredentialView:
+      description: The resulting credential metadata and masked value
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WorkspaceCredentialView'
     SoloSubmitUnavailable:
       description: The workspace and queue are recovering, Solo is unavailable, or the server is draining.
       content:
@@ -9177,6 +9364,390 @@ components:
           type: string
       required: [error]
 
+    WorkspaceWorkflowCredentialError:
+      type: object
+      required:
+      - code
+      - message
+      - error
+      properties:
+        error:
+          type: string
+          description: Legacy message or symbolic error alias.
+        code:
+          type: string
+          description: Registered apperr.Code identifier.
+        message:
+          type: string
+        params:
+          type: object
+          additionalProperties: true
+    PortableWorkflowImport:
+      type: object
+      required:
+      - schemaVersion
+      - name
+      - graph
+      properties:
+        schemaVersion:
+          type: integer
+          enum:
+          - 1
+        exportedAt:
+          type: string
+          format: date-time
+          nullable: true
+        name:
+          type: string
+        description:
+          type: string
+        needsRepo:
+          type: boolean
+        defaults:
+          $ref: '#/components/schemas/PortableWorkflowDefaults'
+        graph:
+          type: object
+          required:
+          - nodes
+          - edges
+          properties:
+            nodes:
+              type: array
+              items:
+                $ref: '#/components/schemas/PortableWorkflowNode'
+            edges:
+              type: array
+              items:
+                $ref: '#/components/schemas/PortableWorkflowEdge'
+            variables:
+              type: array
+              items:
+                $ref: '#/components/schemas/PortableWorkflowVariable'
+              nullable: true
+            language:
+              type: string
+    PortableWorkflowNode:
+      type: object
+      required:
+      - id
+      - type
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        label:
+          type: string
+        position:
+          type: object
+          properties:
+            x:
+              type: number
+            y:
+              type: number
+        config:
+          type: object
+          additionalProperties: true
+          nullable: true
+        checkpoint:
+          type: boolean
+        language:
+          type: string
+        caps:
+          $ref: '#/components/schemas/SoloAgentCapabilities'
+    PortableWorkflowEdge:
+      type: object
+      required:
+      - id
+      - source
+      - target
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+        sourceHandle:
+          type: string
+        target:
+          type: string
+        when:
+          type: string
+        label:
+          type: string
+        kind:
+          type: string
+          enum:
+          - success
+          - failure
+          - rollback
+        carry:
+          type: array
+          items:
+            type: string
+        maxAttempts:
+          type: integer
+    PortableWorkflowVariable:
+      type: object
+      required:
+      - name
+      - type
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        value: {}
+        desc:
+          type: string
+        ask:
+          type: boolean
+        required:
+          type: boolean
+        editable:
+          type: boolean
+        options:
+          type: string
+    PortableWorkflowDefaults:
+      type: object
+      nullable: true
+      required:
+      - variables
+      properties:
+        variables:
+          type: array
+          items:
+            allOf:
+            - $ref: '#/components/schemas/PortableWorkflowVariable'
+            - type: object
+              properties:
+                secret:
+                  type: boolean
+          nullable: true
+        repos:
+          type: array
+          items:
+            type: object
+            required:
+            - projectId
+            properties:
+              projectId:
+                type: string
+              branch:
+                type: string
+    ImportedWorkflow:
+      type: object
+      required:
+      - id
+      - name
+      - description
+      - status
+      - version
+      - publishedVersion
+      - defaults
+      - needsRepo
+      - showOnHome
+      - updatedAt
+      - lastRunAt
+      - nodes
+      - edges
+      - variables
+      - language
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+        version:
+          type: integer
+        publishedVersion:
+          type: integer
+        defaults:
+          $ref: '#/components/schemas/PortableWorkflowDefaults'
+        needsRepo:
+          type: boolean
+        showOnHome:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+        lastRunAt:
+          type: string
+          format: date-time
+          nullable: true
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportedWorkflowNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableWorkflowEdge'
+        variables:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableWorkflowVariable'
+          nullable: true
+        language:
+          type: string
+    ImportedWorkflowNode:
+      type: object
+      required:
+      - id
+      - type
+      - label
+      - position
+      - config
+      - checkpoint
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        label:
+          type: string
+        position:
+          type: object
+          required:
+          - x
+          - y
+          properties:
+            x:
+              type: number
+            y:
+              type: number
+        config:
+          type: object
+          additionalProperties: true
+        checkpoint:
+          type: boolean
+        caps:
+          $ref: '#/components/schemas/SoloAgentCapabilities'
+    WorkspaceCredentialInput:
+      type: object
+      properties:
+        purpose:
+          type: string
+        issuer:
+          type: string
+        toolId:
+          type: string
+        secretKind:
+          type: string
+        host:
+          type: string
+          description: Git hosting origin; HTTPS is assumed when no scheme is supplied.
+        type:
+          type: string
+        provider:
+          type: string
+        name:
+          type: string
+        target:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        envKey:
+          type: string
+        value:
+          type: string
+          writeOnly: true
+          description: For updates, omit or leave blank to preserve the stored secret unless clear is true.
+        metadata:
+          type: object
+          additionalProperties: true
+          nullable: true
+        enabled:
+          type: boolean
+          nullable: true
+        clear:
+          type: boolean
+        knownHosts:
+          type: string
+          nullable: true
+          description: SSH keys only. Omit or send null to retain the stored text; an empty string clears it.
+    WorkspaceCredentialView:
+      type: object
+      required:
+      - id
+      - type
+      - name
+      - secretRevision
+      - configured
+      - enabled
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+        purpose:
+          type: string
+        issuer:
+          type: string
+        toolId:
+          type: string
+        secretKind:
+          type: string
+        host:
+          type: string
+        type:
+          type: string
+        provider:
+          type: string
+        name:
+          type: string
+        target:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        envKey:
+          type: string
+        knownHosts:
+          type: string
+        masked:
+          type: string
+        source:
+          type: string
+        secretRevision:
+          type: integer
+          format: int64
+        configured:
+          type: boolean
+        enabled:
+          type: boolean
+        revokedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties: true
+        codexLogin:
+          type: object
+          required:
+          - status
+          properties:
+            email:
+              type: string
+            lastRefresh:
+              type: string
+              format: date-time
+            status:
+              type: string
     CreateBaselineWorkflowRequest:
       type: object
       required: [name, repos]
