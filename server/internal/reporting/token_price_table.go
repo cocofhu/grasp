@@ -13,9 +13,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// TokenPricingSettingKey is the Setting row holding the model price table.
-const TokenPricingSettingKey = workspace.TokenPricingSettingKey
-
 // Supported pricing currencies.
 const (
 	TokenPricingCurrencyUSD = "USD"
