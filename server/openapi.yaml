@@ -1019,6 +1019,258 @@ paths:
         '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
         '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
+  /runs/{id}/nodes/{nodeId}/model:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Run identifier
+      schema:
+        type: string
+    - name: nodeId
+      in: path
+      required: true
+      description: Node identifier
+      schema:
+        type: string
+    get:
+      operationId: getVisitModel
+      tags:
+      - modelconfig
+      summary: Read the stored model choice for one visit
+      security:
+      - WorkspaceSession: []
+      parameters:
+      - name: iteration
+        in: query
+        required: false
+        description: The server reads this query value as a base-10 integer. A missing, nonnumeric or nonpositive
+          value selects the first visit.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The stored choice. Reading omits backend.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareAppModelChoice'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace session rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The requested visit does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    post:
+      operationId: setVisitModel
+      tags:
+      - modelconfig
+      summary: Save the model choice for the next turn of this visit
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitModelInput'
+      responses:
+        '200':
+          description: The stored choice with the selected backend. The running turn retains its model.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareAppModelChoice'
+        '400':
+          description: The request is malformed or its model, group, reasoning effort or tier is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: Workspace authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The workspace session rejected the cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run, node or visit was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '409':
+          description: The visit has ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The choice could not be saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: Model selection is unavailable or workspace writes are draining.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /embed-api/runs/{id}/nodes/{nodeId}/model:
+    servers:
+    - url: /
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Run identifier
+      schema:
+        type: string
+    - name: nodeId
+      in: path
+      required: true
+      description: Node identifier
+      schema:
+        type: string
+    get:
+      operationId: getEmbedVisitModel
+      tags:
+      - modelconfig
+      summary: Read the stored model choice for one visit
+      security:
+      - RunEmbedBearer: []
+      parameters:
+      - name: iteration
+        in: query
+        required: false
+        description: The server reads this query value as a base-10 integer. A missing, nonnumeric or nonpositive
+          value selects the first visit.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The stored choice. Reading omits backend.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareAppModelChoice'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+        '401':
+          description: Invalid or missing drawer session for this run and node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+        '404':
+          description: The requested visit does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+    post:
+      operationId: setEmbedVisitModel
+      tags:
+      - modelconfig
+      summary: Save the model choice for the next turn of this visit
+      security:
+      - RunEmbedBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitModelInput'
+      responses:
+        '200':
+          description: The stored choice with the selected backend. The running turn retains its model.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareAppModelChoice'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+        '400':
+          description: The request is malformed or its model, group, reasoning effort or tier is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+        '401':
+          description: Invalid or missing drawer session for this run and node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+        '404':
+          description: The Run, node or visit was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+        '409':
+          description: The visit has ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+        '500':
+          description: The choice could not be saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
+        '503':
+          description: Model selection is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ShareNoStore'
   /embed-api/runs/{id}/nodes/{nodeId}/references/search:
     servers: [{url: /}]
     get:
@@ -8707,6 +8959,29 @@ components:
         busy: {type: boolean}
         activeTurnId: {type: string}
         model: {$ref: '#/components/schemas/ShareAppModelChoice'}
+    VisitModelInput:
+      type: object
+      properties:
+        iteration:
+          type: integer
+          nullable: true
+          description: Omit, send null or use an iteration below one to select the first visit.
+        configurationId:
+          type: string
+          nullable: true
+          description: Omit or send null to retain the stored choice. An empty string selects the Agent’s bound group.
+        modelId:
+          type: string
+          nullable: true
+          description: Omit or send null to retain the stored choice. An empty string selects the primary model.
+        reasoningEffort:
+          type: string
+          nullable: true
+          description: Omit or send null to retain the stored choice. An empty string clears the selected effort.
+        serviceTier:
+          type: string
+          nullable: true
+          description: Omit or send null to retain the stored tier. An empty string selects the standard tier.
     ShareAppModelChoice:
       type: object
       required: [runId, nodeId, iteration, currentModelSet, serviceTier, serviceTiers]

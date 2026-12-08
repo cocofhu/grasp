@@ -584,6 +584,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{id}/nodes/{nodeId}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier */
+                id: string;
+                /** @description Node identifier */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        /** Read the stored model choice for one visit */
+        get: operations["getVisitModel"];
+        put?: never;
+        /** Save the model choice for the next turn of this visit */
+        post: operations["setVisitModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/runs/{id}/nodes/{nodeId}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier */
+                id: string;
+                /** @description Node identifier */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        /** Read the stored model choice for one visit */
+        get: operations["getEmbedVisitModel"];
+        put?: never;
+        /** Save the model choice for the next turn of this visit */
+        post: operations["setEmbedVisitModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/embed-api/runs/{id}/nodes/{nodeId}/references/search": {
         parameters: {
             query?: never;
@@ -3764,6 +3810,18 @@ export interface components {
             busy: boolean;
             activeTurnId?: string;
             model?: components["schemas"]["ShareAppModelChoice"];
+        };
+        VisitModelInput: {
+            /** @description Omit, send null or use an iteration below one to select the first visit. */
+            iteration?: number | null;
+            /** @description Omit or send null to retain the stored choice. An empty string selects the Agent’s bound group. */
+            configurationId?: string | null;
+            /** @description Omit or send null to retain the stored choice. An empty string selects the primary model. */
+            modelId?: string | null;
+            /** @description Omit or send null to retain the stored choice. An empty string clears the selected effort. */
+            reasoningEffort?: string | null;
+            /** @description Omit or send null to retain the stored tier. An empty string selects the standard tier. */
+            serviceTier?: string | null;
         };
         ShareAppModelChoice: {
             runId: string;
@@ -7458,6 +7516,292 @@ export interface operations {
             404: components["responses"]["ReferenceSearchFailure"];
             500: components["responses"]["ReferenceSearchFailure"];
             503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    getVisitModel: {
+        parameters: {
+            query?: {
+                /** @description The server reads this query value as a base-10 integer. A missing, nonnumeric or nonpositive value selects the first visit. */
+                iteration?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Run identifier */
+                id: string;
+                /** @description Node identifier */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored choice. Reading omits backend. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareAppModelChoice"];
+                };
+            };
+            /** @description Workspace authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The workspace session rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The requested visit does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    setVisitModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier */
+                id: string;
+                /** @description Node identifier */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitModelInput"];
+            };
+        };
+        responses: {
+            /** @description The stored choice with the selected backend. The running turn retains its model. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareAppModelChoice"];
+                };
+            };
+            /** @description The request is malformed or its model, group, reasoning effort or tier is unavailable. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Workspace authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The workspace session rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run, node or visit was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The visit has ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The choice could not be saved. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Model selection is unavailable or workspace writes are draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getEmbedVisitModel: {
+        parameters: {
+            query?: {
+                /** @description The server reads this query value as a base-10 integer. A missing, nonnumeric or nonpositive value selects the first visit. */
+                iteration?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Run identifier */
+                id: string;
+                /** @description Node identifier */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored choice. Reading omits backend. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareAppModelChoice"];
+                };
+            };
+            /** @description Invalid or missing drawer session for this run and node. */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The requested visit does not exist. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    setEmbedVisitModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run identifier */
+                id: string;
+                /** @description Node identifier */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitModelInput"];
+            };
+        };
+        responses: {
+            /** @description The stored choice with the selected backend. The running turn retains its model. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareAppModelChoice"];
+                };
+            };
+            /** @description The request is malformed or its model, group, reasoning effort or tier is unavailable. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Invalid or missing drawer session for this run and node. */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run, node or visit was not found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The visit has ended. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The choice could not be saved. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Model selection is unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
         };
     };
     searchRunNodeEmbedReferences: {

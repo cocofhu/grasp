@@ -36,7 +36,7 @@ func TestFailureTextRendersInTheRecordLanguage(t *testing.T) {
 
 func TestSandboxLanguageFollowsTheAgentItServes(t *testing.T) {
 	db := newTestDB(t)
-	s := &SandboxService{db: db}
+	s := NewSandboxService(db, nil, nil, nil, SandboxOptions{}, nil)
 	graph := models.Graph{Nodes: []models.Node{
 		{ID: "en", Type: "agent", Language: "en"},
 		{ID: "zh", Type: "agent", Language: "zh-CN"},

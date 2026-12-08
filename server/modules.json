@@ -254,11 +254,13 @@
         "nodereg",
         "pagebridge",
         "preview",
+        "project",
         "run",
         "runtime",
         "share",
         "solo",
         "tokenledger",
+        "visitmodel",
         "workflow"
       ]
     },
@@ -338,6 +340,7 @@
         "share",
         "solo",
         "soloflow",
+        "visitmodel",
         "workflow",
         "workspace",
         "workspacechanges"
@@ -429,8 +432,7 @@
         "internal/modelrouting",
         "internal/services/model_configurations.go",
         "internal/services/model_connections.go",
-        "internal/services/model_discovery.go",
-        "internal/services/visit_model.go"
+        "internal/services/model_discovery.go"
       ],
       "routes": [
         "/api/acp-backends/:backend/models",
@@ -449,10 +451,7 @@
         "ModelConnection"
       ],
       "deps": [
-        "agentcatalog",
-        "credential",
-        "project",
-        "solo"
+        "credential"
       ]
     },
     "nodereg": {
@@ -621,7 +620,8 @@
       "context": "平台通用",
       "summary": "项目与仓库选择",
       "paths": [
-        "internal/services/project.go"
+        "internal/services/project.go",
+        "internal/services/solo_repo_projection.go"
       ],
       "routes": [
         "/api/projects"
@@ -631,8 +631,7 @@
       ],
       "deps": [
         "runtime",
-        "sandbox",
-        "solo"
+        "sandbox"
       ]
     },
     "reference": {
@@ -761,7 +760,8 @@
         "internal/run/sandboxrecovery",
         "internal/run/sharefacts",
         "internal/run/shareview",
-        "internal/run/workspaceowner"
+        "internal/run/workspaceowner",
+        "internal/run/visitselection"
       ],
       "routes": [
         "/api/runs",
@@ -840,8 +840,6 @@
       "deps": [
         "agentcatalog",
         "modelconfig",
-        "preview",
-        "solo",
         "tokenledger",
         "workflow",
         "workspacechanges"
@@ -870,6 +868,7 @@
         "internal/services/sandbox_ops_guest.go",
         "internal/services/sandbox_ops_launch.go",
         "internal/services/sandbox_ops_log.go",
+        "internal/services/sandbox_ops_preview_language.go",
         "internal/services/sandbox_ops_run_recovery.go",
         "internal/services/sandbox_ops_scope.go",
         "internal/services/sandbox_ops_terminal.go"
@@ -881,6 +880,7 @@
         "chatcmd",
         "mcp",
         "modelconfig",
+        "preview",
         "run",
         "runtime",
         "sandbox",
@@ -1057,6 +1057,23 @@
         "TokenUsageReport"
       ],
       "deps": []
+    },
+    "visitmodel": {
+      "layer": "app",
+      "context": "工作流与运行",
+      "summary": "单次节点访问的下一轮模型校验与选择",
+      "paths": [
+        "internal/visitmodel",
+        "internal/services/visit_model.go"
+      ],
+      "tables": [],
+      "deps": [
+        "agentcatalog",
+        "modelconfig",
+        "project",
+        "run",
+        "solo"
+      ]
     },
     "workflow": {
       "layer": "domain",
