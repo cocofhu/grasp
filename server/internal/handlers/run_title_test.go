@@ -15,7 +15,7 @@ import (
 
 func TestStartRunAcceptsTitleOverride(t *testing.T) {
 	h := newHarness(t)
-	if err := h.h.WF.Save((*workflowapi.Definition)(&workflowtest.Definition{
+	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-title", Name: "WF Title",
 		Graph: models.Graph{
 			Variables: []models.Variable{{Name: "topic", Type: "string", Ask: true, Value: "approving"}},
@@ -50,7 +50,7 @@ func TestStartRunAcceptsTitleOverride(t *testing.T) {
 // once the approve node parks, so it must survive on the run row.
 func TestStartRunPersistsFirstMessage(t *testing.T) {
 	h := newHarness(t)
-	if err := h.h.WF.Save((*workflowapi.Definition)(&workflowtest.Definition{
+	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-first", Name: "WF First",
 		Graph: models.Graph{
 			Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
@@ -89,7 +89,7 @@ func TestStartRunPersistsFirstMessage(t *testing.T) {
 // A blank opening message must not be persisted at all.
 func TestStartRunIgnoresBlankFirstMessage(t *testing.T) {
 	h := newHarness(t)
-	if err := h.h.WF.Save((*workflowapi.Definition)(&workflowtest.Definition{
+	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-blank", Name: "WF Blank",
 		Graph: models.Graph{
 			Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},

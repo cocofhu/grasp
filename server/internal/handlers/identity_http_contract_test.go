@@ -161,12 +161,15 @@ func TestIdentityHTTPContracts(t *testing.T) {
 	cfg := &config.Config{}
 	configForRequest := func() *config.Config { return cfg }
 	authModule := identity.NewAuth(db, configForRequest)
+	workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
 	httpHandlers := &handlers.Handlers{
-		Auth:    auth.NewHTTP(authModule.Ports),
-		WF:      workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes),
-		Runs:    services.NewRunService(db),
-		APIKeys: identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
-		SSHKeys: identity.NewSSHKeys(db, configForRequest),
+		Auth:            auth.NewHTTP(authModule.Ports),
+		WF:              workflows,
+		WorkflowEdit:    workflows,
+		WorkflowHistory: workflows,
+		Runs:            services.NewRunService(db),
+		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
+		SSHKeys:         identity.NewSSHKeys(db, configForRequest),
 	}
 	contract := identityHTTPContract{t: t, router: router.New(httpHandlers, configForRequest), samples: map[string]*identityHTTPResponse{}}
 	opened := time.Now()

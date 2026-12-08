@@ -100,13 +100,16 @@ type CreateBaselineWorkflowRequest struct {
 type workflowBootstrap interface {
 	Get(id string) (workflowapi.Definition, bool)
 	List() []workflowapi.Definition
-	ValidateName(name, excludeID string) error
-	BoundRepos([]models.RepoChoice) ([]models.RepoChoice, error)
-	ValidateImport([]byte) (models.ExportEnvelope, error)
 	Save(*workflowapi.Definition) error
 	Publish(id string) (workflowapi.Definition, error)
 	UpdateShowOnHome(id string, show bool) (workflowapi.Definition, error)
 	Delete(id string) error
+}
+
+type workflowBaselineInput interface {
+	ValidateName(name, excludeID string) error
+	BoundRepos([]models.RepoChoice) ([]models.RepoChoice, error)
+	ValidateImport([]byte) (models.ExportEnvelope, error)
 }
 
 type onboardingProjects interface {
@@ -118,33 +121,34 @@ type onboardingProjects interface {
 
 // OnboardingService configures the built-in team, a role-free Solo Agent and 默认工作流.
 type OnboardingService struct {
-	Skills      *agentcatalog.Service
-	SharedAgent *agentcatalog.Shared
-	WF          workflowBootstrap
-	Credentials *CredentialService
-	Projects    onboardingProjects
+	Skills        *agentcatalog.Service
+	SharedAgent   *agentcatalog.Shared
+	WF            workflowBootstrap
+	workflowInput workflowBaselineInput
+	Credentials   *CredentialService
+	Projects      onboardingProjects
 }
 
 // NewOnboardingService wires dependencies. Credentials are resolved by reference.
-func NewOnboardingService(skills *agentcatalog.Service, shared *agentcatalog.Shared, wf workflowBootstrap, credentials *CredentialService) *OnboardingService {
-	return &OnboardingService{Skills: skills, SharedAgent: shared, WF: wf, Credentials: credentials}
+func NewOnboardingService(skills *agentcatalog.Service, shared *agentcatalog.Shared, wf workflowBootstrap, workflowInput workflowBaselineInput, credentials *CredentialService) *OnboardingService {
+	return &OnboardingService{Skills: skills, SharedAgent: shared, WF: wf, workflowInput: workflowInput, Credentials: credentials}
 }
 
 // CreateFromBaseline clones the embedded first-install workflow into a new
 // published workflow. It does not modify the existing onboarding workflow.
 func (s *OnboardingService) CreateFromBaseline(req CreateBaselineWorkflowRequest) (workflowapi.Definition, error) {
 	name := strings.TrimSpace(req.Name)
-	if err := s.WF.ValidateName(name, ""); err != nil {
+	if err := s.workflowInput.ValidateName(name, ""); err != nil {
 		return workflowapi.Definition{}, err
 	}
-	repos, err := s.WF.BoundRepos(req.Repos)
+	repos, err := s.workflowInput.BoundRepos(req.Repos)
 	if err != nil {
 		return workflowapi.Definition{}, err
 	}
 	if len(repos) == 0 {
 		return workflowapi.Definition{}, ErrBaselineReposRequired
 	}
-	envelope, err := loadDefaultWorkflowEnvelope(s.WF.ValidateImport)
+	envelope, err := loadDefaultWorkflowEnvelope(s.workflowInput.ValidateImport)
 	if err != nil {
 		return workflowapi.Definition{}, err
 	}
@@ -311,7 +315,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		nameMap[m.Role.RoleLabelZH] = m.Name
 	}
 
-	envelope, err := loadDefaultWorkflowEnvelope(s.WF.ValidateImport)
+	envelope, err := loadDefaultWorkflowEnvelope(s.workflowInput.ValidateImport)
 	if err != nil {
 		return OnboardingBootstrapResult{}, err
 	}

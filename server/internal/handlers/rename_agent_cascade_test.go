@@ -32,10 +32,10 @@ func TestRenameAgent_cascadesWorkflowAndReturnsCount(t *testing.T) {
 	wf := &workflowtest.Definition{
 		ID: "wf-cascade", Name: "Cascade", Graph: g,
 	}
-	if err := hn.h.WF.Save((*workflowapi.Definition)(wf)); err != nil {
+	if err := hn.h.WorkflowEdit.Save((*workflowapi.Definition)(wf)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.h.WF.Publish("wf-cascade"); err != nil {
+	if _, err := hn.h.WorkflowEdit.Publish("wf-cascade"); err != nil {
 		t.Fatal(err)
 	}
 

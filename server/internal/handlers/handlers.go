@@ -35,6 +35,8 @@ import (
 type Handlers struct {
 	Maintenance         func(context.Context, bool) (map[string]any, error)
 	WF                  workflowapi.Catalog
+	WorkflowEdit        workflowapi.Editor
+	WorkflowHistory     workflowapi.History
 	Workspace           *services.WorkspaceService
 	Runs                *services.RunService
 	Arts                api.Service

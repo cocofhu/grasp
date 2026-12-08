@@ -170,6 +170,8 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	h := &handlers.Handlers{
 		WF:                wfSvc,
+		WorkflowEdit:      wfSvc,
+		WorkflowHistory:   wfSvc,
 		Workspace:         workspaceSvc,
 		Runs:              services.NewRunService(db),
 		Arts:              artifactModule.API(),
@@ -185,7 +187,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Auth:              authSvc,
 		Issues:            services.NewIssueService(db),
 		Audit:             auditSvc,
-		Onboarding:        services.NewOnboardingService(skills, sharedAgent, wfSvc, services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)),
+		Onboarding:        services.NewOnboardingService(skills, sharedAgent, wfSvc, wfSvc, services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)),
 		GateShare:         gateShareLinks,
 		GateShareNonces:   shareModule.Nonces(),
 		GateShareTickets:  gateShareTickets,

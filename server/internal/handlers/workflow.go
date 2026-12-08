@@ -89,7 +89,7 @@ func (h *Handlers) SaveWorkflow(c *gin.Context) {
 	} else if existing, ok := h.WF.Get(b.ID); ok {
 		wf.ShowOnHome = existing.ShowOnHome
 	}
-	if err := h.WF.Save(&wf); err != nil {
+	if err := h.WorkflowEdit.Save(&wf); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -133,7 +133,7 @@ func (h *Handlers) PatchWorkflowHomeVisibility(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	wf, err := h.WF.UpdateShowOnHome(id, *b.ShowOnHome)
+	wf, err := h.WorkflowEdit.UpdateShowOnHome(id, *b.ShowOnHome)
 	if err != nil {
 		switch {
 		case errors.Is(err, workflowapi.ErrWorkflowNotFound):
@@ -160,7 +160,7 @@ func (h *Handlers) PatchWorkflowHomeVisibility(c *gin.Context) {
 }
 
 func (h *Handlers) PublishWorkflow(c *gin.Context) {
-	wf, err := h.WF.Publish(c.Param("id"))
+	wf, err := h.WorkflowEdit.Publish(c.Param("id"))
 	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, workflowapi.ErrWorkflowNotFound) {
@@ -187,7 +187,7 @@ func (h *Handlers) WorkflowVersions(c *gin.Context) {
 		writeError(c, errWorkflowNotFound)
 		return
 	}
-	c.JSON(http.StatusOK, h.WF.Versions(id))
+	c.JSON(http.StatusOK, h.WorkflowHistory.Versions(id))
 }
 
 func (h *Handlers) WorkflowVersionGraph(c *gin.Context) {
@@ -196,7 +196,7 @@ func (h *Handlers) WorkflowVersionGraph(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.WorkflowVersionInvalid, "invalid version", nil))
 		return
 	}
-	graph, err := h.WF.VersionGraph(c.Param("id"), version)
+	graph, err := h.WorkflowHistory.VersionGraph(c.Param("id"), version)
 	if err != nil {
 		writeErrorStatus(c, http.StatusNotFound, err)
 		return
@@ -210,7 +210,7 @@ func (h *Handlers) ImportWorkflow(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "request body could not be read", nil))
 		return
 	}
-	wf, err := h.WF.Import(requestLanguage(c), raw)
+	wf, err := h.WorkflowEdit.Import(requestLanguage(c), raw)
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
@@ -224,7 +224,7 @@ func (h *Handlers) RestoreWorkflowVersion(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.WorkflowVersionInvalid, "invalid version", nil))
 		return
 	}
-	wf, err := h.WF.Restore(c.Param("id"), version)
+	wf, err := h.WorkflowEdit.Restore(c.Param("id"), version)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, workflowapi.ErrWorkflowNotFound) || errors.Is(err, workflowapi.ErrWorkflowVersionNotFound) {
@@ -249,7 +249,7 @@ func (h *Handlers) DeleteWorkflow(c *gin.Context) {
 	id := c.Param("id")
 	_, existed := h.WF.Get(id)
 	actor := h.auditActorFromContext(c)
-	if err := h.WF.Delete(id); err != nil {
+	if err := h.WorkflowEdit.Delete(id); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -294,7 +294,7 @@ func (h *Handlers) CopyWorkflow(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	wf, err := h.WF.Copy(c.Param("id"), b.Name)
+	wf, err := h.WorkflowEdit.Copy(c.Param("id"), b.Name)
 	if errors.Is(err, workflowapi.ErrWorkflowNotFound) {
 		writeError(c, errWorkflowNotFound)
 		return

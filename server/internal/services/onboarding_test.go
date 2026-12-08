@@ -281,7 +281,7 @@ func TestEnglishOnboardingPublishesLanguageWithLegacyAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	wf, _ := svc.WF.Get(res.WorkflowID)
-	graph, err := svc.WF.(workflowapi.Catalog).VersionGraph(wf.ID, wf.PublishedVersion)
+	graph, err := svc.WF.(workflowapi.History).VersionGraph(wf.ID, wf.PublishedVersion)
 	if err != nil || graph.Language != "en" {
 		t.Fatalf("published workflow: language=%q err=%v", graph.Language, err)
 	}
@@ -794,7 +794,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 		_, err := modelconfig.NewConnections(db).Resolve(backend, *binding)
 		return err
 	})
-	svc := services.NewOnboardingService(skills, agentcatalogtest.NewShared(t.TempDir()), wf, creds)
+	svc := services.NewOnboardingService(skills, agentcatalogtest.NewShared(t.TempDir()), wf, wf, creds)
 	svc.Projects = project.New(db, creds.ResolveGitValue, workflow.ClearProjectDefaults)
 	return svc
 }

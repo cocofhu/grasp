@@ -149,7 +149,8 @@ func TestBaselineReadinessResolvesInheritedModel(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			onboarding := NewOnboardingService(agents, shared, workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes), NewCredentialService(db, modelconfig.DeleteConnectionsForCredential))
+			workflows := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+			onboarding := NewOnboardingService(agents, shared, workflows, workflows, NewCredentialService(db, modelconfig.DeleteConnectionsForCredential))
 			if err := onboarding.requireBaselineAgents(set); err != nil {
 				t.Fatalf("inherited baseline roles rejected: %v", err)
 			}

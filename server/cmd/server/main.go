@@ -573,6 +573,8 @@ func main() {
 	credentialSvc.SetGitHubLoginLookup(githubDevice.LookupLogin)
 	h := &handlers.Handlers{
 		WF:                  wfSvc,
+		WorkflowEdit:        wfSvc,
+		WorkflowHistory:     wfSvc,
 		Workspace:           workspaceSvc,
 		Runs:                runSvc,
 		Arts:                artifactModule.API(),
@@ -613,7 +615,7 @@ func main() {
 		FrameAncestors:      frameAncestors,
 		InjectBundles:       injectStore,
 		Blobs:               blobStore,
-		Onboarding:          services.NewOnboardingService(agentSvc, sharedAgentSvc, wfSvc, credentialSvc),
+		Onboarding:          services.NewOnboardingService(agentSvc, sharedAgentSvc, wfSvc, wfSvc, credentialSvc),
 		Team:                services.NewTeamService(workspaceSvc, agentSvc),
 	}
 	var maintenancePrepared atomic.Bool

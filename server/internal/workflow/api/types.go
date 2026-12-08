@@ -74,22 +74,30 @@ const (
 // per workflow. Published and run-referenced versions are always kept.
 const MaxUnpinnedWorkflowVersions = 200
 
-// Catalog is the Workflow port used by the workspace's HTTP entry points.
+// Catalog is the read port used by the workspace's HTTP entry points.
 type Catalog interface {
 	List() []Definition
 	Get(id string) (Definition, bool)
 	Catalog() []Definition
-	Save(*Definition) error
-	Copy(sourceID, name string) (Definition, error)
 	CopyPreview(lang.Tag, string) (string, string, string, error)
-	Import(lang.Tag, []byte) (Definition, error)
-	Publish(id string) (Definition, error)
-	Versions(id string) []Version
-	VersionGraph(id string, version int) (workflowgraph.Graph, error)
 	PublishedSnapshot(Definition) (Version, bool)
 	PublishedSnapshots([]Definition) map[string]Version
+}
+
+// Editor changes workflow definitions and creates revisions.
+type Editor interface {
+	Save(*Definition) error
+	Copy(sourceID, name string) (Definition, error)
+	Import(lang.Tag, []byte) (Definition, error)
+	Publish(id string) (Definition, error)
 	Restore(id string, version int) (Definition, error)
 	UpdateShowOnHome(id string, show bool) (Definition, error)
 	RenameAgentProfileRefs(oldName, newName string) (int, error)
 	Delete(id string) error
+}
+
+// History reads saved workflow revisions.
+type History interface {
+	Versions(id string) []Version
+	VersionGraph(id string, version int) (workflowgraph.Graph, error)
 }

@@ -69,7 +69,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		Agents:         agents,
 		AgentWorkspace: agents,
 		Credentials:    credentials,
-		Onboarding:     services.NewOnboardingService(agents, shared, workflows, credentials),
+		Onboarding:     services.NewOnboardingService(agents, shared, workflows, workflows, credentials),
 	}
 	connectionHandlers := &handlers.ModelConnectionHandlers{Service: connections}
 	configurationHandlers := &handlers.ModelConfigurationHandlers{Service: configurations}

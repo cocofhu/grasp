@@ -12,7 +12,7 @@ import (
 
 func TestStartRunRejectsLaunchModelWithoutClarify(t *testing.T) {
 	h := newHarness(t)
-	if err := h.h.WF.Save((*workflowapi.Definition)(&workflowtest.Definition{
+	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-plain", Name: "plain",
 		Graph: models.Graph{
 			Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},

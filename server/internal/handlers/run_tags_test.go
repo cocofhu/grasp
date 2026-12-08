@@ -12,7 +12,7 @@ import (
 
 func TestStartRunRejectsInvalidTags(t *testing.T) {
 	h := newHarness(t)
-	if err := h.h.WF.Save((*workflowapi.Definition)(&workflowtest.Definition{
+	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-tags", Name: "WF Tags",
 		Graph: models.Graph{
 			Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
