@@ -1,24 +1,24 @@
-package services
+package app
 
 import (
 	"context"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/credential/internal/store"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 // Credential domains are stored explicitly. Reading a credential never infers
 // a model provider or coding tool from its name, metadata or environment key.
-func credentialDomain(row models.Credential) (purpose, issuer, tool, kind string) {
+func credentialDomain(row store.Credential) (purpose, issuer, tool, kind string) {
 	return string(row.Purpose), row.Issuer, row.ToolID, string(row.SecretKind)
 }
 
 // currentCredential accepts only metadata written using the explicit domain
 // contract. Reading never upgrades an old row or invents a missing field.
-func currentCredential(row models.Credential) bool {
+func currentCredential(row store.Credential) bool {
 	if row.BuiltinSlot != "" || row.SecretRevision < 1 || row.Name == "" || strings.TrimSpace(row.Name) != row.Name {
 		return false
 	}
@@ -30,7 +30,7 @@ func currentCredential(row models.Credential) bool {
 		return false
 	}
 	if row.Purpose == models.CredentialPurposeMCP || row.Purpose == models.CredentialPurposeCustom {
-		if envauth.IsSecretEnvKey(row.EnvKey) || runtime.IsGitAuthorizationEnvKey(row.EnvKey) {
+		if envauth.IsSecretEnvKey(row.EnvKey) || envauth.IsGitAuthorizationEnvKey(row.EnvKey) {
 			return false
 		}
 		return row.Purpose != models.CredentialPurposeCustom || row.EnvKey != "" || row.Target != ""

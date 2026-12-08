@@ -1,4 +1,4 @@
-package services
+package app
 
 import (
 	"context"
@@ -104,7 +104,7 @@ func TestCodexDeviceFlowCreatesCredential(t *testing.T) {
 	if err != nil || out.Status != CodexDeviceSuccess || out.Credential == nil || out.Email != "dev@example.com" || out.Updated {
 		t.Fatalf("success %+v %v", out, err)
 	}
-	login, err := fx.creds.codexLogin(out.Credential.ID)
+	login, err := fx.creds.ReadCodexLogin(out.Credential.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestCodexDeviceFlowReloginUpdatesCredential(t *testing.T) {
 	if err != nil || out.Status != CodexDeviceSuccess || !out.Updated || out.Credential.ID != old.ID || out.Credential.Name != "Mine" {
 		t.Fatalf("relogin %+v %v", out, err)
 	}
-	login, _ := fx.creds.codexLogin(old.ID)
+	login, _ := fx.creds.ReadCodexLogin(old.ID)
 	if auth, _ := codexoauth.ParseAuthFile(login.Body); auth.RefreshToken() != "rt-device" {
 		t.Fatal("relogin did not replace the login")
 	}
@@ -250,7 +250,7 @@ func TestCodexDeviceFlowCancelDuringPollAndPrune(t *testing.T) {
 	if err := <-done; !errors.Is(err, ErrCodexDeviceSessionNotFound) {
 		t.Fatalf("cancelled during poll: %v", err)
 	}
-	if ids, _ := fx.creds.codexLoginIDs(); len(ids) != 0 {
+	if ids, _ := fx.creds.ListCodexLoginIDs(); len(ids) != 0 {
 		t.Fatal("cancelled sign-in saved a credential")
 	}
 	fx.client.pollBlock = nil

@@ -32,7 +32,9 @@
     },
     "filestore": {
       "definition": "internal/filestore/api",
-      "providers": ["internal/filestore/local"],
+      "providers": [
+        "internal/filestore/local"
+      ],
       "config": ""
     },
     "mcp-tools": {
@@ -206,17 +208,31 @@
       ],
       "deps": []
     },
+    "codexlogin": {
+      "layer": "app",
+      "context": "Agent 与模型",
+      "summary": "Codex 登录续期与运行沙箱通知",
+      "paths": [
+        "internal/services/codex_login_manager.go"
+      ],
+      "tables": [],
+      "deps": [
+        "credential",
+        "runtime"
+      ]
+    },
     "credential": {
       "layer": "domain",
       "context": "Agent 与模型",
       "summary": "工作区密钥与设备授权登录",
       "paths": [
-        "internal/services/codex_device_flow.go",
-        "internal/services/codex_login_manager.go",
-        "internal/services/codex_login_store.go",
-        "internal/services/credential_domain.go",
-        "internal/services/git_ssh_meta.go",
-        "internal/services/github_device_flow.go",
+        "internal/credential",
+        "internal/credential/api",
+        "internal/credential/api/device",
+        "internal/credential/credentialtest",
+        "internal/credential/internal/app",
+        "internal/credential/internal/store",
+        "internal/credential/schema",
         "internal/services/workspace_credentials.go"
       ],
       "routes": [
@@ -225,9 +241,7 @@
       "tables": [
         "Credential"
       ],
-      "deps": [
-        "runtime"
-      ]
+      "deps": []
     },
     "engine": {
       "layer": "app",
@@ -719,6 +733,7 @@
         "artifact",
         "audit",
         "browser",
+        "codexlogin",
         "credential",
         "engine",
         "history",

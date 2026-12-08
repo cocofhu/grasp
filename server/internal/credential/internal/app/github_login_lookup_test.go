@@ -1,10 +1,10 @@
-package services
+package app
 
 import (
 	"context"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/credential/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -70,7 +70,7 @@ func TestGitHubTokenRotationConflictRetryLooksUpOnce(t *testing.T) {
 		lookups++
 		if lookups == 1 {
 			// A concurrent writer lands between the read and the conditional update.
-			if err := db.Model(&models.Credential{}).Where("id = ?", key.ID).Update("secret_revision", gorm.Expr("secret_revision + 1")).Error; err != nil {
+			if err := db.Model(&store.Credential{}).Where("id = ?", key.ID).Update("secret_revision", gorm.Expr("secret_revision + 1")).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
