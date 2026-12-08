@@ -59,7 +59,7 @@ type deviceFixture struct {
 func newDeviceFixture(t *testing.T) *deviceFixture {
 	t.Helper()
 	setCredentialKey(t)
-	creds := NewCredentialService(newTestDB(t))
+	creds := NewCredentialService(newTestDB(t), nil)
 	client := &fakeDeviceClient{}
 	fx := &deviceFixture{client: client, creds: creds, clock: time.Now()}
 	fx.svc = newCodexDeviceFlowService(creds, client, "https://auth.example/codex/device")

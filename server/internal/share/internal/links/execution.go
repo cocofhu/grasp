@@ -3,16 +3,17 @@ package gateshare
 import (
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 // PreviewReplyExecution is the execution summary visible to share visitors.
 type PreviewReplyExecution struct {
-	AgentName       string            `json:"agentName"`
-	Backend         models.AcpBackend `json:"backend"`
-	ModelID         string            `json:"modelId,omitempty"`
-	ReasoningEffort string            `json:"reasoningEffort,omitempty"`
-	StartedAt       string            `json:"startedAt,omitempty"`
+	AgentName       string             `json:"agentName"`
+	Backend         clicatalog.Backend `json:"backend"`
+	ModelID         string             `json:"modelId,omitempty"`
+	ReasoningEffort string             `json:"reasoningEffort,omitempty"`
+	StartedAt       string             `json:"startedAt,omitempty"`
 }
 
 // PreviewExecution projects the fields shown on a shared reply.

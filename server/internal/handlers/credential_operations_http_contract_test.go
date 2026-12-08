@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -16,7 +17,7 @@ const contractCredentials = "/api/workspace/credentials"
 func TestM4CredentialOperationsHTTPContract(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	contract := newM4HTTPContract(t, hn)
 
 	for _, provider := range []string{"github", "codex"} {

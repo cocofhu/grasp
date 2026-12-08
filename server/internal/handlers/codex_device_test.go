@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -66,7 +67,7 @@ func TestCodexDeviceRoutesUnavailable(t *testing.T) {
 func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	api := newDeviceOpenAI(t, &authorized, false)
 	svc := services.NewCodexDeviceFlowService(hn.h.Credentials, api.URL)
@@ -115,7 +116,7 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 func TestCodexDeviceRoutesNotEnabledAndUpstream(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	api := newDeviceOpenAI(t, &authorized, true)
 	hn.h.CodexDevice = services.NewCodexDeviceFlowService(hn.h.Credentials, api.URL)
@@ -133,7 +134,7 @@ func TestCodexDeviceRoutesNotEnabledAndUpstream(t *testing.T) {
 func TestCodexLoginPasteValidationIs400(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	for _, value := range []string{"not json", `{"auth_mode":"chatgpt","tokens":{"access_token":"a"}}`} {
 		w := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{"purpose": "tool_auth", "toolId": "codex", "name": "c", "value": value})
 		if w.Code != http.StatusBadRequest {
@@ -147,7 +148,7 @@ func TestCodexDeviceRoutesUpstreamDisconnect(t *testing.T) {
 		t.Run(failure, func(t *testing.T) {
 			setSecretsKey(t)
 			hn := newHarness(t)
-			hn.h.Credentials = services.NewCredentialService(hn.db)
+			hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if failure == "truncated response" {
 					w.Header().Set("Content-Length", "128")

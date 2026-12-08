@@ -20,7 +20,7 @@ func TestRunAgentReportsExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := res.Execution; got == nil || got.AgentName != "test-agent" || got.Backend != models.AcpBackendCursor || got.StartedAt.IsZero() {
+	if got := res.Execution; got == nil || got.AgentName != "test-agent" || got.Backend != modelrouting.BackendCursor || got.StartedAt.IsZero() {
 		t.Fatalf("automatic run execution: %+v", got)
 	}
 }

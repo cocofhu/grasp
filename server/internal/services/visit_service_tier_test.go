@@ -5,13 +5,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestVisitServiceTierPersistsIndependentlyAndRejectsCompatibleAccounts(t *testing.T) {
 	db := newTestDB(t)
-	for _, config := range []models.ModelConfiguration{
+	for _, config := range []modelconfigtest.Configuration{
 		{ID: "official", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"gpt-6.2-astra", "custom"}}},
 		{ID: "account", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "responses", ModelID: "gpt-6.2-sol"}},
 	} {

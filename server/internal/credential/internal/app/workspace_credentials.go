@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/credential/api"
@@ -40,8 +41,8 @@ type CredentialService struct {
 	githubLogin func(ctx context.Context, token string) string
 }
 
-func NewCredentialService(db *gorm.DB) *CredentialService {
-	return &CredentialService{rows: store.New(db)}
+func NewCredentialService(db *gorm.DB, deleteModelConnections func(*gorm.DB, string) error) *CredentialService {
+	return &CredentialService{rows: store.New(db, deleteModelConnections)}
 }
 
 const githubLoginLookupTimeout = 5 * time.Second
@@ -581,7 +582,7 @@ func isCodexCredential(provider, envKey string) bool {
 
 // ErrKimiCodeAPIKeyOnly rejects an OAuth login file pasted into the Kimi Code key.
 func rejectKimiCodeLoginValue(toolID, provider, envKey, value string) error {
-	if toolID != string(models.AcpBackendKimiCode) && !strings.EqualFold(strings.TrimSpace(provider), "kimi_code") && strings.TrimSpace(envKey) != envauth.EnvKimiCodeAPIKey {
+	if toolID != string(clicatalog.BackendKimiCode) && !strings.EqualFold(strings.TrimSpace(provider), "kimi_code") && strings.TrimSpace(envKey) != envauth.EnvKimiCodeAPIKey {
 		return nil
 	}
 	if looksLikeOAuthLoginFile(value) {

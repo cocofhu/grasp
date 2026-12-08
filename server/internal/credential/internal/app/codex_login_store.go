@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/internal/store"
 
@@ -21,7 +22,7 @@ func (s *CredentialService) SetCodexLoginHooks(h CodexLoginHooks) {
 
 // codexLoginRow reports whether row is a workspace Codex ChatGPT login.
 func codexLoginRow(row store.Credential) bool {
-	return currentCredential(row) && row.Purpose == models.CredentialPurposeToolAuth && row.ToolID == string(models.AcpBackendCodex) && row.EnvKey == envauth.EnvCodexAuthFile
+	return currentCredential(row) && row.Purpose == models.CredentialPurposeToolAuth && row.ToolID == string(clicatalog.BackendCodex) && row.EnvKey == envauth.EnvCodexAuthFile
 }
 
 func codexLoginUsable(row store.Credential) bool {

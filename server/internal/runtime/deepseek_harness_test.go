@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +10,7 @@ import (
 )
 
 func TestRunAgent_DeepSeekHarness(t *testing.T) {
-	p, _, store, _, _, req := setupProviderBackend(t, models.AcpBackendDeepSeekHarness, func(int) chatFunc {
+	p, _, store, _, _, req := setupProviderBackend(t, clicatalog.BackendDeepSeekHarness, func(int) chatFunc {
 		return func(int) turnAction {
 			return turnAction{narration: "dsh complete", produces: map[string]string{"report.md": "dsh report"}}
 		}
@@ -37,11 +37,11 @@ func TestRunAgent_DeepSeekHarness(t *testing.T) {
 }
 
 func TestReact_DeepSeekHarness(t *testing.T) {
-	testReactBackend(t, models.AcpBackendDeepSeekHarness)
+	testReactBackend(t, clicatalog.BackendDeepSeekHarness)
 }
 
 func TestDeepSeekHarnessRejectsBrokenInstructions(t *testing.T) {
-	p, _, _, _, _, req := setupProviderBackend(t, models.AcpBackendDeepSeekHarness, func(int) chatFunc {
+	p, _, _, _, _, req := setupProviderBackend(t, clicatalog.BackendDeepSeekHarness, func(int) chatFunc {
 		return func(int) turnAction { return turnAction{} }
 	})
 	workspace := filepath.Join(p.opts.ProfilesRoot, "test-agent", "workspace")
@@ -59,7 +59,7 @@ func TestDeepSeekHarnessRejectsBrokenInstructions(t *testing.T) {
 func TestDeepSeekHarnessAliasesCannotComeFromAgentSharedOrPlatformEnv(t *testing.T) {
 	root := writeAgent(t, "dsh-agent", `{"acpBackend":"deepseek_harness","env":{"ACP_DEEPSEEK_API_KEY":"agent-key","ACP_DEEPSEEK_HARNESS_API_KEY":"agent-key"}}`)
 	p := &acpProvider{
-		backend: models.AcpBackendDeepSeekHarness,
+		backend: clicatalog.BackendDeepSeekHarness,
 		opts: Options{
 			ProfilesRoot: root,
 			Env:          map[string]string{"ACP_DEEPSEEK_API_KEY": "platform-key", "ACP_DEEPSEEK_HARNESS_API_KEY": "platform-key"},

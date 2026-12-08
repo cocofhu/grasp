@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
@@ -14,7 +15,7 @@ import (
 func TestGitCredentialHostCRUDAndRuntimeResolution(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	key, err := s.Create(CredentialInput{Purpose: "git", Provider: "gitlab", Name: "GitLab team", Value: "private-gitlab-token"})
 	if err != nil || key.Host != "https://gitlab.com" {
 		t.Fatalf("default GitLab host: %s, %v", key.Host, err)
@@ -77,7 +78,7 @@ func TestGitCredentialHostCRUDAndRuntimeResolution(t *testing.T) {
 func TestGitCredentialHostRejectsInvalidEditsAndHidesStandaloneURL(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	key, err := s.Create(CredentialInput{Purpose: "git", Provider: "github", Name: "GitHub team", Value: "private-token"})
 	if err != nil || key.Host != "https://github.com" {
 		t.Fatalf("default GitHub host: %s, %v", key.Host, err)

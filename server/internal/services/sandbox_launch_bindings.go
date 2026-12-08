@@ -3,6 +3,7 @@ package services
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -21,7 +22,7 @@ func (s *SandboxService) currentBindingFingerprints(agent Agent, repos []models.
 }
 
 func (s *SandboxService) currentSandboxBindings(agent Agent, repos []models.SessionRepo) (sandboxBindings, error) {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return sandboxBindings{}, errNoModelConfiguration
 	}
 	model, git, err := s.launcher.CurrentBindings(agent, repos)

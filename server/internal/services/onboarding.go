@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -240,16 +241,16 @@ func (s *CredentialService) requireModelConfiguration(id string) (modelrouting.C
 	if s == nil {
 		return modelrouting.Configuration{}, errors.New("credential service unavailable")
 	}
-	configuration, err := NewModelConfigurationService(s.db).Get(id)
+	configuration, err := modelconfig.NewConfigurations(s.db).Get(id)
 	if err != nil {
 		return modelrouting.Configuration{}, err
 	}
-	_, err = NewModelConnectionService(s.db).Resolve(string(configuration.Backend), modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: id})
+	_, err = modelconfig.NewConnections(s.db).Resolve(string(configuration.Backend), modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: id})
 	return configuration, err
 }
 
 func (s *CredentialService) requireModelConfigurationSet(defaultID string, ids []string) (modelrouting.Configuration, error) {
-	ref := &modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: defaultID, ConfigurationIDs: ids}
+	ref := &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: defaultID, ConfigurationIDs: ids}
 	if len(ids) > 0 {
 		if err := modelrouting.ValidateConfigurationReference(ref); err != nil {
 			return modelrouting.Configuration{}, err
@@ -317,7 +318,7 @@ func (s *OnboardingService) Bootstrap(req OnboardingBootstrapRequest) (Onboardin
 		}
 		tmpl.AcpBackend = selected.Backend
 		tmpl.InheritModel = false
-		tmpl.ModelBinding = &modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: selected.ID, ConfigurationIDs: append([]string(nil), configurationIDs...)}
+		tmpl.ModelBinding = &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: selected.ID, ConfigurationIDs: append([]string(nil), configurationIDs...)}
 		tmpl.Layout.ConfigRoot = DefaultConfigRootForBackend(tmpl.AcpBackend)
 		if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
 			tmpl.Layout.WorkspaceDir = DefaultWorkspaceDir
@@ -702,17 +703,17 @@ func applyOnboardingAgentRegion(env map[string]string, backend, region string) {
 		return
 	}
 	switch NormalizeAcpBackend(backend) {
-	case models.AcpBackendCodeBuddy:
+	case modelrouting.BackendCodeBuddy:
 		if region == "" {
 			region = "public"
 		}
 		env[runtime.EnvCodeBuddyRegion] = region
-	case models.AcpBackendTrae:
+	case modelrouting.BackendTrae:
 		if region == "" {
 			region = "intl"
 		}
 		env[runtime.EnvTraeRegion] = region
-	case models.AcpBackendKimiCode:
+	case modelrouting.BackendKimiCode:
 		if region == "" {
 			region = "intl"
 		}

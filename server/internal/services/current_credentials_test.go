@@ -8,13 +8,14 @@ import (
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestCredentialReadsNeverCreateDefaultSlots(t *testing.T) {
 	db := newTestDB(t)
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	for range 2 {
 		rows, err := s.List()
 		if err != nil || rows == nil || len(rows) != 0 {
@@ -32,7 +33,7 @@ func TestCredentialReadsNeverCreateDefaultSlots(t *testing.T) {
 func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	ciphertext, err := crypto.Encrypt("synthetic-old-secret")
 	if err != nil {
 		t.Fatal(err)
@@ -86,10 +87,10 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 			}
 		}
 	}
-	if _, err := NewModelConnectionService(db).Resolve("cursor", modelrouting.Binding{Kind: "platform", CredentialID: "old-slot", ModelID: "auto"}); err == nil {
+	if _, err := modelconfig.NewConnections(db).Resolve("cursor", modelrouting.Binding{Kind: "platform", CredentialID: "old-slot", ModelID: "auto"}); err == nil {
 		t.Fatal("model binding resolved an obsolete credential slot")
 	}
-	if _, err := NewModelConnectionService(db).Create(connectionInput("old-model")); err == nil {
+	if _, err := modelconfig.NewConnections(db).Create(connectionInput("old-model")); err == nil {
 		t.Fatal("model connection accepted incomplete credential metadata")
 	}
 	if _, err := s.codexLogin("old-codex"); err == nil {
@@ -117,7 +118,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 
 func TestCredentialCreateRequiresPurposeWithoutInferringType(t *testing.T) {
 	setCredentialKey(t)
-	s := NewCredentialService(newTestDB(t))
+	s := NewCredentialService(newTestDB(t), modelconfig.DeleteConnectionsForCredential)
 	for _, kind := range []string{"", "ai", "git", "ssh", "mcp", "custom"} {
 		if _, err := s.Create(CredentialInput{Type: models.CredentialType(kind), Provider: "github", Name: "Old input", Value: "synthetic"}); !errors.Is(err, ErrCredentialPurpose) {
 			t.Fatalf("type-only %q input did not require purpose", kind)
@@ -138,7 +139,7 @@ func TestCurrentCredentialCreateNormalizesProviderBeforeIssuerDefault(t *testing
 		{Purpose: "ssh", Provider: " ssh ", Name: "SSH"},
 	} {
 		t.Run(string(input.Purpose), func(t *testing.T) {
-			service := NewCredentialService(newTestDB(t))
+			service := NewCredentialService(newTestDB(t), modelconfig.DeleteConnectionsForCredential)
 			input.Value = "synthetic-current-secret"
 			created, err := service.Create(input)
 			if err != nil {

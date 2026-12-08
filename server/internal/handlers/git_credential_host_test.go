@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestGitCredentialHostHTTPContract(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	response := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{
 		"purpose": "git", "provider": "gitlab", "name": "GitLab API test", "value": "private-handler-token",
 	})

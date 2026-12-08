@@ -13,6 +13,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -503,7 +505,7 @@ func TestOnboardingBootstrapRejectsMissingRole(t *testing.T) {
 
 func TestOnboardingBootstrapKeepsExistingAndFillsMissing(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	kept := services.Agent{Name: "需求澄清", AcpBackend: models.AcpBackendCursor, Env: map[string]string{"MARKER": "keep"}}
+	kept := services.Agent{Name: "需求澄清", AcpBackend: modelrouting.BackendCursor, Env: map[string]string{"MARKER": "keep"}}
 	if err := svc.Skills.Save(kept); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -734,7 +736,7 @@ func saveNamedAgents(t *testing.T, svc *services.OnboardingService, names []stri
 	for _, name := range names {
 		if err := svc.Skills.Save(services.Agent{
 			Name:         name,
-			AcpBackend:   models.AcpBackendCursor,
+			AcpBackend:   modelrouting.BackendCursor,
 			ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "model-onboarding"},
 		}); err != nil {
 			t.Fatalf("save %s: %v", name, err)
@@ -761,12 +763,12 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 	root := t.TempDir()
 	skills := services.NewAgentService(root)
 	wf := services.NewWorkflowService(db)
-	creds := services.NewCredentialService(db)
+	creds := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	keyRow, err := creds.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := models.ModelConfiguration(modelrouting.Configuration{ID: "model-onboarding", Name: "Cursor model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: keyRow.ID, ModelID: "composer-2.5"}})
+	row := modelconfigtest.Configuration(modelrouting.Configuration{ID: "model-onboarding", Name: "Cursor model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: keyRow.ID, ModelID: "composer-2.5"}})
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -777,7 +779,7 @@ func newOnboardingHarness(t *testing.T) *services.OnboardingService {
 		t.Fatal(err)
 	}
 	skills.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := services.NewModelConnectionService(db).Resolve(backend, *binding)
+		_, err := modelconfig.NewConnections(db).Resolve(backend, *binding)
 		return err
 	})
 	svc := services.NewOnboardingService(skills, services.NewSharedAgentService(t.TempDir()), wf, creds)
@@ -796,7 +798,7 @@ func TestBaselineRequiresConfiguredAgents(t *testing.T) {
 		t.Fatal("baseline must not manufacture agents/default routes")
 	}
 	for _, name := range services.OnboardingAgentNames {
-		if err := svc.Skills.Save(services.Agent{Name: name, AcpBackend: models.AcpBackendCursor}); err != nil {
+		if err := svc.Skills.Save(services.Agent{Name: name, AcpBackend: modelrouting.BackendCursor}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -199,7 +200,7 @@ func TestDialogueAcceptanceFlipReconnectRestart(t *testing.T) {
 	beforeRestart := view.st
 
 	// Restart: a new process on the same database, and the tab reconnects.
-	eng2 := New(db, provider, eng.host, eng.store, 5, ledgertest.Writer(db))
+	eng2 := New(db, provider, eng.host, eng.store, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
 	t.Cleanup(eng2.Close)
 	if err := eng2.InitDialogueEpoch(); err != nil {
 		t.Fatal(err)
@@ -252,7 +253,7 @@ func TestDialogueAcceptanceRestartMidTurn(t *testing.T) {
 	eng.publishAcp(run.ID, "clarify", msgEvents("一半"), true)
 	before := connectDialogues(t, eng, run.ID, "clarify")
 
-	eng2 := New(db, provider, eng.host, eng.store, 5, ledgertest.Writer(db))
+	eng2 := New(db, provider, eng.host, eng.store, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
 	t.Cleanup(eng2.Close)
 	if err := eng2.InitDialogueEpoch(); err != nil {
 		t.Fatal(err)

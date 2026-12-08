@@ -1,0 +1,919 @@
+{
+  "public_invalid_link": {
+    "status": 410,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "share_link_inactive",
+      "error": "share link inactive",
+      "message": "share link inactive"
+    }
+  },
+  "public_isolated": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "runtime": {
+        "default": "fixture-primary",
+        "models": [
+          {
+            "id": "fixture-primary",
+            "name": "Fixture model",
+            "reasoningEfforts": [
+              "high"
+            ],
+            "serviceTiers": [
+              "fast"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "public_isolated_bridge_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "model_catalog_unavailable",
+      "error": "model catalog unavailable",
+      "message": "model catalog unavailable"
+    }
+  },
+  "public_main": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "agent": {
+        "modelBinding": {
+          "configurationId": "visit-official",
+          "kind": "configuration",
+          "toolSettings": {}
+        },
+        "name": "visit-planner"
+      },
+      "cliFailed": false,
+      "cliModels": {
+        "codex": [
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.2-sol",
+            "name": "GPT-6.2 Sol",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.2-astra",
+            "name": "GPT-6.2 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.1-terra",
+            "name": "GPT-6.1 Terra",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.1-sol",
+            "name": "GPT-6.1 Sol",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6-astra",
+            "name": "GPT-6 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6-sol",
+            "name": "GPT-6 Sol",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "id": "gpt-6-luna",
+            "name": "GPT-6 Luna",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-5.6-sol",
+            "name": "GPT-5.6 Sol",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-5.6-terra",
+            "name": "GPT-5.6 Terra",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "id": "gpt-5.6-luna",
+            "name": "GPT-5.6 Luna",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          }
+        ]
+      },
+      "configurations": [
+        {
+          "backend": "codex",
+          "binding": {
+            "auxiliaryModelIds": [
+              "gpt-6.2-astra"
+            ],
+            "kind": "platform",
+            "modelId": "gpt-6.2-sol",
+            "toolSettings": {}
+          },
+          "createdAt": "2026-01-02T03:04:05Z",
+          "id": "visit-official",
+          "name": "Visit official",
+          "revision": 0,
+          "state": "active",
+          "updatedAt": "2026-01-02T03:04:05Z"
+        }
+      ],
+      "connections": [],
+      "efforts": {
+        "visit-official": {
+          "gpt-6.2-astra": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "gpt-6.2-sol": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        }
+      },
+      "unavailableConfigurationIds": [
+        "visit-official"
+      ]
+    }
+  },
+  "public_revoked_isolated": {
+    "status": 410,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "share_link_inactive",
+      "error": "share link inactive",
+      "message": "share link inactive"
+    }
+  },
+  "public_revoked_main": {
+    "status": 410,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "share_link_inactive",
+      "error": "share link inactive",
+      "message": "share link inactive"
+    }
+  },
+  "solo_owner": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "agent": {
+        "modelBinding": {
+          "configurationId": "visit-official",
+          "kind": "configuration",
+          "toolSettings": {}
+        },
+        "name": "visit-planner"
+      },
+      "cliFailed": false,
+      "cliModels": {
+        "codex": [
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.2-sol",
+            "name": "GPT-6.2 Sol",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.2-astra",
+            "name": "GPT-6.2 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.1-terra",
+            "name": "GPT-6.1 Terra",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.1-sol",
+            "name": "GPT-6.1 Sol",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6-astra",
+            "name": "GPT-6 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6-sol",
+            "name": "GPT-6 Sol",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "id": "gpt-6-luna",
+            "name": "GPT-6 Luna",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-5.6-sol",
+            "name": "GPT-5.6 Sol",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-5.6-terra",
+            "name": "GPT-5.6 Terra",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "id": "gpt-5.6-luna",
+            "name": "GPT-5.6 Luna",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          }
+        ]
+      },
+      "configurations": [
+        {
+          "backend": "codex",
+          "binding": {
+            "auxiliaryModelIds": [
+              "gpt-6.2-astra"
+            ],
+            "kind": "platform",
+            "modelId": "gpt-6.2-sol",
+            "toolSettings": {}
+          },
+          "createdAt": "2026-01-02T03:04:05Z",
+          "id": "visit-official",
+          "name": "Visit official",
+          "revision": 0,
+          "state": "active",
+          "updatedAt": "2026-01-02T03:04:05Z"
+        }
+      ],
+      "connections": [],
+      "efforts": {
+        "visit-official": {
+          "gpt-6.2-astra": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "gpt-6.2-sol": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        }
+      },
+      "unavailableConfigurationIds": [
+        "visit-official"
+      ]
+    }
+  },
+  "solo_wrong_token_kind": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "error": "invalid_session",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  },
+  "visit_cross_node": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "error": "invalid_session",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  },
+  "visit_no_token": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "error": "invalid_session",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  },
+  "visit_owner": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "agent": {
+        "modelBinding": {
+          "configurationId": "visit-official",
+          "kind": "configuration",
+          "toolSettings": {}
+        },
+        "name": "visit-planner"
+      },
+      "cliFailed": false,
+      "cliModels": {
+        "codex": [
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.2-sol",
+            "name": "GPT-6.2 Sol",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.2-astra",
+            "name": "GPT-6.2 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.1-terra",
+            "name": "GPT-6.1 Terra",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 500,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.1-sol",
+            "name": "GPT-6.1 Sol",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6-astra",
+            "name": "GPT-6 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6-sol",
+            "name": "GPT-6 Sol",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "id": "gpt-6-luna",
+            "name": "GPT-6 Luna",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-5.6-sol",
+            "name": "GPT-5.6 Sol",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-5.6-terra",
+            "name": "GPT-5.6 Terra",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
+            "context": 272,
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "id": "gpt-5.6-luna",
+            "name": "GPT-5.6 Luna",
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          }
+        ]
+      },
+      "configurations": [
+        {
+          "backend": "codex",
+          "binding": {
+            "auxiliaryModelIds": [
+              "gpt-6.2-astra"
+            ],
+            "kind": "platform",
+            "modelId": "gpt-6.2-sol",
+            "toolSettings": {}
+          },
+          "createdAt": "2026-01-02T03:04:05Z",
+          "id": "visit-official",
+          "name": "Visit official",
+          "revision": 0,
+          "state": "active",
+          "updatedAt": "2026-01-02T03:04:05Z"
+        }
+      ],
+      "connections": [],
+      "efforts": {
+        "visit-official": {
+          "gpt-6.2-astra": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "gpt-6.2-sol": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        }
+      },
+      "unavailableConfigurationIds": [
+        "visit-official"
+      ]
+    }
+  }
+}

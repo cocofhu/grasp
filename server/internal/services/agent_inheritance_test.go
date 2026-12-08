@@ -12,7 +12,7 @@ import (
 )
 
 func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *testing.T) {
-	connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
+	_, connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
 	shared, agents := NewSharedAgentService(t.TempDir()), NewAgentService(t.TempDir())
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
 	defaults := SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
@@ -54,7 +54,7 @@ func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *test
 }
 
 func TestAgentInheritanceJSONAndZIPPreserveExplicitChoices(t *testing.T) {
-	connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
+	_, connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
 	shared, agents := NewSharedAgentService(t.TempDir()), NewAgentService(t.TempDir())
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
 	if err := shared.Save(SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {

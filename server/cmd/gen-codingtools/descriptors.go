@@ -124,7 +124,7 @@ type installation struct {
 type backend struct{ id, name string }
 
 func readTools(root string) ([]tool, error) {
-	backends, err := readBackends(filepath.Join(root, "server/internal/modelrouting/enums.go"))
+	backends, err := readBackends(filepath.Join(root, "server/internal/clicatalog/backend.go"))
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -132,7 +133,7 @@ type acpProvider struct {
 	host    *mcp.Host
 	opts    Options
 	mgr     sandboxManager
-	backend models.AcpBackend
+	backend clicatalog.Backend
 
 	// registry, when set, records each per-run node sandbox in the platform
 	// sandbox store so it shows up in the sandbox UI while the node runs.
@@ -343,7 +344,7 @@ type reactSession struct {
 	contextLost bool
 }
 
-func newBaseACPProvider(host *mcp.Host, opts Options, backend models.AcpBackend) ExecProvider {
+func newBaseACPProvider(host *mcp.Host, opts Options, backend clicatalog.Backend) ExecProvider {
 	backend = NormalizeBackend(string(backend))
 	gw := opts.Gateway
 	if gw == nil {

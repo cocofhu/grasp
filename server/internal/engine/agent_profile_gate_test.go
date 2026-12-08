@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -25,7 +26,7 @@ func TestCheckAgentProfile(t *testing.T) {
 	}
 
 	skills := services.NewAgentService(t.TempDir())
-	if err := skills.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "ok"}); err != nil {
+	if err := skills.Save(services.Agent{AcpBackend: clicatalog.BackendCursor, Name: "ok"}); err != nil {
 		t.Fatalf("save ok: %v", err)
 	}
 

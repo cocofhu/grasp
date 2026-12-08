@@ -443,10 +443,13 @@
       "context": "Agent 与模型",
       "summary": "模型连接、路由、配置与发现",
       "paths": [
-        "internal/modelrouting",
-        "internal/services/model_configurations.go",
-        "internal/services/model_connections.go",
-        "internal/services/model_discovery.go"
+        "internal/modelconfig",
+        "internal/modelconfig/api",
+        "internal/modelconfig/internal/app",
+        "internal/modelconfig/internal/store",
+        "internal/modelconfig/modelconfigtest",
+        "internal/modelconfig/schema",
+        "internal/modelrouting"
       ],
       "routes": [
         "/api/acp-backends/:backend/models",
@@ -596,9 +599,7 @@
         "internal/version"
       ],
       "tables": [],
-      "deps": [
-        "modelconfig"
-      ]
+      "deps": []
     },
     "preview": {
       "layer": "domain",

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -102,7 +103,7 @@ func TestInflightPromptsScopedToRun(t *testing.T) {
 	if got := c.InflightPrompts("r1"); got != nil {
 		t.Fatalf("want cleared, got %+v", got)
 	}
-	reg := &ProviderRegistry{providers: map[models.AcpBackend]ExecProvider{models.AcpBackendCursor: c}}
+	reg := &ProviderRegistry{providers: map[clicatalog.Backend]ExecProvider{clicatalog.BackendCursor: c}}
 	if got := reg.InflightPrompts("r2"); got["b"].Prompt != "q2" {
 		t.Fatalf("registry fan-out: %+v", got)
 	}
@@ -124,7 +125,7 @@ func TestRecentTurnsCappedAndDroppedWithRun(t *testing.T) {
 	if len(got) != 2*recentTurnsCap || got[0].Text != "2" {
 		t.Fatalf("want last %d turns starting at 2, got %d events (first %q)", recentTurnsCap, len(got), got[0].Text)
 	}
-	reg := &ProviderRegistry{providers: map[models.AcpBackend]ExecProvider{models.AcpBackendCursor: c}}
+	reg := &ProviderRegistry{providers: map[clicatalog.Backend]ExecProvider{clicatalog.BackendCursor: c}}
 	if len(reg.RecentTurns("r2")["a"]) != 2 {
 		t.Fatal("registry fan-out")
 	}

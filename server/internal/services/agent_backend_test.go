@@ -2,24 +2,24 @@ package services
 
 import (
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
 func TestNormalizeAcpBackend(t *testing.T) {
-	cases := map[string]models.AcpBackend{
-		"cursor":           models.AcpBackendCursor,
-		"claude_code":      models.AcpBackendClaudeCode,
-		"codebuddy":        models.AcpBackendCodeBuddy,
-		"trae":             models.AcpBackendTrae,
-		"opencode":         models.AcpBackendOpenCode,
-		"codex":            models.AcpBackendCodex,
-		"deepseek_harness": models.AcpBackendDeepSeekHarness,
-		"kimi_code":        models.AcpBackendKimiCode,
+	cases := map[string]clicatalog.Backend{
+		"cursor":           clicatalog.BackendCursor,
+		"claude_code":      clicatalog.BackendClaudeCode,
+		"codebuddy":        clicatalog.BackendCodeBuddy,
+		"trae":             clicatalog.BackendTrae,
+		"opencode":         clicatalog.BackendOpenCode,
+		"codex":            clicatalog.BackendCodex,
+		"deepseek_harness": clicatalog.BackendDeepSeekHarness,
+		"kimi_code":        clicatalog.BackendKimiCode,
 		"":                 "",
-		"  trae  ":         models.AcpBackendTrae,
+		"  trae  ":         clicatalog.BackendTrae,
 		"CURSOR":           "", // case-sensitive
 		"bogus":            "",
 	}
@@ -31,17 +31,7 @@ func TestNormalizeAcpBackend(t *testing.T) {
 }
 
 func TestDefaultConfigRootForBackend(t *testing.T) {
-	cases := map[models.AcpBackend]string{
-		models.AcpBackendCursor:          "/root/.cursor",
-		models.AcpBackendClaudeCode:      "/root/.claude",
-		models.AcpBackendCodeBuddy:       "/root/.codebuddy",
-		models.AcpBackendTrae:            "/root/.trae",
-		models.AcpBackendOpenCode:        "/root/.config/opencode",
-		models.AcpBackendCodex:           "/root/.codex",
-		models.AcpBackendDeepSeekHarness: "/root/.dsh",
-		models.AcpBackendKimiCode:        "/root/.kimi-code",
-		"unknown":                        "/root/.cursor",
-	}
+	cases := map[clicatalog.Backend]string{clicatalog.BackendCursor: "/root/.cursor", clicatalog.BackendClaudeCode: "/root/.claude", clicatalog.BackendCodeBuddy: "/root/.codebuddy", clicatalog.BackendTrae: "/root/.trae", clicatalog.BackendOpenCode: "/root/.config/opencode", clicatalog.BackendCodex: "/root/.codex", clicatalog.BackendDeepSeekHarness: "/root/.dsh", clicatalog.BackendKimiCode: "/root/.kimi-code", "unknown": "/root/.cursor"}
 	for backend, want := range cases {
 		if got := DefaultConfigRootForBackend(backend); got != want {
 			t.Errorf("DefaultConfigRootForBackend(%q) = %q, want %q", backend, got, want)
@@ -58,18 +48,18 @@ func TestSaveGetBackendConfigRoot(t *testing.T) {
 
 	cases := []struct {
 		name        string
-		backend     models.AcpBackend
+		backend     clicatalog.Backend
 		wantRoot    string
-		wantBackend models.AcpBackend
+		wantBackend clicatalog.Backend
 	}{
-		{"cursor-agent", models.AcpBackendCursor, "/root/.cursor", models.AcpBackendCursor},
-		{"claude-agent", models.AcpBackendClaudeCode, "/root/.claude", models.AcpBackendClaudeCode},
-		{"buddy-agent", models.AcpBackendCodeBuddy, "/root/.codebuddy", models.AcpBackendCodeBuddy},
-		{"trae-agent", models.AcpBackendTrae, "/root/.trae", models.AcpBackendTrae},
-		{"opencode-agent", models.AcpBackendOpenCode, "/root/.config/opencode", models.AcpBackendOpenCode},
-		{"codex-agent", models.AcpBackendCodex, "/root/.codex", models.AcpBackendCodex},
-		{"dsh-agent", models.AcpBackendDeepSeekHarness, "/root/.dsh", models.AcpBackendDeepSeekHarness},
-		{"kimi-agent", models.AcpBackendKimiCode, "/root/.kimi-code", models.AcpBackendKimiCode},
+		{"cursor-agent", clicatalog.BackendCursor, "/root/.cursor", clicatalog.BackendCursor},
+		{"claude-agent", clicatalog.BackendClaudeCode, "/root/.claude", clicatalog.BackendClaudeCode},
+		{"buddy-agent", clicatalog.BackendCodeBuddy, "/root/.codebuddy", clicatalog.BackendCodeBuddy},
+		{"trae-agent", clicatalog.BackendTrae, "/root/.trae", clicatalog.BackendTrae},
+		{"opencode-agent", clicatalog.BackendOpenCode, "/root/.config/opencode", clicatalog.BackendOpenCode},
+		{"codex-agent", clicatalog.BackendCodex, "/root/.codex", clicatalog.BackendCodex},
+		{"dsh-agent", clicatalog.BackendDeepSeekHarness, "/root/.dsh", clicatalog.BackendDeepSeekHarness},
+		{"kimi-agent", clicatalog.BackendKimiCode, "/root/.kimi-code", clicatalog.BackendKimiCode},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -120,7 +110,7 @@ func TestSaveExplicitConfigRootWins(t *testing.T) {
 	s := NewAgentService(root)
 	if err := s.Save(Agent{
 		Name:       "pinned",
-		AcpBackend: models.AcpBackendClaudeCode,
+		AcpBackend: clicatalog.BackendClaudeCode,
 		Layout:     AgentLayout{ConfigRoot: "/custom/home"},
 		Files:      []AgentFile{{Path: "rules/a.md", Content: "# a"}},
 	}); err != nil {
@@ -133,7 +123,7 @@ func TestSaveExplicitConfigRootWins(t *testing.T) {
 	if got.Layout.ConfigRoot != "/custom/home" {
 		t.Fatalf("ConfigRoot = %q, want /custom/home", got.Layout.ConfigRoot)
 	}
-	if got.AcpBackend != models.AcpBackendClaudeCode {
+	if got.AcpBackend != clicatalog.BackendClaudeCode {
 		t.Fatalf("AcpBackend = %q, want claude_code", got.AcpBackend)
 	}
 }

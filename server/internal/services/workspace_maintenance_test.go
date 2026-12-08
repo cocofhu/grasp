@@ -1,6 +1,7 @@
 package services
 
 import (
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +11,7 @@ import (
 func TestCodexRefreshTargetsSelectedCredentialAndCannotReviveIt(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	svc := NewCredentialService(db)
+	svc := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	login := `{"auth_mode":"chatgpt","tokens":{"access_token":"original","refresh_token":"refresh"}}`
 	refreshed := `{"auth_mode":"chatgpt","tokens":{"access_token":"refreshed","refresh_token":"refresh"}}`
 	first, err := svc.Create(CredentialInput{Purpose: "tool_auth", ToolID: "codex", Type: "ai", Provider: "codex", Name: "First", Value: login})

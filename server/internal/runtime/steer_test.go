@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -48,9 +49,7 @@ func TestRegistrySteerSessionTurnFindsOwner(t *testing.T) {
 	ctx := context.Background()
 	idle := &steerProvider{status: sandbox.SteerNoTurn}
 	owner := &steerProvider{status: sandbox.SteerDelivered}
-	reg := &ProviderRegistry{providers: map[models.AcpBackend]ExecProvider{
-		models.AcpBackendCursor: idle, models.AcpBackendCodex: owner, models.AcpBackendOpenCode: &acpProvider{},
-	}}
+	reg := &ProviderRegistry{providers: map[clicatalog.Backend]ExecProvider{clicatalog.BackendCursor: idle, clicatalog.BackendCodex: owner, clicatalog.BackendOpenCode: &acpProvider{}}}
 	if st, err := reg.SteerSessionTurn(ctx, "r", "n", "", "x", nil); st != sandbox.SteerDelivered || err != nil {
 		t.Fatalf("owner answer = %q %v", st, err)
 	}

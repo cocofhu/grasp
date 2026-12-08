@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
@@ -55,7 +56,7 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := newTestDB(t)
 			agents := NewAgentService(t.TempDir())
-			agent := Agent{Name: "preview-agent", AcpBackend: models.AcpBackendCursor, Capabilities: &models.AgentCapabilities{
+			agent := Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
 				Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 			}}
 			sb := models.Sandbox{ID: 312, Name: "sb-solo", RunID: "solo-session-generation", Token: "persisted-token", ThreadID: "session", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, Status: "running"}
@@ -166,7 +167,7 @@ func TestPreviewServiceSoloDatabaseFailureDoesNotGrantPreview(t *testing.T) {
 func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	db := newTestDB(t)
 	agents := NewAgentService(t.TempDir())
-	agent := Agent{Name: "preview-agent", AcpBackend: models.AcpBackendCursor, Capabilities: &models.AgentCapabilities{
+	agent := Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
 		Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 	}}
 	if err := agents.Save(agent); err != nil {

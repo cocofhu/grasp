@@ -9,6 +9,8 @@ import (
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -27,7 +29,7 @@ func TestWorkspaceCredentialsCRUDAndResolution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	created, err := s.Create(CredentialInput{Purpose: "mcp", Type: "mcp", Name: "MCP", EnvKey: "MCP_TOKEN", Value: "secret-value"})
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +84,7 @@ func TestWorkspaceCredentialEmptyStoreDoesNotCreateSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	if rows, err := s.List(); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatalf("list: n=%d err=%v", len(rows), err)
 	}
@@ -103,7 +105,7 @@ func TestWorkspaceCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	for _, in := range []CredentialInput{
 		{Purpose: "custom", Type: "custom", Name: "artifact", EnvKey: "GRASP_ARTIFACT_TOKEN", Value: "v"},
 		{Purpose: "custom", Type: "custom", Name: "artifact-url", EnvKey: "GRASP_ARTIFACT_URL", Value: "v"},
@@ -136,7 +138,7 @@ func TestWorkspaceCredentialEnvKeysIgnoreEmptySlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	if _, err := s.List(); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +168,7 @@ func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	login := `{"auth_mode":"chatgpt","tokens":{"access_token":"at","refresh_token":"rt"}}`
 	slot, err := s.Create(CredentialInput{Purpose: "tool_auth", ToolID: "codex", Name: "Codex personal", Value: login})
 	if err != nil {
@@ -235,7 +237,7 @@ func TestCredentialAliasIsUniqueWithinKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	if _, err := s.Create(CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor", Value: "first-key"}); err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +270,7 @@ func TestWorkspaceCredentialRequiresMasterKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(crypto.SecretsKeyEnv, "")
-	if _, err := NewCredentialService(db).Create(CredentialInput{Purpose: "custom", Type: "custom", Name: "x", EnvKey: "X", Value: "v"}); !errors.Is(err, crypto.ErrNoSecretsKey) {
+	if _, err := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Create(CredentialInput{Purpose: "custom", Type: "custom", Name: "x", EnvKey: "X", Value: "v"}); !errors.Is(err, crypto.ErrNoSecretsKey) {
 		t.Fatalf("expected missing key, got %v", err)
 	}
 }
@@ -276,7 +278,7 @@ func TestWorkspaceCredentialRequiresMasterKey(t *testing.T) {
 func TestModelAPIKeyProviderAndMasking(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	created, err := s.Create(CredentialInput{Purpose: "model_api", Issuer: "deepseek", Provider: "deepseek", Name: "DeepSeek model key", Value: "synthetic-dsh-key"})
 	if err != nil {
 		t.Fatal(err)
@@ -298,8 +300,8 @@ func TestModelAPIKeyProviderAndMasking(t *testing.T) {
 }
 
 func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing.T) {
-	connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
-	credentials := NewCredentialService(configurations.db)
+	db, connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
+	credentials := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	other := newModelKey(t, credentials, "Other account")
 	otherConnection, err := connections.Create(connectionInput(other.ID))
 	if err != nil {
@@ -356,10 +358,10 @@ func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing
 		t.Fatal("removed secret is still readable")
 	}
 	var stored credentialtest.Record
-	if err := configurations.db.First(&stored, "id = ?", key.ID).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := db.First(&stored, "id = ?", key.ID).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("credential row remained: %+v %v", stored, err)
 	}
-	if _, err := connections.Get(connection.ID); !errors.Is(err, ErrModelConnectionNotFound) {
+	if _, err := connections.Get(connection.ID); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
 		t.Fatalf("bound connection remained: %v", err)
 	}
 	if got, err := connections.Get(otherConnection.ID); err != nil || got.CredentialID != other.ID {
@@ -379,23 +381,23 @@ func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing
 	if _, _, ok := credentials.ResolveSelectedValue(other.ID); ok {
 		t.Fatal("configured account secret remained readable")
 	}
-	if _, err := connections.Get(otherConnection.ID); !errors.Is(err, ErrModelConnectionNotFound) {
+	if _, err := connections.Get(otherConnection.ID); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
 		t.Fatal("configured account connection remained", err)
 	}
 }
 
 func TestRemoveRollsBackWhenAccountDeleteFails(t *testing.T) {
-	connections, _, key, connection, _ := newModelConfigurationFixture(t)
-	credentials := NewCredentialService(connections.db)
+	db, connections, _, key, connection, _ := newModelConfigurationFixture(t)
+	credentials := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	const hook = "fail-model-api-account-delete"
-	if err := connections.db.Callback().Delete().Before("gorm:delete").Register(hook, func(tx *gorm.DB) {
+	if err := db.Callback().Delete().Before("gorm:delete").Register(hook, func(tx *gorm.DB) {
 		if tx.Statement != nil && (tx.Statement.Table == "credentials" || (tx.Statement.Schema != nil && tx.Statement.Schema.Table == "credentials")) {
 			_ = tx.AddError(errors.New("forced account delete failure"))
 		}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = connections.db.Callback().Delete().Remove(hook) })
+	t.Cleanup(func() { _ = db.Callback().Delete().Remove(hook) })
 	if err := credentials.Remove(key.ID); err == nil {
 		t.Fatal("expected account deletion to fail")
 	}

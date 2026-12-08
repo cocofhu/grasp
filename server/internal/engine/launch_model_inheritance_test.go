@@ -3,8 +3,8 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
 
@@ -27,7 +27,7 @@ func TestLaunchModelUsesLiveInheritedConfigurations(t *testing.T) {
 	}
 	eng.SetAgents(agents)
 	// A group configured after the Agent was saved becomes selectable.
-	if err := db.Create(&models.ModelConfiguration{
+	if err := db.Create(&modelconfigtest.Configuration{
 		ID: "later", Name: "Later", Backend: "codex", State: "active",
 		Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "conn", ModelID: "m1"},
 	}).Error; err != nil {
@@ -45,7 +45,7 @@ func TestLaunchModelUsesLiveInheritedConfigurations(t *testing.T) {
 	if !ok || stored.ModelBinding != nil || !stored.InheritModel {
 		t.Fatal("launch changed the saved Agent's inheritance")
 	}
-	if err := db.Model(&models.ModelConfiguration{}).Where("id = ?", "later").Update("state", "disabled").Error; err != nil {
+	if err := db.Model(&modelconfigtest.Configuration{}).Where("id = ?", "later").Update("state", "disabled").Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"later", "missing"} {
@@ -57,7 +57,7 @@ func TestLaunchModelUsesLiveInheritedConfigurations(t *testing.T) {
 	if err := agents.Save(services.Agent{Name: "planner", AcpBackend: "codex", ModelBinding: modelrouting.ConfigurationReference("group")}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&models.ModelConfiguration{}).Where("id = ?", "later").Update("state", "active").Error; err != nil {
+	if err := db.Model(&modelconfigtest.Configuration{}).Where("id = ?", "later").Update("state", "active").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := eng.normalizeLaunchModel(&graph, LaunchChoice{Set: true, ConfigurationID: "later"}); err == nil {

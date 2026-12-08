@@ -14,6 +14,7 @@ import (
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
@@ -54,8 +55,8 @@ type Handlers struct {
 	Credentials         *services.CredentialService
 	GitHubDevice        *services.GitHubDeviceFlowService
 	CodexDevice         *services.CodexDeviceFlowService
-	ModelConnections    *services.ModelConnectionService
-	ModelConfigurations *services.ModelConfigurationService
+	ModelConnections    modelconfigapi.Connections
+	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          *services.OnboardingService
 	GateShare           *shareapi.Links
 	GateShareNonces     shareapi.Nonces

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -36,7 +37,7 @@ func launchModelGraph() models.Graph {
 
 func seedLaunchModels(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := db.Create(&models.ModelConnection{
+	if err := db.Create(&modelconfigtest.Connection{
 		ID: "conn", State: "active", ProviderID: "openai", Protocol: modelrouting.ProtocolChat,
 		Models: []modelrouting.Model{
 			{ID: "m1", Name: "Primary", ReasoningEfforts: []string{"low", "high"}},
@@ -45,7 +46,7 @@ func seedLaunchModels(t *testing.T, db *gorm.DB) {
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.ModelConfiguration{
+	if err := db.Create(&modelconfigtest.Configuration{
 		ID: "group", Name: "Codex", Backend: "codex", State: "active",
 		Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "conn", ModelID: "m1", AuxiliaryModelIDs: []string{"m2"}},
 	}).Error; err != nil {

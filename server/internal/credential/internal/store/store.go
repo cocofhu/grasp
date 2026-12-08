@@ -5,17 +5,19 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
 
-type Store struct{ db *gorm.DB }
+type Store struct {
+	db                     *gorm.DB
+	deleteModelConnections func(tx *gorm.DB, credentialID string) error
+}
 
-func New(db *gorm.DB) *Store {
+func New(db *gorm.DB, deleteModelConnections func(*gorm.DB, string) error) *Store {
 	if db == nil {
 		return nil
 	}
-	return &Store{db: db}
+	return &Store{db: db, deleteModelConnections: deleteModelConnections}
 }
 
 func (s *Store) List() ([]Credential, error) {
@@ -93,7 +95,10 @@ func (s *Store) Remove(id string, modelAccount func(Credential) (bool, error)) e
 			return err
 		}
 		if removeConnections {
-			if err := tx.Where("credential_id = ?", id).Delete(&models.ModelConnection{}).Error; err != nil {
+			if s.deleteModelConnections == nil {
+				return errors.New("model connection deletion is not configured")
+			}
+			if err := s.deleteModelConnections(tx, id); err != nil {
 				return err
 			}
 		}

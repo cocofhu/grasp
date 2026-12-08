@@ -135,37 +135,37 @@ func validateAgentLanguage(language string) error {
 }
 
 // NormalizeAcpBackend returns the trimmed backend when it is known, else "".
-func NormalizeAcpBackend(raw string) models.AcpBackend {
+func NormalizeAcpBackend(raw string) modelrouting.Backend {
 	return runtime.NormalizeBackend(raw)
 }
 
 // ParseAcpBackend validates a required acpBackend.
-func ParseAcpBackend(raw string) (models.AcpBackend, error) {
-	if b := NormalizeAcpBackend(raw); b != models.AcpBackendUnset {
+func ParseAcpBackend(raw string) (modelrouting.Backend, error) {
+	if b := NormalizeAcpBackend(raw); b != modelrouting.BackendUnset {
 		return b, nil
 	}
 	if strings.TrimSpace(raw) == "" {
-		return models.AcpBackendUnset, fmt.Errorf("%w: acpBackend is required", ErrInvalidAcpBackend)
+		return modelrouting.BackendUnset, fmt.Errorf("%w: acpBackend is required", ErrInvalidAcpBackend)
 	}
-	return models.AcpBackendUnset, fmt.Errorf("%w: unknown acpBackend %q", ErrInvalidAcpBackend, strings.TrimSpace(raw))
+	return modelrouting.BackendUnset, fmt.Errorf("%w: unknown acpBackend %q", ErrInvalidAcpBackend, strings.TrimSpace(raw))
 }
 
 // DefaultConfigRootForBackend returns the protocol default config root.
-func DefaultConfigRootForBackend(backend models.AcpBackend) string {
+func DefaultConfigRootForBackend(backend modelrouting.Backend) string {
 	switch NormalizeAcpBackend(string(backend)) {
-	case models.AcpBackendClaudeCode:
+	case modelrouting.BackendClaudeCode:
 		return "/root/.claude"
-	case models.AcpBackendCodeBuddy:
+	case modelrouting.BackendCodeBuddy:
 		return "/root/.codebuddy"
-	case models.AcpBackendTrae:
+	case modelrouting.BackendTrae:
 		return "/root/.trae"
-	case models.AcpBackendOpenCode:
+	case modelrouting.BackendOpenCode:
 		return "/root/.config/opencode"
-	case models.AcpBackendCodex:
+	case modelrouting.BackendCodex:
 		return "/root/.codex"
-	case models.AcpBackendDeepSeekHarness:
+	case modelrouting.BackendDeepSeekHarness:
 		return "/root/.dsh"
-	case models.AcpBackendKimiCode:
+	case modelrouting.BackendKimiCode:
 		return "/root/.kimi-code"
 	default:
 		return DefaultConfigRoot
@@ -181,7 +181,7 @@ type Agent struct {
 	CredentialBindings map[string]*string    `json:"credentialBindings,omitempty"`
 	// AcpBackend selects the ACP bridge (cursor | claude_code | codebuddy | trae | opencode | codex | deepseek_harness | kimi_code).
 	// Required on save.
-	AcpBackend models.AcpBackend `json:"acpBackend"`
+	AcpBackend modelrouting.Backend `json:"acpBackend"`
 	// Language describes the Agent's workspace and sets its Solo language.
 	Language string `json:"language,omitempty"`
 	// Files is the agent's working directory, copied into ConfigRoot at run.
@@ -207,7 +207,7 @@ type agentConfig struct {
 	InheritModel       bool                      `json:"inheritModel"`
 	ModelBinding       *modelrouting.Binding     `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string        `json:"credentialBindings,omitempty"`
-	AcpBackend         models.AcpBackend         `json:"acpBackend,omitempty"`
+	AcpBackend         modelrouting.Backend      `json:"acpBackend,omitempty"`
 	Language           string                    `json:"language,omitempty"`
 	MCP                []MCPServer               `json:"mcp,omitempty"`
 	Env                map[string]string         `json:"env,omitempty"`
@@ -458,7 +458,7 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		if err != nil {
 			return agentWrite{}, fmt.Errorf("%w: %v", ErrInvalidAgent, err)
 		}
-		a.AcpBackend = models.AcpBackend(resolvedBackend)
+		a.AcpBackend = modelrouting.Backend(resolvedBackend)
 		if a.AcpBackend != previousBackend && a.Layout.ConfigRoot == DefaultConfigRootForBackend(previousBackend) {
 			a.Layout.ConfigRoot = DefaultConfigRootForBackend(a.AcpBackend)
 		}

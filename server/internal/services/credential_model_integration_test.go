@@ -1,11 +1,14 @@
 package services
 
-import "testing"
+import (
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"testing"
+)
 
 func TestCustomIssuerNamesDoNotSelectLegacyCredentialBehavior(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	service := NewCredentialService(db)
+	service := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	for _, issuer := range []string{"codex", "opencode", "deepseek_harness", "团队模型网关"} {
 		created, err := service.Create(CredentialInput{
 			Purpose: "model_api", Provider: "custom", Issuer: issuer,
@@ -26,7 +29,7 @@ func TestCustomIssuerNamesDoNotSelectLegacyCredentialBehavior(t *testing.T) {
 			t.Fatalf("rotation changed the provider identity: %+v", updated)
 		}
 	}
-	connections := NewModelConnectionService(db)
+	connections := modelconfig.NewConnections(db)
 	rows, err := connections.List()
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("custom issuer names created legacy tool connections: %d %v", len(rows), err)

@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -30,7 +31,7 @@ type residentReconnectTarget struct {
 type preparedAgentContainer struct {
 	spec             sandbox.Spec
 	specs            []sandbox.MCPServerSpec
-	backend          models.AcpBackend
+	backend          clicatalog.Backend
 	modelFingerprint string
 	// codexCredentialID and codexVersion identify the installed Codex login
 	// copy; empty when the platform does not manage the login.

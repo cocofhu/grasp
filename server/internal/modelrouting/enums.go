@@ -1,20 +1,20 @@
 package modelrouting
 
+import "github.com/cocofhu/grasp/internal/clicatalog"
+
 // Backend identifies the ACP CLI bridge an Agent binds to.
-//
-//grasp:enum
-type Backend string
+type Backend = clicatalog.Backend
 
 const (
-	BackendUnset           Backend = ""
-	BackendCursor          Backend = "cursor"
-	BackendClaudeCode      Backend = "claude_code"
-	BackendCodeBuddy       Backend = "codebuddy"
-	BackendTrae            Backend = "trae"
-	BackendOpenCode        Backend = "opencode"
-	BackendCodex           Backend = "codex"
-	BackendDeepSeekHarness Backend = "deepseek_harness"
-	BackendKimiCode        Backend = "kimi_code"
+	BackendUnset           = clicatalog.BackendUnset
+	BackendCursor          = clicatalog.BackendCursor
+	BackendClaudeCode      = clicatalog.BackendClaudeCode
+	BackendCodeBuddy       = clicatalog.BackendCodeBuddy
+	BackendTrae            = clicatalog.BackendTrae
+	BackendOpenCode        = clicatalog.BackendOpenCode
+	BackendCodex           = clicatalog.BackendCodex
+	BackendDeepSeekHarness = clicatalog.BackendDeepSeekHarness
+	BackendKimiCode        = clicatalog.BackendKimiCode
 )
 
 // BindingKind identifies how a model binding obtains its configuration.
@@ -64,3 +64,13 @@ const (
 
 // autoModelID asks the coding tool to select its own default model.
 const autoModelID = "auto"
+
+// InputKind is an input modality accepted by a catalog model.
+//
+//grasp:enum
+type InputKind string
+
+const (
+	InputText  InputKind = "text"
+	InputImage InputKind = "image"
+)

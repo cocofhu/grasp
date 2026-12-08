@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -36,7 +37,7 @@ func (inflightProvider) RecentTurns(runID string) map[string][]models.AcpEvent {
 func TestRunLlmTranscriptOrdersByStartAndReturnsFullPrompts(t *testing.T) {
 	h := newHarness(t)
 	old := h.h.Eng
-	eng := engine.New(h.db, inflightProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db))
+	eng := engine.New(h.db, inflightProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db))
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

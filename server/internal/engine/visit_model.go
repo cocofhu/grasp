@@ -41,10 +41,9 @@ func (e *Engine) routeFrom(configurationID, modelID, effort, tier string) runtim
 		ServiceTier:     strings.TrimSpace(tier),
 		Set:             true,
 	}
-	if route.ConfigurationID != "" && e.db != nil {
-		var cfg models.ModelConfiguration
-		if err := e.db.First(&cfg, "id = ?", route.ConfigurationID).Error; err == nil {
-			route.Backend = models.AcpBackend(cfg.Backend)
+	if route.ConfigurationID != "" && e.modelConfigurations != nil {
+		if cfg, err := e.modelConfigurations.Get(route.ConfigurationID); err == nil {
+			route.Backend = cfg.Backend
 		}
 	}
 	return route

@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -73,7 +74,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
 	t.Helper()
 	db := newTestDB(t)
-	if err := db.Create(&models.ModelConfiguration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
+	if err := db.Create(&modelconfigtest.Configuration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
@@ -82,7 +83,7 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *
 	root := t.TempDir()
 	skills := NewAgentService(root)
 	if err := skills.Save(Agent{
-		Name: "agentA", AcpBackend: models.AcpBackendCursor, ModelBinding: sandboxTestModelBinding(),
+		Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(),
 		Files: []AgentFile{{Path: "rules/a.md", Content: "# a"}},
 		Env:   map[string]string{"AGENT_FLAG": "1"},
 	}); err != nil {
@@ -373,7 +374,7 @@ func TestSoloCreateValidation(t *testing.T) {
 
 func TestSoloInitialModelMustBelongToConfiguration(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 3)
-	row := models.ModelConfiguration{
+	row := modelconfigtest.Configuration{
 		ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active",
 		Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "primary", AuxiliaryModelIDs: []string{"aux"}},
 	}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -36,7 +37,7 @@ func TestNewProviderRegistryBuildsAllBackends(t *testing.T) {
 	if reg.Name() != "registry" {
 		t.Fatalf("Name = %q, want registry", reg.Name())
 	}
-	for _, b := range []models.AcpBackend{models.AcpBackendCursor, models.AcpBackendClaudeCode, models.AcpBackendCodeBuddy, models.AcpBackendTrae, models.AcpBackendOpenCode, models.AcpBackendCodex, models.AcpBackendDeepSeekHarness, models.AcpBackendKimiCode} {
+	for _, b := range []clicatalog.Backend{clicatalog.BackendCursor, clicatalog.BackendClaudeCode, clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendOpenCode, clicatalog.BackendCodex, clicatalog.BackendDeepSeekHarness, clicatalog.BackendKimiCode} {
 		p, ok := reg.providers[b]
 		if !ok || p == nil {
 			t.Fatalf("missing provider for backend %q", b)
@@ -71,15 +72,15 @@ func TestProviderRegistryRouting(t *testing.T) {
 
 	cases := []struct {
 		profile string
-		want    models.AcpBackend
+		want    clicatalog.Backend
 	}{
-		{"cur", models.AcpBackendCursor},
-		{"cc", models.AcpBackendClaudeCode},
-		{"cb", models.AcpBackendCodeBuddy},
-		{"tr", models.AcpBackendTrae},
-		{"cx", models.AcpBackendCodex},
-		{"dsh", models.AcpBackendDeepSeekHarness},
-		{"sub/cc", models.AcpBackendClaudeCode}, // filepath.Base strips traversal → cc
+		{"cur", clicatalog.BackendCursor},
+		{"cc", clicatalog.BackendClaudeCode},
+		{"cb", clicatalog.BackendCodeBuddy},
+		{"tr", clicatalog.BackendTrae},
+		{"cx", clicatalog.BackendCodex},
+		{"dsh", clicatalog.BackendDeepSeekHarness},
+		{"sub/cc", clicatalog.BackendClaudeCode}, // filepath.Base strips traversal → cc
 	}
 	for _, tc := range cases {
 		req := reqFor(tc.profile)
@@ -117,7 +118,7 @@ func TestProviderRegistryNoProfilesRoot(t *testing.T) {
 func TestProviderRegistryProviderForMissingBackend(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
 	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID})
-	delete(reg.providers, models.AcpBackendTrae)
+	delete(reg.providers, clicatalog.BackendTrae)
 	root := t.TempDir()
 	writeProfileInto(t, root, "tr", `{"inheritModel":false,"acpBackend":"trae"}`)
 	reg.profilesRoot = root

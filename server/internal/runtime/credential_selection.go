@@ -3,8 +3,8 @@ package runtime
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // SelectedCredentialFunc returns one credential's env key and plaintext.
@@ -21,22 +21,22 @@ type GitCredentialFunc = envauth.GitCredentialFunc
 // CredentialEnvKeyForBackend is the workspace-credential env key for a coding
 // backend. Every platform credential is bound to its selected coding tool.
 func CredentialEnvKeyForBackend(backend string) string {
-	switch models.AcpBackend(strings.TrimSpace(backend)) {
-	case models.AcpBackendCursor:
+	switch clicatalog.Backend(strings.TrimSpace(backend)) {
+	case clicatalog.BackendCursor:
 		return envauth.EnvCursorAPIKey
-	case models.AcpBackendClaudeCode:
+	case clicatalog.BackendClaudeCode:
 		return envauth.EnvClaudeAPIKey
-	case models.AcpBackendCodeBuddy:
+	case clicatalog.BackendCodeBuddy:
 		return envauth.EnvCodeBuddyAPIKey
-	case models.AcpBackendTrae:
+	case clicatalog.BackendTrae:
 		return envauth.EnvTraeAPIKey
-	case models.AcpBackendCodex:
+	case clicatalog.BackendCodex:
 		return envauth.EnvCodexAuthFile
-	case models.AcpBackendOpenCode:
+	case clicatalog.BackendOpenCode:
 		return envauth.EnvOpenCodeAPIKey
-	case models.AcpBackendDeepSeekHarness:
+	case clicatalog.BackendDeepSeekHarness:
 		return envauth.EnvDeepSeekAPIKey
-	case models.AcpBackendKimiCode:
+	case clicatalog.BackendKimiCode:
 		return envauth.EnvKimiCodeAPIKey
 	default:
 		return ""

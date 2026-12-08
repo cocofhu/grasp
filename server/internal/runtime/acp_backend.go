@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
 )
@@ -32,11 +32,11 @@ const (
 // agent targets staging (envRouteMode+endpoint). Nil means no settings file.
 // Non-CodeBuddy backends always return nil so stray REGION env cannot pollute
 // cursor/claude/trae config homes.
-func CodeBuddySettingsForEnv(backend models.AcpBackend, env map[string]string) map[string]any {
+func CodeBuddySettingsForEnv(backend clicatalog.Backend, env map[string]string) map[string]any {
 	if env[EnvModelConnection] != "" {
 		return nil
 	}
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodeBuddy {
+	if NormalizeBackend(string(backend)) != clicatalog.BackendCodeBuddy {
 		return nil
 	}
 	region := codeBuddyRegion(strings.ToLower(strings.TrimSpace(env[EnvCodeBuddyRegion])))
@@ -60,43 +60,43 @@ type codingToolDefault struct {
 	configRoot, runtimeLabel string
 }
 
-func codingToolDefaultFor(b models.AcpBackend) codingToolDefault {
+func codingToolDefaultFor(b clicatalog.Backend) codingToolDefault {
 	if options, ok := codingToolDefaults[b]; ok {
 		return options
 	}
-	return codingToolDefaults[models.AcpBackendCursor]
+	return codingToolDefaults[clicatalog.BackendCursor]
 }
 
 // DefaultConfigRoot returns the protocol default config root for a backend.
-func DefaultConfigRoot(b models.AcpBackend) string {
+func DefaultConfigRoot(b clicatalog.Backend) string {
 	return codingToolDefaultFor(NormalizeBackend(string(b))).configRoot
 }
 
 // NormalizeBackend returns the trimmed backend when it is a known product
 // backend, or "" when raw is empty or unknown. Use ParseBackend where a missing
 // backend must be reported.
-func NormalizeBackend(raw string) models.AcpBackend {
-	b := models.AcpBackend(strings.TrimSpace(raw))
+func NormalizeBackend(raw string) clicatalog.Backend {
+	b := clicatalog.Backend(strings.TrimSpace(raw))
 	if _, ok := codingToolDefaults[b]; ok {
 		return b
 	}
-	return models.AcpBackendUnset
+	return clicatalog.BackendUnset
 }
 
 // ParseBackend is NormalizeBackend with an error for empty or unknown values;
 // acpBackend is required on every Agent.
-func ParseBackend(raw string) (models.AcpBackend, error) {
+func ParseBackend(raw string) (clicatalog.Backend, error) {
 	if strings.TrimSpace(raw) == "" {
-		return models.AcpBackendUnset, errors.New("acpBackend is required")
+		return clicatalog.BackendUnset, errors.New("acpBackend is required")
 	}
-	if b := NormalizeBackend(raw); b != models.AcpBackendUnset {
+	if b := NormalizeBackend(raw); b != clicatalog.BackendUnset {
 		return b, nil
 	}
-	return models.AcpBackendUnset, fmt.Errorf("unknown acpBackend %q", strings.TrimSpace(raw))
+	return clicatalog.BackendUnset, fmt.Errorf("unknown acpBackend %q", strings.TrimSpace(raw))
 }
 
 // ResolveConfigRoot applies backend default when layout configRoot is empty.
-func ResolveConfigRoot(backend models.AcpBackend, layoutConfigRoot string) string {
+func ResolveConfigRoot(backend clicatalog.Backend, layoutConfigRoot string) string {
 	if r := strings.TrimSpace(layoutConfigRoot); r != "" {
 		return r
 	}
@@ -110,11 +110,11 @@ type authSpec struct {
 	cliKey  string // env var the bridge CLI reads
 }
 
-func authSpecFor(b models.AcpBackend) authSpec {
+func authSpecFor(b clicatalog.Backend) authSpec {
 	if spec, ok := envauth.ToolAuthFor(string(b)); ok {
 		return authSpec{credKey: spec.EnvironmentKey, cliKey: spec.RuntimeKey}
 	}
-	spec, _ := envauth.ToolAuthFor(string(models.AcpBackendCursor))
+	spec, _ := envauth.ToolAuthFor(string(clicatalog.BackendCursor))
 	return authSpec{credKey: spec.EnvironmentKey, cliKey: spec.RuntimeKey}
 }
 
@@ -139,23 +139,23 @@ func OpenCodeConfigFileExists(workDirSrc string) bool {
 
 // AuthConfigFileExists reports whether a backend-specific auth config file is
 // present (settings.json for all backends, plus opencode.json for OpenCode).
-func AuthConfigFileExists(workDirSrc string, backend models.AcpBackend) bool {
+func AuthConfigFileExists(workDirSrc string, backend clicatalog.Backend) bool {
 	// DeepSeek Harness authenticates with the selected API key. It does not
 	// consume settings.json, so that unrelated file cannot satisfy its gate.
-	if NormalizeBackend(string(backend)) == models.AcpBackendDeepSeekHarness || NormalizeBackend(string(backend)) == models.AcpBackendKimiCode {
+	if NormalizeBackend(string(backend)) == clicatalog.BackendDeepSeekHarness || NormalizeBackend(string(backend)) == clicatalog.BackendKimiCode {
 		return false
 	}
 	if SettingsFileExists(workDirSrc) {
 		return true
 	}
-	if NormalizeBackend(string(backend)) == models.AcpBackendOpenCode {
+	if NormalizeBackend(string(backend)) == clicatalog.BackendOpenCode {
 		return OpenCodeConfigFileExists(workDirSrc)
 	}
 	return false
 }
 
 // ResolveAuthWorkDir is ResolveSettingsWorkDir with backend-aware config files.
-func ResolveAuthWorkDir(agentWorkDir, sharedWorkDir string, backend models.AcpBackend) string {
+func ResolveAuthWorkDir(agentWorkDir, sharedWorkDir string, backend clicatalog.Backend) string {
 	if AuthConfigFileExists(agentWorkDir, backend) {
 		return agentWorkDir
 	}
@@ -174,7 +174,7 @@ func ResolveAuthWorkDir(agentWorkDir, sharedWorkDir string, backend models.AcpBa
 // when the Agent directory has no settings.json, the shared root is used instead.
 // When settings.json exists in either layer, the auth gate passes without requiring
 // Env keys; content is left to the backend/CLI.
-func PrepareAuthEnv(backend models.AcpBackend, env map[string]string, workDirSrc string, sharedWorkDir ...string) (map[string]string, error) {
+func PrepareAuthEnv(backend clicatalog.Backend, env map[string]string, workDirSrc string, sharedWorkDir ...string) (map[string]string, error) {
 	base := ""
 	if len(sharedWorkDir) > 0 {
 		base = sharedWorkDir[0]
@@ -185,7 +185,7 @@ func PrepareAuthEnv(backend models.AcpBackend, env map[string]string, workDirSrc
 	requireAuth := !AuthConfigFileExists(settingsDir, backend)
 	// Codex auth is the login file, not settings.json. A config file must not
 	// skip the missing-file failure that happens before the CLI starts.
-	if NormalizeBackend(string(backend)) == models.AcpBackendCodex {
+	if NormalizeBackend(string(backend)) == clicatalog.BackendCodex {
 		requireAuth = true
 	}
 	out, err := mergeAuthEnv(backend, merged, requireAuth)
@@ -213,7 +213,7 @@ func PrepareAuthEnv(backend models.AcpBackend, env map[string]string, workDirSrc
 
 // ReadSettingsAuthEnv reads the backend CLI auth key from settings.json under
 // workDirSrc. Missing file, invalid JSON, or absent key return nil (not an error).
-func ReadSettingsAuthEnv(workDirSrc string, backend models.AcpBackend) map[string]string {
+func ReadSettingsAuthEnv(workDirSrc string, backend clicatalog.Backend) map[string]string {
 	if workDirSrc == "" {
 		return nil
 	}
@@ -278,13 +278,13 @@ func mergeSettingsAuthIntoEnv(env, settingsAuth map[string]string) map[string]st
 // mergeAuthEnv copies the workspace credential key onto the CLI key read by the
 // sandbox bridge. When requireAuth is false (workspace settings.json
 // exists), missing keys do not error; region normalization still applies.
-func mergeAuthEnv(backend models.AcpBackend, env map[string]string, requireAuth bool) (map[string]string, error) {
+func mergeAuthEnv(backend clicatalog.Backend, env map[string]string, requireAuth bool) (map[string]string, error) {
 	spec := authSpecFor(backend)
 	out := map[string]string{}
 	for k, v := range env {
 		out[k] = v
 	}
-	if NormalizeBackend(string(backend)) == models.AcpBackendCodex {
+	if NormalizeBackend(string(backend)) == clicatalog.BackendCodex {
 		return mergeCodexAuthEnv(out, requireAuth)
 	}
 	val := strings.TrimSpace(out[spec.credKey])
@@ -292,12 +292,15 @@ func mergeAuthEnv(backend models.AcpBackend, env map[string]string, requireAuth 
 		if requireAuth {
 			missing := prompts.RuntimeAuthMissing
 			switch backend {
-			case models.AcpBackendDeepSeekHarness:
+			case clicatalog.BackendDeepSeekHarness:
 				missing = prompts.RuntimeAuthMissingDeepseek
-			case models.AcpBackendKimiCode:
+			case clicatalog.BackendKimiCode:
 				missing = prompts.RuntimeAuthMissingKimi
-			case models.AcpBackendOpenCode:
+			case clicatalog.BackendOpenCode:
 				missing = prompts.RuntimeAuthMissingOpencode
+			case clicatalog.BackendUnset, clicatalog.BackendCursor, clicatalog.BackendClaudeCode,
+				clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendCodex:
+				// These tools use the generic missing-credential message.
 			}
 			return out, prompts.NewError(missing, prompts.Args{"Key": spec.credKey})
 		}
@@ -315,14 +318,17 @@ func mergeAuthEnv(backend models.AcpBackend, env map[string]string, requireAuth 
 
 // mergeRegionEnv normalizes intl/CN (and CodeBuddy staging) site settings into
 // the env vars each CLI actually reads. Explicit official vars win over region aliases.
-func mergeRegionEnv(backend models.AcpBackend, env map[string]string) error {
+func mergeRegionEnv(backend clicatalog.Backend, env map[string]string) error {
 	switch backend {
-	case models.AcpBackendCodeBuddy:
+	case clicatalog.BackendCodeBuddy:
 		mergeCodeBuddyRegion(env)
-	case models.AcpBackendTrae:
+	case clicatalog.BackendTrae:
 		mergeTraeRegion(env)
-	case models.AcpBackendKimiCode:
+	case clicatalog.BackendKimiCode:
 		return mergeKimiCodeRegion(env)
+	case clicatalog.BackendUnset, clicatalog.BackendCursor, clicatalog.BackendClaudeCode,
+		clicatalog.BackendOpenCode, clicatalog.BackendCodex, clicatalog.BackendDeepSeekHarness:
+		// These tools have no site alias to normalize.
 	}
 	return nil
 }
@@ -405,6 +411,6 @@ func firstNonEmpty(vals ...string) string {
 }
 
 // AgentRuntimeLabel is the capabilities.agent.runtime string for logging.
-func AgentRuntimeLabel(b models.AcpBackend) string {
+func AgentRuntimeLabel(b clicatalog.Backend) string {
 	return codingToolDefaultFor(b).runtimeLabel
 }

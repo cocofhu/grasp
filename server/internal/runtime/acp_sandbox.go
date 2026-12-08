@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -611,7 +612,7 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 
 	layout := c.agentLayout(profile, agentCfg)
 	env["CONFIG_ROOT"] = layout.ConfigRoot
-	if backend == models.AcpBackendCodex {
+	if backend == clicatalog.BackendCodex {
 		env["CODEX_HOME"] = layout.ConfigRoot
 	}
 
@@ -624,7 +625,7 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 		removeHome(home)
 		return sandbox.Spec{}, err
 	}
-	if backend == models.AcpBackendCodex && env[EnvModelConnection] != "" {
+	if backend == clicatalog.BackendCodex && env[EnvModelConnection] != "" {
 		codexConnectionRuns.Store(c.codexHubKey(req), true)
 	}
 	spec := sandbox.Spec{

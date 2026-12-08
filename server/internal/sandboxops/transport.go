@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -76,7 +77,7 @@ func ReconnectResident(ctx context.Context, mgr *sandbox.Manager, in ReconnectRe
 
 	if mgr != nil {
 		backend := runtime.NormalizeBackend(string(in.Agent.Backend))
-		deepSeekHarness := backend == models.AcpBackendDeepSeekHarness
+		deepSeekHarness := backend == clicatalog.BackendDeepSeekHarness
 		sharedWorkDir := ""
 		if deepSeekHarness {
 			sharedWorkDir = in.SharedWorkDir()
@@ -88,8 +89,8 @@ func ReconnectResident(ctx context.Context, mgr *sandbox.Manager, in ReconnectRe
 			DeepSeekHarness:  deepSeekHarness,
 			IncludeGraspTool: HasGraspToolSpec(specs),
 			MCP:              specs,
-			OpenCode:         backend == models.AcpBackendOpenCode,
-			Codex:            backend == models.AcpBackendCodex,
+			OpenCode:         backend == clicatalog.BackendOpenCode,
+			Codex:            backend == clicatalog.BackendCodex,
 		}); err != nil {
 			if deepSeekHarness {
 				return nil, nil, fmt.Errorf("reconnect: rebuild DeepSeek Harness config home: %w", err)

@@ -5,14 +5,14 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
 // ModelConfigurationHandlers exposes saved tool/model combinations without secrets.
 type ModelConfigurationHandlers struct {
-	Service *services.ModelConfigurationService
+	Service modelconfigapi.Configurations
 }
 
 func (h *ModelConfigurationHandlers) List(c *gin.Context) {
@@ -71,9 +71,9 @@ func (h *ModelConfigurationHandlers) Delete(c *gin.Context) {
 
 func writeModelConfigurationErr(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, services.ErrModelConfigurationNotFound):
+	case errors.Is(err, modelconfigapi.ErrModelConfigurationNotFound):
 		writeErrorStatus(c, http.StatusNotFound, err)
-	case errors.Is(err, services.ErrModelConfigurationInvalid), errors.Is(err, services.ErrModelBindingInvalid):
+	case errors.Is(err, modelconfigapi.ErrModelConfigurationInvalid), errors.Is(err, modelconfigapi.ErrModelBindingInvalid):
 		writeErrorStatus(c, http.StatusBadRequest, err)
 	default:
 		writeError(c, apperr.New(http.StatusInternalServerError, apperr.ModelConfigurationFailed, "model configuration operation failed", nil))

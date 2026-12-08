@@ -15,6 +15,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -118,7 +119,7 @@ func newCodexMgrFixture(t *testing.T, access string) *codexMgrFixture {
 	t.Helper()
 	setCredentialKey(t)
 	db := newTestDB(t)
-	creds := NewCredentialService(db)
+	creds := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	api := newFakeOpenAI(t)
 	hub := runtime.NewCodexLoginHub(nil)
 	m := newCodexLoginManager(creds, hub, codexoauth.NewClient(api.srv.URL), CodexLoginManagerConfig{CheckInterval: time.Hour})
@@ -417,7 +418,7 @@ func TestCodexLoginManagerListShowsStatusWithoutTokens(t *testing.T) {
 
 func TestCodexLoginManagerLoopAndDefaults(t *testing.T) {
 	setCredentialKey(t)
-	creds := NewCredentialService(newTestDB(t))
+	creds := NewCredentialService(newTestDB(t), modelconfig.DeleteConnectionsForCredential)
 	hub := runtime.NewCodexLoginHub(nil)
 	m := NewCodexLoginManager(creds, hub, CodexLoginManagerConfig{})
 	if m.lead != defaultCodexRefreshLead || m.interval != defaultCodexCheckInterval {

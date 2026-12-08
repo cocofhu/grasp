@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -75,19 +77,19 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 			if err := hn.db.Create(&sb).Error; err != nil {
 				t.Fatal(err)
 			}
-			hn.h.ModelConfigurations = services.NewModelConfigurationService(hn.db)
-			hn.h.ModelConnections = services.NewModelConnectionService(hn.db)
+			hn.h.ModelConfigurations = modelconfig.NewConfigurations(hn.db)
+			hn.h.ModelConnections = modelconfig.NewConnections(hn.db)
 			binding := modelrouting.Binding{
 				Kind: "platform", CredentialID: "private-key-id",
 				ModelID: "primary-model", AuxiliaryModelIDs: []string{"preview-model", "next-model"},
 			}
 			for _, id := range []string{"preview-model-group", "unrelated-model-group"} {
-				if err := hn.db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: models.AcpBackendCursor, Binding: binding}).Error; err != nil {
+				if err := hn.db.Create(&modelconfigtest.Configuration{ID: id, State: "active", Backend: modelrouting.BackendCursor, Binding: binding}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
 			if err := hn.h.Agents.Save(services.Agent{
-				Name: sb.Profile, AcpBackend: models.AcpBackendCursor, Capabilities: testPreviewCaps,
+				Name: sb.Profile, AcpBackend: modelrouting.BackendCursor, Capabilities: testPreviewCaps,
 				ModelBinding: modelrouting.ConfigurationReference("preview-model-group"),
 			}); err != nil {
 				t.Fatal(err)

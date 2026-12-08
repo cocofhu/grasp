@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -19,7 +20,7 @@ func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetSoloArtifactPreviewHook(preview.PinSoloArtifact)
 
-	if err := hn.h.Agents.Save(services.Agent{Name: "agent", AcpBackend: models.AcpBackendCursor}); err != nil {
+	if err := hn.h.Agents.Save(services.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
 	const runID = "solo-current"

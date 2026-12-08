@@ -1,7 +1,7 @@
 package services
 
 import (
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,7 +50,7 @@ func TestParseVcsMessageReasonSpaces(t *testing.T) {
 func TestWorkspaceVcsBaselineAndWrite(t *testing.T) {
 	root := t.TempDir()
 	s := NewAgentService(root)
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "coder"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "coder"}); err != nil {
 		t.Fatal(err)
 	}
 	if sha := commitWorkspaceFile(t, s, "coder", "AGENTS.md", "# hi", "init agents md"); sha == "" {
@@ -82,7 +82,7 @@ func TestWorkspaceVcsBaselineAndWrite(t *testing.T) {
 func TestWorkspaceVcsListWithoutSidecar(t *testing.T) {
 	root := t.TempDir()
 	s := NewAgentService(root)
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "a"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	revs, err := s.Vcs.ListRevisions("a", 10)
@@ -101,7 +101,7 @@ func TestWorkspaceVcsListWithoutSidecar(t *testing.T) {
 // from its source and the target the restore change names.
 func TestWorkspaceVcsRestoreWithoutReason(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "a"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	sha := commitWorkspaceFile(t, s, "a", "x.md", "v1", "seed")
@@ -124,7 +124,7 @@ func TestWorkspaceVcsRestoreWithoutReason(t *testing.T) {
 
 func TestWorkspaceVcsRestore(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "a"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	sha1 := commitWorkspaceFile(t, s, "a", "a.md", "v1", "seed")
@@ -140,7 +140,7 @@ func TestWorkspaceVcsRestore(t *testing.T) {
 
 func TestWorkspaceVcsRenameAgent(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "old"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "old"}); err != nil {
 		t.Fatal(err)
 	}
 	commitWorkspaceFile(t, s, "old", "f.md", "x", "seed")
@@ -155,7 +155,7 @@ func TestWorkspaceVcsRenameAgent(t *testing.T) {
 
 func TestWorkspaceVcsDiffRevision(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "a"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	sha := commitWorkspaceFile(t, s, "a", "a.md", "hello", "seed")
@@ -173,7 +173,7 @@ func TestWorkspaceVcsDiffRevision(t *testing.T) {
 
 func TestWorkspaceVcsDeleteAndRestoreDropsExtra(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "a"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	sha := commitWorkspaceFile(t, s, "a", "keep.md", "keep", "seed")
@@ -192,7 +192,7 @@ func TestWorkspaceVcsDeleteAndRestoreDropsExtra(t *testing.T) {
 func TestWorkspaceVcsWorksWithoutGitOnPATH(t *testing.T) {
 	t.Setenv("PATH", "")
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "a"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	sha := commitWorkspaceFile(t, s, "a", "a.md", "v1", "seed")

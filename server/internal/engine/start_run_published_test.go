@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -60,7 +61,7 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	defer p.ReleaseAll()
 	agents := services.NewAgentService(t.TempDir())
 	eng.SetAgents(agents)
-	agent := services.Agent{Name: "t", AcpBackend: models.AcpBackendCursor, Capabilities: capsPlain, Language: "en"}
+	agent := services.Agent{Name: "t", AcpBackend: clicatalog.BackendCursor, Capabilities: capsPlain, Language: "en"}
 	if err := agents.Save(agent); err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
@@ -18,14 +19,14 @@ import (
 func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) {
 	base, _, _, db := newSoloFixture(t, 0, 3)
 	insertSoloModelConfig(t, db)
-	connection := models.ModelConnection{ID: "notification-account", State: "active", Models: []modelrouting.Model{
+	connection := modelconfigtest.Connection{ID: "notification-account", State: "active", Models: []modelrouting.Model{
 		{ID: "primary", ReasoningEfforts: []string{"low", "high"}},
 		{ID: "aux", ReasoningEfforts: []string{"low", "high"}},
 	}}
 	if err := db.Create(&connection).Error; err != nil {
 		t.Fatal(err)
 	}
-	other := models.ModelConfiguration{ID: "notification-group", Backend: "codex", State: "active", Binding: modelrouting.Binding{
+	other := modelconfigtest.Configuration{ID: "notification-group", Backend: "codex", State: "active", Binding: modelrouting.Binding{
 		Kind: "connection", ConnectionID: connection.ID, ModelID: "primary", AuxiliaryModelIDs: []string{"aux"},
 	}}
 	if err := db.Create(&other).Error; err != nil {
@@ -145,7 +146,7 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) {
 	base, _, _, db := newSoloFixture(t, 0, 3)
 	insertSoloModelConfig(t, db)
-	other := models.ModelConfiguration{
+	other := modelconfigtest.Configuration{
 		ID: "review-group", Name: "Review", Backend: "claude_code", State: "active",
 		Binding: modelrouting.Binding{Kind: "platform", CredentialID: "different-account", ModelID: "primary", AuxiliaryModelIDs: []string{"aux"}},
 	}
@@ -311,7 +312,7 @@ func TestSoloKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	if qualified.InitialConfigurationID != explicit.InitialConfigurationID || qualified.CurrentConfigurationID != explicit.CurrentConfigurationID || qualified.AppliedConfigurationID != explicit.AppliedConfigurationID {
 		t.Fatalf("explicit group references were rewritten: %+v", qualified)
 	}
-	newGroup := models.ModelConfiguration{ID: "new-default", Backend: "claude_code", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "another-model"}}
+	newGroup := modelconfigtest.Configuration{ID: "new-default", Backend: "claude_code", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "another-model"}}
 	if err := db.Create(&newGroup).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +401,7 @@ func TestSoloAmbiguousModelSwitchStillSeedsHistoryWhenRetryIsNoop(t *testing.T) 
 
 func TestSoloConfigurationSelectionKeepsCustomLayoutAndRejectsInvalidGroups(t *testing.T) {
 	_, _, _, db := newSoloFixture(t, 0, 3)
-	configuration := models.ModelConfiguration{ID: "other-cli", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform"}}
+	configuration := modelconfigtest.Configuration{ID: "other-cli", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform"}}
 	if err := db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}

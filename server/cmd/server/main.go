@@ -31,6 +31,7 @@ import (
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
@@ -210,7 +211,7 @@ func main() {
 
 	workspaceSvc := services.NewWorkspaceService(db)
 	auditSvc := services.NewAuditService(db)
-	credentialSvc := services.NewCredentialService(db)
+	credentialSvc := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	projectSvc := services.NewProjectService(db)
 	projectSvc.SetGitCredentialResolver(credentialSvc.ResolveGitValue)
 	projectLookup := func(id string) (*models.Project, bool) {
@@ -222,8 +223,8 @@ func main() {
 		RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
 	})
 	sharedAgentSvc := services.NewSharedAgentService(services.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot))
-	modelConnectionSvc := services.NewModelConnectionService(db)
-	modelConfigurationSvc := services.NewModelConfigurationService(db)
+	modelConnectionSvc := modelconfig.NewConnections(db)
+	modelConfigurationSvc := modelconfig.NewConfigurations(db)
 	resolveModelBinding := func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 		if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 			return modelrouting.Resolved{}, err
@@ -335,7 +336,7 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := services.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(services.KeyMaxSandboxes)
-	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter)
+	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc)
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}

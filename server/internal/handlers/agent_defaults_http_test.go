@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -31,11 +32,11 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	setSecretsKey(t)
 	seedOnboardingModel(t, h)
 	resolve := func(binding *modelrouting.Binding) (string, error) {
-		cfg, err := services.NewModelConfigurationService(h.db).Get(binding.ConfigurationID)
+		cfg, err := modelconfig.NewConfigurations(h.db).Get(binding.ConfigurationID)
 		if err != nil {
 			return "", err
 		}
-		_, err = services.NewModelConnectionService(h.db).Resolve(string(cfg.Backend), *binding)
+		_, err = modelconfig.NewConnections(h.db).Resolve(string(cfg.Backend), *binding)
 		return string(cfg.Backend), err
 	}
 	h.h.SharedAgent.SetModelResolver(resolve)

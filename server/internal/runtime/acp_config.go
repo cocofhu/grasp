@@ -16,7 +16,7 @@ import (
 
 func (c *acpProvider) agentLayout(profile string, cfg agentFile) agentLayout {
 	backend := c.backend
-	if b := NormalizeBackend(string(cfg.AcpBackend)); cfg.AcpBackend != models.AcpBackendUnset {
+	if b := NormalizeBackend(string(cfg.AcpBackend)); cfg.AcpBackend != modelrouting.BackendUnset {
 		backend = b
 	}
 	root := cfg.Layout.ConfigRoot
@@ -43,13 +43,13 @@ func (c *acpProvider) buildConfigHome(req NodeReq, env map[string]string) (strin
 		IncludeGraspTool: hasGraspTool(specs),
 		OmitOutcomeRule:  req.Caps.Clarify(),
 		MCP:              specs,
-		OpenCode:         backend == models.AcpBackendOpenCode,
-		Codex:            backend == models.AcpBackendCodex,
-		DeepSeekHarness:  backend == models.AcpBackendDeepSeekHarness,
+		OpenCode:         backend == modelrouting.BackendOpenCode,
+		Codex:            backend == modelrouting.BackendCodex,
+		DeepSeekHarness:  backend == modelrouting.BackendDeepSeekHarness,
 		Settings:         CodeBuddySettingsForEnv(backend, env),
 	})
 	if err != nil {
-		if c.backend == models.AcpBackendDeepSeekHarness || env[EnvModelConnection] != "" {
+		if c.backend == modelrouting.BackendDeepSeekHarness || env[EnvModelConnection] != "" {
 			return "", err
 		}
 		log.Warn().Err(err).Str("node", req.NodeID).Msg("build cursor home failed; running without /root/.cursor mount")
@@ -98,7 +98,7 @@ type agentFile struct {
 	InheritModel       bool                  `json:"inheritModel"`
 	ModelBinding       *modelrouting.Binding `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string    `json:"credentialBindings,omitempty"`
-	AcpBackend         models.AcpBackend     `json:"acpBackend"`
+	AcpBackend         modelrouting.Backend  `json:"acpBackend"`
 	MCP                []agentMCP            `json:"mcp"`
 	Env                map[string]string     `json:"env"`
 	Layout             agentLayout           `json:"layout"`
