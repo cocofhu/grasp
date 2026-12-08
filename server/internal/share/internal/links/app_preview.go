@@ -1,6 +1,7 @@
 package gateshare
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ func (s *Service) CreateAppPreview(runID, nodeID string, sandboxID uint, port, i
 		ExpiresAt: now.Add(ttl), CreatedAt: now,
 	}
 	var revoked []string
-	err = s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		var err error
 		revoked, err = revokeAppPreview(tx, runID, nodeID, sandboxID, port, mode, now)
 		if err != nil {
@@ -55,7 +56,7 @@ func revokeAppPreview(db *gorm.DB, runID, nodeID string, sandboxID uint, port in
 }
 
 func (s *Service) RevokeAppPreview(runID, nodeID string, sandboxID uint, port int, mode string) error {
-	hashes, err := revokeAppPreview(s.db, runID, nodeID, sandboxID, port, mode, time.Now())
+	hashes, err := revokeAppPreview(s.db.For(context.Background()), runID, nodeID, sandboxID, port, mode, time.Now())
 	if err == nil {
 		s.notifyInvalidated(hashes)
 	}

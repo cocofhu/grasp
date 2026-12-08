@@ -1,6 +1,7 @@
 package embed
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -90,13 +91,13 @@ func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.Migrator().DropTable(&sharestore.EmbedSession{}); err != nil {
+	if err := s.db.For(context.Background()).Migrator().DropTable(&sharestore.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := s.ExchangeTicket(ticket); err == nil || errors.Is(err, ErrTicketSpent) {
 		t.Fatalf("want insert failure, got %v", err)
 	}
-	if err := s.db.AutoMigrate(&sharestore.EmbedSession{}); err != nil {
+	if err := s.db.For(context.Background()).AutoMigrate(&sharestore.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := s.ExchangeTicket(ticket); err != nil {

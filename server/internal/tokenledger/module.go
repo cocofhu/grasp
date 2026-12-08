@@ -3,6 +3,7 @@ package tokenledger
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
@@ -11,17 +12,17 @@ import (
 
 // Module binds accounting to the database and its run lookup.
 type Module struct {
-	db       *gorm.DB
+	db       database.Handle
 	lookup   api.RunLookup
 	recorder *app.Recorder
 }
 
 func New(db *gorm.DB, lookup api.RunLookup) *Module {
-	return &Module{db: db, lookup: lookup}
+	return &Module{db: database.NewHandle(db), lookup: lookup}
 }
 
 func (m *Module) Start(dir string) error {
-	recorder, err := app.Start(m.db, dir, m.lookup)
+	recorder, err := app.Start(m.db.For(context.Background()), dir, m.lookup)
 	if err != nil {
 		return err
 	}
@@ -40,7 +41,7 @@ func (m *Module) Writer() api.Writer { return m }
 func (m *Module) Record(_ context.Context, entry api.Entry) {
 	// Ledger writes keep the bound database context. The durable recorder owns
 	// the timeout for journaled writes and replay.
-	app.Record(m.db, entryFromAPI(entry), m.lookup)
+	app.Record(m.db.For(context.Background()), entryFromAPI(entry), m.lookup)
 }
 
 func entryFromAPI(entry api.Entry) app.Entry {

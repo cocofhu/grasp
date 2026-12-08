@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"github.com/google/uuid"
@@ -18,12 +19,12 @@ import (
 
 // APIKeyService manages per-workflow external API keys.
 type APIKeyService struct {
-	db            *gorm.DB
+	db            database.Handle
 	checkWorkflow func(context.Context, string) error
 }
 
 func NewAPIKeyService(db *gorm.DB, checkWorkflow func(context.Context, string) error) *APIKeyService {
-	return &APIKeyService{db: db, checkWorkflow: checkWorkflow}
+	return &APIKeyService{db: database.NewHandle(db), checkWorkflow: checkWorkflow}
 }
 
 // Create generates a named key for a workflow. Plaintext is returned once.
@@ -55,7 +56,7 @@ func (s *APIKeyService) Create(ctx context.Context, workflowID, name string) (ap
 		KeyHash:    string(hash),
 		CreatedAt:  time.Now(),
 	}
-	if err := s.db.Create(&key).Error; err != nil {
+	if err := s.db.For(ctx).Create(&key).Error; err != nil {
 		return api.CreatedKey{}, err
 	}
 	return api.CreatedKey{Key: apiKeyFromRow(key), Plaintext: plain}, nil
@@ -64,7 +65,7 @@ func (s *APIKeyService) Create(ctx context.Context, workflowID, name string) (ap
 // List returns active (non-revoked) keys for a workflow, newest first.
 func (s *APIKeyService) List(_ context.Context, workflowID string) []api.Key {
 	var keys []store.WorkflowAPIKey
-	s.db.Where("workflow_id = ? AND revoked_at IS NULL", workflowID).
+	s.db.For(context.Background()).Where("workflow_id = ? AND revoked_at IS NULL", workflowID).
 		Order("created_at desc").Find(&keys)
 	if keys == nil {
 		return nil
@@ -83,7 +84,7 @@ func apiKeyFromRow(key store.WorkflowAPIKey) api.Key {
 // Revoke marks a key as revoked. Returns false when not found or already revoked.
 func (s *APIKeyService) Revoke(_ context.Context, workflowID, keyID string) bool {
 	now := time.Now()
-	res := s.db.Model(&store.WorkflowAPIKey{}).
+	res := s.db.For(context.Background()).Model(&store.WorkflowAPIKey{}).
 		Where("id = ? AND workflow_id = ? AND revoked_at IS NULL", keyID, workflowID).
 		Update("revoked_at", now)
 	return res.RowsAffected > 0
@@ -97,7 +98,7 @@ func (s *APIKeyService) ValidateBearer(_ context.Context, plain string) (workflo
 		return "", false
 	}
 	var keys []store.WorkflowAPIKey
-	s.db.Where("revoked_at IS NULL").Find(&keys)
+	s.db.For(context.Background()).Where("revoked_at IS NULL").Find(&keys)
 	for _, k := range keys {
 		if bcrypt.CompareHashAndPassword([]byte(k.KeyHash), []byte(plain)) == nil {
 			return k.WorkflowID, true

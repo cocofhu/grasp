@@ -175,6 +175,10 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 					unitDecls[filename+"#"+declarationName(obj)] = true
 				}
 			}
+			findings = append(findings, m.transactionFindings(filename, file, transactionScan{
+				root: root, fileSet: pkg.Fset, info: info, from: from, owners: owners, byType: byType, bySQL: bySQL,
+			})...)
+			findings = append(findings, storageFieldFindings(filename, file, pkg.Fset, info)...)
 			var definitions map[ast.Node]bool
 			if m.Modules[from].Layer == "platform" {
 				definitions = tableDefinitions(pkg.PkgPath, file, info, byType)
@@ -504,7 +508,7 @@ func appendReport(filename string, counts map[rule]int) error {
 	if _, err := fmt.Fprint(f, "\n| Archguard check | Allowlist entries |\n| --- | ---: |\n"); err != nil {
 		return err
 	}
-	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule, apiWidthRule, seamRule} {
+	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule, apiWidthRule, seamRule, transactionRule, storeFieldRule} {
 		if _, err := fmt.Fprintf(f, "| %s | %d |\n", key, counts[key]); err != nil {
 			return err
 		}
