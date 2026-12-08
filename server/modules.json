@@ -8,7 +8,9 @@
   ],
   "unitsOfWork": [
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
-    "internal/lifecycle/project.go#ProjectRemoval.RemoveProject"
+    "internal/lifecycle/project.go#ProjectRemoval.RemoveProject",
+    "internal/sandboxops/admission.go#Admission.Create",
+    "internal/sandboxops/admission.go#Admission.Reserve"
   ],
   "seams": {
     "agent-backends": {
@@ -927,7 +929,8 @@
         "solo",
         "soloflow",
         "tokenledger",
-        "workflow"
+        "workflow",
+        "workspace"
       ]
     },
     "share": {

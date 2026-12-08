@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -9,15 +10,35 @@ import (
 
 // Occupied counts compute slots that have not been released by the provider.
 func (s *Records) Occupied() (int64, error) {
+	return s.CountOccupied(context.Background())
+}
+
+func (s *Records) CountOccupied(ctx context.Context) (int64, error) {
 	var used int64
-	err := s.connection().Model(&models.Sandbox{}).Where("status <> ?", models.SandboxStatusStopped).Count(&used).Error
+	err := s.db.For(ctx).Model(&models.Sandbox{}).Where("status <> ?", models.SandboxStatusStopped).Count(&used).Error
 	return used, err
 }
 
-func (s *Records) Insert(row *models.Sandbox) error { return s.connection().Create(row).Error }
+func (s *Records) Insert(row *models.Sandbox) error {
+	return s.InsertAdmitted(context.Background(), row)
+}
+
+func (s *Records) InsertAdmitted(ctx context.Context, row *models.Sandbox) error {
+	return s.db.For(ctx).Create(row).Error
+}
+
+func (s *Records) ReservationStatus(ctx context.Context, id uint) (models.SandboxStatus, error) {
+	var row models.Sandbox
+	err := s.db.For(ctx).First(&row, id).Error
+	return row.Status, err
+}
 
 func (s *Records) ReserveRecovery(id uint) error {
-	result := s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
+	return s.ReserveRecoveryInTransaction(context.Background(), id)
+}
+
+func (s *Records) ReserveRecoveryInTransaction(ctx context.Context, id uint) error {
+	result := s.db.For(ctx).Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
 		Updates(map[string]any{"status": models.SandboxStatusResuming, "updated_at": time.Now()})
 	if result.Error != nil {
 		return result.Error

@@ -15,6 +15,7 @@ import (
 func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
+	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return ErrSandboxLimit{Max: limit} })
 	s.archives = sandboxops.RecoveryArchives{Store: func() solobackup.Store { return s.backups }}
 	s.soloResident = soloResidentPorts{
 		language:     soloSessionLanguage,

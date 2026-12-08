@@ -67,6 +67,7 @@ type SandboxService struct {
 	idleTTL    atomic.Int64
 	max        atomic.Int64
 	capacityMu sync.Mutex
+	admission  sandboxAdmission
 	backups    solobackup.Store
 	archives   residentRecoveryArchives
 	changes    workspacechanges.BindCapture

@@ -44,7 +44,6 @@
   "run -> Sandbox": "Run history and deletion still read or delete other modules’ records; move lifecycle orchestration in #1474.",
   "run -> SandboxLog": "Run history and deletion still read or delete other modules’ records; move lifecycle orchestration in #1474.",
   "sandbox -> Run": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
-  "sandbox -> Setting": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
   "sandbox -> SoloSession": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
   "sandbox -> StateRun": "Sandbox operations still resolve owners, recover state and derive settings directly; separate them in #1472.",
   "soloflow -> Sandbox": "Solo orchestration still uses project, sandbox and session rows directly; switch to APIs in #1472 and #1474.",

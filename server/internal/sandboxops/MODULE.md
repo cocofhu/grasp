@@ -53,6 +53,7 @@ Composition and runtime use the operation ports documented in the additional sec
 - `soloflow`
 - `tokenledger`
 - `workflow`
+- `workspace`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
