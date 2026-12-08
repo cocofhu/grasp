@@ -73,8 +73,96 @@ tags:
     description: Workspace HTTP shell and browser attachment transport
   - name: sshgateway
     description: Workspace SSH gateway connection information
+  - name: inbox
+    description: Pending gates, clarify and review node contexts
 
 paths:
+  /pending-nodes:
+    get:
+      operationId: listPendingInboxNodes
+      tags: [inbox]
+      summary: List pending Inbox nodes
+      description: |
+        Lists actionable gates and clarify or review panels on active runs, including
+        panels that are starting or processing a reply. The newest activity comes first
+        and `items` is an empty array beyond the last page.
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - {$ref: '#/components/parameters/PageQuery'}
+        - {$ref: '#/components/parameters/PageSizeQuery'}
+        - name: wf
+          in: query
+          description: Filter by the workflow ID.
+          schema: {type: string}
+        - name: tag
+          in: query
+          description: Filter runs by normalized tags. Repeat the parameter or separate tag values with commas.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {type: string}
+      responses:
+        '200':
+          description: The current page of pending nodes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InboxPendingPage'}
+        '400':
+          description: Invalid page or page size (page_invalid, page_size_invalid, page_size_too_large).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+  /runs/{id}/nodes/{nodeId}/context:
+    get:
+      operationId: getRunInboxNodeContext
+      tags: [inbox]
+      summary: Read the context for a pending Inbox node visit
+      description: Include the visit iteration. An item leaving the Inbox is represented by HTTP 200 with `pending` set to `false`.
+      security: [{WorkspaceSession: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Run identifier.
+          schema: {type: string}
+        - name: nodeId
+          in: path
+          required: true
+          description: Node identifier. If the decoded path value is whitespace, the query value is used.
+          schema: {type: string}
+        - name: iteration
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1}
+        - name: nodeId
+          in: query
+          description: Compatibility value consulted when the decoded path value contains only whitespace.
+          schema: {type: string}
+      responses:
+        '200':
+          description: A pending gate, clarify or review panel, or the indication that this visit has left the Inbox.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/InboxGateContext'}
+                  - {$ref: '#/components/schemas/InboxClarifyContext'}
+                  - {$ref: '#/components/schemas/InboxLeftPending'}
+        '400':
+          description: The node or iteration is missing (node_iteration_required), or the iteration is invalid (iteration_invalid).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The run was not found (run_not_found), or the conversation for this visit is no longer available (dialogue_not_found).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
   /assets/{filepath}:
     servers: [{url: /}]
     parameters: &platformStaticPathParameters
@@ -3863,6 +3951,51 @@ paths:
         '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
         '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
         '503': {$ref: '#/components/responses/TokenStatsAggregationTimeout'}
+  /stats/token/pricing:
+    get:
+      operationId: getTokenPricing
+      tags: [reporting]
+      summary: Read the model token price table
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Stored pricing, or USD with an empty model map when the table has no stored value.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenPricingTable'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+    put:
+      operationId: replaceTokenPricing
+      tags: [reporting]
+      summary: Replace the model token price table
+      description: A workspace administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TokenPricingTableInput'}
+      responses:
+        '200':
+          description: Persisted pricing and its update timestamp.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenPricingTable'}
+        '400':
+          description: Malformed JSON (invalid_request_body) or invalid currency or price values (token_pricing_invalid).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403':
+          description: An administrator session is required (admin_required), or the session request was cross-origin (cross_origin_session_request).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+        '503': {$ref: '#/components/responses/ArtifactServerHalting'}
   /stats/platform-status:
     get:
       operationId: getPlatformStatus
@@ -12912,6 +13045,432 @@ components:
         example: run
 
   schemas:
+    TokenPricingTable:
+      type: object
+      required: [currency, models]
+      properties:
+        currency:
+          type: string
+          description: Currency for all model prices, typically USD or CNY.
+        models:
+          type: object
+          description: Prices keyed by model ID.
+          additionalProperties: {$ref: '#/components/schemas/TokenPricingModel'}
+        updatedAt:
+          type: string
+          format: date-time
+          description: Time the table was last saved.
+    TokenPricingModel:
+      type: object
+      description: Prices per million tokens for the four usage components.
+      required: [input, output, cacheRead, cacheWrite]
+      properties:
+        input: {type: number, format: double}
+        output: {type: number, format: double}
+        cacheRead: {type: number, format: double}
+        cacheWrite: {type: number, format: double}
+    TokenPricingTableInput:
+      type: object
+      nullable: true
+      properties:
+        currency:
+          type: string
+          nullable: true
+          description: USD or CNY after trimming whitespace and converting to uppercase. An omitted, null or empty value uses USD.
+        models:
+          type: object
+          nullable: true
+          description: Replacement model prices. Keys are trimmed and blank keys are discarded. An omitted or null map clears the table.
+          additionalProperties: {$ref: '#/components/schemas/TokenPricingModelInput'}
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: A supplied timestamp is replaced by the server's saved timestamp.
+    TokenPricingModelInput:
+      type: object
+      nullable: true
+      description: Nonnegative finite prices per million tokens. An omitted or null entry or usage component uses zero.
+      properties:
+        input: &priceInputNumber {type: number, format: double, nullable: true}
+        output: *priceInputNumber
+        cacheRead: *priceInputNumber
+        cacheWrite: *priceInputNumber
+    InboxPendingPage:
+      type: object
+      required: [items, total, page, pageSize, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - {$ref: '#/components/schemas/InboxPendingGate'}
+              - {$ref: '#/components/schemas/InboxPendingClarify'}
+        total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        hasMore: {type: boolean}
+    InboxPendingItem:
+      type: object
+      required: [runId, nodeId, iteration, workflowId, workflowName, requestedAt, tags]
+      properties:
+        runId: {type: string}
+        nodeId: {type: string}
+        iteration: {type: integer}
+        workflowId: {type: string}
+        workflowName: {type: string}
+        runTitle: {type: string}
+        requestedAt: {type: string, format: date-time}
+        tags:
+          type: array
+          items: {type: string}
+        shareLink: {$ref: '#/components/schemas/InboxShareLink'}
+    InboxPendingGate:
+      allOf:
+        - {$ref: '#/components/schemas/InboxPendingItem'}
+        - type: object
+          required: [type, title, bodyMd, actions, form]
+          properties:
+            type: {type: string, enum: [gate]}
+            title: {type: string}
+            bodyMd: {type: string}
+            actions:
+              type: array
+              nullable: true
+              items: {$ref: '#/components/schemas/InboxGateAction'}
+            form:
+              type: array
+              nullable: true
+              items: {$ref: '#/components/schemas/InboxGateField'}
+            upstreamNodeId: {type: string}
+            upstreamIteration: {type: integer}
+            nodeType: {type: string}
+    InboxPendingClarify:
+      allOf:
+        - {$ref: '#/components/schemas/InboxPendingItem'}
+        - type: object
+          required: [type, kind, label, done, updatedAt]
+          properties:
+            type: {type: string, enum: [clarify]}
+            kind: {type: string, enum: [clarify, review]}
+            state:
+              type: string
+              enum: [starting, replying]
+              description: Omitted for a parked, idle conversation.
+            label: {type: string}
+            done: {type: boolean}
+            takeover: {type: boolean}
+            updatedAt: {type: string, format: date-time}
+    InboxShareLink:
+      type: object
+      description: Share status for the Inbox badge.
+      required: [state, canCreate, canManage, hasPass, hasFail]
+      properties:
+        state: {type: string}
+        ttlTier: {type: string}
+        permissionPreset: {type: string}
+        expiresAt: {type: string, format: date-time}
+        remainingSec: {type: integer, format: int64}
+        usedAt: {type: string, format: date-time}
+        revokedAt: {type: string, format: date-time}
+        canCreate: {type: boolean}
+        canManage: {type: boolean}
+        hasPass: {type: boolean}
+        hasFail: {type: boolean}
+    InboxGateAction:
+      type: object
+      required: [id, label]
+      properties:
+        id: {type: string}
+        label: {type: string}
+        requireForm: {type: boolean}
+    InboxGateField:
+      type: object
+      required: [key, label]
+      properties:
+        key: {type: string}
+        label: {type: string}
+        required: {type: boolean}
+    InboxLeftPending:
+      type: object
+      required: [pending]
+      properties:
+        pending: {type: boolean, enum: [false]}
+    InboxContextBase:
+      type: object
+      required: [nodes, edges, artifacts, nodeExecutions, nodeRuns]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/InboxGraphNode'}
+        edges:
+          type: array
+          items: {$ref: '#/components/schemas/InboxGraphEdge'}
+        artifacts:
+          type: array
+          items: {$ref: '#/components/schemas/InboxContextArtifact'}
+        nodeExecutions:
+          type: object
+          description: Visit histories by node ID, including each visit's own output snapshot.
+          additionalProperties:
+            type: array
+            items: {$ref: '#/components/schemas/InboxNodeExecution'}
+        nodeRuns:
+          type: object
+          description: The latest visit of every node that was entered, keyed by node ID.
+          additionalProperties: {$ref: '#/components/schemas/InboxNodeVisit'}
+        reviewSessionGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Generation read immediately before the review-session map.
+        reactSessions:
+          type: object
+          description: Live review session snapshots keyed by node ID. Omitted when no review session is present.
+          additionalProperties: {$ref: '#/components/schemas/InboxReviewSession'}
+        dialogueByNode:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/InboxDialogueState'}
+    InboxGateContext:
+      allOf:
+        - {$ref: '#/components/schemas/InboxContextBase'}
+        - type: object
+          required: [type]
+          properties:
+            type: {type: string, enum: [gate]}
+            gate: {$ref: '#/components/schemas/InboxContextGate'}
+    InboxClarifyContext:
+      allOf:
+        - {$ref: '#/components/schemas/InboxContextBase'}
+        - type: object
+          required: [type, status, clarify]
+          properties:
+            type: {type: string, enum: [clarify]}
+            status: {type: string}
+            clarify: {$ref: '#/components/schemas/InboxContextClarify'}
+    InboxContextGate:
+      type: object
+      required: [runId, nodeId, iteration, workflowId, workflowName, title, bodyMd, actions, form, upstreamNodeId, upstreamIteration, requestedAt]
+      properties:
+        runId: {type: string}
+        nodeId: {type: string}
+        iteration: {type: integer}
+        workflowId: {type: string}
+        workflowName: {type: string}
+        title: {type: string}
+        bodyMd: {type: string}
+        actions:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/InboxGateAction'}
+        form:
+          type: array
+          nullable: true
+          items: {$ref: '#/components/schemas/InboxGateField'}
+        upstreamNodeId: {type: string}
+        upstreamIteration: {type: integer}
+        requestedAt: {type: string, format: date-time}
+        reactUpstreamNodeId: {type: string}
+        reactSessionAlive: {type: boolean}
+    InboxContextClarify:
+      type: object
+      required: [nodeId, iteration, turns, done, label]
+      properties:
+        nodeId: {type: string}
+        iteration: {type: integer}
+        turns:
+          type: array
+          items: {$ref: '#/components/schemas/InboxDialogueMessage'}
+        done: {type: boolean}
+        label: {type: string}
+        previewArtifact: {type: string}
+        starting: {type: boolean, enum: [true]}
+        firstMessage: {type: string}
+        takeover: {type: boolean, enum: [true]}
+        task: {type: string}
+        currentConfigurationId: {type: string}
+        currentModelId: {type: string}
+        currentModelSet: {type: boolean}
+        reasoningEffort: {type: string}
+        serviceTier: {type: string}
+        modelNotice: {type: string}
+    InboxGraphNode:
+      type: object
+      required: [id, type, label, position, config, checkpoint]
+      properties:
+        id: {type: string}
+        type: {type: string}
+        label: {type: string}
+        position:
+          type: object
+          required: [x, y]
+          properties:
+            x: {type: number}
+            y: {type: number}
+        config: {type: object, additionalProperties: true}
+        checkpoint: {type: boolean}
+        caps: {type: object, additionalProperties: true}
+        language: {type: string}
+    InboxGraphEdge:
+      type: object
+      required: [id, source, target]
+      properties:
+        id: {type: string}
+        source: {type: string}
+        target: {type: string}
+        sourceHandle: {type: string}
+        when: {type: string}
+        label: {type: string}
+        kind: {type: string}
+        carry:
+          type: array
+          items: {type: string}
+        maxAttempts: {type: integer}
+    InboxContextArtifact:
+      type: object
+      required: [id, name, kind, nodeId, runId, workflowId, workflowName, sizeBytes, createdAt, revision, mimeType, sha256]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        kind: {type: string}
+        nodeId: {type: string}
+        runId: {type: string}
+        workflowId: {type: string}
+        workflowName: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        revision: {type: integer}
+        mimeType: {type: string}
+        sha256: {type: string}
+    InboxNodeExecution:
+      type: object
+      required: [iteration, status, outputs]
+      properties:
+        iteration: {type: integer}
+        status: {type: string}
+        outputs: {type: object, additionalProperties: true, nullable: true}
+    InboxNodeVisit:
+      type: object
+      required: [nodeId, iteration, status]
+      properties:
+        nodeId: {type: string}
+        iteration: {type: integer}
+        status: {type: string}
+    InboxReviewSession:
+      type: object
+      required: [sessionGeneration, revision, kind, waiting, busy, items, activeItem]
+      properties:
+        sessionGeneration: {type: integer, format: int64}
+        revision: {type: integer, format: int64}
+        kind: {type: string}
+        waiting: {type: integer}
+        busy: {type: boolean}
+        items:
+          type: array
+          nullable: true
+          items: {type: object, additionalProperties: true}
+        activeItem: {type: object, nullable: true, additionalProperties: true}
+        sandboxBusy: {type: boolean}
+        sandboxDesynced: {type: boolean}
+        sandboxSteerable: {type: boolean}
+        sandboxWaiting: {type: integer}
+        sandboxRunningOpId: {type: string}
+        sandboxSteerPending: {type: boolean}
+    InboxDialogueState:
+      type: object
+      required: [type, runId, nodeId, iteration, epoch, seq, mode, rows, turns, busy, steerable, done]
+      properties:
+        type: {type: string, enum: [dialogue]}
+        runId: {type: string}
+        nodeId: {type: string}
+        lane: {type: string}
+        iteration: {type: integer}
+        kind: {type: string}
+        epoch: {type: integer, format: int64}
+        seq: {type: integer, format: int64}
+        mode: {type: string}
+        prefixLen: {type: integer}
+        prefixDigest: {type: string}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/InboxDialogueRow'}
+        turns:
+          type: array
+          items: {$ref: '#/components/schemas/InboxDialogueTurn'}
+        orphan:
+          type: object
+          required: [runningOpId, desynced]
+          properties:
+            runningOpId: {type: string}
+            desynced: {type: boolean}
+        busy: {type: boolean}
+        steerable: {type: boolean}
+        steerPending: {type: boolean}
+        done: {type: boolean}
+        observe: {type: boolean}
+    InboxDialogueRow:
+      allOf:
+        - {$ref: '#/components/schemas/InboxDialogueMessage'}
+        - type: object
+          required: [id, phase, rev]
+          properties:
+            id: {type: string}
+            phase: {type: string}
+            rev: {type: integer, format: int64}
+            thought: {type: string}
+            streaming: {type: boolean}
+    InboxDialogueTurn:
+      type: object
+      required: [turnId, phase]
+      properties:
+        turnId: {type: string}
+        clientMessageId: {type: string}
+        phase: {type: string}
+        position: {type: integer}
+        outcome: {type: string}
+        error: {type: string}
+        code: {type: string}
+        autoRetryOnResume: {type: boolean}
+        runningOpId: {type: string}
+        item: {type: object, additionalProperties: true}
+    InboxDialogueMessage:
+      type: object
+      required: [role, text, at]
+      properties:
+        role: {type: string}
+        text: {type: string}
+        at: {type: string}
+        clientMessageId: {type: string}
+        turnId: {type: string}
+        contextCommand: {type: string}
+        outcome: {type: string}
+        failureKind: {type: string}
+        error: {type: string}
+        execution: {type: object, additionalProperties: true}
+        usage: {type: object, additionalProperties: true}
+        usageByModel: {type: object, additionalProperties: true}
+        durationMs: {type: integer, format: int64}
+        previewShared: {type: boolean}
+        live: {type: object, additionalProperties: true}
+        startedAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time}
+        gateNodeId: {type: string}
+        narration: {type: string}
+        interrupted: {type: boolean}
+        handoff: {type: boolean}
+        opId: {type: string}
+        files: &inboxMessageObjects
+          type: array
+          items: {type: object, additionalProperties: true}
+        images: *inboxMessageObjects
+        questions: *inboxMessageObjects
+        forms: *inboxMessageObjects
+        annotations: *inboxMessageObjects
+        references: *inboxMessageObjects
+        events: *inboxMessageObjects
+        tools: *inboxMessageObjects
+        parts: *inboxMessageObjects
     WorkspaceSshGatewayDisabled:
       type: object
       required: [enabled]

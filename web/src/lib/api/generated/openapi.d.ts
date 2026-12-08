@@ -4,6 +4,48 @@
  */
 
 export interface paths {
+    "/pending-nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List pending Inbox nodes
+         * @description Lists actionable gates and clarify or review panels on active runs, including
+         *     panels that are starting or processing a reply. The newest activity comes first
+         *     and `items` is an empty array beyond the last page.
+         */
+        get: operations["listPendingInboxNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the context for a pending Inbox node visit
+         * @description Include the visit iteration. An item leaving the Inbox is represented by HTTP 200 with `pending` set to `false`.
+         */
+        get: operations["getRunInboxNodeContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets/{filepath}": {
         parameters: {
             query?: never;
@@ -1949,6 +1991,27 @@ export interface paths {
         /** Page through metered ledger events */
         get: operations["listTokenUsageEvents"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats/token/pricing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the model token price table */
+        get: operations["getTokenPricing"];
+        /**
+         * Replace the model token price table
+         * @description A workspace administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
+         */
+        put: operations["replaceTokenPricing"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4860,6 +4923,395 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TokenPricingTable: {
+            /** @description Currency for all model prices, typically USD or CNY. */
+            currency: string;
+            /** @description Prices keyed by model ID. */
+            models: {
+                [key: string]: components["schemas"]["TokenPricingModel"];
+            };
+            /**
+             * Format: date-time
+             * @description Time the table was last saved.
+             */
+            updatedAt?: string;
+        };
+        /** @description Prices per million tokens for the four usage components. */
+        TokenPricingModel: {
+            /** Format: double */
+            input: number;
+            /** Format: double */
+            output: number;
+            /** Format: double */
+            cacheRead: number;
+            /** Format: double */
+            cacheWrite: number;
+        };
+        TokenPricingTableInput: {
+            /** @description USD or CNY after trimming whitespace and converting to uppercase. An omitted, null or empty value uses USD. */
+            currency?: string | null;
+            /** @description Replacement model prices. Keys are trimmed and blank keys are discarded. An omitted or null map clears the table. */
+            models?: {
+                [key: string]: components["schemas"]["TokenPricingModelInput"];
+            } | null;
+            /**
+             * Format: date-time
+             * @description A supplied timestamp is replaced by the server's saved timestamp.
+             */
+            updatedAt?: string | null;
+        } | null;
+        /** @description Nonnegative finite prices per million tokens. An omitted or null entry or usage component uses zero. */
+        TokenPricingModelInput: {
+            /** Format: double */
+            input?: number | null;
+            /** Format: double */
+            output?: number | null;
+            /** Format: double */
+            cacheRead?: number | null;
+            /** Format: double */
+            cacheWrite?: number | null;
+        } | null;
+        InboxPendingPage: {
+            items: (components["schemas"]["InboxPendingGate"] | components["schemas"]["InboxPendingClarify"])[];
+            total: number;
+            page: number;
+            pageSize: number;
+            hasMore: boolean;
+        };
+        InboxPendingItem: {
+            runId: string;
+            nodeId: string;
+            iteration: number;
+            workflowId: string;
+            workflowName: string;
+            runTitle?: string;
+            /** Format: date-time */
+            requestedAt: string;
+            tags: string[];
+            shareLink?: components["schemas"]["InboxShareLink"];
+        };
+        InboxPendingGate: components["schemas"]["InboxPendingItem"] & {
+            /** @enum {string} */
+            type: "gate";
+            title: string;
+            bodyMd: string;
+            actions: components["schemas"]["InboxGateAction"][] | null;
+            form: components["schemas"]["InboxGateField"][] | null;
+            upstreamNodeId?: string;
+            upstreamIteration?: number;
+            nodeType?: string;
+        };
+        InboxPendingClarify: components["schemas"]["InboxPendingItem"] & {
+            /** @enum {string} */
+            type: "clarify";
+            /** @enum {string} */
+            kind: "clarify" | "review";
+            /**
+             * @description Omitted for a parked, idle conversation.
+             * @enum {string}
+             */
+            state?: "starting" | "replying";
+            label: string;
+            done: boolean;
+            takeover?: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description Share status for the Inbox badge. */
+        InboxShareLink: {
+            state: string;
+            ttlTier?: string;
+            permissionPreset?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: int64 */
+            remainingSec?: number;
+            /** Format: date-time */
+            usedAt?: string;
+            /** Format: date-time */
+            revokedAt?: string;
+            canCreate: boolean;
+            canManage: boolean;
+            hasPass: boolean;
+            hasFail: boolean;
+        };
+        InboxGateAction: {
+            id: string;
+            label: string;
+            requireForm?: boolean;
+        };
+        InboxGateField: {
+            key: string;
+            label: string;
+            required?: boolean;
+        };
+        InboxLeftPending: {
+            /** @enum {boolean} */
+            pending: false;
+        };
+        InboxContextBase: {
+            nodes: components["schemas"]["InboxGraphNode"][];
+            edges: components["schemas"]["InboxGraphEdge"][];
+            artifacts: components["schemas"]["InboxContextArtifact"][];
+            /** @description Visit histories by node ID, including each visit's own output snapshot. */
+            nodeExecutions: {
+                [key: string]: components["schemas"]["InboxNodeExecution"][];
+            };
+            /** @description The latest visit of every node that was entered, keyed by node ID. */
+            nodeRuns: {
+                [key: string]: components["schemas"]["InboxNodeVisit"];
+            };
+            /**
+             * Format: int64
+             * @description Generation read immediately before the review-session map.
+             */
+            reviewSessionGeneration?: number;
+            /** @description Live review session snapshots keyed by node ID. Omitted when no review session is present. */
+            reactSessions?: {
+                [key: string]: components["schemas"]["InboxReviewSession"];
+            };
+            dialogueByNode?: {
+                [key: string]: components["schemas"]["InboxDialogueState"];
+            };
+        };
+        InboxGateContext: components["schemas"]["InboxContextBase"] & {
+            /** @enum {string} */
+            type: "gate";
+            gate?: components["schemas"]["InboxContextGate"];
+        };
+        InboxClarifyContext: components["schemas"]["InboxContextBase"] & {
+            /** @enum {string} */
+            type: "clarify";
+            status: string;
+            clarify: components["schemas"]["InboxContextClarify"];
+        };
+        InboxContextGate: {
+            runId: string;
+            nodeId: string;
+            iteration: number;
+            workflowId: string;
+            workflowName: string;
+            title: string;
+            bodyMd: string;
+            actions: components["schemas"]["InboxGateAction"][] | null;
+            form: components["schemas"]["InboxGateField"][] | null;
+            upstreamNodeId: string;
+            upstreamIteration: number;
+            /** Format: date-time */
+            requestedAt: string;
+            reactUpstreamNodeId?: string;
+            reactSessionAlive?: boolean;
+        };
+        InboxContextClarify: {
+            nodeId: string;
+            iteration: number;
+            turns: components["schemas"]["InboxDialogueMessage"][];
+            done: boolean;
+            label: string;
+            previewArtifact?: string;
+            /** @enum {boolean} */
+            starting?: true;
+            firstMessage?: string;
+            /** @enum {boolean} */
+            takeover?: true;
+            task?: string;
+            currentConfigurationId?: string;
+            currentModelId?: string;
+            currentModelSet?: boolean;
+            reasoningEffort?: string;
+            serviceTier?: string;
+            modelNotice?: string;
+        };
+        InboxGraphNode: {
+            id: string;
+            type: string;
+            label: string;
+            position: {
+                x: number;
+                y: number;
+            };
+            config: {
+                [key: string]: unknown;
+            };
+            checkpoint: boolean;
+            caps?: {
+                [key: string]: unknown;
+            };
+            language?: string;
+        };
+        InboxGraphEdge: {
+            id: string;
+            source: string;
+            target: string;
+            sourceHandle?: string;
+            when?: string;
+            label?: string;
+            kind?: string;
+            carry?: string[];
+            maxAttempts?: number;
+        };
+        InboxContextArtifact: {
+            id: string;
+            name: string;
+            kind: string;
+            nodeId: string;
+            runId: string;
+            workflowId: string;
+            workflowName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            revision: number;
+            mimeType: string;
+            sha256: string;
+        };
+        InboxNodeExecution: {
+            iteration: number;
+            status: string;
+            outputs: {
+                [key: string]: unknown;
+            } | null;
+        };
+        InboxNodeVisit: {
+            nodeId: string;
+            iteration: number;
+            status: string;
+        };
+        InboxReviewSession: {
+            /** Format: int64 */
+            sessionGeneration: number;
+            /** Format: int64 */
+            revision: number;
+            kind: string;
+            waiting: number;
+            busy: boolean;
+            items: {
+                [key: string]: unknown;
+            }[] | null;
+            activeItem: {
+                [key: string]: unknown;
+            } | null;
+            sandboxBusy?: boolean;
+            sandboxDesynced?: boolean;
+            sandboxSteerable?: boolean;
+            sandboxWaiting?: number;
+            sandboxRunningOpId?: string;
+            sandboxSteerPending?: boolean;
+        };
+        InboxDialogueState: {
+            /** @enum {string} */
+            type: "dialogue";
+            runId: string;
+            nodeId: string;
+            lane?: string;
+            iteration: number;
+            kind?: string;
+            /** Format: int64 */
+            epoch: number;
+            /** Format: int64 */
+            seq: number;
+            mode: string;
+            prefixLen?: number;
+            prefixDigest?: string;
+            rows: components["schemas"]["InboxDialogueRow"][];
+            turns: components["schemas"]["InboxDialogueTurn"][];
+            orphan?: {
+                runningOpId: string;
+                desynced: boolean;
+            };
+            busy: boolean;
+            steerable: boolean;
+            steerPending?: boolean;
+            done: boolean;
+            observe?: boolean;
+        };
+        InboxDialogueRow: components["schemas"]["InboxDialogueMessage"] & {
+            id: string;
+            phase: string;
+            /** Format: int64 */
+            rev: number;
+            thought?: string;
+            streaming?: boolean;
+        };
+        InboxDialogueTurn: {
+            turnId: string;
+            clientMessageId?: string;
+            phase: string;
+            position?: number;
+            outcome?: string;
+            error?: string;
+            code?: string;
+            autoRetryOnResume?: boolean;
+            runningOpId?: string;
+            item?: {
+                [key: string]: unknown;
+            };
+        };
+        InboxDialogueMessage: {
+            role: string;
+            text: string;
+            at: string;
+            clientMessageId?: string;
+            turnId?: string;
+            contextCommand?: string;
+            outcome?: string;
+            failureKind?: string;
+            error?: string;
+            execution?: {
+                [key: string]: unknown;
+            };
+            usage?: {
+                [key: string]: unknown;
+            };
+            usageByModel?: {
+                [key: string]: unknown;
+            };
+            /** Format: int64 */
+            durationMs?: number;
+            previewShared?: boolean;
+            live?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            gateNodeId?: string;
+            narration?: string;
+            interrupted?: boolean;
+            handoff?: boolean;
+            opId?: string;
+            files?: {
+                [key: string]: unknown;
+            }[];
+            images?: {
+                [key: string]: unknown;
+            }[];
+            questions?: {
+                [key: string]: unknown;
+            }[];
+            forms?: {
+                [key: string]: unknown;
+            }[];
+            annotations?: {
+                [key: string]: unknown;
+            }[];
+            references?: {
+                [key: string]: unknown;
+            }[];
+            events?: {
+                [key: string]: unknown;
+            }[];
+            tools?: {
+                [key: string]: unknown;
+            }[];
+            parts?: {
+                [key: string]: unknown;
+            }[];
+        };
         WorkspaceSshGatewayDisabled: {
             /** @enum {boolean} */
             enabled: false;
@@ -9256,6 +9708,101 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listPendingInboxNodes: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 1-based page index. Defaults to `1`.
+                 *     Must be a positive integer (≥ 1).
+                 */
+                page?: components["parameters"]["PageQuery"];
+                /**
+                 * @description Page size. Defaults to `20`.
+                 *     Maximum `100`; values above 100 return HTTP 400.
+                 */
+                pageSize?: components["parameters"]["PageSizeQuery"];
+                /** @description Filter by the workflow ID. */
+                wf?: string;
+                /** @description Filter runs by normalized tags. Repeat the parameter or separate tag values with commas. */
+                tag?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current page of pending nodes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxPendingPage"];
+                };
+            };
+            /** @description Invalid page or page size (page_invalid, page_size_invalid, page_size_too_large). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+        };
+    };
+    getRunInboxNodeContext: {
+        parameters: {
+            query: {
+                iteration: number;
+                /** @description Compatibility value consulted when the decoded path value contains only whitespace. */
+                nodeId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Run identifier. */
+                id: string;
+                /** @description Node identifier. If the decoded path value is whitespace, the query value is used. */
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A pending gate, clarify or review panel, or the indication that this visit has left the Inbox. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxGateContext"] | components["schemas"]["InboxClarifyContext"] | components["schemas"]["InboxLeftPending"];
+                };
+            };
+            /** @description The node or iteration is missing (node_iteration_required), or the iteration is invalid (iteration_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The run was not found (run_not_found), or the conversation for this visit is no longer available (dialogue_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
     getWorkspaceStaticAsset: {
         parameters: {
             query?: never;
@@ -14676,6 +15223,74 @@ export interface operations {
             403: components["responses"]["ArtifactCrossOrigin"];
             500: components["responses"]["WorkspaceDetailsUnavailable"];
             503: components["responses"]["TokenStatsAggregationTimeout"];
+        };
+    };
+    getTokenPricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stored pricing, or USD with an empty model map when the table has no stored value. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPricingTable"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            500: components["responses"]["WorkspaceDetailsUnavailable"];
+        };
+    };
+    replaceTokenPricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenPricingTableInput"];
+            };
+        };
+        responses: {
+            /** @description Persisted pricing and its update timestamp. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPricingTable"];
+                };
+            };
+            /** @description Malformed JSON (invalid_request_body) or invalid currency or price values (token_pricing_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            /** @description An administrator session is required (admin_required), or the session request was cross-origin (cross_origin_session_request). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            503: components["responses"]["ArtifactServerHalting"];
         };
     };
     getPlatformStatus: {
