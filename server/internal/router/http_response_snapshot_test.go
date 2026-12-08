@@ -42,7 +42,7 @@ func newHTTPContractSnapshot(t *testing.T, filename string) *httpContractSnapsho
 	return snapshot
 }
 
-func (s *httpContractSnapshot) record(server *httptest.Server, name, method, path string, cookie *http.Cookie, headers map[string]string, wantStatus int) {
+func (s *httpContractSnapshot) record(server *httptest.Server, name, method, path string, cookie *http.Cookie, headers map[string]string, wantStatus int) (http.Header, []byte) {
 	s.t.Helper()
 	req, err := http.NewRequestWithContext(s.t.Context(), method, server.URL+path, nil)
 	if err != nil {
@@ -96,6 +96,7 @@ func (s *httpContractSnapshot) record(server *httptest.Server, name, method, pat
 		}
 	}
 	s.actual = append(s.actual, capture)
+	return resp.Header, body
 }
 
 func snapshotByteRanges(t *testing.T, body, boundary string) []any {
