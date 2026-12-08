@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 )
 
 // TouchActivity records user access for display. It does not extend the idle
@@ -14,8 +15,7 @@ func (s *SandboxService) TouchActivity(id uint) {
 	if s == nil || id == 0 {
 		return
 	}
-	_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status NOT IN ?", id, []string{string(models.SandboxStatusSaving), string(models.SandboxStatusStopped), string(models.SandboxStatusDeleting)}).
-		Update("last_active_at", time.Now()).Error
+	_ = sandboxrecords.NewRecords(s.db).Touch(id, time.Now())
 }
 
 func (s *SandboxService) TouchActivityByName(name string) {
@@ -34,8 +34,7 @@ func (s *SandboxService) MarkModelActivity(id uint) {
 	s.mu.Lock()
 	s.modelActive[id] = now
 	s.mu.Unlock()
-	_ = s.db.Model(&models.Sandbox{}).Where("id = ? AND status <> ?", id, models.SandboxStatusDeleting).
-		Updates(map[string]any{"model_active_at": now, "last_active_at": now}).Error
+	_ = sandboxrecords.NewRecords(s.db).MarkModelActivity(id, now)
 }
 
 func (s *SandboxService) MarkModelActivityByName(name string) {
@@ -48,11 +47,7 @@ func (s *SandboxService) sandboxIDByName(name string) uint {
 	if s == nil || strings.TrimSpace(name) == "" {
 		return 0
 	}
-	var row models.Sandbox
-	if s.db.Select("id").Where("name = ?", name).First(&row).Error != nil {
-		return 0
-	}
-	return row.ID
+	return sandboxrecords.NewRecords(s.db).IDByName(name)
 }
 
 // modelIdleSince is when the current idle interval began. Rows written before

@@ -9,6 +9,7 @@ import (
 	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 	projectschema "github.com/cocofhu/grasp/internal/project/schema"
 	runschema "github.com/cocofhu/grasp/internal/run/schema"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	shareschema "github.com/cocofhu/grasp/internal/share/schema"
 	soloschema "github.com/cocofhu/grasp/internal/solo/schema"
 	ledgerschema "github.com/cocofhu/grasp/internal/tokenledger/schema"
@@ -20,7 +21,7 @@ import (
 // Tables returns the model registrations in production migration order.
 func Tables() []any {
 	identityTables, sshKeyTables := identityschema.Tables()
-	return models.AllModels(ledgerschema.Tables(), changesschema.Tables(), shareschema.Tables(), identityTables, sshKeyTables, credentialschema.Tables(), modelconfigschema.Tables(), projectschema.Tables(), workflowschema.Tables(), runschema.References(), soloschema.Tables(), previewschema.LiveSession())
+	return models.AllModels(ledgerschema.Tables(), changesschema.Tables(), shareschema.Tables(), identityTables, sshKeyTables, credentialschema.Tables(), modelconfigschema.Tables(), projectschema.Tables(), workflowschema.Tables(), runschema.References(), sandboxschema.Tables(), soloschema.Tables(), previewschema.LiveSession())
 }
 
 // SeedInstallation supplies the identity seed for fresh database startup.

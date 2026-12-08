@@ -1,9 +1,6 @@
 package services
 
-import (
-	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
-)
+import sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 
 func (s *SandboxService) SandboxLogName(id uint) (string, error) {
 	row, err := s.Get(id)
@@ -14,9 +11,5 @@ func (s *SandboxService) SandboxLogName(id uint) (string, error) {
 }
 
 func (s *SandboxService) ReadSandboxArchivedLog(name string) (string, error) {
-	var rec models.SandboxLog
-	if err := s.db.Where("name = ?", name).First(&rec).Error; err != nil {
-		return "", gorm.ErrRecordNotFound
-	}
-	return rec.Content, nil
+	return sandboxrecords.NewRecords(s.db).ReadArchive(name)
 }

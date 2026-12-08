@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/textutil"
@@ -176,8 +177,8 @@ func (s *SandboxService) SetRunKeepAlive(runID string, on bool) error {
 // AcquireRunSandbox serializes new work with idle save/resume. Reference
 // counts protect a shared sandbox when another node is still executing.
 func (s *SandboxService) AcquireRunSandbox(ctx context.Context, name string) (func(), error) {
-	var row models.Sandbox
-	if err := s.db.Where("name = ?", name).First(&row).Error; err != nil {
+	row, err := sandboxrecords.NewRecords(s.db).ByName(name)
+	if err != nil {
 		return nil, err
 	}
 	unlock, err := s.lockSoloRecovery(ctx, row.ID)
@@ -260,8 +261,8 @@ func (s *SandboxService) ArchiveRunSandboxLogs(ctx context.Context, runID string
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	var rows []models.Sandbox
-	if err := s.db.Where("run_id = ? AND purpose = ?", runID, "run").Find(&rows).Error; err != nil {
+	rows, err := sandboxrecords.NewRecords(s.db).ForRun(runID)
+	if err != nil {
 		return 0, prompts.RunFailureLogQueryFailed
 	}
 	if len(rows) == 0 {
@@ -283,11 +284,8 @@ func (s *SandboxService) hasArchivedLog(name string) bool {
 	if name == "" || s == nil || s.db == nil {
 		return false
 	}
-	var rec models.SandboxLog
-	if err := s.db.Where("name = ?", name).First(&rec).Error; err != nil {
-		return false
-	}
-	return strings.TrimSpace(rec.Content) != ""
+	content, err := s.ReadSandboxArchivedLog(name)
+	return err == nil && strings.TrimSpace(content) != ""
 }
 
 // UnregisterRunSandbox clears a per-run node sandbox record once the runtime
@@ -305,8 +303,8 @@ func (s *SandboxService) UnregisterRunSandbox(name string) {
 	s.mu.Lock()
 	delete(s.runActive, name)
 	s.mu.Unlock()
-	var row models.Sandbox
-	if err := s.db.Where("name = ?", name).First(&row).Error; err != nil {
+	row, err := sandboxrecords.NewRecords(s.db).ByName(name)
+	if err != nil {
 		return
 	}
 	if err := s.CancelSandbox(context.Background(), row.ID); err != nil {
@@ -338,21 +336,7 @@ func (s *SandboxService) archiveLog(ctx context.Context, name string) {
 	if len(out) > maxBytes {
 		out = textutil.TruncateTailBytes(out, maxBytes, "…(truncated)…\n")
 	}
-	var row models.Sandbox
-	rec := models.SandboxLog{Name: name, Content: out}
-	if err := s.db.Where("name = ?", name).First(&row).Error; err == nil {
-		rec.RunID = row.RunID
-		rec.NodeID = row.NodeID
-		rec.Profile = row.Profile
-	}
-	if err := s.db.Where(models.SandboxLog{Name: name}).
-		Assign(map[string]any{
-			"run_id":     rec.RunID,
-			"node_id":    rec.NodeID,
-			"profile":    rec.Profile,
-			"content":    rec.Content,
-			"updated_at": time.Now(),
-		}).FirstOrCreate(&models.SandboxLog{}).Error; err != nil {
+	if err := sandboxrecords.NewRecords(s.db).SaveArchive(name, out); err != nil {
 		log.Warn().Err(err).Str("name", name).Msg("archive sandbox log failed")
 	}
 }
@@ -361,10 +345,5 @@ func (s *SandboxService) archiveLog(ctx context.Context, name string) {
 // by node then capture time. Used by the run log export to bundle the raw
 // container stdout/stderr (docker logs) alongside the agent event logs.
 func (s *SandboxService) RunSandboxLogs(runID string) []models.SandboxLog {
-	var rows []models.SandboxLog
-	if err := s.db.Where("run_id = ?", runID).
-		Order("node_id asc, updated_at asc").Find(&rows).Error; err != nil {
-		return nil
-	}
-	return rows
+	return sandboxrecords.NewRecords(s.db).RunArchives(runID)
 }

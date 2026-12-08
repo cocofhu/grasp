@@ -1,0 +1,62 @@
+package store
+
+import (
+	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"gorm.io/gorm"
+)
+
+// ReadArchive returns the saved container output.
+func (s *Records) ReadArchive(name string) (string, error) {
+	var rec models.SandboxLog
+	if err := s.db.Where("name = ?", name).First(&rec).Error; err != nil {
+		return "", gorm.ErrRecordNotFound
+	}
+	return rec.Content, nil
+}
+
+// ReadNodeArchive gives precedence to the latest capture for the run node.
+// A shared sandbox's archive can be attributed to a different node.
+func (s *Records) ReadNodeArchive(runID, nodeID string, row models.Sandbox) (string, error) {
+	var rec models.SandboxLog
+	query := s.db.Where("run_id = ?", runID)
+	if nodeID != "" {
+		query = query.Where("node_id = ?", nodeID)
+	}
+	if err := query.Order("updated_at desc").First(&rec).Error; err != nil {
+		if row.Shared && row.Name != "" && s.db.Where("name = ?", row.Name).First(&rec).Error == nil {
+			return rec.Content, nil
+		}
+		return "", gorm.ErrRecordNotFound
+	}
+	return rec.Content, nil
+}
+
+// SaveArchive upserts one capture, using the live record's attribution when
+// it is still available.
+func (s *Records) SaveArchive(name, content string) error {
+	rec := models.SandboxLog{Name: name, Content: content}
+	if row, err := s.ByName(name); err == nil {
+		rec.RunID = row.RunID
+		rec.NodeID = row.NodeID
+		rec.Profile = row.Profile
+	}
+	return s.db.Where(models.SandboxLog{Name: name}).
+		Assign(map[string]any{
+			"run_id":     rec.RunID,
+			"node_id":    rec.NodeID,
+			"profile":    rec.Profile,
+			"content":    rec.Content,
+			"updated_at": time.Now(),
+		}).FirstOrCreate(&models.SandboxLog{}).Error
+}
+
+func (s *Records) RunArchives(runID string) []models.SandboxLog {
+	var rows []models.SandboxLog
+	if err := s.db.Where("run_id = ?", runID).
+		Order("node_id asc, updated_at asc").Find(&rows).Error; err != nil {
+		return nil
+	}
+	return rows
+}
