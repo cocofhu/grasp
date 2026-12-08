@@ -154,7 +154,7 @@
       "context": "平台通用",
       "summary": "审计事件记录",
       "paths": [
-        "internal/services/audit.go"
+        "internal/services/audit*.go"
       ],
       "routes": [
         "/api/workspace/audit"
