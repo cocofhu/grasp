@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
+	historymodule "github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -115,7 +116,7 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history := services.NewConversationHistoryService(db, func(string) (sandboxapi.PreviewBinding, bool) {
+	history := historymodule.New(db, func(string) (sandboxapi.PreviewBinding, bool) {
 		return sandboxapi.PreviewBinding{ID: sandbox.ID, RunID: sandbox.RunID, ThreadID: sandbox.ThreadID, Profile: sandbox.Profile, Solo: sandbox.Purpose == models.SandboxPurposeSolo}, true
 	})
 	page, err := history.ReadConversationHistory(sandbox.RunID, mcp.ConversationHistoryRequest{View: "messages"})

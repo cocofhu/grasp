@@ -3,12 +3,13 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/sandboxops"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/history"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 
 	preview "github.com/cocofhu/grasp/internal/preview"
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
@@ -22,7 +23,6 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -77,7 +77,7 @@ func TestSoloHistoryMCPRestoresScopeAndRevokesOldSandbox(t *testing.T) {
 	host := mcp.NewHost(artifact.NewLegacyService(db))
 	host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
 	wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
-	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
+	host.SetConversationHistoryProvider(history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := preview.SoloMCPBinding(runID)
 		return row, ok
 	}))
