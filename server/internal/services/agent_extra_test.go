@@ -1,7 +1,7 @@
 package services
 
 import (
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"testing"
 )
 
@@ -16,10 +16,10 @@ func TestAgentServiceCRUD(t *testing.T) {
 		t.Fatal("exists false")
 	}
 
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "a1", MCP: DefaultPlatformMCP()}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a1", MCP: DefaultPlatformMCP()}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Save(Agent{AcpBackend: models.AcpBackendCursor, Name: "a2"}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a2"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.List(); len(got) != 2 || got[0].Name != "a1" {
@@ -63,7 +63,7 @@ func TestSkillSaveFilesAndWorkDir(t *testing.T) {
 
 	// Save an agent with a working-dir tree; a traversal path is dropped.
 	err := s.Save(Agent{
-		AcpBackend: models.AcpBackendCursor,
+		AcpBackend: clicatalog.BackendCursor,
 		Name:       "coder",
 		Env:        map[string]string{"K": "V"},
 		Files: []AgentFile{

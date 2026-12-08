@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/crypto"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -259,12 +261,12 @@ func seedOnboardingModel(t *testing.T, hn *harness) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := models.ModelConfiguration(modelrouting.Configuration{ID: "model-onboarding", Name: "Cursor model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: credential.ID, ModelID: "composer-2.5"}})
+	row := modelconfigtest.Configuration(modelrouting.Configuration{ID: "model-onboarding", Name: "Cursor model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: credential.ID, ModelID: "composer-2.5"}})
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.h.Agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := services.NewModelConnectionService(hn.db).Resolve(backend, *binding)
+		_, err := modelconfig.NewConnections(hn.db).Resolve(backend, *binding)
 		return err
 	})
 }

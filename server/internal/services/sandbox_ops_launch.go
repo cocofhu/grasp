@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -20,7 +21,7 @@ func (a sandboxLaunchAdapter) planner() sandboxops.Launcher {
 		Project: s.project, ModelBinding: s.modelBinding,
 		WorkDir:       s.skills.WorkDir,
 		SharedWorkDir: a.sharedWorkDir,
-		InstallCodex: func(backend models.AcpBackend, home, body string, env map[string]string) (string, string, error) {
+		InstallCodex: func(backend clicatalog.Backend, home, body string, env map[string]string) (string, string, error) {
 			return s.codex.Install(backend, home, body, env)
 		},
 	}

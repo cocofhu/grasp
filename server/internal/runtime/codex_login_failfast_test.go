@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -41,7 +41,7 @@ func TestRunAgentCodexLoginRejectedFailsFast(t *testing.T) {
 
 func codexSetup(t *testing.T, turn func(int) turnAction) (*acpProvider, *fakeManager, NodeReq) {
 	t.Helper()
-	p, _, _, mgr, _, req := setupProviderBackend(t, models.AcpBackendCodex, func(int) chatFunc { return turn })
+	p, _, _, mgr, _, req := setupProviderBackend(t, clicatalog.BackendCodex, func(int) chatFunc { return turn })
 	p.opts.ModelBinding = testModelBinding
 	return p, mgr, req
 }
@@ -133,7 +133,7 @@ func TestAsCodexLoginErr(t *testing.T) {
 }
 
 func TestSettleCodexLoginWrapsRejectedError(t *testing.T) {
-	p := &acpProvider{backend: models.AcpBackendCodex}
+	p := &acpProvider{backend: clicatalog.BackendCodex}
 	req := NodeReq{RunID: "r", NodeID: "n"}
 	err := p.settleCodexLogin(req, errors.New("agent chat: "+codex401), nil)
 	if !errors.Is(err, ErrCodexLoginRejected) {

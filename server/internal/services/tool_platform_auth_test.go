@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -21,7 +23,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 		t.Run(test.tool, func(t *testing.T) {
 			setCredentialKey(t)
 			db := newTestDB(t)
-			credentials, connections, configurations := NewCredentialService(db), NewModelConnectionService(db), NewModelConfigurationService(db)
+			credentials, connections, configurations := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelconfig.NewConnections(db), modelconfig.NewConfigurations(db)
 			key, err := credentials.Create(CredentialInput{Purpose: "tool_auth", ToolID: test.tool, Name: "Official account", Value: "official-test-key"})
 			if err != nil || key.Provider != test.tool || key.Issuer != test.tool || key.EnvKey != test.env || key.SecretKind != "api_key" || key.SecretRevision != 1 {
 				t.Fatalf("official credential schema: %+v %v", key, err)
@@ -73,7 +75,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 				t.Fatal("revoked official credential resolved")
 			}
 			var count int64
-			if err := db.Model(&models.ModelConnection{}).Count(&count).Error; err != nil || count != 0 {
+			if err := db.Model(&modelconfigtest.Connection{}).Count(&count).Error; err != nil || count != 0 {
 				t.Fatalf("tool authorization created a generic connection: %d %v", count, err)
 			}
 		})
@@ -82,7 +84,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 
 func TestOfficialToolCredentialRotationInvalidatesExistingSandbox(t *testing.T) {
 	for _, tool := range []string{"opencode", "deepseek_harness"} {
-		agent := Agent{AcpBackend: models.AcpBackend(tool), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}}
+		agent := Agent{AcpBackend: modelrouting.Backend(tool), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}}
 		key := runtime.CredentialEnvKeyForBackend(tool)
 		previous := sandboxops.ModelBindingFingerprint(agent.AcpBackend, agent.ModelBinding, map[string]string{runtime.EnvModelCredentialID: "selected", key: "previous-test-key"})
 		current := sandboxops.ModelBindingFingerprint(agent.AcpBackend, agent.ModelBinding, map[string]string{runtime.EnvModelCredentialID: "selected", key: "rotated-test-key"})

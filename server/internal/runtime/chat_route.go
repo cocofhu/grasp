@@ -26,7 +26,7 @@ type sandboxToolSwitcher interface {
 // routeBackend keeps the node Agent's tool and binding unless this turn's
 // choice names a different bound group. Same-group model changes stay out of
 // the sandbox fingerprint and are applied with POST /api/model.
-func routeBackend(req NodeReq, fallback models.AcpBackend, binding *modelrouting.Binding) (models.AcpBackend, *modelrouting.Binding) {
+func routeBackend(req NodeReq, fallback modelrouting.Backend, binding *modelrouting.Binding) (modelrouting.Backend, *modelrouting.Binding) {
 	route := req.ChatRoute
 	if route == nil || !route.Set {
 		return fallback, binding
@@ -46,7 +46,7 @@ func routeBackend(req NodeReq, fallback models.AcpBackend, binding *modelrouting
 	return next, modelrouting.ConfigurationReference(want)
 }
 
-func (c *acpProvider) routeTool(req NodeReq) models.AcpBackend {
+func (c *acpProvider) routeTool(req NodeReq) modelrouting.Backend {
 	backend, _ := routeBackend(req, c.backend, c.effectiveAgent(req).ModelBinding)
 	return backend
 }
@@ -347,7 +347,7 @@ func (c *acpProvider) stampRouteExecution(sess *reactSession, route *ChatRoute) 
 			exec.ConfigurationID = id
 		}
 		if backend := strings.TrimSpace(string(route.Backend)); backend != "" {
-			exec.Backend = models.AcpBackend(backend)
+			exec.Backend = modelrouting.Backend(backend)
 		}
 	}
 	sess.acp = sess.acp.WithExecution(exec)

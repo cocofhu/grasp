@@ -9,7 +9,7 @@ import (
 
 func TestCredentialPurposesAndRevisionLifecycle(t *testing.T) {
 	setCredentialKey(t)
-	service := NewCredentialService(newTestDB(t))
+	service := NewCredentialService(newTestDB(t), nil)
 	for _, input := range []CredentialInput{
 		{Type: "ai", Provider: "cursor", Name: "Missing purpose", Value: "s"},
 		{Purpose: "unknown", Name: "Bad", Value: "s"},

@@ -16,7 +16,7 @@ import (
 
 // LaunchAgent contains the resolved Agent configuration for this preparation.
 type LaunchAgent struct {
-	Backend                  models.AcpBackend
+	Backend                  modelrouting.Backend
 	ModelBinding             *modelrouting.Binding
 	Env                      map[string]string
 	CredentialBindings       map[string]*string
@@ -40,7 +40,7 @@ type LaunchRequest struct {
 type PreparedLaunch struct {
 	Spec                            sandbox.Spec
 	MCP                             []sandbox.MCPServerSpec
-	Backend                         models.AcpBackend
+	Backend                         modelrouting.Backend
 	ModelFingerprint                string
 	CodexCredentialID, CodexVersion string
 }
@@ -55,7 +55,7 @@ type Launcher struct {
 	ModelBinding         func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
 	WorkDir              func(profile string) string
 	SharedWorkDir        func() string
-	InstallCodex         func(models.AcpBackend, string, string, map[string]string) (string, string, error)
+	InstallCodex         func(modelrouting.Backend, string, string, map[string]string) (string, string, error)
 }
 
 func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
@@ -128,9 +128,9 @@ func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 		Language:         in.Language,
 		IncludeGraspTool: false,
 		MCP:              specs,
-		OpenCode:         backend == models.AcpBackendOpenCode,
-		Codex:            backend == models.AcpBackendCodex,
-		DeepSeekHarness:  backend == models.AcpBackendDeepSeekHarness,
+		OpenCode:         backend == modelrouting.BackendOpenCode,
+		Codex:            backend == modelrouting.BackendCodex,
+		DeepSeekHarness:  backend == modelrouting.BackendDeepSeekHarness,
 		Settings:         runtime.CodeBuddySettingsForEnv(backend, env),
 	})
 	if err != nil {
@@ -144,11 +144,11 @@ func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 
 	env["AGENT_PROVIDER"] = string(backend)
 	configRoot := agent.ConfigRoot
-	if backend == models.AcpBackendCodex && strings.TrimSpace(configRoot) == "" {
+	if backend == modelrouting.BackendCodex && strings.TrimSpace(configRoot) == "" {
 		configRoot = runtime.CodexConfigRoot
 	}
 	env["CONFIG_ROOT"] = configRoot
-	if backend == models.AcpBackendCodex {
+	if backend == modelrouting.BackendCodex {
 		env["CODEX_HOME"] = configRoot
 	}
 	env["GRASP_THREAD_ID"] = in.ThreadID

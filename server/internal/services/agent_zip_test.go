@@ -4,7 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,7 +43,7 @@ func TestExportImportZIPRoundTrip(t *testing.T) {
 	binary := []byte{0x00, 0x01, 0xFF, 0xFE, 0x89, 0x50, 0x4E, 0x47}
 	err := s.Save(Agent{
 		Name:       "trip",
-		AcpBackend: models.AcpBackendClaudeCode,
+		AcpBackend: clicatalog.BackendClaudeCode,
 		Language:   "en",
 		Env:        map[string]string{"APP_URL": "https://gl.example"},
 		MCP:        DefaultPlatformMCP(),
@@ -72,8 +72,8 @@ func TestExportImportZIPRoundTrip(t *testing.T) {
 	if imported.Env["APP_URL"] != "https://gl.example" {
 		t.Fatalf("env not preserved: %+v", imported.Env)
 	}
-	if imported.AcpBackend != models.AcpBackendClaudeCode {
-		t.Fatalf("acpBackend = %q, want %s", imported.AcpBackend, models.AcpBackendClaudeCode)
+	if imported.AcpBackend != clicatalog.BackendClaudeCode {
+		t.Fatalf("acpBackend = %q, want %s", imported.AcpBackend, clicatalog.BackendClaudeCode)
 	}
 	if imported.Language != "en" {
 		t.Fatalf("language = %q, want en", imported.Language)
@@ -126,7 +126,7 @@ func TestImportZIPOverwriteClearsOldFiles(t *testing.T) {
 	s := NewAgentService(root)
 
 	if err := s.Save(Agent{
-		AcpBackend: models.AcpBackendCursor,
+		AcpBackend: clicatalog.BackendCursor,
 		Name:       "target",
 		Files: []AgentFile{
 			{Path: "rules/old.md", Content: "old"},
@@ -157,7 +157,7 @@ func TestImportZIPOverwriteClearsOldFiles(t *testing.T) {
 
 func TestImportZIPAcpBackendCreateAndOverwrite(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{Name: "src", AcpBackend: models.AcpBackendTrae}); err != nil {
+	if err := s.Save(Agent{Name: "src", AcpBackend: clicatalog.BackendTrae}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := s.ExportZIP("src")
@@ -169,17 +169,17 @@ func TestImportZIPAcpBackendCreateAndOverwrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if created.AcpBackend != models.AcpBackendTrae {
+	if created.AcpBackend != clicatalog.BackendTrae {
 		t.Fatalf("create acpBackend=%q", created.AcpBackend)
 	}
-	if err := dst.Save(Agent{Name: "src-copy", AcpBackend: models.AcpBackendCursor}); err != nil {
+	if err := dst.Save(Agent{Name: "src-copy", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
 	over, err := dst.ImportZIP(raw, "src-copy", ImportZIPOverwrite)
 	if err != nil {
 		t.Fatalf("overwrite: %v", err)
 	}
-	if over.AcpBackend != models.AcpBackendTrae {
+	if over.AcpBackend != clicatalog.BackendTrae {
 		t.Fatalf("overwrite acpBackend=%q", over.AcpBackend)
 	}
 }

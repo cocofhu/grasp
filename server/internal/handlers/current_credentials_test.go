@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -15,7 +16,7 @@ import (
 func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	for _, kind := range []string{"git", "ssh", "mcp", "custom", "ai"} {
 		response := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{"type": kind, "provider": "github", "name": "Old input", "value": "synthetic"})
 		if response.Code != http.StatusBadRequest {

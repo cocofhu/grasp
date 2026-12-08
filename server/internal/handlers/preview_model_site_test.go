@@ -7,8 +7,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
@@ -19,17 +20,17 @@ func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &Handlers{ModelConfigurations: services.NewModelConfigurationService(db), ModelConnections: services.NewModelConnectionService(db)}
+	h := &Handlers{ModelConfigurations: modelconfig.NewConfigurations(db), ModelConnections: modelconfig.NewConnections(db)}
 	groups := map[string]modelrouting.Binding{
 		"ioa-group":    {Kind: "platform", CredentialID: "k", ModelID: "claude-sonnet-5", ToolSettings: modelrouting.ToolSettings{Site: "ioa"}},
 		"legacy-group": {Kind: "platform", CredentialID: "k", ModelID: "deepseek-v4.1-flash"},
 	}
 	for id, binding := range groups {
-		if err := db.Create(&models.ModelConfiguration{ID: id, State: "active", Backend: models.AcpBackendCodeBuddy, Binding: binding}).Error; err != nil {
+		if err := db.Create(&modelconfigtest.Configuration{ID: id, State: "active", Backend: modelrouting.BackendCodeBuddy, Binding: binding}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	agent := services.Agent{Name: "site-agent", AcpBackend: models.AcpBackendCodeBuddy, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
+	agent := services.Agent{Name: "site-agent", AcpBackend: modelrouting.BackendCodeBuddy, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)

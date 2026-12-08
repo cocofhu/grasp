@@ -96,7 +96,7 @@ func (c *deviceClock) add(d time.Duration) { c.t = c.t.Add(d) }
 func newDeviceFlowFixture(t *testing.T, clientID string) (*GitHubDeviceFlowService, *CredentialService, *fakeGitHubOAuth, *deviceClock) {
 	t.Helper()
 	setCredentialKey(t)
-	creds := NewCredentialService(newTestDB(t))
+	creds := NewCredentialService(newTestDB(t), nil)
 	gh := newFakeGitHubOAuth(t)
 	svc := NewGitHubDeviceFlowService(creds, func() string { return clientID })
 	svc.SetBaseURLs(gh.server.URL, gh.server.URL)

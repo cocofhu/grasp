@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -14,7 +16,7 @@ import (
 func serviceTierFixture(t *testing.T) *SoloService {
 	t.Helper()
 	base, _, _, db := newSoloFixture(t, 0, 3)
-	configuration := models.ModelConfiguration{ID: "sandbox-fixture", Backend: "codex", State: "active", Binding: modelrouting.Binding{
+	configuration := modelconfigtest.Configuration{ID: "sandbox-fixture", Backend: "codex", State: "active", Binding: modelrouting.Binding{
 		Kind: "platform", CredentialID: "key", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"gpt-6.2-astra", "custom"},
 	}}
 	if err := db.Save(&configuration).Error; err != nil {
@@ -74,8 +76,8 @@ func TestSoloServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {
 func TestSoloServiceTierFollowsTheResponsesConnection(t *testing.T) {
 	setCredentialKey(t)
 	solo := serviceTierFixture(t)
-	key := newModelKey(t, NewCredentialService(solo.db), "API key")
-	connections := NewModelConnectionService(solo.db)
+	key := newModelKey(t, NewCredentialService(solo.db, modelconfig.DeleteConnectionsForCredential), "API key")
+	connections := modelconfig.NewConnections(solo.db)
 	connection, err := connections.Create(modelrouting.Connection{
 		Name: "OpenAI", ProviderID: "openai", Protocol: modelrouting.ProtocolResponses, BaseURL: "https://api.openai.com/v1", CredentialID: key.ID,
 		Models:            []modelrouting.Model{{ID: "gpt-6.2-sol"}, {ID: "custom"}},
@@ -88,7 +90,7 @@ func TestSoloServiceTierFollowsTheResponsesConnection(t *testing.T) {
 	if err != nil || len(catalog) != 1 || !slices.Equal(catalog[0].ModelServiceTiers["gpt-6.2-sol"], []string{"fast"}) {
 		t.Fatalf("connection list did not advertise Fast: %+v, %v", catalog, err)
 	}
-	var configuration models.ModelConfiguration
+	var configuration modelconfigtest.Configuration
 	if err := solo.db.First(&configuration, "id = ?", "sandbox-fixture").Error; err != nil {
 		t.Fatal(err)
 	}

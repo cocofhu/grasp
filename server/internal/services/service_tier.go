@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 )
 
@@ -20,8 +20,8 @@ func configuredServiceTiers(db *gorm.DB, configurationID, modelID string) []stri
 	if db == nil || strings.TrimSpace(configurationID) == "" {
 		return []string{}
 	}
-	configuration, err := NewModelConfigurationService(db).Get(configurationID)
-	if err != nil || configuration.State != models.ModelRoutingStateActive {
+	configuration, err := modelconfig.NewConfigurations(db).Get(configurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive {
 		return []string{}
 	}
 	binding := configuration.Binding
@@ -34,13 +34,13 @@ func configuredServiceTiers(db *gorm.DB, configurationID, modelID string) []stri
 	}
 	var connection *modelrouting.Connection
 	switch binding.Kind {
-	case models.ModelBindingConnection:
-		loaded, err := NewModelConnectionService(db).Get(binding.ConnectionID)
+	case modelrouting.BindingConnection:
+		loaded, err := modelconfig.NewConnections(db).Get(binding.ConnectionID)
 		if err != nil {
 			return []string{}
 		}
 		connection = &loaded
-	case models.ModelBindingPlatform:
+	case modelrouting.BindingPlatform:
 	default:
 		return []string{}
 	}

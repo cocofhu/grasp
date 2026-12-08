@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/reference"
@@ -95,11 +96,11 @@ type SoloSessionView struct {
 	// never releases; keep-alive does not apply to them.
 	IdleReclaimExempt bool `json:"idleReclaimExempt,omitempty"`
 	// Backend and Model describe the Agent CLI for display.
-	Backend    models.AcpBackend `json:"backend,omitempty"`
-	Model      string            `json:"model,omitempty"`
-	Skills     []string          `json:"skills,omitempty"`
-	BackupSize int64             `json:"backupSize,omitempty"`
-	BackupAt   *time.Time        `json:"backupAt,omitempty"`
+	Backend    modelrouting.Backend `json:"backend,omitempty"`
+	Model      string               `json:"model,omitempty"`
+	Skills     []string             `json:"skills,omitempty"`
+	BackupSize int64                `json:"backupSize,omitempty"`
+	BackupAt   *time.Time           `json:"backupAt,omitempty"`
 }
 
 type soloChatter interface {
@@ -217,18 +218,18 @@ func (s *SoloService) acceptInitialModel(agent Agent, requested string) (string,
 	if requested == "" {
 		return "", nil
 	}
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return "", modelNotInConfiguration()
 	}
-	configuration, err := NewModelConfigurationService(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != models.ModelRoutingStateActive || configuration.Backend != models.AcpBackend(strings.TrimSpace(string(agent.AcpBackend))) {
+	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != modelrouting.Backend(strings.TrimSpace(string(agent.AcpBackend))) {
 		return "", modelNotInConfiguration()
 	}
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, requested) {
 		return "", modelNotInConfiguration()
 	}
-	if configuration.Binding.Kind == models.ModelBindingConnection {
-		connection, connErr := NewModelConnectionService(s.db).Get(configuration.Binding.ConnectionID)
+	if configuration.Binding.Kind == modelrouting.BindingConnection {
+		connection, connErr := modelconfig.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
 		if connErr != nil || !modelrouting.ModelInCatalog(connection, requested) {
 			return "", modelUnavailable()
 		}
@@ -239,13 +240,13 @@ func (s *SoloService) acceptInitialModel(agent Agent, requested string) (string,
 	return requested, nil
 }
 
-func (s *SoloService) agentMeta(name string) (backend models.AcpBackend, model string) {
+func (s *SoloService) agentMeta(name string) (backend modelrouting.Backend, model string) {
 	if s.agents == nil {
-		return models.AcpBackendUnset, ""
+		return modelrouting.BackendUnset, ""
 	}
 	a, ok := s.agents.Get(name)
 	if !ok {
-		return models.AcpBackendUnset, ""
+		return modelrouting.BackendUnset, ""
 	}
 	if s.sbx != nil {
 		a = s.sbx.effectiveAgent(a)
@@ -280,7 +281,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 			if selected, err := s.sessionAgent(row); err == nil {
 				agent = selected
 				v.Backend = selected.AcpBackend
-				if cfg, err := NewModelConfigurationService(s.db).Get(selected.ModelBinding.ConfigurationID); err == nil {
+				if cfg, err := modelconfig.NewConfigurations(s.db).Get(selected.ModelBinding.ConfigurationID); err == nil {
 					v.Model = cfg.Binding.ModelID
 				}
 				if choices := s.reasoningEfforts(agent, chatModelID(row)); choices != nil {
@@ -295,7 +296,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 					v.DefaultReasoningEffort = def
 				}
 			} else {
-				v.Backend, v.Model = models.AcpBackendUnset, ""
+				v.Backend, v.Model = modelrouting.BackendUnset, ""
 			}
 		}
 	}

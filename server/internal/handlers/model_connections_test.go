@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/services"
@@ -29,11 +30,11 @@ func TestModelConnectionHandlerLifecycle(t *testing.T) {
 	if sqlDB, err := db.DB(); err == nil {
 		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
-	key, err := services.NewCredentialService(db).Create(services.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Name: "Key", Value: "secret-handler-value"})
+	key, err := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Create(services.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Name: "Key", Value: "secret-handler-value"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.ModelConnectionHandlers{Service: services.NewModelConnectionService(db)}
+	h := &handlers.ModelConnectionHandlers{Service: modelconfig.NewConnections(db)}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.GET("/connections", h.List)
@@ -105,11 +106,11 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	hn := newHarness(t)
 	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
-	service := services.NewModelConnectionService(hn.db)
+	service := modelconfig.NewConnections(hn.db)
 	// Build the normal authenticated routes with their real model service.
 	hn.h.ModelConnections = service
 	hn.r = router.New(hn.h, config.GetConfig)
-	key, err := services.NewCredentialService(hn.db).Create(services.CredentialInput{Purpose: "model_api", Issuer: "custom", Name: "Discovery", Value: "discovery-private-key"})
+	key, err := services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential).Create(services.CredentialInput{Purpose: "model_api", Issuer: "custom", Name: "Discovery", Value: "discovery-private-key"})
 	if err != nil {
 		t.Fatal(err)
 	}

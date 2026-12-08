@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
@@ -27,12 +28,12 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	credentials := services.NewCredentialService(db)
+	credentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	key, err := credentials.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor key", Value: "private-platform-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.ModelConfigurationHandlers{Service: services.NewModelConfigurationService(db)}
+	h := &handlers.ModelConfigurationHandlers{Service: modelconfig.NewConfigurations(db)}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.GET("/configurations", h.List)

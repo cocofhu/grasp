@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -137,7 +138,7 @@ func TestReview850RestartNoNodeEnterSingleSegment(t *testing.T) {
 	run := insertRunningVisit(t, env, "manual")
 	get, stop := collectFrames(env.eng, run.ID)
 	defer stop()
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db))
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db))
 	t.Cleanup(eng2.Close)
 	get2, stop2 := collectFrames(eng2, run.ID)
 	defer stop2()

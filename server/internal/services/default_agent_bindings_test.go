@@ -5,11 +5,13 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
-func wireDefaultBindingServices(t *testing.T, shared *SharedAgentService, agents *AgentService, connections *ModelConnectionService, configurations *ModelConfigurationService) {
+func wireDefaultBindingServices(t *testing.T, shared *SharedAgentService, agents *AgentService, connections modelconfigapi.Connections, configurations modelconfigapi.Configurations) {
 	t.Helper()
 	resolve := func(binding *modelrouting.Binding) (string, error) {
 		if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
@@ -32,7 +34,7 @@ func wireDefaultBindingServices(t *testing.T, shared *SharedAgentService, agents
 }
 
 func TestExplicitDefaultInheritancePreservesLocalSelectionsAndZIP(t *testing.T) {
-	connections, configurations, _, connection, defaultModel := newModelConfigurationFixture(t)
+	_, connections, configurations, _, connection, defaultModel := newModelConfigurationFixture(t)
 	localModel, err := configurations.Create(modelrouting.Configuration{Name: "Local CodeBuddy", Backend: "codebuddy", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: connection.Models[0].ID}})
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +102,7 @@ func TestExplicitDefaultInheritancePreservesLocalSelectionsAndZIP(t *testing.T) 
 }
 
 func TestSharedDefaultsValidateReferencesBeforeWriting(t *testing.T) {
-	connections, configurations, key, _, configuration := newModelConfigurationFixture(t)
+	db, connections, configurations, key, _, configuration := newModelConfigurationFixture(t)
 	shared, agents := NewSharedAgentService(t.TempDir()), NewAgentService(t.TempDir())
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
 	valid := SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}, Env: map[string]string{"FEATURE": "keep"}}
@@ -114,7 +116,7 @@ func TestSharedDefaultsValidateReferencesBeforeWriting(t *testing.T) {
 			t.Fatalf("invalid model accepted: %v", err)
 		}
 	}
-	if err := NewCredentialService(configurations.db).Revoke(key.ID); err != nil {
+	if err := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Revoke(key.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := shared.Save(valid); !errors.Is(err, ErrInvalidAgent) {
@@ -128,7 +130,7 @@ func TestSharedDefaultsValidateReferencesBeforeWriting(t *testing.T) {
 func TestBaselineReadinessResolvesInheritedModel(t *testing.T) {
 	for _, set := range []string{"zh", "en"} {
 		t.Run(set, func(t *testing.T) {
-			connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
+			db, connections, configurations, _, _, configuration := newModelConfigurationFixture(t)
 			shared, agents := NewSharedAgentService(t.TempDir()), NewAgentService(t.TempDir())
 			wireDefaultBindingServices(t, shared, agents, connections, configurations)
 			if err := shared.Save(SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
@@ -139,7 +141,7 @@ func TestBaselineReadinessResolvesInheritedModel(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			onboarding := NewOnboardingService(agents, shared, NewWorkflowService(configurations.db), NewCredentialService(configurations.db))
+			onboarding := NewOnboardingService(agents, shared, NewWorkflowService(db), NewCredentialService(db, modelconfig.DeleteConnectionsForCredential))
 			if err := onboarding.requireBaselineAgents(set); err != nil {
 				t.Fatalf("inherited baseline roles rejected: %v", err)
 			}

@@ -13,12 +13,12 @@ import (
 
 // Fingerprints retain no secret material. They let long-lived sessions refuse
 // another turn when the selected authorization or model route has changed.
-func ModelBindingFingerprint(backend models.AcpBackend, binding *modelrouting.Binding, env map[string]string) string {
+func ModelBindingFingerprint(backend modelrouting.Backend, binding *modelrouting.Binding, env map[string]string) string {
 	if binding == nil {
 		return ""
 	}
 	secret := env[runtime.EnvModelAPIKey] + env[runtime.CredentialEnvKeyForBackend(string(backend))]
-	if runtime.NormalizeBackend(string(backend)) == models.AcpBackendCodex && env[runtime.EnvModelConnection] == "" && env[runtime.EnvModelCredentialID] != "" {
+	if runtime.NormalizeBackend(string(backend)) == modelrouting.BackendCodex && env[runtime.EnvModelConnection] == "" && env[runtime.EnvModelCredentialID] != "" {
 		// The hub aligns this credential's login before every turn, including
 		// platform renewals and user re-logins. Its rotating tokens are not a
 		// route change. Resolution still rejects revoked/cleared credentials,
@@ -26,7 +26,7 @@ func ModelBindingFingerprint(backend models.AcpBackend, binding *modelrouting.Bi
 		secret = ""
 	}
 	data, _ := json.Marshal(struct {
-		Backend    models.AcpBackend     `json:"backend"`
+		Backend    modelrouting.Backend  `json:"backend"`
 		Binding    *modelrouting.Binding `json:"binding"`
 		Connection string                `json:"connection"`
 		Credential string                `json:"credential"`

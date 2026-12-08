@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -19,7 +20,7 @@ func enableAdmin(t *testing.T, db *gorm.DB) {
 func seedAgent(t *testing.T, hn *harness, name string) {
 	t.Helper()
 	if err := hn.h.Agents.Save(services.Agent{
-		AcpBackend: models.AcpBackendCursor,
+		AcpBackend: clicatalog.BackendCursor,
 		Name:       name,
 		Files:      []services.AgentFile{{Path: "AGENTS.md", Content: "# hi"}},
 	}); err != nil {

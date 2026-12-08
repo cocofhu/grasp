@@ -90,7 +90,7 @@ func (c *acpProvider) codexTurnLoginErr(res *sandbox.ChatResult, req ...NodeReq)
 			return nil
 		}
 	}
-	if c.backend != models.AcpBackendCodex {
+	if c.backend != modelrouting.BackendCodex {
 		return nil
 	}
 	fail := chatFailure(res)
@@ -108,8 +108,8 @@ func ValidateCodexLoginFile(raw string) error { return codexoauth.ValidateLoginF
 
 // CodexLoginFileFromEnv returns the credential body when backend is Codex.
 // The caller must read it before mergeAuthEnv strips the key from the sandbox env.
-func CodexLoginFileFromEnv(backend models.AcpBackend, env map[string]string) string {
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodex || env == nil {
+func CodexLoginFileFromEnv(backend modelrouting.Backend, env map[string]string) string {
+	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || env == nil {
 		return ""
 	}
 	return env[envauth.EnvCodexAuthFile]
@@ -127,8 +127,8 @@ func CodexAuthPath(configRoot string) string {
 // InstallCodexLoginFile writes the login file into the host config-home tree
 // so the inject bundle places it at {configRoot}/auth.json. Other backends are
 // a no-op. The body is not logged.
-func InstallCodexLoginFile(backend models.AcpBackend, home, body string) error {
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodex {
+func InstallCodexLoginFile(backend modelrouting.Backend, home, body string) error {
+	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex {
 		return nil
 	}
 	if strings.TrimSpace(body) == "" {
@@ -152,8 +152,8 @@ var codexPrepareTimeout = 45 * time.Second
 // first. It returns the credential and copy version to register with hub, or
 // empty strings when the platform does not manage this login (another backend,
 // a Responses connection, or no login).
-func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend models.AcpBackend, home, body string, env map[string]string) (credentialID, version string, err error) {
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodex || env[EnvModelConnection] != "" || strings.TrimSpace(body) == "" {
+func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend modelrouting.Backend, home, body string, env map[string]string) (credentialID, version string, err error) {
+	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || env[EnvModelConnection] != "" || strings.TrimSpace(body) == "" {
 		return "", "", InstallBoundCodexLoginFile(backend, home, body, env)
 	}
 	credentialID = CodexLoginCredentialID(env)
@@ -171,8 +171,8 @@ func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend mode
 
 // CodexLoginCredentialForBinding is the workspace Codex login a reattached
 // sandbox runs on, or "" when the binding does not use one.
-func CodexLoginCredentialForBinding(backend models.AcpBackend, binding *modelrouting.Binding, resolve ModelBindingResolver) string {
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodex || binding == nil {
+func CodexLoginCredentialForBinding(backend modelrouting.Backend, binding *modelrouting.Binding, resolve ModelBindingResolver) string {
+	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || binding == nil {
 		return ""
 	}
 	env := map[string]string{}
@@ -187,7 +187,7 @@ func CodexLoginCredentialForBinding(backend models.AcpBackend, binding *modelrou
 
 // installCodexLogin installs the node's login copy and registers its sandbox,
 // bound once it exists, for later pushes.
-func (c *acpProvider) installCodexLogin(req NodeReq, backend models.AcpBackend, home, body string, env map[string]string, path string) error {
+func (c *acpProvider) installCodexLogin(req NodeReq, backend modelrouting.Backend, home, body string, env map[string]string, path string) error {
 	credentialID, version, err := InstallCodexLoginCopy(context.Background(), c.opts.CodexLogins, backend, home, body, env)
 	if err != nil || credentialID == "" {
 		return err
@@ -362,7 +362,7 @@ func (c *acpProvider) unregisterCodexLogin(req NodeReq) {
 // read back: the platform alone renews the login.
 func (c *acpProvider) settleCodexLogin(req NodeReq, runErr error, events []models.AcpEvent) error {
 	c.unregisterCodexLogin(req)
-	if _, connection := codexConnectionRuns.LoadAndDelete(c.codexHubKey(req)); connection || c.backend != models.AcpBackendCodex {
+	if _, connection := codexConnectionRuns.LoadAndDelete(c.codexHubKey(req)); connection || c.backend != modelrouting.BackendCodex {
 		return runErr
 	}
 	if runErr != nil && CodexAuthRejected(runErr, events) {

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
@@ -160,7 +161,7 @@ func TestProviderWiringAndAbort(t *testing.T) {
 		t.Errorf("Name = %q", p.Name())
 	}
 	reg := p.(*ProviderRegistry)
-	cp := reg.providers[models.AcpBackendCursor].(*acpProvider)
+	cp := reg.providers[clicatalog.BackendCursor].(*acpProvider)
 	cp.SetEventSink(func(string, string, []models.AcpEvent, bool) {})
 	cp.SetSandboxRegistry(&countingRegistry{})
 

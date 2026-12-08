@@ -66,7 +66,7 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 func (b agentBody) toAgent(name string) services.Agent {
 	return services.Agent{
 		InheritModel: b.InheritModel,
-		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: models.AcpBackend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
+		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: modelrouting.Backend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
 		Files: b.Files, MCP: b.MCP, Env: b.Env, Layout: b.Layout, Capabilities: b.Capabilities,
 		Icon: b.Icon,
 	}

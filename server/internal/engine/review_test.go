@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -51,7 +52,7 @@ func setupReviewEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	arts := services.NewArtifactService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }
@@ -355,7 +356,7 @@ func setupGateReactEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	artsSvc := services.NewArtifactService(db)
 	host := mcp.NewHost(artsSvc)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, artsSvc, 5, ledgertest.Writer(db))
+	eng := New(db, provider, host, artsSvc, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }

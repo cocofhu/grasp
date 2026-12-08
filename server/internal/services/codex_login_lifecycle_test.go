@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
@@ -119,7 +120,7 @@ func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 	for _, expiry := range []time.Duration{time.Hour, 240 * time.Hour} {
 		t.Run(expiry.String(), func(t *testing.T) {
 			fx := newCodexMgrFixture(t, testAccess(0, time.Now().Add(expiry)))
-			configurations := NewModelConfigurationService(fx.creds.db)
+			configurations := modelconfig.NewConfigurations(fx.creds.db)
 			configuration, err := configurations.Create(modelrouting.Configuration{
 				Name: "Codex", Backend: "codex", Binding: modelrouting.Binding{Kind: "platform", CredentialID: fx.id},
 			})
@@ -130,7 +131,7 @@ func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 			defer acp.Close()
 			s := newSandboxService(t, fx.creds.db, &dockerState{acpPort: port})
 			s.SetCodexLogins(fx.hub)
-			connections := NewModelConnectionService(fx.creds.db)
+			connections := modelconfig.NewConnections(fx.creds.db)
 			s.modelBinding = func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 				return connections.Resolve(backend, *binding)
 			}

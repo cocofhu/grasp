@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -151,15 +152,15 @@ func TestM4RunVisitModelHTTPContract(t *testing.T) {
 func seedVisitWireRun(t *testing.T, hn *harness, runID, nodeID string) models.ReactConversation {
 	t.Helper()
 	seedInboxClarify(t, hn, runID, nodeID)
-	seedM4HTTPRows(t, hn, &models.ModelConfiguration{
-		ID: visitWireGroup, Name: "Visit official", State: models.ModelRoutingStateActive, Backend: models.AcpBackendCodex,
+	seedM4HTTPRows(t, hn, &modelconfigtest.Configuration{
+		ID: visitWireGroup, Name: "Visit official", State: modelrouting.RoutingActive, Backend: modelrouting.BackendCodex,
 		Binding: modelrouting.Binding{
-			Kind: models.ModelBindingPlatform, CredentialID: "fixture-key",
+			Kind: modelrouting.BindingPlatform, CredentialID: "fixture-key",
 			ModelID: visitWirePrimary, AuxiliaryModelIDs: []string{visitWireAuxiliary},
 		},
 	})
 	if err := hn.h.Agents.Save(services.Agent{
-		Name: visitWireAgent, AcpBackend: models.AcpBackendCodex, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
+		Name: visitWireAgent, AcpBackend: modelrouting.BackendCodex, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
 	}); err != nil {
 		t.Fatal(err)
 	}

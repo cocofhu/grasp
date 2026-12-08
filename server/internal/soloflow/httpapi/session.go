@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
 )
@@ -44,7 +45,7 @@ type SessionResponse struct {
 	ServiceTiers           []string                  `json:"serviceTiers"`
 	Steerable              bool                      `json:"steerable,omitempty"`
 	IdleReclaimExempt      bool                      `json:"idleReclaimExempt,omitempty"`
-	Backend                models.AcpBackend         `json:"backend,omitempty"`
+	Backend                clicatalog.Backend        `json:"backend,omitempty"`
 	Model                  string                    `json:"model,omitempty"`
 	Skills                 []string                  `json:"skills,omitempty"`
 	BackupSize             int64                     `json:"backupSize,omitempty"`

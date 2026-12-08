@@ -13,6 +13,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
@@ -34,9 +35,9 @@ func newModelconfigHTTPHarness(t *testing.T) *harness {
 	hn.cookie = hn.login(t)
 	stamp := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	hn.db = hn.db.Session(&gorm.Session{NowFunc: func() time.Time { return stamp }})
-	hn.h.Credentials = services.NewCredentialService(hn.db)
-	hn.h.ModelConnections = services.NewModelConnectionService(hn.db)
-	hn.h.ModelConfigurations = services.NewModelConfigurationService(hn.db)
+	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	hn.h.ModelConnections = modelconfig.NewConnections(hn.db)
+	hn.h.ModelConfigurations = modelconfig.NewConfigurations(hn.db)
 	hn.r = router.New(hn.h, config.GetConfig)
 	return hn
 }

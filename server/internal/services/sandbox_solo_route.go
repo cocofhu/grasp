@@ -66,7 +66,7 @@ func (s *SandboxService) appliedSoloAgent(row *models.Sandbox, ls *liveSandbox, 
 		}
 	}
 	if agent.ModelBinding != nil && (configurationID == "" || configurationID == agent.ModelBinding.ConfigurationID) {
-		agent.ModelBinding = &modelrouting.Binding{Kind: models.ModelBindingConfiguration, ConfigurationID: agent.ModelBinding.ConfigurationID}
+		agent.ModelBinding = &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: agent.ModelBinding.ConfigurationID}
 		return agent, nil
 	}
 	return selectSoloConfiguration(s.db, agent, configurationID)

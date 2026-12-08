@@ -8,7 +8,7 @@ import (
 
 func TestCredentialAliasLookupFailureIsNotAvailable(t *testing.T) {
 	db := newTestDB(t)
-	s := NewCredentialService(db)
+	s := NewCredentialService(db, nil)
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatal(err)

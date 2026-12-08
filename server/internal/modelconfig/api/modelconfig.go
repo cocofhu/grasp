@@ -1,0 +1,44 @@
+// Package api defines transport-neutral model configuration ports.
+package api
+
+import (
+	"context"
+	"errors"
+
+	"github.com/cocofhu/grasp/internal/modelrouting"
+)
+
+var (
+	ErrModelConnectionNotFound    = errors.New("model connection not found")
+	ErrModelConnectionInvalid     = errors.New("invalid model connection")
+	ErrModelBindingInvalid        = errors.New("invalid model binding")
+	ErrModelConfigurationNotFound = errors.New("model configuration not found")
+	ErrModelConfigurationInvalid  = errors.New("invalid model configuration")
+	ErrModelDiscovery             = errors.New("model discovery unavailable")
+)
+
+type BindingResolver interface {
+	Resolve(backend string, binding modelrouting.Binding) (modelrouting.Resolved, error)
+}
+
+type Connections interface {
+	BindingResolver
+	List() ([]modelrouting.Connection, error)
+	Get(id string) (modelrouting.Connection, error)
+	Create(connection modelrouting.Connection) (modelrouting.Connection, error)
+	Update(id string, connection modelrouting.Connection) (modelrouting.Connection, error)
+	Delete(id string) error
+	DiscoverModels(ctx context.Context, id string) ([]modelrouting.Model, error)
+}
+
+type ConfigurationReader interface {
+	Get(id string) (modelrouting.Configuration, error)
+}
+
+type Configurations interface {
+	ConfigurationReader
+	List() ([]modelrouting.Configuration, error)
+	Create(configuration modelrouting.Configuration) (modelrouting.Configuration, error)
+	Update(id string, configuration modelrouting.Configuration) (modelrouting.Configuration, error)
+	Delete(id string) error
+}

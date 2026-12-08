@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -14,7 +15,7 @@ import (
 func (c *acpProvider) executionForEnvironment(req NodeReq, env map[string]string) *models.ChatExecution {
 	backend := c.backend
 	if envBackend := strings.TrimSpace(env["AGENT_PROVIDER"]); envBackend != "" {
-		backend = models.AcpBackend(envBackend)
+		backend = clicatalog.Backend(envBackend)
 	}
 	return &models.ChatExecution{
 		AgentName: models.AgentProfile(req.Config), Backend: backend,

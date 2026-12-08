@@ -86,8 +86,8 @@ type CredentialService struct {
 	db *gorm.DB
 }
 
-func NewCredentialService(db *gorm.DB) *CredentialService {
-	return &CredentialService{Service: credential.New(db), db: db}
+func NewCredentialService(db *gorm.DB, deleteModelConnections func(*gorm.DB, string) error) *CredentialService {
+	return &CredentialService{Service: credential.New(db, deleteModelConnections), db: db}
 }
 
 func credentialModule(service *CredentialService) *credential.Service {

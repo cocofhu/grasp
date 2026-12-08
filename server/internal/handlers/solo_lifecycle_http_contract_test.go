@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/services"
@@ -17,7 +18,7 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, services.NewProjectService(hn.db))
 	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
 	stamp := time.Date(2025, time.January, 3, 1, 2, 3, 0, time.UTC)
-	config := models.ModelConfiguration{
+	config := modelconfigtest.Configuration{
 		ID: "m4-solo-model-config", Name: "M4 Solo model", Backend: "codex", State: "active",
 		Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.1-sol", AuxiliaryModelIDs: []string{"gpt-6-astra"}},
 	}

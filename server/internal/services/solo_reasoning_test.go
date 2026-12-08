@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -55,11 +56,11 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	solo, _, _, _ := newSoloFixture(t, 0, 3)
-	connection := models.ModelConnection{ID: "dsh-live", State: "active", Models: []modelrouting.Model{{ID: "kimi"}}}
+	connection := modelconfigtest.Connection{ID: "dsh-live", State: "active", Models: []modelrouting.Model{{ID: "kimi"}}}
 	if err := solo.db.Create(&connection).Error; err != nil {
 		t.Fatal(err)
 	}
-	configuration := models.ModelConfiguration{ID: "sandbox-fixture", State: "active", Backend: "deepseek_harness", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "kimi"}}
+	configuration := modelconfigtest.Configuration{ID: "sandbox-fixture", State: "active", Backend: "deepseek_harness", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "kimi"}}
 	if err := solo.db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -153,19 +154,19 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 				t.Fatal(err)
 			}
 			solo, _, _, db := newSoloFixture(t, 0, 3)
-			connection := models.ModelConnection{ID: "target-account", State: "active", Models: []modelrouting.Model{{ID: "same-model", ReasoningEfforts: []string{"low", "high"}}}}
+			connection := modelconfigtest.Connection{ID: "target-account", State: "active", Models: []modelrouting.Model{{ID: "same-model", ReasoningEfforts: []string{"low", "high"}}}}
 			if err := db.Create(&connection).Error; err != nil {
 				t.Fatal(err)
 			}
-			current := models.ModelConfiguration{ID: "sandbox-fixture", State: "active", Backend: modelrouting.Backend(currentBackend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "same-model"}}
-			target := models.ModelConfiguration{ID: "target-dsh", State: "active", Backend: "deepseek_harness", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "same-model"}}
-			for _, configuration := range []models.ModelConfiguration{current, target} {
+			current := modelconfigtest.Configuration{ID: "sandbox-fixture", State: "active", Backend: modelrouting.Backend(currentBackend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "same-model"}}
+			target := modelconfigtest.Configuration{ID: "target-dsh", State: "active", Backend: "deepseek_harness", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "same-model"}}
+			for _, configuration := range []modelconfigtest.Configuration{current, target} {
 				if err := db.Save(&configuration).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
 			agent, _ := solo.agents.Get("agentA")
-			agent.AcpBackend = models.AcpBackend(currentBackend)
+			agent.AcpBackend = modelrouting.Backend(currentBackend)
 			agent.ModelBinding.ConfigurationIDs = []string{current.ID, target.ID}
 			solo.agents.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
 				if binding.ConfigurationID == target.ID {
@@ -201,10 +202,10 @@ func prepareSoloEfforts(t *testing.T, solo *SoloService) {
 		{ID: "aux", ReasoningEfforts: []string{"high", "ultra"}},
 		{ID: "fixed"},
 	}}
-	if err := solo.db.Create((*models.ModelConnection)(&connection)).Error; err != nil {
+	if err := solo.db.Create((*modelconfigtest.Connection)(&connection)).Error; err != nil {
 		t.Fatal(err)
 	}
-	configuration := models.ModelConfiguration{ID: "sandbox-fixture", State: "active", Backend: "codex", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "primary", AuxiliaryModelIDs: []string{"aux", "fixed"}}}
+	configuration := modelconfigtest.Configuration{ID: "sandbox-fixture", State: "active", Backend: "codex", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "primary", AuxiliaryModelIDs: []string{"aux", "fixed"}}}
 	if err := solo.db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +430,7 @@ func TestSoloNextTurnReasoningEffort(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			solo, _, _, _ := newSoloFixture(t, 0, 3)
 			prepareSoloEfforts(t, solo)
-			var connection models.ModelConnection
+			var connection modelconfigtest.Connection
 			if err := solo.db.First(&connection, "id = ?", "effort-connection").Error; err != nil {
 				t.Fatal(err)
 			}
@@ -474,7 +475,7 @@ func TestSoloNextTurnReasoningEffort(t *testing.T) {
 
 func TestSoloCursorEffortDefaultsToCursorsOwnLevel(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, 0, 3)
-	var configuration models.ModelConfiguration
+	var configuration modelconfigtest.Configuration
 	if err := solo.db.First(&configuration, "id = ?", "sandbox-fixture").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +528,7 @@ func TestSoloLegacyNullEffortStillRollsBackModel(t *testing.T) {
 
 func TestOpenCodeSessionUsesTheSavedVariantWithoutWritingBack(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, 0, 3)
-	configuration := models.ModelConfiguration{ID: "official-opencode", State: "active", Backend: "opencode", Binding: modelrouting.Binding{
+	configuration := modelconfigtest.Configuration{ID: "official-opencode", State: "active", Backend: "opencode", Binding: modelrouting.Binding{
 		Kind: "platform", CredentialID: "zen", ModelID: "opencode/gpt-5.5",
 		ToolSettings: modelrouting.ToolSettings{ModelEfforts: map[string]string{"opencode/gpt-5.5": "high"}},
 	}}

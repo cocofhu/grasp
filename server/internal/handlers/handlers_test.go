@@ -26,6 +26,7 @@ import (
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
@@ -117,7 +118,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	if len(providers) > 0 {
 		provider = providers[0]
 	}
-	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db))
+	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db))
 	auditSvc := services.NewAuditService(db)
 	eng.SetAuditRecorder(func(rec services.AuditRecord) {
 		auditSvc.Record(rec)
@@ -172,7 +173,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Auth:              authSvc,
 		Issues:            services.NewIssueService(db),
 		Audit:             auditSvc,
-		Onboarding:        services.NewOnboardingService(skills, sharedAgent, wfSvc, services.NewCredentialService(db)),
+		Onboarding:        services.NewOnboardingService(skills, sharedAgent, wfSvc, services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)),
 		GateShare:         gateShareLinks,
 		GateShareNonces:   shareModule.Nonces(),
 		GateShareTickets:  gateShareTickets,
@@ -1513,8 +1514,8 @@ func TestHandlerDBErrorBranches(t *testing.T) {
 func TestAgentErrorBranches(t *testing.T) {
 	h := newHarness(t)
 	// Seed two agents to rename around.
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "keep"})
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "taken"})
+	_ = h.h.Agents.Save(services.Agent{AcpBackend: modelrouting.BackendCursor, Name: "keep"})
+	_ = h.h.Agents.Save(services.Agent{AcpBackend: modelrouting.BackendCursor, Name: "taken"})
 
 	// SaveAgent with a malformed body -> 400.
 	if w := h.do("PUT", "/api/agents/keep", "not-json"); w.Code != 400 {
@@ -1832,7 +1833,7 @@ func TestNodeEventsLiveReadFailureReturnsSoftFail(t *testing.T) {
 	h.db.Create(&models.Run{ID: "run-live-fail", Status: "running", StartedAt: time.Now()})
 
 	old := h.h.Eng
-	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db))
+	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db))
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

@@ -2,7 +2,7 @@ package services
 
 import (
 	"errors"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"testing"
 )
 
@@ -23,7 +23,7 @@ func TestSave_validationFailureTouchesNoDisk(t *testing.T) {
 
 func TestSave_writeFailureRollsBackNewAgent(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{Name: "probe", AcpBackend: models.AcpBackendCursor, Files: conflictingFiles}); err == nil {
+	if err := s.Save(Agent{Name: "probe", AcpBackend: clicatalog.BackendCursor, Files: conflictingFiles}); err == nil {
 		t.Fatal("want a write error")
 	}
 	if s.Exists("probe") {
@@ -36,10 +36,10 @@ func TestSave_writeFailureRollsBackNewAgent(t *testing.T) {
 
 func TestSave_writeFailureKeepsExistingAgent(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{Name: "keep", AcpBackend: models.AcpBackendCursor}); err != nil {
+	if err := s.Save(Agent{Name: "keep", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Save(Agent{Name: "keep", AcpBackend: models.AcpBackendCursor, Files: conflictingFiles}); err == nil {
+	if err := s.Save(Agent{Name: "keep", AcpBackend: clicatalog.BackendCursor, Files: conflictingFiles}); err == nil {
 		t.Fatal("want a write error")
 	}
 	if !s.Exists("keep") {
@@ -51,10 +51,10 @@ func TestSave_writeFailureKeepsExistingAgent(t *testing.T) {
 // commit a baseline revision for a save that is then rejected.
 func TestSaveAgentWithVcs_validationFailureRecordsNothing(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{Name: "v1", AcpBackend: models.AcpBackendCursor}); err != nil {
+	if err := s.Save(Agent{Name: "v1", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := s.SaveAgentWithVcs(Agent{Name: "v1", AcpBackend: models.AcpBackendCursor,
+	_, err := s.SaveAgentWithVcs(Agent{Name: "v1", AcpBackend: clicatalog.BackendCursor,
 		CredentialBindings: map[string]*string{" padded": nil}}, "u", "r", true)
 	revs, listErr := s.Vcs.ListRevisions("v1", 10)
 	if listErr != nil {

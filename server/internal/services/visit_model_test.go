@@ -3,21 +3,22 @@ package services
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestVisitModelStaysOnTheVisitAndRejectsUnboundModels(t *testing.T) {
 	db := newTestDB(t)
-	db.Create(&models.ModelConfiguration{
+	db.Create(&modelconfigtest.Configuration{
 		ID: "group-a", Name: "Composer", Backend: "cursor", State: "active",
 		Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ModelID: "composer", AuxiliaryModelIDs: []string{"composer-fast"}},
 	})
-	db.Create(&models.ModelConfiguration{
+	db.Create(&modelconfigtest.Configuration{
 		ID: "group-b", Name: "Other", Backend: "opencode", State: "active",
 		Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ModelID: "other"},
 	})
-	db.Create(&models.ModelConfiguration{
+	db.Create(&modelconfigtest.Configuration{
 		ID: "group-off", Name: "Off", Backend: "cursor", State: "disabled",
 		Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ModelID: "gone"},
 	})
@@ -86,11 +87,11 @@ func TestVisitModelStaysOnTheVisitAndRejectsUnboundModels(t *testing.T) {
 
 func TestVisitModelRejectsUnavailableEffort(t *testing.T) {
 	db := newTestDB(t)
-	db.Create(&models.ModelConnection{
+	db.Create(&modelconfigtest.Connection{
 		ID: "conn", State: "active", ProviderID: "openai", Protocol: modelrouting.ProtocolChat,
 		Models: []modelrouting.Model{{ID: "m1", ReasoningEfforts: []string{"low", "high"}}},
 	})
-	db.Create(&models.ModelConfiguration{
+	db.Create(&modelconfigtest.Configuration{
 		ID: "group", Name: "Codex", Backend: "codex", State: "active",
 		Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "conn", ModelID: "m1"},
 	})

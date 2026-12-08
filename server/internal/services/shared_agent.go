@@ -10,7 +10,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -18,7 +17,7 @@ import (
 // at startup (workflow Run + Solo). Shape mirrors Agent without a Name.
 // Empty config is valid.
 type SharedAgentConfig struct {
-	AcpBackend   models.AcpBackend     `json:"acpBackend,omitempty"`
+	AcpBackend   modelrouting.Backend  `json:"acpBackend,omitempty"`
 	ModelBinding *modelrouting.Binding `json:"modelBinding,omitempty"`
 	Files        []AgentFile           `json:"files"`
 	MCP          []MCPServer           `json:"mcp"`
@@ -28,7 +27,7 @@ type SharedAgentConfig struct {
 
 // sharedAgentDisk mirrors agent.json under data/shared-agent/.
 type sharedAgentDisk struct {
-	AcpBackend   models.AcpBackend     `json:"acpBackend,omitempty"`
+	AcpBackend   modelrouting.Backend  `json:"acpBackend,omitempty"`
 	ModelBinding *modelrouting.Binding `json:"modelBinding,omitempty"`
 	MCP          []MCPServer           `json:"mcp,omitempty"`
 	Env          map[string]string     `json:"env,omitempty"`
@@ -122,12 +121,12 @@ func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
 		if _, err := ParseAcpBackend(backend); err != nil {
 			return fmt.Errorf("%w: %v", ErrInvalidAgent, err)
 		}
-		cfg.AcpBackend = models.AcpBackend(backend)
+		cfg.AcpBackend = modelrouting.Backend(backend)
 		if err := validateAdditionalModelConfigurations(cfg.ModelBinding, s.resolveModel, nil); err != nil {
 			return fmt.Errorf("%w: %v", ErrInvalidAgent, err)
 		}
 	} else {
-		cfg.AcpBackend = models.AcpBackendUnset
+		cfg.AcpBackend = modelrouting.BackendUnset
 	}
 	cfg.Env = runtime.ModelIndependentEnv(cfg.Env)
 	dir := s.root

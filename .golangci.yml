@@ -82,6 +82,8 @@ linters:
               desc: Platform code cannot depend on chat orchestration.
             - pkg: github.com/cocofhu/grasp/internal/mcp
               desc: Platform code cannot depend on MCP orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/modelconfig
+              desc: Platform code cannot depend on the modelconfig module.
             - pkg: github.com/cocofhu/grasp/internal/modelrouting
               desc: Platform code cannot depend on the modelconfig module.
             - pkg: github.com/cocofhu/grasp/internal/nodereg
@@ -132,7 +134,3 @@ linters:
       - path: sandbox-gateway/sandbox/internal/provider/oneshot/oneshot\.go$
         linters: [interfacebloat]
         source: ^type Codec interface
-      # Temporary modelrouting aliases until modelconfig moves out of models (#1472).
-      - path: server/internal/models/
-        linters: [depguard]
-        text: "import 'github.com/cocofhu/grasp/internal/modelrouting' is not allowed from list 'foundation-stays-down'"

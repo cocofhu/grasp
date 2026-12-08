@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 )
 
@@ -25,7 +27,7 @@ func connectionInput(key string) modelrouting.Connection {
 func TestModelConnectionCRUDAndSharedCredential(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	credentials, service := NewCredentialService(db), NewModelConnectionService(db)
+	credentials, service := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelconfig.NewConnections(db)
 	key := newModelKey(t, credentials, "Model key")
 	if key.Purpose != "model_api" || key.ToolID != "" || key.EnvKey != "" || key.SecretRevision != 1 {
 		t.Fatalf("bad domain credential: %+v", key)
@@ -64,13 +66,13 @@ func TestModelConnectionCRUDAndSharedCredential(t *testing.T) {
 	if err := service.Delete(first.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Delete(first.ID); !errors.Is(err, ErrModelConnectionNotFound) {
+	if err := service.Delete(first.ID); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
 		t.Fatalf("delete missing: %v", err)
 	}
-	if _, err := service.Get(first.ID); !errors.Is(err, ErrModelConnectionNotFound) {
+	if _, err := service.Get(first.ID); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
 		t.Fatalf("get missing: %v", err)
 	}
-	if _, err := service.Update(first.ID, updated); !errors.Is(err, ErrModelConnectionNotFound) {
+	if _, err := service.Update(first.ID, updated); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
 		t.Fatalf("update missing: %v", err)
 	}
 }
@@ -78,7 +80,7 @@ func TestModelConnectionCRUDAndSharedCredential(t *testing.T) {
 func TestModelConnectionResolveIsExplicitAndFailsClosed(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	credentials, service := NewCredentialService(db), NewModelConnectionService(db)
+	credentials, service := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelconfig.NewConnections(db)
 	key := newModelKey(t, credentials, "First")
 	_ = newModelKey(t, credentials, "Second")
 	connection, err := service.Create(connectionInput(key.ID))
@@ -136,7 +138,7 @@ func TestModelConnectionResolveIsExplicitAndFailsClosed(t *testing.T) {
 func TestModelConnectionPlatformAndRoleValidation(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	credentials, service := NewCredentialService(db), NewModelConnectionService(db)
+	credentials, service := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelconfig.NewConnections(db)
 	platform, err := credentials.Create(CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor account", Value: "cursor-key"})
 	if err != nil {
 		t.Fatal(err)
@@ -188,8 +190,8 @@ func TestModelConnectionPlatformAndRoleValidation(t *testing.T) {
 func TestModelConnectionInputValidation(t *testing.T) {
 	setCredentialKey(t)
 	db := newTestDB(t)
-	key := newModelKey(t, NewCredentialService(db), "Key")
-	service := NewModelConnectionService(db)
+	key := newModelKey(t, NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), "Key")
+	service := modelconfig.NewConnections(db)
 	cases := []func(*modelrouting.Connection){
 		func(c *modelrouting.Connection) { c.Name = "" }, func(c *modelrouting.Connection) { c.ProviderID = "" },
 		func(c *modelrouting.Connection) { c.Protocol = "unknown" }, func(c *modelrouting.Connection) { c.BaseURL = "https://user:secret@example.com/v1" },
@@ -203,7 +205,7 @@ func TestModelConnectionInputValidation(t *testing.T) {
 	for i, mutate := range cases {
 		input := connectionInput(key.ID)
 		mutate(&input)
-		if _, err := service.Create(input); !errors.Is(err, ErrModelConnectionInvalid) {
+		if _, err := service.Create(input); !errors.Is(err, modelconfigapi.ErrModelConnectionInvalid) {
 			t.Fatalf("case %d: %v", i, err)
 		}
 	}
@@ -216,11 +218,11 @@ func TestModelConnectionInputValidation(t *testing.T) {
 }
 
 func TestUnusedBuiltinCredentialDoesNotCreateModelConnection(t *testing.T) {
-	service := NewCredentialService(newTestDB(t))
+	service := NewCredentialService(newTestDB(t), modelconfig.DeleteConnectionsForCredential)
 	if _, err := service.List(); err != nil {
 		t.Fatal(err)
 	}
-	connections, err := NewModelConnectionService(service.db).List()
+	connections, err := modelconfig.NewConnections(service.db).List()
 	if err != nil || len(connections) != 0 {
 		t.Fatalf("empty slots became connections: %+v %v", connections, err)
 	}

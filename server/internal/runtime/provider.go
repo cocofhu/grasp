@@ -115,7 +115,7 @@ type Options struct {
 // SharedAgentView is the runtime-facing slice of the shared Agent config
 // needed for extend→overlay (avoids importing services into every call site).
 type SharedAgentView struct {
-	AcpBackend   models.AcpBackend
+	AcpBackend   modelrouting.Backend
 	ModelBinding *modelrouting.Binding
 	MCP          []SharedMCPView
 	Env          map[string]string
@@ -203,7 +203,7 @@ type NodeReq struct {
 // ChatRoute is one visit's model choice. It is not an Agent binding.
 type ChatRoute struct {
 	ConfigurationID string
-	Backend         models.AcpBackend
+	Backend         modelrouting.Backend
 	ModelID         string
 	ReasoningEffort string
 	ServiceTier     string

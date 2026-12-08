@@ -7,18 +7,20 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
-func boundSandboxFixture(t *testing.T, git bool) (*SandboxService, *models.Sandbox, *ModelConnectionService, *ModelConfigurationService, CredentialView, modelrouting.Connection, modelrouting.Configuration) {
+func boundSandboxFixture(t *testing.T, git bool) (*SandboxService, *models.Sandbox, modelconfigapi.Connections, modelconfigapi.Configurations, CredentialView, modelrouting.Connection, modelrouting.Configuration) {
 	t.Helper()
-	connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
+	db, connections, configurations, key, connection, configuration := newModelConfigurationFixture(t)
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
 	ds := &dockerState{acpPort: port}
-	s := newSandboxService(t, configurations.db, ds)
+	s := newSandboxService(t, db, ds)
 	s.modelBinding = func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 		return connections.Resolve(backend, *binding)
 	}
@@ -59,7 +61,7 @@ func TestLongLivedSandboxModelChangesBlockNextTurn(t *testing.T) {
 	for _, change := range []string{"cleared key", "revoked key", "rotated key", "disabled configuration", "deleted configuration", "disabled connection", "changed model", "removed binding"} {
 		t.Run(change, func(t *testing.T) {
 			s, row, connections, configurations, key, connection, configuration := boundSandboxFixture(t, false)
-			credentials := NewCredentialService(s.db)
+			credentials := NewCredentialService(s.db, modelconfig.DeleteConnectionsForCredential)
 			var err error
 			switch change {
 			case "cleared key":

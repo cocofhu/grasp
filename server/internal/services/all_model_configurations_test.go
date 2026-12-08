@@ -5,13 +5,15 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
-	connections, configurations, _, connection, primary := newModelConfigurationFixture(t)
+	db, connections, configurations, _, connection, primary := newModelConfigurationFixture(t)
 	sharedRoot, agentRoot := t.TempDir(), t.TempDir()
 	shared, agents := NewSharedAgentService(sharedRoot), NewAgentService(agentRoot)
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
@@ -24,7 +26,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 		if inherited {
 			name = "inherited-all"
 		}
-		if err := agents.Save(Agent{Name: name, AcpBackend: models.AcpBackend(primary.Backend), InheritModel: inherited, ModelBinding: ref}); err != nil {
+		if err := agents.Save(Agent{Name: name, AcpBackend: modelrouting.Backend(primary.Backend), InheritModel: inherited, ModelBinding: ref}); err != nil {
 			t.Fatal(err)
 		}
 		archive, err := agents.ExportZIP(name)
@@ -53,7 +55,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 		t.Fatal(err)
 	}
 	inherited, _ := agents.Get("inherited-all")
-	selected, err := selectSoloConfiguration(configurations.db, agents.Effective(inherited), later.ID)
+	selected, err := selectSoloConfiguration(db, agents.Effective(inherited), later.ID)
 	if err != nil || string(selected.AcpBackend) != string(later.Backend) || selected.ModelBinding.ConfigurationID != later.ID {
 		t.Fatalf("later group not available through inherited defaults: %+v %v", selected, err)
 	}
@@ -61,20 +63,20 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 	if err := shared.Save(SharedAgentConfig{ModelBinding: modelrouting.ConfigurationReference(primary.ID)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := selectSoloConfiguration(configurations.db, agents.Effective(inherited), later.ID); err == nil {
+	if _, err := selectSoloConfiguration(db, agents.Effective(inherited), later.ID); err == nil {
 		t.Fatal("inherited Agent retained all groups after shared option was cleared")
 	}
 	local, _ := agents.Get("local-all")
-	if _, err := selectSoloConfiguration(configurations.db, agents.Effective(local), later.ID); err != nil {
+	if _, err := selectSoloConfiguration(db, agents.Effective(local), later.ID); err != nil {
 		t.Fatal("shared edit changed an explicit local binding", err)
 	}
 }
 
 func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testing.T) {
-	connections, configurations, _, _, primary := newModelConfigurationFixture(t)
-	agent := Agent{Name: "all", AcpBackend: models.AcpBackend(primary.Backend), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}}
+	db, connections, configurations, _, _, primary := newModelConfigurationFixture(t)
+	agent := Agent{Name: "all", AcpBackend: modelrouting.Backend(primary.Backend), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}}
 	// The Agent exists before the second group and its own credentials are added.
-	credentials := NewCredentialService(configurations.db)
+	credentials := NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	key, err := credentials.Create(CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Later Cursor", Value: "later-cursor-key"})
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +88,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	resolve := func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 		return connections.Resolve(backend, *binding)
 	}
-	selected, err := selectSoloConfiguration(configurations.db, agent, later.ID)
+	selected, err := selectSoloConfiguration(db, agent, later.ID)
 	if err != nil || selected.AcpBackend != "cursor" || selected.ModelBinding.AllConfigurations {
 		t.Fatalf("dynamic selection did not construct one concrete execution: %+v %v", selected, err)
 	}
@@ -100,22 +102,22 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	if agent.ModelBinding.ConfigurationID != primary.ID || !agent.ModelBinding.AllConfigurations || string(agent.AcpBackend) != string(primary.Backend) {
 		t.Fatal("execution changed the Agent's default binding")
 	}
-	if err := configurations.db.Create(&models.ReactConversation{RunID: "all-run", NodeID: "all-node", Iteration: 1}).Error; err != nil {
+	if err := db.Create(&models.ReactConversation{RunID: "all-run", NodeID: "all-node", Iteration: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	auxiliary, empty := "composer-fast", ""
-	choice, err := SetVisitModel(configurations.db, agent, "all-run", "all-node", 1, &later.ID, &auxiliary, &empty, nil)
+	choice, err := SetVisitModel(db, agent, "all-run", "all-node", 1, &later.ID, &auxiliary, &empty, nil)
 	if err != nil || choice.CurrentConfigurationID != later.ID || choice.CurrentModelID != auxiliary || string(choice.Backend) != string(later.Backend) {
 		t.Fatalf("workflow visit cannot use a later dynamic group: %+v %v", choice, err)
 	}
 	invalid := "outside-model"
-	if _, err := SetVisitModel(configurations.db, agent, "all-run", "all-node", 1, &later.ID, &invalid, nil, nil); err == nil {
+	if _, err := SetVisitModel(db, agent, "all-run", "all-node", 1, &later.ID, &invalid, nil, nil); err == nil {
 		t.Fatal("all groups expanded a group's own configured models")
 	}
 	if err := credentials.Revoke(key.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := runtime.ApplyModelBinding(map[string]string{}, string(selected.AcpBackend), selected.ModelBinding, resolve); !errors.Is(err, ErrModelBindingInvalid) {
+	if err := runtime.ApplyModelBinding(map[string]string{}, string(selected.AcpBackend), selected.ModelBinding, resolve); !errors.Is(err, modelconfigapi.ErrModelBindingInvalid) {
 		t.Fatalf("dynamic mode bypassed revoked credentials: %v", err)
 	}
 	// An unrelated invalid group does not block saving/running the valid default.
@@ -135,21 +137,21 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		t.Fatal(err)
 	}
 	for _, id := range []string{later.ID, "never-configured"} {
-		if _, err := selectSoloConfiguration(configurations.db, agent, id); err == nil {
+		if _, err := selectSoloConfiguration(db, agent, id); err == nil {
 			t.Fatalf("unavailable dynamic group was selectable: %s", id)
 		}
-		if _, err := SetVisitModel(configurations.db, agent, "all-run", "all-node", 1, &id, &empty, nil, nil); err == nil {
+		if _, err := SetVisitModel(db, agent, "all-run", "all-node", 1, &id, &empty, nil, nil); err == nil {
 			t.Fatalf("workflow accepted unavailable dynamic group: %s", id)
 		}
 	}
-	stored, err := GetVisitModel(configurations.db, "all-run", "all-node", 1)
+	stored, err := GetVisitModel(db, "all-run", "all-node", 1)
 	if err != nil || stored.CurrentConfigurationID != choice.CurrentConfigurationID || stored.CurrentModelID != choice.CurrentModelID {
 		t.Fatalf("rejected dynamic selection changed visit choice: %+v %v", stored, err)
 	}
 	if err := configurations.Delete(primary.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := selectSoloConfiguration(configurations.db, agent, ""); err == nil {
+	if _, err := selectSoloConfiguration(db, agent, ""); err == nil {
 		t.Fatal("missing default silently switched to another configured group")
 	}
 	if err := agents.Save(agent); !errors.Is(err, ErrInvalidAgent) {

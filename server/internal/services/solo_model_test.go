@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -36,7 +37,7 @@ func TestSoloSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 	if !ok {
 		t.Fatal("missing agent")
 	}
-	var beforeCfg models.ModelConfiguration
+	var beforeCfg modelconfigtest.Configuration
 	if err := db.First(&beforeCfg, "id = ?", "sandbox-fixture").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestSoloSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 	if !reflect.DeepEqual(beforeAgent.ModelBinding, afterAgent.ModelBinding) || !reflect.DeepEqual(beforeAgent.Env, afterAgent.Env) {
 		t.Fatal("agent configuration was written")
 	}
-	var afterCfg models.ModelConfiguration
+	var afterCfg modelconfigtest.Configuration
 	if err := db.First(&afterCfg, "id = ?", "sandbox-fixture").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +382,7 @@ func TestSoloOldSessionRestartKeepsOpeningModel(t *testing.T) {
 
 func insertSoloModelConfig(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	row := models.ModelConfiguration{
+	row := modelconfigtest.Configuration{
 		ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active",
 		Binding: modelrouting.Binding{
 			Kind: "platform", CredentialID: "k", ModelID: "primary",

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
@@ -239,7 +240,7 @@ func (s *CodexDeviceFlowService) reloginTarget(id string) (CredentialView, error
 	if err != nil {
 		return CredentialView{}, err
 	}
-	if v.Purpose != models.CredentialPurposeToolAuth || v.ToolID != string(models.AcpBackendCodex) || v.EnvKey != envauth.EnvCodexAuthFile {
+	if v.Purpose != models.CredentialPurposeToolAuth || v.ToolID != string(clicatalog.BackendCodex) || v.EnvKey != envauth.EnvCodexAuthFile {
 		return CredentialView{}, ErrCodexDeviceTarget
 	}
 	return v, nil
