@@ -60,16 +60,17 @@ docker exec grasp-acceptance-mysql mysql -uroot -pacceptance-db-password \
 docker exec grasp-acceptance-postgres psql -U acceptance -d postgres -c 'SHOW server_version'
 ```
 
-For the Agent and restart suites, provision separate databases for each. With the test services above, create `agent_suite` and `restart_suite` once per runner as follows.
+Provision one empty database for the Agent matrix and one for each restart test. The restart harness deletes its local volumes between tests, while MySQL and PostgreSQL store their data in the database service. With the test services above, create the three databases once per runner.
 
 ```bash
 docker exec grasp-acceptance-mysql mysql -uroot -pacceptance-db-password \
-  -e 'CREATE DATABASE agent_suite; CREATE DATABASE restart_suite;'
+  -e 'CREATE DATABASE agent_suite; CREATE DATABASE restart_reattach_suite; CREATE DATABASE restart_onboarding_suite;'
 docker exec grasp-acceptance-postgres createdb -U acceptance agent_suite
-docker exec grasp-acceptance-postgres createdb -U acceptance restart_suite
+docker exec grasp-acceptance-postgres createdb -U acceptance restart_reattach_suite
+docker exec grasp-acceptance-postgres createdb -U acceptance restart_onboarding_suite
 ```
 
-Set `acceptance_suite_dsn` to the matching database before each command below. For example, use `root:acceptance-db-password@tcp(127.0.0.1:33060)/agent_suite?parseTime=true` or `postgres://acceptance:acceptance-db-password@127.0.0.1:54320/restart_suite?sslmode=disable`. Use an empty DSN for SQLite. Remove both test containers after the suites and archive their logs in the runner's evidence.
+Set `acceptance_suite_dsn`, `acceptance_restart_reattach_dsn` and `acceptance_restart_onboarding_dsn` to their respective databases. For example, use `root:acceptance-db-password@tcp(127.0.0.1:33060)/agent_suite?parseTime=true` or `postgres://acceptance:acceptance-db-password@127.0.0.1:54320/restart_reattach_suite?sslmode=disable`. Use empty DSNs for SQLite. Archive the logs and remove both database test containers after the suites.
 
 ### Browser
 
@@ -133,7 +134,7 @@ The same Agent runner invokes the independent Codex Fast probe and emits its res
 
 ### Restart and reattach
 
-Build the exact release images with the tags from the restart workflow. Set `GRASP_DB_DRIVER` and `GRASP_DB_DSN` to a fresh per-dialect application database. The existing Compose manifest passes these to the Grasp container. Keep the model mock and real sandbox setup active throughout the test.
+Build the exact release images with the tags from the restart workflow. The Compose manifest passes `GRASP_DB_DRIVER` and `GRASP_DB_DSN` to the Grasp container. Use the two per-test DSNs and keep the model mock and real sandbox setup active through both tests.
 
 ```bash
 docker build --build-arg BASE_IMAGE=ubuntu:22.04 --build-arg USE_CN_MIRROR=false \
@@ -142,14 +143,18 @@ docker build -f sandbox-gateway/Dockerfile -t sandbox-gateway:e2e sandbox-gatewa
 docker build -f server/Dockerfile -t grasp:e2e .
 export GRASP_IMAGE=grasp:e2e SANDBOX_GATEWAY_IMAGE=sandbox-gateway:e2e
 export SANDBOX_IMAGE=universal-sandbox:e2e-restart GRASP_RESTART_MODEL_URL=http://127.0.0.1:19117
-export GRASP_DB_DRIVER="$acceptance_driver" GRASP_DB_DSN="$acceptance_suite_dsn"
+export GRASP_DB_DRIVER="$acceptance_driver"
 mkdir -p e2e-artifacts
 node sandbox-gateway/scripts/mock-agent-model.mjs --listen 0.0.0.0 --port 19117 \
   --report-file e2e-artifacts/model-report.json >e2e-artifacts/model.log 2>&1 &
 acceptance_mock_pid=$!
 trap 'kill "$acceptance_mock_pid" 2>/dev/null || true' EXIT
 curl -fsS --retry 30 --retry-connrefused "$GRASP_RESTART_MODEL_URL/health" >/dev/null
-(cd server && go test -tags e2ereal ./e2e -run TestRestartReattach -v -count=1 -timeout 45m)
+(cd server && go test -tags e2ereal ./e2e -run '^TestRestartReattachComposeReadsOnlyStdout$' -v -count=1)
+(cd server && GRASP_DB_DSN="$acceptance_restart_reattach_dsn" \
+  go test -tags e2ereal ./e2e -run '^TestRestartReattach$' -v -count=1 -timeout 45m)
+(cd server && GRASP_DB_DSN="$acceptance_restart_onboarding_dsn" \
+  go test -tags e2ereal ./e2e -run '^TestRestartReattachOnboardingContract$' -v -count=1 -timeout 45m)
 ```
 
 Keep distinct results for the full browser contract, real browser against each database, Agent matrix, Fast probe, and restart tests. Verify the real restart subtests ran and retain the server logs, suite JSON and image tags. A host that cannot access Docker supplies local upgrade evidence and leaves the container suites for the runner.
