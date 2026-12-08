@@ -1,14 +1,14 @@
-package services
+package run
 
 import (
 	"encoding/json"
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 // RunErrorArtifactName is the unified failure product written when a run ends
@@ -47,7 +47,7 @@ type RunFailureInfo struct {
 // degradeNote, when set and no archived log is found, explains on
 // SandboxLogNote why the logs are missing, as opposed to never produced.
 // Platform wording renders in the run's agreed language.
-func (s *RunService) AggregateRunFailure(runID string, degradeNote prompts.Key) RunFailureInfo {
+func (s *Service) AggregateRunFailure(runID string, degradeNote prompts.Key) RunFailureInfo {
 	info := RunFailureInfo{language: lang.Default}
 	if runID == "" || s == nil || s.db == nil {
 		info.Reason = info.text(prompts.RunFailureDefaultReason)
@@ -79,7 +79,7 @@ func (s *RunService) AggregateRunFailure(runID string, degradeNote prompts.Key) 
 	if info.Reason == "" {
 		info.Reason = info.text(prompts.RunFailureDefaultReason)
 	}
-	info.NeedsCredentials = runtime.IsCodexAuthRejectionText(info.Reason)
+	info.NeedsCredentials = codexoauth.IsAuthRejectionText(info.Reason)
 
 	logContent := s.sandboxLogContent(runID, info.FailedNode)
 	if logContent != "" {
@@ -166,7 +166,7 @@ func TruncateLogSummary(content string) string {
 	return out
 }
 
-func (s *RunService) runVarString(runID, name string) string {
+func (s *Service) runVarString(runID, name string) string {
 	var rv models.RunVariable
 	if err := s.db.Where("run_id = ? AND name = ?", runID, name).First(&rv).Error; err != nil {
 		return ""
@@ -181,7 +181,7 @@ func (s *RunService) runVarString(runID, name string) string {
 	}
 }
 
-func (s *RunService) sandboxLogContent(runID, nodeID string) string {
+func (s *Service) sandboxLogContent(runID, nodeID string) string {
 	var rec models.SandboxLog
 	q := s.db.Where("run_id = ?", runID)
 	if nodeID != "" {

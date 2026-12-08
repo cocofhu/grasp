@@ -1,0 +1,193 @@
+{
+  "active_delete": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_delete_active",
+      "error": "cannot delete run: only completed, failed or cancelled runs can be deleted",
+      "message": "cannot delete run: only completed, failed or cancelled runs can be deleted"
+    }
+  },
+  "cancel_completed": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_invalid",
+      "error": "Bad Request",
+      "message": "Bad Request"
+    }
+  },
+  "cancel_idempotent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "cancelled"
+    }
+  },
+  "cancel_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "cancel_waiting": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "cancelled"
+    }
+  },
+  "decision_approve": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "resumed"
+    }
+  },
+  "decision_bad_json": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "decision_unknown_action": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "gate_action_invalid",
+      "error": "invalid gate action \"unknown\"",
+      "message": "invalid gate action \"unknown\""
+    }
+  },
+  "keep_alive": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "id": "priority",
+      "keepAlive": true
+    }
+  },
+  "keep_alive_invalid": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "keep_alive_required",
+      "error": "keepAlive (boolean) is required",
+      "message": "keepAlive (boolean) is required"
+    }
+  },
+  "priority_update": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "id": "priority",
+      "priority": "high",
+      "status": "waiting_human"
+    }
+  },
+  "resume_at_node": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "resumed"
+    }
+  },
+  "resume_bad_json_before_missing": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "resume_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "resume_no_history": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "resume_no_history",
+      "error": "the run has no node history to resume from",
+      "message": "the run has no node history to resume from"
+    }
+  },
+  "start_bad_json": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "start_draft_with_title": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "id": "\u003cpersisted-run-id\u003e",
+      "priority": "low",
+      "status": "queued"
+    }
+  },
+  "start_unknown_trigger": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_trigger_invalid",
+      "error": "invalid trigger \"fixture-unknown\" (want manual|api)",
+      "message": "invalid trigger \"fixture-unknown\" (want manual|api)"
+    }
+  },
+  "start_unknown_workflow": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_invalid",
+      "error": "Bad Request",
+      "message": "Bad Request"
+    }
+  },
+  "start_unpublished": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workflow_not_published",
+      "error": "workflow not published",
+      "message": "workflow not published"
+    }
+  }
+}

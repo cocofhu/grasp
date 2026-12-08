@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/models"
 	runapi "github.com/cocofhu/grasp/internal/run/api"
 	"github.com/cocofhu/grasp/internal/tokenledger"
@@ -42,7 +44,7 @@ func (s *SoloService) TaskInfo(ctx context.Context, id, user string) (SoloTaskIn
 		}
 		out.Usage = usage
 
-		return readPinnedSoloWorkflowRuns(tx, session.ID, session.UserID, &out.WorkflowRuns)
+		return runmodule.ReadPinnedSoloWorkflowRuns(tx, session.ID, session.UserID, &out.WorkflowRuns)
 	}, &sql.TxOptions{ReadOnly: true})
 	return out, err
 }

@@ -41,13 +41,18 @@ func visitGroup(db *gorm.DB, agent agentapi.Agent) visitmodel.SelectGroup {
 	}
 }
 
-func GetVisitModel(db *gorm.DB, runID, nodeID string, iteration int) (VisitModelChoice, error) {
-	choice, err := visitModels(db).Get(runID, nodeID, iteration)
+// VisitModels binds a visit's model selection to the server's existing store.
+type VisitModels struct{ db *gorm.DB }
+
+func NewVisitModels(db *gorm.DB) VisitModels { return VisitModels{db: db} }
+
+func (v VisitModels) Get(runID, nodeID string, iteration int) (VisitModelChoice, error) {
+	choice, err := visitModels(v.db).Get(runID, nodeID, iteration)
 	return choice, visitResponseError(err)
 }
 
-func SetVisitModel(db *gorm.DB, agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (VisitModelChoice, error) {
-	choice, err := visitModels(db).Set(visitGroup(db, agent), runID, nodeID, iteration, configurationID, modelID, effort, serviceTier)
+func (v VisitModels) Set(agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (VisitModelChoice, error) {
+	choice, err := visitModels(v.db).Set(visitGroup(v.db, agent), runID, nodeID, iteration, configurationID, modelID, effort, serviceTier)
 	return choice, visitResponseError(err)
 }
 

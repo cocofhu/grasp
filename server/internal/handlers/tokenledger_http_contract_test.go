@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/run/runtest"
 	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -158,7 +159,7 @@ func TestLedgerSoloTaskHTTPContracts(t *testing.T) {
 		&ledgertest.Report{ID: "available", CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-task", Reported: true, Partial: true},
 		&ledgertest.Report{ID: "explicit-zero", CreatedAt: stamp, Source: models.TokenLedgerSourceSolo, ThreadID: "ledger-zero", Reported: true},
 		&models.Run{ID: "ledger-linked-run", WorkflowID: "ledger-workflow", WorkflowName: "Billing", StartedAt: stamp},
-		&models.RunReference{ID: "ledger-run-ref", RunID: "ledger-linked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "ledger-task"},
+		&runtest.Reference{ID: "ledger-run-ref", RunID: "ledger-linked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "ledger-task"},
 	)
 	for _, tc := range []struct {
 		sample, id string

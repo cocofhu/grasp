@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
 )
 
@@ -173,7 +174,7 @@ func TestConfirmNotesPendingAutoBeforeReplyReturns(t *testing.T) {
 		if err := db.First(&stored, "id = ?", run.ID).Error; err != nil {
 			t.Fatal(err)
 		}
-		cp := stored.Checkpoints[services.PendingAutoCheckpoint]
+		cp := stored.Checkpoints[runmodule.PendingAutoCheckpoint]
 		node, _ := cp["node"].(string)
 		if node == "impl" {
 			break
@@ -186,8 +187,8 @@ func TestConfirmNotesPendingAutoBeforeReplyReturns(t *testing.T) {
 	if from, ok := eng.admissionFromNode(stored); ok && from == "impl" {
 		t.Fatal("successor must be listed before rememberHandoffTarget writes the admission cursor")
 	}
-	cn := services.NewRunService(db).CurrentNodes([]models.Run{stored})[run.ID]
-	if cn.ID != "impl" || cn.Name != "实现" || cn.Kind != services.CurrentKindAgent || cn.Mode != models.NodeModeAuto || cn.State != models.NodeStateEntering {
+	cn := runmodule.New(db).CurrentNodes([]models.Run{stored})[run.ID]
+	if cn.ID != "impl" || cn.Name != "实现" || cn.Kind != runmodule.CurrentKindAgent || cn.Mode != models.NodeModeAuto || cn.State != models.NodeStateEntering {
 		t.Fatalf("list current node: %+v", cn)
 	}
 	var conv models.ReactConversation
@@ -216,11 +217,11 @@ func TestConfirmClearsPendingAutoWhenReplyFails(t *testing.T) {
 	if err := db.First(&stored, "id = ?", run.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := stored.Checkpoints[services.PendingAutoCheckpoint]; ok {
-		t.Fatalf("failed confirm must clear the mark: %#v", stored.Checkpoints[services.PendingAutoCheckpoint])
+	if _, ok := stored.Checkpoints[runmodule.PendingAutoCheckpoint]; ok {
+		t.Fatalf("failed confirm must clear the mark: %#v", stored.Checkpoints[runmodule.PendingAutoCheckpoint])
 	}
-	cn := services.NewRunService(db).CurrentNodes([]models.Run{stored})[run.ID]
-	if cn.ID != "clarify" || cn.Kind != services.CurrentKindClarify || cn.Mode != models.NodeModeManual || cn.State != "waiting_human" {
+	cn := runmodule.New(db).CurrentNodes([]models.Run{stored})[run.ID]
+	if cn.ID != "clarify" || cn.Kind != runmodule.CurrentKindClarify || cn.Mode != models.NodeModeManual || cn.State != "waiting_human" {
 		t.Fatalf("clarify must be current again: %+v", cn)
 	}
 	var conv models.ReactConversation
@@ -330,15 +331,15 @@ func TestConfirmDoesNotMarkAnUnsettledSuccessor(t *testing.T) {
 			if string(stored.Status) != wantStatus {
 				t.Fatalf("run status = %q, want %q", stored.Status, wantStatus)
 			}
-			if _, ok := stored.Checkpoints[services.PendingAutoCheckpoint]; ok {
-				t.Fatalf("unsettled successor must not be marked: %#v", stored.Checkpoints[services.PendingAutoCheckpoint])
+			if _, ok := stored.Checkpoints[runmodule.PendingAutoCheckpoint]; ok {
+				t.Fatalf("unsettled successor must not be marked: %#v", stored.Checkpoints[runmodule.PendingAutoCheckpoint])
 			}
 			var conv models.ReactConversation
 			if err := db.Where("run_id = ? AND node_id = ?", run.ID, "clarify").First(&conv).Error; err != nil || !conv.Done {
 				t.Fatalf("dialogue must be done during wrap-up: err=%v done=%v", err, conv.Done)
 			}
-			cn := services.NewRunService(db).CurrentNodes([]models.Run{stored})[run.ID]
-			if cn.ID != "clarify" || cn.Kind != services.CurrentKindClarify || cn.Mode != models.NodeModeManual || cn.State != "waiting_human" {
+			cn := runmodule.New(db).CurrentNodes([]models.Run{stored})[run.ID]
+			if cn.ID != "clarify" || cn.Kind != runmodule.CurrentKindClarify || cn.Mode != models.NodeModeManual || cn.State != "waiting_human" {
 				t.Fatalf("clarify stays current: %+v", cn)
 			}
 			unblockReply()

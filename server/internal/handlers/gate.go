@@ -391,7 +391,7 @@ func (h *Handlers) ListGates(c *gin.Context) {
 		return
 	}
 	offset := (pg.Page - 1) * pg.PageSize
-	items, total := h.Runs.PendingInboxItems(wf, tags, offset, pg.PageSize)
+	items, total := h.Inbox.PendingInboxItems(wf, tags, offset, pg.PageSize)
 	h.attachInboxReplying(items)
 	if h.GateShare != nil {
 		sharestatus.Attach(c.Request.Context(), h.GateShare.Inbox, items)

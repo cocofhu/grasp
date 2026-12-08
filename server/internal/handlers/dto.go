@@ -7,11 +7,12 @@ import (
 	"strings"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/workspace"
 
 	"github.com/gin-gonic/gin"
@@ -406,7 +407,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		}
 	}
 	// Same derivation as the run list summary (ListRuns).
-	out["lastActivityAt"] = services.RunLastActivity(r)
+	out["lastActivityAt"] = runmodule.RunLastActivity(r)
 	if cn, ok := h.runCurrentNodes([]models.Run{r})[r.ID]; ok {
 		k := visitKeyOf(cn.ID, cn.Iteration)
 		cn.Task = h.visitTasks(r, states, map[string]bool{k: true})[k]

@@ -3839,6 +3839,321 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List workflow runs
+         * @description Status values match any value; workflow and tags narrow the result.
+         */
+        get: operations["listRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Get a workflow run */
+        get: operations["getRun"];
+        put?: never;
+        post?: never;
+        /** Delete a terminal Run */
+        delete: operations["deleteRun"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a saved workflow
+         * @description An empty body uses the existing defaults. Missing workflows are rejected with 400. publishedSnapshot selects the published version.
+         */
+        post: operations["startRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a workflow run */
+        post: operations["cancelRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume a retryable Run */
+        post: operations["resumeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/priority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set a Run priority */
+        patch: operations["updateRunPriority"];
+        trace?: never;
+    };
+    "/runs/{id}/title": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set a Run title */
+        patch: operations["updateRunTitle"];
+        trace?: never;
+    };
+    "/runs/{id}/keep-alive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Run idle-reclaim preference */
+        put: operations["setRunKeepAlive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read live Run variables */
+        get: operations["getRunVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/run-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List distinct Run tags */
+        get: operations["listRunTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/conversation-chain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read Run conversations in execution order */
+        get: operations["getRunConversationChain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a gate decision */
+        post: operations["resolveRunGate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Download Run logs */
+        get: operations["exportRunLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/llm-transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read Run LLM transcript */
+        get: operations["getRunLlmTranscript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one node event log
+         * @description An unavailable live log returns 200 with unavailable set. Cursor pages omit the task.
+         */
+        get: operations["getRunNodeEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Open Run events WebSocket
+         * @description The upgrade requires the workspace session. Snapshot and event frames are covered by the Run WebSocket tests.
+         */
+        get: operations["upgradeRunEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6168,6 +6483,324 @@ export interface components {
                 }[];
                 default: string;
             };
+        };
+        RunCurrentNode: {
+            id: string;
+            name: string;
+            iteration: number;
+            kind: string;
+            mode: string;
+            state: string;
+            task?: string;
+        };
+        RunBrowserSummary: {
+            id: string;
+            workflowId: string;
+            workflowName: string;
+            workflowVersion: number;
+            status: string;
+            trigger: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            lastActivityAt: string;
+            durationSec: number;
+            progress: number;
+            branch: string;
+            title: string;
+            priority: string;
+            tags: string[];
+            /** Format: date-time */
+            createdAt: string;
+            keepAlive: boolean;
+            idleReclaimExempt?: boolean;
+            currentNodeLabel?: string;
+            currentNode?: components["schemas"]["RunCurrentNode"];
+        };
+        RunBrowserPage: {
+            items: components["schemas"]["RunBrowserSummary"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            hasMore: boolean;
+        };
+        RunBrowserDetail: {
+            id: string;
+            workflowId: string;
+            workflowName: string;
+            workflowVersion: number;
+            status: string;
+            trigger: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            lastActivityAt: string;
+            durationSec: number;
+            progress: number;
+            branch: string;
+            title: string;
+            priority: string;
+            tags: string[];
+            attempt: number;
+            nodeRuns: {
+                [key: string]: components["schemas"]["RunExecutionView"];
+            };
+            nodeExecutions: {
+                [key: string]: components["schemas"]["RunExecutionView"][];
+            };
+            artifacts: {
+                [key: string]: unknown;
+            }[];
+            vars: {
+                [key: string]: unknown;
+            }[];
+            trace: {
+                [key: string]: unknown;
+            }[] | null;
+            sandboxEnv: {
+                key: string;
+                value: string;
+                secret?: boolean;
+            }[];
+            nodes: {
+                [key: string]: unknown;
+            }[];
+            edges: {
+                [key: string]: unknown;
+            }[] | null;
+            repos?: components["schemas"]["SoloSessionRepository"][];
+            git?: {
+                [key: string]: unknown;
+            };
+            gate?: {
+                [key: string]: unknown;
+            };
+            clarify?: {
+                [key: string]: unknown;
+            };
+            clarifyByNode: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            artifactEdit?: {
+                editable: boolean;
+                reason: string;
+            };
+            reactSessions?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            dialogueByNode?: {
+                [key: string]: components["schemas"]["ShareDialogueState"];
+            };
+            reviewSessionGeneration?: number;
+            error?: string;
+            failedReason?: string;
+            failedNode?: string;
+            noSandboxLog?: boolean;
+            failureNeedsCredentials?: boolean;
+            logSummaryOrRef?: string;
+            currentNode?: components["schemas"]["RunCurrentNode"];
+        };
+        RunLaunchInput: {
+            inputs?: {
+                [key: string]: unknown;
+            };
+            trigger?: string;
+            priority?: string;
+            tags?: string[];
+            env?: {
+                key: string;
+                value: string;
+                secret?: boolean;
+            }[];
+            title?: string;
+            publishedSnapshot?: boolean;
+            launchConfigurationId?: string;
+            launchModelId?: string;
+            launchReasoningEffort?: string;
+            launchServiceTier?: string;
+            repos?: {
+                projectId: string;
+                branch?: string;
+            }[];
+            firstMessage?: {
+                text?: string;
+                images?: {
+                    data?: string;
+                    ref?: string;
+                    mimeType?: string;
+                    name?: string;
+                    sizeBytes?: number;
+                    history?: boolean;
+                }[];
+                references?: components["schemas"]["SoloSubmitReference"][];
+            };
+        };
+        RunPriorityResult: {
+            id: string;
+            status: string;
+            priority: string;
+        };
+        RunPriorityInput: {
+            priority?: string;
+        };
+        RunTitleInput: {
+            title: string;
+        };
+        RunTitleResult: {
+            id: string;
+            title: string;
+        };
+        RunKeepAliveInput: {
+            keepAlive: boolean;
+        };
+        RunKeepAliveResult: {
+            id: string;
+            keepAlive: boolean;
+        };
+        RunResumeInput: {
+            nodeId?: string;
+        };
+        RunDecisionInput: {
+            action?: string;
+            form?: {
+                [key: string]: unknown;
+            };
+        };
+        RunTagsResult: {
+            tags: string[];
+        };
+        RunVariable: {
+            runId: string;
+            name: string;
+            type: string;
+            value: unknown;
+            secret?: boolean;
+        };
+        RunAgentEvent: {
+            t: number;
+            kind: string;
+            title?: string;
+            text?: string;
+            status?: string;
+            artifact?: {
+                [key: string]: unknown;
+            };
+            at?: string;
+            usage?: {
+                [key: string]: unknown;
+            };
+        };
+        RunExecutionView: {
+            id?: number;
+            nodeId: string;
+            nodeType?: string;
+            iteration: number;
+            status: string;
+            durationSec: number;
+            events: components["schemas"]["RunAgentEvent"][] | null;
+            mcpCalls: {
+                [key: string]: unknown;
+            }[] | null;
+            mode?: string;
+            outputMd?: string;
+            outputs?: {
+                [key: string]: unknown;
+            } | null;
+            varsSnapshot?: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: date-time */
+            startedAt?: string;
+            usage?: {
+                [key: string]: unknown;
+            };
+            usageByModel?: {
+                [key: string]: unknown;
+            };
+            execution?: {
+                [key: string]: unknown;
+            };
+            error?: string;
+            /** Format: date-time */
+            takenOverAt?: string;
+            files?: {
+                [key: string]: unknown;
+            }[];
+        };
+        RunLlmTranscript: {
+            executions: components["schemas"]["RunExecutionView"][];
+            inflight?: {
+                [key: string]: {
+                    prompt: string;
+                    imageCount?: number;
+                    at: string;
+                };
+            };
+        };
+        RunConversationChain: {
+            runId: string;
+            status: string;
+            segments: {
+                nodeId: string;
+                iteration: number;
+                name: string;
+                kind: string;
+                mode: string;
+                status: string;
+                /** Format: date-time */
+                startedAt?: string;
+                /** Format: date-time */
+                endedAt?: string;
+                eventCount?: number;
+                decision?: string;
+                task?: string;
+                handoff?: string;
+                handoffSource?: string;
+                boot?: {
+                    status: string;
+                    /** Format: date-time */
+                    readyAt?: string;
+                };
+                turns?: {
+                    role: string;
+                    text: string;
+                    at: string;
+                    questions?: {
+                        [key: string]: unknown;
+                    }[];
+                    tools?: {
+                        [key: string]: unknown;
+                    }[];
+                    parts?: {
+                        [key: string]: unknown;
+                    }[];
+                    forms?: {
+                        [key: string]: unknown;
+                    }[];
+                    files?: {
+                        [key: string]: unknown;
+                    }[];
+                    execution?: {
+                        [key: string]: unknown;
+                    };
+                }[];
+            }[];
+            currentNode?: components["schemas"]["RunCurrentNode"];
+        };
+        RunNodeEvents: {
+            events: components["schemas"]["RunAgentEvent"][] | null;
+            live: boolean;
+            nextCursor?: string;
+            hasMore?: boolean;
+            task?: string;
+            unavailable?: boolean;
+            code?: string;
+            message?: string;
+            error?: string;
         };
     };
     responses: {
@@ -18684,6 +19317,1006 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    listRuns: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated Run statuses. */
+                status?: string;
+                /** @description Workflow identifier. */
+                wf?: string;
+                /** @description Required tags. Repeated query parameters and comma-separated tags are accepted. */
+                tag?: string;
+                /** @description One-based page with default 1. */
+                page?: number;
+                /** @description Page length with default 20 and maximum 100. */
+                pageSize?: number;
+                /** @description started_at, priority, or last_activity when paired with order. */
+                sort?: string;
+                /** @description asc or desc when paired with sort. */
+                order?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paged Run summaries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunBrowserPage"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run detail and frozen graph. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunBrowserDetail"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    deleteRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "deleted";
+                    };
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    startRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunLaunchInput"];
+            };
+        };
+        responses: {
+            /** @description Run identifier, status and priority. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPriorityResult"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    cancelRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run cancellation status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "cancelled";
+                    };
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    resumeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunResumeInput"];
+            };
+        };
+        responses: {
+            /** @description Run resume status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "resumed";
+                    };
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    updateRunPriority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPriorityInput"];
+            };
+        };
+        responses: {
+            /** @description Updated Run status and priority. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPriorityResult"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    updateRunTitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunTitleInput"];
+            };
+        };
+        responses: {
+            /** @description Updated Run title. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunTitleResult"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    setRunKeepAlive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunKeepAliveInput"];
+            };
+        };
+        responses: {
+            /** @description Updated keep-alive preference. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunKeepAliveResult"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getRunVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run variables, or an empty array for an unknown Run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunVariable"][] | null;
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    listRunTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sorted distinct tags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunTagsResult"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getRunConversationChain: {
+        parameters: {
+            query?: {
+                /** @description Last node identifier to include. */
+                until?: string;
+                /** @description Positive visit number requiring until. */
+                iteration?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation chain and optional current node. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunConversationChain"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    resolveRunGate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Run resume status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "resumed";
+                    };
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    exportRunLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run and archived sandbox logs. */
+            200: {
+                headers: {
+                    /** @description Attachment filename ending in -logs.txt. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getRunLlmTranscript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ordered execution events and optional inflight prompts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunLlmTranscript"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getRunNodeEvents: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from the previous page. */
+                cursor?: string;
+                /** @description Requested page length up to 100. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current or persisted events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodeEvents"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    upgradeRunEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Upgrade to the Run event WebSocket. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A WebSocket upgrade is required. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The Run request could not be completed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The WebSocket origin was rejected. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
         };

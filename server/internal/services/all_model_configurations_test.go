@@ -110,12 +110,12 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		t.Fatal(err)
 	}
 	auxiliary, empty := "composer-fast", ""
-	choice, err := SetVisitModel(db, agent, "all-run", "all-node", 1, &later.ID, &auxiliary, &empty, nil)
+	choice, err := NewVisitModels(db).Set(agent, "all-run", "all-node", 1, &later.ID, &auxiliary, &empty, nil)
 	if err != nil || choice.CurrentConfigurationID != later.ID || choice.CurrentModelID != auxiliary || string(choice.Backend) != string(later.Backend) {
 		t.Fatalf("workflow visit cannot use a later dynamic group: %+v %v", choice, err)
 	}
 	invalid := "outside-model"
-	if _, err := SetVisitModel(db, agent, "all-run", "all-node", 1, &later.ID, &invalid, nil, nil); err == nil {
+	if _, err := NewVisitModels(db).Set(agent, "all-run", "all-node", 1, &later.ID, &invalid, nil, nil); err == nil {
 		t.Fatal("all groups expanded a group's own configured models")
 	}
 	if err := credentials.Revoke(key.ID); err != nil {
@@ -144,11 +144,11 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		if _, err := selectSoloConfiguration(db, agent, id); err == nil {
 			t.Fatalf("unavailable dynamic group was selectable: %s", id)
 		}
-		if _, err := SetVisitModel(db, agent, "all-run", "all-node", 1, &id, &empty, nil, nil); err == nil {
+		if _, err := NewVisitModels(db).Set(agent, "all-run", "all-node", 1, &id, &empty, nil, nil); err == nil {
 			t.Fatalf("workflow accepted unavailable dynamic group: %s", id)
 		}
 	}
-	stored, err := GetVisitModel(db, "all-run", "all-node", 1)
+	stored, err := NewVisitModels(db).Get("all-run", "all-node", 1)
 	if err != nil || stored.CurrentConfigurationID != choice.CurrentConfigurationID || stored.CurrentModelID != choice.CurrentModelID {
 		t.Fatalf("rejected dynamic selection changed visit choice: %+v %v", stored, err)
 	}

@@ -121,20 +121,6 @@ type MessageReference struct {
 	UserID string `json:"-"`
 }
 
-// RunReference is an @ reference pinned on a workflow run turn, with its
-// sender. It is the only authority read_reference accepts outside Solo.
-type RunReference struct {
-	ID        string `gorm:"primaryKey"`
-	RunID     string `gorm:"index"`
-	NodeID    string
-	UserID    string
-	Kind      ReferenceKind
-	Target    string
-	Title     string
-	Anchor    string
-	CreatedAt time.Time
-}
-
 // SoloMessage is one persisted turn of a Solo session. Agent turns keep the raw
 // ACP frames so the UI can replay thoughts and tool calls.
 type SoloMessage struct {

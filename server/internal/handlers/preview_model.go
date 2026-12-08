@@ -233,7 +233,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ModelChoiceUnavailable, "model choice unavailable", nil))
 		return
 	}
-	choice, err := services.SetVisitModel(h.Runs.DB(), agent, link.RunID, link.NodeID, link.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
+	choice, err := h.VisitModels.Set(agent, link.RunID, link.NodeID, link.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return
@@ -252,7 +252,7 @@ func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb models.Sandbox) (ser
 		}
 		return soloPreviewModel(row, h.Solo.ServiceTiers(row)), nil
 	}
-	return services.GetVisitModel(h.Runs.DB(), link.RunID, link.NodeID, link.Iteration)
+	return h.VisitModels.Get(link.RunID, link.NodeID, link.Iteration)
 }
 
 func soloPreviewModel(row *models.SoloSession, tiers []string) services.VisitModelChoice {

@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/models"
+	runapi "github.com/cocofhu/grasp/internal/run/api"
+	"github.com/cocofhu/grasp/internal/run/internal/store"
 	"github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
@@ -67,11 +69,11 @@ var (
 	ErrRunNotDeletable = errors.New("cannot delete run: only completed, failed or cancelled runs can be deleted")
 )
 
-// RunService assembles run views from the underlying tables.
-type RunService struct{ db *gorm.DB }
+// Service assembles run views from the underlying tables.
+type Service struct{ db *gorm.DB }
 
-// NewRunService builds the service.
-func NewRunService(db *gorm.DB) *RunService { return &RunService{db: db} }
+// New builds the service.
+func New(db *gorm.DB) *Service { return &Service{db: db} }
 
 func applyRunTagsFilter(q *gorm.DB, column string, tags []string) *gorm.DB {
 	for _, tag := range tags {
@@ -89,7 +91,7 @@ func applyRunTagsFilter(q *gorm.DB, column string, tags []string) *gorm.DB {
 	return q
 }
 
-func (s *RunService) listQuery(statuses []models.RunStatus, wf string, tags []string) *gorm.DB {
+func (s *Service) listQuery(statuses []models.RunStatus, wf string, tags []string) *gorm.DB {
 	q := s.db.Model(&models.Run{})
 	if len(statuses) > 0 {
 		q = q.Where("status IN ?", statuses)
@@ -109,11 +111,11 @@ func (s *RunService) listQuery(statuses []models.RunStatus, wf string, tags []st
 // Optional trailing sortOrder is [sort, order]. Allowed sort: started_at|priority;
 // allowed order: asc|desc. Both must be valid as a pair; otherwise the default
 // hybrid-time DESC + id DESC is kept. Omitted args keep the default.
-func (s *RunService) List(statuses []models.RunStatus, wf string, sortOrder ...string) []models.Run {
+func (s *Service) List(statuses []models.RunStatus, wf string, sortOrder ...string) []models.Run {
 	return s.ListByTags(statuses, wf, nil, sortOrder...)
 }
 
-func (s *RunService) ListByTags(statuses []models.RunStatus, wf string, tags []string, sortOrder ...string) []models.Run {
+func (s *Service) ListByTags(statuses []models.RunStatus, wf string, tags []string, sortOrder ...string) []models.Run {
 	sort, order := parseSortOrderArgs(sortOrder)
 	var runs []models.Run
 	if err := s.listQuery(statuses, wf, tags).
@@ -126,13 +128,13 @@ func (s *RunService) ListByTags(statuses []models.RunStatus, wf string, tags []s
 
 // ListPage returns a page of runs plus the total matching count.
 // Optional trailing sortOrder is [sort, order]; see List for whitelist rules.
-func (s *RunService) ListPage(statuses []models.RunStatus, wf string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
+func (s *Service) ListPage(statuses []models.RunStatus, wf string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
 	return s.ListPageByTags(statuses, wf, nil, page, pageSize, sortOrder...)
 }
 
 // ListPageByTags is ListPage with a tag filter. A database error is returned
 // rather than an empty page, so an unreadable store is not shown as "no runs".
-func (s *RunService) ListPageByTags(statuses []models.RunStatus, wf string, tags []string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
+func (s *Service) ListPageByTags(statuses []models.RunStatus, wf string, tags []string, page, pageSize int, sortOrder ...string) ([]models.Run, int64, error) {
 	sort, order := parseSortOrderArgs(sortOrder)
 	q := s.listQuery(statuses, wf, tags)
 	var total int64
@@ -149,7 +151,7 @@ func (s *RunService) ListPageByTags(statuses []models.RunStatus, wf string, tags
 }
 
 // Ping checks the database is reachable and the runs table is readable.
-func (s *RunService) Ping(ctx context.Context) error {
+func (s *Service) Ping(ctx context.Context) error {
 	sqlDB, err := s.db.DB()
 	if err != nil {
 		return err
@@ -172,7 +174,7 @@ func parseSortOrderArgs(sortOrder []string) (sort, order string) {
 }
 
 // Get returns a single run.
-func (s *RunService) Get(id string) (models.Run, bool) {
+func (s *Service) Get(id string) (models.Run, bool) {
 	var run models.Run
 	if err := s.db.First(&run, "id = ?", id).Error; err != nil {
 		return models.Run{}, false
@@ -181,7 +183,7 @@ func (s *RunService) Get(id string) (models.Run, bool) {
 }
 
 // States returns the per-node StateRun records for a run.
-func (s *RunService) States(runID string) []models.StateRun {
+func (s *Service) States(runID string) []models.StateRun {
 	var states []models.StateRun
 	// Ordered oldest→newest per node so callers can treat the last row for a
 	// node as its latest execution and build an in-order execution history.
@@ -191,7 +193,7 @@ func (s *RunService) States(runID string) []models.StateRun {
 
 // TaskStates returns the run's StateRuns in execution order (id asc) with
 // only the columns task previews need (no events / snapshots / MCP calls).
-func (s *RunService) TaskStates(runID string) []models.StateRun {
+func (s *Service) TaskStates(runID string) []models.StateRun {
 	var states []models.StateRun
 	s.db.Select("id", "run_id", "node_id", "node_type", "iteration", "status", "outputs", "vars_before").
 		Where("run_id = ?", runID).Order("id asc").Find(&states)
@@ -200,7 +202,7 @@ func (s *RunService) TaskStates(runID string) []models.StateRun {
 
 // StateRun returns one node's persisted record (used as the event-log fallback
 // once the live sandbox is gone).
-func (s *RunService) StateRun(runID, nodeID string) (models.StateRun, bool) {
+func (s *Service) StateRun(runID, nodeID string) (models.StateRun, bool) {
 	var sr models.StateRun
 	// Latest execution of the node (a node may have several after loop-backs).
 	if err := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
@@ -211,10 +213,20 @@ func (s *RunService) StateRun(runID, nodeID string) (models.StateRun, bool) {
 }
 
 // Variables returns the live global variable values for a run.
-func (s *RunService) Variables(runID string) []models.RunVariable {
-	var vars []models.RunVariable
-	s.db.Where("run_id = ?", runID).Find(&vars)
-	return vars
+func (s *Service) Variables(runID string) []runapi.Variable {
+	var rows []models.RunVariable
+	s.db.Where("run_id = ?", runID).Find(&rows)
+	if rows == nil {
+		return nil
+	}
+	variables := make([]runapi.Variable, len(rows))
+	for i, row := range rows {
+		variables[i] = runapi.Variable{
+			RunID: row.RunID, Name: row.Name, Type: string(row.Type),
+			Value: row.Value, Secret: row.Secret,
+		}
+	}
+	return variables
 }
 
 // PendingGate returns the unresolved gate for a run, if any. Terminal runs
@@ -222,7 +234,7 @@ func (s *RunService) Variables(runID string) []models.RunVariable {
 // any dangling gate is not actionable, so a stale row must not appear as an open
 // approval on the run detail (the engine also supersedes such gates on finish).
 // Gates whose node has already left waiting_human are also excluded.
-func (s *RunService) PendingGate(runID string) (models.Gate, bool) {
+func (s *Service) PendingGate(runID string) (models.Gate, bool) {
 	var g models.Gate
 	if err := pendingGateScope(s.db).
 		Where("gates.run_id = ?", runID).
@@ -237,7 +249,7 @@ func (s *RunService) PendingGate(runID string) (models.Gate, bool) {
 // otherwise the most recent completed one. A run may accumulate several react
 // conversations (one per react node); returning the oldest would strand the
 // user on a finished dialogue while a later react node waits for a reply.
-func (s *RunService) Conversation(runID string) (models.ReactConversation, bool) {
+func (s *Service) Conversation(runID string) (models.ReactConversation, bool) {
 	var conv models.ReactConversation
 	if err := s.db.Where("run_id = ? AND done = ?", runID, false).
 		Order("id desc").First(&conv).Error; err == nil {
@@ -252,17 +264,24 @@ func (s *RunService) Conversation(runID string) (models.ReactConversation, bool)
 // Conversations returns every react conversation accumulated by a run (one per
 // react node), so the UI can render each react node's own dialogue history
 // rather than only the run's current one.
-func (s *RunService) Conversations(runID string) []models.ReactConversation {
+func (s *Service) Conversations(runID string) []models.ReactConversation {
 	var convs []models.ReactConversation
 	s.db.Where("run_id = ?", runID).Order("id asc").Find(&convs)
 	return convs
 }
 
-// DB exposes the underlying handle for handlers needing ad-hoc queries.
-func (s *RunService) DB() *gorm.DB { return s.db }
+// LatestNodeConversation reads the last visit for a node regardless of its state.
+func (s *Service) LatestNodeConversation(runID, nodeID string) *models.ReactConversation {
+	var conversation models.ReactConversation
+	if err := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
+		Order("iteration desc, id desc").First(&conversation).Error; err != nil {
+		return nil
+	}
+	return &conversation
+}
 
 // RunTags returns every distinct run tag.
-func (s *RunService) RunTags() []string {
+func (s *Service) RunTags() []string {
 	var rows []models.Run
 	s.db.Model(&models.Run{}).Select("tags").Find(&rows)
 	seen := make(map[string]struct{})
@@ -288,7 +307,7 @@ func (s *RunService) RunTags() []string {
 // entry points. Active (queued/running/waiting_human) runs are rejected with
 // ErrRunNotDeletable. Missing runs return ErrRunNotFound. Does not touch
 // WorkflowDef, WorkflowVersion, or WorkflowAPIKey.
-func (s *RunService) Delete(id string) error {
+func (s *Service) Delete(id string) error {
 	run, ok := s.Get(id)
 	if !ok {
 		return ErrRunNotFound
@@ -318,7 +337,7 @@ func (s *RunService) Delete(id string) error {
 			&models.Artifact{},
 			&models.Gate{},
 			&models.ReactConversation{},
-			&models.RunReference{},
+			&store.RunReference{},
 			&models.PreviewIssue{},
 			&models.RunPreviewPort{},
 			&models.SandboxLog{},

@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
@@ -49,7 +51,7 @@ func (s *SoloService) PinRunReferences(runID, nodeID, userID string, refs []mode
 		return nil
 	}
 	out := s.references().Pin(context.Background(), refapi.Scope{UserID: userID}, refs)
-	if err := writeRunReferenceRows(s.db, runID, nodeID, userID, out); err != nil {
+	if err := runmodule.WriteReferenceRows(s.db, runID, nodeID, userID, out); err != nil {
 		for i := range out {
 			if (out[i].Kind == models.ReferenceKindSolo || out[i].Kind == models.ReferenceKindArtifact) && out[i].Error == "" {
 				out[i].Error = "snapshot_unavailable"

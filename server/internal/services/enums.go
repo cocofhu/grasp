@@ -41,19 +41,6 @@ const (
 	SoloEventArtifact  SoloEvent = "artifact"
 )
 
-// CurrentKind classifies the current node shown on a run.
-//
-//grasp:enum
-type CurrentKind string
-
-const (
-	CurrentKindAgent    CurrentKind = "agent"
-	CurrentKindGate     CurrentKind = "gate"
-	CurrentKindClarify  CurrentKind = "clarify"
-	CurrentKindReview   CurrentKind = "review"
-	CurrentKindTakeover CurrentKind = "takeover"
-)
-
 // InboxKind classifies the context of an inbox item.
 //
 //grasp:enum

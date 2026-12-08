@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
@@ -115,7 +117,7 @@ func waitRunErrorArtifact(t *testing.T, db *gorm.DB, runID string) string {
 	arts := services.NewArtifactService(db)
 	deadline := time.Now().Add(waitPollTimeout)
 	for time.Now().Before(deadline) {
-		if body, ok := arts.Get(runID, services.RunErrorArtifactName); ok && body != "" {
+		if body, ok := arts.Get(runID, runmodule.RunErrorArtifactName); ok && body != "" {
 			return body
 		}
 		time.Sleep(10 * time.Millisecond)

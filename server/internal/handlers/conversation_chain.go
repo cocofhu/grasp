@@ -6,9 +6,10 @@ import (
 	"strconv"
 	"strings"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,7 +41,7 @@ func (h *Handlers) ConversationChain(c *gin.Context) {
 	}
 	segs, states, err := h.Runs.ConversationChain(run, until, iter)
 	if err != nil {
-		if errors.Is(err, services.ErrChainUntilNotFound) {
+		if errors.Is(err, runmodule.ErrChainUntilNotFound) {
 			writePublicError(c, apperr.New(http.StatusBadRequest, apperr.UntilNotFound, "no such execution in the chain", nil), nil)
 			return
 		}
@@ -70,14 +71,14 @@ func (h *Handlers) ConversationChain(c *gin.Context) {
 
 // segmentHasTask: task previews are for Agent executions only (agent /
 // clarify / review / takeover); gates and non-Agent nodes never carry one.
-func segmentHasTask(s services.ChainSegment) bool {
+func segmentHasTask(s runmodule.ChainSegment) bool {
 	if s.NodeType != models.NodeTypeAgent {
 		return false
 	}
 	switch s.Kind {
-	case services.CurrentKindAgent, services.CurrentKindClarify, services.CurrentKindReview, services.CurrentKindTakeover:
+	case runmodule.CurrentKindAgent, runmodule.CurrentKindClarify, runmodule.CurrentKindReview, runmodule.CurrentKindTakeover:
 		return true
-	case services.CurrentKindGate:
+	case runmodule.CurrentKindGate:
 	}
 	return false
 }

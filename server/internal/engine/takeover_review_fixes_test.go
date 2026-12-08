@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/workflow"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -263,7 +265,7 @@ func TestRefreshReviewFlagNeverPersistsTakeoverOverlay(t *testing.T) {
 func TestEffectiveNodeTakeoverReadsAsReview(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverPlainGraph(capsPlain))
 	run := insertRunningVisit(t, env, models.NodeModeManual)
-	n := services.EffectiveNode(env.db, run, "impl")
+	n := runmodule.EffectiveNode(env.db, run, "impl")
 	if n == nil || !n.Caps.ReviewEnabled() || !services.IsShareableReviewSession(n) {
 		t.Fatalf("live takeover must read as a shareable review node: %+v", n)
 	}
@@ -271,7 +273,7 @@ func TestEffectiveNodeTakeoverReadsAsReview(t *testing.T) {
 		t.Fatal("accessor must not mutate the graph's caps")
 	}
 	env.db.Model(&models.StateRun{}).Where("run_id = ?", run.ID).Update("status", "completed")
-	if n := services.EffectiveNode(env.db, run, "impl"); n.Caps.ReviewEnabled() {
+	if n := runmodule.EffectiveNode(env.db, run, "impl"); n.Caps.ReviewEnabled() {
 		t.Fatal("a finished manual visit must not read as a live review")
 	}
 }

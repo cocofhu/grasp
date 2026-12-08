@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
 
@@ -27,7 +29,6 @@ import (
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/ssh"
@@ -167,7 +168,7 @@ func TestIdentityHTTPContracts(t *testing.T) {
 		WF:              workflows,
 		WorkflowEdit:    workflows,
 		WorkflowHistory: workflows,
-		Runs:            services.NewRunService(db),
+		Runs:            runmodule.New(db),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		SSHKeys:         identity.NewSSHKeys(db, configForRequest),
 	}

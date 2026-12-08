@@ -15,7 +15,7 @@ func TestEscapeLikeAndInboxHelpers(t *testing.T) {
 		t.Fatalf("escapeLikePattern unchanged: %q", got)
 	}
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	g := models.Graph{Nodes: []models.Node{agentNode("r1", "澄清", testClarifyCaps)}}
 	db.Create(&models.Run{ID: "run-ctx", Status: "waiting_human", Graph: g})
 	db.Create(&models.ReactConversation{RunID: "run-ctx", NodeID: "r1", Iteration: 1})

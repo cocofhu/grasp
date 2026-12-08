@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -289,13 +291,13 @@ func (e *Engine) persistRunErrorArtifact(runID string) {
 		}
 	}
 	info := e.runFailures().AggregateRunFailure(runID, degrade)
-	body, err := services.MarshalRunErrorJSON(info)
+	body, err := runmodule.MarshalRunErrorJSON(info)
 	if err != nil {
 		log.Warn().Str("run_id", runID).Err(err).Msg("marshal run_error.json failed")
 		return
 	}
 	nodeID := info.FailedNode
-	if _, err := e.store.Save(runID, nodeID, services.RunErrorArtifactName, "json", body); err != nil {
+	if _, err := e.store.Save(runID, nodeID, runmodule.RunErrorArtifactName, "json", body); err != nil {
 		log.Warn().Str("run_id", runID).Err(err).Msg("save run_error.json failed")
 	}
 }

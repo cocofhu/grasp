@@ -26,12 +26,6 @@ const (
 	CodexConfigRoot = "/root/.codex"
 	// CodexAuthFileName is the file Codex CLI reads for a ChatGPT login.
 	CodexAuthFileName = "auth.json"
-	// codexGatewayRepaste is the text older sandbox runtimes write for a
-	// refused login. Recognized only; users see ErrCodexLoginRejected in their
-	// language, which current runtimes write verbatim.
-	codexGatewayRepaste = "Codex 登录已失效或无法刷新，请在工作区凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）"
-	// codexRepasteMark is the phrase older failure records and gateways share.
-	codexRepasteMark = "请重新粘贴登录文件"
 )
 
 var (
@@ -45,7 +39,7 @@ var (
 	// ErrCodexLoginRejected marks a node attempt whose Codex login was refused
 	// and could not be renewed by the platform. Retrying cannot help until the
 	// user signs in again, so callers must not auto-retry it.
-	ErrCodexLoginRejected = prompts.NewError(prompts.RuntimeCodexLoginRejected, nil)
+	ErrCodexLoginRejected = codexoauth.ErrLoginRejected
 )
 
 // CodexLoginRejected is ErrCodexLoginRejected followed by the failure that
@@ -73,7 +67,7 @@ func asCodexLoginErr(err error) error {
 		return ErrCodexLoginRejected
 	case errors.Is(err, ErrCodexLoginRejected):
 		return err
-	case isCodexRepasteText(err.Error()):
+	case codexoauth.IsRepasteText(err.Error()):
 		return &codexLoginErr{err: err}
 	default:
 		return CodexLoginRejected(err)
@@ -97,7 +91,7 @@ func (c *acpProvider) codexTurnLoginErr(res *sandbox.ChatResult, req ...NodeReq)
 	if fail == "" || !IsCodexAuthRejectionText(fail) {
 		return nil
 	}
-	if isCodexRepasteText(fail) {
+	if codexoauth.IsRepasteText(fail) {
 		return ErrCodexLoginRejected
 	}
 	return CodexLoginRejected(errors.New(fail))
@@ -227,75 +221,9 @@ func mergeCodexAuthEnv(out map[string]string, requireAuth bool) (map[string]stri
 	return out, nil
 }
 
-// isCodexRepasteText reports the platform's own refused-login text, in any
-// language, as written now or by older servers and gateways.
-func isCodexRepasteText(text string) bool {
-	if strings.Contains(text, codexGatewayRepaste) || strings.Contains(text, codexRepasteMark) {
-		return true
-	}
-	for _, l := range lang.Supported {
-		if strings.Contains(text, prompts.Message(l, ErrCodexLoginRejected)) {
-			return true
-		}
-	}
-	return false
-}
-
-// IsCodexAuthRejectionText reports a CLI login-failure body: the login was
-// refused or could not be refreshed. It does not match incidental phrases such
-// as "refresh token" or "codex login" in a successful turn.
+// IsCodexAuthRejectionText classifies the error text used by Codex callers.
 func IsCodexAuthRejectionText(text string) bool {
-	s := strings.ToLower(text)
-	if s == "" {
-		return false
-	}
-	if isCodexRepasteText(text) {
-		return true
-	}
-	phrases := []string{
-		"not logged in",
-		"please log in",
-		"please login",
-		"failed to refresh",
-		"could not refresh",
-		"couldn't refresh",
-		"unable to refresh",
-		"invalid_grant",
-		"re-authenticate",
-		"reauthenticate",
-		"authentication required",
-		"authentication failed",
-		"login required",
-		"missing bearer",
-		// Rotation failures reported by codex-cli 0.164 when the refresh
-		// token was used elsewhere, expired, revoked, or (in a platform
-		// sandbox copy) is empty.
-		"refresh_token_reused",
-		"refresh_token_expired",
-		"refresh_token_invalidated",
-		"could not be refreshed",
-		"sign in again",
-		"log in again",
-		"token data is not available",
-		// Other codex-cli 0.164 auth-recovery messages. A sandbox copy (empty
-		// refresh token) that hits a 401 ends with "Failed to refresh token:
-		// 400 Bad Request", matched above.
-		"chatgpt auth is missing",
-		"no more recovery steps available",
-	}
-	for _, p := range phrases {
-		if strings.Contains(s, p) {
-			return true
-		}
-	}
-	// codex-cli 0.160.1 reports a missing or rejected ChatGPT login as
-	// "401 Unauthorized" against api.openai.com, not "please log in"; 0.164
-	// with a null refresh token reports it against chatgpt.com/backend-api.
-	if strings.Contains(s, "401 unauthorized") &&
-		(strings.Contains(s, "api.openai.com") || strings.Contains(s, "chatgpt.com/backend-api")) {
-		return true
-	}
-	return false
+	return codexoauth.IsAuthRejectionText(text)
 }
 
 // codexFailureEvent is a turn that ended in failure. Narration, thoughts, and

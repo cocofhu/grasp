@@ -13,14 +13,23 @@ import (
 	"gorm.io/gorm"
 )
 
-// pendingGateScope restricts to unresolved gates whose node is still
-// waiting_human on a non-terminal run. Dangling unresolved rows after the node
-// left waiting must not re-enter the approvals inbox or context.
-func pendingGateScope(db *gorm.DB) *gorm.DB {
-	return db.Joins("JOIN runs ON runs.id = gates.run_id").
-		Joins("JOIN state_runs ON state_runs.run_id = gates.run_id AND state_runs.node_id = gates.node_id AND state_runs.iteration = gates.iteration").
-		Where("gates.resolved = ? AND state_runs.status = ? AND runs.status NOT IN ?",
-			false, models.NodeRunStatusWaitingHuman, models.TerminalRunStatuses())
+// InboxService assembles pending approval and clarification views.
+type InboxService struct {
+	db   *gorm.DB
+	runs inboxRunReader
+}
+
+type inboxRunReader interface {
+	Get(string) (models.Run, bool)
+	PendingGates(string, []string) []models.Gate
+	PendingGateAt(runID, nodeID string, iteration int) bool
+	PendingInboxConversations([]string) []models.ReactConversation
+	StartingInboxVisits([]string) []models.StateRun
+}
+
+// NewInboxService uses the existing run reader and database connection.
+func NewInboxService(db *gorm.DB, runs inboxRunReader) *InboxService {
+	return &InboxService{db: db, runs: runs}
 }
 
 func nodeLabel(g models.Graph, nodeID string) string {
@@ -155,7 +164,7 @@ type inboxEntry struct {
 // PendingInboxItems merges unresolved gates and pending (non-auto) react
 // clarifications on alive runs, sorted newest-first by sortAt. When limit > 0
 // the result is sliced to [offset:offset+limit]; total is always the full count.
-func (s *RunService) PendingInboxItems(wf string, tags []string, offset, limit int) ([]any, int) {
+func (s *InboxService) PendingInboxItems(wf string, tags []string, offset, limit int) ([]any, int) {
 	entries := s.pendingInboxEntries(wf, tags)
 	total := len(entries)
 	if limit > 0 {
@@ -175,8 +184,8 @@ func (s *RunService) PendingInboxItems(wf string, tags []string, offset, limit i
 	return out, total
 }
 
-func (s *RunService) pendingInboxEntries(wf string, tags []string) []inboxEntry {
-	gates := s.pendingGatesFiltered(wf, tags)
+func (s *InboxService) pendingInboxEntries(wf string, tags []string) []inboxEntry {
+	gates := s.runs.PendingGates(wf, tags)
 	clarifies := s.pendingClarificationsFiltered(wf, tags)
 	clarifies = append(clarifies, s.startingClarifiesFiltered(wf, tags)...)
 
@@ -222,7 +231,7 @@ type runInboxMeta struct {
 }
 
 // runMetaByIDs returns Run.Title/Tags keyed by run id.
-func (s *RunService) runMetaByIDs(runIDs []string) map[string]runInboxMeta {
+func (s *InboxService) runMetaByIDs(runIDs []string) map[string]runInboxMeta {
 	out := make(map[string]runInboxMeta, len(runIDs))
 	if len(runIDs) == 0 {
 		return out
@@ -235,26 +244,15 @@ func (s *RunService) runMetaByIDs(runIDs []string) map[string]runInboxMeta {
 	return out
 }
 
-func (s *RunService) pendingGatesFiltered(wf string, tags []string) []models.Gate {
-	q := pendingGateScope(s.db)
-	if wf != "" {
-		q = q.Where("runs.workflow_id = ?", wf)
-	}
-	q = applyRunTagsFilter(q, "runs.tags", tags)
-	var gates []models.Gate
-	q.Order("gates.requested_at desc").Find(&gates)
-	return gates
-}
-
-func (s *RunService) pendingClarificationsFiltered(wf string, tags []string) []ClarifyInboxItem {
+func (s *InboxService) pendingClarificationsFiltered(wf string, tags []string) []ClarifyInboxItem {
 	return s.filterClarifyByWorkflow(s.pendingClarifications(tags), wf)
 }
 
-func (s *RunService) startingClarifiesFiltered(wf string, tags []string) []ClarifyInboxItem {
+func (s *InboxService) startingClarifiesFiltered(wf string, tags []string) []ClarifyInboxItem {
 	return s.filterClarifyByWorkflow(s.startingClarifies(tags), wf)
 }
 
-func (s *RunService) filterClarifyByWorkflow(clarifies []ClarifyInboxItem, wf string) []ClarifyInboxItem {
+func (s *InboxService) filterClarifyByWorkflow(clarifies []ClarifyInboxItem, wf string) []ClarifyInboxItem {
 	if wf == "" {
 		return clarifies
 	}
@@ -267,13 +265,8 @@ func (s *RunService) filterClarifyByWorkflow(clarifies []ClarifyInboxItem, wf st
 	return out
 }
 
-func (s *RunService) pendingClarifications(tags []string) []ClarifyInboxItem {
-	var convs []models.ReactConversation
-	s.db.Joins("JOIN runs ON runs.id = react_conversations.run_id").
-		Where("react_conversations.done = ? AND runs.status NOT IN ?", false, models.TerminalRunStatuses()).
-		Scopes(func(db *gorm.DB) *gorm.DB { return applyRunTagsFilter(db, "runs.tags", tags) }).
-		Order("react_conversations.id asc").
-		Find(&convs)
+func (s *InboxService) pendingClarifications(tags []string) []ClarifyInboxItem {
+	convs := s.runs.PendingInboxConversations(tags)
 	if len(convs) == 0 {
 		return nil
 	}
@@ -338,15 +331,8 @@ func (s *RunService) pendingClarifications(tags []string) []ClarifyInboxItem {
 // but no conversation exists yet, so pendingClarifications cannot see them. They
 // surface as loading cards so an approval appears in the inbox the instant the
 // run starts, on any tab and across refreshes.
-func (s *RunService) startingClarifies(tags []string) []ClarifyInboxItem {
-	var states []models.StateRun
-	s.db.Model(&models.StateRun{}).
-		Joins("JOIN runs ON runs.id = state_runs.run_id").
-		Where("state_runs.node_type = ? AND state_runs.status = ? AND runs.status NOT IN ?",
-			models.NodeTypeAgent, models.NodeRunStatusRunning, models.TerminalRunStatuses()).
-		Scopes(func(db *gorm.DB) *gorm.DB { return applyRunTagsFilter(db, "runs.tags", tags) }).
-		Order("state_runs.id asc").
-		Find(&states)
+func (s *InboxService) startingClarifies(tags []string) []ClarifyInboxItem {
+	states := s.runs.StartingInboxVisits(tags)
 	if len(states) == 0 {
 		return nil
 	}

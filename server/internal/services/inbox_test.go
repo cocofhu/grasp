@@ -23,7 +23,7 @@ func reactGraph() models.Graph {
 
 func TestAllPendingInboxItems(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 	gateAt := now.Add(-15 * time.Minute)
 	clarifyAt := now.Add(-2 * time.Minute)
@@ -107,7 +107,7 @@ func TestAllPendingInboxItems(t *testing.T) {
 
 func TestPendingInboxItemsIncludesGateNodeType(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 	graph := models.Graph{Nodes: []models.Node{
 		{ID: "hg1", Type: "human_gate", Label: "审"},
@@ -146,7 +146,7 @@ func TestPendingInboxItemsIncludesGateNodeType(t *testing.T) {
 
 func TestPendingInboxItemsOmitsEmptyRunTitle(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 
 	db.Create(&models.Run{
@@ -190,7 +190,7 @@ func reviewCapableGraph(nodeID, label string) models.Graph {
 
 func TestPendingClarificationsKind(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 
 	// react → kind=clarify, type remains clarify
@@ -268,7 +268,7 @@ func TestPendingClarificationsKind(t *testing.T) {
 
 func TestPendingInboxItemsFilterByTags(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 
 	db.Create(&models.Run{
@@ -341,7 +341,7 @@ func TestIsShareableReviewSession(t *testing.T) {
 // disappears when the conversation is marked done.
 func TestPendingInboxIncludesAppPreview(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 	previewAt := now.Add(-3 * time.Minute)
 	gateAt := now.Add(-10 * time.Minute)
@@ -440,7 +440,7 @@ func TestPendingInboxIncludesAppPreview(t *testing.T) {
 // the item; total matches the filtered list; still-pending peers remain.
 func TestPendingInboxExcludesTransferred(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now()
 
 	// Still-pending gate (must remain).
@@ -603,7 +603,7 @@ func TestAttachInboxReplyingState(t *testing.T) {
 
 func TestPendingInboxItemsStayListedWhenReplying(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := newTestInbox(db)
 	now := time.Now().UTC().Truncate(time.Second)
 	db.Create(&models.Run{
 		ID: "run-reply", WorkflowID: "wf-r", WorkflowName: "WF",

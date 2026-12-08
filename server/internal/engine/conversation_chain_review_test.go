@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/workflow"
 
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -29,7 +30,7 @@ func chainOf(t *testing.T, env takeoverEnv, runID string) []segView {
 	if err := env.db.First(&run, "id = ?", runID).Error; err != nil {
 		t.Fatal(err)
 	}
-	segs, states, err := services.NewRunService(env.db).ConversationChain(run, "", 0)
+	segs, states, err := runmodule.New(env.db).ConversationChain(run, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,10 +251,10 @@ func TestChainGateReactThroughEngine(t *testing.T) {
 			t.Fatalf("gate-react turn not tagged: %+v", m)
 		}
 	}
-	chain := func() []services.ChainSegment {
+	chain := func() []runmodule.ChainSegment {
 		var r models.Run
 		db.First(&r, "id = ?", run.ID)
-		segs, _, err := services.NewRunService(db).ConversationChain(r, "", 0)
+		segs, _, err := runmodule.New(db).ConversationChain(r, "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +277,7 @@ func TestChainGateReactThroughEngine(t *testing.T) {
 	}
 	waitRunStatus(t, db, run.ID, "completed")
 	segs = chain()
-	if s := segs[2]; s.NodeID != "select" || s.Decision != services.ChainDecisionApproved || s.Turns == nil || len(*s.Turns) != len(conv.Messages) {
+	if s := segs[2]; s.NodeID != "select" || s.Decision != runmodule.ChainDecisionApproved || s.Turns == nil || len(*s.Turns) != len(conv.Messages) {
 		t.Fatalf("resolved gate: %+v", s)
 	}
 }

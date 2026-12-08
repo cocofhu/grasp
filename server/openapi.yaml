@@ -9009,6 +9009,865 @@ paths:
               schema:
                 $ref: '#/components/schemas/ArtifactError'
 
+  /runs:
+    get:
+      operationId: listRuns
+      tags:
+      - run
+      summary: List workflow runs
+      security:
+      - WorkspaceSession: []
+      description: Status values match any value; workflow and tags narrow the result.
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+        description: Comma-separated Run statuses.
+      - name: wf
+        in: query
+        schema:
+          type: string
+        description: Workflow identifier.
+      - name: tag
+        in: query
+        schema:
+          type: string
+        description: Required tags. Repeated query parameters and comma-separated tags are accepted.
+      - name: page
+        in: query
+        schema:
+          type: integer
+        description: One-based page with default 1.
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+        description: Page length with default 20 and maximum 100.
+      - name: sort
+        in: query
+        schema:
+          type: string
+        description: started_at, priority, or last_activity when paired with order.
+      - name: order
+        in: query
+        schema:
+          type: string
+        description: asc or desc when paired with sort.
+      responses:
+        '200':
+          description: Paged Run summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunBrowserPage'
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getRun
+      tags:
+      - run
+      summary: Get a workflow run
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Run detail and frozen graph.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunBrowserDetail'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+    delete:
+      operationId: deleteRun
+      tags:
+      - run
+      summary: Delete a terminal Run
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Run deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - deleted
+                required:
+                - status
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '409':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workflows/{id}/runs:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: startRun
+      tags:
+      - run
+      summary: Start a saved workflow
+      security:
+      - WorkspaceSession: []
+      description: An empty body uses the existing defaults. Missing workflows are rejected with 400. publishedSnapshot
+        selects the published version.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunLaunchInput'
+      responses:
+        '200':
+          description: Run identifier, status and priority.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunPriorityResult'
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '403':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '409':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/cancel:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: cancelRun
+      tags:
+      - run
+      summary: Cancel a workflow run
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Run cancellation status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - cancelled
+                required:
+                - status
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/resume:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: resumeRun
+      tags:
+      - run
+      summary: Resume a retryable Run
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunResumeInput'
+      responses:
+        '200':
+          description: Run resume status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - resumed
+                required:
+                - status
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '409':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/priority:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    patch:
+      operationId: updateRunPriority
+      tags:
+      - run
+      summary: Set a Run priority
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunPriorityInput'
+      responses:
+        '200':
+          description: Updated Run status and priority.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunPriorityResult'
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/title:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    patch:
+      operationId: updateRunTitle
+      tags:
+      - run
+      summary: Set a Run title
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunTitleInput'
+      responses:
+        '200':
+          description: Updated Run title.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunTitleResult'
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/keep-alive:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    put:
+      operationId: setRunKeepAlive
+      tags:
+      - run
+      summary: Set Run idle-reclaim preference
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunKeepAliveInput'
+      responses:
+        '200':
+          description: Updated keep-alive preference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunKeepAliveResult'
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/variables:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getRunVariables
+      tags:
+      - run
+      summary: Read live Run variables
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Run variables, or an empty array for an unknown Run.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RunVariable'
+                nullable: true
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /workspace/run-tags:
+    get:
+      operationId: listRunTags
+      tags:
+      - run
+      summary: List distinct Run tags
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Sorted distinct tags.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunTagsResult'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/conversation-chain:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getRunConversationChain
+      tags:
+      - run
+      summary: Read Run conversations in execution order
+      security:
+      - WorkspaceSession: []
+      parameters:
+      - name: until
+        in: query
+        schema:
+          type: string
+        description: Last node identifier to include.
+      - name: iteration
+        in: query
+        schema:
+          type: integer
+        description: Positive visit number requiring until.
+      responses:
+        '200':
+          description: The conversation chain and optional current node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunConversationChain'
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/nodes/{nodeId}/decision:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: nodeId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: resolveRunGate
+      tags:
+      - run
+      summary: Submit a gate decision
+      security:
+      - WorkspaceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunDecisionInput'
+      responses:
+        '200':
+          description: Run resume status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - resumed
+                required:
+                - status
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '409':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '500':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '503':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/logs/export:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: exportRunLogs
+      tags:
+      - run
+      summary: Download Run logs
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Run and archived sandbox logs.
+          headers:
+            Content-Disposition:
+              description: Attachment filename ending in -logs.txt.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/llm-transcript:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getRunLlmTranscript
+      tags:
+      - run
+      summary: Read Run LLM transcript
+      security:
+      - WorkspaceSession: []
+      responses:
+        '200':
+          description: Ordered execution events and optional inflight prompts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunLlmTranscript'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '404':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/nodes/{nodeId}/events:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: nodeId
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getRunNodeEvents
+      tags:
+      - run
+      summary: Read one node event log
+      security:
+      - WorkspaceSession: []
+      description: An unavailable live log returns 200 with unavailable set. Cursor pages omit the task.
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+        description: Opaque cursor from the previous page.
+      - name: limit
+        in: query
+        schema:
+          type: integer
+        description: Requested page length up to 100.
+      responses:
+        '200':
+          description: Current or persisted events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunNodeEvents'
+        '400':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+  /runs/{id}/events:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: upgradeRunEvents
+      tags:
+      - run
+      summary: Open Run events WebSocket
+      security:
+      - WorkspaceSession: []
+      description: The upgrade requires the workspace session. Snapshot and event frames are covered by the Run WebSocket
+        tests.
+      responses:
+        '101':
+          description: Upgrade to the Run event WebSocket.
+        '400':
+          description: A WebSocket upgrade is required.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: The WebSocket origin was rejected.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: The Run request could not be completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactError'
+
 components:
   securitySchemes:
     SandboxBundleBearer:
@@ -13745,3 +14604,693 @@ components:
                       type: string
             default:
               type: string
+    RunCurrentNode:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        iteration:
+          type: integer
+        kind:
+          type: string
+        mode:
+          type: string
+        state:
+          type: string
+        task:
+          type: string
+      required:
+      - id
+      - name
+      - iteration
+      - kind
+      - mode
+      - state
+    RunBrowserSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        workflowId:
+          type: string
+        workflowName:
+          type: string
+        workflowVersion:
+          type: integer
+        status:
+          type: string
+        trigger:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        lastActivityAt:
+          type: string
+          format: date-time
+        durationSec:
+          type: integer
+        progress:
+          type: number
+        branch:
+          type: string
+        title:
+          type: string
+        priority:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        keepAlive:
+          type: boolean
+        idleReclaimExempt:
+          type: boolean
+        currentNodeLabel:
+          type: string
+        currentNode:
+          $ref: '#/components/schemas/RunCurrentNode'
+      required:
+      - id
+      - workflowId
+      - workflowName
+      - workflowVersion
+      - status
+      - trigger
+      - startedAt
+      - lastActivityAt
+      - durationSec
+      - progress
+      - branch
+      - title
+      - priority
+      - tags
+      - createdAt
+      - keepAlive
+    RunBrowserPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunBrowserSummary'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        hasMore:
+          type: boolean
+      required:
+      - items
+      - total
+      - page
+      - pageSize
+      - hasMore
+    RunBrowserDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        workflowId:
+          type: string
+        workflowName:
+          type: string
+        workflowVersion:
+          type: integer
+        status:
+          type: string
+        trigger:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        lastActivityAt:
+          type: string
+          format: date-time
+        durationSec:
+          type: integer
+        progress:
+          type: number
+        branch:
+          type: string
+        title:
+          type: string
+        priority:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        attempt:
+          type: integer
+        nodeRuns:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/RunExecutionView'
+        nodeExecutions:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/RunExecutionView'
+        artifacts:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        vars:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        trace:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+          nullable: true
+        sandboxEnv:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              value:
+                type: string
+              secret:
+                type: boolean
+            required:
+            - key
+            - value
+        nodes:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        edges:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+          nullable: true
+        repos:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoloSessionRepository'
+        git:
+          type: object
+          additionalProperties: true
+        gate:
+          type: object
+          additionalProperties: true
+        clarify:
+          type: object
+          additionalProperties: true
+        clarifyByNode:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: true
+        artifactEdit:
+          type: object
+          properties:
+            editable:
+              type: boolean
+            reason:
+              type: string
+          required:
+          - editable
+          - reason
+        reactSessions:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: true
+        dialogueByNode:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ShareDialogueState'
+        reviewSessionGeneration:
+          type: integer
+        error:
+          type: string
+        failedReason:
+          type: string
+        failedNode:
+          type: string
+        noSandboxLog:
+          type: boolean
+        failureNeedsCredentials:
+          type: boolean
+        logSummaryOrRef:
+          type: string
+        currentNode:
+          $ref: '#/components/schemas/RunCurrentNode'
+      required:
+      - id
+      - workflowId
+      - workflowName
+      - workflowVersion
+      - status
+      - trigger
+      - startedAt
+      - lastActivityAt
+      - durationSec
+      - progress
+      - branch
+      - title
+      - priority
+      - tags
+      - attempt
+      - nodeRuns
+      - nodeExecutions
+      - artifacts
+      - vars
+      - trace
+      - sandboxEnv
+      - nodes
+      - edges
+      - clarifyByNode
+    RunLaunchInput:
+      type: object
+      properties:
+        inputs:
+          type: object
+          additionalProperties: true
+        trigger:
+          type: string
+        priority:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        env:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              value:
+                type: string
+              secret:
+                type: boolean
+            required:
+            - key
+            - value
+        title:
+          type: string
+        publishedSnapshot:
+          type: boolean
+        launchConfigurationId:
+          type: string
+        launchModelId:
+          type: string
+        launchReasoningEffort:
+          type: string
+        launchServiceTier:
+          type: string
+        repos:
+          type: array
+          items:
+            type: object
+            properties:
+              projectId:
+                type: string
+              branch:
+                type: string
+            required:
+            - projectId
+        firstMessage:
+          type: object
+          properties:
+            text:
+              type: string
+            images:
+              type: array
+              items:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  ref:
+                    type: string
+                  mimeType:
+                    type: string
+                  name:
+                    type: string
+                  sizeBytes:
+                    type: integer
+                  history:
+                    type: boolean
+            references:
+              type: array
+              items:
+                $ref: '#/components/schemas/SoloSubmitReference'
+    RunPriorityResult:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        priority:
+          type: string
+      required:
+      - id
+      - status
+      - priority
+    RunPriorityInput:
+      type: object
+      properties:
+        priority:
+          type: string
+    RunTitleInput:
+      type: object
+      properties:
+        title:
+          type: string
+      required:
+      - title
+    RunTitleResult:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+      required:
+      - id
+      - title
+    RunKeepAliveInput:
+      type: object
+      properties:
+        keepAlive:
+          type: boolean
+      required:
+      - keepAlive
+    RunKeepAliveResult:
+      type: object
+      properties:
+        id:
+          type: string
+        keepAlive:
+          type: boolean
+      required:
+      - id
+      - keepAlive
+    RunResumeInput:
+      type: object
+      properties:
+        nodeId:
+          type: string
+    RunDecisionInput:
+      type: object
+      properties:
+        action:
+          type: string
+        form:
+          type: object
+          additionalProperties: true
+    RunTagsResult:
+      type: object
+      properties:
+        tags:
+          type: array
+          items:
+            type: string
+      required:
+      - tags
+    RunVariable:
+      type: object
+      properties:
+        runId:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        value:
+          nullable: true
+        secret:
+          type: boolean
+      required:
+      - runId
+      - name
+      - type
+      - value
+    RunAgentEvent:
+      type: object
+      properties:
+        t:
+          type: integer
+        kind:
+          type: string
+        title:
+          type: string
+        text:
+          type: string
+        status:
+          type: string
+        artifact:
+          type: object
+          additionalProperties: true
+        at:
+          type: string
+        usage:
+          type: object
+          additionalProperties: true
+      required:
+      - t
+      - kind
+    RunExecutionView:
+      type: object
+      properties:
+        id:
+          type: integer
+        nodeId:
+          type: string
+        nodeType:
+          type: string
+        iteration:
+          type: integer
+        status:
+          type: string
+        durationSec:
+          type: integer
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunAgentEvent'
+          nullable: true
+        mcpCalls:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+          nullable: true
+        mode:
+          type: string
+        outputMd:
+          type: string
+        outputs:
+          type: object
+          additionalProperties: true
+          nullable: true
+        varsSnapshot:
+          type: object
+          additionalProperties: true
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+        usage:
+          type: object
+          additionalProperties: true
+        usageByModel:
+          type: object
+          additionalProperties: true
+        execution:
+          type: object
+          additionalProperties: true
+        error:
+          type: string
+        takenOverAt:
+          type: string
+          format: date-time
+        files:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+      required:
+      - nodeId
+      - iteration
+      - status
+      - durationSec
+      - events
+      - mcpCalls
+    RunLlmTranscript:
+      type: object
+      properties:
+        executions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunExecutionView'
+        inflight:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              prompt:
+                type: string
+              imageCount:
+                type: integer
+              at:
+                type: string
+            required:
+            - prompt
+            - at
+      required:
+      - executions
+    RunConversationChain:
+      type: object
+      properties:
+        runId:
+          type: string
+        status:
+          type: string
+        segments:
+          type: array
+          items:
+            type: object
+            properties:
+              nodeId:
+                type: string
+              iteration:
+                type: integer
+              name:
+                type: string
+              kind:
+                type: string
+              mode:
+                type: string
+              status:
+                type: string
+              startedAt:
+                type: string
+                format: date-time
+              endedAt:
+                type: string
+                format: date-time
+              eventCount:
+                type: integer
+              decision:
+                type: string
+              task:
+                type: string
+              handoff:
+                type: string
+              handoffSource:
+                type: string
+              boot:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  readyAt:
+                    type: string
+                    format: date-time
+                required:
+                - status
+              turns:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    role:
+                      type: string
+                    text:
+                      type: string
+                    at:
+                      type: string
+                    questions:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: true
+                    tools:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: true
+                    parts:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: true
+                    forms:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: true
+                    files:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: true
+                    execution:
+                      type: object
+                      additionalProperties: true
+                  required:
+                  - role
+                  - text
+                  - at
+            required:
+            - nodeId
+            - iteration
+            - name
+            - kind
+            - mode
+            - status
+        currentNode:
+          $ref: '#/components/schemas/RunCurrentNode'
+      required:
+      - runId
+      - status
+      - segments
+    RunNodeEvents:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunAgentEvent'
+          nullable: true
+        live:
+          type: boolean
+        nextCursor:
+          type: string
+        hasMore:
+          type: boolean
+        task:
+          type: string
+        unavailable:
+          type: boolean
+        code:
+          type: string
+        message:
+          type: string
+        error:
+          type: string
+      required:
+      - events
+      - live

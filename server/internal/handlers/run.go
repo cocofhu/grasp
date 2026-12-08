@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
@@ -219,7 +221,7 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 	for _, r := range runs {
 		cn, ok := current[r.ID]
 		item := runSummaryDTO(r, cn.Name)
-		item["lastActivityAt"] = services.RunLastActivity(r)
+		item["lastActivityAt"] = runmodule.RunLastActivity(r)
 		if ok {
 			item["currentNode"] = cn
 		}
@@ -290,9 +292,9 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 func (h *Handlers) DeleteRun(c *gin.Context) {
 	if err := h.Runs.Delete(c.Param("id")); err != nil {
 		switch {
-		case errors.Is(err, services.ErrRunNotFound):
+		case errors.Is(err, runmodule.ErrRunNotFound):
 			writeError(c, errRunNotFound)
-		case errors.Is(err, services.ErrRunNotDeletable):
+		case errors.Is(err, runmodule.ErrRunNotDeletable):
 			writeErrorStatus(c, http.StatusConflict, err)
 		default:
 			writeError(c, err)
@@ -487,7 +489,7 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 // busy while its manual session (review / takeover / clarify) has a turn
 // running in the bridge; the UI offers Stop for busy. Auto (running) and
 // stopping states are never busy.
-func deriveCurrentNodeState(cn services.CurrentNode, sessionBusy func() bool) services.CurrentNode {
+func deriveCurrentNodeState(cn runmodule.CurrentNode, sessionBusy func() bool) runmodule.CurrentNode {
 	if cn.Mode == models.NodeModeManual && cn.State == models.NodeStateWaitingHuman && sessionBusy() {
 		cn.State = models.NodeStateBusy
 	}
@@ -497,7 +499,7 @@ func deriveCurrentNodeState(cn services.CurrentNode, sessionBusy func() bool) se
 // runCurrentNodes is the single currentNode derivation shared by the run
 // list (runSummary) and the run detail: services.CurrentNodes plus the
 // engine-only busy upgrade of a manual session with a running turn.
-func (h *Handlers) runCurrentNodes(runs []models.Run) map[string]services.CurrentNode {
+func (h *Handlers) runCurrentNodes(runs []models.Run) map[string]runmodule.CurrentNode {
 	out := h.Runs.CurrentNodes(runs)
 	for id, cn := range out {
 		runID := id

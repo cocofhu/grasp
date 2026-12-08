@@ -8,13 +8,14 @@ import (
 	"sync"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
@@ -251,7 +252,7 @@ func (e *Engine) publishTakeover(runID, nodeID string, iteration int, state mode
 // new visit of a node. kind/mode use the currentNode classification for a
 // fresh (auto, not yet parked) visit: gate / clarify / agent.
 func (e *Engine) publishNodeEnter(c *execCtx, node *models.Node) {
-	kind, mode := services.ClassifyVisit(node, models.StateRun{Mode: models.NodeModeAuto}, false)
+	kind, mode := runmodule.ClassifyVisit(node, models.StateRun{Mode: models.NodeModeAuto}, false)
 	b, err := json.Marshal(map[string]any{
 		"type": "node_enter", "runId": c.run.ID, "nodeId": node.ID,
 		"iteration": c.iter[node.ID], "name": workflowgraph.GraphNodeLabel(c.graph, node.ID),

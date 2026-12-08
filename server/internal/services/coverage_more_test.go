@@ -3,12 +3,14 @@ package services
 import (
 	"testing"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestCurrentNodeIDs(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	g := models.Graph{Nodes: []models.Node{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}}
 	db.Create(&models.Run{ID: "r1", Status: "running", Graph: g})
 	db.Create(&models.Run{ID: "r2", Status: "waiting_human", Graph: g})
@@ -35,7 +37,7 @@ func TestCurrentNodeIDs(t *testing.T) {
 
 func TestCurrentNodeIDsMatchesCurrentNodes(t *testing.T) {
 	db := newTestDB(t)
-	s := NewRunService(db)
+	s := runmodule.New(db)
 	handoff := models.Run{ID: "handoff", Status: "waiting_human", Graph: pendingAutoGraph()}
 	db.Create(&handoff)
 	db.Create(&models.StateRun{RunID: "handoff", NodeID: "clarify", Status: "waiting_human"})

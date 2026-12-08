@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/workflow"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
@@ -185,7 +187,7 @@ func main() {
 	// host.SetRPCOutcomeValidator(...). Default checks always run first.
 	// Expose read-only run history to the list_run_history / get_history_detail
 	// MCP tools so agent nodes can recall past executions and human feedback.
-	runSvc := services.NewRunService(db)
+	runSvc := runmodule.New(db)
 	host.SetHistoryProvider(runSvc)
 	host.SetReviewPhaseSource(func(runID string) bool {
 		nodeID := host.ActiveNode(runID)
@@ -577,6 +579,8 @@ func main() {
 		WorkflowHistory:     wfSvc,
 		Workspace:           workspaceSvc,
 		Runs:                runSvc,
+		Inbox:               services.NewInboxService(db, runSvc),
+		VisitModels:         services.NewVisitModels(db),
 		Arts:                artifactModule.API(),
 		APIKeys:             identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:              agentSvc,

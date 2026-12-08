@@ -1,4 +1,4 @@
-package services
+package run
 
 import (
 	"github.com/cocofhu/grasp/internal/models"
@@ -18,7 +18,7 @@ func EffectiveNode(db *gorm.DB, run models.Run, nodeID string) *models.Node {
 	return shareview.EffectiveNode(db, sharefacts.Run{ID: run.ID, Status: run.Status, Graph: run.Graph}, nodeID)
 }
 
-// EffectiveNode is the RunService form of services.EffectiveNode.
-func (s *RunService) EffectiveNode(run models.Run, nodeID string) *models.Node {
+// EffectiveNode is the Service form of services.EffectiveNode.
+func (s *Service) EffectiveNode(run models.Run, nodeID string) *models.Node {
 	return EffectiveNode(s.db, run, nodeID)
 }

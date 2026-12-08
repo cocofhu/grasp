@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/blob"
@@ -288,7 +290,7 @@ func (e *Engine) issueService() IssueResolver {
 // RunFailureAggregator is the narrow failure-report port used when a run ends
 // failed. Composition root injects *services.RunService.
 type RunFailureAggregator interface {
-	AggregateRunFailure(runID string, degradeNote prompts.Key) services.RunFailureInfo
+	AggregateRunFailure(runID string, degradeNote prompts.Key) runmodule.RunFailureInfo
 }
 
 // SetRunFailureAggregator wires the run_error.json aggregation used on finish.
@@ -300,7 +302,7 @@ func (e *Engine) runFailures() RunFailureAggregator {
 	if e.failures != nil {
 		return e.failures
 	}
-	return services.NewRunService(e.db)
+	return runmodule.New(e.db)
 }
 
 // SetAutoRetryMax changes the live cap on how many times a failed node is
