@@ -109,13 +109,13 @@ func TestSandboxLaunchPreparedSpec(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		home := prepared.spec.ConfigHome
+		home := prepared.Spec.ConfigHome
 		t.Cleanup(func() { _ = os.RemoveAll(home) })
 		snapshots[tc.name] = launchSnapshot{
-			Env: prepared.spec.Env, Sources: sources, MCP: prepared.specs, Git: prepared.spec.GitCredentials,
-			ConfigRoot: prepared.spec.ConfigRoot, WorkspaceDir: prepared.spec.WorkspaceDir,
-			ModelDigest: prepared.modelFingerprint, GitDigest: gitBindingsFingerprint(prepared.spec.GitCredentials),
-			Language: prepared.spec.Language, Files: sandboxLaunchFiles(t, home),
+			Env: prepared.Spec.Env, Sources: sources, MCP: prepared.MCP, Git: prepared.Spec.GitCredentials,
+			ConfigRoot: prepared.Spec.ConfigRoot, WorkspaceDir: prepared.Spec.WorkspaceDir,
+			ModelDigest: prepared.ModelFingerprint, GitDigest: gitBindingsFingerprint(prepared.Spec.GitCredentials),
+			Language: prepared.Spec.Language, Files: sandboxLaunchFiles(t, home),
 		}
 	}
 	body, err := json.MarshalIndent(snapshots, "", "  ")

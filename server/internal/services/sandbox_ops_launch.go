@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -56,21 +57,14 @@ func launchAgentInput(agent agentapi.Agent) sandboxops.LaunchAgent {
 	}
 }
 
-func (a sandboxLaunchAdapter) Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) (*preparedAgentContainer, error) {
-	prepared, err := a.planner().Prepare(sandboxops.LaunchRequest{
+func (a sandboxLaunchAdapter) Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) (*sandboxapi.PreparedLaunch, error) {
+	return a.planner().Prepare(sandboxops.LaunchRequest{
 		Profile: profile, ThreadID: threadID, RunID: runID, SharedToken: sharedToken, Name: name,
 		PlatformMCP: platform, Agent: launchAgentInput(agent), Repos: extra.Repos, Language: extra.Language,
 		Recovering: extra.Recovering, InitialChatModel: extra.InitialChatModel,
 		InitialChatReasoningEffort: extra.InitialChatReasoningEffort, InitialChatServiceTier: extra.InitialChatServiceTier,
 		OnEnv: extra.OnEnv,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &preparedAgentContainer{
-		spec: prepared.Spec, specs: prepared.MCP, backend: prepared.Backend, modelFingerprint: prepared.ModelFingerprint,
-		codexCredentialID: prepared.CodexCredentialID, codexVersion: prepared.CodexVersion,
-	}, nil
 }
 
 func (a sandboxLaunchAdapter) CurrentBindings(agent agentapi.Agent, repos []models.SessionRepo) (model, git string, err error) {

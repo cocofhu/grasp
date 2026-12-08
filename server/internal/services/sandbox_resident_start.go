@@ -71,8 +71,8 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 		fail(err)
 		return
 	}
-	spec, specs, backend := prepared.spec, prepared.specs, prepared.backend
-	home, modelFingerprint := spec.ConfigHome, prepared.modelFingerprint
+	spec, specs, backend := prepared.Spec, prepared.MCP, prepared.Backend
+	home, modelFingerprint := spec.ConfigHome, prepared.ModelFingerprint
 	configRoot, gitCredentials := spec.ConfigRoot, spec.GitCredentials
 
 	var initialize func(context.Context, *sandbox.Sandbox)
@@ -110,7 +110,7 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 		gitBindingsFingerprint:  gitBindingsFingerprint(gitCredentials),
 	}
 	s.mu.Unlock()
-	s.codex.RegisterApplied(id, sb, prepared.codexCredentialID, backend, configRoot, prepared.codexVersion)
+	s.codex.RegisterApplied(id, sb, prepared.CodexCredentialID, backend, configRoot, prepared.CodexVersion)
 	log.Info().Str("name", sb.Name).Str("profile", profile).Str("thread", threadID).
 		Uint("id", id).Bool("resident", extra.Resident).Msg("agent sandbox opened")
 	if extra.OnReady != nil {

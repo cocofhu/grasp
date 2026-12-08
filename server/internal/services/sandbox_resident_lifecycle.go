@@ -203,7 +203,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	if err != nil {
 		return nil, nil, err
 	}
-	var prepared *preparedAgentContainer
+	var prepared *sandboxapi.PreparedLaunch
 	home := ""
 	if ls != nil {
 		prepared, home = ls.prepared, ls.home

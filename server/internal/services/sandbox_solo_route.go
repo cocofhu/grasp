@@ -189,11 +189,11 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	if err != nil {
 		return false, err
 	}
-	if gitBindingsFingerprint(prepared.spec.GitCredentials) != row.GitBindingsFingerprint {
-		_ = os.RemoveAll(prepared.spec.ConfigHome)
+	if gitBindingsFingerprint(prepared.Spec.GitCredentials) != row.GitBindingsFingerprint {
+		_ = os.RemoveAll(prepared.Spec.ConfigHome)
 		return false, errStaleRepoBinding
 	}
-	modelFingerprint = prepared.modelFingerprint
+	modelFingerprint = prepared.ModelFingerprint
 	rollbackAvailable := true
 	previous := ls.prepared
 	if previous == nil {
@@ -205,12 +205,12 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		}
 		if previous == nil || err != nil {
 			rollbackAvailable = false
-			previous = &preparedAgentContainer{spec: sandbox.Spec{ConfigRoot: ls.sb.ConfigRoot}}
+			previous = &sandboxapi.PreparedLaunch{Spec: sandbox.Spec{ConfigRoot: ls.sb.ConfigRoot}}
 		} else {
 			// Retain a reconstructed rollback bundle for the live sandbox.
 			s.mu.Lock()
 			ls.prepared = previous
-			ls.home = previous.spec.ConfigHome
+			ls.home = previous.Spec.ConfigHome
 			s.mu.Unlock()
 		}
 	}
@@ -222,8 +222,8 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		ops = liveSoloRouteOps{s.mgr}
 	}
 	handoff := soloflow.RouteHandoff{
-		Next:       soloflow.RouteBundle{Spec: prepared.spec, Servers: prepared.specs},
-		Previous:   soloflow.RouteBundle{Spec: previous.spec, Servers: previous.specs},
+		Next:       soloflow.RouteBundle{Spec: prepared.Spec, Servers: prepared.MCP},
+		Previous:   soloflow.RouteBundle{Spec: previous.Spec, Servers: previous.MCP},
 		CanRestore: rollbackAvailable,
 		Language:   func() lang.Tag { return session.Language() },
 		Sandbox:    func() *sandbox.Sandbox { return ls.sb },
@@ -246,11 +246,11 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 		Install: func(acp *sandbox.ACPClient) {
 			oldHome := ls.home
 			s.mu.Lock()
-			ls.acp, ls.prepared, ls.home = acp, prepared, prepared.spec.ConfigHome
+			ls.acp, ls.prepared, ls.home = acp, prepared, prepared.Spec.ConfigHome
 			ls.soloRouteAgent = &agent
 			ls.modelBindingFingerprint = modelFingerprint
 			s.mu.Unlock()
-			s.codex.RegisterApplied(id, ls.sb, prepared.codexCredentialID, prepared.backend, prepared.spec.ConfigRoot, prepared.codexVersion)
+			s.codex.RegisterApplied(id, ls.sb, prepared.CodexCredentialID, prepared.Backend, prepared.Spec.ConfigRoot, prepared.CodexVersion)
 			if oldHome != "" && oldHome != ls.home {
 				_ = os.RemoveAll(oldHome)
 			}
@@ -282,23 +282,23 @@ func (s *SandboxService) rememberSoloEndpoint(id uint, sb *sandbox.Sandbox) erro
 	return s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"host": sb.Host, "acp_port": sb.Port}).Error
 }
 
-func soloPreparedSettings(prepared *preparedAgentContainer, model, effort, tier string) *preparedAgentContainer {
+func soloPreparedSettings(prepared *sandboxapi.PreparedLaunch, model, effort, tier string) *sandboxapi.PreparedLaunch {
 	out := *prepared
-	out.spec.Env = maps.Clone(prepared.spec.Env)
-	if out.spec.Env == nil {
-		out.spec.Env = map[string]string{}
+	out.Spec.Env = maps.Clone(prepared.Spec.Env)
+	if out.Spec.Env == nil {
+		out.Spec.Env = map[string]string{}
 	}
 	if model == "" {
-		delete(out.spec.Env, runtime.EnvInitialChatModel)
+		delete(out.Spec.Env, runtime.EnvInitialChatModel)
 	} else {
-		out.spec.Env[runtime.EnvInitialChatModel] = model
+		out.Spec.Env[runtime.EnvInitialChatModel] = model
 	}
 	if effort == "" {
-		delete(out.spec.Env, runtime.EnvACPBridgeReasoningEffort)
+		delete(out.Spec.Env, runtime.EnvACPBridgeReasoningEffort)
 	} else {
-		out.spec.Env[runtime.EnvACPBridgeReasoningEffort] = effort
+		out.Spec.Env[runtime.EnvACPBridgeReasoningEffort] = effort
 	}
-	out.spec.Env[runtime.EnvACPBridgeServiceTier] = runtime.ServiceTierEnv(tier)
+	out.Spec.Env[runtime.EnvACPBridgeServiceTier] = runtime.ServiceTierEnv(tier)
 	return &out
 }
 

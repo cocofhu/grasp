@@ -126,7 +126,7 @@ type liveSandbox struct {
 	sb                      *sandbox.Sandbox
 	acp                     *sandbox.ACPClient
 	home                    string
-	prepared                *preparedAgentContainer
+	prepared                *sandboxapi.PreparedLaunch
 	// soloRouteAgent identifies the applied route between re-prime completion
 	// and Solo's persistence write. It never changes the saved Agent profile.
 	soloRouteAgent *agentapi.Agent

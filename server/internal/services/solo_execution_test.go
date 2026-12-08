@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"reflect"
 	"testing"
 	"time"
@@ -135,8 +136,8 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 func TestSoloExecutionSnapshotUsesActualPreparedPrimary(t *testing.T) {
 	solo, sbx, _, _ := newSoloFixture(t, 0, 3)
 	row := &models.SoloSession{AgentName: "agentA", CurrentModelSet: true, CurrentConfigurationID: "sandbox-fixture", CurrentReasoningEffort: "high"}
-	sbx.live[41] = &liveSandbox{prepared: &preparedAgentContainer{backend: clicatalog.BackendCodex,
-		spec: sandbox.Spec{Env: map[string]string{runtime.EnvACPBridgeModel: "actual-applied-primary"}}}}
+	sbx.live[41] = &liveSandbox{prepared: &sandboxapi.PreparedLaunch{Backend: clicatalog.BackendCodex,
+		Spec: sandbox.Spec{Env: map[string]string{runtime.EnvACPBridgeModel: "actual-applied-primary"}}}}
 	actual := solo.turnExecutionSnapshot(row, 41, time.Now())
 	if actual.Backend != "codex" || actual.ModelID != "actual-applied-primary" || actual.ReasoningEffort != "high" {
 		t.Fatalf("prepared route snapshot = %+v", actual)

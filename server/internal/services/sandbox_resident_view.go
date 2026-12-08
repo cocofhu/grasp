@@ -23,9 +23,9 @@ func (s *SandboxService) PreparedExecution(id uint, modelID string) (PreparedExe
 	if live == nil || live.prepared == nil {
 		return PreparedExecution{}, false
 	}
-	result := PreparedExecution{Backend: live.prepared.backend, ModelID: modelID}
+	result := PreparedExecution{Backend: live.prepared.Backend, ModelID: modelID}
 	if result.ModelID == "" {
-		result.ModelID = strings.TrimSpace(live.prepared.spec.Env[envauth.EnvACPBridgeModel])
+		result.ModelID = strings.TrimSpace(live.prepared.Spec.Env[envauth.EnvACPBridgeModel])
 	}
 	if live.soloRouteAgent != nil && live.soloRouteAgent.ModelBinding != nil {
 		result.ConfigurationID = live.soloRouteAgent.ModelBinding.ConfigurationID

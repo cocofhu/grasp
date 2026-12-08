@@ -89,7 +89,7 @@ func soloRouteFixture(t *testing.T) (*SandboxService, *models.Sandbox, agentapi.
 	if workspace == "" {
 		workspace = "/root/workspace"
 	}
-	s.live[row.ID] = &liveSandbox{sb: &sandbox.Sandbox{ID: row.Name, Name: row.Name, WorkspaceDir: workspace, ConfigRoot: agent.Layout.ConfigRoot, Password: row.Token}, acp: &sandbox.ACPClient{}, home: prepared.spec.ConfigHome, prepared: prepared, soloRouteAgent: &agent, modelBindingFingerprint: modelFingerprint, gitBindingsFingerprint: gitFingerprint}
+	s.live[row.ID] = &liveSandbox{sb: &sandbox.Sandbox{ID: row.Name, Name: row.Name, WorkspaceDir: workspace, ConfigRoot: agent.Layout.ConfigRoot, Password: row.Token}, acp: &sandbox.ACPClient{}, home: prepared.Spec.ConfigHome, prepared: prepared, soloRouteAgent: &agent, modelBindingFingerprint: modelFingerprint, gitBindingsFingerprint: gitFingerprint}
 	t.Cleanup(func() { s.teardownLive(row.ID) })
 	target := agent
 	target.AcpBackend = "codex"

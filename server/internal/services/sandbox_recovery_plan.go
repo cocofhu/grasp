@@ -57,9 +57,9 @@ func (s *SandboxService) prepareRecoveryInputs(row *sandboxapi.Resident) (sandbo
 	if err != nil {
 		return sandbox.Spec{}, err
 	}
-	row.ModelBindingFingerprint = prepared.modelFingerprint
-	row.GitBindingsFingerprint = gitBindingsFingerprint(prepared.spec.GitCredentials)
-	return prepared.spec, nil
+	row.ModelBindingFingerprint = prepared.ModelFingerprint
+	row.GitBindingsFingerprint = gitBindingsFingerprint(prepared.Spec.GitCredentials)
+	return prepared.Spec, nil
 }
 
 func (s *SandboxService) prepareRunRecoveryInputs(row *sandboxapi.Resident) (sandbox.Spec, error) {
