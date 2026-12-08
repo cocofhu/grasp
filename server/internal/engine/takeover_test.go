@@ -90,7 +90,7 @@ func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 	provider := &fakeProvider{host: host,
 		runHold:    map[string]chan struct{}{"impl": make(chan struct{})},
 		runStarted: make(chan string, 4)}
-	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
 	cleanupEngineDB(t, eng, db)
 	t.Cleanup(func() { provider.releaseHold("impl") })
 	return takeoverEnv{eng: eng, db: db, provider: provider, host: host, arts: arts}
@@ -534,7 +534,7 @@ func TestRestartParksTakenOverVisitManual(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverPlainGraph(capsPlain))
 	run := insertRunningVisit(t, env, "manual")
 
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil, workflow.ClearProjectDefaults), workflow.NewLaunchCatalog(env.db), preview.NewSessions(env.db), previewtest.NewIssues(env.db, nil))
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil, nil), workflow.NewLaunchCatalog(env.db), preview.NewSessions(env.db), previewtest.NewIssues(env.db, nil))
 	t.Cleanup(eng2.Close)
 
 	sr := latestVisit(t, env.db, run.ID, "impl")

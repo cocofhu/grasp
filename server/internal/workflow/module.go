@@ -52,7 +52,4 @@ func (c LaunchCatalog) TouchLastRun(tx *gorm.DB, id string, at time.Time) error 
 	return store.New(tx).TouchLastRun(id, at)
 }
 
-// ClearProjectDefaults clears the repository references in the existing Project delete transaction.
-func ClearProjectDefaults(tx *gorm.DB, id string) error {
-	return store.New(tx).ClearProjectDefaults(id)
-}
+func NewProjectDefaultsCleaner(db *gorm.DB) api.ProjectDefaultsCleaner { return store.New(db) }

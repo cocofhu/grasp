@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
@@ -226,7 +227,8 @@ func main() {
 	workspaceSvc := services.NewWorkspaceService(db)
 	auditSvc := services.NewAuditService(db)
 	credentialSvc := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	projectSvc := project.New(db, credentialSvc.ResolveGitValue, workflow.ClearProjectDefaults)
+	projectRemoval := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db), workflow.NewProjectDefaultsCleaner(db))
+	projectSvc := project.New(db, credentialSvc.ResolveGitValue, projectRemoval)
 	projectLookup := func(id string) (name, email, credentialID string, ok bool) {
 		p, err := projectSvc.Get(id)
 		if err != nil || p == nil {

@@ -62,7 +62,7 @@ func TestValidateAgentProfiles(t *testing.T) {
 
 func TestWorkflowServiceSavePublishAgentProfileGate(t *testing.T) {
 	db := newTestDB(t)
-	s := workflow.New(db, project.New(db, nil, workflow.ClearProjectDefaults), nil, nodereg.ValidateNodeTypes)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes)
 	s.SetAgents(fakeAgentLookup{
 		"ok-agent": {Name: "ok-agent"},
 	})

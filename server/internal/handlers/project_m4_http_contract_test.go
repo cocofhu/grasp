@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/project/projecttest"
@@ -22,7 +23,8 @@ import (
 
 func TestM4ProjectHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	projects := project.New(hn.db, nil, workflow.ClearProjectDefaults)
+	removal := lifecycle.NewProjectRemoval(hn.db, project.NewRowDeletion(hn.db), workflow.NewProjectDefaultsCleaner(hn.db))
+	projects := project.New(hn.db, nil, removal)
 	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, projects)
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/projects"
