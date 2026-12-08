@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	"gorm.io/gorm"
 )
 
@@ -20,7 +21,7 @@ func (s *previewRecords) RunNode(runID, nodeID string) (api.PreviewBinding, erro
 	return previewBinding(row), err
 }
 
-func previewBinding(row models.Sandbox) api.PreviewBinding {
+func previewBinding(row sandboxrecord.Resident) api.PreviewBinding {
 	return api.PreviewBinding{
 		ID: row.ID, Name: row.Name, Profile: row.Profile, RunID: row.RunID, NodeID: row.NodeID,
 		ThreadID: row.ThreadID, Token: row.Token,
@@ -32,7 +33,7 @@ func previewBinding(row models.Sandbox) api.PreviewBinding {
 // the node has none of its own, the run's shared sandbox serves every node and
 // is returned instead. Runs without a shared sandbox see the plain run+node
 // lookup.
-func ReadRunNode(db *gorm.DB, runID, nodeID string) (models.Sandbox, error) {
+func ReadRunNode(db *gorm.DB, runID, nodeID string) (sandboxrecord.Resident, error) {
 	return NewRecords(db).RunNode(runID, nodeID)
 }
 
@@ -49,7 +50,7 @@ func (s *previewRecords) SoloNode(runID, nodeID string) (api.PreviewBinding, lan
 	}
 	err := s.soloPreviewSandboxes(runID).Select("sandboxes.*, solo_sessions.agent_language").
 		Order("sandboxes.updated_at desc").First(&row).Error
-	return previewBinding(row.Sandbox), lang.OrDefault(lang.Tag(row.AgentLanguage)), err == nil && strings.TrimSpace(row.Name) != ""
+	return previewBinding(sandboxrecord.Resident(row.Sandbox)), lang.OrDefault(lang.Tag(row.AgentLanguage)), err == nil && strings.TrimSpace(row.Name) != ""
 }
 
 func (s *previewRecords) soloPreviewSandboxes(runID string) *gorm.DB {
@@ -67,7 +68,7 @@ func (s *previewRecords) OwnedSolo(runID, user string) (api.PreviewBinding, bool
 	}
 	var sb models.Sandbox
 	err := s.soloPreviewSandboxes(runID).Where("solo_sessions.user_id = ? AND sandboxes.status = ?", user, models.SandboxStatusRunning).First(&sb).Error
-	return previewBinding(sb), err == nil
+	return previewBinding(sandboxrecord.Resident(sb)), err == nil
 }
 
 // PinSoloArtifact persists the pin only for the session's current sandbox.

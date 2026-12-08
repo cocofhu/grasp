@@ -17,6 +17,12 @@ func New(db *gorm.DB) *Reader {
 	return &Reader{db: db}
 }
 
+// Cancelled reports whether the saved Run authorizes cancellation cleanup.
+func (r *Reader) Cancelled(runID string) bool {
+	var run models.Run
+	return r.db.Select("status").First(&run, "id = ?", runID).Error == nil && run.Status == models.RunStatusCancelled
+}
+
 // Run reads the frozen graph from the existing database connection.
 func (r *Reader) Run(runID, nodeID, profile string) (runapi.SandboxRecoveryRun, error) {
 	var run models.Run

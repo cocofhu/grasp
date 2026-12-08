@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+
 	"github.com/cocofhu/grasp/internal/artifact"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
@@ -48,7 +50,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	agents := agentcatalogtest.New(t.TempDir())
-	sbx := services.NewSandboxService(db, mgr, agents, mcp.NewHost(artifact.NewLegacyService(db)), services.SandboxOptions{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(db, mgr, agents, mcp.NewHost(artifact.NewLegacyService(db)), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}
 	f.h = &Handlers{Sbx: sbx, Agents: agents, Solo: services.NewSoloService(db, nil, agents, nil)}
 	f.r = gin.New()

@@ -28,3 +28,9 @@ type RunRegistration struct {
 	// Shared marks the run's shared sandbox.
 	Shared bool
 }
+
+// RunCleanupResident identifies a sandbox whose cancellation is already recorded.
+type RunCleanupResident struct {
+	ID   uint
+	Name string
+}

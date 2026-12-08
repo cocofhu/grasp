@@ -5,12 +5,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
 	sid := row.ID
 	model := chatModelID(row)
-	sb, err := s.sbx.OpenSoloSandbox(ctx, SoloSandboxOpts{
+	sb, err := s.sbx.OpenSoloSandbox(ctx, soloflow.SoloSandboxOptions{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
 		Language:               row.Language(),
 		InitialConfigurationID: chatConfigurationID(row),
@@ -29,7 +30,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			}
 		},
 		OnFail: func(sandboxID uint, err error) {
-			updates := map[string]any{"status": models.SoloStatusError, "error": failureText(row.Language(), err)}
+			updates := map[string]any{"status": models.SoloStatusError, "error": prompts.StoredFailureText(row.Language(), err)}
 			res := s.db.Model(&models.SoloSession{}).
 				Where("id = ? AND sandbox_id = ? AND status IN ?", sid, sandboxID,
 					[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).

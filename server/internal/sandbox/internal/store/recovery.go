@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
 func (s *Records) SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoint) error {
@@ -65,10 +66,28 @@ func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, m
 	}).Error
 }
 
-func (s *Records) RecoveryCandidates() ([]models.Sandbox, error) {
+func (s *Records) AgentLanguageScope(id uint) (sandboxapi.AgentLanguageScope, error) {
+	var row models.Sandbox
+	err := s.connection().Select("id", "purpose", "run_id", "node_id", "thread_id").First(&row, id).Error
+	return sandboxapi.AgentLanguageScope{
+		Solo: row.Purpose == models.SandboxPurposeSolo, ThreadID: row.ThreadID, RunID: row.RunID, NodeID: row.NodeID,
+	}, err
+}
+
+func (s *Records) RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error) {
 	var rows []models.Sandbox
-	err := s.connection().Find(&rows).Error
-	return rows, err
+	if err := s.connection().Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	candidates := make([]sandboxrecord.RecoveryCandidate, len(rows))
+	for i, row := range rows {
+		candidates[i] = sandboxrecord.RecoveryCandidate{
+			ID: row.ID, Name: row.Name, RunID: row.RunID, NodeID: row.NodeID, ThreadID: row.ThreadID,
+			Purpose: row.Purpose, Status: row.Status, Phase: row.RecoveryPhase,
+			CleanupPending: row.CleanupPending, HasRecoveryPoints: len(row.RecoveryPoints) != 0,
+		}
+	}
+	return candidates, nil
 }
 
 func (s *Records) MarkCleanupPending(id uint) (bool, error) {

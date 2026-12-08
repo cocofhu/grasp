@@ -12,11 +12,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-
-	"gorm.io/gorm"
 )
 
 func TestChatModelIDFallsBackForOldSessions(t *testing.T) {
@@ -378,20 +375,6 @@ func TestSoloOldSessionRestartKeepsOpeningModel(t *testing.T) {
 		got, err := solo.Require(row.ID, "alice")
 		return err == nil && got.Status == models.SoloStatusRunning && fg.LastCreateEnv()[runtime.EnvInitialChatModel] == "aux" && !got.CurrentModelSet
 	})
-}
-
-func insertSoloModelConfig(t *testing.T, db *gorm.DB) {
-	t.Helper()
-	row := modelconfigtest.Configuration{
-		ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active",
-		Binding: modelrouting.Binding{
-			Kind: "platform", CredentialID: "k", ModelID: "primary",
-			AuxiliaryModelIDs: []string{"aux", "aux2"},
-		},
-	}
-	if err := db.Save(&row).Error; err != nil {
-		t.Fatal(err)
-	}
 }
 
 type recordAligner struct {

@@ -85,7 +85,7 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 			return soloflow.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
 		},
 		PreparationFailed: func(ctx context.Context, user soloflow.SavedTurn, started time.Time, err error) {
-			c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, failureText)
+			c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, prompts.StoredFailureText)
 		},
 		Prepare: c.prepareTurn,
 		BuildInput: func(q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloflow.TurnInput {
@@ -149,7 +149,7 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 		c.publishPhase()
 	}
 	if row.ContextResetPending != "" {
-		if err := s.sbx.restartSoloAgent(ctx, sandboxID); err != nil {
+		if err := s.sbx.RestartSoloAgent(ctx, sandboxID); err != nil {
 			return prep, ctx.Err() != nil, prompts.NewError(prompts.StatusReopenFailed, prompts.Args{"Detail": err})
 		}
 	}
@@ -181,6 +181,6 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.
 			return text, frames
 		},
 		Language:    func() lang.Tag { return prep.row.Language() },
-		FailureText: func(err error) string { return failureText(prep.row.Language(), err) },
+		FailureText: func(err error) string { return prompts.StoredFailureText(prep.row.Language(), err) },
 	})
 }

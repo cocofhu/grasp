@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,7 +75,7 @@ func TestSoloHistoryMCPRestoresScopeAndRevokesOldSandbox(t *testing.T) {
 	preview := previewtest.New(db, nil, preview.Options{})
 	preview.SetAgentsForTest(agents)
 	host := mcp.NewHost(artifact.NewLegacyService(db))
-	host.AddScopeSource(services.SandboxScopes(db, agents))
+	host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
 	wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
 	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := preview.SoloMCPBinding(runID)
@@ -150,7 +151,7 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 			preview.SetAgentsForTest(agents)
 			// A fresh host has no in-memory state for the namespace.
 			host := mcp.NewHost(artifact.NewLegacyService(db))
-			host.AddScopeSource(services.SandboxScopes(db, agents))
+			host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
 			wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
 			token := sb.Token
 			if scenario == "wrong token" {

@@ -19,6 +19,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/internal/visitmodel"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
@@ -465,12 +468,12 @@ func main() {
 	log.Info().Str("gateway", cfg.Sandbox.GatewayURL).Str("default_gateway", cfg.Sandbox.DefaultGateway).
 		Int("named_gateways", len(cfg.Sandbox.Gateways)).Msg("sandbox connections configured")
 	trimIdle, trimEvery, trimCache := cfg.SandboxMemoryTrim()
-	sbxSvc := services.NewSandboxService(db, sbxMgr, agentSvc, host, services.SandboxOptions{
+	sbxSvc := resident.New(db, sbxMgr, agentSvc, host, resident.Options{
 		ProfilesRoot:         cfg.Engine.ProfilesRoot,
 		MCPEndpoint:          cfg.Server.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
 		IdleTTL:              time.Duration(settingsSvc.Value(workspaceapi.KeySandboxIdleTTLMin)) * time.Minute,
-		MemoryTrim:           services.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
+		MemoryTrim:           resident.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
 		Max:                  maxSandboxes,
 		SharedAgent:          sharedAgentSvc,
 		CredentialReferences: credentialSvc.ResolveReferences,
@@ -597,7 +600,7 @@ func main() {
 		Reporting:       reporting.New(db),
 		Runs:            runSvc,
 		Inbox:           inbox.New(runSvc, runSvc),
-		VisitModels:     services.NewVisitModels(db),
+		VisitModels:     visitmodel.New(db),
 		Arts:            artifactModule.API(),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:          agentSvc,
@@ -605,7 +608,7 @@ func main() {
 		SharedAgent:     sharedAgentSvc,
 		Dash:            reporting.NewDashboard(db, true),
 		Sbx:             sbxSvc,
-		SandboxGuest:    services.NewSandboxGuest(sbxSvc),
+		SandboxGuest:    resident.NewSandboxGuest(sbxSvc),
 		Changes:         changes.Reader(),
 		Preview:         previewSvc,
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {

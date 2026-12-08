@@ -32,7 +32,6 @@ None.
 - `modelconfig`
 - `project`
 - `run`
-- `solo`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

@@ -4,11 +4,12 @@ import (
 	"context"
 	"net"
 
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 	"github.com/cocofhu/grasp/internal/sshkey"
 	"github.com/rs/zerolog/log"
@@ -17,7 +18,7 @@ import (
 
 // startSSHGateway serves the SSH gateway when enabled. Settings are read once
 // at startup; changing them needs a restart.
-func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *services.SandboxService) (*sshgateway.Server, *handlers.SSHGatewayInfo, error) {
+func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *resident.Service) (*sshgateway.Server, *handlers.SSHGatewayInfo, error) {
 	if !c.Enabled {
 		return nil, nil, nil
 	}
