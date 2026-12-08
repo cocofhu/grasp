@@ -152,8 +152,8 @@ func version(row models.ArtifactVersion) api.Version {
 	}
 }
 
-func RunReads(db *gorm.DB) api.RunReads { return app.Reads{DB: db} }
+func RunReads(db *gorm.DB) api.RunReads { return app.NewReads(db) }
 
-func SoloReads(db *gorm.DB) api.SoloReads { return app.Reads{DB: db} }
+func SoloReads(db *gorm.DB) api.SoloReads { return app.NewReads(db) }
 
 func ReferenceReads(db *gorm.DB) api.ReferenceReader { return NewLegacyService(db) }

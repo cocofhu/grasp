@@ -7,6 +7,7 @@
 package embed
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 
@@ -51,12 +53,12 @@ type Claims struct {
 }
 
 type Store struct {
-	db  *gorm.DB
+	db  database.Handle
 	now func() time.Time
 }
 
 func NewStore(db *gorm.DB) *Store {
-	return &Store{db: db, now: time.Now}
+	return &Store{db: database.NewHandle(db), now: time.Now}
 }
 
 func hashSecret(s string) string {
@@ -105,7 +107,7 @@ func validClaims(c Claims) bool {
 // IssueTicket mints a one-shot ticket. GraspOrigin is the browser-facing
 // origin the drawer must be loaded from.
 func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return "", time.Time{}, errors.New("embed store unavailable")
 	}
 	if !validClaims(c) || strings.TrimSpace(c.GraspOrigin) == "" {
@@ -128,7 +130,7 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 		GraspOrigin:    strings.TrimRight(strings.TrimSpace(c.GraspOrigin), "/"),
 		ExpiresAt:      exp,
 	}
-	err = s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("expires_at <= ?", now).Delete(&sharestore.EmbedTicket{}).Error; err != nil {
 			return err
 		}
@@ -156,11 +158,11 @@ func ticketClaims(row sharestore.EmbedTicket) *Claims {
 // PeekTicket returns the claims of an unexpired, unconsumed ticket without
 // consuming it. The sandbox uses it to learn which origin serves the drawer.
 func (s *Store) PeekTicket(ticket string) (*Claims, bool) {
-	if s == nil || s.db == nil || !ValidTicketShape(ticket) {
+	if s == nil || s.db.For(context.Background()) == nil || !ValidTicketShape(ticket) {
 		return nil, false
 	}
 	var row sharestore.EmbedTicket
-	err := s.db.Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > ?", hashSecret(ticket), s.now()).
+	err := s.db.For(context.Background()).Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > ?", hashSecret(ticket), s.now()).
 		First(&row).Error
 	if err != nil {
 		return nil, false
@@ -189,7 +191,7 @@ func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) 
 // ExchangeTicket redeems a ticket and mints its drawer token in one
 // transaction, so a failed insert leaves the ticket redeemable.
 func (s *Store) ExchangeTicket(ticket string) (*Claims, string, time.Time, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.For(context.Background()) == nil {
 		return nil, "", time.Time{}, errors.New("embed store unavailable")
 	}
 	if !ValidTicketShape(ticket) {
@@ -201,7 +203,7 @@ func (s *Store) ExchangeTicket(ticket string) (*Claims, string, time.Time, error
 		exp    time.Time
 	)
 	now := s.now()
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		c, err := redeemTicketTx(tx, ticket, now)
 		if err != nil {
 			return err
@@ -247,11 +249,11 @@ func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, e
 
 // LookupSession resolves an unexpired drawer bearer token.
 func (s *Store) LookupSession(token string) (*Claims, bool) {
-	if s == nil || s.db == nil || !IsSessionToken(token) {
+	if s == nil || s.db.For(context.Background()) == nil || !IsSessionToken(token) {
 		return nil, false
 	}
 	var row sharestore.EmbedSession
-	err := s.db.Where("token_hash = ? AND expires_at > ?", hashSecret(token), s.now()).First(&row).Error
+	err := s.db.For(context.Background()).Where("token_hash = ? AND expires_at > ?", hashSecret(token), s.now()).First(&row).Error
 	if err != nil {
 		return nil, false
 	}
@@ -268,9 +270,10 @@ func (s *Store) LookupSession(token string) (*Claims, bool) {
 
 // InvalidateShare drops sessions derived from a share link token hash.
 func (s *Store) InvalidateShare(tokenHashes ...string) {
-	if s == nil || s.db == nil || len(tokenHashes) == 0 {
+	if s == nil || s.db.For(context.Background()) == nil || len(tokenHashes) == 0 {
 		return
 	}
-	_ = s.db.Where("share_token_hash IN ?", tokenHashes).Delete(&sharestore.EmbedTicket{}).Error
-	_ = s.db.Where("share_token_hash IN ?", tokenHashes).Delete(&sharestore.EmbedSession{}).Error
+	db := s.db.For(context.Background())
+	_ = db.Where("share_token_hash IN ?", tokenHashes).Delete(&sharestore.EmbedTicket{}).Error
+	_ = db.Where("share_token_hash IN ?", tokenHashes).Delete(&sharestore.EmbedSession{}).Error
 }

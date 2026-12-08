@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"gorm.io/gorm"
 )
@@ -24,16 +25,16 @@ func (o Owners) lock(tx *gorm.DB, kind api.OwnerKind, id string) error {
 }
 
 type deletion struct {
-	tx   *gorm.DB
+	tx   database.Handle
 	lock func(*gorm.DB, string) error
 }
 
 func Deletion(tx *gorm.DB, lockOwner func(*gorm.DB, string) error) api.OwnerDeleter {
-	return deletion{tx: tx, lock: lockOwner}
+	return deletion{tx: database.NewHandle(tx), lock: lockOwner}
 }
 
 func (d deletion) DeleteOwner(_ context.Context, kind api.OwnerKind, id string) error {
-	if err := deleteOwner(d.tx, d.lock, kind, id); err != nil {
+	if err := deleteOwner(d.tx.For(context.Background()), d.lock, kind, id); err != nil {
 		return apperr.Wrap(err, http.StatusInternalServerError, apperr.RequestFailed, http.StatusText(http.StatusInternalServerError), nil)
 	}
 	return nil

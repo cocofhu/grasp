@@ -70,7 +70,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 	if _, reserved := mcp.ExpectedKindForReservedName(name); reserved {
 		return models.Artifact{}, errors.New("reserved contract artifacts must use their existing artifact tools")
 	}
-	store, err := filestore.FromDB(s.db)
+	store, err := filestore.FromDB(s.db.For(context.Background()))
 	if err != nil {
 		return models.Artifact{}, err
 	}
@@ -103,7 +103,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 	}
 	_, digest, _ := filestore.Parse(ref)
 	var out models.Artifact
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockArtifactNamespace(tx, runID); err != nil {
 			return err
 		}
@@ -164,11 +164,12 @@ type ArtifactFile struct {
 // OpenFile reads the storage key without invoking the payload serializer, so a
 // large media file is never materialized as a string or base64 in memory.
 func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int) (ArtifactFile, error) {
+	db := s.db.For(ctx)
 	var row struct {
 		models.Artifact
 		Stored string `gorm:"column:content"`
 	}
-	if err := s.db.WithContext(ctx).Table("artifacts").Where("id = ?", id).Take(&row).Error; err != nil {
+	if err := db.WithContext(ctx).Table("artifacts").Where("id = ?", id).Take(&row).Error; err != nil {
 		return ArtifactFile{}, err
 	}
 	if !visibleArtifactName(row.Name) {
@@ -182,7 +183,7 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 			models.ArtifactVersion
 			Stored string `gorm:"column:content"`
 		}
-		if err := s.db.WithContext(ctx).Table("artifact_versions").Where("artifact_id = ? AND revision = ?", id, revision).Take(&version).Error; err != nil {
+		if err := db.WithContext(ctx).Table("artifact_versions").Where("artifact_id = ? AND revision = ?", id, revision).Take(&version).Error; err != nil {
 			return ArtifactFile{}, err
 		}
 		row.Stored = version.Stored
@@ -192,7 +193,7 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 	var reader io.ReadSeekCloser
 	digest := row.SHA256
 	if filestore.IsRef(row.Stored) {
-		store, err := filestore.FromDB(s.db)
+		store, err := filestore.FromDB(s.db.For(context.Background()))
 		if err != nil {
 			return ArtifactFile{}, err
 		}
