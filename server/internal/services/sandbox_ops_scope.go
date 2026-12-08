@@ -51,6 +51,17 @@ func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.S
 		platformMCP:  s.soloPlatformSpecs,
 		reconcile:    s.reconcileSoloSandbox,
 	}
+	s.idleSweep = sandboxops.IdleSweeper{
+		Records: sandboxRows, Retry: s.RetryRecoveryCleanup,
+		Exempt: s.idleReclaimExempt, ModelBusy: s.modelBusy, ModelIdleSince: s.modelIdleSince,
+		MarkActivity: s.MarkModelActivity, ExternalBusy: s.externalBusy, Due: s.idleDue, KeepAlive: s.keepAlive,
+		Trim: s.maybeTrimMemory, LockResident: s.lockSoloRecovery, Reclaim: s.Reclaim, ReclaimLocked: s.reclaimLocked,
+	}
+	s.startup = sandboxops.StartupReconciler{
+		Records: sandboxRows, Gateway: s.Manager, ReconcileSolo: s.soloResident.reconcile,
+		Activate: func(name string) { s.activateRunSandbox(name, "") },
+		Archive:  s.archiveLog, Cancel: s.CancelSandbox,
+	}
 	s.launcher = sandboxLaunchAdapter{service: s}
 	s.removeResident = (sandboxops.Remover{
 		LockResident: s.lockSoloRecovery, Load: s.loadRemoval,

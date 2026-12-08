@@ -72,6 +72,8 @@ type SandboxService struct {
 	archives         residentRecoveryArchives
 	agentLanguage    func(sandboxapi.AgentLanguageScope) lang.Tag
 	sweepRecovery    func(context.Context)
+	idleSweep        idleSweeper
+	startup          startupReconciler
 	changes          workspacechanges.BindCapture
 	workspaceCapture workspaceCapture
 	backupKeep       atomic.Int64
