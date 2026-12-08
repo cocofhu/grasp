@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
 )
@@ -56,7 +57,7 @@ func newPreviewMainSnapshot(history *previewMainHistory) (*previewMainSnapshot, 
 	return &previewMainSnapshot{history: history, rows: rows, queue: queue}, nil
 }
 
-func (s *previewMainSnapshot) withLive(live *models.SoloMessage, busy bool) (*previewMainSnapshot, error) {
+func (s *previewMainSnapshot) withLive(live *services.SoloPreviewMessage, busy bool) (*previewMainSnapshot, error) {
 	if live == nil {
 		if s.history.Busy == busy {
 			return s, nil

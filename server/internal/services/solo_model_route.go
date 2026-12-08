@@ -55,37 +55,25 @@ func appliedChatConfigurationID(row *models.SoloSession) string {
 	return strings.TrimSpace(row.InitialConfigurationID)
 }
 
-func (s *SoloService) sessionAgent(row *models.SoloSession) (Agent, error) {
-	if s.agents == nil {
-		return Agent{}, fmt.Errorf("solo unavailable")
+// chatModelID is the model the next turn should use. An old row that never
+// stored a current model still follows its opening model.
+func chatModelID(row *models.SoloSession) string {
+	if row == nil {
+		return ""
 	}
-	agent, ok := s.agents.Get(row.AgentName)
-	if !ok {
-		return Agent{}, agentNotFound(row.AgentName)
+	if row.CurrentModelSet {
+		return strings.TrimSpace(row.CurrentModelID)
 	}
-	if s.sbx != nil {
-		agent = s.sbx.effectiveAgent(agent)
-	} else {
-		agent = s.agents.Effective(agent)
-	}
-	return selectSoloConfiguration(s.db, agent, chatConfigurationID(row))
+	return strings.TrimSpace(row.InitialModelID)
 }
 
-func (s *SoloService) defaultConfigurationID(name string) string {
-	if s.agents == nil {
+// appliedChatModelID is the model the sandbox chat was last given.
+func appliedChatModelID(row *models.SoloSession) string {
+	if row == nil {
 		return ""
 	}
-	agent, ok := s.agents.Get(name)
-	if !ok {
-		return ""
+	if row.AppliedModelSet {
+		return strings.TrimSpace(row.AppliedModelID)
 	}
-	if s.sbx != nil {
-		agent = s.sbx.effectiveAgent(agent)
-	} else {
-		agent = s.agents.Effective(agent)
-	}
-	if agent.ModelBinding == nil {
-		return ""
-	}
-	return agent.ModelBinding.ConfigurationID
+	return strings.TrimSpace(row.InitialModelID)
 }

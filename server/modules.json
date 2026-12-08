@@ -665,7 +665,8 @@
         "run",
         "runtime",
         "sandbox",
-        "solo"
+        "solo",
+        "soloflow"
       ]
     },
     "reporting": {
@@ -947,13 +948,10 @@
       "deps": [
         "agentcatalog",
         "artifact",
-        "chatsession",
         "modelconfig",
         "project",
-        "reference",
         "run",
         "sandbox",
-        "soloflow",
         "tokenledger",
         "workspacechanges"
       ]
@@ -991,6 +989,7 @@
         "history",
         "mcp",
         "modelconfig",
+        "project",
         "reference",
         "runtime",
         "sandbox",

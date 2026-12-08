@@ -17,7 +17,7 @@ type soloContextChange struct {
 }
 
 // writeContextChange persists the next native restart and transcript marker together.
-func (s *SoloService) writeContextChange(ctx context.Context, sessionID string, change soloContextChange, started time.Time) error {
+func (s *soloRows) writeContextChange(ctx context.Context, sessionID string, change soloContextChange, started time.Time) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row models.SoloSession
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("context_id").

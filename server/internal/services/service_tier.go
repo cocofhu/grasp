@@ -72,23 +72,3 @@ func AcceptServiceTier(db *gorm.DB, configurationID, modelID, tier string) error
 	_, err := resolveServiceTier("", &tier, configuredServiceTiers(db, configurationID, modelID))
 	return err
 }
-
-func (s *SoloService) serviceTiers(agent Agent, modelID string) []string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != models.ModelBindingConfiguration {
-		return []string{}
-	}
-	return configuredServiceTiers(s.db, agent.ModelBinding.ConfigurationID, modelID)
-}
-
-// ServiceTiers describes the session's next-turn model, including its
-// selected model group. It does not inherit a previous tool's capability.
-func (s *SoloService) ServiceTiers(row *models.SoloSession) []string {
-	if row == nil {
-		return []string{}
-	}
-	agent, err := s.sessionAgent(row)
-	if err != nil {
-		return []string{}
-	}
-	return s.serviceTiers(agent, chatModelID(row))
-}

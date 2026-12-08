@@ -300,29 +300,6 @@ func (s *SoloService) rememberAppliedRoute(id, configuration, model, effort, tie
 	}).Error
 }
 
-// chatModelID is the model the next turn should use. An old row that never
-// stored a current model still follows its opening model.
-func chatModelID(row *models.SoloSession) string {
-	if row == nil {
-		return ""
-	}
-	if row.CurrentModelSet {
-		return strings.TrimSpace(row.CurrentModelID)
-	}
-	return strings.TrimSpace(row.InitialModelID)
-}
-
-// appliedChatModelID is the model the sandbox chat was last given.
-func appliedChatModelID(row *models.SoloSession) string {
-	if row == nil {
-		return ""
-	}
-	if row.AppliedModelSet {
-		return strings.TrimSpace(row.AppliedModelID)
-	}
-	return strings.TrimSpace(row.InitialModelID)
-}
-
 // alignSessionModel pushes the session's current model to the sandbox when it
 // differs from the model already applied. Failure restores the previous model
 // and reports it to the open page. The in-flight turn is left alone; this runs
