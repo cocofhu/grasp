@@ -1,36 +1,30 @@
-import { artifactSource } from '@reference-source/artifact'
-import { githubDiscussionSource } from '@reference-source/githubDiscussion'
-import { githubIssueSource } from '@reference-source/githubIssue'
-import { githubPRSource } from '@reference-source/githubPR'
-import { soloSource } from '@reference-source/solo'
-import type { ReferenceSource, SourceTab } from '@reference-source/types'
+import { featurePlugins } from '@/plugins/registry.generated'
+import type { SourceTab } from '@/plugins/api/reference'
 
 export type ReferenceTab = 'all' | SourceTab
 
-export const referenceSources: readonly ReferenceSource[] = [
-  soloSource,
-  githubIssueSource,
-  githubPRSource,
-  githubDiscussionSource,
-  artifactSource,
-]
+export function referenceFeatureEnabled() {
+  return !!featurePlugins.reference
+}
 
-const byKind = new Map<string, ReferenceSource>(referenceSources.map((source) => [source.kind, source]))
-export const defaultGitHubReference = githubIssueSource
+export function defaultGitHubReference() {
+  return featurePlugins.reference?.defaultGitHubReference
+}
 
 export function referenceSource(kind: unknown) {
-  return typeof kind === 'string' ? byKind.get(kind) : undefined
+  if (typeof kind !== 'string') return undefined
+  return featurePlugins.reference?.sources.find((source) => source.kind === kind)
 }
 
 export function referenceSourceByTab(tab: ReferenceTab) {
-  return referenceSources.find((source) => source.tab === tab)
+  return featurePlugins.reference?.sources.find((source) => source.tab === tab)
 }
 
 export function githubReferenceSource(segment: string | undefined) {
-  if (segment === undefined) return defaultGitHubReference
-  return referenceSources.find((source) => source.githubSegment === segment)
+  if (segment === undefined) return defaultGitHubReference()
+  return featurePlugins.reference?.sources.find((source) => source.githubSegment === segment)
 }
 
 export function visibleReferenceSources(allowWorkspace: boolean) {
-  return referenceSources.filter((source) => allowWorkspace || !source.workspace)
+  return featurePlugins.reference?.sources.filter((source) => allowWorkspace || !source.workspace) ?? []
 }

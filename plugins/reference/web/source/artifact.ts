@@ -1,4 +1,4 @@
-import { artifactsClient } from '@/lib/api/clients/artifactsClient'
+import { artifactRawUrl } from '@/plugins/api/reference-ui'
 import { neutralTone, plainKey, titleLabel, type ReferenceSource } from './types'
 
 export const artifactSource: ReferenceSource = {
@@ -14,6 +14,6 @@ export const artifactSource: ReferenceSource = {
   tone: neutralTone,
   href: (ref) => {
     const revision = Number(ref.anchor)
-    return !ref.error && Number.isSafeInteger(revision) && revision > 0 ? artifactsClient.artifactRawUrl(ref.target, revision) : ''
+    return !ref.error && Number.isSafeInteger(revision) && revision > 0 ? artifactRawUrl(ref.target, revision) : ''
   },
 }

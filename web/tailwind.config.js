@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs'
+
+const registry = readFileSync(new URL('./src/plugins/registry.generated.ts', import.meta.url), 'utf8')
+const pluginContent = Array.from(
+  registry.matchAll(/^import .* from '\.\.\/\.\.\/\.\.\/plugins\/([a-z][a-z0-9-]*)\/web'$/gm),
+  ([, name]) => `../plugins/${name}/web/**/*.{vue,ts,js}`,
+)
+
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{vue,ts,js}', './e2e/**/*.{html,ts,vue,js}', '../plugins/reference/web/**/*.{vue,ts,js}'],
+  content: ['./index.html', './src/**/*.{vue,ts,js}', './e2e/**/*.{html,ts,vue,js}', ...pluginContent],
   theme: {
     borderRadius: {
       none: '0px',

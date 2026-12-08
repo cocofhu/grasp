@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '../ui/Icon.vue'
-import ReferenceChip from '@reference-ui/ReferenceChip.vue'
+import ReferenceChip from '@/components/solo/ReferenceChip.vue'
 import type { ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import type { MessageReference, QueueSteerMark } from '@/lib/api/apiTypes'
 

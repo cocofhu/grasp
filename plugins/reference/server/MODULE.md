@@ -4,7 +4,7 @@
 
 `reference` 属于「Solo 与会话」编排层。它为会话、工作流首页、运行对话和公开预览的输入区组织候选结果，在消息绑定时去重并限制数量，在回合开始时固定会话消息或产物版本。
 
-[`api`](api/SEAM.md) 定义来源、搜索参数、请求作用域和显示结果。[`module.go`](module.go) 显式登记五个来源。同一 GitHub 搜索 lane 返回 Issue 和 PR，Discussion 使用自己的 lane。调用方按原入口验证范围和身份，再把范围的 ID 和仓库快照传给引用模块。
+[`api`](../../../server/internal/reference/api/SEAM.md) 定义来源、搜索参数、请求作用域和显示结果。[`module.go`](module.go) 显式登记五个来源。同一 GitHub 搜索 lane 返回 Issue 和 PR，Discussion 使用自己的 lane。调用方按原入口验证范围和身份，再把范围的 ID 和仓库快照传给引用模块。
 
 ## 数据和调用方
 
@@ -14,4 +14,4 @@
 
 ## 验证
 
-在 `server/` 运行 `go test ./internal/reference/... ./internal/services ./internal/handlers ./internal/mcp/...`。共享契约检查来源生命周期和委托参数。HTTP 表征与原用例覆盖不同入口的范围限制、GitHub 查询行为、读取分页、已绑定产物版本和双语提示。前端已有 Picker、剪贴板、拖放、显示和浏览器用例经过同一入口。
+在 `plugins/reference/server/` 运行 `go test ./...` 验证插件契约，在核心 `server/` 运行 `go test ./internal/services ./internal/handlers ./internal/mcp/...` 验证现有入口。共享契约检查来源生命周期和委托参数。HTTP 表征与原用例覆盖不同入口的范围限制、GitHub 查询行为、读取分页、已绑定产物版本和双语提示。前端已有 Picker、剪贴板、拖放、显示和浏览器用例经过同一入口。

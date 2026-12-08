@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime/adapter/claudecode"
 	"github.com/cocofhu/grasp/internal/runtime/adapter/codebuddy"
@@ -36,6 +37,9 @@ func buildAgentProviders(host *mcp.Host, opts Options) map[models.AcpBackend]Exe
 	}
 	providers := map[models.AcpBackend]ExecProvider{}
 	for _, adapter := range newAgentAdapterRegistry[ExecProvider]().Entries() {
+		if _, enabled := modelrouting.CapabilityFor(string(adapter.Name)); !enabled {
+			continue
+		}
 		providers[models.AcpBackend(adapter.Name)] = adapter.Build(ctx, create)
 	}
 	return providers

@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
-import { referenceMoveAliases } from './vite-plugins/referenceMoveAliases'
 import { stripNovncSecureContext } from './vite-plugins/stripNovncSecureContext'
 
 // The app is served at root "/" everywhere. Under a approving preview sandbox it
@@ -20,7 +19,6 @@ export default defineConfig(({ command }) => {
       dedupe: ['vue', 'vue-i18n', 'vue-router'],
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
-        ...referenceMoveAliases,
       },
     },
     test: {

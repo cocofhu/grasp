@@ -22,10 +22,7 @@ export function parseGitHubReference(text: string): ReferenceInput | null {
 }
 type ReferenceInput = Pick<MessageReference, 'kind' | 'target' | 'revision'>
 
-/** The part of a reference the server accepts; everything else it resolves itself. */
-export function toReferenceInput({ kind, target, revision }: ReferenceInput): ReferenceInput {
-  return referenceSource(kind)?.pinsRevision && revision && revision > 0 ? { kind, target, revision } : { kind, target }
-}
+export { toReferenceInput } from '@/lib/api/referenceInput'
 
 export function referenceTargetKey(ref: ReferenceInput): string {
   return referenceSource(ref.kind)?.key(ref.target) ?? ref.target
@@ -49,7 +46,7 @@ export function parseGitHubReferences(text: string): { ref: ReferenceInput; raw:
 
 /** Chip text: a title or a GitHub target. */
 export function referenceLabel(ref: Pick<MessageReference, 'kind' | 'target' | 'title'>, defaultRepo = ''): string {
-  return (referenceSource(ref.kind) ?? defaultGitHubReference).label(ref, defaultRepo)
+  return (referenceSource(ref.kind) ?? defaultGitHubReference())?.label(ref, defaultRepo) ?? (ref.title || ref.target)
 }
 
 /**

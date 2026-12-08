@@ -18,7 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/reference"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/soloflow"
 
@@ -127,7 +127,7 @@ type SoloService struct {
 	github hostingapi.GitHubReferences
 	// pausedSandboxes dedupes paused status pushes until the resident recovers.
 	pausedSandboxes  map[uint]bool
-	referenceSources *reference.Module
+	referenceSources refapi.Module
 }
 
 type soloChat struct {

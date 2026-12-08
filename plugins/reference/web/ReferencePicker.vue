@@ -1,21 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
-import type { api } from '@/lib/api/api'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
-import FileTypeIcon from '@/components/chat/FileTypeIcon.vue'
-import { fileBadge, type FileBadge } from '@/lib/shared/artifactBadge'
-import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, MessageReference, ReferenceSearchLane, SoloReferenceCandidate } from '@/lib/api/apiTypes'
-import { useReferenceSearch, type GitHubStateFilter, type ReferenceScope, type ReferenceTab } from '@/lib/solo/useReferenceSearch'
-import { referenceIcon, referenceTone } from '@/lib/solo/referenceDisplay'
-import { referenceSources, visibleReferenceSources } from '@/lib/solo/referenceSources'
-import type { ReferenceSource } from '@reference-source/types'
-import { referenceTargetKey } from '@/lib/solo/referenceTokens'
+import {
+  fileBadge, FileTypeIcon, referenceIcon, referenceTone, referenceTargetKey, useReferenceSearch,
+  type ArtifactReferenceCandidate, type FileBadge, type GitHubReferenceCandidate, type GitHubStateFilter,
+  type MessageReference, type ReferenceScope, type ReferenceSearchLane, type ReferenceSource, type ReferenceTab,
+  type ScopedReferenceSearch, type SoloReferenceCandidate,
+} from '@/plugins/api/reference-ui'
+import { referenceSources } from './source'
+import { visibleReferenceSources } from '@/plugins/api/reference-ui'
 
 const props = withDefaults(defineProps<{
   /** An open session, the launch composer's picks, a workflow, or a run node. */
   scope: ReferenceScope
-  scopedSearch?: typeof api.searchSoloReferences
+  scopedSearch?: ScopedReferenceSearch
   allowWorkspace?: boolean
   query: string
   /** Targets already picked in this message; hidden from the list. */

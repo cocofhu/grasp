@@ -7,6 +7,31 @@
 # 需要 CGO(go-sqlite3)。运行阶段用 node:20-bookworm-slim:既有 glibc/SQLite
 # 运行时依赖,也提供 node 供 set_plan 做 Mermaid 11.x 语法校验。
 
+# --- 构建时选择 ---
+FROM golang:1.26-bookworm AS feature-selection
+WORKDIR /src/server
+ENV GOPROXY=https://goproxy.cn,direct \
+    GOSUMDB=sum.golang.google.cn
+ARG GRASP_PLUGINS=plugins.yaml
+COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
+COPY plugins/ /src/plugins/
+COPY codingtools/ /src/codingtools/
+COPY server/go.mod server/go.sum server/modules.json ./
+COPY server/cmd/gen-plugins/ ./cmd/gen-plugins/
+COPY server/cmd/gen-codingtools/ ./cmd/gen-codingtools/
+COPY server/internal/buildmanifest/ ./internal/buildmanifest/
+COPY server/internal/modelrouting/enums.go ./internal/modelrouting/enums.go
+COPY web/src/locales/en/pages.json /src/web/src/locales/en/pages.json
+COPY web/src/locales/zh-CN/pages.json /src/web/src/locales/zh-CN/pages.json
+COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
+COPY sandbox-gateway/sandbox/Dockerfile sandbox-gateway/sandbox/IMAGE_LEVEL /src/sandbox-gateway/sandbox/
+COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandbox/scripts/install-agent.sh
+COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
+RUN mkdir -p internal/envauth internal/runtime internal/clicatalog \
+        /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
+    && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" \
+    && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"
+
 # --- Web (Vite) 构建 ---
 # Node 24 与 ci-web 对齐。commander 15 要求 >=22.12；js-beautify 2 带上的
 # nopt 10 要求 ^24.15，浮动标签 node:24 当前满足。运行阶段仍是 Node 20。
@@ -25,6 +50,9 @@ RUN npm ci --no-audit --no-fund --registry=https://registry.npmjs.org \
       --replace-registry-host=always \
       --fetch-retries=2 --fetch-retry-maxtimeout=30000 --fetch-timeout=120000
 COPY web/ ./
+COPY plugins/ /src/plugins/
+COPY --from=feature-selection /src/web/src/plugins/registry.generated.ts ./src/plugins/registry.generated.ts
+COPY --from=feature-selection /src/web/src/data/codingtools.generated.json ./src/data/codingtools.generated.json
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
 # Sibling of /src/web, matching the frontend import of the Go effort catalog.
 COPY server/internal/modelrouting/provider_efforts.json /src/server/internal/modelrouting/provider_efforts.json
@@ -49,16 +77,23 @@ COPY --from=sandbox-runtime /out/sandbox-runtime.tgz /
 
 # --- Go 构建 ---
 FROM golang:1.26-bookworm AS build
-WORKDIR /src
+WORKDIR /src/server
 # 国内直连 proxy.golang.org / sum.golang.org 易超时(与 Dockerfile.dev 一致),
 # 走七牛 goproxy.cn + Google 中国区校验和镜像。
 ENV GOPROXY=https://goproxy.cn,direct \
     GOSUMDB=sum.golang.google.cn
 COPY server/go.mod server/go.sum ./
+COPY plugins/ /src/plugins/
 RUN go mod download
 COPY server/ .
+COPY --from=feature-selection /src/server/cmd/server/plugins_gen.go ./cmd/server/plugins_gen.go
+COPY --from=feature-selection /src/server/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
+COPY --from=feature-selection /src/server/internal/modelrouting/codingtools_gen.go ./internal/modelrouting/codingtools_gen.go
+COPY --from=feature-selection /src/server/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go
+COPY --from=feature-selection /src/server/internal/runtime/codingtools_gen.go ./internal/runtime/codingtools_gen.go
+COPY --from=feature-selection /src/server/internal/clicatalog/codingtools_gen.go ./internal/clicatalog/codingtools_gen.go
 # 前端产物随二进制由 Go 进程从文件系统服务(非 go:embed)。
-COPY --from=web-builder /src/web/dist ./web/dist
+COPY --from=web-builder /src/web/dist /src/web/dist
 # Optional revision stamp for the overview-page service commit badge.
 # Production images have no .git (root .dockerignore); pass GIT_COMMIT or
 # GITHUB_SHA as build-arg. Empty args still produce a working binary.

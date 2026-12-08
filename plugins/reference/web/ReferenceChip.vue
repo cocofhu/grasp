@@ -3,10 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
-import type { MessageReference } from '@/lib/api/apiTypes'
-import { referenceHref, referenceIcon, referenceTone } from '@/lib/solo/referenceDisplay'
-import { referenceLabel } from '@/lib/solo/referenceTokens'
-import { startReferenceDrag } from '@/lib/solo/referenceDrag'
+import { referenceHref, referenceIcon, referenceTone, referenceLabel, startReferenceDrag, type MessageReference } from '@/plugins/api/reference-ui'
 
 const props = defineProps<{
   reference: MessageReference

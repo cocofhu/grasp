@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const search = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/api', () => ({ api: { searchSoloReferences: search } }))
 
-import ReferencePicker from '@reference-ui/ReferencePicker.vue'
+import ReferencePicker from './ReferencePicker.vue'
 import pages from '@/locales/zh-CN/pages.json'
 
 const session = (i: number) => ({ kind: 'solo', target: `s${i}`, title: `会话 ${i}`, status: 'running', lastActiveAt: '2026-10-30T10:00:00Z' })

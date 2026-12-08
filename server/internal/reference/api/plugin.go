@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -94,7 +93,7 @@ const (
 	DiscussionLane = conversationwire.DiscussionLane
 	ArtifactLane   = conversationwire.ArtifactLane
 
-	ArtifactDeleted = models.ReferenceErrorDeleted
+	ArtifactDeleted = conversationwire.ReferenceErrorDeleted
 )
 
 func UnsupportedLane(q SearchQuery) error {

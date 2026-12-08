@@ -56,6 +56,7 @@ services:
       GRASP_SANDBOX_RUNTIME_BUNDLE: /sandbox-runtime/sandbox-runtime.tgz
     volumes:
       - ./server:/app
+      - ./plugins:/plugins:ro
       - ./.devdata/sandbox-runtime:/sandbox-runtime:ro
       # data 里放 skill profiles(agent.json 等),UI 保存 Agent 时要写回,故可写。
       - ./data:/app/data
@@ -112,6 +113,7 @@ services:
       CHOKIDAR_INTERVAL: "400"
     volumes:
       - ./web:/web
+      - ./plugins:/plugins:ro
       - web-node-modules:/web/node_modules
       # Same catalog the Go server embeds. The dev image only mounts web/, so
       # the relative import would otherwise resolve to a missing /server path.
