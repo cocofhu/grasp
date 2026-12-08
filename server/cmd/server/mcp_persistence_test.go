@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/history"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,7 +77,7 @@ func TestSoloHistoryMCPRestoresScopeAndRevokesOldSandbox(t *testing.T) {
 	host := mcp.NewHost(artifact.NewLegacyService(db))
 	host.AddScopeSource(services.SandboxScopes(db, agents))
 	wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
-	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
+	host.SetConversationHistoryProvider(history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := preview.SoloMCPBinding(runID)
 		return row, ok
 	}))

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/history"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,10 +167,10 @@ func soloTurnTexts(l lang.Tag) []string {
 	return out
 }
 
-func historyToolErrors(t *testing.T, l lang.Tag, svc *ConversationHistoryService) []string {
+func historyToolErrors(t *testing.T, l lang.Tag, svc *history.Service) []string {
 	t.Helper()
 	var out []string
-	_, err := (&ConversationHistoryService{}).ReadConversationHistory("x", mcp.ConversationHistoryRequest{Language: l})
+	_, err := (&history.Service{}).ReadConversationHistory("x", mcp.ConversationHistoryRequest{Language: l})
 	out = append(out, err.Error())
 	_, err = historytest.ArtifactRevision(l, models.MessageReference{})
 	out = append(out, err.Error())

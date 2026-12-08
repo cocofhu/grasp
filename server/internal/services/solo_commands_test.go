@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	historymodule "github.com/cocofhu/grasp/internal/history"
 	"slices"
 	"strings"
 	"testing"
@@ -117,7 +118,7 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history := NewConversationHistoryService(db, func(string) (sandboxapi.PreviewBinding, bool) {
+	history := historymodule.New(db, func(string) (sandboxapi.PreviewBinding, bool) {
 		return sandboxapi.PreviewBinding{ID: sandbox.ID, RunID: sandbox.RunID, ThreadID: sandbox.ThreadID, Profile: sandbox.Profile, Solo: sandbox.Purpose == models.SandboxPurposeSolo}, true
 	})
 	page, err := history.ReadConversationHistory(sandbox.RunID, mcp.ConversationHistoryRequest{View: "messages"})

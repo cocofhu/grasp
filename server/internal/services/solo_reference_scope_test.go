@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	historymodule "github.com/cocofhu/grasp/internal/history"
 	"strings"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func TestRunReferencesPinAndRead(t *testing.T) {
 	// Messages after the pin stay out of the snapshot.
 	seedSoloMessages(t, db, "older", time.Now(), models.SoloMessage{ID: "y3", Role: "user", Content: "引用之后"})
 
-	history := NewConversationHistoryService(db, func(string) (sandboxapi.PreviewBinding, bool) { return sandboxapi.PreviewBinding{}, false })
+	history := historymodule.New(db, func(string) (sandboxapi.PreviewBinding, bool) { return sandboxapi.PreviewBinding{}, false })
 	page, err := history.ReadReference("run-ref", "ref-a", mcp.ConversationHistoryRequest{View: "messages"})
 	if err != nil || page.Ref != "ref-a" || len(page.Messages) != 2 || page.Messages[1].ID != "y2" {
 		t.Fatalf("read pinned: %+v %v", page, err)

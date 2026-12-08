@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/history"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, models.Sandbox) {
+func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, models.Sandbox) {
 	t.Helper()
 	db := newTestDB(t)
 	sb := models.Sandbox{ID: 901, Name: "history-sandbox", RunID: "current-generation", ThreadID: "current-thread", Profile: "dev", Purpose: models.SandboxPurposeSolo, Status: "running"}
@@ -27,7 +28,7 @@ func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gor
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := NewConversationHistoryService(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
+	svc := history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		return sandboxapi.PreviewBinding{ID: sb.ID, RunID: sb.RunID, ThreadID: sb.ThreadID, Profile: sb.Profile, Solo: sb.Purpose == models.SandboxPurposeSolo}, runID == sb.RunID
 	})
 	return svc, db, sb
