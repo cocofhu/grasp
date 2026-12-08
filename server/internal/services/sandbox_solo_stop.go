@@ -4,28 +4,7 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
-
-// ErrSoloSandboxGone means the stopped sandbox resource no longer exists, so
-// its workspace must come from the backup archive.
-var ErrSoloSandboxGone = sandboxapi.ErrSoloSandboxGone
-
-// soloHandle returns an SSH handle to a running Solo sandbox.
-func (s *SandboxService) soloHandle(ctx context.Context, id uint) (*sandbox.Sandbox, error) {
-	s.mu.Lock()
-	live := s.live[id]
-	s.mu.Unlock()
-	if live != nil && live.sb != nil {
-		return live.sb, nil
-	}
-	row, err := s.Get(id)
-	if err != nil {
-		return nil, err
-	}
-	return s.mgr.AttachNoEnsure(ctx, row.Name)
-}
 
 // ResumeSolo restores the common sandbox recovery point, then reconnects the
 // Solo resident. Process memory survives only with a snapshot provider.

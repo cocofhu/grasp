@@ -36,46 +36,6 @@ type SoloSandboxOpts struct {
 	// Restore replaces the repository clone with a stopped workspace archive.
 }
 
-// SetSoloSandboxDestroyHook registers a callback for purpose=solo teardown,
-// so sessions whose sandbox was removed elsewhere stop showing as running.
-func (s *SandboxService) SetSoloSandboxDestroyHook(fn func(sandboxID uint)) {
-	s.mu.Lock()
-	s.soloOnDestroy = fn
-	s.mu.Unlock()
-}
-
-func (s *SandboxService) SetSoloSandboxRecoveredHook(fn func(sandboxID uint)) {
-	s.mu.Lock()
-	s.soloOnRecovered = fn
-	s.mu.Unlock()
-}
-
-// SetSoloSandboxPausedHook registers a callback for running residents the
-// provider paused (exited/stopped) without a user stop.
-func (s *SandboxService) SetSoloSandboxPausedHook(fn func(sandboxID uint)) {
-	s.mu.Lock()
-	s.soloOnPaused = fn
-	s.mu.Unlock()
-}
-
-func (s *SandboxService) invokeSoloPausedHook(id uint) {
-	s.mu.Lock()
-	fn := s.soloOnPaused
-	s.mu.Unlock()
-	if fn != nil {
-		fn(id)
-	}
-}
-
-func (s *SandboxService) invokeSoloDestroyHook(id uint) {
-	s.mu.Lock()
-	fn := s.soloOnDestroy
-	s.mu.Unlock()
-	if fn != nil {
-		fn(id)
-	}
-}
-
 // OpenSoloSandbox creates a resident sandbox for a Solo session. It returns
 // the "creating" row immediately; the container starts in the background and
 // OnReady / OnFail report the outcome.

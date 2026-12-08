@@ -12,6 +12,11 @@ import (
 func NewSandboxService(db *gorm.DB, mgr *sandbox.Manager, skills *AgentService, host *mcp.Host, opts SandboxOptions, ledger ledgerapi.Writer) *SandboxService {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
+	s.soloResident = soloResidentPorts{
+		appliedAgent: s.appliedSoloAgent,
+		platformMCP:  s.soloPlatformSpecs,
+		reconcile:    s.reconcileSoloSandbox,
+	}
 	s.launcher = sandboxLaunchAdapter{service: s}
 	s.removeResident = (sandboxops.Remover{
 		LockResident: s.lockSoloRecovery, Load: s.loadRemoval,

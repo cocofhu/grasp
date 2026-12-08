@@ -42,7 +42,7 @@ func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spe
 	if session.Status == models.SoloStatusClosed {
 		return sandbox.Spec{}, errors.New("session has been cancelled")
 	}
-	agent, err := s.appliedSoloAgent(row, nil, agent)
+	agent, err := s.soloResident.appliedAgent(row, nil, agent)
 	if err != nil {
 		return sandbox.Spec{}, err
 	}
@@ -52,7 +52,7 @@ func (s *SandboxService) prepareRecoveryInputs(row *models.Sandbox) (sandbox.Spe
 		InitialChatReasoningEffort: &session.AppliedReasoningEffort,
 		InitialChatServiceTier:     &session.AppliedServiceTier,
 	}
-	prepared, err := s.prepareAgentContainer(row.Profile, row.ThreadID, row.RunID, row.Token, row.Name, s.soloPlatformSpecs(row), agent, extra)
+	prepared, err := s.prepareAgentContainer(row.Profile, row.ThreadID, row.RunID, row.Token, row.Name, s.soloResident.platformMCP(row), agent, extra)
 	if err != nil {
 		return sandbox.Spec{}, err
 	}

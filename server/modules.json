@@ -839,7 +839,6 @@
         "modelconfig",
         "preview",
         "solo",
-        "soloflow",
         "tokenledger",
         "workflow",
         "workspacechanges"
@@ -883,6 +882,7 @@
         "runtime",
         "sandbox",
         "solo",
+        "soloflow",
         "tokenledger",
         "workflow"
       ]

@@ -174,7 +174,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 		return nil, nil, errSandboxSwitching
 	}
 	agent, _ := s.skills.Get(row.Profile)
-	effective, err := s.appliedSoloAgent(&row, ls, s.effectiveAgent(agent))
+	effective, err := s.soloResident.appliedAgent(&row, ls, s.effectiveAgent(agent))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -195,7 +195,7 @@ func (s *SandboxService) ensureConnected(ctx context.Context, id uint) (*liveSan
 	sb, acp, err := s.launcher.ReconnectResident(ctx, residentReconnectTarget{
 		ID: id, Name: row.Name, Password: row.Token, Profile: row.Profile, Agent: agent,
 		NotRunning:  func() error { return errSandboxNotRunning(string(row.Status)) },
-		PlatformMCP: func() []sandbox.MCPServerSpec { return s.soloPlatformSpecs(&row) },
+		PlatformMCP: func() []sandbox.MCPServerSpec { return s.soloResident.platformMCP(&row) },
 		Language:    func() lang.Tag { return s.soloLanguage(&row) },
 	})
 	if err != nil {
@@ -346,7 +346,7 @@ func (s *SandboxService) ReconcileOnStartup(ctx context.Context, adopted map[str
 			s.reconcileRunSandbox(ctx, row, adopted[row.Name], tracked)
 			continue
 		}
-		s.reconcileSoloSandbox(ctx, row, tracked, protectedCorr)
+		s.soloResident.reconcile(ctx, row, tracked, protectedCorr)
 	}
 	// Recycle managed gateway sandboxes with no surviving local Name (g1.3).
 	managed, err := s.mgr.ListManaged(ctx)

@@ -1,0 +1,84 @@
+package services
+
+import (
+	"context"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+)
+
+// SetSoloSandboxDestroyHook registers a callback for purpose=solo teardown,
+// so sessions whose sandbox was removed elsewhere stop showing as running.
+func (s *SandboxService) SetSoloSandboxDestroyHook(fn func(sandboxID uint)) {
+	s.mu.Lock()
+	s.soloOnDestroy = fn
+	s.mu.Unlock()
+}
+
+func (s *SandboxService) SetSoloSandboxRecoveredHook(fn func(sandboxID uint)) {
+	s.mu.Lock()
+	s.soloOnRecovered = fn
+	s.mu.Unlock()
+}
+
+// SetSoloSandboxPausedHook registers a callback for running residents the
+// provider paused (exited/stopped) without a user stop.
+func (s *SandboxService) SetSoloSandboxPausedHook(fn func(sandboxID uint)) {
+	s.mu.Lock()
+	s.soloOnPaused = fn
+	s.mu.Unlock()
+}
+
+func (s *SandboxService) invokeSoloPausedHook(id uint) {
+	s.mu.Lock()
+	fn := s.soloOnPaused
+	s.mu.Unlock()
+	if fn != nil {
+		fn(id)
+	}
+}
+
+func (s *SandboxService) invokeSoloDestroyHook(id uint) {
+	s.mu.Lock()
+	fn := s.soloOnDestroy
+	s.mu.Unlock()
+	if fn != nil {
+		fn(id)
+	}
+}
+
+// ErrSoloSandboxGone means the stopped sandbox resource no longer exists, so
+// its workspace must come from the backup archive.
+var ErrSoloSandboxGone = sandboxapi.ErrSoloSandboxGone
+
+// soloHandle returns an SSH handle to a running Solo sandbox.
+func (s *SandboxService) soloHandle(ctx context.Context, id uint) (*sandbox.Sandbox, error) {
+	s.mu.Lock()
+	live := s.live[id]
+	s.mu.Unlock()
+	if live != nil && live.sb != nil {
+		return live.sb, nil
+	}
+	row, err := s.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	return s.mgr.AttachNoEnsure(ctx, row.Name)
+}
+
+// soloRouteOps keeps the workspace-preserving operation separate from session
+// selection. The Solo FIFO invokes it only before a new turn starts.
+type soloRouteOps interface {
+	SwitchTool(context.Context, *sandbox.Sandbox, sandbox.Spec, []string) error
+	Ready(context.Context, *sandbox.Sandbox) error
+	Connect(context.Context, *sandbox.Sandbox, []sandbox.MCPServerSpec, lang.Tag) (*sandbox.ACPClient, error)
+}
+
+// soloResidentPorts uses the Solo-specific policy while manipulating the shared resident.
+type soloResidentPorts struct {
+	appliedAgent func(*models.Sandbox, *liveSandbox, Agent) (Agent, error)
+	platformMCP  func(*models.Sandbox) []sandbox.MCPServerSpec
+	reconcile    func(context.Context, *models.Sandbox, map[string]bool, map[string]bool)
+}

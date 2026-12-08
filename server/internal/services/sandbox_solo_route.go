@@ -16,16 +16,9 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/soloflow"
 	"gorm.io/gorm"
 )
-
-// soloRouteOps keeps the workspace-preserving operation separate from session
-// selection. The Solo FIFO invokes it only before a new turn starts.
-type soloRouteOps interface {
-	SwitchTool(context.Context, *sandbox.Sandbox, sandbox.Spec, []string) error
-	Ready(context.Context, *sandbox.Sandbox) error
-	Connect(context.Context, *sandbox.Sandbox, []sandbox.MCPServerSpec, lang.Tag) (*sandbox.ACPClient, error)
-}
 
 type liveSoloRouteOps struct{ manager *sandbox.Manager }
 
@@ -222,99 +215,53 @@ func (s *SandboxService) alignSoloModelRoute(ctx context.Context, id uint, agent
 	if ops == nil {
 		ops = liveSoloRouteOps{s.mgr}
 	}
-	// Persist the handoff obligation before native-session state can be lost.
-	// A process exit between re-prime and reconnect must not skip history when
-	// the retained sandbox is attached on the next request.
-	if err := s.db.Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ?", row.ThreadID, id).Update("model_context_pending", true).Error; err != nil {
-		_ = os.RemoveAll(prepared.spec.ConfigHome)
-		return false, prompts.NewError(prompts.StatusRouteHandoffSaveFailed, prompts.Args{"Detail": err})
+	handoff := soloflow.RouteHandoff{
+		Next:       soloflow.RouteBundle{Spec: prepared.spec, Servers: prepared.specs},
+		Previous:   soloflow.RouteBundle{Spec: previous.spec, Servers: previous.specs},
+		CanRestore: rollbackAvailable,
+		Language:   func() lang.Tag { return session.Language() },
+		Sandbox:    func() *sandbox.Sandbox { return ls.sb },
+		SwitchTool: ops.SwitchTool,
+		Ready:      ops.Ready,
+		Connect:    ops.Connect,
+		MarkHandoff: func() error {
+			return s.db.Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ?", row.ThreadID, id).Update("model_context_pending", true).Error
+		},
+		DetachClient: func() *sandbox.ACPClient {
+			s.mu.Lock()
+			closing := ls.acp
+			ls.acp = nil
+			s.mu.Unlock()
+			return closing
+		},
+		SaveRoute: func() error {
+			return s.saveSoloRoute(id, row.ThreadID, modelFingerprint, ls.sb)
+		},
+		Install: func(acp *sandbox.ACPClient) {
+			oldHome := ls.home
+			s.mu.Lock()
+			ls.acp, ls.prepared, ls.home = acp, prepared, prepared.spec.ConfigHome
+			ls.soloRouteAgent = &agent
+			ls.modelBindingFingerprint = modelFingerprint
+			s.mu.Unlock()
+			s.codex.RegisterApplied(id, ls.sb, prepared.codexCredentialID, prepared.backend, prepared.spec.ConfigRoot, prepared.codexVersion)
+			if oldHome != "" && oldHome != ls.home {
+				_ = os.RemoveAll(oldHome)
+			}
+		},
+		RestoreClient: func(restored *sandbox.ACPClient) {
+			s.mu.Lock()
+			ls.acp = restored
+			s.mu.Unlock()
+		},
+		RememberRestore: func() error { return s.rememberSoloEndpoint(id, ls.sb) },
+		Invalidate:      func() { s.invalidateSoloRoute(id, ls) },
 	}
-	// Detach before closing: every exit below either installs a new client or
-	// leaves none, never the closed one.
-	s.mu.Lock()
-	closing := ls.acp
-	ls.acp = nil
-	s.mu.Unlock()
-	if closing != nil {
-		closing.Close()
-	}
-	apply := func(applyCtx context.Context, target, old *preparedAgentContainer) (*sandbox.ACPClient, error) {
-		keys := append(sandbox.ReprimeEnvKeys(old.spec), runtime.ModelRoutingEnvKeys()...)
-		keys = append(keys, "AGENT_PROVIDER", "CONFIG_ROOT", "CODEX_HOME", runtime.EnvACPBridgeReasoningEffort, runtime.EnvACPBridgeServiceTier)
-		if err := ops.SwitchTool(applyCtx, ls.sb, target.spec, keys); err != nil {
-			return nil, err
-		}
-		if err := ops.Ready(applyCtx, ls.sb); err != nil {
-			return nil, err
-		}
-		acp, err := ops.Connect(applyCtx, ls.sb, target.specs, session.Language())
-		if err != nil {
-			return nil, err
-		}
-		return acp, nil
-	}
-	// recoverFrom re-applies the previous tool when a rollback bundle exists, or
-	// invalidates the route when none does, and always releases the target's
-	// host config. Rollback runs detached from the caller's cancellation so an
-	// abandoned request cannot leave the tool half-applied.
-	recoverFrom := func(stage soloRouteStage, cause error) error {
-		if !rollbackAvailable {
-			s.invalidateSoloRoute(id, ls)
-			_ = os.RemoveAll(prepared.spec.ConfigHome)
-			return prompts.NewError(stage.noRollback, prompts.Args{"Detail": cause})
-		}
-		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
-		restored, rollbackErr := apply(rollbackCtx, previous, prepared)
-		cancel()
-		s.mu.Lock()
-		ls.acp = restored
-		s.mu.Unlock()
-		if rollbackErr == nil {
-			rollbackErr = s.rememberSoloEndpoint(id, ls.sb)
-		}
-		_ = os.RemoveAll(prepared.spec.ConfigHome)
-		if rollbackErr != nil {
-			s.invalidateSoloRoute(id, ls)
-			return prompts.NewError(stage.rollbackFailed, prompts.Args{"Detail": cause})
-		}
-		return prompts.NewError(stage.restored, prompts.Args{"Detail": cause})
-	}
-	acp, err := apply(ctx, prepared, previous)
-	if err != nil {
-		return false, recoverFrom(soloRouteSwitchFailed, err)
-	}
-	if err := s.saveSoloRoute(id, row.ThreadID, modelFingerprint, ls.sb); err != nil {
-		acp.Close()
-		return false, recoverFrom(soloRouteSaveFailed, err)
-	}
-	oldHome := ls.home
-	s.mu.Lock()
-	ls.acp, ls.prepared, ls.home = acp, prepared, prepared.spec.ConfigHome
-	ls.soloRouteAgent = &agent
-	ls.modelBindingFingerprint = modelFingerprint
-	s.mu.Unlock()
-	s.codex.RegisterApplied(id, ls.sb, prepared.codexCredentialID, prepared.backend, prepared.spec.ConfigRoot, prepared.codexVersion)
-	if oldHome != "" && oldHome != ls.home {
-		_ = os.RemoveAll(oldHome)
+	if err := handoff.Apply(ctx); err != nil {
+		return false, err
 	}
 	return true, nil
 }
-
-// soloRouteStage keeps each failure stage's own user-facing wording.
-type soloRouteStage struct{ noRollback, rollbackFailed, restored prompts.Key }
-
-var (
-	soloRouteSwitchFailed = soloRouteStage{
-		noRollback:     prompts.StatusRouteSwitchNoRollback,
-		rollbackFailed: prompts.StatusRouteSwitchRollbackFailed,
-		restored:       prompts.StatusRouteSwitchRestored,
-	}
-	soloRouteSaveFailed = soloRouteStage{
-		noRollback:     prompts.StatusRouteSaveNoRollback,
-		rollbackFailed: prompts.StatusRouteSaveRollbackFailed,
-		restored:       prompts.StatusRouteSaveRestored,
-	}
-)
 
 func (s *SandboxService) saveSoloRoute(id uint, threadID, modelFingerprint string, sb *sandbox.Sandbox) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
