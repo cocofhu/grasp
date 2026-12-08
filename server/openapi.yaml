@@ -75,6 +75,197 @@ tags:
     description: Workspace SSH gateway connection information
 
 paths:
+  /assets/{filepath}:
+    servers: [{url: /}]
+    parameters: &platformStaticPathParameters
+      - name: filepath
+        in: path
+        required: true
+        description: Asset path relative to the mount, including nested path segments.
+        schema: {type: string}
+      - {$ref: '#/components/parameters/ArtifactRange'}
+      - {$ref: '#/components/parameters/ArtifactIfRange'}
+      - {$ref: '#/components/parameters/ArtifactIfMatch'}
+      - {$ref: '#/components/parameters/ArtifactIfNoneMatch'}
+      - {$ref: '#/components/parameters/ArtifactIfModifiedSince'}
+      - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
+    get:
+      operationId: getWorkspaceStaticAsset
+      tags: [http]
+      summary: Read a built workspace asset
+      description: Static files support byte ranges and date-based cache validation using the file modification time.
+      responses: &platformStaticGetResponses
+        '200':
+          description: Bytes of the requested file. The media type is selected from the file extension or the file content.
+          headers: &platformStaticFullHeaders
+            Access-Control-Allow-Origin: &platformStaticAllowOrigin
+              schema: {type: string, enum: ['*']}
+            Access-Control-Allow-Methods: &platformStaticAllowMethods
+              schema: {type: string, enum: ['GET,POST,PUT,DELETE,OPTIONS']}
+            Access-Control-Allow-Headers: &platformStaticAllowHeaders
+              schema: {type: string, enum: ['Content-Type, Authorization']}
+            Content-Length: &platformStaticLength
+              schema: {type: integer, format: int64}
+            Last-Modified: &platformStaticFileDate
+              description: File modification time in HTTP-date format.
+              schema: {type: string}
+            Accept-Ranges:
+              schema: {type: string, enum: [bytes]}
+          content:
+            '*/*':
+              schema: {type: string, format: binary}
+        '206':
+          description: The selected range of bytes, or multipart bytes with each part's own range.
+          headers: &platformStaticPartialHeaders
+            <<: *platformStaticFullHeaders
+            Content-Range:
+              description: Byte range of a single-range response.
+              schema: {type: string}
+          content:
+            '*/*':
+              schema: {type: string, format: binary}
+            multipart/byteranges:
+              schema: {type: string, format: binary}
+        '301': &platformStaticDirectoryRedirect
+          description: Redirect to the canonical directory path with the trailing slash.
+          headers:
+            Access-Control-Allow-Origin: *platformStaticAllowOrigin
+            Access-Control-Allow-Methods: *platformStaticAllowMethods
+            Access-Control-Allow-Headers: *platformStaticAllowHeaders
+            Location:
+              description: Relative URL of the canonical directory.
+              schema: {type: string}
+        '304': &platformStaticNotModified
+          description: The file meets the cache precondition. The body is empty.
+          headers: &platformStaticConditionalHeaders
+            Access-Control-Allow-Origin: *platformStaticAllowOrigin
+            Access-Control-Allow-Methods: *platformStaticAllowMethods
+            Access-Control-Allow-Headers: *platformStaticAllowHeaders
+            Last-Modified: *platformStaticFileDate
+        '404':
+          description: The file is missing or the directory has no index.
+          headers: &platformStaticMissingHeaders
+            <<: *platformStaticConditionalHeaders
+            Content-Length: *platformStaticLength
+          content:
+            text/plain:
+              schema: {type: string}
+            text/html:
+              schema: {type: string}
+        '412': &platformStaticPreconditionFailed
+          description: A file precondition failed. The body is empty.
+          headers: *platformStaticConditionalHeaders
+        '416': &platformStaticBadRange
+          description: The byte range is invalid or does not overlap the file.
+          headers: &platformStaticRangeErrorHeaders
+            Access-Control-Allow-Origin: *platformStaticAllowOrigin
+            Access-Control-Allow-Methods: *platformStaticAllowMethods
+            Access-Control-Allow-Headers: *platformStaticAllowHeaders
+            Content-Length: *platformStaticLength
+            Content-Range:
+              description: File length when the requested range does not overlap it.
+              schema: {type: string}
+            X-Content-Type-Options: &platformStaticNoSniff
+              schema: {type: string, enum: [nosniff]}
+          content:
+            text/plain:
+              schema: {type: string}
+    head:
+      operationId: headWorkspaceStaticAsset
+      tags: [http]
+      summary: Read headers for a built workspace asset
+      responses: &platformStaticHeadResponses
+        '200':
+          description: Headers for the full file.
+          headers: *platformStaticFullHeaders
+        '206':
+          description: Headers for a single or multipart byte range.
+          headers: *platformStaticPartialHeaders
+        '301': *platformStaticDirectoryRedirect
+        '304': *platformStaticNotModified
+        '404':
+          description: The file is missing or the directory has no index.
+          headers: *platformStaticMissingHeaders
+        '412': *platformStaticPreconditionFailed
+        '416': &platformStaticHeadBadRange
+          description: The byte range is invalid or does not overlap the file.
+          headers: *platformStaticRangeErrorHeaders
+  /fonts/{filepath}:
+    servers: [{url: /}]
+    parameters: *platformStaticPathParameters
+    get:
+      operationId: getWorkspaceStaticFont
+      tags: [http]
+      summary: Read a self-hosted workspace font
+      responses: *platformStaticGetResponses
+    head:
+      operationId: headWorkspaceStaticFont
+      tags: [http]
+      summary: Read headers for a self-hosted workspace font
+      responses: *platformStaticHeadResponses
+  /favicon.ico:
+    servers: [{url: /}]
+    parameters:
+      - {$ref: '#/components/parameters/ArtifactRange'}
+      - {$ref: '#/components/parameters/ArtifactIfRange'}
+      - {$ref: '#/components/parameters/ArtifactIfMatch'}
+      - {$ref: '#/components/parameters/ArtifactIfNoneMatch'}
+      - {$ref: '#/components/parameters/ArtifactIfModifiedSince'}
+      - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
+    get:
+      operationId: getWorkspaceFavicon
+      tags: [http]
+      summary: Read the workspace favicon
+      responses:
+        '200':
+          description: Bytes of the workspace icon.
+          headers: *platformStaticFullHeaders
+          content:
+            image/vnd.microsoft.icon:
+              schema: {type: string, format: binary}
+            image/x-icon:
+              schema: {type: string, format: binary}
+        '206':
+          description: The selected icon range or multipart byte ranges.
+          headers: *platformStaticPartialHeaders
+          content:
+            image/vnd.microsoft.icon:
+              schema: {type: string, format: binary}
+            image/x-icon:
+              schema: {type: string, format: binary}
+            multipart/byteranges:
+              schema: {type: string, format: binary}
+        '304': *platformStaticNotModified
+        '404':
+          description: The built favicon file is missing.
+          headers: &platformFaviconMissingHeaders
+            Access-Control-Allow-Origin: *platformStaticAllowOrigin
+            Access-Control-Allow-Methods: *platformStaticAllowMethods
+            Access-Control-Allow-Headers: *platformStaticAllowHeaders
+            Content-Length: *platformStaticLength
+            X-Content-Type-Options: *platformStaticNoSniff
+          content:
+            text/plain:
+              schema: {type: string}
+        '412': *platformStaticPreconditionFailed
+        '416': *platformStaticBadRange
+    head:
+      operationId: headWorkspaceFavicon
+      tags: [http]
+      summary: Read headers for the workspace favicon
+      responses:
+        '200':
+          description: Headers for the full icon.
+          headers: *platformStaticFullHeaders
+        '206':
+          description: Headers for a single or multipart byte range.
+          headers: *platformStaticPartialHeaders
+        '304': *platformStaticNotModified
+        '404':
+          description: The built favicon file is missing.
+          headers: *platformFaviconMissingHeaders
+        '412': *platformStaticPreconditionFailed
+        '416': *platformStaticHeadBadRange
   /blobs/{id}:
     parameters:
       - name: id
