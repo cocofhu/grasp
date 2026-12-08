@@ -2,12 +2,13 @@ package services
 
 import (
 	"context"
+	"encoding/json"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
@@ -54,9 +55,42 @@ func (s *soloRows) MessagePage(id, user, before string, limit int) (SoloMessageP
 	return SoloMessagePage{Messages: rows, HasMore: more}, err
 }
 
-type SoloPreviewMessage = soloapi.PreviewMessage
+// SoloPreviewMessage carries the stored values used by the shared transcript.
+type SoloPreviewMessage struct {
+	ID            string
+	Role          models.SoloMessageRole
+	Content       string
+	Status        models.SoloMessageStatus
+	CreatedAt     time.Time
+	Annotations   []models.ReactAnnotation
+	Images        []models.PromptImage
+	References    []models.MessageReference
+	Events        []json.RawMessage
+	Execution     *models.ChatExecution
+	Usage         *models.TokenUsage
+	UsageByModel  models.TokenUsageByModel
+	DurationMs    int64
+	PreviewShared bool
+}
 
-type soloInstruction = soloapi.Instruction
+func (s *soloRows) previewMessages(id, user string) ([]SoloPreviewMessage, error) {
+	rows, err := s.Messages(id, user)
+	if rows == nil {
+		return nil, err
+	}
+	out := make([]SoloPreviewMessage, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, SoloPreviewMessage{
+			ID: row.ID, Role: row.Role, Content: row.Content, Status: row.Status, CreatedAt: row.CreatedAt,
+			Annotations: row.Annotations, Images: row.Images, References: row.References, Events: row.Events,
+			Execution: row.Execution, Usage: row.Usage, UsageByModel: row.UsageByModel, DurationMs: row.DurationMs,
+			PreviewShared: row.PreviewShared,
+		})
+	}
+	return out, err
+}
+
+type soloInstruction = solo.Instruction
 
 func soloInstructions(rows []models.SoloMessage) []soloInstruction {
 	return solo.ProjectInstructions(rows)

@@ -193,23 +193,6 @@ func (s *Records) messageCount(id string) int64 {
 
 func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 
-func (s *Records) PreviewMessages(id, user string) ([]api.PreviewMessage, error) {
-	rows, err := s.Messages(id, user)
-	if rows == nil {
-		return nil, err
-	}
-	out := make([]api.PreviewMessage, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, api.PreviewMessage{
-			ID: row.ID, Role: row.Role, Content: row.Content, Status: row.Status, CreatedAt: row.CreatedAt,
-			Annotations: row.Annotations, Images: row.Images, References: row.References, Events: row.Events,
-			Execution: row.Execution, Usage: row.Usage, UsageByModel: row.UsageByModel, DurationMs: row.DurationMs,
-			PreviewShared: row.PreviewShared,
-		})
-	}
-	return out, err
-}
-
 // ListOwned returns up to 200 sessions in descending order by update time.
 func (s *Records) ListOwned(user string, activeOnly bool) ([]models.SoloSession, error) {
 	q := s.db.Where("user_id = ?", user)

@@ -24,7 +24,6 @@ import (
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/soloflow"
 
@@ -57,12 +56,35 @@ type SoloCreateInput struct {
 	ServiceTier            string               `json:"serviceTier,omitempty"`
 }
 
+// SoloSandboxInfo is the sandbox state shown on a session.
+type SoloSandboxInfo struct {
+	ID              uint                 `json:"id"`
+	Name            string               `json:"name"`
+	Status          models.SandboxStatus `json:"status"`
+	ContainerStatus string               `json:"containerStatus,omitempty"`
+	Connected       bool                 `json:"connected"`
+	HasCodeServer   bool                 `json:"hasCodeServer"`
+	// Paused is set on live views of a running session whose provider
+	// sandbox is exited/stopped without a user stop.
+	Paused    bool   `json:"paused,omitempty"`
+	Error     string `json:"error,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	// RecoveryKind is "snapshot" (E2B, idle-reclaimed) or "files" (Docker/K8s).
+	RecoveryKind models.SandboxRecoveryKind `json:"recoveryKind,omitempty"`
+	// ModelActiveAt starts the idle interval; IDE and terminal traffic do not move it.
+	ModelActiveAt *time.Time `json:"modelActiveAt,omitempty"`
+	// DestroyAt is when idle reclaim saves and pauses the sandbox (live views only).
+	DestroyAt *time.Time `json:"destroyAt,omitempty"`
+	// ExternalSessions counts open local IDE connections through the SSH gateway.
+	ExternalSessions int `json:"externalSessions,omitempty"`
+}
+
 // SoloSessionView is the API shape of a session.
 type SoloSessionView struct {
 	models.SoloSession
-	Busy    bool                 `json:"busy"`
-	Waiting int                  `json:"waiting"`
-	Sandbox *soloapi.SandboxView `json:"sandbox,omitempty"`
+	Busy    bool             `json:"busy"`
+	Waiting int              `json:"waiting"`
+	Sandbox *SoloSandboxInfo `json:"sandbox,omitempty"`
 	// ArtifactRunID is the run-scoped namespace used by the Agent's artifact
 	// MCP. It is exposed so Solo can render the same artifact drawer as a
 	// workflow conversation.
@@ -312,7 +334,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		v.BackupSize, v.BackupAt = point.Size, &point.CreatedAt
 	}
 	v.IdleReclaimExempt = s.sbx.knownIdleReclaimExempt(sb)
-	info := &soloapi.SandboxView{
+	info := &SoloSandboxInfo{
 		ID: sb.ID, Name: sb.Name, Status: sb.Status, Error: sb.Error,
 		HasCodeServer: sb.CodeServerPort > 0, CreatedAt: sb.CreatedAt.Format(time.RFC3339),
 		ModelActiveAt: sb.ModelActiveAt, ExternalSessions: s.sbx.ExternalSessions(sb.ID),
@@ -524,7 +546,7 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 // PreviewTranscript combines saved messages with the current turn for the
 // explicit main-conversation share. Callers must sanitize its event timeline.
 func (s *SoloService) PreviewTranscript(id, user string) ([]SoloPreviewMessage, bool, error) {
-	messages, err := s.PreviewMessages(id, user)
+	messages, err := s.previewMessages(id, user)
 	if err != nil {
 		return messages, false, err
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	"github.com/rs/zerolog/log"
 )
@@ -78,7 +78,7 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 	return soloflow.ExecuteTurn(ctx, q, soloflow.ExecutionSteps[soloTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *soloTurn, started time.Time) (soloflow.SavedTurn, error) {
-			row, err := c.svc.SaveUserMessage(c.id, soloapi.UserTurn{
+			row, err := c.svc.SaveUserMessage(c.id, solo.UserTurn{
 				ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
 				PreviewShared: q.PreviewShared, References: q.References,
 			}, started, c.svc.pinReferences)
@@ -94,7 +94,7 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 		BeginChanges: c.svc.beginWorkspaceChanges,
 		RunAgent:     c.runAgent,
 		SaveResult: func(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) {
-			c.svc.SaveTurnResult(c.id, turnID, started, soloapi.TurnResult{
+			c.svc.SaveTurnResult(c.id, turnID, started, solo.TurnResult{
 				ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
 				Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
 				Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,

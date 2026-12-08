@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm/clause"
 )
@@ -32,19 +31,19 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 }
 
 // SaveUserMessage persists the user row, pinning its references first.
-func (s *Records) SaveUserMessage(sessionID string, input api.UserTurn, started time.Time,
+func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time.Time,
 	pin func(*models.SoloSession, []models.MessageReference) []models.MessageReference,
-) (api.SavedUser, error) {
+) (SavedUser, error) {
 	row, err := s.Load(sessionID)
 	if err != nil {
-		return api.SavedUser{}, err
+		return SavedUser{}, err
 	}
 	userMsg := models.SoloMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: models.SoloMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations, PreviewShared: input.PreviewShared}
 	if len(input.References) > 0 {
 		userMsg.References = pin(row, input.References)
 	}
 	err = s.db.Create(&userMsg).Error
-	user := api.SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}
+	user := SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}
 	if err != nil {
 		return user, err
 	}
@@ -58,7 +57,7 @@ func (s *Records) RecordSoloPromptFailure(turnID, message string) {
 
 // SaveTurnResult persists the reply with its delivered files, settles the
 // user row and session flags, and ledgers the usage.
-func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out api.TurnResult,
+func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out TurnResult,
 	readFiles func(context.Context, string, string) ([]models.ArtifactAttachment, error),
 ) {
 	reply := models.SoloMessage{
@@ -72,9 +71,7 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	if deliveryErr != nil {
 		log.Warn().Err(deliveryErr).Msg("read delivered files")
 	}
-	for _, file := range deliveries {
-		reply.Files = append(reply.Files, file)
-	}
+	reply.Files = append(reply.Files, deliveries...)
 	if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the
 		// delivery query above and this upsert; never overwrite its attachments.

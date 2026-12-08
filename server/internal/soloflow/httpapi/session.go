@@ -15,7 +15,7 @@ func Session(view *services.SoloSessionView) *soloapi.SessionView {
 		SessionRecord:          solo.PresentSession(&view.SoloSession),
 		Busy:                   view.Busy,
 		Waiting:                view.Waiting,
-		Sandbox:                view.Sandbox,
+		Sandbox:                sandboxView(view.Sandbox),
 		ArtifactRunID:          view.ArtifactRunID,
 		Capabilities:           view.Capabilities,
 		ReasoningEfforts:       view.ReasoningEfforts,
@@ -46,4 +46,16 @@ func Sessions(views []services.SoloSessionView) []soloapi.SessionView {
 // MessagePage presents a cursor page with the same saved message shape as the full transcript.
 func MessagePage(page services.SoloMessagePage) soloapi.MessagePage {
 	return soloapi.MessagePage{Messages: solo.PresentMessages(page.Messages), HasMore: page.HasMore}
+}
+
+func sandboxView(view *services.SoloSandboxInfo) *soloapi.SandboxView {
+	if view == nil {
+		return nil
+	}
+	return &soloapi.SandboxView{
+		ID: view.ID, Name: view.Name, Status: string(view.Status), ContainerStatus: view.ContainerStatus,
+		Connected: view.Connected, HasCodeServer: view.HasCodeServer, Paused: view.Paused,
+		Error: view.Error, CreatedAt: view.CreatedAt, RecoveryKind: string(view.RecoveryKind),
+		ModelActiveAt: view.ModelActiveAt, DestroyAt: view.DestroyAt, ExternalSessions: view.ExternalSessions,
+	}
 }

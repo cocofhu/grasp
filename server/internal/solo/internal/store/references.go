@@ -31,15 +31,15 @@ func (s *Records) ReadPinnedReferenceAnchor(sessionID string) (string, int, erro
 	return last.ID, int(count), nil
 }
 
-func ProjectInstructions(rows []models.SoloMessage) []api.Instruction {
-	instructions := make([]api.Instruction, 0, len(rows))
+func ProjectInstructions(rows []models.SoloMessage) []Instruction {
+	instructions := make([]Instruction, 0, len(rows))
 	for _, row := range rows {
-		instructions = append(instructions, api.Instruction{ID: row.ID, Content: row.Content, Annotations: row.Annotations})
+		instructions = append(instructions, Instruction{ID: row.ID, Content: row.Content, Annotations: row.Annotations})
 	}
 	return instructions
 }
 
-func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]api.Instruction, bool) {
+func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]Instruction, bool) {
 	var anchor models.SoloMessage
 	if s.db.Where("id = ?", anchorID).First(&anchor).Error != nil {
 		return nil, false
