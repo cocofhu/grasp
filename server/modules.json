@@ -1075,6 +1075,7 @@
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",
         "internal/nodereg/noderegtest",
+        "internal/notification/notificationtest",
         "internal/plugintest",
         "internal/preview/previewtest",
         "internal/previewexpose/previewexposetest",
