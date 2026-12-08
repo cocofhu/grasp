@@ -12,6 +12,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
@@ -45,11 +47,10 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 
+	records := sandboxrecords.NewRecords(s.db)
 	fail := func(err error) {
 		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("agent sandbox start failed")
-		s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-			"status": models.SandboxStatusError, "error": failureText(s.Language(id), err), "cleanup_pending": true, "updated_at": time.Now(),
-		})
+		_ = records.FailStart(id, failureText(s.Language(id), err), time.Now())
 		if extra.Resident {
 			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_failed")
 		}
@@ -87,14 +88,9 @@ func (s *SandboxService) startAgentContainer(id uint, name, profile, threadID, r
 	}
 
 	activeAt := time.Now()
-	res := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"model_binding_fingerprint": modelFingerprint,
-		"git_bindings_fingerprint":  gitBindingsFingerprint(gitCredentials),
-		"status":                    models.SandboxStatusRunning, "name": sb.Name, "host": sb.Host, "acp_port": sb.Port,
-		"code_server_port": sb.CodeServerPort, "error": "", "home_dir": home,
-		"last_active_at": activeAt, "model_active_at": activeAt, "updated_at": activeAt,
-	})
-	if res.Error != nil || res.RowsAffected == 0 {
+	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
+	saved, err := records.CompleteStart(id, sb.Name, home, endpoint, modelFingerprint, gitBindingsFingerprint(gitCredentials), activeAt)
+	if err != nil || !saved {
 		acp.Close()
 		sb.Destroy(context.Background())
 		_ = os.RemoveAll(home)

@@ -7,7 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	"github.com/gin-gonic/gin"
 )
@@ -18,8 +18,8 @@ func (h *Handlers) ListMCPPresets(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"presets": agentcatalog.MCPPresets()})
 }
 
-func (h *Handlers) canWriteSandboxClipboard(row *models.Sandbox, username string) bool {
-	if row.Purpose != models.SandboxPurposeSolo {
+func (h *Handlers) canWriteSandboxClipboard(row *sandboxapi.ConnectionRecord, username string) bool {
+	if !row.Solo {
 		return true
 	}
 	if h.Solo == nil || row.ThreadID == "" {
@@ -31,7 +31,7 @@ func (h *Handlers) canWriteSandboxClipboard(row *models.Sandbox, username string
 
 // desktopSandbox resolves the sandbox for the desktop routes. Solo sandboxes
 // are visible to their owner only.
-func (h *Handlers) desktopSandbox(c *gin.Context) (*models.Sandbox, bool) {
+func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord, bool) {
 	if h.Sbx == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "sandbox service unavailable", nil))
 		return nil, false
@@ -41,18 +41,18 @@ func (h *Handlers) desktopSandbox(c *gin.Context) (*models.Sandbox, bool) {
 		writeError(c, errSandboxIDInvalid)
 		return nil, false
 	}
-	row, err := h.Sbx.Get(id)
+	row, err := h.Sbx.ConnectionRecord(id)
 	if err != nil || row == nil {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}
-	if row.Purpose == models.SandboxPurposeSolo && row.ThreadID != "" && h.Solo != nil {
+	if row.Solo && row.ThreadID != "" && h.Solo != nil {
 		if _, err := h.Solo.Require(row.ThreadID, sessionUsername(c)); err != nil {
 			writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 			return nil, false
 		}
 	}
-	if row.Status != models.SandboxStatusRunning {
+	if !row.Running {
 		writeError(c, apperr.New(http.StatusConflict, apperr.SandboxNotRunning, "sandbox not running", map[string]any{"status": row.Status}))
 		return nil, false
 	}

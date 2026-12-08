@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
@@ -55,12 +56,10 @@ func (s *SandboxService) reclaimLocked(ctx context.Context, id uint, automatic b
 }
 
 func (s *SandboxService) reclaimTarget(id uint, row *models.Sandbox) sandboxapi.ReclaimTarget {
+	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
-		now := time.Now()
-		if err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).Updates(map[string]any{
-			"status": models.SandboxStatusStopped, "recovery_kind": row.RecoveryKind, "recovery_phase": "", "error": "", "updated_at": now,
-		}).Error; err != nil {
+		if err := records.StopAfterSave(id, row.RecoveryKind, time.Now()); err != nil {
 			return err
 		}
 		row.Status = models.SandboxStatusStopped
@@ -87,19 +86,14 @@ func (s *SandboxService) reclaimTarget(id uint, row *models.Sandbox) sandboxapi.
 		HasBackup:    func() bool { return s.backups != nil },
 		BeginSave: func(value string) error {
 			kind := models.SandboxRecoveryKind(value)
-			res := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ? AND cleanup_pending = ?", id, models.SandboxStatusRunning, false).
-				Updates(map[string]any{"status": models.SandboxStatusSaving, "recovery_kind": kind, "recovery_phase": "archiving", "error": ""})
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected != 1 {
-				return errors.New("sandbox changed before it could be saved")
+			if err := records.BeginSave(id, kind); err != nil {
+				return err
 			}
 			row.RecoveryKind, row.RecoveryPhase = kind, models.SandboxRecoveryPhaseArchiving
 			return nil
 		},
 		MarkReleasing: func() error {
-			err := s.db.Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).Update("recovery_phase", "releasing").Error
+			err := records.MarkReleasing(id)
 			if err == nil {
 				row.RecoveryPhase = models.SandboxRecoveryPhaseReleasing
 			}
@@ -132,9 +126,7 @@ func (s *SandboxService) reclaimRelease(id uint, row *models.Sandbox) sandboxapi
 func (s *SandboxService) finishSavedRelease(ctx context.Context, row *models.Sandbox) error {
 	release := s.reclaimRelease(row.ID, row)
 	release.RecordStopped = func() error {
-		return s.db.Model(&models.Sandbox{}).Where("id = ? AND recovery_phase = ?", row.ID, "releasing").Updates(map[string]any{
-			"status": models.SandboxStatusStopped, "recovery_phase": "", "error": "",
-		}).Error
+		return sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID)
 	}
 	return s.finishSavedGuestRelease(ctx, release, func(ctx context.Context) error {
 		if row.RecoveryKind == models.SandboxRecoveryKindFiles {
