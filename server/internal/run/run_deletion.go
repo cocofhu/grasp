@@ -1,14 +1,13 @@
 package run
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
 	"github.com/cocofhu/grasp/internal/models"
+	runapi "github.com/cocofhu/grasp/internal/run/api"
 	"github.com/cocofhu/grasp/internal/run/internal/store"
-	"github.com/cocofhu/grasp/internal/run/workspaceowner"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"gorm.io/gorm"
 )
 
@@ -34,45 +33,39 @@ func (s *Service) Delete(id string) error {
 		return err
 	}
 
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		// Re-check inside the transaction so a status change between the
-		// pre-check and delete is rejected atomically; a concurrent delete
-		// surfaces as not-found.
-		var current models.Run
-		if err := tx.First(&current, "id = ?", id).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrRunNotFound
-			}
-			return err
-		}
-		if err := rejectIfNotDeletable(current.Status); err != nil {
-			return err
-		}
-
-		for _, m := range []any{
-			&models.StateRun{},
-			&models.RunVariable{},
-			&models.Artifact{},
-			&models.Gate{},
-			&models.ReactConversation{},
-			&store.RunReference{},
-			&models.PreviewIssue{},
-			&models.RunPreviewPort{},
-			&models.SandboxLog{},
-			&models.Sandbox{},
-		} {
-			if err := tx.Where("run_id = ?", id).Delete(m).Error; err != nil {
-				return err
-			}
-		}
-		if err := workspacechanges.Deletion(tx, workspaceowner.Lock).DeleteOwner(tx.Statement.Context, changesapi.RunOwner, id); err != nil {
-			return err
-		}
-		return tx.Delete(&models.Run{}, "id = ?", id).Error
-	})
+	if s.removeRun == nil {
+		return errors.New("run removal is not configured")
+	}
+	// Delete starts on the catalog's stored GORM session. The work unit
+	// inherits that session's statement context when it opens the transaction.
+	return s.removeRun(context.Background(), id)
 }
 
-// DeleteRun permits only the terminal statuses (completed, failed, cancelled).
+// NewWithRemoval builds the run service with its lifecycle operation.
+func NewWithRemoval(db *gorm.DB, removeRun func(context.Context, string) error) *Service {
+	return &Service{db: db, removeRun: removeRun}
+}
+
+type runDeletion struct{ *store.RunDeletion }
+
+func NewRunDeletion(db *gorm.DB) runapi.RunDeletion {
+	return runDeletion{RunDeletion: store.NewRunDeletion(db)}
+}
+
+func (d runDeletion) RequireTerminalForDeletion(ctx context.Context, runID string) error {
+	// Re-check inside the transaction so a status change or concurrent
+	// deletion after the original pre-check is observed.
+	status, err := d.StatusForDeletion(ctx, runID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrRunNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return rejectIfNotDeletable(status)
+}
+
+// rejectIfNotDeletable returns the original deletion status error.
 func rejectIfNotDeletable(status models.RunStatus) error {
 	if status.IsTerminal() {
 		return nil

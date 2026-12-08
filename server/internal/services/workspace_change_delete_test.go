@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	runmodule "github.com/cocofhu/grasp/internal/run"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
@@ -20,7 +20,7 @@ func TestWorkspaceChangeOwnerDeletionIsAtomic(t *testing.T) {
 		remove                            func(context.Context, *gorm.DB) error
 	}{
 		{"run", "runs", "run_variables", "run_id", func(_ context.Context, db *gorm.DB) error {
-			return runmodule.New(db).Delete(ownerID)
+			return lifecycle.NewRunService(db).Delete(ownerID)
 		}},
 		{"solo", "solo_sessions", "solo_messages", "session_id", func(ctx context.Context, db *gorm.DB) error {
 			return NewSoloService(db, nil, nil, nil).Delete(ctx, ownerID, user)
