@@ -76,6 +76,12 @@ jobs:
           version: v2.12
           working-directory: server
           args: --config=${{ github.workspace }}/.golangci.yml
+      - name: golangci-lint (built-in reference plugin)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12
+          working-directory: plugins/reference/server
+          args: --config=${{ github.workspace }}/.golangci.yml
       - run: go vet ./...
       - run: go run ./cmd/gen-configdoc -out CONFIGURATION.md -check
       - name: Go tests with SQLite, MySQL and PostgreSQL

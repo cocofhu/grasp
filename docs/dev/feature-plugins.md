@@ -27,7 +27,7 @@ web: true
 
 模板中的模块名和扩展点名替换为 `server/modules.json` 中由实现使用的条目。至少提供一个运行于服务端或前端的入口。服务端的内置 Go 模块用 `github.com/cocofhu/grasp/plugins/example` 作为导入路径。根 `server/go.mod` 使用相对 `replace` 指向 `plugins/example/server`。服务端入口导出 `Register()`；前端入口导出 `register(registry: FeatureRegistry)`。README 记录用途、配置和从核心获得的权限。
 
-插件使用声明的核心 `api` 及前端的 `web/src/plugins/api` 和通用 UI。核心只在生成注册文件导入插件。插件扩展数据操作沿用所属模块的契约；持久化表继续归核心所有者。新能力需要一个清晰的注册入口及其契约测试。
+插件使用声明的核心 `api` 及前端的 `web/src/plugins/api` 和通用 UI。核心只在生成注册文件导入插件。插件扩展数据操作沿用所属模块的契约，持久化表继续归核心所有者。插件 Go 源码沿用核心的枚举、国际化、API 错误和 lint 检查。新能力需要一个清晰的注册入口及其契约测试。
 
 ## 生成与构建
 

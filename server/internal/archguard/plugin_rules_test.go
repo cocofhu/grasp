@@ -39,21 +39,15 @@ func architectureSources(root string) (architectureFS, []sourceFile, []string, m
 	if err != nil {
 		return filesystem, nil, nil, nil, err
 	}
-	entries, err := fs.ReadDir(filesystem.repository, "plugins")
-	if errors.Is(err, fs.ErrNotExist) {
-		return filesystem, files, nil, nil, nil
-	}
+	dirs, err := buildmanifest.ServerPluginDirs(project)
 	if err != nil {
 		return filesystem, nil, nil, nil, err
 	}
 	var patterns []string
 	plugins := make(map[string]buildmanifest.Plugin)
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		directory := path.Join("plugins", name, "server")
+	for _, dir := range dirs {
+		name := filepath.Base(filepath.Dir(dir))
+		directory := filepath.ToSlash(dir)
 		sources, err := pluginSources(filesystem.repository, directory)
 		if err != nil {
 			return filesystem, nil, nil, nil, err

@@ -16,6 +16,37 @@ import (
 
 const Default = "plugins.yaml"
 
+// ServerPluginDirs lists repository-relative Go plugin directories, including
+// plugins omitted from a particular build selection.
+func ServerPluginDirs(root string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(root, "plugins"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var dirs []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join("plugins", entry.Name(), "server")
+		info, err := os.Stat(filepath.Join(root, dir))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			return nil, fmt.Errorf("%s must be a directory", dir)
+		}
+		dirs = append(dirs, dir)
+	}
+	return dirs, nil
+}
+
 var (
 	pluginName = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 	toolID     = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
