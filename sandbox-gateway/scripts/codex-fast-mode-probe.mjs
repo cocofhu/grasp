@@ -4,7 +4,7 @@
 import {strict as assert} from 'node:assert'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
@@ -83,12 +83,26 @@ async function start(restoredFast) {
   await waitFor(async () => (await request('/api/models')).serviceTier === tier(restoredFast), 'runtime readiness and restored speed')
 }
 
+// recordCodexProcesses lists native Codex processes still alive, so a restore
+// that stalls (#1591) shows whether the previous runtime's agent outlived it.
+function recordCodexProcesses(label) {
+  const alive = []
+  for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
+    try {
+      const args = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ')
+      if (/\bcodex\b/.test(args)) alive.push(`${pid} ${args}`)
+    } catch { /* the process exited while listing */ }
+  }
+  appendFileSync(join(output, 'codex-fast-processes.log'), `${new Date().toISOString()} ${label}: ${alive.length ? '\n  ' + alive.join('\n  ') : 'none'}\n`)
+}
+
 async function stop() {
   if (!backend || backend.exitCode !== null || backend.signalCode !== null) return
   const exited = once(backend, 'exit')
   backend.kill('SIGTERM')
   const timer = setTimeout(() => backend.kill('SIGKILL'), 8000)
   try { await exited } finally { clearTimeout(timer) }
+  recordCodexProcesses('after runtime stop')
 }
 
 async function turn(chat, label, fast, effort, expectedModel = primary) {
@@ -157,6 +171,12 @@ try {
   await turn('default', 'restored-off', false, 'high')
   writeFileSync(join(output, 'codex-fast-report.json'), JSON.stringify({status: 'passed', mode: 'native-cli', cases, paidModelCalls: 0}, null, 2))
   process.stdout.write(JSON.stringify({codexFastMode: 'passed', cases: cases.length}) + '\n')
+} catch (error) {
+  // The fixture's request log tells a turn the CLI never sent from one the
+  // fixture answered; it is otherwise lost with the probe process.
+  writeFileSync(join(output, 'codex-fast-model-report.json'), JSON.stringify(model.report(), null, 2))
+  recordCodexProcesses('at failure')
+  throw error
 } finally {
   try {
     await stop()
