@@ -1677,11 +1677,14 @@ export interface paths {
          *       Runs are ordered by `MAX(artifacts.created_at)` descending.
          *       When `q` is set, a Run qualifies if any of its artifacts match; the
          *       expand step drops `q` so non-matching files in that Run are still
-         *       returned (wf filters still apply).
+         *       returned (`workflowId` / `session` filters still apply).
          *
          *     **Filtering:**
-         *     - `wf`: restrict to a workflow ID, or `__unnamed__` for artifacts whose
-         *       `workflow_id` is NULL or empty string.
+         *     - `workflowId`: restrict to one workflow ID.
+         *     - `session=1`: restrict to artifacts with no workflow (Agent sessions),
+         *       whose `workflow_id` is NULL or empty string.
+         *     - `workflowId` and `session=1` are mutually exclusive → HTTP 400
+         *       `artifact_filter_conflict`.
          *     - `q`: case-insensitive substring search across `artifacts.name`,
          *       `artifacts.node_id`, and `runs.title` (via LEFT JOIN).
          *
@@ -10366,9 +10369,18 @@ export interface components {
          *     Maximum `100`; values above 100 return HTTP 400.
          */
         PageSizeQuery: number;
+        /** @description Filter by workflow ID. Cannot be combined with `session=1`. */
+        ArtifactWorkflowIdQuery: string;
         /**
-         * @description Filter by workflow ID. Use the sentinel value `__unnamed__` to list
-         *     artifacts with no workflow (`workflow_id` IS NULL or empty).
+         * @description `1` lists artifacts with no workflow (`workflow_id` IS NULL or empty),
+         *     i.e. Agent-session artifacts. Any other value is ignored. Cannot be
+         *     combined with `workflowId`.
+         */
+        ArtifactSessionQuery: string;
+        /**
+         * @deprecated
+         * @description Not read by the server; earlier versions of this document listed it by
+         *     mistake. Use `workflowId`, or `session=1` for artifacts with no workflow.
          */
         WfQuery: string;
         /**
@@ -15234,9 +15246,18 @@ export interface operations {
                  *     Maximum `100`; values above 100 return HTTP 400.
                  */
                 pageSize?: components["parameters"]["PageSizeQuery"];
+                /** @description Filter by workflow ID. Cannot be combined with `session=1`. */
+                workflowId?: components["parameters"]["ArtifactWorkflowIdQuery"];
                 /**
-                 * @description Filter by workflow ID. Use the sentinel value `__unnamed__` to list
-                 *     artifacts with no workflow (`workflow_id` IS NULL or empty).
+                 * @description `1` lists artifacts with no workflow (`workflow_id` IS NULL or empty),
+                 *     i.e. Agent-session artifacts. Any other value is ignored. Cannot be
+                 *     combined with `workflowId`.
+                 */
+                session?: components["parameters"]["ArtifactSessionQuery"];
+                /**
+                 * @deprecated
+                 * @description Not read by the server; earlier versions of this document listed it by
+                 *     mistake. Use `workflowId`, or `session=1` for artifacts with no workflow.
                  */
                 wf?: components["parameters"]["WfQuery"];
                 /**
@@ -15270,7 +15291,7 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactPaginatedResponse"];
                 };
             };
-            /** @description Invalid pagination parameters */
+            /** @description Invalid pagination parameters, or `workflowId` combined with `session=1` */
             400: {
                 headers: {
                     [name: string]: unknown;

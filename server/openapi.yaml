@@ -3420,11 +3420,14 @@ paths:
           Runs are ordered by `MAX(artifacts.created_at)` descending.
           When `q` is set, a Run qualifies if any of its artifacts match; the
           expand step drops `q` so non-matching files in that Run are still
-          returned (wf filters still apply).
+          returned (`workflowId` / `session` filters still apply).
 
         **Filtering:**
-        - `wf`: restrict to a workflow ID, or `__unnamed__` for artifacts whose
-          `workflow_id` is NULL or empty string.
+        - `workflowId`: restrict to one workflow ID.
+        - `session=1`: restrict to artifacts with no workflow (Agent sessions),
+          whose `workflow_id` is NULL or empty string.
+        - `workflowId` and `session=1` are mutually exclusive → HTTP 400
+          `artifact_filter_conflict`.
         - `q`: case-insensitive substring search across `artifacts.name`,
           `artifacts.node_id`, and `runs.title` (via LEFT JOIN).
 
@@ -3437,6 +3440,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
+        - $ref: '#/components/parameters/ArtifactWorkflowIdQuery'
+        - $ref: '#/components/parameters/ArtifactSessionQuery'
         - $ref: '#/components/parameters/WfQuery'
         - $ref: '#/components/parameters/ArtifactSearchQuery'
         - $ref: '#/components/parameters/ArtifactGroupByQuery'
@@ -3500,7 +3505,7 @@ paths:
                     pageSize: 20
                     hasMore: false
         '400':
-          description: Invalid pagination parameters
+          description: Invalid pagination parameters, or `workflowId` combined with `session=1`
           content:
             application/json:
               schema:
@@ -3509,6 +3514,12 @@ paths:
                 pageSizeTooLarge:
                   value:
                     error: pageSize must be ≤ 100
+                filterConflict:
+                  summary: workflowId and session=1 together
+                  value:
+                    code: artifact_filter_conflict
+                    message: workflowId and session are mutually exclusive
+                    error: workflowId and session are mutually exclusive
         '401':
           description: Missing or invalid session / API key
           content:
@@ -13499,16 +13510,36 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    ArtifactWorkflowIdQuery:
+      name: workflowId
+      in: query
+      required: false
+      description: |
+        Filter by workflow ID. Cannot be combined with `session=1`.
+      schema:
+        type: string
+        example: wf-product
+    ArtifactSessionQuery:
+      name: session
+      in: query
+      required: false
+      description: |
+        `1` lists artifacts with no workflow (`workflow_id` IS NULL or empty),
+        i.e. Agent-session artifacts. Any other value is ignored. Cannot be
+        combined with `workflowId`.
+      schema:
+        type: string
+        example: '1'
     WfQuery:
       name: wf
       in: query
       required: false
+      deprecated: true
       description: |
-        Filter by workflow ID. Use the sentinel value `__unnamed__` to list
-        artifacts with no workflow (`workflow_id` IS NULL or empty).
+        Not read by the server; earlier versions of this document listed it by
+        mistake. Use `workflowId`, or `session=1` for artifacts with no workflow.
       schema:
         type: string
-        example: wf-product
     ArtifactSearchQuery:
       name: q
       in: query
