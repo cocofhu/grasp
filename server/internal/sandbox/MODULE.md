@@ -52,6 +52,10 @@ Admission reserves capacity with the original settings row lock. Recovery saves 
 
 The Lifecycle Run removal unit of work uses the [Run deletion contract](api/run_deletion.go) to delete persistent logs and sandbox rows in that order. The operation uses database records only.
 
+The Solo flow route handoff uses the [Solo route write](api/solo_route.go) to
+save the resident binding and endpoint before marking the session in the same
+transaction.
+
 ## In-process state
 
 The resident service in Sandbox operations owns the capacity lock, resident

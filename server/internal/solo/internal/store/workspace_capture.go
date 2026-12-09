@@ -15,11 +15,11 @@ type WorkspaceCapture struct {
 }
 
 func (s *Records) InitialWorkspaceCapture(ctx context.Context, id string) (WorkspaceCapture, error) {
-	return readWorkspaceCapture(s.db.WithContext(ctx).Where("id = ?", id))
+	return readWorkspaceCapture(s.connection().WithContext(ctx).Where("id = ?", id))
 }
 
 func (s *Records) ResidentWorkspaceCapture(ctx context.Context, threadID string, sandboxID uint) (WorkspaceCapture, error) {
-	return readWorkspaceCapture(s.db.WithContext(ctx).Where("id = ? AND sandbox_id = ?", threadID, sandboxID))
+	return readWorkspaceCapture(s.connection().WithContext(ctx).Where("id = ? AND sandbox_id = ?", threadID, sandboxID))
 }
 
 func readWorkspaceCapture(q *gorm.DB) (WorkspaceCapture, error) {
@@ -30,6 +30,6 @@ func readWorkspaceCapture(q *gorm.DB) (WorkspaceCapture, error) {
 
 func (s *Records) CurrentWorkspaceID(ctx context.Context, id string) (uint, error) {
 	var row models.SoloSession
-	err := s.db.WithContext(ctx).Select("sandbox_id").Where("id = ?", id).Take(&row).Error
+	err := s.connection().WithContext(ctx).Select("sandbox_id").Where("id = ?", id).Take(&row).Error
 	return row.SandboxID, err
 }
