@@ -131,7 +131,7 @@ func fixedShareReviewTimeline(t *testing.T, hn *harness, runID, nodeID string) {
 func normalizeShareReviewDialogue(t *testing.T, hn *harness, runID, nodeID string, body map[string]any) {
 	t.Helper()
 	dialogue, ok := body["dialogue"].(map[string]any)
-	state, found := hn.h.Eng.PublicDialogueSnapshot(runID, nodeID)
+	state, found := hn.engine().PublicDialogueSnapshot(runID, nodeID)
 	if !ok || !found || state.Epoch <= 0 || state.Seq == 0 || dialogue["epoch"] != float64(state.Epoch) ||
 		dialogue["seq"] != float64(state.Seq) {
 		t.Fatalf("preview dialogue version does not match the public node state: epoch=%v seq=%v, published %d/%d",
@@ -304,7 +304,7 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, runID, nodeID 
 
 func TestAppShareAndSoloEmbedHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, hn.mgr)
 	preview.SetAgentsForTest(hn.h.Agents)
 	hn.h.Preview = preview

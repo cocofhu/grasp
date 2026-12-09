@@ -52,6 +52,7 @@ func setupEngineGraphWithDB(t *testing.T, db *gorm.DB, g models.Graph) (*Engine,
 	host := mcp.NewHost(arts)
 	p := &fakeProvider{host: host}
 	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, p

@@ -1,0 +1,19 @@
+package lifecycletest
+
+import (
+	"context"
+
+	"github.com/cocofhu/grasp/internal/credential"
+	"github.com/cocofhu/grasp/internal/lifecycle"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"gorm.io/gorm"
+)
+
+// NewCredentialService connects the Credential module to its real removal transaction.
+func NewCredentialService(db *gorm.DB, deleteConnections modelconfigapi.DeleteCredentialConnections) *credential.Service {
+	var remove func(context.Context, string) error
+	if deleteConnections != nil {
+		remove = lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), deleteConnections).RemoveCredential
+	}
+	return credential.New(db, remove)
+}

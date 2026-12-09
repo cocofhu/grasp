@@ -7,39 +7,22 @@ import (
 	"context"
 	"sync"
 
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-	"github.com/cocofhu/grasp/internal/visitmodel"
-
-	registryapi "github.com/cocofhu/grasp/internal/preview/api"
-
-	runmodule "github.com/cocofhu/grasp/internal/run"
-
-	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
-
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/browser"
-	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/inbox"
-	"github.com/cocofhu/grasp/internal/mcp"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
-	"github.com/cocofhu/grasp/internal/opencodecatalog"
-	"github.com/cocofhu/grasp/internal/pagebridge"
+	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
-	"github.com/cocofhu/grasp/internal/reporting"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
-	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	"github.com/cocofhu/grasp/internal/visitmodel"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
@@ -55,9 +38,9 @@ type Handlers struct {
 	WF                  workflowapi.Catalog
 	WorkflowEdit        workflowapi.Editor
 	WorkflowHistory     workflowapi.History
-	Workspace           *reporting.WorkspaceView
-	Reporting           *reporting.Service
-	Runs                *runmodule.Service
+	Workspace           ports.Workspace
+	Reporting           ports.Reporting
+	Runs                ports.Runs
 	Inbox               inbox.Reader
 	VisitModels         visitModelAccess
 	Arts                api.Service
@@ -65,37 +48,41 @@ type Handlers struct {
 	Agents              agentapi.Profiles
 	AgentWorkspace      agentapi.Workspace
 	SharedAgent         agentapi.SharedSettings
-	Dash                *reporting.Dashboard
-	Sbx                 *resident.Service
+	Dash                ports.Dashboard
+	Sbx                 ports.Sandbox
 	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader
-	Eng                 *engine.Engine
-	MCP                 *mcp.Host
-	Solo                *solosession.SoloService
+	Eng                 ports.Engine
+	MCP                 ports.MCP
+	Solo                ports.Solo
 	Preview             registryapi.Access
 	PreviewLanguage     registryapi.SandboxLanguage
 	Issues              registryapi.Feedback
 	Notifications       notificationapi.Service
 	Settings            workspaceapi.Settings
-	Shutdown            *shutdown.Coordinator
-	Auth                *auth.HTTP
-	Browser             *browser.Service
+	Shutdown            ports.Shutdown
+	Auth                ports.Authentication
+	Browser             ports.Browser
 	Audit               auditService
-	Credentials         *services.CredentialService
-	GitHubDevice        *services.GitHubDeviceFlowService
-	CodexDevice         *services.CodexDeviceFlowService
+	Credentials         ports.Credentials
+	GitHubDevice        ports.GitHubDeviceFlow
+	CodexDevice         ports.CodexDeviceFlow
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding
-	GateShare           *shareapi.Links
+	GateShare           shareapi.ManagedLinks
+	ReviewShare         shareapi.ManagedLinks
+	ShareApprovals      shareapi.ApprovalLinks
+	AppPreviewShares    shareapi.AppPreviews
+	ShareInbox          shareapi.InboxStatusReader
 	GateShareNonces     shareapi.Nonces
 	GateShareTickets    shareapi.Tickets
-	GateShareSessions   *gateshare.PreviewSessionHub
-	GateShareLimiter    *gateshare.IPLimiter
+	GateShareSessions   ports.SharePreviewSessions
+	GateShareLimiter    ports.ShareLimiter
 	// Embed backs the preview-page chat drawer (tickets + bearer sessions).
 	Embed shareapi.Embedding
 	// PageBridge relays page_* tool commands to drawers that allow them.
-	PageBridge *pagebridge.Hub
+	PageBridge ports.PageBridge
 	// PublicAdvertise is the browser-facing base for preview links.
 	// Gate/review share URLs mint from Request.Host instead. Public CSRF
 	// compares Origin/Referer to this request's Host (never client
@@ -114,15 +101,22 @@ type Handlers struct {
 	// to simulate a read-only member denial while production keeps the hook nil.
 	CanViewAudit func(username string) bool
 	// InjectBundles serves ConfigHome .tgz for gateway SANDBOX_INJECT (no session auth).
-	InjectBundles *sandbox.BundleStore
+	InjectBundles ports.RuntimeBundles
 	// Blobs serves externalized attachment bytes (GET /api/blobs/:id).
 	Blobs blob.Store
 	// OpenCodeCatalog backs the OpenCode provider / model pickers. Nil disables
 	// the endpoints, leaving the UI on hand-typed ids.
-	OpenCodeCatalog    *opencodecatalog.Store
+	OpenCodeCatalog    ports.OpenCodeCatalog
 	doctorMu           sync.Mutex
 	doctorSessions     map[string]doctorArtifactSession
 	doctorScopeOnce    sync.Once
 	previewMainMu      sync.Mutex
 	previewMainStreams map[previewMainStreamKey]*previewMainStream
+	tickers            shutdown.Tickers
 }
+
+// Start opens the lifecycle for HTTP connection and subscription timers.
+func (h *Handlers) Start() { h.tickers.Start() }
+
+// Stop releases HTTP timers after the server drains its requests.
+func (h *Handlers) Stop() { h.tickers.Stop() }

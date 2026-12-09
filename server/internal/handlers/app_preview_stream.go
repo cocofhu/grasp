@@ -231,12 +231,14 @@ func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStre
 		return
 	}
 	h.publishPreviewMain(stream, previewMainUpdate{snapshot: current})
-	tick := time.NewTicker(125 * time.Millisecond)
+	tick := h.tickers.NewTicker(125 * time.Millisecond)
 	defer tick.Stop()
 	dirty, reload := false, false
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-tick.Done():
 			return
 		case event, open := <-soloEvents:
 			if !open {

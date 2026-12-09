@@ -42,6 +42,7 @@ import (
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/engine"
@@ -70,12 +71,12 @@ import (
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/serverschema"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/share"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	soloowner "github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/solobackup"
+	"github.com/cocofhu/grasp/internal/soloflow"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
@@ -141,6 +142,7 @@ func main() {
 	}
 	defer func() { _ = database.Close(db) }()
 	authModule := identity.NewAuth(db, config.GetConfig)
+	authModule.Start()
 	installationID, err := authModule.Ports.Installation.InstallationID(db.Statement.Context)
 	if err != nil || installationID == "" {
 		log.Fatal().Err(err).Msg("load Grasp installation identity")
@@ -150,6 +152,8 @@ func main() {
 		log.Fatal().Err(err).Msg("invalid sandbox gateway configuration")
 	}
 	defer func() { _ = sbxGateway.Close() }()
+	gatewayTimers := sbxGateway.ConnectionTimers()
+	gatewayTimers.Start()
 	if cfg.Sandbox.UsesGatewayTransport() {
 		log.Info().Msg("waiting for sandbox gateway transport readiness")
 		ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
@@ -188,7 +192,8 @@ func main() {
 	// Reload on ConfigMap writes. Values captured below at boot
 	// (port, db, provider options) need a restart; the watcher logs a warning
 	// when those change so ops know to roll the pod.
-	if err := config.WatchAndReload(context.Background(), cfgPath); err != nil {
+	var configWatcher config.Watcher
+	if err := configWatcher.Start(context.Background(), cfgPath); err != nil {
 		log.Warn().Err(err).Msg("config watcher failed to start (hot-reload disabled)")
 	}
 
@@ -201,15 +206,18 @@ func main() {
 	ledgerWriter := ledgerModule.Writer()
 
 	artifactModule := artifact.New(db, cfg.Storage.MaxFileBytes)
+	artifactModule.Start()
 	artifactSvc := artifactModule.Legacy()
 	artifactStore := artifactModule.MCPStore()
 	host := mcp.NewHost(artifactStore)
+	host.Start()
 	// Outcome validation chain is DefaultThenRPC (see mcp.ChainedOutcomeValidator).
 	// NewHost installs DefaultOutcomeValidator; wire business RPC later via
 	// host.SetRPCOutcomeValidator(...). Default checks always run first.
 	// Expose read-only run history to the list_run_history / get_history_detail
 	// MCP tools so agent nodes can recall past executions and human feedback.
 	runSvc := lifecycle.NewRunService(db)
+	runSvc.Start()
 	host.SetHistoryProvider(runSvc)
 	host.SetReviewPhaseSource(func(runID string) bool {
 		nodeID := host.ActiveNode(runID)
@@ -239,11 +247,16 @@ func main() {
 	}
 
 	workspaceSvc := workspace.New(db)
+	workspaceSvc.Start()
 	workspaceWorkflows := workspaceview.New(db)
 	auditSvc := audit.New(db)
-	credentialSvc := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	auditSvc.Start()
+	credentialRemoval := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
+	credentialSvc := credential.New(db, credentialRemoval.RemoveCredential)
+	credentialSvc.Start()
 	projectRemoval := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db), workflow.NewProjectDefaultsCleaner(db))
 	projectSvc := project.New(db, credentialSvc.ResolveGitValue, projectRemoval)
+	projectSvc.Start()
 	projectLookup := func(id string) (name, email, credentialID string, ok bool) {
 		p, err := projectSvc.Get(id)
 		if err != nil || p == nil {
@@ -255,8 +268,10 @@ func main() {
 	codexLoginMgr := codexlogin.New(credentialSvc, codexLogins, codexlogin.Config{
 		RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
 	})
-	modelConnectionSvc := modelconfig.NewConnections(db)
-	modelConfigurationSvc := modelconfig.NewConfigurations(db)
+	modelConfigModule := modelconfig.New(db)
+	modelConfigModule.Start()
+	modelConnectionSvc := modelConfigModule.Connections
+	modelConfigurationSvc := modelConfigModule.Configurations
 	resolveModelBinding := func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 		if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 			return modelrouting.Resolved{}, err
@@ -296,7 +311,7 @@ func main() {
 		LockRun:    runowner.Lock,
 		LockSolo:   soloowner.Lock,
 	})
-	provider := runtime.NewProvider(host, runtime.Options{
+	providerRegistry := runtime.NewProviderRegistry(host, runtime.Options{
 		WorkspaceChanges: changes.Bind,
 		InstallationID:   installationID,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
@@ -363,6 +378,8 @@ func main() {
 		PublicAdvertise: cfg.Server.PublicAdvertise,
 		CodexLogins:     codexLogins,
 	})
+	providerRegistry.Start()
+	var provider runtime.ExecProvider = providerRegistry
 	// Platform settings: DB override layer over the read-only config file for
 	// runtime-tunable scheduling params. Persisted values must be effective
 	// before the engine dispatcher starts admitting queued runs.
@@ -371,6 +388,7 @@ func main() {
 	// Preview feedback is snapshotted into the run when its review resumes.
 	issueSvc := preview.NewIssues(db, runSvc, blobStore)
 	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db), preview.NewSessions(db), issueSvc)
+	eng.Start()
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
@@ -392,6 +410,7 @@ func main() {
 			Summary: entry.Summary, Payload: entry.Payload,
 		})
 	})
+	shareModule.Start()
 	gateShareLinks := shareModule.Links()
 	gateShareTickets := shareModule.Tickets()
 	gateShareSessions := gateshare.NewPreviewSessionHub()
@@ -456,6 +475,7 @@ func main() {
 			return err
 		},
 	})
+	agentSvc.Start()
 	eng.SetAgents(agentSvc)
 	sbxMgr := sandbox.NewManager(sbxGateway, sandbox.ManagerOptions{
 		InstallationID:    installationID,
@@ -492,6 +512,7 @@ func main() {
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
 	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
+	soloSvc.Records.Start()
 	soloSvc.SetBlobStore(blobStore)
 	soloBackups, err := solobackup.New(cfg.SoloBackup)
 	if err != nil {
@@ -514,8 +535,9 @@ func main() {
 	sbxSvc.ReconcileOnStartup(context.Background(), eng.AdoptedSandboxes())
 	soloSvc.ReconcileSandboxReferences()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
-	go sbxSvc.RunSweeper(sweeperCtx)
-	go changes.RunCleanup(sweeperCtx)
+	sweeper := resident.NewSweeper(sbxSvc)
+	sweeper.Start(sweeperCtx)
+	changes.Start(sweeperCtx)
 	codexLoginMgr.Start(sweeperCtx)
 
 	// In-sandbox VNC preview: dials each preview-capable sandbox's CDP/websockify.
@@ -531,10 +553,13 @@ func main() {
 
 	settingsSvc.Bind(eng, sbxSvc)
 
+	sandboxModule := sandboxrecords.New(db)
+	sandboxModule.Start()
 	previewSvc := preview.New(db, sbxMgr, preview.Options{
-		Agents: agentSvc, Runs: runSvc, Sandboxes: sandboxrecords.NewPreviewRecords(db),
+		Agents: agentSvc, Runs: runSvc, Sandboxes: sandboxModule.PreviewRecords,
 		ShowDesktopURL: browserSvc.ShowURL,
 	})
+	previewSvc.Start()
 	host.SetConversationHistoryProvider(history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
 		return row, ok
@@ -562,6 +587,7 @@ func main() {
 	eng.SetRunFailureAggregator(runSvc)
 
 	notificationSvc := notification.New(db, runSvc)
+	notificationSvc.Start()
 
 	coord := shutdown.New(shutdownHTTPTimeout)
 
@@ -572,6 +598,7 @@ func main() {
 		workflow.NewDefinitionDeletion(db),
 	)
 	wfSvc := workflow.New(db, projectSvc, agentSvc, nodereg.ValidateNodeTypes, workflowRemoval.RemoveWorkflow)
+	wfSvc.Start()
 
 	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource)
 	fileDelivery.CurrentTurn = func(runID, nodeID string) (artifact.Turn, error) {
@@ -594,9 +621,11 @@ func main() {
 	host.SetArtifactFiles(artifact.MCPFiles(artifact.DeliveryOf(fileDelivery)))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
-	githubDevice := services.NewGitHubDeviceFlowService(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
+	githubDevice := credential.NewGitHubDeviceFlow(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
 	credentialSvc.SetGitHubLoginLookup(githubDevice.LookupLogin)
 	onboardingModels := onboarding.NewModelSelection(modelConfigurationSvc, modelConnectionSvc.Resolve)
+	authHTTP := authhttp.NewHTTP(authModule.Ports)
+	authHTTP.Start()
 	h := &handlers.Handlers{
 		WF:              wfSvc,
 		WorkflowEdit:    wfSvc,
@@ -626,16 +655,20 @@ func main() {
 		Solo:                soloSvc,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
-		Auth:                authhttp.NewHTTP(authModule.Ports),
+		Auth:                authHTTP,
 		Browser:             browserSvc,
 		Audit:               auditSvc,
 		Credentials:         credentialSvc,
 		GitHubDevice:        githubDevice,
-		CodexDevice:         services.NewCodexDeviceFlowService(credentialSvc, cfg.CodexAuthBaseURL()),
+		CodexDevice:         credential.NewCodexDeviceFlow(credentialSvc, cfg.CodexAuthBaseURL()),
 		OpenCodeCatalog:     openCodeCatalog,
 		ModelConnections:    modelConnectionSvc,
 		ModelConfigurations: modelConfigurationSvc,
-		GateShare:           gateShareLinks,
+		GateShare:           gateShareLinks.Gate,
+		ReviewShare:         gateShareLinks.Review,
+		ShareApprovals:      gateShareLinks.Approval,
+		AppPreviewShares:    gateShareLinks.AppPreviews,
+		ShareInbox:          gateShareLinks.Inbox,
 		GateShareNonces:     shareModule.Nonces(),
 		GateShareTickets:    gateShareTickets,
 		Embed:               embedStore,
@@ -685,7 +718,7 @@ func main() {
 		log.Fatal().Err(err).Msg("ssh gateway")
 	}
 	h.SSHGateway = sshGatewayInfo
-
+	h.Start()
 	r := router.New(h, config.GetConfig)
 	port := strconv.Itoa(cfg.Server.Port)
 	addr := ":" + port
@@ -707,13 +740,8 @@ func main() {
 	}()
 	// Resume cold residents only after their bootstrap/MCP URLs are reachable.
 	// Recovery must not delay workflow resume or shutdown signal handling.
-	go func() {
-		sbxSvc.RecoverSoloSandboxes(sweeperCtx)
-		if sweeperCtx.Err() == nil {
-			soloSvc.RestoreQueuedTurns()
-		}
-		sbxSvc.RunSoloRecovery(sweeperCtx)
-	}()
+	soloRecovery := soloflow.NewRecoveryProcess(sbxSvc, soloSvc.RestoreQueuedTurns)
+	soloRecovery.Start(sweeperCtx)
 	// Every provider hook is wired now; continue agent nodes whose sandboxes
 	// survived the previous process.
 	eng.ResumeInterrupted()
@@ -734,11 +762,14 @@ func main() {
 	// client makes the in-flight turn fail and discard its sandbox, while the
 	// next process reattaches running agent sandboxes and resumes their nodes.
 	stopSweeper()
+	soloRecovery.Stop()
 	codexLoginMgr.Stop()
+	changes.Stop()
+	sweeper.Stop()
 	browserSvc.Stop()
 	if sshGateway != nil {
 		// IDEs reconnect on their own once the next process is up.
-		_ = sshGateway.Close()
+		_ = sshGateway.Stop()
 	}
 
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
@@ -751,6 +782,28 @@ func main() {
 	// failures for work the next process is about to resume.
 	log.Info().Msg("exit")
 	ledgerModule.Stop()
+	h.Stop()
+	authHTTP.Stop()
+	wfSvc.Stop()
+	notificationSvc.Stop()
+	previewSvc.Stop()
+	sandboxModule.Stop()
+	soloSvc.Records.Stop()
+	agentSvc.Stop()
+	shareModule.Stop()
+	host.Stop()
+	eng.Stop()
+	providerRegistry.Stop()
+	modelConfigModule.Stop()
+	projectSvc.Stop()
+	credentialSvc.Stop()
+	auditSvc.Stop()
+	workspaceSvc.Stop()
+	runSvc.Stop()
+	artifactModule.Stop()
+	configWatcher.Stop()
+	gatewayTimers.Stop()
+	authModule.Stop()
 	os.Exit(0)
 }
 

@@ -45,6 +45,7 @@ func TestRunLlmTranscriptOrdersByStartAndReturnsFullPrompts(t *testing.T) {
 	h := newHarness(t)
 	old := h.h.Eng
 	eng := engine.New(h.db, inflightProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
+	eng.Start()
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

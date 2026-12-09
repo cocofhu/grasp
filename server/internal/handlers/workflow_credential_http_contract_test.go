@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"strings"
 	"testing"
@@ -12,7 +13,6 @@ import (
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestM4WorkflowImportHTTPContract(t *testing.T) {
@@ -56,7 +56,7 @@ func TestM4WorkflowImportHTTPContract(t *testing.T) {
 func TestM4CredentialPlatformHTTPContract(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	contract := newM4HTTPContract(t, hn)
 	const url = "/api/workspace/credentials"
 	const fixtureSecret = "synthetic-stage3-fixture-value"

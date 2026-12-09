@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/gorilla/websocket"
 	"golang.org/x/crypto/ssh"
@@ -52,7 +53,8 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 				return
 			}
 			channels.Add(1)
-			relayTunnel(r.Context(), ws, tcp)
+			var tickers shutdown.Tickers
+			relayTunnel(r.Context(), ws, tcp, &tickers)
 			return
 		}
 		if strings.Contains(r.URL.Path, "/hosts/") || strings.HasSuffix(r.URL.Path, "/ports") {

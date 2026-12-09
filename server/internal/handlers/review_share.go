@@ -10,13 +10,13 @@ import (
 )
 
 func (h *Handlers) CreateReviewShareLink(c *gin.Context) {
-	if h.GateShare == nil {
+	if h.ReviewShare == nil {
 		writeError(c, errShareUnavailable)
 		return
 	}
 	var body createShareBody
 	_ = c.ShouldBindJSON(&body)
-	res, err := h.GateShare.Review.Create(c.Request.Context(), c.Param("id"), c.Param("nodeId"), body.TTLTier, body.PermissionPreset, h.shareActor(c), h.shareOrigin(c))
+	res, err := h.ReviewShare.Create(c.Request.Context(), c.Param("id"), c.Param("nodeId"), body.TTLTier, body.PermissionPreset, h.shareActor(c), h.shareOrigin(c))
 	if err != nil {
 		writeShareErr(c, err)
 		return
@@ -25,11 +25,11 @@ func (h *Handlers) CreateReviewShareLink(c *gin.Context) {
 }
 
 func (h *Handlers) GetReviewShareLink(c *gin.Context) {
-	if h.GateShare == nil {
+	if h.ReviewShare == nil {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	st, err := h.GateShare.Review.Status(c.Request.Context(), c.Param("id"), c.Param("nodeId"))
+	st, err := h.ReviewShare.Status(c.Request.Context(), c.Param("id"), c.Param("nodeId"))
 	if err != nil && !errors.Is(err, gateshare.ErrReviewNotPending) && !errors.Is(err, gateshare.ErrRunEnded) && !errors.Is(err, gateshare.ErrUsedReadonly) {
 		writeShareErr(c, err)
 		return
@@ -38,11 +38,11 @@ func (h *Handlers) GetReviewShareLink(c *gin.Context) {
 }
 
 func (h *Handlers) RegenReviewShareLink(c *gin.Context) {
-	if h.GateShare == nil {
+	if h.ReviewShare == nil {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	res, err := h.GateShare.Review.Regenerate(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c), h.shareOrigin(c))
+	res, err := h.ReviewShare.Regenerate(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c), h.shareOrigin(c))
 	if err != nil {
 		writeShareErr(c, err)
 		return
@@ -51,11 +51,11 @@ func (h *Handlers) RegenReviewShareLink(c *gin.Context) {
 }
 
 func (h *Handlers) RevokeReviewShareLink(c *gin.Context) {
-	if h.GateShare == nil {
+	if h.ReviewShare == nil {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	if err := h.GateShare.Review.Revoke(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c)); err != nil {
+	if err := h.ReviewShare.Revoke(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c)); err != nil {
 		writeShareErr(c, err)
 		return
 	}
