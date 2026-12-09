@@ -21,7 +21,7 @@ None.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-None.
+- `artifact`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

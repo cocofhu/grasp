@@ -21,7 +21,6 @@ None.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `artifact`
 - `mcp`
 - `reference`
 - `run`

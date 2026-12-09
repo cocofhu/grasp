@@ -293,7 +293,6 @@
       ],
       "tables": [],
       "deps": [
-        "artifact",
         "mcp",
         "reference",
         "run",
@@ -698,7 +697,9 @@
         "/public/approvals/app/references/search"
       ],
       "tables": [],
-      "deps": []
+      "deps": [
+        "artifact"
+      ]
     },
     "reporting": {
       "layer": "app",
