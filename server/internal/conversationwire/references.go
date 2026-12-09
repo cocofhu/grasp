@@ -34,6 +34,16 @@ const (
 	ReferenceAccessUnchecked = models.ReferenceAccessUnchecked
 )
 
+// SoloCandidate is a Solo session offered in the @ reference picker. It never
+// carries message text.
+type SoloCandidate struct {
+	Kind         ReferenceKind `json:"kind"`
+	Target       string        `json:"target"`
+	Title        string        `json:"title"`
+	Status       string        `json:"status"`
+	LastActiveAt *time.Time    `json:"lastActiveAt,omitempty"`
+}
+
 // ReferenceHintError answers a read_reference call for a reference the Agent
 // reads itself (GitHub): the hint carries the commands to run instead.
 type ReferenceHintError struct {

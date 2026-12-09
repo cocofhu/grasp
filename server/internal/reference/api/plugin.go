@@ -12,13 +12,14 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// Bindings supplies the operations that the existing conversation owners still
-// implement for the selected reference implementation. Code hosting and
-// artifact references read core capability slots instead.
+// Bindings is the argument of Factory. It no longer carries operations:
+// every reference source reads core capability slots.
 type Bindings struct {
+	// Deprecated: Solo references read soloapi.References and soloapi.ReferenceHistory.
+	// The field will be removed in a later minor version.
 	Solo Actions
 	// Deprecated: GitHub references read hostingapi.GitHubReferenceCapability.
-	// The built-in plugin ignores this field; it will be removed in a later minor version.
+	// The field will be removed in a later minor version.
 	Issue Actions
 	// Deprecated: see Issue.
 	Pull Actions
@@ -41,9 +42,9 @@ type Factory func(Bindings) Module
 // Implementation is the slot a feature plugin fills with its Factory.
 var Implementation = plugin.NewSlot[Factory]("reference")
 
-// Bind builds the reference service selected in host. Without a plugin, plain
-// conversations keep working and reference requests report that the feature
-// is unavailable.
+// Bind builds the reference service selected in host. Without a plugin,
+// plain conversations keep working and reference requests report that the
+// feature is unavailable. Sources no longer read bindings; pass an empty value.
 func Bind(host *plugin.Host, bindings Bindings) Module {
 	build, ok := Implementation.Get(host)
 	if !ok || build == nil {
@@ -54,6 +55,8 @@ func Bind(host *plugin.Host, bindings Bindings) Module {
 
 // MergeBindings combines the operations that different data owners supply
 // for each reference kind. Two owners supplying the same operation is an error.
+//
+// Deprecated: Bindings are no longer read. MergeBindings will be removed with Bindings.
 func MergeBindings(parts ...Bindings) (Bindings, error) {
 	var merged Bindings
 	var errs []error

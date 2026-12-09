@@ -22,6 +22,8 @@ import (
 	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/plugin"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/internal/solo"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/visitmodel"
@@ -317,25 +319,8 @@ func main() {
 		LockRun:    runowner.Lock,
 		LockSolo:   soloowner.Lock,
 	})
-	plugins := plugin.NewHost()
-	if err := artifactapi.References.Provide(plugins, artifact.References(db)); err != nil {
-		log.Fatal().Err(err).Msg("plugin capabilities")
-	}
-	githubReferences := solosession.NewGitHubReferenceAccess(credentialSvc.ResolveGitValue, projectLookup)
-	if err := hostingapi.GitHubReferenceCapability.Provide(plugins, githubReferences); err != nil {
-		log.Fatal().Err(err).Msg("plugin capabilities")
-	}
-	if err := plugins.Load(featurePlugins()...); err != nil {
-		log.Fatal().Err(err).Msg("feature plugins")
-	}
-	var captureChanges workspacechanges.BindCapture
-	var changesReader changesapi.Reader
-	if _, ok := changesapi.Feature.Get(plugins); ok {
-		captureChanges, changesReader = changes.Bind, changes.Reader()
-	}
 	providerRegistry := runtime.NewProviderRegistry(host, runtime.Options{
-		WorkspaceChanges: captureChanges,
-		InstallationID:   installationID,
+		InstallationID: installationID,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
 			if phase == models.TokenLedgerPhaseUnset {
@@ -410,7 +395,6 @@ func main() {
 	// Preview feedback is snapshotted into the run when its review resumes.
 	issueSvc := preview.NewIssues(db, runSvc, blobStore)
 	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db), preview.NewSessions(db), issueSvc)
-	eng.Start()
 	if err := eng.InitDialogueEpoch(); err != nil {
 		log.Fatal().Err(err).Msg("init dialogue epoch")
 	}
@@ -529,7 +513,6 @@ func main() {
 		Project:              projectLookup,
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
-	sbxSvc.SetWorkspaceChanges(captureChanges)
 	// Conversation history resolves Solo MCP bindings through the preview
 	// service, which is assembled after Solo.
 	var soloMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
@@ -542,13 +525,35 @@ func main() {
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
 	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
-	referenceBindings, err := refapi.MergeBindings(soloSvc.ReferenceBindings(), conversationHistory.ReferenceBindings())
-	if err != nil {
-		log.Fatal().Err(err).Msg("reference bindings")
+	// Feature plugins load once the services behind their core capabilities
+	// exist. Turn capture is bound before the engine dispatches any run.
+	plugins := plugin.NewHost()
+	for _, provide := range []func() error{
+		func() error { return artifactapi.References.Provide(plugins, artifact.References(db)) },
+		func() error { return hostingapi.GitHubReferenceCapability.Provide(plugins, soloSvc.GitHubReferences()) },
+		func() error { return soloapi.References.Provide(plugins, solo.ReferenceIndex(soloSvc.Records)) },
+		func() error {
+			return soloapi.ReferenceHistory.Provide(plugins, soloSvc.ReferenceReader(conversationHistory))
+		},
+	} {
+		if err := provide(); err != nil {
+			log.Fatal().Err(err).Msg("plugin capabilities")
+		}
 	}
-	references := refapi.Bind(plugins, referenceBindings)
+	if err := plugins.Load(featurePlugins()...); err != nil {
+		log.Fatal().Err(err).Msg("feature plugins")
+	}
+	var captureChanges workspacechanges.BindCapture
+	var changesReader changesapi.Reader
+	if _, ok := changesapi.Feature.Get(plugins); ok {
+		captureChanges, changesReader = changes.Bind, changes.Reader()
+	}
+	providerRegistry.SetWorkspaceChanges(captureChanges)
+	sbxSvc.SetWorkspaceChanges(captureChanges)
+	references := refapi.Bind(plugins, refapi.Bindings{})
 	soloSvc.UseReferences(references)
 	conversationHistory.UseReferences(references)
+	eng.Start()
 	soloSvc.Records.Start()
 	soloSvc.SetBlobStore(blobStore)
 	soloBackups, err := solobackup.New(cfg.SoloBackup)

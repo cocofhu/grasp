@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/plugintest"
 
 	historymodule "github.com/cocofhu/grasp/internal/history"
@@ -33,7 +34,7 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 		t.Fatalf("scope: %+v", scope)
 	}
 	res, err := solo.SearchScopedReferences(ctx, scope, ReferenceSearchQuery{Lane: "solo"})
-	items := res.Items.([]SoloReferenceItem)
+	items := res.Items.([]conversationwire.SoloCandidate)
 	if err != nil || len(items) != 1 || items[0].Target != id {
 		t.Fatalf("own sessions only: %+v %v", items, err)
 	}

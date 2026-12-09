@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"strconv"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
@@ -13,8 +12,7 @@ import (
 
 const (
 	// Prompt budgets for the reference block, in runes.
-	referenceBlockBudget   = 8000
-	referenceSummaryBudget = 2000
+	referenceBlockBudget = 8000
 )
 
 // ReferenceInput is what the client may send: the kind and a stable target.
@@ -46,32 +44,5 @@ func (s *SoloService) renderReferenceBlock(l lang.Tag, refs []models.MessageRefe
 		b.WriteString("\n" + prompts.Text(l, prompts.ReferenceGitHubGuide, nil))
 	}
 	b.WriteString(prompts.Text(l, prompts.ReferenceBlockClose, nil))
-	return b.String()
-}
-
-func (s *SoloService) renderSoloReference(l lang.Tag, ref models.MessageReference) string {
-	entry := prompts.Args{"ID": ref.ID, "Title": ref.Title}
-	switch ref.Error {
-	case "":
-	case models.ReferenceErrorDeleted:
-		return prompts.Text(l, prompts.ReferenceSessionDeleted, entry)
-	default:
-		return prompts.Text(l, prompts.ReferenceSessionUnavailable, entry)
-	}
-	var b strings.Builder
-	entry["Messages"] = ref.Messages
-	b.WriteString(prompts.Text(l, prompts.ReferenceSessionEntry, entry))
-	if !ref.CreatedAt.IsZero() {
-		b.WriteString(prompts.Text(l, prompts.ReferenceSessionSnapshot, prompts.Args{"At": ref.CreatedAt.Local().Format("2006-01-02 15:04")}))
-	}
-	b.WriteString(")\n")
-	summary := strings.TrimSpace(s.referenceSummary(l, ref))
-	if runes := []rune(summary); len(runes) > referenceSummaryBudget {
-		summary = string(runes[:referenceSummaryBudget]) + prompts.Text(l, prompts.ReferenceSessionTruncated, nil)
-	}
-	if summary != "" {
-		b.WriteString("  " + strings.ReplaceAll(summary, "\n", "\n  ") + "\n")
-	}
-	b.WriteString(prompts.Text(l, prompts.ReferenceSessionFull, prompts.Args{"Ref": strconv.Quote(ref.ID)}))
 	return b.String()
 }

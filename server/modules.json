@@ -699,7 +699,8 @@
       ],
       "tables": [],
       "deps": [
-        "artifact"
+        "artifact",
+        "solo"
       ]
     },
     "reporting": {
