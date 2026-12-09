@@ -76,6 +76,7 @@ func errorCode(t *testing.T, body []byte) string {
 }
 
 func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn, _ := referenceHarness(t)
 	for _, id := range []string{"source", "destination", "unrelated"} {
 		if err := hn.db.Create(&models.Run{ID: id, Status: "running", Title: id}).Error; err != nil {
@@ -146,6 +147,7 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 }
 
 func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn, _ := referenceHarness(t)
 	for _, id := range []string{"source", "destination"} {
 		if err := hn.db.Create(&models.Run{ID: id, Status: "running", Title: id}).Error; err != nil {
@@ -201,6 +203,7 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 }
 
 func TestWorkflowReferenceSearchAndLaunch(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn, gh := referenceHarness(t)
 	if err := projecttest.Create(hn.db, &projecttest.Row{ID: "p-web", Name: "web", RepoURL: "https://github.com/acme/web.git"}); err != nil {
 		t.Fatal(err)
@@ -263,6 +266,7 @@ func TestWorkflowReferenceSearchAndLaunch(t *testing.T) {
 }
 
 func TestRunNodeReferenceSearchAndReply(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn, gh := referenceHarness(t)
 	runID := "run-refs"
 	seedDialogueRun(hn, runID)

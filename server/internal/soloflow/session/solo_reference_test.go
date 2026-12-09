@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codehosting/codehostingtest"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -33,6 +35,7 @@ func seedSoloMessages(t *testing.T, db *gorm.DB, sessionID string, at time.Time,
 }
 
 func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	svc, db, sb := conversationHistoryFixture(t)
 	at := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	for _, s := range []models.SoloSession{
@@ -107,6 +110,7 @@ func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 }
 
 func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, _, _, _ := referenceFixture(t)
 	const link = "https://github.com/acme/web/discussions/42"
 	refs, err := solo.PrepareScopedReferences(context.Background(), ReferenceScope("alice", "", nil), []ReferenceInput{
@@ -146,6 +150,7 @@ func referenceFixture(t *testing.T) (*SoloService, *gorm.DB, *codehostingtest.Gi
 }
 
 func TestSoloSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, db, _, id := referenceFixture(t)
 	solo.SetModelAlignerForTest(&recordAligner{})
 	at := time.Now().Add(-time.Hour)
@@ -265,6 +270,7 @@ func TestSoloSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 }
 
 func TestPinReferencesMarksMissingTargets(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, db, _, id := referenceFixture(t)
 	row, _ := solo.Require(id, "alice")
 	if solo.pinReferences(row, nil) != nil {
@@ -296,6 +302,7 @@ func TestPinReferencesMarksMissingTargets(t *testing.T) {
 }
 
 func TestReferenceBlockStaysWithinBudget(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, db, _, id := referenceFixture(t)
 	row, _ := solo.Require(id, "alice")
 	var refs []models.MessageReference
@@ -317,6 +324,7 @@ func TestReferenceBlockStaysWithinBudget(t *testing.T) {
 }
 
 func TestSearchReferences(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, db, gh, id := referenceFixture(t)
 	ctx := context.Background()
 	now := time.Now()
@@ -384,6 +392,7 @@ func TestSearchReferences(t *testing.T) {
 }
 
 func TestSoloCreateCarriesReferencesIntoTheFirstTurn(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, db, _, first := referenceFixture(t)
 	solo.SetModelAlignerForTest(&recordAligner{})
 	gate := newGateChat(false)
@@ -430,6 +439,7 @@ func TestSoloCreateCarriesReferencesIntoTheFirstTurn(t *testing.T) {
 }
 
 func TestSearchLaunchReferences(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, db, gh, id := referenceFixture(t)
 	ctx := context.Background()
 	if err := db.Create(&models.SoloSession{ID: "bob1", UserID: "bob", Title: "bob 的", Status: models.SoloStatusClosed}).Error; err != nil {
