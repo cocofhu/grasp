@@ -2,7 +2,6 @@
   "protected_paths": [
     ".golangci.yml",
     ".golangci.new.yml",
-    "server/modules.json",
     "server/internal/archguard/**",
     "server/internal/docguard/**",
     "server/internal/enumguard/**",
@@ -17,6 +16,14 @@
     "docs/dev/seam-template.md",
     "AGENTS.md"
   ],
+  "manifest": {
+    "path": "server/modules.json",
+    "registrations": [
+      "paths",
+      "routes",
+      "tables"
+    ]
+  },
   "allowlists": [
     "server/internal/archguard/allowlist.json",
     "server/internal/enumguard/allowlist.json",

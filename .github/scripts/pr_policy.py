@@ -187,6 +187,67 @@ def check_allowlists(repo, base, candidate, policy, labels, violations):
     return summary
 
 
+def manifest_changes(old, new, registrations):
+    """Count new registrations and list every other manifest change."""
+    if old is None or new is None:
+        return 0, ["manifest added" if old is None else "manifest removed"]
+    changes = [
+        f"changed top-level {key!r}"
+        for key in sorted((old.keys() | new.keys()) - {"modules"})
+        if old.get(key) != new.get(key)
+    ]
+    old_modules, new_modules = old.get("modules", {}), new.get("modules", {})
+    if not isinstance(old_modules, dict) or not isinstance(new_modules, dict):
+        raise ValueError("'modules' must be a JSON object")
+    changes += [f"added module {name!r}" for name in sorted(new_modules.keys() - old_modules.keys())]
+    changes += [f"removed module {name!r}" for name in sorted(old_modules.keys() - new_modules.keys())]
+    added = 0
+    for name in sorted(old_modules.keys() & new_modules.keys()):
+        before, after = old_modules[name], new_modules[name]
+        if not isinstance(before, dict) or not isinstance(after, dict):
+            raise ValueError(f"module {name!r} must be a JSON object")
+        for field in sorted(before.keys() | after.keys()):
+            was, now = before.get(field), after.get(field)
+            if was == now:
+                continue
+            if field in registrations and isinstance(was if was is not None else [], list) and isinstance(now, list):
+                previous = was or []
+                changes += [
+                    f"removed {item!r} from {field!r} of module {name!r}"
+                    for item in previous if item not in now
+                ]
+                added += sum(item not in previous for item in now)
+            else:
+                changes.append(f"changed {field!r} of module {name!r}")
+    return added, changes
+
+
+def check_manifest(repo, base, candidate, policy, labels, violations):
+    """New registrations in an existing module pass; other manifest changes need the label."""
+    manifest = policy.get("manifest")
+    if not manifest:
+        return []
+    architecture_label = policy["labels"]["architecture"]
+    path = manifest["path"]
+    try:
+        old = read_json(repo, base, path)
+        new = read_json(repo, candidate, path)
+        if old == new:
+            return []
+        added, changes = manifest_changes(old, new, set(manifest["registrations"]))
+    except ValueError as error:
+        violations.append(f"{path!r}: {error}")
+        return []
+    if architecture_label not in labels:
+        violations.extend(f"{path!r}: {change}; {label_hint(architecture_label)}" for change in changes)
+    return [
+        "",
+        "### Module manifest",
+        "",
+        f"`{path}`: {added} new registrations, {len(changes)} changes that need the {architecture_label!r} label.",
+    ]
+
+
 class GoHeader:
     """Scan only Go's package and import declarations. Leave the body untouched."""
 
@@ -346,6 +407,7 @@ def main():
         violations = []
         check_paths(repo, base, candidate, policy, labels, violations)
         summary = check_allowlists(repo, base, candidate, policy, labels, violations)
+        summary += check_manifest(repo, base, candidate, policy, labels, violations)
         check_move_commits(repo, base, head, violations)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         print(f"pr-policy: {error}", file=sys.stderr)
