@@ -385,9 +385,10 @@ Pull requests from forks:
 
 - `pr-policy` fails when a protected path in
   [`.github/pr-policy.json`](.github/pr-policy.json) changes without the
-  maintainer's label. Today this includes every change to
-  `server/modules.json`, so a pull request that registers new code waits for a
-  maintainer.
+  maintainer's label. In `server/modules.json`, adding `paths`, `routes` or
+  `tables` entries to an existing module needs no label once #1652 is merged;
+  any other manifest change (layers, dependencies, units of work, seams, a new
+  or removed module, a moved entry) does.
 - Workflows on fork pull requests run without repository secrets. The Agent
   connection test in `ci-sandbox` then skips the handshakes that need vendor
   credentials and only checks that those clients load. If you change an Agent
