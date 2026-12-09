@@ -229,7 +229,7 @@ jobs:
             BASE_IMAGE=ubuntu:22.04
             USE_CN_MIRROR=false
           cache-from: type=gha,scope=sandbox-cli-tools
-          cache-to: type=gha,mode=max,scope=sandbox-cli-tools
+          cache-to: type=gha,mode=max,scope=sandbox-cli-tools,ignore-error=true
       - name: Verify glab and gh
         run: |
           docker run --rm --entrypoint bash universal-sandbox-cli-tools:ci -lc \
@@ -269,7 +269,7 @@ jobs:
             BASE_IMAGE=ubuntu:22.04
             USE_CN_MIRROR=false
           cache-from: type=gha,scope=sandbox-image
-          cache-to: type=gha,mode=max,scope=sandbox-image
+          cache-to: type=gha,mode=max,scope=sandbox-image,ignore-error=true
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
