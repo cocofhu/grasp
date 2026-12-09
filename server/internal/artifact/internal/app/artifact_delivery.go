@@ -11,10 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/artifact/internal/store"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // ArtifactTurn is frozen before starting an import and revalidated before
@@ -31,14 +32,15 @@ type ArtifactTurn struct {
 
 type ArtifactDeliveryService struct {
 	db          database.Handle
+	commit      api.DeliveryCommitter
 	Arts        *ArtifactService
 	OpenSource  func(context.Context, string, string, string) (io.ReadCloser, string, error)
 	CurrentTurn func(string, string) (ArtifactTurn, error)
 	Published   func(string, string, ArtifactTurn, models.ArtifactAttachment)
 }
 
-func NewFileDeliveryService(db *gorm.DB, arts *ArtifactService, open func(context.Context, string, string, string) (io.ReadCloser, string, error)) *ArtifactDeliveryService {
-	return &ArtifactDeliveryService{db: database.NewHandle(db), Arts: arts, OpenSource: open}
+func NewFileDeliveryService(db *gorm.DB, arts *ArtifactService, open func(context.Context, string, string, string) (io.ReadCloser, string, error), commit api.DeliveryCommitter) *ArtifactDeliveryService {
+	return &ArtifactDeliveryService{db: database.NewHandle(db), commit: commit, Arts: arts, OpenSource: open}
 }
 
 func attachmentOf(a models.Artifact) models.ArtifactAttachment {
@@ -124,41 +126,15 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, runID, nodeID str
 	a.Caption = caption
 	key := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%d", runID, nodeID, turn.TurnID, a.ArtifactID, a.Revision)))
 	row := models.ArtifactDelivery{ID: "delivery-" + hex.EncodeToString(key[:]), RunID: runID, NodeID: nodeID, TurnID: turn.TurnID, SessionID: turn.SessionID, StateRunID: turn.StateRunID, Iteration: turn.Iteration, ArtifactAttachment: a, CreatedAt: time.Now()}
-	inserted := false
-	err = s.db.For(context.Background()).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
-		if result.Error != nil {
-			return result.Error
-		}
-		inserted = result.RowsAffected > 0
-		if !inserted {
-			return nil
-		}
-		if turn.SessionID != "" {
-			var reply models.SoloMessage
-			id := "reply:" + turn.TurnID
-			findErr := tx.Where("id = ?", id).First(&reply).Error
-			if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
-				return findErr
-			}
-			if errors.Is(findErr, gorm.ErrRecordNotFound) {
-				reply = models.SoloMessage{ID: id, SessionID: turn.SessionID, Role: models.SoloMessageRoleAssistant, TurnID: turn.TurnID, ContextID: turn.ContextID, CreatedAt: time.Now()}
-			}
-			reply.Files = append(reply.Files, a)
-			return tx.Save(&reply).Error
-		}
-		if turn.StateRunID != 0 {
-			if err := tx.Table("state_runs").Where("id = ?", turn.StateRunID).UpdateColumn("has_file_deliveries", true).Error; err != nil {
-				return err
-			}
-		}
-		return tx.Table("react_conversations").Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, turn.Iteration).UpdateColumn("has_file_deliveries", true).Error
-	})
+	receipt := store.NewDeliveryReceipt(s.db, &row)
+	target := api.DeliveryTarget{RunID: runID, NodeID: nodeID, SessionID: turn.SessionID, TurnID: turn.TurnID,
+		ContextID: turn.ContextID, StateRunID: turn.StateRunID, Iteration: turn.Iteration}
+	inserted, err := s.commit.CommitDelivery(ctx, target, ToAttachment(a), receipt)
 	if err != nil {
 		return a, err
 	}
 	if !inserted {
-		if err := s.db.For(context.Background()).WithContext(ctx).First(&row, "id = ?", row.ID).Error; err != nil {
+		if err := receipt.Reload(ctx); err != nil {
 			return a, err
 		}
 		a = row.ArtifactAttachment

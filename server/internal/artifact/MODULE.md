@@ -47,6 +47,11 @@ Artifact locks the named row, updates its file flags or records the prior
 revision, and saves the current row. A new file reads its Run attribution from
 inside the transaction.
 
+The [file delivery contract](api/delivery_write.go) inserts the prepared
+receipt before Run or Solo persists its side of the delivery. A repeated
+delivery reads the committed receipt. Artifact publishes a first delivery
+after its transaction commits.
+
 ## In-process state
 
 Each service instance holds the file size limit supplied by the composition root. Artifact records, revisions, and deliveries persist in the database and file store.

@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -97,7 +98,7 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	ctx := context.WithValue(t.Context(), deliveryRequestKey{}, "request")
 	trace := &deliveryTrace{Interface: logger.Discard, request: ctx, t: t}
 	stored := db.WithContext(context.WithValue(t.Context(), deliveryRequestKey{}, "stored")).Session(&gorm.Session{Logger: trace})
-	f := &deliveryFixture{t: t, db: db, trace: trace, service: NewFileDeliveryService(stored, nil, nil),
+	f := &deliveryFixture{t: t, db: db, trace: trace, service: NewFileDeliveryService(stored, nil, nil, sandboxops.NewFileDelivery(stored)),
 		attachment: models.ArtifactAttachment{ArtifactID: deliveryAsset, Revision: 2, Name: "report.pdf", Kind: models.ArtifactKindPDF, MimeType: "application/pdf", SizeBytes: 42},
 	}
 	f.service.CurrentTurn = func(string, string) (ArtifactTurn, error) { return f.turn, nil }

@@ -58,6 +58,11 @@ The [model handoff write](api/model_handoff.go) marks the session bound to the
 specific Sandbox. Solo flow calls it before disconnecting the old client and
 again in the unit of work that commits the new route.
 
+The [file delivery reply writer](api/file_delivery.go) appends the attachment
+to the existing assistant reply for a turn. It creates the original reply
+placeholder if the turn has no saved reply. The reply and receipt commit
+together.
+
 ## In-process state
 
 The record store has no independent goroutines.

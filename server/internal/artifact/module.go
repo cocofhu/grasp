@@ -28,8 +28,8 @@ func NewLegacyService(db *gorm.DB) *LegacyService {
 	return implementation.NewArtifactService(db)
 }
 
-func NewLegacyDelivery(db *gorm.DB, arts *LegacyService, open func(context.Context, string, string, string) (io.ReadCloser, string, error)) *LegacyDelivery {
-	return implementation.NewFileDeliveryService(db, arts, open)
+func NewLegacyDelivery(db *gorm.DB, arts *LegacyService, open func(context.Context, string, string, string) (io.ReadCloser, string, error), commit api.DeliveryCommitter) *LegacyDelivery {
+	return implementation.NewFileDeliveryService(db, arts, open, commit)
 }
 
 type Module struct {

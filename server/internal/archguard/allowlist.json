@@ -1,9 +1,6 @@
 {
-  "artifact -> ReactConversation": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
   "artifact -> Run": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
   "artifact -> Sandbox": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
-  "artifact -> SoloMessage": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
-  "artifact -> StateRun": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
   "artifact -> mcp": "Artifact collection currently uses MCP file helpers; route it through the Artifact boundary in #1469.",
   "engine -> Gate": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> ReactConversation": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
@@ -17,7 +14,6 @@
   "http -> ReactConversation": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "http -> Run": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
   "http -> StateRun": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs in #1473.",
-  "internal/artifact/internal/app/artifact_delivery.go#ArtifactDeliveryService.deliver": "Artifact delivery still writes its receipt and updates Solo replies or Run flags in the same transaction. Preserve conflict handling and publication after commit until #1474 item 5 moves the owner calls. https://github.com/cocofhu/grasp/issues/1474",
   "internal/engine": "13801: Legacy workflow and chat orchestration are consolidated here; separate services and lifecycle in #1472.",
   "internal/handlers": "14576: Remaining HTTP routes share one package; extract module handlers and DTOs in #1471 and #1473.",
   "internal/mcp": "7028: Tool families share one host package; migrate them behind the registered seams in #1491.",
