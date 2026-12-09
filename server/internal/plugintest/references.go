@@ -3,15 +3,23 @@ package plugintest
 import (
 	"testing"
 
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
-// Host loads the default plugin selection.
-func Host(t testing.TB) *plugin.Host {
+// Host provides the core capabilities from db, as the composition root does,
+// and loads the default plugin selection.
+func Host(t testing.TB, db *gorm.DB) *plugin.Host {
 	t.Helper()
-	host, err := plugin.Load(Plugins()...)
-	if err != nil {
+	host := plugin.NewHost()
+	if err := artifactapi.References.Provide(host, artifact.References(db)); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Load(Plugins()...); err != nil {
 		t.Fatal(err)
 	}
 	return host
@@ -26,13 +34,13 @@ type ReferenceOwner interface {
 
 // UseReferences gives the owners one reference service built from all of
 // their operations, as the composition root does.
-func UseReferences(t testing.TB, owners ...ReferenceOwner) {
+func UseReferences(t testing.TB, db *gorm.DB, owners ...ReferenceOwner) {
 	t.Helper()
 	parts := make([]refapi.Bindings, len(owners))
 	for i, owner := range owners {
 		parts[i] = owner.ReferenceBindings()
 	}
-	module := References(t, parts...)
+	module := References(t, db, parts...)
 	for _, owner := range owners {
 		owner.UseReferences(module)
 	}
@@ -40,11 +48,11 @@ func UseReferences(t testing.TB, owners ...ReferenceOwner) {
 
 // References builds the reference service of the default plugin selection
 // from the operations supplied by the services under test.
-func References(t testing.TB, owners ...refapi.Bindings) refapi.Module {
+func References(t testing.TB, db *gorm.DB, owners ...refapi.Bindings) refapi.Module {
 	t.Helper()
 	bindings, err := refapi.MergeBindings(owners...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return refapi.Bind(Host(t), bindings)
+	return refapi.Bind(Host(t, db), bindings)
 }

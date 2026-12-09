@@ -130,7 +130,7 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 	}, ledgertest.Writer(db))
 	fixture.SandboxService = sbx
 	solo := NewSoloService(db, fixture, skills, project.New(db, nil, nil))
-	plugintest.UseReferences(t, solo)
+	plugintest.UseReferences(t, db, solo)
 	return solo, sbx, fg, db, host
 }
 

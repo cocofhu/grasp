@@ -3,6 +3,7 @@ version: 1.0.0
 description: Mention sessions, code hosting items, and artifacts in conversations.
 coreModules:
   - reference
+  - artifact
 provides:
   - reference-sources
 server: true

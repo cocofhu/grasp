@@ -103,7 +103,7 @@ func TestRunReferencesPinAndRead(t *testing.T) {
 	seedSoloMessages(t, db, "older", time.Now(), models.SoloMessage{ID: "y3", Role: "user", Content: "引用之后"})
 
 	history := historymodule.New(db, func(string) (sandboxapi.PreviewBinding, bool) { return sandboxapi.PreviewBinding{}, false })
-	plugintest.UseReferences(t, history)
+	plugintest.UseReferences(t, db, history)
 	page, err := history.ReadReference("run-ref", "ref-a", mcp.ConversationHistoryRequest{View: "messages"})
 	if err != nil || page.Ref != "ref-a" || len(page.Messages) != 2 || page.Messages[1].ID != "y2" {
 		t.Fatalf("read pinned: %+v %v", page, err)

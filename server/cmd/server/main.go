@@ -39,6 +39,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
@@ -511,8 +512,11 @@ func main() {
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
 	sbxSvc.SetWorkspaceChanges(changes.Bind)
-	plugins, err := plugin.Load(featurePlugins()...)
-	if err != nil {
+	plugins := plugin.NewHost()
+	if err := artifactapi.References.Provide(plugins, artifact.References(db)); err != nil {
+		log.Fatal().Err(err).Msg("plugin capabilities")
+	}
+	if err := plugins.Load(featurePlugins()...); err != nil {
 		log.Fatal().Err(err).Msg("feature plugins")
 	}
 	// Conversation history resolves Solo MCP bindings through the preview

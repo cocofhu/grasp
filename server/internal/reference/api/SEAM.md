@@ -15,11 +15,11 @@ conversation or workflow scope. The `reference` module owns the
 | Provider | [`source/githubissue`](../../../../plugins/reference/server/source/githubissue/source.go) | Issues and the shared GitHub lane |
 | Provider | [`source/githubpr`](../../../../plugins/reference/server/source/githubpr/source.go) | Pull requests and the shared GitHub lane |
 | Provider | [`source/githubdiscussion`](../../../../plugins/reference/server/source/githubdiscussion/source.go) | Discussions and their own query lane |
-| Provider | [`source/artifact`](../../../../plugins/reference/server/source/artifact/source.go) | Artifact search, version pins, and file reads |
+| Provider | [`source/artifact`](../../../../plugins/reference/server/source/artifact/source.go) | Artifact display; search, version pins and file reads come from the plugin's [`artifact_actions.go`](../../../../plugins/reference/server/artifact_actions.go) over the `artifactapi.References` capability |
 | Consumer | [`reference`](../../../../plugins/reference/server/module.go) | Select the source, deduplicate, and assign local handles |
 | Consumer | `soloflow/session`, `history` and `handlers` | Validate caller scope and use the registered operations on the existing entrances |
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
-| Composition | `cmd/server` | Load the plugin, merge the Solo and history bindings with `MergeBindings`, and build one service with `Bind` |
+| Composition | `cmd/server` | Provide the core capabilities, load the plugin, merge the Solo and history bindings with `MergeBindings`, and build one service with `Bind` |
 
 The plugin fills the `Implementation` slot of the plugin host. Without the
 plugin, `Bind` returns a service that keeps plain conversations working and

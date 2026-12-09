@@ -158,7 +158,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 					t.Fatal(err)
 				}
 				solo := solosession.NewSoloService(db, nil, nil, nil)
-				plugintest.UseReferences(t, solo)
+				plugintest.UseReferences(t, db, solo)
 				scope := solosession.ReferenceScope("alice", "", nil)
 				results, err := solo.SearchScopedReferences(t.Context(), scope,
 					solosession.ReferenceSearchQuery{Lane: "solo", Query: "cli_100%"})

@@ -18,7 +18,7 @@ func (s *ConversationHistoryService) references() refapi.Module {
 func (s *ConversationHistoryService) UseReferences(m refapi.Module) { s.referenceSources = m }
 
 // ReferenceBindings supplies the read operation that conversation history owns
-// for each reference kind.
+// for Solo and code hosting references.
 func (s *ConversationHistoryService) ReferenceBindings() refapi.Bindings {
 	github := refapi.Actions{
 		ReadPage: func(_ context.Context, req refapi.ReadRequest) (refapi.HistoryPage, error) {
@@ -30,8 +30,5 @@ func (s *ConversationHistoryService) ReferenceBindings() refapi.Bindings {
 		Issue:      github,
 		Pull:       github,
 		Discussion: github,
-		Artifact: refapi.Actions{ReadPage: func(ctx context.Context, req refapi.ReadRequest) (refapi.HistoryPage, error) {
-			return s.ReadArtifactReference(ctx, req.Page.Language, req.Reference)
-		}},
 	}
 }

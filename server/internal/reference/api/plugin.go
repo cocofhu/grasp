@@ -12,14 +12,14 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// Bindings supplies the operations owned by the existing conversation, code
-// hosting and artifact modules to the selected reference implementation.
+// Bindings supplies the operations that the existing conversation and code
+// hosting owners still implement for the selected reference implementation.
+// Artifact references read the artifact module's capability slot instead.
 type Bindings struct {
 	Solo       Actions
 	Issue      Actions
 	Pull       Actions
 	Discussion Actions
-	Artifact   Actions
 }
 
 // Module is the reference service used by core conversation endpoints.
@@ -62,8 +62,6 @@ func MergeBindings(parts ...Bindings) (Bindings, error) {
 		merged.Pull, err = mergeActions(merged.Pull, part.Pull, PullReference)
 		errs = append(errs, err)
 		merged.Discussion, err = mergeActions(merged.Discussion, part.Discussion, DiscussionReference)
-		errs = append(errs, err)
-		merged.Artifact, err = mergeActions(merged.Artifact, part.Artifact, ArtifactReference)
 		errs = append(errs, err)
 	}
 	return merged, errors.Join(errs...)

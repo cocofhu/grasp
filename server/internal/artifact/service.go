@@ -3,6 +3,7 @@ package artifact
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -156,4 +157,21 @@ func RunReads(db *gorm.DB) api.RunReads { return app.NewReads(db) }
 
 func SoloReads(db *gorm.DB) api.SoloReads { return app.NewReads(db) }
 
-func ReferenceReads(db *gorm.DB) api.ReferenceReader { return NewLegacyService(db) }
+// References gives reference sources read access to artifacts and their files.
+func References(db *gorm.DB) api.ReferenceAccess {
+	legacy := NewLegacyService(db)
+	return referenceAccess{ReferenceReader: legacy, Files: APIOf(legacy)}
+}
+
+type referenceAccess struct {
+	api.ReferenceReader
+	api.Files
+}
+
+func (r referenceAccess) ArtifactReferenceRecord(ctx context.Context, id string) (api.Artifact, error) {
+	record, err := r.ReferenceReader.ArtifactReferenceRecord(ctx, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		err = fmt.Errorf("%w: %w", api.ErrReferenceNotFound, err)
+	}
+	return record, err
+}

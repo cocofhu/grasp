@@ -39,7 +39,7 @@ func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gor
 	svc := New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		return sandboxapi.PreviewBinding{ID: sb.ID, RunID: sb.RunID, ThreadID: sb.ThreadID, Profile: sb.Profile, Solo: sb.Purpose == models.SandboxPurposeSolo}, runID == sb.RunID
 	})
-	plugintest.UseReferences(t, svc)
+	plugintest.UseReferences(t, db, svc)
 	return svc, db, sb
 }
 

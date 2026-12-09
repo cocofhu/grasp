@@ -13,13 +13,13 @@ func TestMergeBindingsCombinesOwners(t *testing.T) {
 	search := func(context.Context, Scope, SearchQuery) (SearchResult, error) { return SearchResult{}, nil }
 	read := func(context.Context, ReadRequest) (HistoryPage, error) { return HistoryPage{}, nil }
 	merged, err := MergeBindings(
-		Bindings{Solo: Actions{SearchPage: search}, Artifact: Actions{SearchPage: search}},
+		Bindings{Solo: Actions{SearchPage: search}, Discussion: Actions{SearchPage: search}},
 		Bindings{Solo: Actions{ReadPage: read}, Issue: Actions{ReadPage: read}},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if merged.Solo.SearchPage == nil || merged.Solo.ReadPage == nil || merged.Artifact.SearchPage == nil ||
+	if merged.Solo.SearchPage == nil || merged.Solo.ReadPage == nil || merged.Discussion.SearchPage == nil ||
 		merged.Issue.ReadPage == nil || merged.Pull.ReadPage != nil {
 		t.Fatalf("merged bindings lost or invented operations: %+v", merged)
 	}

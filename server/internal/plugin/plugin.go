@@ -30,23 +30,37 @@ type Host struct {
 	stops   []func(context.Context) error
 }
 
-// Load registers plugins in order. Names must be unique.
+// NewHost returns an empty host. The composition root provides the core
+// capability slots on it before loading the plugins.
+func NewHost() *Host {
+	return &Host{values: make(map[any]any), owners: make(map[any]string)}
+}
+
+// Load creates a host and registers plugins in order.
 func Load(plugins ...Plugin) (*Host, error) {
-	h := &Host{values: make(map[any]any), owners: make(map[any]string)}
+	h := NewHost()
+	if err := h.Load(plugins...); err != nil {
+		return nil, err
+	}
+	return h, nil
+}
+
+// Load registers plugins in order. Names must be unique.
+func (h *Host) Load(plugins ...Plugin) error {
 	seen := make(map[string]bool)
+	defer func() { h.current = "" }()
 	for _, p := range plugins {
 		name := p.Name()
 		if name == "" || seen[name] {
-			return nil, fmt.Errorf("plugin name %q is empty or duplicated", name)
+			return fmt.Errorf("plugin name %q is empty or duplicated", name)
 		}
 		seen[name] = true
 		h.current = name
 		if err := p.Register(h); err != nil {
-			return nil, fmt.Errorf("register plugin %s: %w", name, err)
+			return fmt.Errorf("register plugin %s: %w", name, err)
 		}
 	}
-	h.current = ""
-	return h, nil
+	return nil
 }
 
 // OnStart runs fn when the composition root starts the plugins.
@@ -74,7 +88,9 @@ func (h *Host) Stop(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// Slot is a single contribution of type T that one plugin may provide.
+// Slot is a single value of type T on the host. A plugin fills a slot that an
+// extension point declares; the composition root fills a slot that a core
+// module's api package declares for plugins to use.
 type Slot[T any] struct{ name string }
 
 // NewSlot declares a slot. Declare it once, in the extension point's definition package.
@@ -83,7 +99,10 @@ func NewSlot[T any](name string) *Slot[T] { return &Slot[T]{name: name} }
 // Provide stores value for the slot. A second provider is an error.
 func (s *Slot[T]) Provide(h *Host, value T) error {
 	if owner, ok := h.owners[s]; ok {
-		return fmt.Errorf("slot %s is already provided by plugin %s", s.name, owner)
+		if owner == "" {
+			owner = "the core"
+		}
+		return fmt.Errorf("slot %s is already provided by %s", s.name, owner)
 	}
 	h.values[s] = value
 	h.owners[s] = h.current
