@@ -12,7 +12,7 @@ import (
 
 // WriteContextChange persists the next native restart and transcript marker together.
 func (s *Records) WriteContextChange(ctx context.Context, sessionID string, change api.ContextChange, started time.Time) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.connection().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row models.SoloSession
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("context_id").
 			Where("id = ? AND status IN ?", sessionID, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Take(&row).Error; err != nil {

@@ -13,6 +13,8 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandbox"
+	"github.com/cocofhu/grasp/internal/solo"
 	"gorm.io/gorm"
 )
 
@@ -71,7 +73,7 @@ func characterizeRoutePersistence(t *testing.T, db *gorm.DB) {
 	type markerKey struct{}
 	ctx := context.WithValue(t.Context(), markerKey{}, "stored statement context")
 	stored := db.WithContext(ctx).Session(&gorm.Session{NowFunc: func() time.Time { return now }})
-	records := NewResidentRouteRecords(stored)
+	records := NewResidentRouteRecords(stored, sandbox.NewRecords(stored), solo.NewRecords(stored))
 	var updates []routeUpdate
 	var failSolo bool
 	failure := errors.New("last Solo route update failed")
