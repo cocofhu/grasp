@@ -38,7 +38,6 @@ type ConversationHistoryService struct {
 
 func New(db *gorm.DB, binding ConversationScopeSource) *ConversationHistoryService {
 	s := &ConversationHistoryService{db: database.NewHandle(db), binding: binding}
-	s.referenceSources = s.bindReferences()
 	return s
 }
 

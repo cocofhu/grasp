@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
 	"github.com/cocofhu/grasp/internal/history"
 	solorecords "github.com/cocofhu/grasp/internal/solo"
 
@@ -79,6 +81,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		}
 	}
 	solo := &SoloService{soloRows: newSoloRows(db)}
+	plugintest.UseReferences(t, solo)
 	out := map[string]string{}
 	render := func(name string, compact bool) {
 		text, _, err := solo.contextPreambleChecked(l, sb.ThreadID, "u2", "<header>\n", "", compact)

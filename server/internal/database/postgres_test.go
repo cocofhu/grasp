@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
@@ -156,6 +158,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 					t.Fatal(err)
 				}
 				solo := solosession.NewSoloService(db, nil, nil, nil)
+				plugintest.UseReferences(t, solo)
 				scope := solosession.ReferenceScope("alice", "", nil)
 				results, err := solo.SearchScopedReferences(t.Context(), scope,
 					solosession.ReferenceSearchQuery{Lane: "solo", Query: "cli_100%"})

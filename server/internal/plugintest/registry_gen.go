@@ -3,9 +3,13 @@
 package plugintest
 
 import (
+	"github.com/cocofhu/grasp/internal/plugin"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 )
 
-func Register() {
-	feature_reference.Register()
+// Plugins lists the server plugins selected by the build manifest, in manifest order.
+func Plugins() []plugin.Plugin {
+	return []plugin.Plugin{
+		feature_reference.Plugin(),
+	}
 }

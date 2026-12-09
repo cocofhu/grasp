@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/source/artifact"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubdiscussion"
@@ -17,9 +18,16 @@ import (
 
 const maxReferences = 5
 
-// Register connects the built-in reference service to the core reference API.
-func Register() {
-	api.RegisterFactory(func(bindings api.Bindings) api.Module { return newModule(bindings) })
+// Plugin returns the built-in reference feature.
+func Plugin() plugin.Plugin { return feature{} }
+
+type feature struct{}
+
+func (feature) Name() string { return "reference" }
+
+// Register provides the reference service to the core reference API.
+func (feature) Register(h *plugin.Host) error {
+	return api.Implementation.Provide(h, func(bindings api.Bindings) api.Module { return newModule(bindings) })
 }
 
 type module struct {

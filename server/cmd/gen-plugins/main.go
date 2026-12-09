@@ -41,11 +41,11 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
-	server, err := renderGo("main", "registerFeaturePlugins", plugins)
+	server, err := renderGo("main", "featurePlugins", plugins)
 	if err != nil {
 		return err
 	}
-	tests, err := renderGo("plugintest", "Register", plugins)
+	tests, err := renderGo("plugintest", "Plugins", plugins)
 	if err != nil {
 		return err
 	}
@@ -61,21 +61,24 @@ func run(root, manifest string, check bool) error {
 	return errors.Join(failures...)
 }
 
-func renderGo(packageName, registration string, plugins []buildmanifest.Plugin) ([]byte, error) {
+func renderGo(packageName, list string, plugins []buildmanifest.Plugin) ([]byte, error) {
 	var imports, body strings.Builder
 	for _, plugin := range plugins {
 		if plugin.Server {
 			alias := "feature_" + strings.ReplaceAll(plugin.Name, "-", "_")
 			fmt.Fprintf(&imports, "\t%s %q\n", alias, "github.com/cocofhu/grasp/plugins/"+plugin.Name)
-			fmt.Fprintf(&body, "\t%s.Register()\n", alias)
+			fmt.Fprintf(&body, "\t\t%s.Plugin(),\n", alias)
 		}
 	}
 	var source strings.Builder
 	fmt.Fprintf(&source, "%spackage %s\n\n", generated, packageName)
-	if imports.Len() > 0 {
-		fmt.Fprintf(&source, "import (\n%s)\n\n", imports.String())
+	fmt.Fprintf(&source, "import (\n\t%q\n%s)\n\n", "github.com/cocofhu/grasp/internal/plugin", imports.String())
+	fmt.Fprintf(&source, "// %s lists the server plugins selected by the build manifest, in manifest order.\n", list)
+	if body.Len() == 0 {
+		fmt.Fprintf(&source, "func %s() []plugin.Plugin { return nil }\n", list)
+	} else {
+		fmt.Fprintf(&source, "func %s() []plugin.Plugin {\n\treturn []plugin.Plugin{\n%s\t}\n}\n", list, body.String())
 	}
-	fmt.Fprintf(&source, "func %s() {\n%s}\n", registration, body.String())
 	return format.Source([]byte(source.String()))
 }
 

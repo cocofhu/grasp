@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
 	"github.com/cocofhu/grasp/internal/history"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
@@ -40,6 +42,7 @@ func referenceHarness(t *testing.T) (*harness, *githubQueries) {
 	t.Helper()
 	hn := newHarness(t)
 	solo := solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	plugintest.UseReferences(t, solo)
 	gh := &githubQueries{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("q"); q != "" {
@@ -99,7 +102,9 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
-	hn.host.SetConversationHistoryProvider(history.New(hn.db, nil))
+	conversations := history.New(hn.db, nil)
+	plugintest.UseReferences(t, conversations)
+	hn.host.SetConversationHistoryProvider(conversations)
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	base := "/mcp/runs/destination"
 	read := hn.doPublic(http.MethodPost, base, map[string]any{
@@ -182,7 +187,9 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
-	hn.host.SetConversationHistoryProvider(history.New(hn.db, nil))
+	conversations := history.New(hn.db, nil)
+	plugintest.UseReferences(t, conversations)
+	hn.host.SetConversationHistoryProvider(conversations)
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	read := hn.doPublic(http.MethodPost, "/mcp/runs/destination", map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",

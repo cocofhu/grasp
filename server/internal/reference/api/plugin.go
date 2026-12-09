@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -29,26 +31,68 @@ type Module interface {
 	Describe(context.Context, DisplayRequest) Display
 }
 
-// Factory binds the compiled implementation to the data owners of a caller.
+// Factory binds the compiled implementation to the data owners.
 type Factory func(Bindings) Module
 
-var factory Factory
+// Implementation is the slot a feature plugin fills with its Factory.
+var Implementation = plugin.NewSlot[Factory]("reference")
 
-// RegisterFactory is called by the generated composition at startup, before
-// constructing the first service that uses references.
-func RegisterFactory(build Factory) {
-	if build == nil || factory != nil {
-		panic("invalid or duplicate reference plugin")
-	}
-	factory = build
-}
-
-// NewModule binds a reference service to the compiled feature selection.
-func NewModule(bindings Bindings) Module {
-	if factory == nil {
+// Bind builds the reference service selected in host. Without a plugin, plain
+// conversations keep working and reference requests report that the feature
+// is unavailable.
+func Bind(host *plugin.Host, bindings Bindings) Module {
+	build, ok := Implementation.Get(host)
+	if !ok || build == nil {
 		return unavailable{}
 	}
-	return factory(bindings)
+	return build(bindings)
+}
+
+// MergeBindings combines the operations that different data owners supply
+// for each reference kind. Two owners supplying the same operation is an error.
+func MergeBindings(parts ...Bindings) (Bindings, error) {
+	var merged Bindings
+	var errs []error
+	for _, part := range parts {
+		var err error
+		merged.Solo, err = mergeActions(merged.Solo, part.Solo, SoloReference)
+		errs = append(errs, err)
+		merged.Issue, err = mergeActions(merged.Issue, part.Issue, IssueReference)
+		errs = append(errs, err)
+		merged.Pull, err = mergeActions(merged.Pull, part.Pull, PullReference)
+		errs = append(errs, err)
+		merged.Discussion, err = mergeActions(merged.Discussion, part.Discussion, DiscussionReference)
+		errs = append(errs, err)
+		merged.Artifact, err = mergeActions(merged.Artifact, part.Artifact, ArtifactReference)
+		errs = append(errs, err)
+	}
+	return merged, errors.Join(errs...)
+}
+
+func mergeActions(into, from Actions, kind ReferenceKind) (Actions, error) {
+	var errs []error
+	pick := func(name string, have, add bool) bool {
+		if have && add {
+			errs = append(errs, fmt.Errorf("reference %s: %s is supplied twice", kind, name))
+		}
+		return add && !have
+	}
+	if pick("search", into.SearchPage != nil, from.SearchPage != nil) {
+		into.SearchPage = from.SearchPage
+	}
+	if pick("prepare", into.PrepareReference != nil, from.PrepareReference != nil) {
+		into.PrepareReference = from.PrepareReference
+	}
+	if pick("read", into.ReadPage != nil, from.ReadPage != nil) {
+		into.ReadPage = from.ReadPage
+	}
+	if pick("display", into.DisplayReference != nil, from.DisplayReference != nil) {
+		into.DisplayReference = from.DisplayReference
+	}
+	if pick("pin", into.PinReference != nil, from.PinReference != nil) {
+		into.PinReference = from.PinReference
+	}
+	return into, errors.Join(errs...)
 }
 
 type unavailable struct{}
