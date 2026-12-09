@@ -162,6 +162,17 @@ async function showOlder() {
   if (el) el.scrollTop = el.scrollHeight - fromBottom
 }
 
+// Distance from the top of a scrolled-up transcript at which the next older
+// page starts loading.
+const OLDER_PAGE_THRESHOLD = 400
+
+function onTranscriptScroll() {
+  onScroll()
+  const el = scroller.value
+  if (!el || followBottom.value || !hasOlder.value || loadingOlder.value) return
+  if (el.scrollTop <= OLDER_PAGE_THRESHOLD) void showOlder()
+}
+
 const confirmClose = ref(false)
 const confirmDelete = ref(false)
 const moreOpen = ref(false)
@@ -605,7 +616,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         @navigate="onMessageNavigate"
         @load-earlier="showOlder"
       />
-      <div ref="scroller" class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto" data-testid="solo-transcript" @scroll.passive="onScroll">
+      <div ref="scroller" class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto" data-testid="solo-transcript" @scroll.passive="onTranscriptScroll">
         <div class="chat-pane-column space-y-6">
           <div v-if="hasOlder" class="flex justify-center">
             <AppButton size="sm" variant="ghost" icon="arrow-up" :loading="loadingOlder" data-testid="solo-load-older" @click="showOlder">

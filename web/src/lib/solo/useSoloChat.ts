@@ -25,7 +25,7 @@ const STALL_CHECK_MS = 30_000
 // replay cannot be identified by seq, a pause this long ends it.
 const REPLAY_QUIET_MS = 120
 // Messages per history page; a turn is a user message and its reply.
-const HISTORY_PAGE = 40
+const HISTORY_PAGE = 20
 
 function parseFrame(data: unknown): any {
   if (typeof data !== 'string') return null
