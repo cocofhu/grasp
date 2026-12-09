@@ -18,13 +18,13 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 		status = models.SoloMessageStatusStopped
 	}
 	errText := render(s.SessionLanguage(sessionID), err)
-	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).
+	s.connection().Model(&models.SoloMessage{}).Where("id = ?", turnID).
 		Updates(map[string]any{"status": status, "error": errText})
 	reply := models.SoloMessage{
 		ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: contextID, Role: models.SoloMessageRoleAssistant,
 		Status: status, Error: errText, DurationMs: time.Since(started).Milliseconds(),
 	}
-	if perr := s.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}},
+	if perr := s.connection().Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"status", "error", "duration_ms", "turn_id"})}).Create(&reply).Error; perr != nil {
 		log.Warn().Err(perr).Str("session", sessionID).Msg("solo preparation failure persist failed")
 	}
@@ -42,17 +42,17 @@ func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time
 	if len(input.References) > 0 {
 		userMsg.References = pin(row, input.References)
 	}
-	err = s.db.Create(&userMsg).Error
+	err = s.connection().Create(&userMsg).Error
 	user := SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}
 	if err != nil {
 		return user, err
 	}
-	s.db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &started)
+	s.connection().Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &started)
 	return user, nil
 }
 
 func (s *Records) RecordSoloPromptFailure(turnID, message string) {
-	s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": message})
+	s.connection().Model(&models.SoloMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": models.SoloMessageStatusFailed, "error": message})
 }
 
 // SaveTurnResult persists the reply with its delivered files, settles the
@@ -67,7 +67,8 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		Execution:  out.Execution,
 		DurationMs: time.Since(started).Milliseconds(),
 	}
-	deliveries, deliveryErr := readFiles(s.db.Statement.Context, sessionID, turnID)
+	db := s.connection()
+	deliveries, deliveryErr := readFiles(db.Statement.Context, sessionID, turnID)
 	if deliveryErr != nil {
 		log.Warn().Err(deliveryErr).Msg("read delivered files")
 	}
@@ -75,15 +76,15 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the
 		// delivery query above and this upsert; never overwrite its attachments.
-		if perr := s.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"})}).Create(&reply).Error; perr != nil {
+		if perr := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"})}).Create(&reply).Error; perr != nil {
 			log.Warn().Err(perr).Str("session", sessionID).Msg("solo reply persist failed")
 		}
 	}
 	if out.Status != models.SoloMessageStatusOK {
-		s.db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.Status)
+		db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.Status)
 	}
 	if out.UsedPreamble && out.Status == models.SoloMessageStatusOK {
-		s.db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Updates(map[string]any{
+		db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Updates(map[string]any{
 			"needs_preamble": false, "model_context_pending": false, "resume_context_pending": false,
 			"session_context_pending": false, "context_reset_pending": "",
 		})
@@ -92,8 +93,8 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	// later turn succeeds on the model that is already applied, the banner is
 	// stale. A failure from this turn's own alignment never reaches here.
 	if out.Status == models.SoloMessageStatusOK && out.NoticeBefore != "" {
-		s.db.Model(&models.SoloSession{}).Where("id = ? AND model_notice = ?", sessionID, out.NoticeBefore).Update("model_notice", "")
+		db.Model(&models.SoloSession{}).Where("id = ? AND model_notice = ?", sessionID, out.NoticeBefore).Update("model_notice", "")
 	}
 	now := time.Now()
-	s.db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &now)
+	db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &now)
 }

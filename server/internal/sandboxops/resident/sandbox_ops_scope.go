@@ -50,7 +50,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		Lock: s.lockSoloRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState,
 		Gateway: s.Manager, Language: s.recoveryLanguage, Keep: s.keepRecoveryPoints,
 	}).Retry
-	routes := s.residentRoutes(sandboxRows, soloflow.NewResidentRouteRecords(db))
+	routes := s.residentRoutes(sandboxRows, soloflow.NewResidentRouteRecords(db, sandboxRows, soloRows))
 	recovery := soloflow.ResidentRecovery{
 		Records: sandboxRows, Sessions: soloRows, Closed: errSoloClosed, Stopped: errSoloStopped,
 		Gateway: s.Manager, Get: s.Get, EnsureRunning: s.EnsureRunning, EnsureLocked: s.ensureRunningLocked,
