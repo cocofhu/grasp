@@ -23,6 +23,8 @@ This module owns `workspace_change_baselines`, `workspace_change_snapshots`, `wo
 
 `httpapi` returns the [API DTOs](api/changes.go). Consumers use `Reader` for lists and files. The runtime uses `Module.Bind` to bind the current Sandbox as `Capture` for baselines, turn start and end, and refresh. API values carry owner, generation, workspace, node, iteration, and Git references. The implementation owns the Sandbox and archive streams.
 
+The [`workspace-changes` feature plugin](../../../plugins/workspace-changes/README.md) provides the `Feature` slot. The composition root binds `Capture` and `Reader` only when that slot has a value. Without the plugin, turns record no snapshots and the change endpoints report the feature as unavailable. The owned tables, archive cleanup, and owner deletion stay active in every build.
+
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->

@@ -52,7 +52,6 @@ export type ClarifyFollowProcess = {
 <script setup lang="ts">
 import SlashCommandMenu from '@/components/chat/SlashCommandMenu.vue'
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
-import { workspaceChangesToolbarEntry } from '@/components/changes/workspaceChangesToolbar'
 import AttachmentDropZone from '@/components/chat/AttachmentDropZone.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
 import ChatAttachmentDetails from '@/components/chat/ChatAttachmentDetails.vue'
@@ -568,8 +567,7 @@ const latestChangeTurn = computed(() => displayTurns.value.filter(turn => turn.r
 const observeComposer = computed(() => !!props.observe || props.followTail?.kind === 'auto')
 const turnToolbar = computed<ConversationToolbarContext>(() => ({
   surface: 'clarify',
-  widgets: [workspaceChangesToolbarEntry],
-  workspaceChanges: props.showWorkspaceChanges && latestChangeTurn.value && !observeComposer.value ? {
+  workspace: props.showWorkspaceChanges && latestChangeTurn.value && !observeComposer.value ? {
     target: {
       kind: 'run', id: props.runId, nodeId: props.nodeId, iteration: props.iteration || 1, turnId: latestChangeTurn.value,
     },

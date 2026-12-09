@@ -6,10 +6,10 @@ import AppModal from '@/components/ui/AppModal.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import AppSpinner from '@/components/ui/AppSpinner.vue'
 import Icon from '@/components/ui/Icon.vue'
-import { renderMarkdown } from '@/lib/shared/markdown'
+import { renderMarkdown } from '@/plugins/api'
 import {
   workspaceChangesClient, type WorkspaceChangeFile, type WorkspaceChangesTarget, type WorkspaceChangesView,
-} from '@/lib/api/clients/workspaceChangesClient'
+} from './workspaceChangesClient'
 import { workspaceDiffLines } from './workspaceDiffLines'
 import { highlightWorkspaceDiff, type HighlightedDiffLine } from './workspaceDiffHighlight'
 

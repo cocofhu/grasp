@@ -1161,7 +1161,8 @@
         "internal/workspacechanges/internal/app",
         "internal/workspacechanges/internal/fixture",
         "internal/workspacechanges/internal/store",
-        "internal/workspacechanges/schema"
+        "internal/workspacechanges/schema",
+        "plugins/workspace-changes/server"
       ],
       "routes": [
         "/api/runs/:id/changes",

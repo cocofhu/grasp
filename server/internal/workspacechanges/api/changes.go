@@ -7,7 +7,16 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/plugin"
 )
+
+// Enabled is the contribution of the workspace changes feature plugin.
+type Enabled struct{}
+
+// Feature is provided by the workspace changes plugin. Without it the server
+// records no turn snapshots and the change views report the feature as
+// unavailable; the owned tables and owner cleanup stay in place.
+var Feature = plugin.NewSlot[Enabled]("workspace changes")
 
 // OwnerKind identifies which lifetime a workspace change belongs to.
 //

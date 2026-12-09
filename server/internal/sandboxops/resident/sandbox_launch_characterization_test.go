@@ -68,6 +68,7 @@ func sandboxLaunchFiles(t *testing.T, home string) []launchSnapshotFile {
 }
 
 func TestSandboxLaunchPreparedSpec(t *testing.T) {
+	pinUmask(t)
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
 	agent, ok := s.skills.Get("agentA")
 	if !ok {

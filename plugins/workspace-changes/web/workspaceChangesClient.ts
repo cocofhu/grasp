@@ -1,15 +1,8 @@
-import type { components } from '../generated/openapi'
-import { req } from '../httpCore'
+import { featureHttp, type ApiSchemas, type ConversationWorkspaceTarget } from '@/plugins/api'
 
-export type WorkspaceChangesTarget = {
-  kind: 'solo' | 'run'
-  id: string
-  nodeId?: string
-  iteration?: number
-  turnId?: string
-}
+export type WorkspaceChangesTarget = ConversationWorkspaceTarget
 
-export type WorkspaceChangedPath = components['schemas']['WorkspaceChangedPath']
+export type WorkspaceChangedPath = ApiSchemas['schemas']['WorkspaceChangedPath']
 
 export type WorkspaceChangedRepository = {
   name: string
@@ -42,7 +35,7 @@ export type WorkspaceChangesView = {
   workspaces?: { id: string; nodeId?: string; capturedAt: string }[]
 }
 
-export type WorkspaceChangeFile = components['schemas']['WorkspaceChangeFile']
+export type WorkspaceChangeFile = ApiSchemas['schemas']['WorkspaceChangeFile']
 
 function base({ kind, id }: WorkspaceChangesTarget) {
   return (kind === 'solo' ? '/solo/sessions/' : '/runs/') + encodeURIComponent(id) + '/changes'
@@ -62,9 +55,9 @@ function suffix(target: WorkspaceChangesTarget, workspace?: string) {
 
 export const workspaceChangesClient = {
   list: (target: WorkspaceChangesTarget, workspace?: string, signal?: AbortSignal) =>
-    req<WorkspaceChangesView>(base(target) + suffix(target, workspace), { signal }),
+    featureHttp.request<WorkspaceChangesView>(base(target) + suffix(target, workspace), { signal }),
   refresh: (target: WorkspaceChangesTarget, workspace?: string, signal?: AbortSignal) =>
-    req<WorkspaceChangesView>(base(target) + '/refresh' + suffix(target, workspace), { method: 'POST', signal }),
+    featureHttp.request<WorkspaceChangesView>(base(target) + '/refresh' + suffix(target, workspace), { method: 'POST', signal }),
   file: (target: WorkspaceChangesTarget, snapshot: string, file: string, signal?: AbortSignal) =>
-    req<WorkspaceChangeFile>(base(target) + '/' + encodeURIComponent(snapshot) + '/files/' + encodeURIComponent(file), { signal }),
+    featureHttp.request<WorkspaceChangeFile>(base(target) + '/' + encodeURIComponent(snapshot) + '/files/' + encodeURIComponent(file), { signal }),
 }

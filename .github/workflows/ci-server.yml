@@ -91,6 +91,12 @@ jobs:
           version: v2.12
           working-directory: plugins/reference/server
           args: --config=${{ github.workspace }}/.golangci.yml
+      - name: golangci-lint (built-in workspace changes plugin)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12
+          working-directory: plugins/workspace-changes/server
+          args: --config=${{ github.workspace }}/.golangci.yml
       - run: go vet ./...
       - run: go run ./cmd/gen-configdoc -out CONFIGURATION.md -check
       - name: Go tests with SQLite, MySQL and PostgreSQL
@@ -98,11 +104,14 @@ jobs:
           TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
         run: go test ./...
-      - name: Built-in reference plugin contract tests
-        working-directory: plugins/reference/server
+      - name: Built-in plugin tests
+        working-directory: plugins
         run: |
-          go vet ./...
-          go test ./...
+          for dir in */server; do
+            echo "::group::$dir"
+            (cd "$dir" && go vet ./... && go test ./...)
+            echo "::endgroup::"
+          done
       - name: Report architecture allowlist counts
         run: ARCHGUARD_REPORT="$GITHUB_STEP_SUMMARY" go test ./internal/archguard/ -count=1
       - name: Server Go coverage gate
