@@ -8,6 +8,11 @@ Before contributing, read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and
 
 ## Development setup
 
+- Before opening a pull request: `./scripts/check.sh` runs the local CI checks
+  for the trees your branch changed (`--all` for every check, `--full` for the
+  full test suites, `--base REF` to compare with another branch). Missing tools
+  show as `SKIP` with an install hint. MySQL/PostgreSQL, coverage, `-race`,
+  Playwright and Agent E2E still run only in CI.
 - Backend: `cd server && go test ./...`
 - Web: `cd web && npm ci && npm test && npx vue-tsc --noEmit`
 - Web critical e2e (same subset as CI `web-e2e`): see [Critical-path Playwright e2e](#critical-path-playwright-e2e)

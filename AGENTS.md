@@ -65,6 +65,9 @@ and docs-publish transport regressions. It does
 ## Change path → local commands
 
 Copy from CI. Cross-tree changes: run each matching suite. `ROOT` = repo root.
+`./scripts/check.sh` runs the matching local commands below for the paths the
+branch changed and reports skipped checks; it does not replace the CI-only
+suites (databases, coverage, `-race`, Playwright, Agent E2E).
 
 ### Every pull request → `ci` (`gate`)
 
