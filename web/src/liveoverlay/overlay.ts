@@ -563,8 +563,17 @@ export function createOverlay(opts: HostOpts, initialStrings?: Strings): LiveOve
   /** Replace markup only when it changed: a rebuild between mousedown and mouseup swallows the click. */
   function setHtml(el: HTMLElement, html: string) {
     if (renderedHtml.get(el) === html) return
+    // A focused params control is replaced with its row. Without moving focus
+    // to the replacement, the next arrow key switches candidates instead.
+    const active = shadow.activeElement as HTMLElement | null
+    const param = active && el.contains(active) ? active.dataset.param : undefined
+    const option = active?.dataset.v
     el.innerHTML = html
     renderedHtml.set(el, html)
+    if (param) {
+      const same = [...el.querySelectorAll<HTMLElement>('[data-param]')].find((c) => c.dataset.param === param && c.dataset.v === option)
+      same?.focus()
+    }
   }
 
   function renderSwitchers() {
