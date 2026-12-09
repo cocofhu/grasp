@@ -84,13 +84,19 @@ func (m manifest) unusedDependencies(used usedDependencies) []finding {
 			continue
 		}
 		for _, dep := range mod.Deps {
-			if !used[name][dep] {
+			// Whether a module with feature plugin code is used depends on
+			// the plugins selected for the build.
+			if !used[name][dep] && !m.ownsPluginCode(dep) {
 				findings = append(findings, finding{rule: depRule, location: "modules.json",
 					detail: fmt.Sprintf("module %s declares dependency %s but does not use it; remove it", name, dep)})
 			}
 		}
 	}
 	return findings
+}
+
+func (m manifest) ownsPluginCode(mod string) bool {
+	return slices.ContainsFunc(m.Modules[mod].Paths, func(p string) bool { return strings.HasPrefix(p, "plugins/") })
 }
 
 // cycles reports dependency cycles among modules of the same domain or app layer.

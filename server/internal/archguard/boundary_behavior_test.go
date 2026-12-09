@@ -36,3 +36,14 @@ func TestBoundaryRules(t *testing.T) {
 		t.Errorf("allowlist counts = %v, want one entry each for api imports, raw connections and cycles", counts)
 	}
 }
+
+func TestUnusedDependencyOnPluginCodeDependsOnSelection(t *testing.T) {
+	m := manifest{Modules: map[string]module{
+		"root":    {Layer: "root", Deps: []string{"feature", "store"}},
+		"feature": {Layer: "app", Paths: []string{"internal/feature/api", "plugins/feature/server"}},
+		"store":   {Layer: "domain", Paths: []string{"internal/store"}},
+	}}
+	assertFindings(t, m.unusedDependencies(usedDependencies{}), []string{
+		"modules.json: module root declares dependency store but does not use it; remove it",
+	})
+}
