@@ -441,9 +441,12 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// lifecycleOptions bounds Create by a generous boot deadline: a whole Create
+// runs under it, and a loaded -race runner can spend seconds before readiness.
+// Tests about the boot deadline expire it themselves (see expiringContext).
 func lifecycleOptions(t *testing.T, f *lifecycleProvider) Options {
 	t.Helper()
-	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", StateDir: t.TempDir(), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Second, Lease: time.Hour, RenewInterval: 10 * time.Minute}
+	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", StateDir: t.TempDir(), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Minute, Lease: time.Hour, RenewInterval: 10 * time.Minute}
 }
 
 func lifecycleSpec(id string) driver.Spec {

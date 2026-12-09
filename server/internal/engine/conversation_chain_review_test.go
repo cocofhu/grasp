@@ -78,13 +78,16 @@ func waitEnters(get func() []map[string]any, n int) []string {
 
 // T1: takeover impl#1 → confirm → gate#1 revise → impl#2 auto → gate#2.
 func TestReview850ChainTakeoverLoop(t *testing.T) {
-	env := setupTakeoverEngine(t, takeoverLoopGraph())
+	// Queue the run before the dispatcher starts, so the subscription sees
+	// input#1's trace enter as well as its node_enter.
+	env := newTakeoverEngine(t, takeoverLoopGraph())
 	run, err := env.eng.StartRun("wf", nil, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	get, stop := collectFrames(env.eng, run.ID)
 	defer stop()
+	env.eng.Start()
 	waitStarted(t, env.provider)
 	if _, err := env.eng.TakeoverNode(run.ID, "impl", 0); err != nil {
 		t.Fatal(err)
@@ -105,7 +108,6 @@ func TestReview850ChainTakeoverLoop(t *testing.T) {
 	for _, s := range segs {
 		got = append(got, s.id+"/"+s.kind+"/"+s.mode)
 	}
-	// input#1 was entered before collectFrames subscribed.
 	wantChain := "input#1/agent/auto,impl#1/takeover/manual,gate#1/gate/manual,impl#2/agent/auto,gate#2/gate/manual"
 	if strings.Join(got, ",") != wantChain {
 		t.Fatalf("chain=%s", strings.Join(got, ","))
@@ -113,12 +115,9 @@ func TestReview850ChainTakeoverLoop(t *testing.T) {
 	if segs[1].nt < 1 || segs[3].nt != -1 || segs[1].task != "实现" || segs[3].task != "实现" {
 		t.Fatalf("turns/task: %+v", segs)
 	}
-	keys := waitEnters(get, 4)
-	if strings.Join(keys, ",") != "impl#1,gate#1,impl#2,gate#2" {
-		// input#1 may or may not be seen depending on subscribe timing
-		if strings.Join(keys, ",") != "input#1,impl#1,gate#1,impl#2,gate#2" {
-			t.Fatalf("node_enter keys=%v", keys)
-		}
+	keys := waitEnters(get, 5)
+	if strings.Join(keys, ",") != "input#1,impl#1,gate#1,impl#2,gate#2" {
+		t.Fatalf("node_enter keys=%v", keys)
 	}
 	// node_enter follows the trace enter of the same visit.
 	fr := get()

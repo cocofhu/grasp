@@ -152,6 +152,9 @@ func TestConfirmNotesPendingAutoBeforeReplyReturns(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	waitReactPause(t, db, run.ID, "clarify")
+	// The conversation row appears before the node parks; a forced confirm
+	// before then is rejected as busy.
+	waitRunStatus(t, db, run.ID, "waiting_human")
 	hold := make(chan struct{})
 	p.reactHold = hold
 	released := false
@@ -182,7 +185,11 @@ func TestConfirmNotesPendingAutoBeforeReplyReturns(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("pending auto not recorded before the reply returned: %#v", stored.Checkpoints)
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case err := <-done:
+			t.Fatalf("confirm returned before recording pending auto: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
 	if from, ok := eng.admissionFromNode(stored); ok && from == "impl" {
 		t.Fatal("successor must be listed before rememberHandoffTarget writes the admission cursor")
