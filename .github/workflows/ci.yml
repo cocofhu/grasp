@@ -241,7 +241,7 @@ jobs:
           cache-from: |
             type=gha,scope=grasp-server-image
             type=gha,scope=grasp-e2e
-          cache-to: type=gha,mode=max,scope=grasp-server-image
+          cache-to: type=gha,mode=max,scope=grasp-server-image,ignore-error=true
       - name: Scan the built server image
         id: trivy
         run: ./.github/scripts/trivy-image.sh server "$RUNNER_TEMP/trivy-server.json"
