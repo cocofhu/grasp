@@ -2,11 +2,8 @@
 package historytest
 
 import (
-	"context"
-
 	"github.com/cocofhu/grasp/internal/history/internal/app"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/mcp"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/solo"
 )
@@ -27,8 +24,4 @@ func RenderSteers(l lang.Tag, steers []string, budget int) string {
 
 func RenderInstructions(l lang.Tag, rows []solo.Instruction, budget int) string {
 	return app.RenderUserInstructions(l, rows, budget, app.OwnHistoryTool)
-}
-
-func ReadArtifactReference(s *app.ConversationHistoryService, l lang.Tag, ref refapi.Reference) (mcp.ConversationHistoryPage, error) {
-	return s.ReadArtifactReference(context.Background(), l, ref)
 }

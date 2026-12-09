@@ -39,7 +39,7 @@ func TestSlotsCarryOneProviderEach(t *testing.T) {
 		fixture{name: "first", register: func(h *Host) error { return count.Provide(h, 1) }},
 		fixture{name: "second", register: func(h *Host) error { return count.Provide(h, 2) }},
 	)
-	if err == nil || !strings.Contains(err.Error(), "slot count is already provided by plugin first") {
+	if err == nil || !strings.Contains(err.Error(), "slot count is already provided by first") {
 		t.Fatalf("second provider error = %v", err)
 	}
 }
@@ -90,5 +90,25 @@ func TestLifecycleOrder(t *testing.T) {
 	}
 	if want := []string{"start a", "start b", "stop b", "stop a"}; !slices.Equal(calls, want) {
 		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+}
+
+func TestCoreProvidesSlotsBeforePluginsLoad(t *testing.T) {
+	store := NewSlot[string]("store")
+	h := NewHost()
+	if err := store.Provide(h, "core store"); err != nil {
+		t.Fatal(err)
+	}
+	var seen string
+	err := h.Load(fixture{"reader", func(h *Host) error {
+		seen, _ = store.Get(h)
+		return nil
+	}})
+	if err != nil || seen != "core store" {
+		t.Fatalf("plugin saw %q, %v", seen, err)
+	}
+	err = h.Load(fixture{"thief", func(h *Host) error { return store.Provide(h, "other") }})
+	if err == nil || !strings.Contains(err.Error(), "slot store is already provided by the core") {
+		t.Fatalf("overriding a core slot = %v", err)
 	}
 }

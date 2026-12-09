@@ -17,13 +17,13 @@ func TestRegisteredSourcesRunContract(t *testing.T) {
 		conversationwire.DiscussionReference,
 		conversationwire.ArtifactReference,
 	}
-	if got := newModule(api.Bindings{}).registry.Kinds(); !slices.Equal(got, want) {
+	if got := newModule(api.Bindings{}, api.Actions{}).registry.Kinds(); !slices.Equal(got, want) {
 		t.Fatalf("source kinds in registration order = %v, want %v", got, want)
 	}
 	for _, kind := range want {
 		t.Run(string(kind), func(t *testing.T) {
 			referencetest.RunContractTests(t, func(actions api.Actions) api.Entry {
-				m := newModule(api.Bindings{Solo: actions, Issue: actions, Pull: actions, Discussion: actions, Artifact: actions})
+				m := newModule(api.Bindings{Solo: actions, Issue: actions, Pull: actions, Discussion: actions}, actions)
 				entry, ok := m.registry.Lookup(kind)
 				if !ok {
 					t.Fatalf("%s is absent from the registry", kind)

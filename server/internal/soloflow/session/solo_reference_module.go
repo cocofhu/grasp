@@ -20,7 +20,7 @@ func (s *SoloService) references() refapi.Module {
 func (s *SoloService) UseReferences(m refapi.Module) { s.referenceSources = m }
 
 // ReferenceBindings supplies the search, prepare, display and pin operations
-// that Solo owns for each reference kind.
+// that Solo owns for Solo and code hosting references.
 func (s *SoloService) ReferenceBindings() refapi.Bindings {
 	return refapi.Bindings{
 		Solo: refapi.Actions{
@@ -38,15 +38,6 @@ func (s *SoloService) ReferenceBindings() refapi.Bindings {
 		Issue:      s.githubReferenceActions(models.ReferenceKindGitHubIssue),
 		Pull:       s.githubReferenceActions(models.ReferenceKindGitHubPR),
 		Discussion: s.githubReferenceActions(models.ReferenceKindGitHubDiscussion),
-		Artifact: refapi.Actions{
-			SearchPage: func(ctx context.Context, _ refapi.Scope, q refapi.SearchQuery) (conversationwire.SearchResult, error) {
-				return s.searchArtifactReferences(ctx, q)
-			},
-			PrepareReference: func(ctx context.Context, _ refapi.Scope, in refapi.ReferenceInput) (conversationwire.Reference, error) {
-				return s.prepareArtifactReference(ctx, in.Target, in.Revision)
-			},
-			PinReference: s.pinArtifactReference,
-		},
 	}
 }
 

@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"time"
 
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/source/artifact"
@@ -27,20 +29,25 @@ func (feature) Name() string { return "reference" }
 
 // Register provides the reference service to the core reference API.
 func (feature) Register(h *plugin.Host) error {
-	return api.Implementation.Provide(h, func(bindings api.Bindings) api.Module { return newModule(bindings) })
+	artifacts, ok := artifactapi.References.Get(h)
+	if !ok {
+		return errors.New("the core did not provide the artifact references capability")
+	}
+	sourceActions := artifactActions(artifacts)
+	return api.Implementation.Provide(h, func(bindings api.Bindings) api.Module { return newModule(bindings, sourceActions) })
 }
 
 type module struct {
 	registry api.Registry
 }
 
-func newModule(bindings api.Bindings) *module {
+func newModule(bindings api.Bindings, artifacts api.Actions) *module {
 	m := &module{}
 	m.registry.Register(api.SoloReference, solo.New(bindings.Solo))
 	m.registry.Register(api.IssueReference, githubissue.New(bindings.Issue))
 	m.registry.Register(api.PullReference, githubpr.New(bindings.Pull))
 	m.registry.Register(api.DiscussionReference, githubdiscussion.New(bindings.Discussion))
-	m.registry.Register(api.ArtifactReference, artifact.New(bindings.Artifact))
+	m.registry.Register(api.ArtifactReference, artifact.New(artifacts))
 	return m
 }
 

@@ -42,7 +42,7 @@ func referenceHarness(t *testing.T) (*harness, *githubQueries) {
 	t.Helper()
 	hn := newHarness(t)
 	solo := solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
-	plugintest.UseReferences(t, solo)
+	plugintest.UseReferences(t, hn.db, solo)
 	gh := &githubQueries{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("q"); q != "" {
@@ -104,7 +104,7 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 	}
 	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
 	conversations := history.New(hn.db, nil)
-	plugintest.UseReferences(t, conversations)
+	plugintest.UseReferences(t, hn.db, conversations)
 	hn.host.SetConversationHistoryProvider(conversations)
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	base := "/mcp/runs/destination"
@@ -190,7 +190,7 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 	}
 	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
 	conversations := history.New(hn.db, nil)
-	plugintest.UseReferences(t, conversations)
+	plugintest.UseReferences(t, hn.db, conversations)
 	hn.host.SetConversationHistoryProvider(conversations)
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	read := hn.doPublic(http.MethodPost, "/mcp/runs/destination", map[string]any{

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/history"
 	solorecords "github.com/cocofhu/grasp/internal/solo"
@@ -81,7 +82,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		}
 	}
 	solo := &SoloService{soloRows: newSoloRows(db)}
-	plugintest.UseReferences(t, solo)
+	plugintest.UseReferences(t, db, solo)
 	out := map[string]string{}
 	render := func(name string, compact bool) {
 		text, _, err := solo.contextPreambleChecked(l, sb.ThreadID, "u2", "<header>\n", "", compact)
@@ -146,7 +147,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	out["reference_hints"] = refapi.GitHubHint(l, block[7]) + "\n---\n" + refapi.GitHubHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
 
 	out["turn_texts"] = strings.Join(soloTurnTexts(l), "\n---\n")
-	out["tool_errors"] = strings.Join(historyToolErrors(t, l, svc), "\n")
+	out["tool_errors"] = strings.Join(historyToolErrors(t, l, svc, db), "\n")
 	return out
 }
 
@@ -172,14 +173,17 @@ func soloTurnTexts(l lang.Tag) []string {
 	return out
 }
 
-func historyToolErrors(t *testing.T, l lang.Tag, svc *history.Service) []string {
+func historyToolErrors(t *testing.T, l lang.Tag, svc *history.Service, db *gorm.DB) []string {
 	t.Helper()
 	var out []string
 	_, err := (&history.Service{}).ReadConversationHistory("x", mcp.ConversationHistoryRequest{Language: l})
 	out = append(out, err.Error())
 	_, err = historytest.ArtifactRevision(l, models.MessageReference{})
 	out = append(out, err.Error())
-	_, err = historytest.ReadArtifactReference(svc, l, models.MessageReference{Kind: models.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"})
+	_, err = plugintest.References(t, db).Read(t.Context(), refapi.ReadRequest{
+		Reference: models.MessageReference{Kind: models.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"},
+		Page:      mcp.ConversationHistoryRequest{Language: l},
+	})
 	out = append(out, err.Error())
 	_, err = svc.ReadReference("current-generation", "ref-x", mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	out = append(out, err.Error())

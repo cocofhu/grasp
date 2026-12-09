@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
 const (
@@ -54,13 +52,6 @@ func (s *SoloService) prepareGitHubReference(ctx context.Context, scope refapi.S
 		log.Debug().Err(err).Str("target", ref.Target).Msg("github reference access check skipped")
 	}
 	return ref, nil
-}
-
-func (s *SoloService) pinArtifactReference(ctx context.Context, _ refapi.Scope, ref models.MessageReference) models.MessageReference {
-	if _, err := s.artifactReferenceRecord(ctx, ref.Target); errors.Is(err, gorm.ErrRecordNotFound) {
-		ref.Error = models.ReferenceErrorDeleted
-	}
-	return ref
 }
 
 // renderReferenceBlock is prepended to the user's text. It marks the content
