@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"gorm.io/gorm"
 
@@ -136,7 +137,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		{ID: "r7", Kind: models.ReferenceKindArtifact, Title: say("锁定产物", "Locked artifact"), Error: "snapshot_unavailable"},
 		{ID: "r8", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#7", Title: say("登录失败", "Login fails"), URL: "https://github.com/acme/web/issues/7"},
 		{ID: "r9", Kind: models.ReferenceKindGitHubPR, Target: "acme/web#8", Title: say("修复登录", "Fix login"), URL: "https://github.com/acme/web/pull/8"},
-		{ID: "r10", Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9", Access: models.ReferenceAccessDenied, Error: string(githubErrForbidden)},
+		{ID: "r10", Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9", Access: models.ReferenceAccessDenied, Error: string(conversationwire.GitHubForbidden)},
 		// Pinned before denial codes were stored: the message passes through.
 		{ID: "r11", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#10", Access: models.ReferenceAccessDenied, Error: say("GitHub 404：仓库不可见或编号不存在", "GitHub 404")},
 		{ID: "r12", Kind: models.ReferenceKindSolo, Target: "long", Title: say("长会话", "Long"), Anchor: "long-session-message-02-0123456789abcdef", Messages: 3},

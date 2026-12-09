@@ -4,6 +4,7 @@ description: Mention sessions, code hosting items, and artifacts in conversation
 coreModules:
   - reference
   - artifact
+  - platform
 provides:
   - reference-sources
 server: true

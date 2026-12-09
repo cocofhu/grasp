@@ -44,6 +44,7 @@ import (
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/credential"
@@ -318,6 +319,10 @@ func main() {
 	})
 	plugins := plugin.NewHost()
 	if err := artifactapi.References.Provide(plugins, artifact.References(db)); err != nil {
+		log.Fatal().Err(err).Msg("plugin capabilities")
+	}
+	githubReferences := solosession.NewGitHubReferenceAccess(credentialSvc.ResolveGitValue, projectLookup)
+	if err := hostingapi.GitHubReferenceCapability.Provide(plugins, githubReferences); err != nil {
 		log.Fatal().Err(err).Msg("plugin capabilities")
 	}
 	if err := plugins.Load(featurePlugins()...); err != nil {
