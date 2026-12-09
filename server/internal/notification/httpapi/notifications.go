@@ -13,6 +13,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// statusOK acknowledges a successful marker write.
+const statusOK = "ok"
+
 var errUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.NotificationsUnavailable, "notifications unavailable", nil)
 
 // Config carries what the HTTP layer shares with the notification routes.
@@ -116,7 +119,7 @@ func (h handlers) markRead(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, statusResponse{Status: "ok"})
+	c.JSON(http.StatusOK, statusResponse{Status: statusOK})
 }
 
 // markAllRead marks every unread terminal run as read for the user. The
@@ -130,7 +133,7 @@ func (h handlers) markAllRead(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, statusResponse{Status: "ok"})
+	c.JSON(http.StatusOK, statusResponse{Status: statusOK})
 }
 
 func (h handlers) fail(c *gin.Context, err error) {
