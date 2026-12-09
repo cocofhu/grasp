@@ -145,11 +145,7 @@
         "ArtifactDelivery",
         "ArtifactVersion"
       ],
-      "deps": [
-        "agentcatalog",
-        "run",
-        "workflow"
-      ]
+      "deps": []
     },
     "audit": {
       "layer": "domain",
@@ -272,7 +268,6 @@
         "run",
         "runtime",
         "share",
-        "solo",
         "tokenledger",
         "visitmodel",
         "workflow"
@@ -410,8 +405,7 @@
       "deps": [
         "artifact",
         "run",
-        "share",
-        "workflow"
+        "share"
       ]
     },
     "lifecycle": {
@@ -703,17 +697,7 @@
         "/public/approvals/app/references/search"
       ],
       "tables": [],
-      "deps": [
-        "artifact",
-        "history",
-        "mcp",
-        "project",
-        "run",
-        "runtime",
-        "sandbox",
-        "solo",
-        "soloflow"
-      ]
+      "deps": []
     },
     "reporting": {
       "layer": "app",
@@ -826,9 +810,7 @@
         "RunVariable",
         "StateRun"
       ],
-      "deps": [
-        "workflow"
-      ]
+      "deps": []
     },
     "runtime": {
       "layer": "app",
@@ -882,11 +864,7 @@
         "SandboxLog"
       ],
       "deps": [
-        "agentcatalog",
         "modelconfig",
-        "project",
-        "tokenledger",
-        "workflow",
         "workspacechanges"
       ]
     },
@@ -917,7 +895,6 @@
         "chatcmd",
         "mcp",
         "modelconfig",
-        "preview",
         "run",
         "runtime",
         "sandbox",
@@ -925,7 +902,6 @@
         "soloflow",
         "tokenledger",
         "visitmodel",
-        "workflow",
         "workspace",
         "workspacechanges"
       ]
@@ -965,7 +941,6 @@
         "GateShareVisitorConversation"
       ],
       "deps": [
-        "audit",
         "run"
       ]
     },
@@ -989,14 +964,9 @@
         "SoloSession"
       ],
       "deps": [
-        "agentcatalog",
         "artifact",
-        "modelconfig",
-        "project",
-        "run",
         "sandbox",
-        "tokenledger",
-        "workspacechanges"
+        "tokenledger"
       ]
     },
     "soloflow": {
@@ -1126,7 +1096,6 @@
       "deps": [
         "agentcatalog",
         "modelconfig",
-        "project",
         "run"
       ]
     },

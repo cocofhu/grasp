@@ -119,7 +119,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 		t.Fatal("cannot type-check packages for archguard")
 	}
 	findings = append(findings, m.inspectPackages(root, pkgs, owners, tables)...)
-	findings = append(findings, m.domainCycles()...)
+	findings = append(findings, m.cycles()...)
 	findings = append(findings, packageSizes(files)...)
 	findings = append(findings, moduleAPIWidths(root, pkgs)...)
 	findings = append(findings, m.inspectSeams(root, pkgs, files, owners)...)
@@ -137,7 +137,7 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 	unitDecls := make(map[string]bool)
 	var findings []finding
 	report := func(f finding) {
-		id := string(f.rule) + ":" + f.detail
+		id := string(f.rule) + ":" + f.key + ":" + f.detail
 		if !seen[id] {
 			seen[id] = true
 			findings = append(findings, f)
@@ -146,6 +146,7 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 	// A production import of a testkit package is invalid even if it only
 	// imports the package for its side effects.
 	testkits := m.testkitPackages(root, pkgs, owners)
+	used := make(usedDependencies)
 	for _, pkg := range pkgs {
 		info := pkg.TypesInfo
 		for _, file := range pkg.Syntax {
@@ -172,9 +173,10 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 			}
 			findings = append(findings, m.transactionFindings(filename, file, scan)...)
 			findings = append(findings, storageFieldFindings(filename, file, pkg.Fset, info)...)
-			m.inspectFileReferences(scan, filename, pkg.PkgPath, file, report)
+			m.inspectFileReferences(scan, filename, pkg.PkgPath, file, report, used)
 		}
 	}
+	findings = append(findings, m.unusedDependencies(used)...)
 	for _, unit := range m.UnitsOfWork {
 		filename, _, _ := strings.Cut(unit, "#")
 		if !unitDecls[unit] || m.Modules[owners.files[filename]].Layer != "app" {
@@ -198,7 +200,7 @@ func (m manifest) testkitPackages(root string, pkgs []*packages.Package, owners 
 	return testkits
 }
 
-func (m manifest) inspectFileReferences(scan transactionScan, filename, pkgPath string, file *ast.File, report func(finding)) {
+func (m manifest) inspectFileReferences(scan transactionScan, filename, pkgPath string, file *ast.File, report func(finding), used usedDependencies) {
 	from, root, info, owners := scan.from, scan.root, scan.info, scan.owners
 	byType, bySQL := scan.byType, scan.bySQL
 	var definitions map[ast.Node]bool
@@ -213,11 +215,19 @@ func (m manifest) inspectFileReferences(scan transactionScan, filename, pkgPath 
 			if !moduleSymbol(obj) {
 				return true
 			}
-			to := owners.files[within(root, scan.fileSet.Position(obj.Pos()).Filename)]
+			declFile := within(root, scan.fileSet.Position(obj.Pos()).Filename)
+			to := owners.files[declFile]
 			if to != "" && from != to {
+				used.add(from, to)
 				for _, f := range m.checkDependency(filename, from, to) {
 					report(f)
 				}
+				for _, f := range m.boundaryFindings(filename, from, to, declFile, obj) {
+					report(f)
+				}
+			}
+			if f, ok := connectionFinding(filename, declFile, obj); ok {
+				report(f)
 			}
 			if typeName, ok := obj.(*types.TypeName); ok && !definitions[n] {
 				tableName = byType[typeID(typeName.Type())]
@@ -367,14 +377,14 @@ func (m manifest) checkDependency(filename, from, to string) []finding {
 	return result
 }
 
-func (m manifest) domainCycles() []finding {
+func (m manifest) layerCycles(layer string) []finding {
 	forward, reverse := make(map[string][]string), make(map[string][]string)
 	for name, mod := range m.Modules {
-		if mod.Layer != "domain" {
+		if mod.Layer != layer {
 			continue
 		}
 		for _, other := range mod.Deps {
-			if m.Modules[other].Layer == "domain" {
+			if m.Modules[other].Layer == layer {
 				forward[name] = append(forward[name], other)
 				reverse[other] = append(reverse[other], name)
 			}
@@ -397,8 +407,12 @@ func (m manifest) domainCycles() []finding {
 		if len(members) > 1 {
 			slices.Sort(members)
 			names := strings.Join(members, ", ")
-			findings = append(findings, finding{rule: cycleRule, key: "cycle: " + names, location: "modules.json",
-				detail: "domain modules form a cycle; break dependencies among " + names})
+			key := "cycle: " + names
+			if layer != "domain" {
+				key = layer + " " + key
+			}
+			findings = append(findings, finding{rule: cycleRule, key: key, location: "modules.json",
+				detail: layer + " modules form a cycle; break dependencies among " + names})
 		}
 	}
 	return findings
@@ -524,7 +538,7 @@ func appendReport(filename string, counts map[rule]int) error {
 	if _, err := fmt.Fprint(f, "\n| Archguard check | Allowlist entries |\n| --- | ---: |\n"); err != nil {
 		return err
 	}
-	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule, apiWidthRule, seamRule, transactionRule, storeFieldRule} {
+	for _, key := range []rule{layerRule, cycleRule, tableRule, lineRule, apiWidthRule, seamRule, transactionRule, storeFieldRule, apiImportRule, connectionRule} {
 		if _, err := fmt.Fprintf(f, "| %s | %d |\n", key, counts[key]); err != nil {
 			return err
 		}

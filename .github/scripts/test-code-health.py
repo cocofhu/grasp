@@ -87,6 +87,9 @@ class CodeHealthTests(unittest.TestCase):
         self.allowlist.pop("cycle: alpha, beta")
         self.allowlist["internal/lifecycle/delete.go#Delete"] = "legacy transaction"
         self.allowlist["internal/example/api"] = "42: initial cap"
+        self.allowlist["api: internal/flow -> internal/services"] = "legacy implementation import"
+        self.allowlist["connection: internal/flow/run.go"] = "legacy raw connection"
+        self.allowlist["app cycle: flow, steps"] = "legacy app cycle"
         self.write(ALLOWLIST, json.dumps(self.allowlist))
         self.commit("2026-11-01", "ratchet and packages")
         merged = self.git("merge", "-q", "--no-ff", "-m", "merge topic", "topic", on_date="2026-11-02")
@@ -106,8 +109,8 @@ class CodeHealthTests(unittest.TestCase):
         self.assertIn("| alpha-tools | beta | 1 |", text)
         self.assertIn("| beta | common | 1 |", text)
         self.assertIn("| 2026-07-01 |", text)
-        self.assertIn("| 1 | 1 | 1 | 0 | 1 | 0 | 0 |", text)
-        self.assertIn("| 1 | 0 | 1 | 1 | 1 | 1 | 0 |", text)
+        self.assertIn("| 1 | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |", text)
+        self.assertIn("| 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 0 |", text)
         self.assertNotIn(tip, text)
 
     def test_reports_duplication_without_a_threshold(self):

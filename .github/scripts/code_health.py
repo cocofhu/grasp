@@ -15,7 +15,9 @@ import subprocess
 
 MANIFEST = "server/modules.json"
 ALLOWLIST = "server/internal/archguard/allowlist.json"
-ALLOWLIST_COLUMNS = ("Layers", "Cycles", "Tables", "Transactions", "Package caps", "API caps", "Other")
+ALLOWLIST_COLUMNS = (
+    "Layers", "Cycles", "Tables", "Transactions", "Package caps", "API caps", "API imports", "Connections", "Other",
+)
 
 
 def git(repo, *args):
@@ -90,8 +92,12 @@ def allowlist_counts(allowlist, modules):
     categories = Counter()
     for key, reason in allowlist.items():
         _, arrow, target = key.partition(" -> ")
-        if key.startswith("cycle: "):
+        if key.startswith(("cycle: ", "app cycle: ")):
             category = "Cycles"
+        elif key.startswith("api: "):
+            category = "API imports"
+        elif key.startswith("connection: "):
+            category = "Connections"
         elif arrow and target in tables:
             category = "Tables"
         elif arrow and target in modules:
