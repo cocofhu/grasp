@@ -477,7 +477,10 @@ async function reloadSizedDocument() {
   }
   reloading = true
   const gen = ++reloadGen
-  holdBlank.value = true
+  // Blank only when the frame already holds this srcdoc. A different value
+  // navigates by itself; blanking first adds a second navigation, and WebKit
+  // can drop the new document after it, leaving the frame empty.
+  holdBlank.value = iframeRef.value?.getAttribute('srcdoc') === frameSrcdoc.value
   try {
     await nextTick()
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
