@@ -3,17 +3,18 @@ package handlers_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -28,8 +29,8 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	credentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	key, err := credentials.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor key", Value: "private-platform-secret"})
+	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	key, err := credentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor key", Value: "private-platform-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}

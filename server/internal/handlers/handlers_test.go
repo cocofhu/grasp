@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/visitmodel"
@@ -59,7 +61,6 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/share"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -98,7 +99,7 @@ type harness struct {
 	cookie                string
 	fg                    *sandboxtest.FakeGateway
 	mgr                   *sandbox.Manager
-	onboardingCredentials *services.CredentialService
+	onboardingCredentials *credential.Service
 	onboardingProjects    *project.Service
 }
 
@@ -192,7 +193,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	runSvc := lifecycle.NewRunService(db)
 	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
-	onboardingCredentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)
 	onboardingModels := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
 	h := &handlers.Handlers{

@@ -2,22 +2,23 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	for _, kind := range []string{"git", "ssh", "mcp", "custom", "ai"} {
 		response := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{"type": kind, "provider": "github", "name": "Old input", "value": "synthetic"})
 		if response.Code != http.StatusBadRequest {
@@ -64,7 +65,7 @@ func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testi
 		t.Fatal("list exposed an old row or a service secret")
 	}
 	var listed struct {
-		Items []services.CredentialView `json:"items"`
+		Items []credentialapi.CredentialView `json:"items"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)

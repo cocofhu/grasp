@@ -43,4 +43,4 @@ Captures share a concurrency budget and publish serially per owner. The composit
 
 ## Tests
 
-Run `go test ./internal/workspacechanges/...` from `server/`. SQLite and the in-memory implementation run the same query contract. Module tests cover archive retention and baseline recovery from a separate clone. HTTP goldens and Run/Solo deletion rollback tests live in `internal/handlers` and `internal/services`.
+Run `go test ./internal/workspacechanges/...` from `server/`. SQLite and the in-memory implementation run the same query contract. Module tests cover archive retention, baseline recovery from a separate clone, and rollback when Run or Solo deletion fails. The HTTP goldens live in `internal/handlers`.

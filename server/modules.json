@@ -231,8 +231,7 @@
         "internal/credential/credentialtest",
         "internal/credential/internal/app",
         "internal/credential/internal/store",
-        "internal/credential/schema",
-        "internal/services/workspace_credentials.go"
+        "internal/credential/schema"
       ],
       "routes": [
         "/api/workspace/credentials"
@@ -416,8 +415,7 @@
       "context": "工作流与运行",
       "summary": "跨模块的删除与清理工作单元",
       "paths": [
-        "internal/lifecycle",
-        "internal/services/credential_removal_wiring.go"
+        "internal/lifecycle"
       ],
       "routes": [],
       "tables": [],
@@ -1072,6 +1070,7 @@
         "internal/filestore/filestoretest",
         "internal/history/historytest",
         "internal/identity/identitytest",
+        "internal/lifecycle/lifecycletest",
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",
         "internal/nodereg/noderegtest",

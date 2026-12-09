@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	preview "github.com/cocofhu/grasp/internal/preview"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
@@ -23,7 +25,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
 )
 
@@ -40,7 +41,7 @@ func newModelconfigHTTPHarness(t *testing.T) *harness {
 	hn.cookie = hn.login(t)
 	stamp := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	hn.db = hn.db.Session(&gorm.Session{NowFunc: func() time.Time { return stamp }})
-	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	hn.h.ModelConnections = modelconfig.NewConnections(hn.db)
 	hn.h.ModelConfigurations = modelconfig.NewConfigurations(hn.db)
 	hn.r = router.New(hn.h, config.GetConfig)
@@ -51,13 +52,13 @@ func TestM4ModelconfigWorkspaceHTTPContract(t *testing.T) {
 	hn := newModelconfigHTTPHarness(t)
 	wire := newM4HTTPContract(t, hn)
 	const privateKey = "model-config-contract-private-key"
-	modelKey, err := hn.h.Credentials.Create(services.CredentialInput{
+	modelKey, err := hn.h.Credentials.Create(credentialapi.CredentialInput{
 		Purpose: "model_api", Issuer: "custom", Name: "Discovery key", Value: privateKey,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	toolKey, err := hn.h.Credentials.Create(services.CredentialInput{
+	toolKey, err := hn.h.Credentials.Create(credentialapi.CredentialInput{
 		Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor key", Value: privateKey,
 	})
 	if err != nil {
