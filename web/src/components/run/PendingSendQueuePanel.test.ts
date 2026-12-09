@@ -5,6 +5,7 @@ import { createI18n } from 'vue-i18n'
 import { describe, expect, it } from 'vitest'
 import PendingSendQueuePanel, { type PendingQueueRow } from './PendingSendQueuePanel.vue'
 import pages from '@/locales/zh-CN/pages.json'
+import { withoutReference } from '@/test/plugins'
 
 const row = (id: string, over: Partial<PendingQueueRow> = {}): PendingQueueRow => ({ id, text: id, images: [], annotations: [], ...over })
 
@@ -26,7 +27,7 @@ function drop(w: ReturnType<typeof mountPanel>, from: number, to: number) {
 }
 
 describe('PendingSendQueuePanel', () => {
-  it('shows reference chips on queued rows that carry them', () => {
+  it.skipIf(withoutReference)('shows reference chips on queued rows that carry them', () => {
     const w = mountPanel({ items: [row('a', { references: [{ id: 'r1', kind: 'solo', target: 's1', title: '登录重构' }] }), row('b')] })
     const rows = w.findAll('[data-testid="clarify-queue-item"]')
     expect(rows[0]!.find('[data-testid="clarify-queue-references"]').text()).toContain('登录重构')

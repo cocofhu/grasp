@@ -2,7 +2,7 @@
 
 ## Capability
 
-The runtime module owns the `agent-backends` seam in `server/modules.json`.
+The runtime module owns the `agent-backends` seam in `server/architecture.json`.
 The seam constructs the execution provider for the Agent's existing
 `acpBackend`. Tool capabilities, config paths, labels and authentication
 metadata come from the coding tool descriptions and their generated
@@ -40,7 +40,7 @@ switching paths.
 1. Add the code adapter under `internal/runtime/adapter`. Use the shared ACP
    construction for an Agent with the same runtime behavior.
 2. Register it in `runtime/module.go` and list its package in the module and
-   seam entries in `server/modules.json`. Keep declarative tool information in
+   seam entries in `server/modules/runtime.json` and `server/architecture.json`. Keep declarative tool information in
    the coding tool descriptions.
 3. Run the shared contract in the provider package and extend registry
    coverage. Verify code generation, runtime tests, archguard and Agent E2E.

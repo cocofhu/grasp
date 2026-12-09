@@ -1,0 +1,972 @@
+/v1/workflows/{id}/runs:
+  servers:
+    - url: /
+  post:
+    operationId: v1StartRun
+    tags: [run]
+    summary: Queue a run from a published workflow
+    description: The workflow ID must match the workflow owned by the Bearer API key.
+    security:
+      - WorkflowBearer: []
+    parameters:
+      - $ref: '#/components/parameters/V1PathID'
+      - $ref: '#/components/parameters/V1AcceptLanguage'
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/V1StartRunRequest'
+    responses:
+      '200':
+        description: Run queued
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1StartRunResponse'
+      '400':
+        description: Invalid JSON, trigger, tags, environment, inputs or published workflow configuration
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1Error'
+            examples:
+              invalidTrigger:
+                value:
+                  code: run_trigger_invalid
+                  message: 'invalid trigger "Manual" (want manual|api)'
+                  error: 'invalid trigger "Manual" (want manual|api)'
+              requiredInput:
+                value:
+                  code: run_input_required
+                  message: the required input question is missing
+                  error: the required input question is missing
+                  params: { field: question }
+      '401':
+        $ref: '#/components/responses/V1Unauthorized'
+      '404':
+        description: Workflow ID outside the API key's scope (workflow_not_found)
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1Error'
+      '503':
+        description: Scheduler halted (server_halting)
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1Error'
+            example: { code: server_halting, message: server is shutting down, error: server is shutting down }
+/v1/runs/{id}:
+  servers:
+    - url: /
+  get:
+    operationId: v1GetRun
+    tags: [run]
+    summary: Get a run for the API key's workflow
+    security:
+      - WorkflowBearer: []
+    parameters:
+      - $ref: '#/components/parameters/V1PathID'
+      - $ref: '#/components/parameters/V1AcceptLanguage'
+    responses:
+      '200':
+        description: Run status and masked environment
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1Run'
+      '401':
+        $ref: '#/components/responses/V1Unauthorized'
+      '404':
+        $ref: '#/components/responses/V1RunNotFound'
+/v1/runs/{id}/cancel:
+  servers:
+    - url: /
+  post:
+    operationId: v1CancelRun
+    tags: [run]
+    summary: Cancel a run in the API key's workflow
+    description: Cancelled and failed runs also return the successful cancellation acknowledgement. A previously failed run retains its stored status.
+    security:
+      - WorkflowBearer: []
+    parameters:
+      - $ref: '#/components/parameters/V1PathID'
+      - $ref: '#/components/parameters/V1AcceptLanguage'
+    responses:
+      '200':
+        description: Cancellation acknowledgement
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1CancelResponse'
+      '400':
+        description: Completed run or invalid cancellation request (request_invalid)
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1Error'
+            example: { code: request_invalid, message: Bad Request, error: Bad Request }
+      '401':
+        $ref: '#/components/responses/V1Unauthorized'
+      '404':
+        $ref: '#/components/responses/V1RunNotFound'
+
+/runs:
+  get:
+    operationId: listRuns
+    tags:
+    - run
+    summary: List workflow runs
+    security:
+    - WorkspaceSession: []
+    description: Status values match any value; workflow and tags narrow the result.
+    parameters:
+    - name: status
+      in: query
+      schema:
+        type: string
+      description: Comma-separated Run statuses.
+    - name: wf
+      in: query
+      schema:
+        type: string
+      description: Workflow identifier.
+    - name: tag
+      in: query
+      schema:
+        type: string
+      description: Required tags. Repeated query parameters and comma-separated tags are accepted.
+    - name: page
+      in: query
+      schema:
+        type: integer
+      description: One-based page with default 1.
+    - name: pageSize
+      in: query
+      schema:
+        type: integer
+      description: Page length with default 20 and maximum 100.
+    - name: sort
+      in: query
+      schema:
+        type: string
+      description: started_at, priority, or last_activity when paired with order.
+    - name: order
+      in: query
+      schema:
+        type: string
+      description: asc or desc when paired with sort.
+    responses:
+      '200':
+        description: Paged Run summaries.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunBrowserPage'
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getRun
+    tags:
+    - run
+    summary: Get a workflow run
+    security:
+    - WorkspaceSession: []
+    responses:
+      '200':
+        description: Run detail and frozen graph.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunBrowserDetail'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+  delete:
+    operationId: deleteRun
+    tags:
+    - run
+    summary: Delete a terminal Run
+    security:
+    - WorkspaceSession: []
+    responses:
+      '200':
+        description: Run deleted.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - deleted
+              required:
+              - status
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '409':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/workflows/{id}/runs:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    operationId: startRun
+    tags:
+    - run
+    summary: Start a saved workflow
+    security:
+    - WorkspaceSession: []
+    description: An empty body uses the existing defaults. Missing workflows are rejected with 400. publishedSnapshot
+      selects the published version.
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RunLaunchInput'
+    responses:
+      '200':
+        description: Run identifier, status and priority.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunPriorityResult'
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '403':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '409':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/cancel:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    operationId: cancelRun
+    tags:
+    - run
+    summary: Cancel a workflow run
+    security:
+    - WorkspaceSession: []
+    responses:
+      '200':
+        description: Run cancellation status.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - cancelled
+              required:
+              - status
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/resume:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    operationId: resumeRun
+    tags:
+    - run
+    summary: Resume a retryable Run
+    security:
+    - WorkspaceSession: []
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RunResumeInput'
+    responses:
+      '200':
+        description: Run resume status.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - resumed
+              required:
+              - status
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '409':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/priority:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  patch:
+    operationId: updateRunPriority
+    tags:
+    - run
+    summary: Set a Run priority
+    security:
+    - WorkspaceSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RunPriorityInput'
+    responses:
+      '200':
+        description: Updated Run status and priority.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunPriorityResult'
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/title:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  patch:
+    operationId: updateRunTitle
+    tags:
+    - run
+    summary: Set a Run title
+    security:
+    - WorkspaceSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RunTitleInput'
+    responses:
+      '200':
+        description: Updated Run title.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunTitleResult'
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/keep-alive:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  put:
+    operationId: setRunKeepAlive
+    tags:
+    - run
+    summary: Set Run idle-reclaim preference
+    security:
+    - WorkspaceSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RunKeepAliveInput'
+    responses:
+      '200':
+        description: Updated keep-alive preference.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunKeepAliveResult'
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/variables:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getRunVariables
+    tags:
+    - run
+    summary: Read live Run variables
+    security:
+    - WorkspaceSession: []
+    responses:
+      '200':
+        description: Run variables, or an empty array for an unknown Run.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/RunVariable'
+              nullable: true
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/workspace/run-tags:
+  get:
+    operationId: listRunTags
+    tags:
+    - run
+    summary: List distinct Run tags
+    security:
+    - WorkspaceSession: []
+    responses:
+      '200':
+        description: Sorted distinct tags.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunTagsResult'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/conversation-chain:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getRunConversationChain
+    tags:
+    - run
+    summary: Read Run conversations in execution order
+    security:
+    - WorkspaceSession: []
+    parameters:
+    - name: until
+      in: query
+      schema:
+        type: string
+      description: Last node identifier to include.
+    - name: iteration
+      in: query
+      schema:
+        type: integer
+      description: Positive visit number requiring until.
+    responses:
+      '200':
+        description: The conversation chain and optional current node.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunConversationChain'
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/nodes/{nodeId}/decision:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  - name: nodeId
+    in: path
+    required: true
+    schema:
+      type: string
+  post:
+    operationId: resolveRunGate
+    tags:
+    - run
+    summary: Submit a gate decision
+    security:
+    - WorkspaceSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RunDecisionInput'
+    responses:
+      '200':
+        description: Run resume status.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - resumed
+              required:
+              - status
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '409':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/logs/export:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: exportRunLogs
+    tags:
+    - run
+    summary: Download Run logs
+    security:
+    - WorkspaceSession: []
+    responses:
+      '200':
+        description: Run and archived sandbox logs.
+        headers:
+          Content-Disposition:
+            description: Attachment filename ending in -logs.txt.
+            schema:
+              type: string
+        content:
+          text/plain:
+            schema:
+              type: string
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/llm-transcript:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getRunLlmTranscript
+    tags:
+    - run
+    summary: Read Run LLM transcript
+    security:
+    - WorkspaceSession: []
+    responses:
+      '200':
+        description: Ordered execution events and optional inflight prompts.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunLlmTranscript'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '404':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/nodes/{nodeId}/events:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  - name: nodeId
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getRunNodeEvents
+    tags:
+    - run
+    summary: Read one node event log
+    security:
+    - WorkspaceSession: []
+    description: An unavailable live log returns 200 with unavailable set. Cursor pages omit the task.
+    parameters:
+    - name: cursor
+      in: query
+      schema:
+        type: string
+      description: Opaque cursor from the previous page.
+    - name: limit
+      in: query
+      schema:
+        type: integer
+      description: Requested page length up to 100.
+    responses:
+      '200':
+        description: Current or persisted events.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunNodeEvents'
+      '400':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/runs/{id}/events:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: upgradeRunEvents
+    tags:
+    - run
+    summary: Open Run events WebSocket
+    security:
+    - WorkspaceSession: []
+    description: The upgrade requires the workspace session. Snapshot and event frames are covered by the Run WebSocket
+      tests.
+    responses:
+      '101':
+        description: Upgrade to the Run event WebSocket.
+      '400':
+        description: A WebSocket upgrade is required.
+        content:
+          text/plain:
+            schema:
+              type: string
+      '403':
+        description: The WebSocket origin was rejected.
+        content:
+          text/plain:
+            schema:
+              type: string
+      '401':
+        description: The Run request could not be completed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'

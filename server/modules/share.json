@@ -1,0 +1,38 @@
+{
+  "layer": "domain",
+  "context": "产物、预览与工具",
+  "summary": "公开门禁链接和嵌入会话",
+  "paths": [
+    "internal/share",
+    "internal/share/api",
+    "internal/share/internal/embed",
+    "internal/share/internal/links",
+    "internal/share/internal/fixture",
+    "internal/share/internal/store",
+    "internal/share/presentation",
+    "internal/share/schema"
+  ],
+  "routes": [
+    "/api/runs/:id/nodes/:nodeId/embed-ticket",
+    "/api/runs/:id/nodes/:nodeId/preview-share",
+    "/api/runs/:id/nodes/:nodeId/share-link",
+    "/api/solo/sessions/:id/embed-ticket",
+    "/api/solo/sessions/:id/preview-share",
+    "/embed/runs/:runId/nodes/:nodeId",
+    "/embed-api/origin",
+    "/embed-api/session",
+    "/mcp/runs/:runId/embed-origin",
+    "/public/approvals"
+  ],
+  "tables": [
+    "EmbedSession",
+    "EmbedTicket",
+    "GateShareLink",
+    "GateShareNonce",
+    "GateSharePreviewTicket",
+    "GateShareVisitorConversation"
+  ],
+  "deps": [
+    "run"
+  ]
+}

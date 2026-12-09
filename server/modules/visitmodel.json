@@ -1,0 +1,14 @@
+{
+  "layer": "app",
+  "context": "工作流与运行",
+  "summary": "单次节点访问的下一轮模型校验与选择",
+  "paths": [
+    "internal/visitmodel"
+  ],
+  "tables": [],
+  "deps": [
+    "agentcatalog",
+    "modelconfig",
+    "run"
+  ]
+}

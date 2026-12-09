@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EMBED_PAGE_PICK_KEY } from '@/lib/inbox/embedChat'
 import pages from '@/locales/zh-CN/pages.json'
 import ReferencePlusMenu from './ReferencePlusMenu.vue'
+import { withoutReference } from '@/test/plugins'
 
 enableAutoUnmount(afterEach)
 
@@ -20,7 +21,7 @@ function menu(pick?: () => void, allowReferences = true) {
 }
 
 describe('ReferencePlusMenu preview picking', () => {
-  it('offers picking only when the preview host supplies the capability', async () => {
+  it.skipIf(withoutReference)('offers picking only when the preview host supplies the capability', async () => {
     const normal = menu()
     expect(normal.find('[data-testid="plus-pick"]').exists()).toBe(false)
     expect(normal.findAll('[role="menuitem"]')).toHaveLength(5)

@@ -2,7 +2,7 @@
 
 ## Capability
 
-The platform module registers the `code-hosting` seam in `server/modules.json`.
+The platform module registers the `code-hosting` seam in `server/architecture.json`.
 A provider normalizes a saved credential origin, binds that credential to its
 repository, and supplies the matching delivery instructions for the Agent.
 The GitHub provider also reads issues, pull requests, and Discussions.
@@ -48,6 +48,6 @@ user-supplied skill override.
 1. Add an implementation in its own provider directory. Keep origin matching
    and discovery rules inside the existing credential boundary.
 2. Register its name, token key and compatible aliases in `codehosting/module.go`.
-   Add the package to the platform paths and seam in `server/modules.json`.
+   Add the package to the platform paths in `server/modules/platform.json` and to the seam in `server/architecture.json`.
 3. Run the shared contract and extend the production registry coverage.
 4. Verify the original catalog and delivery contracts and run archguard.

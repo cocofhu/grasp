@@ -1,0 +1,86 @@
+/pending-nodes:
+  get:
+    operationId: listPendingInboxNodes
+    tags: [inbox]
+    summary: List pending Inbox nodes
+    description: |
+      Lists actionable gates and clarify or review panels on active runs, including
+      panels that are starting or processing a reply. The newest activity comes first
+      and `items` is an empty array beyond the last page.
+    security: [{WorkspaceSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/PageQuery'}
+      - {$ref: '#/components/parameters/PageSizeQuery'}
+      - name: wf
+        in: query
+        description: Filter by the workflow ID.
+        schema: {type: string}
+      - name: tag
+        in: query
+        description: Filter runs by normalized tags. Repeat the parameter or separate tag values with commas.
+        style: form
+        explode: true
+        schema:
+          type: array
+          items: {type: string}
+    responses:
+      '200':
+        description: The current page of pending nodes.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InboxPendingPage'}
+      '400':
+        description: Invalid page or page size (page_invalid, page_size_invalid, page_size_too_large).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+/runs/{id}/nodes/{nodeId}/context:
+  get:
+    operationId: getRunInboxNodeContext
+    tags: [inbox]
+    summary: Read the context for a pending Inbox node visit
+    description: Include the visit iteration. An item leaving the Inbox is represented by HTTP 200 with `pending` set to `false`.
+    security: [{WorkspaceSession: []}]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Run identifier.
+        schema: {type: string}
+      - name: nodeId
+        in: path
+        required: true
+        description: Node identifier. If the decoded path value is whitespace, the query value is used.
+        schema: {type: string}
+      - name: iteration
+        in: query
+        required: true
+        schema: {type: integer, minimum: 1}
+      - name: nodeId
+        in: query
+        description: Compatibility value consulted when the decoded path value contains only whitespace.
+        schema: {type: string}
+    responses:
+      '200':
+        description: A pending gate, clarify or review panel, or the indication that this visit has left the Inbox.
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/InboxGateContext'}
+                - {$ref: '#/components/schemas/InboxClarifyContext'}
+                - {$ref: '#/components/schemas/InboxLeftPending'}
+      '400':
+        description: The node or iteration is missing (node_iteration_required), or the iteration is invalid (iteration_invalid).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The run was not found (run_not_found), or the conversation for this visit is no longer available (dialogue_not_found).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}

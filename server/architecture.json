@@ -1,0 +1,100 @@
+{
+  "layers": [
+    "platform",
+    "domain",
+    "app",
+    "entry",
+    "root"
+  ],
+  "unitsOfWork": [
+    "internal/engine/start_run.go#Engine.createQueuedRun",
+    "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
+    "internal/lifecycle/project.go#ProjectRemoval.RemoveProject",
+    "internal/lifecycle/run.go#RunRemoval.RemoveRun",
+    "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow",
+    "internal/sandboxops/admission.go#Admission.Create",
+    "internal/sandboxops/admission.go#Admission.Reserve",
+    "internal/sandboxops/artifact_file.go#ArtifactFileSave.SaveFileRevision",
+    "internal/sandboxops/file_delivery.go#FileDelivery.CommitDelivery",
+    "internal/soloflow/resident_route_records.go#ResidentRouteRecords.saveRoute"
+  ],
+  "seams": {
+    "agent-backends": {
+      "definition": "internal/runtime/api",
+      "providers": [
+        "internal/runtime/adapter/claudecode",
+        "internal/runtime/adapter/codebuddy",
+        "internal/runtime/adapter/codex",
+        "internal/runtime/adapter/cursor",
+        "internal/runtime/adapter/deepseekharness",
+        "internal/runtime/adapter/kimicode",
+        "internal/runtime/adapter/opencode",
+        "internal/runtime/adapter/trae"
+      ],
+      "config": "acpBackend"
+    },
+    "code-hosting": {
+      "definition": "internal/codehosting/api",
+      "providers": [
+        "internal/codehosting/provider/github",
+        "internal/codehosting/provider/gitlab"
+      ],
+      "config": ""
+    },
+    "filestore": {
+      "definition": "internal/filestore/api",
+      "providers": [
+        "internal/filestore/local"
+      ],
+      "config": ""
+    },
+    "mcp-tools": {
+      "definition": "internal/mcp/toolreg/api",
+      "providers": [
+        "internal/mcp/toolreg/provider/artifact",
+        "internal/mcp/toolreg/provider/file",
+        "internal/mcp/toolreg/provider/history",
+        "internal/mcp/toolreg/provider/interaction",
+        "internal/mcp/toolreg/provider/live",
+        "internal/mcp/toolreg/provider/outcome",
+        "internal/mcp/toolreg/provider/page",
+        "internal/mcp/toolreg/provider/plan",
+        "internal/mcp/toolreg/provider/preview",
+        "internal/mcp/toolreg/provider/structured"
+      ],
+      "config": ""
+    },
+    "node-types": {
+      "definition": "internal/nodereg/api",
+      "providers": [
+        "internal/nodereg/provider/agent",
+        "internal/nodereg/provider/branch",
+        "internal/nodereg/provider/humangate",
+        "internal/nodereg/provider/input",
+        "internal/nodereg/provider/output",
+        "internal/nodereg/provider/setvar"
+      ],
+      "config": ""
+    },
+    "previewexpose": {
+      "definition": "internal/previewexpose/api",
+      "providers": [
+        "internal/previewexpose/provider/direct",
+        "internal/previewexpose/provider/none",
+        "internal/previewexpose/provider/subdomain"
+      ],
+      "config": "preview.expose.strategy"
+    },
+    "reference-sources": {
+      "definition": "internal/reference/api",
+      "providers": [
+        "plugins/reference/server/source/artifact",
+        "plugins/reference/server/source/githubdiscussion",
+        "plugins/reference/server/source/githubissue",
+        "plugins/reference/server/source/githubpr",
+        "plugins/reference/server/source/solo"
+      ],
+      "config": ""
+    }
+  }
+}

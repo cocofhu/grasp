@@ -19,7 +19,7 @@ server/cmd/server/plugins_gen.go linguist-generated=true
 server/internal/plugintest/registry_gen.go linguist-generated=true
 web/src/plugins/registry.generated.ts linguist-generated=true
 
-# Types generated from server/openapi.yaml (npm run gen:openapi)
+# Types generated from server/openapi/ (npm run gen:openapi), one file per module
 web/src/lib/api/generated/** linguist-generated=true
 
 # Recorded provider transcripts and model lists

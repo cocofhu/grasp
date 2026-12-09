@@ -4,6 +4,10 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Plugin API：`internal/plugin` 新增 `Host.Handle`、`Host.Routes`、`Route` 与 `PluginRoutePrefix`，插件可以认领所实现模块的现有核心路由，或在 `/api/plugins/<名称>/` 下新增路由；新增 `Claim`、`WithClaim`、`ClaimFrom`，核心用它们把鉴权后解析出的值交给插件处理器。`@ 引用` 的 7 条候选搜索路由改由内置插件处理，默认构建的路径、中间件、响应和错误不变；未选中引用插件的构建不再注册这些路由（此前返回 400 `reference_scope_unavailable`，现在为 404）。均为新增，既有插件无需迁移。
+
+- Plugin API：新增核心能力槽 `internal/solo/api` 的 `References`（`ReferenceIndex`）与 `ReferenceHistory`（`ReferenceReader`），使用它们的插件需在 `coreModules` 中声明 `solo`；`internal/conversationwire` 新增 `SoloCandidate`。`internal/reference/api` 的 `Bindings.Solo` 与 `MergeBindings` 标为废弃，`Bind` 不再读取传入的 `Bindings`（传空值即可）：五类引用来源都改为读取核心能力槽，内置插件已迁移，废弃标识符将在后续小版本删除。插件现在在核心服务创建之后、引擎开始调度之前加载。
+
 - Solo 会话首次进入只加载最近约 10 轮消息，向上滚动接近顶部时自动加载更早的消息，轮次很多的会话打开更快。
 
 - 修复 Solo 使用 Cursor 时，在命令运行中「立即引导」会让 Cursor 把这条命令移到后台、Agent 不再等它的结果就提前收尾的问题。引导消息现在等当前工具调用结束后再送达；回合在此之前结束时，这条消息作为下一轮运行。沙箱运行时更新后生效。

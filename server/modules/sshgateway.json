@@ -1,0 +1,13 @@
+{
+  "layer": "entry",
+  "context": "入口",
+  "summary": "沙箱 SSH 接入与客户端认证",
+  "paths": [
+    "internal/sshgateway"
+  ],
+  "routes": [
+    "/api/ssh-gateway"
+  ],
+  "tables": [],
+  "deps": []
+}

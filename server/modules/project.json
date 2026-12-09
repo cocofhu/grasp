@@ -1,0 +1,20 @@
+{
+  "layer": "domain",
+  "context": "平台通用",
+  "summary": "项目与仓库选择",
+  "paths": [
+    "internal/project",
+    "internal/project/api",
+    "internal/project/internal/app",
+    "internal/project/internal/fixture",
+    "internal/project/internal/store",
+    "internal/project/schema"
+  ],
+  "routes": [
+    "/api/projects"
+  ],
+  "tables": [
+    "Project"
+  ],
+  "deps": []
+}

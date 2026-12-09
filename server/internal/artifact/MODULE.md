@@ -16,7 +16,7 @@ Store current content and revisions for Run and Solo artifacts, open files withi
 - `ArtifactVersion`
 <!-- END GENERATED: owned tables -->
 
-See the [module manifest](../../modules.json). This phase uses the existing table definitions and initialization registry. [Table registration pause](https://github.com/cocofhu/grasp/issues/1469#issuecomment-7469411126)
+See the [module manifest](../../modules/artifact.json). This phase uses the existing table definitions and initialization registry. [Table registration pause](https://github.com/cocofhu/grasp/issues/1469#issuecomment-7469411126)
 
 ## Public API
 
@@ -28,7 +28,7 @@ See the [module manifest](../../modules.json). This phase uses the existing tabl
 None.
 <!-- END GENERATED: allowed dependencies -->
 
-See the [module manifest](../../modules.json) for the dependencies. [Artifact names](api/names.go) defines the filename and kind rules used by storage and MCP. File saves and delivery use their existing transaction boundaries. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
+See the [module manifest](../../modules/artifact.json) for the dependencies. [Artifact names](api/names.go) defines the filename and kind rules used by storage and MCP. File saves and delivery use their existing transaction boundaries. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
 
 ## Invariants
 

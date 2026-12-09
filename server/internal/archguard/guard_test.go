@@ -59,7 +59,7 @@ func TestArchitecture(t *testing.T) {
 	}
 	fsys := os.DirFS(root)
 	var m manifest
-	if err := readJSON(fsys, "modules.json", &m); err != nil {
+	if err := readManifest(fsys, &m); err != nil {
 		t.Fatal(err)
 	}
 	if m.Seams == nil {

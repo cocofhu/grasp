@@ -28,8 +28,6 @@ const (
 
 const referenceHintNoRepo = conversationwire.NoRepository
 
-const referenceSearchSourceSearch = conversationwire.ReferenceSearchSourceSearch
-
 const (
 	// SoloListFilter selects which Solo session statuses to list.
 	SoloListFilterUnset  = ""

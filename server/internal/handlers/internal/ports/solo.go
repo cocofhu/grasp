@@ -89,7 +89,6 @@ type SoloModels interface {
 type SoloReferences interface {
 	PrepareScopedReferences(ctx context.Context, scope referenceapi.Scope, inputs []session.ReferenceInput) ([]models.MessageReference, error)
 	RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string
-	SearchLaunchReferences(ctx context.Context, user string, agentName string, projectIDs []string, q session.ReferenceSearchQuery) (session.ReferenceSearchResult, error)
-	SearchReferences(ctx context.Context, id string, user string, q session.ReferenceSearchQuery) (session.ReferenceSearchResult, error)
-	SearchScopedReferences(ctx context.Context, scope referenceapi.Scope, q session.ReferenceSearchQuery) (session.ReferenceSearchResult, error)
+	SessionReferenceScope(id string, user string) (referenceapi.Scope, error)
+	LaunchReferenceScope(user string, agentName string, projectIDs []string) (referenceapi.Scope, error)
 }

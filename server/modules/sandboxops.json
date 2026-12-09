@@ -1,0 +1,26 @@
+{
+  "layer": "app",
+  "context": "沙箱与执行",
+  "summary": "共用沙箱生命周期的编排与接线",
+  "paths": [
+    "internal/sandboxops",
+    "internal/sandboxops/resident"
+  ],
+  "tables": [],
+  "deps": [
+    "agentcatalog",
+    "artifact",
+    "chatcmd",
+    "mcp",
+    "modelconfig",
+    "run",
+    "runtime",
+    "sandbox",
+    "solo",
+    "soloflow",
+    "tokenledger",
+    "visitmodel",
+    "workspace",
+    "workspacechanges"
+  ]
+}

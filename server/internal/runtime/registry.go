@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/workspacechanges"
 
 	"github.com/rs/zerolog/log"
 )
@@ -54,6 +55,16 @@ func NewProviderRegistry(host *mcp.Host, opts Options) *ProviderRegistry {
 }
 
 func (r *ProviderRegistry) Name() string { return "registry" }
+
+// SetWorkspaceChanges binds turn capture once the feature plugins have loaded.
+// Call it before any turn runs; a nil binder records no snapshots.
+func (r *ProviderRegistry) SetWorkspaceChanges(bind workspacechanges.BindCapture) {
+	for _, provider := range r.providers {
+		if backend, ok := provider.(*acpProvider); ok {
+			backend.opts.WorkspaceChanges = bind
+		}
+	}
+}
 
 // Start opens the process scope for polling on the registered execution providers.
 func (r *ProviderRegistry) Start() {

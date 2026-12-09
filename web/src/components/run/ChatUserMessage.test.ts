@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import ChatUserMessage from './ChatUserMessage.vue'
+import { withoutReference } from '@/test/plugins'
 
 describe('ChatUserMessage markdown', () => {
   it('shows the selected skill separately from its task', () => {
@@ -90,7 +91,7 @@ describe('ChatUserMessage markdown', () => {
     }
   })
 
-  it('renders referenced @labels as chips in place', async () => {
+  it.skipIf(withoutReference)('renders referenced @labels as chips in place', async () => {
     const references = [
       { kind: 'github_issue' as const, target: 'acme/web#815', title: 'Bug', url: 'https://github.com/acme/web/issues/815', state: 'open' },
       { kind: 'github_pr' as const, target: 'acme/web#814', title: 'Fix', url: 'https://github.com/acme/web/pull/814', state: 'open' },

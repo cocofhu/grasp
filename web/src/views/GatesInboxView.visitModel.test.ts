@@ -89,6 +89,7 @@ vi.mock('@/lib/inbox/useClarifyDraft', async () => {
 
 import GatesInboxView from './GatesInboxView.vue'
 import { usePendingGates } from '@/lib/inbox/usePendingGates'
+import { withoutReference } from '@/test/plugins'
 
 class FakeWebSocket {
   onmessage: ((ev: { data: string }) => void) | null = null
@@ -189,7 +190,7 @@ describe('GatesInboxView visit model select', () => {
     }))
   })
 
-  it('shows the model selector on a sendable clarify composer', async () => {
+  it.skipIf(withoutReference)('shows the model selector on a sendable clarify composer', async () => {
     const item = clarifyItem()
     mocks.listGates.mockResolvedValue({ items: [item], total: 1, page: 1, pageSize: 20 })
     const wrapper = mountInbox()

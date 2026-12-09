@@ -5,6 +5,7 @@ coreModules:
   - reference
   - artifact
   - platform
+  - solo
 provides:
   - reference-sources
 server: true

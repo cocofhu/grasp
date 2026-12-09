@@ -7,31 +7,44 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
 func TestRoutesContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := &handlers.Handlers{Auth: &auth.HTTP{}, APIKeys: identity.NewWorkflowAPIKeys(nil, nil)}
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "routes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &handlers.Handlers{Auth: &auth.HTTP{}, APIKeys: identity.NewWorkflowAPIKeys(nil, nil), Plugins: plugintest.Host(t, db)}
 	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
 
 	var manifest struct {
 		Modules map[string]struct {
+			Paths  []string `json:"paths"`
 			Routes []string `json:"routes"`
 		} `json:"modules"`
 	}
-	if err := json.Unmarshal(readContractFile(t, "../../modules.json"), &manifest); err != nil {
-		t.Fatalf("modules.json: %v", err)
+	modules, err := buildmanifest.ModulesJSON(os.DirFS("../.."), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(modules, &manifest); err != nil {
+		t.Fatalf("module manifests: %v", err)
 	}
 	prefixes := make(map[string]string)
 	for _, owner := range slices.Sorted(maps.Keys(manifest.Modules)) {
@@ -44,9 +57,9 @@ func TestRoutesContract(t *testing.T) {
 		}
 	}
 
-	operations, err := openAPIOperations(readContractFile(t, "../../openapi.yaml"))
+	operations, err := openAPIOperations(bundleOpenAPI(t, "../../openapi"))
 	if err != nil {
-		t.Fatalf("openapi.yaml: %v", err)
+		t.Fatalf("openapi: %v", err)
 	}
 	var allowlist map[string]string
 	if err := json.Unmarshal(readContractFile(t, "route_allowlist.json"), &allowlist); err != nil {
@@ -55,11 +68,101 @@ func TestRoutesContract(t *testing.T) {
 	if allowlist == nil {
 		t.Fatal("route_allowlist.json must be a JSON object")
 	}
+	// A module whose only core packages are api packages is implemented by
+	// plugins; outside this build's plugin selection it serves no routes.
+	selected := make(map[string]bool)
+	for _, p := range plugintest.Plugins() {
+		selected[p.Name()] = true
+	}
+	withheld := make(map[string]bool)
+	for owner, module := range manifest.Modules {
+		absent := false
+		for _, path := range module.Paths {
+			if name, ok := strings.CutPrefix(path, "plugins/"); ok {
+				absent = absent || !selected[strings.Split(name, "/")[0]]
+			} else if filepath.Base(path) != "api" {
+				absent = false
+				break
+			}
+		}
+		withheld[owner] = absent
+	}
+	for key := range operations {
+		_, path, _ := strings.Cut(key, " ")
+		if withheld[routeOwner(openAPIPathParameter.ReplaceAllString(path, ":"), prefixes)] {
+			delete(operations, key)
+		}
+	}
+	for _, route := range routes {
+		if shape, _ := ginRoutePaths(route.Path); withheld[routeOwner(shape, prefixes)] {
+			t.Errorf("%s %s: module %s is not in this build's plugin selection", route.Method, route.Path, routeOwner(shape, prefixes))
+		}
+	}
 	for _, problem := range routeContractProblems(routes, prefixes, operations, allowlist) {
 		t.Error(problem)
 	}
 	t.Logf("%d Gin routes, %d route prefixes, %d OpenAPI operations, %d allowlist entries",
 		len(routes), len(prefixes), len(operations), len(allowlist))
+}
+
+var openAPIPathParameter = regexp.MustCompile(`\{[^{}/]+\}`)
+
+// bundleOpenAPI joins the OpenAPI sources as web/scripts/gen-openapi.mjs and
+// .github/scripts/oasdiff.sh do: document.yaml, then every paths/<module>.yaml
+// under paths, then components.yaml under components.
+func bundleOpenAPI(t *testing.T, dir string) []byte {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(dir, "..", "openapi.yaml")); err == nil {
+		t.Fatal("server/openapi.yaml is no longer used; edit server/openapi/")
+	}
+	indent := func(data []byte) string {
+		var b strings.Builder
+		for _, line := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+			if line != "" {
+				b.WriteString("  ")
+			}
+			b.WriteString(line + "\n")
+		}
+		return b.String()
+	}
+	out := string(readContractFile(t, filepath.Join(dir, "document.yaml"))) + "paths:\n"
+	files, err := filepath.Glob(filepath.Join(dir, "paths", "*.yaml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("OpenAPI path files: %v", err)
+	}
+	slices.Sort(files)
+	for _, file := range files {
+		data := readContractFile(t, file)
+		checkOpenAPIPathFile(t, file, data)
+		out += indent(data)
+	}
+	return []byte(out + "components:\n" + indent(readContractFile(t, filepath.Join(dir, "components.yaml"))))
+}
+
+// checkOpenAPIPathFile requires every operation in paths/<module>.yaml to be
+// tagged with that module, so each file holds one module's paths.
+func checkOpenAPIPathFile(t *testing.T, file string, data []byte) {
+	t.Helper()
+	module := strings.TrimSuffix(filepath.Base(file), ".yaml")
+	var items map[string]map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &items); err != nil {
+		t.Fatalf("%s: %v", file, err)
+	}
+	for path, item := range items {
+		nodes, err := pathOperationNodes(item, []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+			http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace})
+		if err != nil || len(nodes) == 0 {
+			t.Fatalf("%s: %s: no operations (%v)", file, path, err)
+		}
+		for method, node := range nodes {
+			var operation struct {
+				Tags []string `yaml:"tags"`
+			}
+			if err := node.Decode(&operation); err != nil || !slices.Equal(operation.Tags, []string{module}) {
+				t.Errorf("%s: %s %s: tag the operation %q or move it to the file of its module", file, method, path, module)
+			}
+		}
+	}
 }
 
 func readContractFile(t *testing.T, path string) []byte {

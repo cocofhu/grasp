@@ -25,7 +25,7 @@ func seamFixtureRoot(t *testing.T) string {
 func loadSeamFixture(t *testing.T, root string) manifest {
 	t.Helper()
 	var m manifest
-	if err := readJSON(os.DirFS(root), "modules.json", &m); err != nil {
+	if err := readManifest(os.DirFS(root), &m); err != nil {
 		t.Fatal(err)
 	}
 	return m

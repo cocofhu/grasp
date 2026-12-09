@@ -4,7 +4,7 @@
 
 Store immutable payload bytes by SHA-256 digest in a shared namespace or a
 workspace archive. Readers support byte ranges. The `platform` module owns the
-`filestore` seam in `server/modules.json`.
+`filestore` seam in `server/architecture.json`.
 
 ## Roles
 
@@ -43,7 +43,7 @@ factory and requires the local provider to be present.
 
 1. Implement `api.Backend` in a separate provider package.
 2. Add a typed key to `api`, register the factory in `filestore/module.go`, and
-   declare the package under `filestore` in `server/modules.json`.
+   declare the package under the `filestore` seam in `server/architecture.json`.
 3. Call `filestoretest.RunContractTests` from the provider package's tests.
    Run the registration test and archguard so the new factory is covered.
 4. Update the provider table with the selection and any configuration.

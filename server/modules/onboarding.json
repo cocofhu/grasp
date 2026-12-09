@@ -1,0 +1,23 @@
+{
+  "layer": "app",
+  "context": "查询与引导",
+  "summary": "团队初始化与新手引导",
+  "paths": [
+    "internal/onboarding",
+    "internal/onboarding/api",
+    "internal/onboarding/internal/app"
+  ],
+  "routes": [
+    "/api/agent-teams/bootstrap",
+    "/api/workspace/bootstrap-onboarding"
+  ],
+  "tables": [],
+  "deps": [
+    "agentcatalog",
+    "modelconfig",
+    "project",
+    "runtime",
+    "workflow",
+    "workspace"
+  ]
+}

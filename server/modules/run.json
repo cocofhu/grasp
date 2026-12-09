@@ -1,0 +1,34 @@
+{
+  "layer": "domain",
+  "context": "工作流与运行",
+  "summary": "运行、节点记录、门禁与运行引用",
+  "paths": [
+    "internal/run",
+    "internal/run/api",
+    "internal/run/internal/fixture",
+    "internal/run/internal/store",
+    "internal/run/schema",
+    "internal/run/attribution",
+    "internal/run/sandboxrecovery",
+    "internal/run/sharefacts",
+    "internal/run/shareview",
+    "internal/run/workspaceowner",
+    "internal/run/visitselection"
+  ],
+  "routes": [
+    "/api/runs",
+    "/api/workflows/:id/runs",
+    "/api/workspace/run-tags",
+    "/v1/runs/:id",
+    "/v1/workflows/:id/runs"
+  ],
+  "tables": [
+    "Gate",
+    "ReactConversation",
+    "Run",
+    "RunReference",
+    "RunVariable",
+    "StateRun"
+  ],
+  "deps": []
+}

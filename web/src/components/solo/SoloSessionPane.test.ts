@@ -102,6 +102,7 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
 import SoloSessionPane from './SoloSessionPane.vue'
 import pages from '@/locales/zh-CN/pages.json'
 import { resetCliCatalog } from '@/lib/agent/cliCatalog'
+import { withoutReference, withoutWorkspaceChanges } from '@/test/plugins'
 
 const turns = (box.turns = ref<SoloTurn[]>([]))
 const sessionState = (box.session = ref<NonNullable<typeof box.session>['value']>({
@@ -156,7 +157,7 @@ function turn(id: string, role: SoloTurn['role'], text: string): SoloTurn {
 }
 
 describe('SoloSessionPane', () => {
-  it('keeps the workspace, sandbox, resource, and artifact controls in toolbar order', async () => {
+  it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox, resource, and artifact controls in toolbar order', async () => {
     const previous = sessionState.value
     sessionState.value = {
       ...previous,
@@ -237,7 +238,7 @@ describe('SoloSessionPane', () => {
     }
   })
 
-  it('offers slash commands and lets the user add a task before sending a skill', async () => {
+  it.skipIf(withoutReference)('offers slash commands and lets the user add a task before sending a skill', async () => {
     resetCliCatalog()
     const { api } = await import('@/lib/api/api')
     vi.mocked(api.listAgents).mockResolvedValueOnce([
@@ -382,7 +383,7 @@ describe('SoloSessionPane', () => {
     }
   })
 
-  it('leaves a running empty transcript blank with the composer available', async () => {
+  it.skipIf(withoutReference)('leaves a running empty transcript blank with the composer available', async () => {
     turns.value = []
     statusState.value = 'running'
     const wrapper = mountPane(pages)
@@ -655,7 +656,7 @@ describe('SoloSessionPane', () => {
     wrapper.unmount()
   })
 
-  it('turns the stop button into resume while the platform paused the sandbox', async () => {
+  it.skipIf(withoutReference)('turns the stop button into resume while the platform paused the sandbox', async () => {
     turns.value = []
     statusState.value = 'running'
     sandboxPaused.value = true

@@ -9,6 +9,9 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
 // writeProfileInto materializes <root>/<profile>/agent.json so multiple
@@ -193,5 +196,22 @@ func TestProviderRegistryReviewProviderForwarding(t *testing.T) {
 	ho := reg.EnsureHandoff(context.Background(), NodeReq{RunID: "r", NodeID: "n"})
 	if ho.Done || ho.Msg != "" || ho.Err != nil {
 		t.Fatalf("EnsureHandoff without a session must be an empty turn, got %+v", ho)
+	}
+}
+
+func TestProviderRegistrySetWorkspaceChangesReachesEveryBackend(t *testing.T) {
+	reg := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID})
+	bound := workspacechanges.BindCapture(func(*sandbox.Sandbox) changesapi.Capture { return nil })
+	reg.SetWorkspaceChanges(bound)
+	for backend, p := range reg.providers {
+		if p.(*acpProvider).opts.WorkspaceChanges == nil {
+			t.Fatalf("provider %q has no workspace capture after SetWorkspaceChanges", backend)
+		}
+	}
+	reg.SetWorkspaceChanges(nil)
+	for backend, p := range reg.providers {
+		if p.(*acpProvider).opts.WorkspaceChanges != nil {
+			t.Fatalf("provider %q still captures after clearing", backend)
+		}
 	}
 }

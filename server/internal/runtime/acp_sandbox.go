@@ -398,7 +398,7 @@ func (c *acpProvider) discardSandbox(ctx context.Context, req NodeReq, sb *sandb
 func (c *acpProvider) openSandbox(ctx context.Context, req NodeReq) (*sandbox.Sandbox, *sandbox.ACPClient, string, error) {
 	if c.shared != nil {
 		if sb, acp, home, handled, err := c.openSharedSandbox(ctx, req); handled {
-			req.workspaceTurn.capture(ctx, sb)
+			req.workspaceTurn.Attach(ctx, sb)
 			return sb, acp, home, err
 		}
 	}
@@ -441,7 +441,7 @@ func (c *acpProvider) openNodeSandbox(ctx context.Context, req NodeReq) (*sandbo
 		return nil, nil, "", spec, fmt.Errorf("%w: acp not ready: %v", errSandboxSetup, err)
 	}
 	c.opts.WorkspaceChanges.For(sb).Initialize(ctx, workspaceChangeScope(req, sb.Name))
-	req.workspaceTurn.capture(ctx, sb)
+	req.workspaceTurn.Attach(ctx, sb)
 	acp := c.runSession(sb, req).
 		WithBridgeModel(spec.Env["ACP_BRIDGE_MODEL"]).
 		WithExecution(c.executionForEnvironment(req, spec.Env))

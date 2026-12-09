@@ -18,6 +18,8 @@
   ],
   "manifest": {
     "path": "server/modules.json",
+    "architecture": "server/architecture.json",
+    "modules": "server/modules",
     "registrations": [
       "paths",
       "routes",

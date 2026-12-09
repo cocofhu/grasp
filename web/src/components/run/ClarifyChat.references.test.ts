@@ -15,6 +15,7 @@ import ClarifyChat from './ClarifyChat.vue'
 import ReviewComposer from './ReviewComposer.vue'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { EMBED_PAGE_PICK_KEY } from '@/lib/inbox/embedChat'
+import { withoutReference } from '@/test/plugins'
 
 enableAutoUnmount(afterEach)
 afterEach(() => {
@@ -61,7 +62,7 @@ async function pickSession(w: VueWrapper<any>, selector: string) {
 }
 
 describe('ClarifyChat @ references', () => {
-  it('opens the preview pick menu without requiring reference access and preserves the draft', async () => {
+  it.skipIf(withoutReference)('opens the preview pick menu without requiring reference access and preserves the draft', async () => {
     const pick = vi.fn()
     const w = mountChat({ referencesEnabled: false, draft: '保留这段草稿' }, pick)
     await w.get('[data-testid="clarify-attach-btn"]').trigger('click')
@@ -73,7 +74,7 @@ describe('ClarifyChat @ references', () => {
     expect((w.get('[data-testid="clarify-input"]').element as HTMLTextAreaElement).value).toBe('保留这段草稿')
   })
 
-  it('searches the run node and sends the picked reference', async () => {
+  it.skipIf(withoutReference)('searches the run node and sends the picked reference', async () => {
     const w = mountChat()
     await pickSession(w, '[data-testid="clarify-input"]')
     expect(search).toHaveBeenCalledWith('run-1', 'react-1', expect.objectContaining({ lane: 'solo' }), expect.anything())
@@ -85,7 +86,7 @@ describe('ClarifyChat @ references', () => {
     expect(sent[4]).toEqual([{ kind: 'solo', target: 'sess-1' }])
   })
 
-  it('keeps the text and chip when the send request is refused', async () => {
+  it.skipIf(withoutReference)('keeps the text and chip when the send request is refused', async () => {
     const sendRequest = vi.fn(async () => false)
     const w = mountChat({ sendRequest })
     await pickSession(w, '[data-testid="clarify-input"]')
@@ -103,7 +104,7 @@ describe('ClarifyChat @ references', () => {
     expect(w.emitted('send')![0]).toHaveLength(4)
   })
 
-  it('Enter without a highlighted row still sends', async () => {
+  it.skipIf(withoutReference)('Enter without a highlighted row still sends', async () => {
     const w = mountChat()
     await type(w, '[data-testid="clarify-input"]', '看看 @登')
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
@@ -112,7 +113,7 @@ describe('ClarifyChat @ references', () => {
     expect(w.emitted('send')![0]![0]).toBe('看看 @登')
   })
 
-  it('opens the picker from the + menu', async () => {
+  it.skipIf(withoutReference)('opens the picker from the + menu', async () => {
     const w = mountChat()
     await w.find('[data-testid="clarify-attach-btn"]').trigger('click')
     expect(w.find('[data-testid="clarify-plus-menu"]').exists()).toBe(true)
@@ -139,7 +140,7 @@ describe('ClarifyChat @ references', () => {
     expect(search).not.toHaveBeenCalled()
   })
 
-  it('renders reference chips in place on human turns, and the rest beside the bubble', async () => {
+  it.skipIf(withoutReference)('renders reference chips in place on human turns, and the rest beside the bubble', async () => {
     const w = mountChat({
       turns: [{ role: 'human', text: '@登录重构 看下', at: '2026-10-30T10:00:00Z', references: [
         { id: 'r1', kind: 'solo', target: 'sess-1', title: '登录重构' },
@@ -161,7 +162,7 @@ describe('ReviewComposer gate @ references', () => {
     })
   }
 
-  it('searches the gate node and emits references with the revise', async () => {
+  it.skipIf(withoutReference)('searches the gate node and emits references with the revise', async () => {
     const w = mountGate({ 'onUpdate:draft': (v: string) => w.setProps({ draft: v }) })
     await pickSession(w, '[data-testid="paragraph-input"]')
     expect(search).toHaveBeenCalledWith('run-1', 'gate-1', expect.anything(), expect.anything())
@@ -172,7 +173,7 @@ describe('ReviewComposer gate @ references', () => {
     expect(sent[4]).toEqual([{ kind: 'solo', target: 'sess-1' }])
   })
 
-  it('opens the + menu and keeps upload behind it', async () => {
+  it.skipIf(withoutReference)('opens the + menu and keeps upload behind it', async () => {
     const w = mountGate()
     await w.find('[data-testid="paragraph-input-attach"]').trigger('click')
     expect(w.find('[data-testid="gate-plus-menu"]').exists()).toBe(true)
@@ -182,7 +183,7 @@ describe('ReviewComposer gate @ references', () => {
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
   })
 
-  it('stays plain text when references are disabled', async () => {
+  it.skipIf(withoutReference)('stays plain text when references are disabled', async () => {
     const w = mountGate({ referencesEnabled: false, 'onUpdate:draft': (v: string) => w.setProps({ draft: v }) })
     await type(w, '[data-testid="paragraph-input"]', '@登')
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(false)

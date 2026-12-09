@@ -222,6 +222,29 @@ def manifest_changes(old, new, registrations):
     return added, changes
 
 
+def read_manifest(repo, commit, manifest):
+    """Merge the split module manifests at commit; older commits keep one file."""
+    architecture = read_json(repo, commit, manifest["architecture"])
+    if architecture is None:
+        return read_json(repo, commit, manifest["path"])
+    if "modules" in architecture:
+        raise ValueError(f"{manifest['architecture']!r} must not declare modules")
+    if read_blob(repo, commit, manifest["path"]) is not None:
+        raise ValueError(f"remove {manifest['path']!r}; module manifests live in {manifest['modules']!r}")
+    directory = manifest["modules"].rstrip("/") + "/"
+    listing = git(repo, "ls-tree", "-z", "--full-tree", "--name-only", commit, "--", f":(literal){directory}")
+    modules = {}
+    for raw in listing.split(b"\0"):
+        filename = os.fsdecode(raw)
+        if not filename:
+            continue
+        name = filename[len(directory):].removesuffix(".json")
+        if not filename.endswith(".json") or not re.fullmatch(r"[a-z][a-z0-9-]*", name):
+            raise ValueError(f"{filename!r}: expected only <name>.json module manifests")
+        modules[name] = read_json(repo, commit, filename)
+    return {**architecture, "modules": modules}
+
+
 def check_manifest(repo, base, candidate, policy, labels, violations):
     """New registrations in an existing module pass; other manifest changes need the label."""
     manifest = policy.get("manifest")
@@ -230,8 +253,10 @@ def check_manifest(repo, base, candidate, policy, labels, violations):
     architecture_label = policy["labels"]["architecture"]
     path = manifest["path"]
     try:
-        old = read_json(repo, base, path)
-        new = read_json(repo, candidate, path)
+        if read_blob(repo, candidate, manifest["architecture"]) is not None:
+            path = manifest["modules"]
+        old = read_manifest(repo, base, manifest)
+        new = read_manifest(repo, candidate, manifest)
         if old == new:
             return []
         added, changes = manifest_changes(old, new, set(manifest["registrations"]))

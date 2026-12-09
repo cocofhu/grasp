@@ -199,7 +199,7 @@ if touched 'plugins/*/server/*' 'server/internal/reference/*' 'server/internal/w
 fi
 
 # Web (ci-web).
-if touched 'web/*' 'plugins/*/web/*' 'server/openapi.yaml'; then
+if touched 'web/*' 'plugins/*/web/*' 'server/openapi/*'; then
   if ! have npm; then
     skip "web: checks" "install Node 24"
   elif [[ ! -d web/node_modules ]]; then

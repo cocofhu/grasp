@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/plugintest"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
@@ -166,7 +167,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				items := results.Items.([]solosession.SoloReferenceItem)
+				items := results.Items.([]conversationwire.SoloCandidate)
 				if len(items) != 1 || items[0].Target != "wanted" {
 					t.Fatalf("Solo reference search returned %+v", items)
 				}

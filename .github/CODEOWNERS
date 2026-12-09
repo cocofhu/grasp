@@ -5,7 +5,8 @@
 # Rules, guards and allowlists
 /.golangci.yml @cocofhu
 /.golangci.new.yml @cocofhu
-/server/modules.json @cocofhu
+/server/architecture.json @cocofhu
+/server/modules/ @cocofhu
 /server/internal/archguard/ @cocofhu
 /server/internal/docguard/ @cocofhu
 /server/internal/enumguard/ @cocofhu

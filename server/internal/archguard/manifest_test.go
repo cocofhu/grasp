@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 const packageLineBudget = 6000
@@ -45,6 +47,19 @@ func readJSON(fsys fs.FS, filename string, out any) error {
 	if err != nil {
 		return err
 	}
+	return decodeJSON(filename, data, out)
+}
+
+// readManifest decodes the merged module manifest of the server directory fsys.
+func readManifest(fsys fs.FS, out any) error {
+	data, err := buildmanifest.ModulesJSON(fsys, ".")
+	if err != nil {
+		return err
+	}
+	return decodeJSON("modules.json", data, out)
+}
+
+func decodeJSON(filename string, data []byte, out any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(out); err != nil {

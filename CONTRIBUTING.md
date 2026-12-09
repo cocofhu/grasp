@@ -351,17 +351,18 @@ badge outage. There is no coverage SaaS.
 
 ## Contributing under the module architecture
 
-The server is a modular monolith. [`server/modules.json`](server/modules.json)
-assigns every server Go file, table and HTTP route prefix to one module, puts
+The server is a modular monolith. One manifest per module in
+[`server/modules/`](server/modules/) assigns every server Go file, table and HTTP route prefix to one module, puts
 each module in a layer (platform < domain < app < entry < root) and lists the
-modules it may use. [`server/internal/archguard`](server/internal/archguard)
+modules it may use; [`server/architecture.json`](server/architecture.json)
+holds the layers, units of work and seams. [`server/internal/archguard`](server/internal/archguard)
 and the other guards check these rules in CI. The full rules are item 10 to 12
 of the known pitfalls in [`AGENTS.md`](AGENTS.md).
 
 Before you open a server pull request:
 
 - **Find the owning module.** Look up the package or table in
-  `server/modules.json` and read the module's `MODULE.md`. Put new code in the
+  `server/modules/` and read the module's `MODULE.md`. Put new code in the
   module that owns its tables. The
   [“Where new behavior goes”](docs/content/en/guide/modules.md#where-new-behavior-goes)
   table lists where common additions belong, such as a coding tool, a node
@@ -369,8 +370,9 @@ Before you open a server pull request:
 - **Call other modules through their `api` package.** Some existing code still
   imports implementation packages of other modules. Do not copy that pattern.
 - **Register what you add.** A new package, table or route prefix goes into
-  `server/modules.json` in the same pull request. A new or changed HTTP route
-  also updates `server/openapi.yaml`; then run `npm run gen:openapi` in `web/`
+  the module's `server/modules/<name>.json` in the same pull request. A new or changed HTTP route
+  also updates the module's `server/openapi/paths/<module>.yaml` (shared schemas
+  live in `server/openapi/components.yaml`); then run `npm run gen:openapi` in `web/`
   to refresh the generated types.
 - **When a guard fails, fix the dependency.** Do not add an allowlist entry,
   raise a cap or weaken a rule. If you think an exception is needed, explain
@@ -385,21 +387,24 @@ Before you open a server pull request:
 - **Add a development log entry** as described in
   [`docs/dev/devlog/README.md`](docs/dev/devlog/README.md). Edit
   `CHANGELOG.md` only for user-visible changes.
-- **Resolving conflicts in shared files.** `server/modules.json`,
-  `server/openapi.yaml` and the generated
-  `web/src/lib/api/generated/openapi.d.ts` change in many pull requests. When
-  a rebase conflicts in `modules.json` or `openapi.yaml`, keep both sides'
-  entries, then run the architecture guards. Never resolve `openapi.d.ts` by
-  hand: resolve `openapi.yaml`, then run `npm run gen:openapi` in `web/`.
+- **Resolving conflicts in shared files.** Each module has its own manifest,
+  so pull requests that touch different modules no longer conflict there.
+  The OpenAPI sources are split the same way (`server/openapi/paths/<module>.yaml`),
+  and the generated types in `web/src/lib/api/generated/` have one file per
+  module. When a rebase conflicts in a module manifest or an OpenAPI source,
+  keep both sides' entries, then run the architecture guards. Never resolve
+  the generated types by hand: resolve the source, then run
+  `npm run gen:openapi` in `web/`.
 
 Pull requests from forks:
 
 - `pr-policy` fails when a protected path in
   [`.github/pr-policy.json`](.github/pr-policy.json) changes without the
-  maintainer's label. In `server/modules.json`, adding `paths`, `routes` or
+  maintainer's label. In `server/modules/<name>.json`, adding `paths`, `routes` or
   `tables` entries to an existing module needs no label once #1652 is merged;
-  any other manifest change (layers, dependencies, units of work, seams, a new
-  or removed module, a moved entry) does.
+  any other manifest change (dependencies, a new or removed module, a moved
+  entry, or anything in `server/architecture.json`: layers, units of work,
+  seams) does.
 - Workflows on fork pull requests run without repository secrets. The Agent
   connection test in `ci-sandbox` then skips the handshakes that need vendor
   credentials and only checks that those clients load. If you change an Agent

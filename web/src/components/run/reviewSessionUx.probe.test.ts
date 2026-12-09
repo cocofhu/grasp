@@ -12,6 +12,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import ClarifyChat from './ClarifyChat.vue'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { endedTurn, feedDialogue, queuedTurn, runningTurn } from '@/test/dialogueKit'
+import { withoutReference } from '@/test/plugins'
 
 afterEach(() => clearDialogues())
 
@@ -55,7 +56,7 @@ describe('[approving] ClarifyChat reviewMode UX (visual/research shared)', () =>
     sessionStorage.clear()
   })
 
-  it('research surface: enqueue shows queue panel; confirm disabled before turn_begin', async () => {
+  it.skipIf(withoutReference)('research surface: enqueue shows queue panel; confirm disabled before turn_begin', async () => {
     const w = mountReview('research')
     await sendText(w, '方案意见甲')
     await sendText(w, '方案意见乙')
@@ -72,7 +73,7 @@ describe('[approving] ClarifyChat reviewMode UX (visual/research shared)', () =>
     w.unmount()
   })
 
-  it('visual surface: turn_begin + acp stream + Cancel clears queue / interrupted', async () => {
+  it.skipIf(withoutReference)('visual surface: turn_begin + acp stream + Cancel clears queue / interrupted', async () => {
     const w = mountReview('visual')
     await sendText(w, '视觉意见1')
     await sendText(w, '视觉意见2')
@@ -112,7 +113,7 @@ describe('[approving] ClarifyChat reviewMode UX (visual/research shared)', () =>
     w.unmount()
   })
 
-  it('enqueue failure: discardLastQueued restores confirm gate (v1)', async () => {
+  it.skipIf(withoutReference)('enqueue failure: discardLastQueued restores confirm gate (v1)', async () => {
     const w = mountReview('research')
     await sendText(w, '将失败的意见')
     expect(w.find('[data-testid="clarify-review-queue"]').exists()).toBe(true)
@@ -127,7 +128,7 @@ describe('[approving] ClarifyChat reviewMode UX (visual/research shared)', () =>
     w.unmount()
   })
 
-  it('remote Cancel: the server dropping the queue clears it here (v2 FR5)', async () => {
+  it.skipIf(withoutReference)('remote Cancel: the server dropping the queue clears it here (v2 FR5)', async () => {
     const w = mountReview('visual')
     await sendText(w, '页A意见1')
     await sendText(w, '页A意见2')
@@ -145,7 +146,7 @@ describe('[approving] ClarifyChat reviewMode UX (visual/research shared)', () =>
     w.unmount()
   })
 
-  it('ignores the dialogue of another node (v3)', async () => {
+  it.skipIf(withoutReference)('ignores the dialogue of another node (v3)', async () => {
     const w = mountReview('research')
     await sendText(w, '本节点意见')
     feedDialogue('run-1', 'other-node', { turns: [endedTurn('x', 'dropped', { clientMessageId: sentIds(w)[0] })] })

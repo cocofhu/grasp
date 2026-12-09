@@ -1,0 +1,19 @@
+{
+  "layer": "app",
+  "context": "工作流与运行",
+  "summary": "节点类型与能力登记",
+  "paths": [
+    "internal/nodereg",
+    "internal/nodereg/api",
+    "internal/nodereg/provider/agent",
+    "internal/nodereg/provider/branch",
+    "internal/nodereg/provider/humangate",
+    "internal/nodereg/provider/input",
+    "internal/nodereg/provider/output",
+    "internal/nodereg/provider/setvar"
+  ],
+  "tables": [],
+  "deps": [
+    "mcp"
+  ]
+}

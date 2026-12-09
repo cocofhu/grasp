@@ -1,0 +1,118 @@
+/settings:
+  get:
+    operationId: getWorkspaceSettings
+    tags: [workspace]
+    summary: Read effective scheduling settings and brand overrides
+    security:
+      - {WorkspaceSession: []}
+    responses:
+      '200':
+        description: Effective settings in display order and the configured brand overrides.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceSettingsResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+  put:
+    operationId: putWorkspaceSettings
+    tags: [workspace]
+    summary: Save scheduling settings and brand overrides
+    description: Only supplied, non-null fields are updated. Environment-locked settings ignore a valid incoming value. Brand overrides require an administrator. The JSON request is limited to 16 KiB.
+    security:
+      - {WorkspaceSession: []}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/WorkspaceSettingsPatch'}
+    responses:
+      '200':
+        description: Effective settings and brand overrides after saving.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceSettingsResponse'}
+      '400':
+        description: Invalid JSON or unknown fields, an invalid value, or a settings write failure.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403':
+        description: A cross-origin request or a brand change by a user without administrator rights.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+/workspace:
+  get:
+    operationId: getWorkspaceDetails
+    tags: [workspace]
+    summary: Read workspace settings and token totals
+    security:
+      - {WorkspaceSession: []}
+    responses:
+      '200':
+        description: Workspace details and cumulative token totals.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceDetails'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceDetailsMissing'}
+      '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+  put:
+    operationId: putWorkspaceDetails
+    tags: [workspace]
+    summary: Update the supplied workspace settings
+    security:
+      - {WorkspaceSession: []}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/WorkspaceDetailsUpdate'}
+    responses:
+      '200':
+        description: Persisted workspace details with current token totals.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceDetails'}
+      '400':
+        description: Invalid body, empty name, or invalid default model display alias.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+            example: {code: workspace_name_required, message: enter a workspace name, error: enter a workspace name}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceDetailsMissing'}
+      '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+  patch:
+    operationId: patchWorkspaceDetails
+    tags: [workspace]
+    summary: Update the supplied workspace settings
+    security:
+      - {WorkspaceSession: []}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/WorkspaceDetailsUpdate'}
+    responses:
+      '200':
+        description: Persisted workspace details with current token totals.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceDetails'}
+      '400':
+        description: Invalid body, empty name, or invalid default model display alias.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+            example: {code: workspace_name_required, message: enter a workspace name, error: enter a workspace name}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceDetailsMissing'}
+      '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}

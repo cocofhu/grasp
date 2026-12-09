@@ -1,0 +1,10 @@
+{
+  "layer": "app",
+  "context": "Solo 与会话",
+  "summary": "跨 Agent 会话的上下文交接",
+  "paths": [
+    "internal/handoff"
+  ],
+  "tables": [],
+  "deps": []
+}

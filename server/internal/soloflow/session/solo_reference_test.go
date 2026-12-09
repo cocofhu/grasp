@@ -298,7 +298,7 @@ func TestPinReferencesMarksMissingTargets(t *testing.T) {
 	if solo.renderReferenceBlock(lang.ZH, nil) != "" {
 		t.Fatal("empty block")
 	}
-	if solo.referenceSummary(lang.ZH, models.MessageReference{Target: "x", Anchor: "missing"}) != "" {
+	if solo.SoloReferenceSummary(lang.ZH, models.MessageReference{Target: "x", Anchor: "missing"}, 2000) != "" {
 		t.Fatal("missing anchor summary")
 	}
 }
@@ -344,20 +344,20 @@ func TestSearchReferences(t *testing.T) {
 	}
 
 	res, err := solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "solo", Query: "登录"})
-	items := res.Items.([]SoloReferenceItem)
+	items := res.Items.([]conversationwire.SoloCandidate)
 	if err != nil || len(items) != 20 || res.NextPage != 2 || items[0].Target != "s00" || items[0].Kind != "solo" {
 		t.Fatalf("page 1: %d next=%d %v", len(items), res.NextPage, err)
 	}
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "solo", Query: "登录", Page: 2})
-	if items := res.Items.([]SoloReferenceItem); len(items) != 2 || res.NextPage != 0 {
+	if items := res.Items.([]conversationwire.SoloCandidate); len(items) != 2 || res.NextPage != 0 {
 		t.Fatalf("page 2: %+v", items)
 	}
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "solo", Query: "%"})
-	if items := res.Items.([]SoloReferenceItem); len(items) != 1 || items[0].Target != "pct" {
+	if items := res.Items.([]conversationwire.SoloCandidate); len(items) != 1 || items[0].Target != "pct" {
 		t.Fatalf("LIKE escaping: %+v", items)
 	}
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "solo"})
-	for _, it := range res.Items.([]SoloReferenceItem) {
+	for _, it := range res.Items.([]conversationwire.SoloCandidate) {
 		if it.Target == id || it.Target == "bob1" {
 			t.Fatalf("leaked %s", it.Target)
 		}
@@ -448,7 +448,7 @@ func TestSearchLaunchReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := solo.SearchLaunchReferences(ctx, "alice", "agentA", nil, ReferenceSearchQuery{Lane: "solo"})
-	items := res.Items.([]SoloReferenceItem)
+	items := res.Items.([]conversationwire.SoloCandidate)
 	if err != nil || len(items) != 1 || items[0].Target != id {
 		t.Fatalf("launch solo lane lists every own session: %+v %v", items, err)
 	}

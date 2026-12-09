@@ -16,7 +16,8 @@ ARG GRASP_PLUGINS=plugins.yaml
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
 COPY codingtools/ /src/codingtools/
-COPY server/go.mod server/go.sum server/modules.json ./
+COPY server/go.mod server/go.sum server/architecture.json ./
+COPY server/modules/ ./modules/
 COPY server/cmd/gen-plugins/ ./cmd/gen-plugins/
 COPY server/cmd/gen-codingtools/ ./cmd/gen-codingtools/
 COPY server/internal/buildmanifest/ ./internal/buildmanifest/

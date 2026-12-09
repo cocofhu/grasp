@@ -14,6 +14,7 @@ import AnnotationChip from './AnnotationChip.vue'
 import type { ReactAnnotation } from '@/lib/shared/types'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { endedTurn, feedDialogue, queuedTurn, runningTurn, type DialogueSpec } from '@/test/dialogueKit'
+import { withoutReference } from '@/test/plugins'
 
 afterEach(() => clearDialogues())
 
@@ -62,7 +63,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     sessionStorage.clear()
   })
 
-  it('enqueue shows queue; Cancel keeps queue (Demo keep-queue)', async () => {
+  it.skipIf(withoutReference)('enqueue shows queue; Cancel keeps queue (Demo keep-queue)', async () => {
     const w = mountClarify()
     await sendText(w, '澄清意见甲')
     await sendText(w, '澄清意见乙')
@@ -96,7 +97,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     w.unmount()
   })
 
-  it('running 甲 with queued 乙: only 甲 is a transcript row, 乙 waits in the queue', async () => {
+  it.skipIf(withoutReference)('running 甲 with queued 乙: only 甲 is a transcript row, 乙 waits in the queue', async () => {
     const w = mountClarify()
     await sendText(w, '澄清意见甲')
     await sendText(w, '澄清意见乙')
@@ -224,7 +225,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     w.unmount()
   })
 
-  it('IME composing Enter does not send', async () => {
+  it.skipIf(withoutReference)('IME composing Enter does not send', async () => {
     const w = mountClarify()
     const ta = w.find('[data-testid="clarify-input"]')
     await ta.setValue('中文输入')
@@ -239,7 +240,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     w.unmount()
   })
 
-  it('duplicate texts: the running item leaves the queue, its twin stays', async () => {
+  it.skipIf(withoutReference)('duplicate texts: the running item leaves the queue, its twin stays', async () => {
     const w = mountClarify()
     await sendText(w, '同一文案')
     await sendText(w, '同一文案')
@@ -386,7 +387,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     cut.unmount()
   })
 
-  it('queue row cancel removes item without confirm dialog', async () => {
+  it.skipIf(withoutReference)('queue row cancel removes item without confirm dialog', async () => {
     const w = mountClarify()
     await sendText(w, '甲')
     await sendText(w, '乙')
@@ -399,7 +400,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     w.unmount()
   })
 
-  it('edit refills composer; draft with chips is stashed onto queue', async () => {
+  it.skipIf(withoutReference)('edit refills composer; draft with chips is stashed onto queue', async () => {
     const w = mountClarify()
     await sendText(w, '排队原文')
     await w.find('textarea').setValue('未发送草稿')
@@ -412,7 +413,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     w.unmount()
   })
 
-  it('edit refills annotation chips from queued item (plan g1.3)', async () => {
+  it.skipIf(withoutReference)('edit refills annotation chips from queued item (plan g1.3)', async () => {
     const anns: ReactAnnotation[] = [
       { label: 'Hero', selector: '#hero', jsonPath: 'summary', quote: '摘录' },
     ]
@@ -456,7 +457,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     w.unmount()
   })
 
-  it('a server queued item keeps its annotations and refills them on edit (plan g1.2)', async () => {
+  it.skipIf(withoutReference)('a server queued item keeps its annotations and refills them on edit (plan g1.2)', async () => {
     const w = mountClarify()
     feed({
       busy: true,
@@ -483,7 +484,7 @@ describe('[approving] ClarifyChat clarify-path UX (non-reviewMode)', () => {
     w.unmount()
   })
 
-  it('edit with composer chips stashes them; queued chips refill (plan g2.1)', async () => {
+  it.skipIf(withoutReference)('edit with composer chips stashes them; queued chips refill (plan g2.1)', async () => {
     const queuedAnns: ReactAnnotation[] = [{ label: '队列点', selector: '#queued' }]
     const draftAnns: ReactAnnotation[] = [{ label: '草稿点', selector: '#draft' }]
     const i18n = createI18n({

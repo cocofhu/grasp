@@ -14,6 +14,7 @@ import (
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugin"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
@@ -451,48 +452,46 @@ func (h *Handlers) GetSoloEnv(c *gin.Context) {
 	c.JSON(http.StatusOK, rows)
 }
 
-// SearchSoloReferences handles GET /api/solo/sessions/:id/references/search.
-// One lane per request so a slow GitHub query never delays session results.
-func (h *Handlers) SearchSoloReferences(c *gin.Context) {
+// SoloReferenceScope resolves the scope of a session's @ picker, on the /api
+// route and its embed twin, for the plugin handler that serves the search.
+func (h *Handlers) SoloReferenceScope(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
+		c.Abort()
 		return
 	}
-	res, err := h.Solo.SearchReferences(c.Request.Context(), c.Param("id"), user, referenceQuery(c))
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, res)
+	scope, err := h.Solo.SessionReferenceScope(c.Param("id"), user)
+	useReferenceScope(c, scope, err, writeError)
 }
 
-// SearchLaunchReferences handles GET /api/solo/references/search for the
-// launch composer: agent and projects (comma separated ids) stand in for the
-// session that does not exist yet.
-func (h *Handlers) SearchLaunchReferences(c *gin.Context) {
+// LaunchReferenceScope resolves the scope of the launch composer: agent and
+// projects (comma separated ids) stand in for the session not created yet.
+func (h *Handlers) LaunchReferenceScope(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
+		c.Abort()
 		return
 	}
 	var projects []string
 	if raw := c.Query("projects"); raw != "" {
 		projects = strings.Split(raw, ",")
 	}
-	res, err := h.Solo.SearchLaunchReferences(c.Request.Context(), user, c.Query("agent"), projects, referenceQuery(c))
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, res)
+	scope, err := h.Solo.LaunchReferenceScope(user, c.Query("agent"), projects)
+	useReferenceScope(c, scope, err, writeError)
 }
 
-func referenceQuery(c *gin.Context) refapi.SearchQuery {
-	page, _ := strconv.Atoi(c.Query("page"))
-	q := refapi.SearchQuery{Lane: models.ReferenceSearchLane(c.Query("lane")), Query: c.Query("q"), State: c.Query("state"), Page: page}
-	if kind := c.Query("kind"); kind != "" {
-		q.Kinds = []string{kind}
+// useReferenceScope ends the request with err, or passes scope to the plugin
+// handler that serves the rest of it; fail writes errors in either case.
+func useReferenceScope(c *gin.Context, scope refapi.Scope, err error, fail func(*gin.Context, error)) {
+	if err != nil {
+		fail(c, err)
+		c.Abort()
+		return
 	}
-	return q
+	c.Request = c.Request.WithContext(plugin.WithClaim(c.Request.Context(), plugin.Claim[refapi.Scope]{
+		Value: scope,
+		Fail:  func(err error) { fail(c, err) },
+	}))
 }
 
 type soloTurnRequest struct {

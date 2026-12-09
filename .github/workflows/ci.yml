@@ -296,7 +296,8 @@ jobs:
             echo "::error::minimal web assets contain feature plugin modules"
             exit 1
           fi
-          npm test -- src/lib/chat/composerKeys.test.ts src/lib/chat/dialogueState.test.ts src/lib/chat/featurePluginLintGate.test.ts
+          # Cases that need a feature plugin call it.skipIf(withoutReference) or similar from src/test/plugins.ts.
+          npm test
 
   ci-required:
     name: ci-required

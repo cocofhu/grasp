@@ -14,6 +14,8 @@ import subprocess
 
 
 MANIFEST = "server/modules.json"
+ARCHITECTURE = "server/architecture.json"
+MODULES = "server/modules"
 ALLOWLIST = "server/internal/archguard/allowlist.json"
 ALLOWLIST_COLUMNS = (
     "Layers", "Cycles", "Tables", "Transactions", "Package caps", "API caps", "API imports", "Connections", "Other",
@@ -78,6 +80,24 @@ def hotspots(repo, counts):
     return sorted(rows, key=lambda row: (-row[-1], row[0]))[:20]
 
 
+def manifest_modules(repo, ref=None):
+    """Modules of the split manifests, or of the single file older commits keep."""
+    if ref is None:
+        directory = Path(repo) / MODULES
+        if (Path(repo) / ARCHITECTURE).exists():
+            return {item.stem: json.loads(item.read_text()) for item in sorted(directory.glob("*.json"))}
+        return json.loads((Path(repo) / MANIFEST).read_text())["modules"]
+    if git_json(repo, ref, ARCHITECTURE) is None:
+        return (git_json(repo, ref, MANIFEST) or {}).get("modules", {})
+    listing = git(repo, "ls-tree", "-z", "--name-only", ref, "--", MODULES + "/").split(b"\0")
+    modules = {}
+    for raw in listing:
+        name = os.fsdecode(raw)
+        if name.endswith(".json"):
+            modules[PurePosixPath(name).stem] = git_json(repo, ref, name)
+    return modules
+
+
 def git_json(repo, ref, path):
     result = subprocess.run(
         ["git", "-C", repo, "show", f"{ref}:{path}"], capture_output=True, check=False,
@@ -115,14 +135,14 @@ def allowlist_counts(allowlist, modules):
 def allowlist_trend(repo, start, window):
     format_arg = "--format=%H %cI"
     baseline = git(repo, "log", "--first-parent", "-1", f"--before={start.isoformat()}", format_arg, "HEAD")
-    changes = git(repo, "log", "--first-parent", "--reverse", *window, format_arg, "HEAD", "--", MANIFEST, ALLOWLIST)
+    changes = git(repo, "log", "--first-parent", "--reverse", *window, format_arg, "HEAD", "--", MANIFEST, ARCHITECTURE, MODULES, ALLOWLIST)
     previous = None
     for item in (baseline + changes).decode().splitlines():
         ref, timestamp = item.split(" ", 1)
         allowlist = git_json(repo, ref, ALLOWLIST)
         if allowlist is None:
             continue
-        modules = (git_json(repo, ref, MANIFEST) or {}).get("modules", {})
+        modules = manifest_modules(repo, ref)
         counts = allowlist_counts(allowlist, modules)
         if counts != previous:
             commit_date = datetime.fromisoformat(timestamp).astimezone(timezone.utc).date()
@@ -151,7 +171,7 @@ def duplication(jscpd, dupl):
 def report(repo, as_of, jscpd=None, dupl=None):
     start = as_of - timedelta(days=90)
     window = [f"--since-as-filter={start.isoformat()}", f"--until={as_of.isoformat()}"]
-    modules = json.loads((repo / MANIFEST).read_text())["modules"]
+    modules = manifest_modules(repo)
     file_counts = Counter()
     coupling_counts = Counter()
     owners = {}

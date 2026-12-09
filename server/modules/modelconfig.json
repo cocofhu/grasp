@@ -1,0 +1,33 @@
+{
+  "layer": "domain",
+  "context": "Agent 与模型",
+  "summary": "模型连接、路由、配置与发现",
+  "paths": [
+    "internal/modelconfig",
+    "internal/modelconfig/api",
+    "internal/modelconfig/internal/app",
+    "internal/modelconfig/internal/store",
+    "internal/modelconfig/modelconfigtest",
+    "internal/modelconfig/schema",
+    "internal/modelrouting"
+  ],
+  "routes": [
+    "/api/acp-backends/:backend/models",
+    "/api/opencode/providers",
+    "/api/runs/:id/nodes/:nodeId/model",
+    "/api/workspace/model-configurations",
+    "/api/workspace/model-connections",
+    "/api/workspace/tool-capabilities",
+    "/embed-api/runs/:id/nodes/:nodeId/model",
+    "/embed-api/runs/:id/nodes/:nodeId/model-catalog",
+    "/embed-api/solo/:runId/model-catalog",
+    "/public/approvals/app/model-catalog"
+  ],
+  "tables": [
+    "ModelConfiguration",
+    "ModelConnection"
+  ],
+  "deps": [
+    "credential"
+  ]
+}

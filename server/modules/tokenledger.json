@@ -1,0 +1,20 @@
+{
+  "layer": "domain",
+  "context": "平台通用",
+  "summary": "Token 用量账本与汇总",
+  "paths": [
+    "internal/tokenledger",
+    "internal/tokenledger/api",
+    "internal/tokenledger/internal/app",
+    "internal/tokenledger/internal/fixture",
+    "internal/tokenledger/internal/store",
+    "internal/tokenledger/internal/store/query",
+    "internal/tokenledger/schema",
+    "internal/tokenledger/usageinput"
+  ],
+  "tables": [
+    "TokenUsageEvent",
+    "TokenUsageReport"
+  ],
+  "deps": []
+}

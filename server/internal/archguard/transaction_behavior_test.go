@@ -14,7 +14,7 @@ func TestTransactionRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	var m manifest
-	if err := readJSON(os.DirFS(root), "modules.json", &m); err != nil {
+	if err := readManifest(os.DirFS(root), &m); err != nil {
 		t.Fatal(err)
 	}
 	const rows = "github.com/cocofhu/grasp/internal/archguard/testdata/transactions/internal/rows"

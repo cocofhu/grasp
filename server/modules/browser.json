@@ -1,0 +1,14 @@
+{
+  "layer": "entry",
+  "context": "入口",
+  "summary": "浏览器连接、页面控制与桌面预览",
+  "paths": [
+    "internal/browser"
+  ],
+  "routes": [
+    "/sandbox-audio/:sandboxId/ws",
+    "/sandbox-vnc/:sandboxId/ws"
+  ],
+  "tables": [],
+  "deps": []
+}

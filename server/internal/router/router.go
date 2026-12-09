@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/lang"
+	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
 	"github.com/cocofhu/grasp/internal/shutdown"
 
 	"github.com/gin-gonic/gin"
@@ -51,11 +52,13 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 	r.GET("/", serveWorkspaceSPA)
 	r.HEAD("/", serveWorkspaceSPA)
 
-	registerSessionAPI(r, h)
-	registerMCPAndEmbedRoutes(r, h)
+	plugins := newPluginRoutes(h.Plugins)
+	registerSessionAPI(r, h, plugins)
+	registerMCPAndEmbedRoutes(r, h, plugins)
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
-	registerPublicApprovalRoutes(r, h)
+	registerPublicApprovalRoutes(r, h, plugins)
+	plugins.requireMounted()
 
 	// SPA fallback: serve index.html for unknown non-API paths so vue-router
 	// deep links work; real API/asset/mcp misses still 404.
@@ -85,7 +88,7 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 	return r
 }
 
-func registerSessionAPI(r *gin.Engine, h *handlers.Handlers) {
+func registerSessionAPI(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
 	api := r.Group("/api")
 	api.Use(drainMiddleware(h))
 	if h.Auth != nil {
@@ -94,11 +97,12 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers) {
 	registerAccountAndPlatformRoutes(api, h)
 	registerWorkspaceRoutes(api, h)
 	registerProjectRoutes(api, h)
-	registerSoloRoutes(api, h)
-	registerWorkflowRoutes(api, h)
-	registerRunRoutes(api, h)
+	registerSoloRoutes(api, h, plugins)
+	registerWorkflowRoutes(api, h, plugins)
+	registerRunRoutes(api, h, plugins)
 	registerCatalogRoutes(api, h)
 	registerSandboxRoutes(api, h)
+	plugins.mountNew(api)
 }
 
 func registerAccountAndPlatformRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
@@ -128,9 +132,7 @@ func registerAccountAndPlatformRoutes(api *gin.RouterGroup, h *handlers.Handlers
 	api.GET("/settings", h.GetSettings)
 	api.PUT("/settings", h.UpdateSettings)
 
-	api.GET("/notifications", h.ListNotifications)
-	api.POST("/notifications/read", h.MarkNotificationRead)
-	api.POST("/notifications/read-all", h.MarkAllNotificationsRead)
+	notificationhttp.Register(api, h.NotificationRouteConfig())
 
 	api.GET("/ssh-gateway", h.GetSSHGateway)
 	api.GET("/me/ssh-keys", h.ListSSHKeys)
@@ -203,7 +205,7 @@ func registerProjectRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.DELETE("/projects/:id", h.DeleteProject)
 }
 
-func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
+func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
 	api.GET("/solo/sessions", h.ListSoloSessions)
 	api.POST("/solo/sessions", h.CreateSoloSession)
 	api.GET("/solo/sessions/:id", h.GetSoloSession)
@@ -225,8 +227,8 @@ func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.POST("/solo/sessions/:id/preview-share", h.ManageAppPreviewShare)
 	api.DELETE("/solo/sessions/:id/preview-share", h.ManageAppPreviewShare)
 	api.GET("/solo/sessions/:id/env", h.GetSoloEnv)
-	api.GET("/solo/sessions/:id/references/search", h.SearchSoloReferences)
-	api.GET("/solo/references/search", h.SearchLaunchReferences)
+	plugins.claim(api, http.MethodGet, "/solo/sessions/:id/references/search", h.SoloReferenceScope)
+	plugins.claim(api, http.MethodGet, "/solo/references/search", h.LaunchReferenceScope)
 	api.POST("/solo/sessions/:id/model", h.SetSoloSessionModel)
 	api.POST("/solo/sessions/:id/turns", h.StartSoloTurn)
 	api.POST("/solo/sessions/:id/turns/cancel", h.CancelSoloTurn)
@@ -236,7 +238,7 @@ func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/solo/sessions/:id/chat", h.SoloChat)
 }
 
-func registerWorkflowRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
+func registerWorkflowRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
 	api.GET("/workflows/catalog", h.ListWorkflowCatalog)
 	api.GET("/workflows", h.ListWorkflows)
 	api.POST("/workflows", h.SaveWorkflow)
@@ -253,13 +255,13 @@ func registerWorkflowRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/workflows/:id/versions/:version/graph", h.WorkflowVersionGraph)
 	api.POST("/workflows/:id/versions/:version/restore", h.RestoreWorkflowVersion)
 	api.POST("/workflows/:id/runs", h.StartRun)
-	api.GET("/workflows/:id/references/search", h.SearchWorkflowReferences)
+	plugins.claim(api, http.MethodGet, "/workflows/:id/references/search", h.WorkflowReferenceScope)
 	api.GET("/workflows/:id/api-keys", h.ListAPIKeys)
 	api.POST("/workflows/:id/api-keys", h.CreateAPIKey)
 	api.DELETE("/workflows/:id/api-keys/:keyId", h.RevokeAPIKey)
 }
 
-func registerRunRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
+func registerRunRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
 	api.GET("/runs", h.ListRuns)
 	api.GET("/runs/:id", h.GetRun)
 	api.GET("/runs/:id/changes", h.RunWorkspaceChanges)
@@ -278,7 +280,7 @@ func registerRunRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/runs/:id/llm-transcript", h.RunLlmTranscript)
 	api.GET("/runs/:id/nodes/:nodeId/events", h.NodeEvents)
 	api.GET("/runs/:id/nodes/:nodeId/dialogue", h.NodeDialogue)
-	api.GET("/runs/:id/nodes/:nodeId/references/search", h.SearchRunNodeReferences)
+	plugins.claim(api, http.MethodGet, "/runs/:id/nodes/:nodeId/references/search", h.RunNodeReferenceScope)
 	api.GET("/runs/:id/nodes/:nodeId/sandbox-log", h.NodeSandboxLog)
 	api.GET("/runs/:id/nodes/:nodeId/sandbox", h.RunNodeSandbox)
 	api.POST("/runs/:id/nodes/:nodeId/takeover", h.TakeoverNode)
@@ -341,7 +343,7 @@ func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.PUT("/sandboxes/:id/desktop/control", h.SandboxDesktopControl)
 }
 
-func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) {
+func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
 	// Run-scoped grasp-tool MCP (outside /api): the in-container
 	// Cursor agent connects here via host.docker.internal with a per-run
 	// Bearer token. Streamable-HTTP over POST; GET/DELETE are no-ops.
@@ -368,7 +370,7 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) {
 	soloEmbed.GET("/messages/:messageId/blobs/:blobId", h.SoloEmbedAttachment)
 	soloEmbed.GET("/model-catalog", h.SoloEmbedModelCatalog)
 	soloEmbed.POST("/model", h.SetSoloSessionModel)
-	soloEmbed.GET("/references/search", h.SearchSoloReferences)
+	plugins.claim(soloEmbed, http.MethodGet, "/references/search", h.SoloReferenceScope)
 	soloEmbed.PUT("/queue", h.ReorderSoloQueue)
 	soloEmbed.DELETE("/queue/:turnId", h.RemoveSoloQueued)
 	soloEmbed.POST("/queue/:turnId/steer", h.SteerSoloQueued)
@@ -379,7 +381,7 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) {
 	embedVisit.GET("/model-catalog", h.EmbedVisitModelCatalog)
 	embedVisit.GET("/model", h.GetVisitModel)
 	embedVisit.POST("/model", h.SetVisitModel)
-	embedVisit.GET("/references/search", h.SearchRunNodeReferences)
+	plugins.claim(embedVisit, http.MethodGet, "/references/search", h.RunNodeReferenceScope)
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
@@ -434,7 +436,7 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	r.GET("/sandbox-audio/:sandboxId/ws", h.SandboxAudio)
 }
 
-func registerPublicApprovalRoutes(r *gin.Engine, h *handlers.Handlers) {
+func registerPublicApprovalRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
 	// Public approval page + API (no session). Security headers + no ACAO.
 	pub := r.Group("/public/approvals")
 	pub.Use(publicGateMiddleware())
@@ -449,7 +451,7 @@ func registerPublicApprovalRoutes(r *gin.Engine, h *handlers.Handlers) {
 		pub.POST("/app/model", h.PublicAppPreviewModel)
 		pub.GET("/app/main-chat", h.PublicAppPreviewMainChat)
 		pub.GET("/app/main-events", h.PublicAppPreviewMainEvents)
-		pub.GET("/app/references/search", h.PublicAppPreviewReferences)
+		plugins.claim(pub, http.MethodGet, "/app/references/search", h.PublicAppPreviewReferenceScope)
 		pub.GET("/app/images/:messageId/:index", h.PublicAppPreviewImage)
 		pub.POST("/app/main-chat", h.PublicAppPreviewMainChat)
 		pub.POST("/app/main-chat/cancel", h.PublicAppPreviewMainCancel)

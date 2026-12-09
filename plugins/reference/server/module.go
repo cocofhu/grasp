@@ -12,6 +12,7 @@ import (
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/reference/api"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/plugins/reference/source/artifact"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubdiscussion"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubissue"
@@ -28,7 +29,8 @@ type feature struct{}
 
 func (feature) Name() string { return "reference" }
 
-// Register provides the reference service to the core reference API.
+// Register provides the reference service to the core reference API and
+// serves the @ picker endpoints.
 func (feature) Register(h *plugin.Host) error {
 	artifacts, ok := artifactapi.References.Get(h)
 	if !ok {
@@ -38,17 +40,25 @@ func (feature) Register(h *plugin.Host) error {
 	if !ok {
 		return errors.New("the core did not provide the GitHub references capability")
 	}
-	actions := sourceActions{
+	sessions, ok := soloapi.References.Get(h)
+	if !ok {
+		return errors.New("the core did not provide the Solo references capability")
+	}
+	history, ok := soloapi.ReferenceHistory.Get(h)
+	if !ok {
+		return errors.New("the core did not provide the conversation history references capability")
+	}
+	module := newModule(sourceActions{
+		Solo:       soloActions(sessions, history),
 		Issue:      githubActions(github, api.IssueReference),
 		Pull:       githubActions(github, api.PullReference),
 		Discussion: githubActions(github, api.DiscussionReference),
 		Artifact:   artifactActions(artifacts),
-	}
-	return api.Implementation.Provide(h, func(bindings api.Bindings) api.Module {
-		bound := actions
-		bound.Solo = bindings.Solo
-		return newModule(bound)
 	})
+	if err := module.handleSearch(h); err != nil {
+		return err
+	}
+	return api.Implementation.Provide(h, func(api.Bindings) api.Module { return module })
 }
 
 // sourceActions binds each registered source to its data.

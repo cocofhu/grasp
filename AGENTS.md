@@ -18,7 +18,7 @@ setup and layout.
 | Need | File |
 |------|------|
 | Commands, gates, pitfalls, do-not-touch | This file |
-| Module map, layers and allowed dependencies | [`server/modules.json`](server/modules.json) |
+| Module map, layers and allowed dependencies | [`server/modules/`](server/modules/) (one `<name>.json` per module) and [`server/architecture.json`](server/architecture.json) (layers, units of work, seams) |
 | Where new behavior goes | [Module guide](docs/content/guide/modules.md), section “新行为放哪里” |
 | Add a feature-level plugin | [Built-in plugin layout and build selection](docs/dev/feature-plugins.md) |
 | Which document to edit, and when to log | [`docs/agent/README.md`](docs/agent/README.md) |
@@ -390,7 +390,7 @@ not a substitute for these gates.
    `enumguard` reject them. After adding a code run `go run ./cmd/gen-errcodes`
    and add both `errors.json` entries. Errors the server renders into stored
    records use `prompts.NewError` instead (see `docs/dev/agent-i18n.md`).
-10. **Module boundaries in server code** — `server/modules.json` assigns every
+10. **Module boundaries in server code** — `server/modules/<name>.json` assigns every
     server file and table to one module, gives each module a layer
     (platform < domain < app < entry < root) and lists the modules it may use.
     `internal/archguard` fails when code uses a higher layer or an undeclared
@@ -398,12 +398,12 @@ not a substitute for these gates.
     non-test lines. Fix the dependency instead of adding an allowlist entry; an
     entry must say why it stays and which issue removes it. Put new code in the
     module that owns its tables, and register a new package or table in
-    `modules.json` in the same PR. See "Where new behavior goes" in
+    `server/modules/<name>.json` in the same PR. See "Where new behavior goes" in
     `docs/content/guide/modules.md`. A module api package exports at most 40 names.
     Call another module through its `api` package. Existing imports of other
     modules' implementation packages are legacy; do not add new ones.
     Swappable capabilities are seams (definition, provider, consumer) with a compile-time registry and contract tests; see SEAM.md in each definition package.
-    A transaction may span modules only inside an app-layer unit of work registered in modules.json; module stores reach the database through `database.Handle.For(ctx)`.
+    A transaction may span modules only inside an app-layer unit of work registered in `server/architecture.json`; module stores reach the database through `database.Handle.For(ctx)`.
     `Handle.Connection()` returns the raw handle outside the caller's
     transaction and is not for new code. These boundaries are checked by
     guards, not by the compiler, and `api` types are not yet tested to
@@ -414,15 +414,15 @@ not a substitute for these gates.
     `arch-exception` or `schema-change` label, raise an allowlist entry or a cap,
     or weaken a guard or lint rule; a     maintainer decides those. `pr-policy`
     fails when rule files, allowlists or the schema snapshot change without the
-    maintainer's label. In `server/modules.json`, new `paths`, `routes` and
+    maintainer's label. In `server/modules/<name>.json`, new `paths`, `routes` and
     `tables` entries of an existing module pass; any other manifest change
-    (layers, units of work, seams, a new or removed module, a module's layer or
+    (`server/architecture.json`: layers, units of work, seams; a new or removed module, a module's layer or
     deps, a moved or removed entry) needs the label.
 12. **Documentation and comment language** — Write `MODULE.md`, `SEAM.md`,
     and Go comments in English. Follow the existing i18n rules for user-facing
     text. Use the [module template](docs/dev/module-template.md) and
     [seam template](docs/dev/seam-template.md). Refresh a module's owned tables
-    and allowed dependencies from `server/modules.json` with
+    and allowed dependencies from `server/modules/<name>.json` with
     `go test ./internal/docguard -run '^TestModuleDocumentation$' -args -update-module-docs`
     from `server/`. Keep relative links resolvable and remove comment
     exceptions as the original comments are translated.

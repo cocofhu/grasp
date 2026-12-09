@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
@@ -14,8 +17,7 @@ func (s *ConversationHistoryService) references() refapi.Module {
 // UseReferences sets the reference service shared with Solo.
 func (s *ConversationHistoryService) UseReferences(m refapi.Module) { s.referenceSources = m }
 
-// ReferenceBindings supplies the read operation that conversation history owns
-// for Solo references.
-func (s *ConversationHistoryService) ReferenceBindings() refapi.Bindings {
-	return refapi.Bindings{Solo: refapi.Actions{ReadPage: s.readAttachedSolo}}
+// ReadSoloReference reads a referenced Solo session for read_reference.
+func (s *ConversationHistoryService) ReadSoloReference(ctx context.Context, runID string, ref conversationwire.Reference, page conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error) {
+	return s.readAttachedSolo(ctx, refapi.ReadRequest{RunID: runID, Reference: ref, Page: page})
 }

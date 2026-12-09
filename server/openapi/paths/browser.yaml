@@ -1,0 +1,41 @@
+/sandbox-vnc/{sandboxId}/ws:
+  servers: [{url: /}]
+  get:
+    operationId: connectSandboxVNC
+    tags: [browser]
+    summary: Open a WebSocket for sandbox desktop video and control
+    description: Streams the existing RFB desktop and JSON controls. A saved sandbox may be resumed.
+    security: [{WorkspaceSession: []}]
+    parameters:
+      - {name: sandboxId, in: path, required: true, schema: {type: string}}
+    responses:
+      '101':
+        description: The desktop WebSocket was negotiated.
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '409': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '410': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '503': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+/sandbox-audio/{sandboxId}/ws:
+  servers: [{url: /}]
+  get:
+    operationId: connectSandboxAudio
+    tags: [browser]
+    summary: Open a WebSocket for sandbox desktop audio
+    description: Streams raw PCM from a running desktop.
+    security: [{WorkspaceSession: []}]
+    parameters:
+      - {name: sandboxId, in: path, required: true, schema: {type: string}}
+    responses:
+      '101':
+        description: The desktop WebSocket was negotiated.
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '410': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '503': {$ref: '#/components/responses/SandboxTransportTextFailure'}

@@ -10,6 +10,7 @@ import ReferencePicker from './ReferencePicker.vue'
 import errors from '@/locales/zh-CN/errors.json'
 import pages from '@/locales/zh-CN/pages.json'
 import { i18n } from '@/lib/shared/i18n'
+import { withoutReference } from '@/test/plugins'
 
 const sessions = (n: number, more = false) => ({
   lane: 'solo',
@@ -56,7 +57,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('ReferencePicker', () => {
-  it('groups both lanes in "all", caps each section and hides taken targets', async () => {
+  it.skipIf(withoutReference)('groups both lanes in "all", caps each section and hides taken targets', async () => {
     respond({ solo: () => sessions(7), github: () => gh([issue(1), issue(2, 'github_pr', 'merged')]) })
     const w = mountPicker({ taken: ['s0'] })
     await settle()
@@ -68,7 +69,7 @@ describe('ReferencePicker', () => {
     expect(search).toHaveBeenCalledWith('me', expect.objectContaining({ lane: 'github', state: 'open', page: 1 }), expect.anything())
   })
 
-  it('has no default highlight; arrows move it and Enter picks', async () => {
+  it.skipIf(withoutReference)('has no default highlight; arrows move it and Enter picks', async () => {
     respond({ solo: () => sessions(2), github: () => gh([]) })
     const w = mountPicker()
     await settle()
@@ -82,7 +83,7 @@ describe('ReferencePicker', () => {
     expect(w.emitted('pick')![0]![0]).toMatchObject({ kind: 'solo', target: 's0', title: '会话 0' })
   })
 
-  it('switches tabs, lists only the tab lane and pages with load more', async () => {
+  it.skipIf(withoutReference)('switches tabs, lists only the tab lane and pages with load more', async () => {
     respond({ solo: (p) => sessions(2, p.page === 1), github: () => gh([issue(1)]) })
     const w = mountPicker({ initialTab: 'solo' })
     await settle()
@@ -96,7 +97,7 @@ describe('ReferencePicker', () => {
     expect(search).toHaveBeenLastCalledWith('me', expect.objectContaining({ lane: 'github', kind: 'github_issue' }), expect.anything())
   })
 
-  it('jumps from "more" to the tab and filters by state', async () => {
+  it.skipIf(withoutReference)('jumps from "more" to the tab and filters by state', async () => {
     respond({ solo: () => sessions(6), github: () => gh([issue(3)], { total: 9, nextPage: 2, counts: { issue: 4, pr: 9 } }) })
     const w = mountPicker()
     await settle()
@@ -112,7 +113,7 @@ describe('ReferencePicker', () => {
     expect(search).toHaveBeenLastCalledWith('me', expect.objectContaining({ kind: 'github_pr', state: 'all' }), expect.anything())
   })
 
-  it('shows the real GitHub counts on every tab, whatever tab asked', async () => {
+  it.skipIf(withoutReference)('shows the real GitHub counts on every tab, whatever tab asked', async () => {
     respond({
       solo: () => sessions(1),
       github: (p) => gh([issue(1), issue(2, 'github_pr')], { counts: p.state === 'all' ? { issue: 16, pr: 15 } : { issue: 6, pr: 5 } }),
@@ -130,7 +131,7 @@ describe('ReferencePicker', () => {
     expect([badge(w, 'issue').text(), badge(w, 'pr').text()]).toEqual(['16', '15'])
   })
 
-  it('shows Discussion and artifact counts, filters Discussion state and picks artifacts', async () => {
+  it.skipIf(withoutReference)('shows Discussion and artifact counts, filters Discussion state and picks artifacts', async () => {
     const artifact = { kind: 'artifact', target: 'art-report', title: 'report.md', source: 'Release review', fileKind: 'markdown' }
     const discussion = { ...issue(10, 'github_discussion'), url: 'https://github.com/acme/web/discussions/10' }
     respond({
@@ -156,7 +157,7 @@ describe('ReferencePicker', () => {
     expect(w.emitted('pick')?.[1]?.[0]).toMatchObject({ kind: 'artifact', target: 'art-report' })
   })
 
-  it('keeps the highlighted compact result when the same scope is rendered again', async () => {
+  it.skipIf(withoutReference)('keeps the highlighted compact result when the same scope is rendered again', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320)
     try {
       respond({ solo: () => sessions(1), github: () => gh([]) })
@@ -174,7 +175,7 @@ describe('ReferencePicker', () => {
     }
   })
 
-  it('keeps a count slot on every tab but "all"', async () => {
+  it.skipIf(withoutReference)('keeps a count slot on every tab but "all"', async () => {
     respond({ solo: () => sessions(3), github: () => gh([], { counts: { issue: 4, pr: 2 } }) })
     const w = mountPicker()
     await settle()
@@ -186,7 +187,7 @@ describe('ReferencePicker', () => {
     }
   })
 
-  it('on the sessions tab asks GitHub like "all" does, counts it and lists no GitHub rows', async () => {
+  it.skipIf(withoutReference)('on the sessions tab asks GitHub like "all" does, counts it and lists no GitHub rows', async () => {
     respond({ solo: () => sessions(2), github: () => gh([issue(1), issue(2, 'github_pr')], { counts: { issue: 6, pr: 5 } }) })
     const w = mountPicker({ initialTab: 'solo' })
     await settle()
@@ -202,7 +203,7 @@ describe('ReferencePicker', () => {
     expect(search.mock.calls.length).toBe(calls)
   })
 
-  it('on the Issue tab asks for sessions, counts them and lists no session rows', async () => {
+  it.skipIf(withoutReference)('on the Issue tab asks for sessions, counts them and lists no session rows', async () => {
     respond({ solo: () => sessions(3, true), github: () => gh([issue(1)], { counts: { issue: 1, pr: 0 } }) })
     const w = mountPicker({ initialTab: 'issue' })
     await settle()
@@ -212,7 +213,7 @@ describe('ReferencePicker', () => {
     expect(w.text()).toContain('#1 T1')
   })
 
-  it('spins until the first counts land, then keeps the old numbers while refreshing', async () => {
+  it.skipIf(withoutReference)('spins until the first counts land, then keeps the old numbers while refreshing', async () => {
     const held: (() => void)[] = []
     const release = () => held.splice(0).forEach((r) => r())
     search.mockImplementation(async (_id: string, p: any) => {
@@ -238,7 +239,7 @@ describe('ReferencePicker', () => {
     await flushPromises()
   })
 
-  it('shows a dash when a count cannot be known', async () => {
+  it.skipIf(withoutReference)('shows a dash when a count cannot be known', async () => {
     respond({ solo: () => sessions(1), github: () => gh([], { error: { code: 'github_rate_limited', message: 'GitHub search is rate limited for 3s', params: { seconds: 3 }, reason: 'rate_limited' } }) })
     const w = mountPicker()
     await settle()
@@ -257,7 +258,7 @@ describe('ReferencePicker', () => {
     expect(states(w)).toEqual(['na', 'value', 'value'])
   })
 
-  it('caps counts at 99+', async () => {
+  it.skipIf(withoutReference)('caps counts at 99+', async () => {
     let n = 99
     respond({ solo: () => sessions(1), github: () => gh([], { counts: { issue: n, pr: n } }) })
     const w = mountPicker()
@@ -271,7 +272,7 @@ describe('ReferencePicker', () => {
     }
   })
 
-  it('shows lane errors and hints without failing the other lane', async () => {
+  it.skipIf(withoutReference)('shows lane errors and hints without failing the other lane', async () => {
     i18n.global.setLocaleMessage('zh-CN', { ...i18n.global.getLocaleMessage('zh-CN'), ...errors })
     i18n.global.locale.value = 'zh-CN'
     respond({ solo: () => sessions(0), github: () => gh([], { error: { code: 'github_rate_limited', message: 'GitHub search is rate limited for 3s', params: { seconds: 3 }, reason: 'rate_limited' } }) })
@@ -288,7 +289,7 @@ describe('ReferencePicker', () => {
     expect(w.text()).toContain('boom')
   })
 
-  it('searches GitHub only for #n and says when full', async () => {
+  it.skipIf(withoutReference)('searches GitHub only for #n and says when full', async () => {
     respond({ solo: () => sessions(1), github: () => gh([issue(5)]) })
     const w = mountPicker({ query: '#5' })
     await settle()
@@ -297,7 +298,7 @@ describe('ReferencePicker', () => {
     expect(w.text()).toContain('最多引用 5 个')
   })
 
-  it('serves a repeated query from cache and drops stale replies', async () => {
+  it.skipIf(withoutReference)('serves a repeated query from cache and drops stale replies', async () => {
     let resolveSlow: (v: object) => void = () => {}
     search.mockImplementation((_id: string, p: any) => {
       if (p.lane !== 'solo') return Promise.resolve({ lane: p.lane, items: [] })
@@ -319,7 +320,7 @@ describe('ReferencePicker', () => {
     expect(search.mock.calls.length).toBe(calls + 4)
   })
 
-  it('shows a skeleton only on the first load and keeps old rows while a new query loads', async () => {
+  it.skipIf(withoutReference)('shows a skeleton only on the first load and keeps old rows while a new query loads', async () => {
     let release: () => void = () => {}
     respond({ solo: () => sessions(2), github: () => gh([]) })
     const w = mountPicker({ initialTab: 'solo' })
@@ -342,7 +343,7 @@ describe('ReferencePicker', () => {
     expect(w.text()).toContain(pages.pages.solo.reference.noMatch)
   })
 
-  it('on a phone keeps the picker above the composer when innerHeight stops at the keyboard', async () => {
+  it.skipIf(withoutReference)('on a phone keeps the picker above the composer when innerHeight stops at the keyboard', async () => {
     respond({ solo: () => sessions(2), github: () => gh([]) })
     const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
     // iOS Safari: the layout viewport for fixed boxes is 750px tall, innerHeight only the 400px above the keyboard.

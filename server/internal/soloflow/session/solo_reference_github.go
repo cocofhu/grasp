@@ -2,7 +2,6 @@ package session
 
 import (
 	"net/http"
-	"sync"
 
 	"github.com/cocofhu/grasp/internal/codehosting"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
@@ -11,21 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
-
-// ProjectCommitLookup resolves a project's commit identity and credential.
-type ProjectCommitLookup = func(id string) (name, email, credentialID string, ok bool)
-
-// NewGitHubReferenceAccess binds @ reference lookups to the git credential a
-// sandbox would use for each repository and one shared public client. A nil
-// resolver reads anonymously.
-func NewGitHubReferenceAccess(resolve envauth.GitCredentialFunc, project ProjectCommitLookup) hostingapi.GitHubReferenceAccess {
-	var once sync.Once
-	var client hostingapi.GitHubReferences
-	return githubReferenceAccess{resolve: resolve, project: project, client: func() hostingapi.GitHubReferences {
-		once.Do(func() { client = codehosting.NewPublicGitHubReferences() })
-		return client
-	}}
-}
 
 // GitHubReferences is the GitHub capability bound to this service's sandbox
 // credentials. It follows SetGitHubAPIForTest.
@@ -39,7 +23,7 @@ func (s *SoloService) GitHubReferences() hostingapi.GitHubReferenceAccess {
 
 type githubReferenceAccess struct {
 	resolve envauth.GitCredentialFunc
-	project ProjectCommitLookup
+	project func(id string) (name, email, credentialID string, ok bool)
 	client  func() hostingapi.GitHubReferences
 }
 

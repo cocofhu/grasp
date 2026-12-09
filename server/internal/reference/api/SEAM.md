@@ -4,7 +4,7 @@
 
 Search, resolve, describe, pin and read a reference within its authorized
 conversation or workflow scope. The `reference` module owns the
-`reference-sources` seam in `server/modules.json`.
+`reference-sources` seam in `server/architecture.json`.
 
 ## Roles
 
@@ -18,8 +18,9 @@ conversation or workflow scope. The `reference` module owns the
 | Provider | [`source/artifact`](../../../../plugins/reference/server/source/artifact/source.go) | Artifact display; search, version pins and file reads come from the plugin's [`artifact_actions.go`](../../../../plugins/reference/server/artifact_actions.go) over the `artifactapi.References` capability |
 | Consumer | [`reference`](../../../../plugins/reference/server/module.go) | Select the source, deduplicate, and assign local handles |
 | Consumer | `soloflow/session`, `history` and `handlers` | Validate caller scope and use the registered operations on the existing entrances |
+| Consumer | [`http.go`](../../../../plugins/reference/server/http.go) | Serve the search routes the core resolves scope for, read through `plugin.ClaimFrom[Scope]` |
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
-| Composition | `cmd/server` | Provide the core capabilities (artifact references and `hostingapi.GitHubReferenceCapability`), load the plugin, merge the Solo and history bindings with `MergeBindings`, and build one service with `Bind` |
+| Composition | `cmd/server` | Provide the core capabilities (`artifactapi.References`, `hostingapi.GitHubReferenceCapability`, `soloapi.References`, `soloapi.ReferenceHistory`), load the plugin, and build one service with `Bind` |
 
 The plugin fills the `Implementation` slot of the plugin host. Without the
 plugin, `Bind` returns a service that keeps plain conversations working and
@@ -45,7 +46,7 @@ legacy references, and Solo history authorization.
 1. Create a source package and declare its target handling, search lane,
    display policy, and data operation bindings.
 2. Register its named kind in `plugins/reference/server/module.go` and list the provider in
-   `server/modules.json`. Run the shared contract from the source package and
+   `server/modules/reference.json` and `server/architecture.json`. Run the shared contract from the source package and
    include its kind in the registry test.
 3. Add the corresponding entry in
    `plugins/reference/web/source/index.ts` and its provider file. Verify the

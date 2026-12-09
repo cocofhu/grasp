@@ -1,0 +1,30 @@
+{
+  "layer": "app",
+  "context": "产物、预览与工具",
+  "summary": "内置 MCP 服务与结构化工具协议",
+  "paths": [
+    "internal/mcp",
+    "internal/mcp/internal/previewview",
+    "internal/mcp/structured",
+    "internal/mcp/toolreg/api",
+    "internal/mcp/toolreg/provider/artifact",
+    "internal/mcp/toolreg/provider/file",
+    "internal/mcp/toolreg/provider/history",
+    "internal/mcp/toolreg/provider/interaction",
+    "internal/mcp/toolreg/provider/live",
+    "internal/mcp/toolreg/provider/outcome",
+    "internal/mcp/toolreg/provider/page",
+    "internal/mcp/toolreg/provider/plan",
+    "internal/mcp/toolreg/provider/preview",
+    "internal/mcp/toolreg/provider/structured"
+  ],
+  "routes": [
+    "/mcp/runs/:runId"
+  ],
+  "tables": [],
+  "deps": [
+    "artifact",
+    "pagebridge",
+    "preview"
+  ]
+}

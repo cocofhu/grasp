@@ -158,7 +158,7 @@ type NodeReq struct {
 	Repos                    []models.SessionRepo
 	WorkspaceChangeIteration int
 	WorkspaceChangeTurnID    string
-	workspaceTurn            *workspaceTurn
+	workspaceTurn            *workspacechanges.Turn
 	// PromptImages are vars-referenced image attachments collected by the engine
 	// for the node's first streamChat turn (react open / agent / rehydrate).
 	PromptImages []models.PromptImage
