@@ -19,7 +19,7 @@ func (h *Handlers) appPreviewReferenceScope(link *shareapi.Link, sb sandboxapi.P
 		return refapi.Scope{}, false
 	}
 	if sb.Solo {
-		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
+		row, err := h.Solo.SessionRecord(sb.ThreadID, link.CreatedBy)
 		if err != nil {
 			return refapi.Scope{}, false
 		}

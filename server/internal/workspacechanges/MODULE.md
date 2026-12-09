@@ -39,7 +39,10 @@ The Lifecycle Run removal unit of work supplies its transaction in the context p
 
 ## In-process state
 
-Captures share a concurrency budget and publish serially per owner. The composition root starts the archive cleanup loop and stops it with the existing shutdown context. Refresh cancels with its request. End-of-turn capture uses a separate cancellation lifetime bounded by a timeout.
+Captures share a concurrency budget and publish serially per owner. Module
+`Start` collects archives immediately and then every minute. Module `Stop`
+cancels the cleanup loop at the existing drain boundary. Refresh cancels with
+its request. End-of-turn capture uses a separate lifetime bounded by a timeout.
 
 ## Tests
 

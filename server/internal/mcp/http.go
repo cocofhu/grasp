@@ -210,6 +210,12 @@ func (h *Host) CloseToolStreams() {
 	}
 }
 
+// Start opens the lifetime for tool-stream keepalives.
+func (h *Host) Start() { h.streamTickers.Start() }
+
+// Stop releases stream timers after the HTTP shutdown hook drains tool streams.
+func (h *Host) Stop() { h.streamTickers.Stop() }
+
 func (h *Host) notifyToolSessionsLocked(runID string) {
 	for _, session := range h.toolSessions[runID] {
 		if session.stream != nil {
@@ -257,7 +263,7 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, runID, si
 	if controller.Flush() != nil {
 		return
 	}
-	heartbeat := time.NewTicker(20 * time.Second)
+	heartbeat := h.streamTickers.NewTicker(20 * time.Second)
 	defer heartbeat.Stop()
 	lastSent := -1
 	for {
@@ -265,6 +271,8 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, runID, si
 		case <-r.Context().Done():
 			return
 		case <-stream.done:
+			return
+		case <-heartbeat.Done():
 			return
 		case <-stream.wake:
 			gen := h.ToolsListGeneration(runID)

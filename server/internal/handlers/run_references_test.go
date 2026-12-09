@@ -97,7 +97,7 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 	if _, err := hn.h.Arts.SaveFile(ctx, "source", "writer", "design.md", "", strings.NewReader("second version")); err != nil {
 		t.Fatal(err)
 	}
-	refs = hn.h.Solo.PinRunReferences("destination", "reader", "admin", refs)
+	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
 	hn.host.SetConversationHistoryProvider(history.New(hn.db, nil))
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	base := "/mcp/runs/destination"
@@ -180,7 +180,7 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	refs = hn.h.Solo.PinRunReferences("destination", "reader", "admin", refs)
+	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
 	hn.host.SetConversationHistoryProvider(history.New(hn.db, nil))
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	read := hn.doPublic(http.MethodPost, "/mcp/runs/destination", map[string]any{

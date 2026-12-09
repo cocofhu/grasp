@@ -14,19 +14,19 @@ const postgresDialectName = "postgres"
 
 func (s *Records) ReadReferenceTarget(userID, target string) (api.ReferenceTarget, error) {
 	var other models.SoloSession
-	err := s.db.Where("id = ? AND user_id = ?", target, userID).First(&other).Error
+	err := s.connection().Where("id = ? AND user_id = ?", target, userID).First(&other).Error
 	return api.ReferenceTarget{ID: other.ID, Title: other.Title}, err
 }
 
 func (s *Records) ReadPinnedReferenceAnchor(sessionID string) (string, int, error) {
 	var last models.SoloMessage
-	err := s.db.Where("session_id = ?", sessionID).Order("created_at desc, id desc").First(&last).Error
+	err := s.connection().Where("session_id = ?", sessionID).Order("created_at desc, id desc").First(&last).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", 0, err
 	}
 	var count int64
 	if last.ID != "" {
-		s.db.Model(&models.SoloMessage{}).Where("session_id = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", sessionID, last.CreatedAt, last.CreatedAt, last.ID).Count(&count)
+		s.connection().Model(&models.SoloMessage{}).Where("session_id = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", sessionID, last.CreatedAt, last.CreatedAt, last.ID).Count(&count)
 	}
 	return last.ID, int(count), nil
 }
@@ -41,17 +41,17 @@ func ProjectInstructions(rows []models.SoloMessage) []Instruction {
 
 func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]Instruction, bool) {
 	var anchor models.SoloMessage
-	if s.db.Where("id = ?", anchorID).First(&anchor).Error != nil {
+	if s.connection().Where("id = ?", anchorID).First(&anchor).Error != nil {
 		return nil, false
 	}
 	var rows []models.SoloMessage
-	s.db.Where("session_id = ? AND role = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", targetID, "user", anchor.CreatedAt, anchor.CreatedAt, anchor.ID).
+	s.connection().Where("session_id = ? AND role = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", targetID, "user", anchor.CreatedAt, anchor.CreatedAt, anchor.ID).
 		Order("created_at asc, id asc").Find(&rows)
 	return ProjectInstructions(rows), true
 }
 
 func (s *Records) ReadReferenceCandidatePage(userID, skipID, term string, page int) ([]models.SoloSession, error) {
-	db := s.db.Model(&models.SoloSession{}).Select("id", "title", "status", "last_active_at").
+	db := s.connection().Model(&models.SoloSession{}).Select("id", "title", "status", "last_active_at").
 		Where("user_id = ? AND id <> ?", userID, skipID)
 	if term = strings.TrimSpace(term); term != "" {
 		match := "title LIKE ? ESCAPE ?"

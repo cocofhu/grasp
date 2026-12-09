@@ -38,7 +38,7 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.GateShare == nil || h.Eng == nil {
+	if h.ShareApprovals == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -64,7 +64,7 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 		_ = conn.WriteJSON(gin.H{"type": "error", "status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.Approval.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
 	if err != nil || lookup == nil || st != shareapi.StateActive {
 		_ = conn.WriteJSON(gin.H{"type": "error", "status": publicShareStatus(st)})
 		return
@@ -104,7 +104,7 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 	}
 	conn.SetReadLimit(publicEventsReadLimit)
 
-	ping := time.NewTicker(eventPingPeriod)
+	ping := h.tickers.NewTicker(eventPingPeriod)
 	defer ping.Stop()
 
 	readDone := make(chan struct{})
@@ -123,6 +123,8 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 
 	for {
 		select {
+		case <-ping.Done():
+			return
 		case <-readDone:
 			return
 		case msg, open := <-ch:

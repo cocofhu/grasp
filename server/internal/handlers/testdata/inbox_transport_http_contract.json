@@ -1,0 +1,244 @@
+{
+  "bad_page_size": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "page_size_invalid",
+      "error": "pageSize must be a positive integer",
+      "message": "pageSize must be a positive integer"
+    }
+  },
+  "context_cross-site": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "context_same-origin": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "iteration_invalid": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "iteration_invalid",
+      "error": "iteration must be a positive integer",
+      "message": "iteration must be a positive integer"
+    }
+  },
+  "iteration_required": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "node_iteration_required",
+      "error": "nodeId and iteration are required",
+      "message": "nodeId and iteration are required"
+    }
+  },
+  "large_page_size": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "page_size_too_large",
+      "error": "pageSize must be ≤ 100",
+      "message": "pageSize must be ≤ 100"
+    }
+  },
+  "list_cross-site": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "list_same-origin": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "node_id_required": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "node_iteration_required",
+      "error": "nodeId and iteration are required",
+      "message": "nodeId and iteration are required"
+    }
+  },
+  "starting": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "artifacts": [],
+      "clarify": {
+        "done": false,
+        "firstMessage": "Opening message",
+        "iteration": 1,
+        "label": "Start",
+        "nodeId": "question",
+        "starting": true,
+        "turns": []
+      },
+      "edges": [],
+      "nodeExecutions": {},
+      "nodeRuns": {
+        "question": {
+          "iteration": 1,
+          "nodeId": "question",
+          "status": "running"
+        }
+      },
+      "nodes": [
+        {
+          "caps": {
+            "interaction": "clarify",
+            "reads": [
+              "*"
+            ],
+            "tools": [
+              "ask_question",
+              "set_preview"
+            ],
+            "writes": [
+              {
+                "required": true,
+                "schema": "clarified_requirement"
+              },
+              {
+                "required": true,
+                "schema": "plan"
+              }
+            ]
+          },
+          "checkpoint": false,
+          "config": {},
+          "id": "question",
+          "label": "Start",
+          "language": "zh-CN",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "agent"
+        }
+      ],
+      "status": "running",
+      "type": "clarify"
+    }
+  },
+  "starting_list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "items": [
+        {
+          "done": false,
+          "iteration": 1,
+          "kind": "clarify",
+          "label": "Start",
+          "nodeId": "question",
+          "requestedAt": "2026-01-05T04:03:02Z",
+          "runId": "wire-start",
+          "state": "starting",
+          "tags": [],
+          "type": "clarify",
+          "updatedAt": "2026-01-05T04:03:02Z",
+          "workflowId": "",
+          "workflowName": ""
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 1
+    }
+  },
+  "starting_whitespace_node_compat": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "artifacts": [],
+      "clarify": {
+        "done": false,
+        "firstMessage": "Opening message",
+        "iteration": 1,
+        "label": "Start",
+        "nodeId": "question",
+        "starting": true,
+        "turns": []
+      },
+      "edges": [],
+      "nodeExecutions": {},
+      "nodeRuns": {
+        "question": {
+          "iteration": 1,
+          "nodeId": "question",
+          "status": "running"
+        }
+      },
+      "nodes": [
+        {
+          "caps": {
+            "interaction": "clarify",
+            "reads": [
+              "*"
+            ],
+            "tools": [
+              "ask_question",
+              "set_preview"
+            ],
+            "writes": [
+              {
+                "required": true,
+                "schema": "clarified_requirement"
+              },
+              {
+                "required": true,
+                "schema": "plan"
+              }
+            ]
+          },
+          "checkpoint": false,
+          "config": {},
+          "id": "question",
+          "label": "Start",
+          "language": "zh-CN",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "type": "agent"
+        }
+      ],
+      "status": "running",
+      "type": "clarify"
+    }
+  }
+}

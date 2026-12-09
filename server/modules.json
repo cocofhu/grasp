@@ -12,7 +12,9 @@
     "internal/lifecycle/run.go#RunRemoval.RemoveRun",
     "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow",
     "internal/sandboxops/admission.go#Admission.Create",
-    "internal/sandboxops/admission.go#Admission.Reserve"
+    "internal/sandboxops/admission.go#Admission.Reserve",
+    "internal/sandboxops/artifact_file.go#ArtifactFileSave.SaveFileRevision",
+    "internal/soloflow/resident_route_records.go#ResidentRouteRecords.saveRoute"
   ],
   "seams": {
     "agent-backends": {
@@ -310,6 +312,7 @@
       "summary": "HTTP 路由与 REST、WebSocket 协议适配",
       "paths": [
         "internal/handlers",
+        "internal/handlers/internal/ports",
         "internal/handlers/internal/previewrouting",
         "internal/router",
         "internal/artifact/httpapi",
@@ -317,6 +320,7 @@
         "internal/share/httpapi",
         "internal/identity/httpapi",
         "internal/identity/httpapi/apikey",
+        "internal/inbox/httpapi",
         "internal/workspacechanges/httpapi"
       ],
       "routes": [

@@ -24,7 +24,8 @@ func TestConnectionClosesWhenSessionIsRevoked(t *testing.T) {
 	}
 	server, client := net.Pipe()
 	defer func() { _ = server.Close(); _ = client.Close() }()
-	writer := sessionWriter{sessions: ports.Sessions, sessionID: sess.ID, expiresAt: sess.ExpiresAt}
+	transport := NewHTTP(ports)
+	writer := sessionWriter{sessions: ports.Sessions, sessionID: sess.ID, expiresAt: sess.ExpiresAt, tickers: &transport.tickers}
 	var unavailable atomic.Bool
 	unavailable.Store(true)
 	checked := make(chan struct{}, 1)

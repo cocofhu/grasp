@@ -30,6 +30,7 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *res
 	if err != nil {
 		return nil, nil, err
 	}
+	srv.Start()
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		_ = srv.Close()

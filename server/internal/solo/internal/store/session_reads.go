@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -20,14 +21,17 @@ import (
 	"gorm.io/gorm"
 )
 
-type Records struct{ db *gorm.DB }
+type Records struct{ db database.Handle }
 
-func NewRecords(db *gorm.DB) *Records { return &Records{db: db} }
+func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(db)} }
+
+// connection retains the supplied GORM session for the existing store methods.
+func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) }
 
 // CountActiveForPlatform counts opening sessions and sessions with an executing turn.
 func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
 	var count int64
-	err := s.db.WithContext(ctx).Model(&models.SoloSession{}).
+	err := s.connection().WithContext(ctx).Model(&models.SoloSession{}).
 		Where("status = ? OR (status = ? AND EXISTS (SELECT 1 FROM chat_pending_turns pending WHERE pending.surface = ? AND pending.session_key = solo_sessions.id AND pending.started = ?))",
 			models.SoloStatusStarting, models.SoloStatusRunning, api.PendingTurnSurface, true).
 		Count(&count).Error
@@ -36,7 +40,7 @@ func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
 
 func (s *Records) Load(id string) (*models.SoloSession, error) {
 	var row models.SoloSession
-	if err := s.db.Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
+	if err := s.connection().Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apperr.New(http.StatusNotFound, apperr.SessionNotFound, "solo session not found", nil)
 		}
@@ -61,7 +65,7 @@ func (s *Records) Require(id, user string) (*models.SoloSession, error) {
 // reads that require a session owner.
 func (s *Records) SessionLanguage(id string) lang.Tag {
 	var row models.SoloSession
-	if id == "" || s.db.Select("agent_language").First(&row, "id = ?", id).Error != nil {
+	if id == "" || s.connection().Select("agent_language").First(&row, "id = ?", id).Error != nil {
 		return lang.Default
 	}
 	return row.Language()
@@ -73,7 +77,7 @@ func (s *Records) Messages(id, user string) ([]models.SoloMessage, error) {
 		return nil, err
 	}
 	var rows []models.SoloMessage
-	err := s.db.Where("session_id = ?", id).Order("created_at asc").Find(&rows).Error
+	err := s.connection().Where("session_id = ?", id).Order("created_at asc").Find(&rows).Error
 	foldSavedReplies(rows)
 	return rows, err
 }
@@ -88,10 +92,10 @@ func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]models.
 		return empty, false, err
 	}
 	limit = min(max(limit, 2), soloMessagePageMax)
-	q := s.db.Where("session_id = ?", id)
+	q := s.connection().Where("session_id = ?", id)
 	if before != "" {
 		var anchor models.SoloMessage
-		if err := s.db.Select("id", "created_at").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
+		if err := s.connection().Select("id", "created_at").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
 			return empty, false, err
 		}
 		q = q.Where("created_at < ? OR (created_at = ? AND id < ?)", anchor.CreatedAt, anchor.CreatedAt, anchor.ID)
@@ -134,7 +138,7 @@ func foldSavedReplies(rows []models.SoloMessage) {
 // message in the caller's already authorized Solo session.
 func (s *Records) MessageHasAttachment(sessionID, messageID, ref string) bool {
 	var message models.SoloMessage
-	if s.db.Select("images").Where("session_id = ? AND id = ?", sessionID, messageID).First(&message).Error != nil {
+	if s.connection().Select("images").Where("session_id = ? AND id = ?", sessionID, messageID).First(&message).Error != nil {
 		return false
 	}
 	for _, image := range message.Images {
@@ -148,7 +152,7 @@ func (s *Records) MessageHasAttachment(sessionID, messageID, ref string) bool {
 // PreviewMessageAttachments reads attachments explicitly submitted to the shared chat.
 func (s *Records) PreviewMessageAttachments(sessionID, messageID string) []models.PromptImage {
 	var message models.SoloMessage
-	if s.db.Select("images").Where("session_id = ? AND id = ? AND preview_shared = ?", sessionID, messageID, true).First(&message).Error != nil {
+	if s.connection().Select("images").Where("session_id = ? AND id = ? AND preview_shared = ?", sessionID, messageID, true).First(&message).Error != nil {
 		return nil
 	}
 	return message.Images
@@ -191,14 +195,14 @@ func soloSourceRank(src envauth.EnvSource) int {
 // AppendSystem records a platform notice in the session's language.
 func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
 	msg := models.SoloMessage{ID: uuid.NewString(), SessionID: id, Role: models.SoloMessageRoleSystem, Content: prompts.Text(s.SessionLanguage(id), key, args)}
-	if err := s.db.Create(&msg).Error; err != nil {
+	if err := s.connection().Create(&msg).Error; err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("solo system message persist failed")
 	}
 }
 
 func (s *Records) messageCount(id string) int64 {
 	var count int64
-	s.db.Model(&models.SoloMessage{}).Where("session_id = ? AND role <> ?", id, "system").Count(&count)
+	s.connection().Model(&models.SoloMessage{}).Where("session_id = ? AND role <> ?", id, "system").Count(&count)
 	return count
 }
 
@@ -206,7 +210,7 @@ func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 
 // ListOwned returns up to 200 sessions in descending order by update time.
 func (s *Records) ListOwned(user string, activeOnly bool) ([]models.SoloSession, error) {
-	q := s.db.Where("user_id = ?", user)
+	q := s.connection().Where("user_id = ?", user)
 	if activeOnly {
 		q = q.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning,
 			models.SoloStatusStopping, models.SoloStatusStopped})

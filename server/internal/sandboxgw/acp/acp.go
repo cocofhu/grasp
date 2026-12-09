@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/google/uuid"
@@ -147,9 +148,11 @@ func attachImages(msg map[string]any, images []models.PromptImage) {
 // client but adds mcpServers/cwd injection on connect so approving can wire
 // the per-run grasp-tool MCP into the in-container Cursor agent.
 type ACPClient struct {
-	host string
-	port int
-	lg   zerolog.Logger
+	host         string
+	port         int
+	lg           zerolog.Logger
+	polling      *shutdown.Tickers
+	localPolling shutdown.Tickers
 
 	// ConnectOpts injected into the {op:connect} message.
 	cwd        string
@@ -229,6 +232,19 @@ type ACPClient struct {
 	steerable  atomic.Bool
 	steerMu    sync.Mutex
 	steerWaits map[string]chan steerAck
+}
+
+// WithPollingTimers places reattach polling under the data-plane owner's lifecycle.
+func (c *ACPClient) WithPollingTimers(ticks *shutdown.Tickers) *ACPClient {
+	c.polling = ticks
+	return c
+}
+
+func (c *ACPClient) pollingTicker(interval time.Duration) *shutdown.Ticker {
+	if c.polling != nil {
+		return c.polling.NewTicker(interval)
+	}
+	return c.localPolling.NewTicker(interval)
 }
 
 // NewACPClient builds a client targeting host:port (the published 8765).

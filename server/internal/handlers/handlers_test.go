@@ -63,6 +63,8 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/share"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/shutdown"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
@@ -103,6 +105,19 @@ type harness struct {
 	onboardingProjects    *project.Service
 }
 
+// The test fixtures are concrete where setup needs operations outside the HTTP port.
+func (h *harness) engine() *engine.Engine { return h.h.Eng.(*engine.Engine) }
+
+func (h *harness) sandboxService() *resident.Service { return h.h.Sbx.(*resident.Service) }
+
+func (h *harness) soloService() *solosession.SoloService { return h.h.Solo.(*solosession.SoloService) }
+
+func (h *harness) credentials() *credential.Service { return h.h.Credentials.(*credential.Service) }
+
+func (h *harness) shutdownCoordinator() *shutdown.Coordinator {
+	return h.h.Shutdown.(*shutdown.Coordinator)
+}
+
 // runToken persists a fresh MCP token on an existing workflow run, the token
 // the engine's run scope authorizes.
 func runToken(t *testing.T, hn *harness, runID string) string {
@@ -127,7 +142,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	artifactModule := artifact.New(db, 0)
+	artifactModule := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db))
 	artifactStore := artifactModule.MCPStore()
 	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
@@ -156,6 +171,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	}
 	issues := previewtest.NewIssues(db, nil)
 	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), issues)
+	eng.Start()
 	auditSvc := audit.New(db)
 	eng.SetAuditRecorder(auditSvc.Record)
 	runShareView := shareview.New(db)
@@ -222,7 +238,11 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Issues:            issues,
 		Audit:             auditSvc,
 		Onboarding:        onboarding.New(skills, sharedAgent, wfSvc, wfSvc, onboardingModels, onboardingProjects),
-		GateShare:         gateShareLinks,
+		GateShare:         gateShareLinks.Gate,
+		ReviewShare:       gateShareLinks.Review,
+		ShareApprovals:    gateShareLinks.Approval,
+		AppPreviewShares:  gateShareLinks.AppPreviews,
+		ShareInbox:        gateShareLinks.Inbox,
 		GateShareNonces:   shareModule.Nonces(),
 		GateShareTickets:  gateShareTickets,
 		GateShareSessions: gateShareSessions,
@@ -1259,7 +1279,7 @@ func TestListRunsCurrentNodeLabel(t *testing.T) {
 	h := newHarness(t)
 	// Prevent the FIFO dispatcher from admitting the synthetic "queued" run
 	// before we list — otherwise status flips to running and a label appears.
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	graph := models.Graph{Nodes: []models.Node{
 		{ID: "impl", Label: "实现"},
 		{ID: "gate", Label: "方案评审门禁"},
@@ -1882,6 +1902,7 @@ func TestNodeEventsLiveReadFailureReturnsSoftFail(t *testing.T) {
 
 	old := h.h.Eng
 	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
+	eng.Start()
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

@@ -28,6 +28,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	"github.com/cocofhu/grasp/internal/shutdown"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
@@ -59,8 +60,11 @@ type Engine struct {
 	// size 1 so signals coalesce and senders never block.
 	wake chan struct{}
 	// stop closes to end the dispatcher goroutine (tests / process shutdown).
-	stop     chan struct{}
-	stopOnce sync.Once
+	stop           chan struct{}
+	lifecycleMu    sync.Mutex
+	started        bool
+	stopped        bool
+	visitorTickers shutdown.Tickers
 
 	// autoRetryMax caps how many times a node that fails with retryable=true
 	// (and has no explicit failure/rollback edge) is auto-retried from the
@@ -189,9 +193,9 @@ func (e *Engine) SetReferencePinner(p ReferencePinner) { e.refs = p }
 // page control.
 func (e *Engine) SetPageHub(h *pagebridge.Hub) { e.pageHub = h }
 
-// New builds an engine.
+// New creates the engine and its scheduling state for Start.
 func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup, workflows workflowLaunchCatalog, liveSessions previewapi.Sessions, issues previewapi.GateFeedback) *Engine {
-	e := &Engine{
+	return &Engine{
 		db: db, provider: provider, host: host, store: store, ledger: ledger,
 		modelConfigurations: modelConfigurations,
 		projects:            projects,
@@ -205,13 +209,23 @@ func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.S
 		adoptedSandboxes: map[string]bool{},
 		pendingTurns:     chatsession.NewPendingStore(db),
 	}
+}
 
-	if sink, ok := provider.(interface {
+// Start reconciles interrupted Runs before dispatching the queued backlog.
+func (e *Engine) Start() {
+	e.lifecycleMu.Lock()
+	defer e.lifecycleMu.Unlock()
+	if e.started || e.stopped {
+		return
+	}
+	e.started = true
+	e.visitorTickers.Start()
+	if sink, ok := e.provider.(interface {
 		SetEventSink(func(runID, nodeID string, events []models.AcpEvent, busy bool))
 	}); ok {
 		sink.SetEventSink(e.publishAcp)
 	}
-	if sink, ok := provider.(interface {
+	if sink, ok := e.provider.(interface {
 		SetBridgeLiveSink(func(runID, nodeID, lane string))
 	}); ok {
 		sink.SetBridgeLiveSink(e.sandboxBridgeLive)
@@ -223,7 +237,6 @@ func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.S
 	e.reconcileInterrupted()
 
 	go e.dispatch()
-	return e
 }
 
 // attachHost registers the engine as the owner of workflow run namespaces on

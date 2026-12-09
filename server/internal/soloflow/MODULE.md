@@ -62,9 +62,19 @@ Workspace, drawer, and public entry points submit work through the same Solo flo
 
 The queue retains its FIFO, single worker, and original cancellation and recovery rules.
 
+The [model route unit of work](resident_route_records.go) updates the
+[Sandbox route](../sandbox/api/solo_route.go) before the
+[Solo handoff flag](../solo/api/model_handoff.go) in one transaction. The
+independent handoff flag is written before the old client disconnects. If the
+transaction fails, the route switch attempts to reconnect the previous client.
+
 ## In-process state
 
 The live chat tracks the current turn phase and attached Sandbox.
+After the listener is available, `RecoveryProcess` probes the existing guests
+and restores queued turns when the recovery context remains active. The
+periodic recovery loop then checks guests every 30 seconds under the same
+lifetime.
 
 ## Tests
 
