@@ -85,7 +85,7 @@ func (s *session) onUpdate(u update) {
 		}
 	case "tool-call-started":
 		if u.ToolCall != nil && u.CallID != "" {
-			s.openTools[u.CallID] = true
+			s.openToolLocked(u.CallID)
 			title, input := toolTitleInput(u.ToolCall)
 			out = map[string]any{"sessionUpdate": "tool_call", "toolCallId": u.CallID, "title": title, "status": "in_progress"}
 			if len(input) > 0 && string(input) != "null" && string(input) != "{}" {
@@ -94,7 +94,7 @@ func (s *session) onUpdate(u update) {
 		}
 	case "tool-call-completed":
 		if u.ToolCall != nil && u.CallID != "" {
-			delete(s.openTools, u.CallID)
+			s.closeToolLocked(u.CallID)
 			text, failed := toolResult(u.ToolCall)
 			status := "completed"
 			if failed {
