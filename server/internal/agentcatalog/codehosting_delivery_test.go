@@ -1,4 +1,4 @@
-package services
+package agentcatalog_test
 
 import (
 	"crypto/sha256"

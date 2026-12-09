@@ -1,4 +1,4 @@
-package services
+package preview_test
 
 import (
 	"path/filepath"
