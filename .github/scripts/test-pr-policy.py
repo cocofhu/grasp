@@ -20,6 +20,7 @@ I18NGUARD = "server/internal/i18nguard/allowlist.json"
 COMMENT_ALLOWLIST = "server/internal/i18nguard/comment_allowlist.json"
 ROUTES = "server/internal/router/route_allowlist.json"
 SCHEMA = "server/internal/database/testdata/schema/sqlite.golden"
+MANIFEST = "server/modules.json"
 WORKFLOW_COMMAND = textwrap.dedent(
     (GITHUB / "workflows/pr-policy.yml")
     .read_text(encoding="utf-8")
@@ -155,6 +156,102 @@ class PRPolicyTest(unittest.TestCase):
         self.assertIn(f"| `{ARCHGUARD}` | 0 | 0 |", report)
         self.assertNotIn("server/modules.json", result.stderr)
         self.assert_fails(self.run_policy(base, head, candidate=head)[0], "tested merge")
+
+    def manifest(self, **modules):
+        return {
+            "layers": ["platform", "domain", "app"],
+            "unitsOfWork": ["internal/app/work.go#Work.Run"],
+            "modules": modules or {
+                "artifact": {"layer": "domain", "deps": [], "paths": ["internal/artifact"], "tables": ["Artifact"]},
+                "run": {"layer": "domain", "deps": [], "paths": ["internal/run"]},
+            },
+        }
+
+    def test_manifest_registrations_pass_without_label(self):
+        self.install()
+        manifest = self.manifest()
+        self.write_json(MANIFEST, manifest)
+        base = self.commit("install policy and manifest")
+        artifact = manifest["modules"]["artifact"]
+        artifact["paths"] += ["internal/artifact/api", "internal/artifact/internal/store"]
+        artifact["tables"].append("ArtifactVersion")
+        artifact["routes"] = ["/api/artifacts"]
+        manifest["modules"]["run"]["paths"].insert(0, "internal/run/api")
+        self.write_json(MANIFEST, manifest)
+        head = self.commit("register new artifact code")
+        result, report = self.run_policy(base, head)
+        self.assert_passes(result)
+        self.assertIn(f"`{MANIFEST}`: 5 new registrations, 0 changes", report)
+
+    def test_manifest_structure_changes_need_label(self):
+        self.install()
+        manifest = self.manifest()
+        self.write_json(MANIFEST, manifest)
+        base = self.commit("install policy and manifest")
+        manifest["layers"].append("entry")
+        manifest["modules"]["artifact"]["deps"] = ["run"]
+        manifest["modules"]["share"] = {"layer": "domain", "deps": [], "paths": ["internal/share"]}
+        self.write_json(MANIFEST, manifest)
+        head = self.commit("change the architecture")
+        failed, report = self.run_policy(base, head)
+        self.assert_fails(
+            failed,
+            "changed top-level 'layers'",
+            "changed 'deps' of module 'artifact'",
+            "added module 'share'",
+            "arch-exception",
+        )
+        self.assertNotIn("unitsOfWork", failed.stderr)
+        self.assertIn("0 new registrations, 3 changes", report)
+        self.assert_passes(self.run_policy(base, head, "arch-exception")[0])
+
+    def test_manifest_moving_or_removing_entries_needs_label(self):
+        self.install()
+        manifest = self.manifest()
+        self.write_json(MANIFEST, manifest)
+        base = self.commit("install policy and manifest")
+        manifest["modules"]["artifact"]["tables"] = []
+        manifest["modules"]["run"]["tables"] = ["Artifact"]
+        del manifest["modules"]["run"]["paths"]
+        self.write_json(MANIFEST, manifest)
+        head = self.commit("move a table and drop paths")
+        failed, report = self.run_policy(base, head)
+        self.assert_fails(
+            failed,
+            "removed 'Artifact' from 'tables' of module 'artifact'",
+            "changed 'paths' of module 'run'",
+        )
+        self.assertIn("1 new registrations, 2 changes", report)
+        manifest["modules"].pop("run")
+        self.write_json(MANIFEST, manifest)
+        removed = self.commit("remove a module")
+        self.assert_fails(self.run_policy(base, removed)[0], "removed module 'run'")
+        self.assert_passes(self.run_policy(base, removed, "arch-exception")[0])
+
+    def test_invalid_manifest_fails_even_with_label(self):
+        self.install()
+        self.write_json(MANIFEST, self.manifest())
+        base = self.commit("install policy and manifest")
+        self.write(MANIFEST, '{"modules": {"a": {}, "a": {}}}')
+        head = self.commit("duplicate a module")
+        result, _ = self.run_policy(base, head, "arch-exception")
+        self.assert_fails(result, MANIFEST, "duplicate JSON key 'a'")
+
+    def test_codeowners_cover_protected_paths(self):
+        config = json.loads((GITHUB / "pr-policy.json").read_text(encoding="utf-8"))
+        owned = [
+            line.split()[0].lstrip("/")
+            for line in (GITHUB / "CODEOWNERS").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")
+        ]
+
+        def covered(path):
+            path = path.removesuffix("/**")
+            return any(path == entry.rstrip("/") or path.startswith(entry) and entry.endswith("/") for entry in owned)
+
+        paths = [*config["protected_paths"], *config["allowlists"], config["manifest"]["path"]]
+        paths.append(config["schema_snapshot"].rpartition("/")[0] + "/")
+        self.assertEqual([path for path in paths if not covered(path)], [])
 
     def test_protected_directory_and_both_sides_of_a_rename(self):
         self.install()

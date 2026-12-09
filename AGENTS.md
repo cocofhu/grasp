@@ -412,9 +412,12 @@ not a substitute for these gates.
     the database schema snapshot and test assertions stay the same, and `move:`
     commits contain only renames and import changes. Never add the
     `arch-exception` or `schema-change` label, raise an allowlist entry or a cap,
-    or weaken a guard or lint rule; a maintainer decides those. `pr-policy`
+    or weaken a guard or lint rule; a     maintainer decides those. `pr-policy`
     fails when rule files, allowlists or the schema snapshot change without the
-    maintainer's label.
+    maintainer's label. In `server/modules.json`, new `paths`, `routes` and
+    `tables` entries of an existing module pass; any other manifest change
+    (layers, units of work, seams, a new or removed module, a module's layer or
+    deps, a moved or removed entry) needs the label.
 12. **Documentation and comment language** — Write `MODULE.md`, `SEAM.md`,
     and Go comments in English. Follow the existing i18n rules for user-facing
     text. Use the [module template](docs/dev/module-template.md) and
