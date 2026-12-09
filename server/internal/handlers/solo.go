@@ -15,10 +15,11 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
-	"github.com/cocofhu/grasp/internal/services"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/solo"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -163,7 +164,7 @@ func (h *Handlers) CreateSoloSession(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in services.SoloCreateInput
+	var in solosession.SoloCreateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -486,9 +487,9 @@ func (h *Handlers) SearchLaunchReferences(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func referenceQuery(c *gin.Context) services.ReferenceSearchQuery {
+func referenceQuery(c *gin.Context) refapi.SearchQuery {
 	page, _ := strconv.Atoi(c.Query("page"))
-	q := services.ReferenceSearchQuery{Lane: models.ReferenceSearchLane(c.Query("lane")), Query: c.Query("q"), State: c.Query("state"), Page: page}
+	q := refapi.SearchQuery{Lane: models.ReferenceSearchLane(c.Query("lane")), Query: c.Query("q"), State: c.Query("state"), Page: page}
 	if kind := c.Query("kind"); kind != "" {
 		q.Kinds = []string{kind}
 	}
@@ -496,10 +497,10 @@ func referenceQuery(c *gin.Context) services.ReferenceSearchQuery {
 }
 
 type soloTurnRequest struct {
-	Text        string                    `json:"text"`
-	Images      []models.PromptImage      `json:"images"`
-	Annotations []models.ReactAnnotation  `json:"annotations"`
-	References  []services.ReferenceInput `json:"references"`
+	Text        string                   `json:"text"`
+	Images      []models.PromptImage     `json:"images"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	References  []refapi.ReferenceInput  `json:"references"`
 	// Steer handles the turn now instead of in queue order.
 	Steer bool `json:"steer"`
 }

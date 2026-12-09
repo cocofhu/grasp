@@ -14,18 +14,18 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
 
-func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*services.SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB) {
+func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*solosession.SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB) {
 	t.Helper()
 	solo, sbx, fg, db, _ := newSoloFixtureWithHost(t, acpPort, maxSolo)
 	return solo, sbx, fg, db
 }
 
-func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*services.SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
+func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*solosession.SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
 	t.Helper()
 	db := newTestDB(t)
 	if err := db.Create(&modelconfigtest.Configuration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
@@ -55,5 +55,5 @@ func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*services.SoloS
 		},
 	}, ledgertest.Writer(db))
 	sbx.soloBridgeReady = bridgeAlwaysReady
-	return services.NewSoloService(db, sbx, skills, project.New(db, nil, nil)), sbx, fg, db, host
+	return solosession.NewSoloService(db, sbx, skills, project.New(db, nil, nil)), sbx, fg, db, host
 }

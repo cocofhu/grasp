@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gorilla/websocket"
 )
 
 func TestM4SoloSocketContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chatter := &m4SoloSocketChatter{begin: make(chan m4SoloSocketCall, 1)}
 	hn.h.Solo.SetChatterForTest(chatter)

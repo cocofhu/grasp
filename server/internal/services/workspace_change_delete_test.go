@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lifecycle"
 
 	"github.com/cocofhu/grasp/internal/models"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -23,7 +24,7 @@ func TestWorkspaceChangeOwnerDeletionIsAtomic(t *testing.T) {
 			return lifecycle.NewRunService(db).Delete(ownerID)
 		}},
 		{"solo", "solo_sessions", "solo_messages", "session_id", func(ctx context.Context, db *gorm.DB) error {
-			return NewSoloService(db, nil, nil, nil).Delete(ctx, ownerID, user)
+			return solosession.NewSoloService(db, nil, nil, nil).Delete(ctx, ownerID, user)
 		}},
 	}
 

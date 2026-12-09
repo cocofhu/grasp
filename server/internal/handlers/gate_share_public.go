@@ -14,8 +14,8 @@ import (
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
@@ -36,11 +36,11 @@ type publicDecideBody struct {
 }
 
 type publicReplyBody struct {
-	Token       string                    `json:"token"`
-	Text        string                    `json:"text"`
-	Annotations []models.ReactAnnotation  `json:"annotations"`
-	Images      []models.PromptImage      `json:"images"`
-	References  []services.ReferenceInput `json:"references"`
+	Token       string                   `json:"token"`
+	Text        string                   `json:"text"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	Images      []models.PromptImage     `json:"images"`
+	References  []refapi.ReferenceInput  `json:"references"`
 	// Live is a Live variant request from the preview page; LiveCtx rides on
 	// a plain message while a Live session is open.
 	Live    *models.LiveEvent `json:"live"`

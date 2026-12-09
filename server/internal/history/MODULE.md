@@ -39,4 +39,4 @@ History reads persisted transcripts and current caller scope. The selected Refer
 
 ## Tests
 
-Run `go test ./internal/history/... ./internal/handlers` from `server/`. The [Solo context golden tests](../services/solo_context_golden_test.go) also exercise the shared rendering and attached references.
+Run `go test ./internal/history/... ./internal/handlers` from `server/`. The [Solo context golden tests](../soloflow/session/solo_context_golden_test.go) also exercise the shared rendering and attached references.

@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/services"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestSandboxChatReportsPartialDisconnect(t *testing.T) {
@@ -48,7 +48,7 @@ func TestSoloPersistsPartialDisconnectAsFailed(t *testing.T) {
 	defer acp.Close()
 	solo, _, _, _ := newSoloFixture(t, port, 3)
 	ctx := context.Background()
-	v, err := solo.Create(ctx, "alice", services.SoloCreateInput{AgentName: "agentA", Text: "hello"})
+	v, err := solo.Create(ctx, "alice", solosession.SoloCreateInput{AgentName: "agentA", Text: "hello"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -76,6 +76,7 @@ import (
 	"github.com/cocofhu/grasp/internal/shutdown"
 	soloowner "github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/solobackup"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
@@ -490,7 +491,7 @@ func main() {
 	registerFeaturePlugins()
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
-	soloSvc := services.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
+	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
 	soloSvc.SetBlobStore(blobStore)
 	soloBackups, err := solobackup.New(cfg.SoloBackup)
 	if err != nil {

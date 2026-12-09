@@ -2,15 +2,16 @@ package services
 
 import (
 	"errors"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 	"slices"
 	"testing"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 )
 
 func TestVisitServiceTierPersistsIndependentlyAndRejectsCompatibleAccounts(t *testing.T) {
@@ -46,14 +47,14 @@ func TestVisitServiceTierPersistsIndependentlyAndRejectsCompatibleAccounts(t *te
 	if err != nil || choice.ServiceTier != "fast" || choice.ReasoningEffort != high {
 		t.Fatalf("known model lost compatible tier/effort: %+v %v", choice, err)
 	}
-	custom := "custom"
-	choice, err = visitmodel.New(db).Set(agent, conv.RunID, conv.NodeID, 1, nil, &custom, effortPointer(""), nil)
+	custom, clearedEffort := "custom", ""
+	choice, err = visitmodel.New(db).Set(agent, conv.RunID, conv.NodeID, 1, nil, &custom, &clearedEffort, nil)
 	if err != nil || choice.ServiceTier != "" || len(choice.ServiceTiers) != 0 {
 		t.Fatalf("unknown model inherited the tier: %+v %v", choice, err)
 	}
 	account, primary := "account", ""
 	_, err = visitmodel.New(db).Set(agent, conv.RunID, conv.NodeID, 1, &account, &primary, nil, &fast)
-	var inputErr *SoloError
+	var inputErr *apperr.Error
 	if !errors.As(err, &inputErr) || inputErr.Code != "service_tier_unavailable" {
 		t.Fatalf("API account silently accepted a platform tier: %v", err)
 	}

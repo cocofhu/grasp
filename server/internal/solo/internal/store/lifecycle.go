@@ -37,3 +37,28 @@ func (s *Records) SaveSoloRestartError(id, message string) {
 	s.db.Model(&models.SoloSession{}).Where("id = ?", id).
 		Updates(map[string]any{"status": models.SoloStatusError, "error": message})
 }
+
+func (s *Records) RecordStopFailure(id string, status models.SoloStatus, message string) {
+	s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStopping).
+		Updates(map[string]any{"status": status, "error": message})
+}
+
+func (s *Records) CompleteStop(id string) {
+	s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", id,
+		[]models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}).
+		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
+}
+
+func (s *Records) CompleteResume(id string, rebuildContext bool) {
+	updates := map[string]any{"status": models.SoloStatusRunning, "error": ""}
+	if rebuildContext {
+		updates["resume_context_pending"] = true
+	}
+	s.db.Model(&models.SoloSession{}).Where("id = ? AND status IN ?", id, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
+		Updates(updates)
+}
+
+func (s *Records) RecordResumeFailure(id, message string) {
+	s.db.Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStarting).
+		Updates(map[string]any{"status": models.SoloStatusStopped, "error": message})
+}

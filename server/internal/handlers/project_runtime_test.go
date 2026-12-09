@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/gin-gonic/gin"
 )
@@ -27,7 +27,7 @@ func TestProjectHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	h := &Handlers{Solo: services.NewSoloService(db, nil, nil, project.New(db, nil, nil))}
+	h := &Handlers{Solo: solosession.NewSoloService(db, nil, nil, project.New(db, nil, nil))}
 	r := gin.New()
 	r.POST("/api/projects", h.CreateProject)
 	r.PUT("/api/projects/:id", h.UpdateProject)

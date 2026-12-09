@@ -32,8 +32,7 @@ func (s *Records) SandboxKeepAlive(id uint) (int64, error) {
 }
 
 func (s *Records) SandboxSessionStatus(id uint) (models.SoloStatus, error) {
-	var row models.SoloSession
-	err := s.db.Where("sandbox_id = ?", id).First(&row).Error
+	row, err := s.SessionForResident(id)
 	return row.Status, err
 }
 

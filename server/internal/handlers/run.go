@@ -13,7 +13,7 @@ import (
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -47,9 +47,9 @@ type startRunBody struct {
 // firstMessageBody is the opening message as a client sends it: references
 // are bare picks that the server validates and resolves.
 type firstMessageBody struct {
-	Text       string                    `json:"text"`
-	Images     []models.PromptImage      `json:"images,omitempty"`
-	References []services.ReferenceInput `json:"references,omitempty"`
+	Text       string                  `json:"text"`
+	Images     []models.PromptImage    `json:"images,omitempty"`
+	References []refapi.ReferenceInput `json:"references,omitempty"`
 }
 
 // firstMessage validates the opening message's @ picks against the workflow
@@ -499,7 +499,7 @@ func deriveCurrentNodeState(cn runmodule.CurrentNode, sessionBusy func() bool) r
 }
 
 // runCurrentNodes is the single currentNode derivation shared by the run
-// list (runSummary) and the run detail: services.CurrentNodes plus the
+// list (runSummary) and the run detail: CurrentNodes plus the
 // engine-only busy upgrade of a manual session with a running turn.
 func (h *Handlers) runCurrentNodes(runs []models.Run) map[string]runmodule.CurrentNode {
 	out := h.Runs.CurrentNodes(runs)

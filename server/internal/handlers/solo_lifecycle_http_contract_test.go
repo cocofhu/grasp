@@ -8,17 +8,17 @@ import (
 	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, project.New(hn.db, nil, nil))
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, project.New(hn.db, nil, nil))
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	stamp := time.Date(2025, time.January, 3, 1, 2, 3, 0, time.UTC)
 	config := modelconfigtest.Configuration{

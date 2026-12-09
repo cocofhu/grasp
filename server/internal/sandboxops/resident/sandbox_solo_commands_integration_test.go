@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/services"
-
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -51,7 +50,7 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 	if err := sbx.skills.Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", services.SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", solosession.SoloCreateInput{AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
