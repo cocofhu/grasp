@@ -35,6 +35,12 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。
 
+这些边界由守卫检查，不由编译器保证。目前还有三处与规则不一致，新代码不要沿用：
+
+- 跨模块调用应通过对方的 `api` 包，但仍有存量代码直接引用其他模块的实现包。
+- `database.Handle.Connection()` 返回不加入调用方事务的原始连接，仍有存量调用。需要加入事务时使用 `Handle.For(ctx)`。
+- `api` 包的类型按与传输方式无关的原则设计，但还没有测试验证它们能经 JSON 往返。
+
 ### HTTP 契约 {#http-contract}
 
 模块可通过 `server/modules.json` 的 `routes` 声明负责的 HTTP 路径前缀，例如 `/api/artifacts` 或 `/api/runs/:id/artifacts`。路由守卫按路径段选择最长的匹配前缀，并要求每条实际注册的路由都有唯一归属。`server/openapi.yaml` 中每个 operation 的 tag 使用对应的模块名，Gin 参数（如 `:id`）在规范中写为 `{id}`。
