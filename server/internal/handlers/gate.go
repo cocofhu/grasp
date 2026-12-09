@@ -169,7 +169,7 @@ func (h *Handlers) ReactReply(c *gin.Context) {
 			writeReactReplyError(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "live": sess})
+		c.JSON(http.StatusOK, engine.NodeLiveReplyResponse{Live: sess, Status: models.NodeTurnStatusAccepted})
 		return
 	}
 	var err error
@@ -191,11 +191,11 @@ func (h *Handlers) ReactReply(c *gin.Context) {
 
 	if !b.Force {
 		if w, thinking := h.Eng.ReviewSessionState(runID, nodeID); thinking || w > 0 {
-			c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "waiting": w})
+			c.JSON(http.StatusOK, engine.NodeTurnResponse{Status: models.NodeTurnStatusAccepted, Waiting: &w})
 			return
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, engine.NodeTurnResponse{Status: models.NodeTurnStatusOK})
 }
 
 // ReactCancel aborts the current turn. Review clears the pending FIFO (#77);
@@ -218,7 +218,7 @@ func (h *Handlers) ReactCancel(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, engine.NodeTurnResponse{Status: models.NodeTurnStatusOK})
 }
 
 type gateReactReviseBody struct {
@@ -253,7 +253,7 @@ func (h *Handlers) GateReactRevise(c *gin.Context) {
 	}
 	producerID, _ := h.Eng.GateReactInfo(runID, gateNodeID)
 	waiting, _ := h.Eng.ReviewSessionState(runID, producerID)
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "waiting": waiting, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, engine.NodeTurnResponse{ProducerNodeID: &producerID, Status: models.NodeTurnStatusAccepted, Waiting: &waiting})
 }
 
 // ReactQueueRemove drops one waiting item from the node-inline review/clarify FIFO.
@@ -375,7 +375,7 @@ func (h *Handlers) GateReactCancel(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, engine.NodeTurnResponse{ProducerNodeID: &producerID, Status: models.NodeTurnStatusOK})
 }
 
 func (h *Handlers) ListGates(c *gin.Context) {

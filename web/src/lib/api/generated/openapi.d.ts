@@ -4,6 +4,100 @@
  */
 
 export interface paths {
+    "/runs/{id}/nodes/{nodeId}/dialogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a workflow node's current dialogue
+         * @description Returns the complete current dialogue snapshot, including rendered rows and tracked turns.
+         */
+        get: operations["getRunNodeDialogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply to a workflow node
+         * @description Submits a clarification or review turn, retries the previous clarify turn, or requests confirmation.
+         *     A supplied Live action takes precedence on a node. For a human gate, text, images,
+         *     annotations and references go to its upstream producer's review session.
+         */
+        post: operations["replyToRunNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a workflow node's current turn
+         * @description Review and human-gate cancellation clear pending review items. Clarification stops only the active turn and preserves its queue. A human gate cancels on its upstream producer's session.
+         */
+        post: operations["cancelRunNodeTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/nodes/{nodeId}/takeover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over an automatic workflow node visit
+         * @description Requests manual handling of the current visit, or reports that it is already manual.
+         */
+        post: operations["takeOverRunNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -5097,6 +5191,352 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        EngineNodeDialogue: {
+            /** @enum {string} */
+            type: "dialogue";
+            runId: string;
+            nodeId: string;
+            iteration: number;
+            /** @enum {string} */
+            kind?: "clarify" | "review";
+            /** Format: int64 */
+            epoch: number;
+            /** Format: int64 */
+            seq: number;
+            /** @enum {string} */
+            mode: "full";
+            rows: components["schemas"]["EngineNodeDialogueRow"][];
+            turns: components["schemas"]["EngineNodeDialogueTurn"][];
+            orphan?: {
+                runningOpId: string;
+                desynced: boolean;
+            };
+            busy: boolean;
+            steerable: boolean;
+            steerPending?: boolean;
+            done: boolean;
+            observe?: boolean;
+        };
+        EngineNodeDialogueRow: {
+            id: string;
+            /** @enum {string} */
+            phase: "running" | "orphan" | "sealed";
+            /** Format: int64 */
+            rev: number;
+            /** @enum {string} */
+            role: "human" | "agent";
+            text: string;
+            /** @description A timestamp when recorded. Historical rows may carry an empty string. */
+            at: string;
+            thought?: string;
+            streaming?: boolean;
+            turnId?: string;
+            clientMessageId?: string;
+            contextCommand?: string;
+            outcome?: components["schemas"]["EngineNodeReplyOutcome"];
+            /** @enum {string} */
+            failureKind?: "clarify_open_failed" | "clarify_reply_failed" | "clarify_session_lost" | "review_edit_failed" | "interrupted";
+            error?: string;
+            execution?: components["schemas"]["EngineNodeDialogueExecution"];
+            usage?: components["schemas"]["EngineNodeDialogueUsage"];
+            usageByModel?: {
+                [key: string]: components["schemas"]["ModelTokenUsage"];
+            };
+            /** Format: int64 */
+            durationMs?: number;
+            files?: {
+                artifactId: string;
+                revision: number;
+                name: string;
+                kind: string;
+                mimeType?: string;
+                sizeBytes: number;
+                caption?: string;
+            }[];
+            images?: components["schemas"]["SharePromptImage"][];
+            previewShared?: boolean;
+            questions?: {
+                id: string;
+                prompt: string;
+                allowMultiple?: boolean;
+                options: {
+                    id: string;
+                    label: string;
+                    recommended?: boolean;
+                    demoHtml?: string;
+                }[];
+            }[];
+            forms?: {
+                title?: string;
+                fields: {
+                    name: string;
+                    label: string;
+                    /** @enum {string} */
+                    type?: "text" | "url";
+                    placeholder?: string;
+                    value?: string;
+                    required?: boolean;
+                    why?: string;
+                }[] | null;
+            }[];
+            annotations?: components["schemas"]["EngineNodeAnnotation"][];
+            references?: components["schemas"]["EngineNodeSavedReference"][];
+            live?: {
+                sid: string;
+                op: components["schemas"]["EngineNodeLiveOperation"];
+                variant?: number;
+                prompt?: string;
+                generated?: boolean;
+            };
+            /** @description Historical activity carried by the opening row of a takeover dialogue when available. */
+            events?: {
+                [key: string]: unknown;
+            }[];
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            gateNodeId?: string;
+            narration?: string;
+            interrupted?: boolean;
+            handoff?: boolean;
+            opId?: string;
+            tools?: {
+                title: string;
+                status?: components["schemas"]["EngineNodeToolStatus"];
+            }[];
+            parts?: {
+                /** @enum {string} */
+                kind: "thought" | "message" | "tool" | "steer";
+                text?: string;
+                imageURLs?: string[];
+                title?: string;
+                status?: components["schemas"]["EngineNodeToolStatus"];
+                summary?: string;
+                input?: string;
+                output?: string;
+                /** Format: int64 */
+                durationMs?: number;
+            }[];
+        };
+        EngineNodeDialogueTurn: {
+            turnId: string;
+            /** @enum {string} */
+            phase: "queued" | "running" | "orphan" | "ended";
+            position?: number;
+            clientMessageId?: string;
+            outcome?: components["schemas"]["EngineNodeReplyOutcome"];
+            error?: string;
+            code?: string;
+            autoRetryOnResume?: boolean;
+            runningOpId?: string;
+            item?: {
+                id: string;
+                text: string;
+                clientMessageId?: string;
+                images: components["schemas"]["SharePromptImage"][];
+                annotations: components["schemas"]["EngineNodeAnnotation"][];
+                references?: components["schemas"]["EngineNodeSavedReference"][];
+            };
+        };
+        EngineNodeDialogueExecution: {
+            agentName: string;
+            backend: string;
+            configurationId?: string;
+            modelId?: string;
+            reasoningEffort?: string;
+            serviceTier?: string;
+            /** Format: date-time */
+            startedAt: string;
+        };
+        EngineNodeDialogueUsage: {
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+        };
+        /** @enum {string} */
+        EngineNodeReplyOutcome: "ok" | "empty" | "failed" | "interrupted" | "dropped";
+        /** @enum {string} */
+        EngineNodeToolStatus: "pending" | "in_progress" | "completed" | "failed" | "cancelled" | "running";
+        EngineNodeAnnotation: {
+            jsonPath?: string;
+            selector?: string;
+            url?: string;
+            label?: string;
+            note?: string;
+            quote?: string;
+            truncated?: boolean;
+            tagName?: string;
+            text?: string;
+            outerHTML?: string;
+        };
+        /** @enum {string} */
+        EngineNodeReferenceKind: "solo" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
+        EngineNodeSavedReference: {
+            id: string;
+            kind: components["schemas"]["EngineNodeReferenceKind"];
+            target: string;
+            title: string;
+            url?: string;
+            anchor?: string;
+            messages?: number;
+            /** @enum {string} */
+            state?: "open" | "closed" | "merged";
+            /** @enum {string} */
+            access?: "ok" | "denied" | "unchecked";
+            error?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EngineNodeReplyInput: {
+            text?: string;
+            images?: {
+                data?: string;
+                ref?: string;
+                mimeType?: string;
+                name?: string;
+                /** Format: int64 */
+                sizeBytes?: number;
+                history?: boolean;
+            }[];
+            annotations?: components["schemas"]["EngineNodeAnnotation"][];
+            /** @description Confirms the dialogue and continues the workflow. */
+            force?: boolean;
+            /** @description Retries the previous clarification turn without adding a new human row. */
+            retryLast?: boolean;
+            /** @description Stops an orphan sandbox turn before a forced confirmation. */
+            abortRunning?: boolean;
+            /** @description Empty or a client-generated UUID. */
+            clientMessageId?: string;
+            references?: {
+                kind: components["schemas"]["EngineNodeReferenceKind"];
+                target: string;
+                /** @description Zero or omitted selects the latest revision of an artifact. */
+                revision?: number;
+            }[];
+            live?: components["schemas"]["EngineNodeLiveRequest"];
+            /** @description The current Live variant referred to by an ordinary message. */
+            liveCtx?: {
+                sid?: string;
+                current?: number;
+                params?: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /** @enum {string} */
+        EngineNodeLiveOperation: "generate" | "insert" | "steer" | "refine" | "accept" | "discard" | "mount_failed";
+        EngineNodeLiveRequest: {
+            op: components["schemas"]["EngineNodeLiveOperation"];
+            sid: string;
+            /** @enum {string} */
+            scope?: "" | "page";
+            action?: string;
+            prompt?: string;
+            count?: number;
+            element?: {
+                selector?: string;
+                tagName?: string;
+                id?: string;
+                classes?: string[];
+                text?: string;
+                outerHTML?: string;
+                styles?: {
+                    [key: string]: string;
+                };
+            } | null;
+            url?: string;
+            /** @enum {string} */
+            position?: "" | "before" | "after";
+            variant?: number;
+            params?: {
+                [key: string]: unknown;
+            };
+            notes?: string[];
+            marks?: {
+                /** @enum {string} */
+                kind?: "draw" | "note";
+                points?: {
+                    /** Format: double */
+                    x: number;
+                    /** Format: double */
+                    y: number;
+                }[];
+                text?: string;
+                targets?: {
+                    selector?: string;
+                    text?: string;
+                }[];
+            }[];
+            error?: string;
+            auto?: boolean;
+            replace?: boolean;
+        } | null;
+        EngineNodeTurnAcknowledged: {
+            /** @enum {string} */
+            status: "ok";
+            /** @description The upstream node when cancelling an approval gate's review. */
+            producerNodeId?: string;
+        };
+        EngineNodeReplyResult: components["schemas"]["EngineNodeTurnAcknowledged"] | {
+            /** @enum {string} */
+            status: "accepted";
+            /** @description Queued turns after the request. Zero is present when a turn is active. */
+            waiting: number;
+            /** @description The upstream node for an approval gate's review. */
+            producerNodeId?: string;
+        } | {
+            /** @enum {string} */
+            status: "accepted";
+            live: components["schemas"]["PreviewLiveSession"] & {
+                runId: string;
+                nodeId: string;
+                mountAutoReported?: boolean;
+            };
+        };
+        EngineNodeReplyConflict: components["schemas"]["ArtifactError"] & {
+            runningOpId?: string;
+            desynced?: boolean;
+            autoRetryOnResume?: boolean;
+            clientMessageId?: string;
+            /** @description A reply that never started because the clarification visit ended. */
+            dropped?: {
+                text?: string;
+                attachments?: components["schemas"]["SharePromptImage"][];
+                annotations?: components["schemas"]["EngineNodeAnnotation"][];
+            };
+        };
+        EngineNodeTakeoverResult: {
+            /** @enum {string} */
+            status: "taken_over" | "already_manual";
+            runId: string;
+            nodeId: string;
+            iteration: number;
+            /** @enum {string} */
+            mode: "manual";
+            /** @enum {string} */
+            state: "stopping" | "waiting_human";
+        };
+        EngineNodeTakeoverConflict: components["schemas"]["ArtifactError"] & {
+            current: {
+                /** @enum {string} */
+                runStatus: "" | "queued" | "running" | "waiting_human" | "completed" | "failed" | "cancelled";
+                nodeId?: string;
+                iteration?: number;
+                /** @enum {string} */
+                mode?: "auto" | "manual";
+            };
+        };
+        EngineNodeUnavailable: components["schemas"]["ArtifactError"] & {
+            /** @enum {string} */
+            status?: "shutting_down";
+            grace_remaining_seconds?: number;
+        };
         RootReadinessReady: {
             /** @enum {string} */
             status: "ok";
@@ -10009,6 +10449,234 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getRunNodeDialogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node's current full dialogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeDialogue"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The run or the node's dialogue was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    replyToRunNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngineNodeReplyInput"];
+            };
+        };
+        responses: {
+            /** @description The reply was acknowledged, queued, or accepted as a Live operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeReplyResult"];
+                };
+            };
+            /** @description The body, reply parameters or target dialogue rejected the reply. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The node, dialogue target or a supplied reference was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The visit or its session cannot accept the requested turn in its current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeReplyConflict"];
+                };
+            };
+            /** @description A supplied reference could not be resolved because of a server error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The server cannot take the request, including while draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeUnavailable"];
+                };
+            };
+        };
+    };
+    cancelRunNodeTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation was acknowledged. A human gate includes the upstream producer node ID. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeTurnAcknowledged"];
+                };
+            };
+            /** @description The upstream review session is unavailable or the session rejected cancellation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The server cannot take the request, including while draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeUnavailable"];
+                };
+            };
+        };
+    };
+    takeOverRunNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Omitted or zero selects the current visit. A positive value pins the requested iteration. */
+                    iteration?: number;
+                } | null;
+            };
+        };
+        responses: {
+            /** @description The takeover was accepted or the visit was already manual. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeTakeoverResult"];
+                };
+            };
+            /** @description The body or requested iteration is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The run or node was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The takeover was refused with the current run and visit information. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeTakeoverConflict"];
+                };
+            };
+            /** @description The server could not load or update the visit. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The server cannot take the request, including while draining. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineNodeUnavailable"];
+                };
+            };
+        };
+    };
     getServerReadiness: {
         parameters: {
             query?: never;
