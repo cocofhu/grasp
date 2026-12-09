@@ -1,9 +1,10 @@
 package workflow_test
 
 import (
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"slices"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"

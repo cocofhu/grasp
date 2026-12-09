@@ -5,10 +5,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"regexp"
 	"strings"
 	"time"
+
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"

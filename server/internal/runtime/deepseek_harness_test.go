@@ -2,11 +2,12 @@ package runtime
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
 func TestRunAgent_DeepSeekHarness(t *testing.T) {

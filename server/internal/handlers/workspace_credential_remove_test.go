@@ -3,10 +3,11 @@ package handlers_test
 import (
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"

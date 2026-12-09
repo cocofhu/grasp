@@ -1,9 +1,10 @@
 package engine
 
 import (
-	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 

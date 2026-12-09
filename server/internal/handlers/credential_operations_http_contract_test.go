@@ -2,12 +2,13 @@ package handlers_test
 
 import (
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
 	credential "github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"

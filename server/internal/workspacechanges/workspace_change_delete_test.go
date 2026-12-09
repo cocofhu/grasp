@@ -3,9 +3,10 @@ package workspacechanges_test
 import (
 	"context"
 	"fmt"
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 
 	"github.com/cocofhu/grasp/internal/lifecycle"
 

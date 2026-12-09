@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/identity/internal/authcore"
+	auth "github.com/cocofhu/grasp/internal/identity/internal/authcore"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 
 	"github.com/gin-gonic/gin"

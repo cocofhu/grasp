@@ -2,8 +2,9 @@ package handlers
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
+
+	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
