@@ -69,6 +69,10 @@ namespace or its Sandbox fallback before delegating to the Artifact revision
 writer. The named artifact lock and the workflow attribution read for new
 records share that transaction.
 
+The [Artifact file delivery unit of work](file_delivery.go) inserts the
+receipt first. A new receipt updates the Run delivery flags or appends to
+the Solo reply in the same transaction.
+
 ## In-process state
 
 The resident service owns the live connection registry, activity counters and

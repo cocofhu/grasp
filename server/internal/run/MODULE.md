@@ -68,6 +68,10 @@ The [Artifact file-save contract](api/artifact_file.go) locks the Run row by
 its ID before Artifact looks up the name. It reads the workflow ID and name
 only when Artifact creates a file record.
 
+The [file delivery flags](api/file_delivery.go) mark the optional StateRun
+row before marking the conversation for its Run, node, and iteration. Both
+writes use the transaction that inserts the delivery receipt.
+
 ## In-process state
 
 Run records are written through the existing module transactions.

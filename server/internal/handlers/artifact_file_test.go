@@ -22,7 +22,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	h := newHarness(t)
 	arts := artifact.NewWithFileSave(h.db, 0, sandboxops.NewArtifactFileSave(h.db)).Legacy()
 	var source *preview.Service
-	delivery := artifact.NewLegacyDelivery(h.db, arts, source.OpenArtifactSource)
+	delivery := artifact.NewLegacyDelivery(h.db, arts, source.OpenArtifactSource, sandboxops.NewFileDelivery(h.db))
 	body := []byte("%PDF-1.7\noriginal report bytes\n")
 	delivery.OpenSource = func(_ context.Context, runID, nodeID, path string) (io.ReadCloser, string, error) {
 		if runID != "solo-files" || nodeID != "solo" || path != "output/report.pdf" {

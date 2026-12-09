@@ -71,7 +71,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	var source *preview.Service
 	arts := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
-	s := artifact.NewLegacyDelivery(db, arts, source.OpenArtifactSource)
+	s := artifact.NewLegacyDelivery(db, arts, source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
 	turn := artifact.Turn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
 	s.CurrentTurn = func(string, string) (artifact.Turn, error) { return turn, nil }
 	s.OpenSource = func(context.Context, string, string, string) (io.ReadCloser, string, error) {

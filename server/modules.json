@@ -14,6 +14,7 @@
     "internal/sandboxops/admission.go#Admission.Create",
     "internal/sandboxops/admission.go#Admission.Reserve",
     "internal/sandboxops/artifact_file.go#ArtifactFileSave.SaveFileRevision",
+    "internal/sandboxops/file_delivery.go#FileDelivery.CommitDelivery",
     "internal/soloflow/resident_route_records.go#ResidentRouteRecords.saveRoute"
   ],
   "seams": {
