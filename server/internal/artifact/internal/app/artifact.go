@@ -11,7 +11,6 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 
@@ -29,7 +28,7 @@ var (
 // list, search, or read. Historical feedback-ledger files stay in the table
 // and are treated as absent.
 func visibleArtifactName(name string) bool {
-	return !mcp.IsFeedbackArtifactName(name)
+	return !api.IsFeedbackArtifactName(name)
 }
 
 func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
@@ -37,11 +36,10 @@ func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
 	if db.Name() == string(config.DatabaseDriverPostgres) {
 		match = ` COLLATE "C" NOT ILIKE ?`
 	}
-	return db.Where(column+" <> ? AND "+column+match, mcp.FeedbackIndexArtifactName, mcp.FeedbackArtifactPrefix+"%")
+	return db.Where(column+" <> ? AND "+column+match, api.FeedbackIndexArtifactName, api.FeedbackArtifactPrefix+"%")
 }
 
-// ArtifactService persists run products and implements mcp.Store so the
-// grasp-tool MCP writes land in the platform product store.
+// ArtifactService persists run products and their revisions.
 type ArtifactService struct {
 	db           database.Handle
 	maxFileBytes int64
@@ -66,11 +64,6 @@ func (s *ArtifactService) SetFileSizeLimit(bytes int64) {
 		s.maxFileBytes = bytes
 	}
 }
-
-var (
-	_ mcp.Store      = (*ArtifactService)(nil)
-	_ mcp.StampStore = (*ArtifactService)(nil)
-)
 
 // Save persists (or replaces) an artifact within a run namespace.
 func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (string, error) {
@@ -168,23 +161,23 @@ func (s *ArtifactService) Get(runID, name string) (string, bool) {
 
 // Stamps returns live revisions for the run. Same-name overwrites bump
 // Revision, which is how a later execution detects its own write.
-func (s *ArtifactService) Stamps(runID string) []mcp.ArtifactStamp {
+func (s *ArtifactService) Stamps(runID string) []api.Stamp {
 	var arts []models.Artifact
 	excludeHiddenArtifacts(s.db.For(context.Background()).Select("name", "node_id", "revision").Where("run_id = ?", runID), "name").Find(&arts)
-	out := make([]mcp.ArtifactStamp, 0, len(arts))
+	out := make([]api.Stamp, 0, len(arts))
 	for _, a := range arts {
-		out = append(out, mcp.ArtifactStamp{Name: a.Name, Node: a.NodeID, Revision: a.Revision})
+		out = append(out, api.Stamp{Name: a.Name, Node: a.NodeID, Revision: a.Revision})
 	}
 	return out
 }
 
 // List returns the run's artifact metadata (scoped to the run only).
-func (s *ArtifactService) List(runID string) []mcp.ArtifactInfo {
+func (s *ArtifactService) List(runID string) []api.Info {
 	var arts []models.Artifact
 	excludeHiddenArtifacts(s.db.For(context.Background()).Where("run_id = ?", runID), "name").Find(&arts)
-	out := make([]mcp.ArtifactInfo, 0, len(arts))
+	out := make([]api.Info, 0, len(arts))
 	for _, a := range arts {
-		out = append(out, mcp.ArtifactInfo{Name: a.Name, Node: a.NodeID, Size: a.SizeBytes})
+		out = append(out, api.Info{Name: a.Name, Node: a.NodeID, Size: a.SizeBytes})
 	}
 	return out
 }
@@ -208,8 +201,6 @@ func (s *ArtifactService) Delete(runID, name string) error {
 	}
 	return db.Delete(&existing).Error
 }
-
-var _ mcp.ArtifactDeleter = (*ArtifactService)(nil)
 
 // ByRun returns artifact records for a run (for the API). Content is omitted.
 func (s *ArtifactService) ByRun(runID string) []models.Artifact {
