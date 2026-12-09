@@ -8,6 +8,7 @@
   "api: internal/engine -> internal/project": "Existing caller of an implementation package; move it to the api package through #1653.",
   "api: internal/engine -> internal/run": "Existing caller of an implementation package; move it to the api package through #1653.",
   "api: internal/engine -> internal/run/sharefacts": "Existing caller of an implementation package; move it to the api package through #1653.",
+  "api: internal/engine -> internal/run/visitselection": "Existing caller of an implementation package; move it to the api package through #1653.",
   "api: internal/engine -> internal/share": "Existing caller of an implementation package; move it to the api package through #1653.",
   "api: internal/engine -> internal/share/presentation": "Existing caller of an implementation package; move it to the api package through #1653.",
   "api: internal/engine -> internal/tokenledger/usageinput": "Existing caller of an implementation package; move it to the api package through #1653.",
