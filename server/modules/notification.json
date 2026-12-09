@@ -1,0 +1,20 @@
+{
+  "layer": "domain",
+  "context": "平台通用",
+  "summary": "通知的已读状态与基线",
+  "paths": [
+    "internal/notification",
+    "internal/notification/api",
+    "internal/notification/internal/store"
+  ],
+  "routes": [
+    "/api/notifications"
+  ],
+  "tables": [
+    "NotificationBaseline",
+    "NotificationRead"
+  ],
+  "deps": [
+    "run"
+  ]
+}

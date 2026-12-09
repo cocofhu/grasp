@@ -6,7 +6,7 @@ Workflows and execution. Application orchestration.
 
 ## Responsibilities
 
-Lifecycle coordinates deletions and cleanup across domains. The manifest registers its units of work in `server/modules.json`.
+Lifecycle coordinates deletions and cleanup across domains. The manifest registers its units of work in `server/architecture.json`.
 
 ## Owned tables
 

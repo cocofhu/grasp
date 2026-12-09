@@ -4,7 +4,7 @@
 
 Select the browser exposure for a registered preview, bind it to the
 configured provider, compute its URL, and recognize inbound preview hosts.
-The `platform` module owns the `previewexpose` seam in `server/modules.json`.
+The `platform` module owns the `previewexpose` seam in `server/architecture.json`.
 
 ## Roles
 

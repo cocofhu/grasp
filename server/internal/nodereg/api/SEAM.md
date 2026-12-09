@@ -2,7 +2,7 @@
 
 ## Capability
 
-`internal/nodereg` owns the `node-types` seam in `server/modules.json`.
+`internal/nodereg` owns the `node-types` seam in `server/architecture.json`.
 One ordered registry supplies the specifications used by graph validation,
 the node palette, the manifest generator, and the Engine.
 
@@ -40,7 +40,7 @@ real JSON, database, Agent execution, and recovery cases covered.
 1. Add the persisted node type and a provider implementation for its
    specification and execution.
 2. Register it in `nodereg/module.go`. Add its package to the module and seam
-   entries in `server/modules.json`.
+   entries in `server/modules/nodereg.json` and `server/architecture.json`.
 3. Run the shared contract from the provider test and include the new name in
    the production registry test.
 4. Run `go generate ./internal/nodereg` from `server/` and verify the manifest,

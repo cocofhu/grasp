@@ -4,7 +4,7 @@ This guide accompanies the `release/modules` review for [Discussion #1466](https
 
 ## Review the module boundaries
 
-Use [the module manifest](../../server/modules.json) for layer, route, table and dependency ownership. The [module guide](../content/guide/modules.md) describes where new code belongs. Follow existing contracts from these module notes.
+Use [the module manifests](../../server/modules/) and [architecture manifest](../../server/architecture.json) for layer, route, table and dependency ownership. The [module guide](../content/guide/modules.md) describes where new code belongs. Follow existing contracts from these module notes.
 
 | Owner | Module notes |
 | --- | --- |

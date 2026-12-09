@@ -228,6 +228,42 @@ class PRPolicyTest(unittest.TestCase):
         self.assert_fails(self.run_policy(base, removed)[0], "removed module 'run'")
         self.assert_passes(self.run_policy(base, removed, "arch-exception")[0])
 
+    def write_split(self, manifest):
+        modules = manifest.pop("modules")
+        self.write_json("server/architecture.json", manifest)
+        for name, module in modules.items():
+            self.write_json(f"server/modules/{name}.json", module)
+
+    def test_split_manifests_compare_by_content(self):
+        self.install()
+        self.write_json(MANIFEST, self.manifest())
+        base = self.commit("install policy and manifest")
+        (self.repo / MANIFEST).unlink()
+        self.write_split(self.manifest())
+        split = self.commit("split the manifest")
+        result, report = self.run_policy(base, split)
+        self.assert_passes(result)
+        self.assertNotIn("Module manifest", report)
+        manifest = self.manifest()
+        manifest["modules"]["artifact"]["deps"] = ["run"]
+        manifest["modules"]["run"]["paths"].append("internal/run/api")
+        self.write_split(manifest)
+        head = self.commit("change one module")
+        failed, report = self.run_policy(split, head)
+        self.assert_fails(failed, "'server/modules': changed 'deps' of module 'artifact'", "arch-exception")
+        self.assertIn("`server/modules`: 1 new registrations, 1 changes", report)
+
+    def test_split_manifests_reject_stray_files(self):
+        self.install()
+        self.write_split(self.manifest())
+        base = self.commit("install policy and manifest")
+        self.write_json("server/modules/Not-A-Module.json", {})
+        head = self.commit("add a stray file")
+        self.assert_fails(self.run_policy(base, head, "arch-exception")[0], "expected only <name>.json module manifests")
+        self.write_json(MANIFEST, self.manifest())
+        both = self.commit("restore the single file")
+        self.assert_fails(self.run_policy(base, both, "arch-exception")[0], "remove 'server/modules.json'")
+
     def test_invalid_manifest_fails_even_with_label(self):
         self.install()
         self.write_json(MANIFEST, self.manifest())
@@ -249,7 +285,8 @@ class PRPolicyTest(unittest.TestCase):
             path = path.removesuffix("/**")
             return any(path == entry.rstrip("/") or path.startswith(entry) and entry.endswith("/") for entry in owned)
 
-        paths = [*config["protected_paths"], *config["allowlists"], config["manifest"]["path"]]
+        manifest = config["manifest"]
+        paths = [*config["protected_paths"], *config["allowlists"], manifest["architecture"], manifest["modules"] + "/"]
         paths.append(config["schema_snapshot"].rpartition("/")[0] + "/")
         self.assertEqual([path for path in paths if not covered(path)], [])
 

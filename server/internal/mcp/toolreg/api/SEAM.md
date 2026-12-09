@@ -3,7 +3,7 @@
 ## Capability
 
 Register the declarations and actions exposed by the run-scoped grasp-tool
-JSON-RPC server. The `mcp` module owns `mcp-tools` in `server/modules.json`.
+JSON-RPC server. The `mcp` module owns `mcp-tools` in `server/architecture.json`.
 
 ## Roles
 
@@ -45,7 +45,7 @@ error responses at the server entry point.
 1. Declare the tools in a domain package under `toolreg/provider`. Supply
    their group, localized metadata, and actions with `context.Context` first.
 2. Register the provider from `mcp/module.go` with a typed key and add its
-   directory to the `mcp-tools` seam in `server/modules.json`.
+   directory to the `mcp-tools` seam in `server/architecture.json`.
 3. Run the shared contract from the provider package and include its key
    in the production registry test. Exercise visibility and scoped dispatch
    through JSON-RPC and run archguard.

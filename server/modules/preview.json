@@ -1,0 +1,31 @@
+{
+  "layer": "domain",
+  "context": "产物、预览与工具",
+  "summary": "应用预览、问题与实时会话",
+  "paths": [
+    "internal/preview",
+    "internal/preview/api",
+    "internal/preview/internal/fixture",
+    "internal/preview/internal/store",
+    "internal/preview/schema"
+  ],
+  "routes": [
+    "/api/runs/:id/nodes/:nodeId/live-sessions",
+    "/api/runs/:id/nodes/:nodeId/preview",
+    "/api/runs/:id/nodes/:nodeId/preview-issues",
+    "/live-overlay.js",
+    "/preview/:runId/:nodeId/:port",
+    "/public/approvals/live-discard-all",
+    "/public/approvals/live-sessions"
+  ],
+  "tables": [
+    "LiveSession",
+    "PreviewIssue",
+    "RunPreviewPort"
+  ],
+  "deps": [
+    "agentcatalog",
+    "run",
+    "sandbox"
+  ]
+}

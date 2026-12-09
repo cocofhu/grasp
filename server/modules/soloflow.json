@@ -1,0 +1,46 @@
+{
+  "layer": "app",
+  "context": "Solo 与会话",
+  "summary": "Solo 会话队列与专用沙箱编排",
+  "paths": [
+    "internal/soloflow",
+    "internal/soloflow/api",
+    "internal/soloflow/httpapi",
+    "internal/soloflow/session"
+  ],
+  "routes": [
+    "/api/solo/sessions/:id/chat",
+    "/api/solo/sessions/:id/close",
+    "/api/solo/sessions/:id/model",
+    "/api/solo/sessions/:id/queue",
+    "/api/solo/sessions/:id/restart",
+    "/api/solo/sessions/:id/resume",
+    "/api/solo/sessions/:id/stop",
+    "/api/solo/sessions/:id/turns",
+    "/api/solo/sessions/:id/wake",
+    "/embed-api/solo/:runId/chat",
+    "/embed-api/solo/:runId/model",
+    "/embed-api/solo/:runId/queue",
+    "/embed-api/solo/:runId/turns"
+  ],
+  "tables": [],
+  "deps": [
+    "agentcatalog",
+    "artifact",
+    "chatcmd",
+    "chatsession",
+    "history",
+    "mcp",
+    "modelconfig",
+    "project",
+    "reference",
+    "reporting",
+    "run",
+    "runtime",
+    "sandbox",
+    "sandboxops",
+    "solo",
+    "visitmodel",
+    "workspacechanges"
+  ]
+}

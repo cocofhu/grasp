@@ -12,7 +12,7 @@ func TestBoundaryRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	var m manifest
-	if err := readJSON(os.DirFS(root), "modules.json", &m); err != nil {
+	if err := readManifest(os.DirFS(root), &m); err != nil {
 		t.Fatal(err)
 	}
 	got := inspect(t, root, m, nil, "./internal/...")

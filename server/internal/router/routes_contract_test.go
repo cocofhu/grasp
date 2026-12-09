@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
@@ -38,8 +39,12 @@ func TestRoutesContract(t *testing.T) {
 			Routes []string `json:"routes"`
 		} `json:"modules"`
 	}
-	if err := json.Unmarshal(readContractFile(t, "../../modules.json"), &manifest); err != nil {
-		t.Fatalf("modules.json: %v", err)
+	modules, err := buildmanifest.ModulesJSON(os.DirFS("../.."), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(modules, &manifest); err != nil {
+		t.Fatalf("module manifests: %v", err)
 	}
 	prefixes := make(map[string]string)
 	for _, owner := range slices.Sorted(maps.Keys(manifest.Modules)) {

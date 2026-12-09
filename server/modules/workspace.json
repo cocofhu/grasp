@@ -1,0 +1,22 @@
+{
+  "layer": "domain",
+  "context": "平台通用",
+  "summary": "工作区、设置与变量",
+  "paths": [
+    "internal/workspace",
+    "internal/workspace/api",
+    "internal/workspace/internal/store",
+    "internal/workspace/workspacetest"
+  ],
+  "routes": [
+    "/api/settings",
+    "/api/workspace"
+  ],
+  "tables": [
+    "Setting",
+    "Workspace"
+  ],
+  "deps": [
+    "tokenledger"
+  ]
+}

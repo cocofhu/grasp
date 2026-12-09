@@ -6,7 +6,7 @@ text. Prefer relative links to files or package directories in the repository.
 
 Place the file at `server/internal/<module>/MODULE.md`. A module registered at
 `plugins/<module>/server` keeps its description in that package directory.
-Refresh both marked sections from [the module manifest](../../server/modules.json)
+Refresh both marked sections from [the module manifest](../../server/modules/) `server/modules/<name>.json`
 by running this command from `server/`.
 
 ```sh

@@ -121,12 +121,12 @@ func (s Selection) LoadPlugins(root string) ([]Plugin, error) {
 		Modules map[string]json.RawMessage `json:"modules"`
 		Seams   map[string]json.RawMessage `json:"seams"`
 	}
-	data, err := os.ReadFile(filepath.Join(root, "server", "modules.json"))
+	data, err := ModulesJSON(os.DirFS(filepath.Join(root, "server")), ".")
 	if err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(data, &contract); err != nil {
-		return nil, fmt.Errorf("decode server/modules.json: %w", err)
+		return nil, fmt.Errorf("decode the module manifests: %w", err)
 	}
 	plugins := make([]Plugin, 0, len(s.Plugins))
 	for _, name := range s.Plugins {

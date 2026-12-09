@@ -1,0 +1,15 @@
+{
+  "layer": "app",
+  "context": "Solo 与会话",
+  "summary": "对话队列、取消与重连",
+  "paths": [
+    "internal/chatsession"
+  ],
+  "routes": [
+    "/api/runs/:id/nodes/:nodeId/queue"
+  ],
+  "tables": [
+    "ChatPendingTurn"
+  ],
+  "deps": []
+}

@@ -42,6 +42,20 @@ class CodeHealthTests(unittest.TestCase):
         self.write("old.txt", "Outside the window\n")
         self.commit("2026-07-01", "baseline")
 
+    def test_reads_split_manifests_and_the_older_single_file(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import code_health
+
+        legacy = self.git("rev-parse", "HEAD")
+        (self.root / MANIFEST).unlink()
+        self.write("server/architecture.json", json.dumps({"layers": []}))
+        for name, module in self.modules.items():
+            self.write(f"server/modules/{name}.json", json.dumps(module))
+        self.commit("2026-12-01", "split the manifest")
+        self.assertEqual(code_health.manifest_modules(self.root, legacy), self.modules)
+        self.assertEqual(code_health.manifest_modules(self.root, "HEAD"), self.modules)
+        self.assertEqual(code_health.manifest_modules(self.root), self.modules)
+
     def git(self, *args, on_date="2026-12-07"):
         timestamp = f"{on_date}T12:00:00Z"
         return subprocess.check_output(

@@ -7,18 +7,18 @@ order: 45
 keywords: [模块, modules, 包, package, server/internal, engine, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
-本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `server/modules.json` 为准。
+本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `server/modules/` 中各模块的清单和 `server/architecture.json` 为准。
 
 ![Web 前端经 HTTP 连接服务端，服务端通过 sandbox-gateway、WSP/1 和 SSH 调用沙箱内的 backend，沙箱回连服务端的 MCP。](/assets/help/modules-zh.svg)
 
 ## 依赖规则 {#rules}
 
-- 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在 `server/modules.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
+- 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在 `server/modules/<模块>.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
 - 节点类型以 Go 侧的 `nodereg` 为准。`cmd/gen-nodereg` 生成 `web/src/data/nodeManifest.generated.json`，前端画布读这份清单，不另写一套。
 - 对话状态以服务端为准。前端只按 `chatsession` 推送的状态绘制，断线重连后从服务端重建，不在页面上猜测回合结果。
 - 沙箱 backend 也按层分开：`handler` 不持有队列，`service` 不关心具体 CLI 协议，新增 Agent 传输方式只改 `provider` 一层。
 
-`server/internal/archguard` 读取 `server/modules.json`。存量白名单的每项都记录保留原因和清理它的 issue，条目失效时要删除。
+`server/internal/archguard` 读取 `server/modules/` 中每个模块的清单和 `server/architecture.json`。存量白名单的每项都记录保留原因和清理它的 issue，条目失效时要删除。
 
 | # | 检查 | 约束 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ### HTTP 契约 {#http-contract}
 
-模块可通过 `server/modules.json` 的 `routes` 声明负责的 HTTP 路径前缀，例如 `/api/artifacts` 或 `/api/runs/:id/artifacts`。路由守卫按路径段选择最长的匹配前缀，并要求每条实际注册的路由都有唯一归属。`server/openapi.yaml` 中每个 operation 的 tag 使用对应的模块名，Gin 参数（如 `:id`）在规范中写为 `{id}`。
+模块可通过 `server/modules/<模块>.json` 的 `routes` 声明负责的 HTTP 路径前缀，例如 `/api/artifacts` 或 `/api/runs/:id/artifacts`。路由守卫按路径段选择最长的匹配前缀，并要求每条实际注册的路由都有唯一归属。`server/openapi.yaml` 中每个 operation 的 tag 使用对应的模块名，Gin 参数（如 `:id`）在规范中写为 `{id}`。
 
 新增路由时一并补齐 OpenAPI。随模块迁移补齐既有接口时，删除 `server/internal/router/route_allowlist.json` 中对应的条目。WebSocket 帧和 SSE 事件继续由 JSON 快照固定。
 
@@ -55,7 +55,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 定义包提供按具名字符串类型登记的 `Registry`。在组合根或所属模块的 `module.go` 普通函数中显式调用 `Registry.Register`，由编译链接确定可用实现。archguard 会报告 `init()` 中的登记。使用原有配置项和默认值选择提供者，无选择配置的能力继续显式装配。守卫按定义包的 Go 类型识别源码中对 `Registry.Register` 的直接使用，并报告 `init()` 与包级初始化中的使用。
 
-在 `server/modules.json` 顶层的 `seams` 对象中，以扩展点名称为键登记 `definition`、`providers` 和原有配置项 `config`。包目录相对于 `server/`，所属模块由 `definition` 的归属确定。到定义包读取 `SEAM.md`，其中列有提供者、调用方、配置、契约测试和新增实现的步骤。
+在 `server/architecture.json` 的 `seams` 对象中，以扩展点名称为键登记 `definition`、`providers` 和原有配置项 `config`。包目录相对于 `server/`，所属模块由 `definition` 的归属确定。到定义包读取 `SEAM.md`，其中列有提供者、调用方、配置、契约测试和新增实现的步骤。
 
 每个提供者都调用 `<扩展点>test.RunContractTests(t, newProvider)`，另设测试核对所有已登记名称均有对应的契约测试。尚未迁移的能力可从下表给出的现有入口查找，定义包就位后按其 `SEAM.md` 操作。参见 [SEAM.md 模板](https://github.com/cocofhu/grasp/blob/main/docs/dev/seam-template.md)及 [formatter 最小示例](https://github.com/cocofhu/grasp/blob/main/server/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md)。
 
@@ -75,7 +75,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ## 服务端 {#server}
 
-`server/` 使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。`cmd/server` 是组合根，负责以下各层的装配。`server/modules.json` 记录各模块的目录归属和允许依赖。
+`server/` 使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。`cmd/server` 是组合根，负责以下各层的装配。`server/modules/` 记录各模块的目录归属和允许依赖。
 
 ### 入口与接入层 {#server-entry}
 
@@ -169,7 +169,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | --- | --- |
 | 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
 | 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi.yaml`。 |
-| 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `modules.json` 的 `unitsOfWork`。 |
+| 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `server/architecture.json` 的 `unitsOfWork`。 |
 | 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `modelrouting.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
 | 加一个节点类型 | 在 `nodereg/provider` 提供规格和执行逻辑，由 `nodereg/module.go` 登记。前端清单由 `cmd/gen-nodereg` 生成。 [节点类型 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/nodereg/api/SEAM.md) |
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |

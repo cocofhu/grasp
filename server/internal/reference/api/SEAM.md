@@ -4,7 +4,7 @@
 
 Search, resolve, describe, pin and read a reference within its authorized
 conversation or workflow scope. The `reference` module owns the
-`reference-sources` seam in `server/modules.json`.
+`reference-sources` seam in `server/architecture.json`.
 
 ## Roles
 
@@ -46,7 +46,7 @@ legacy references, and Solo history authorization.
 1. Create a source package and declare its target handling, search lane,
    display policy, and data operation bindings.
 2. Register its named kind in `plugins/reference/server/module.go` and list the provider in
-   `server/modules.json`. Run the shared contract from the source package and
+   `server/modules/reference.json` and `server/architecture.json`. Run the shared contract from the source package and
    include its kind in the registry test.
 3. Add the corresponding entry in
    `plugins/reference/web/source/index.ts` and its provider file. Verify the

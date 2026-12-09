@@ -18,6 +18,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -26,7 +27,8 @@ import (
 	"golang.org/x/net/html"
 )
 
-const manifestPath = "server/modules.json"
+// manifestPath names the module manifests in messages.
+const manifestPath = "server/modules"
 
 var updateModuleDocs = flag.Bool("update-module-docs", false, "refresh manifest blocks in MODULE.md files")
 
@@ -96,7 +98,7 @@ func TestModuleDocumentation(t *testing.T) {
 }
 
 func documentationFiles(repo fs.FS) (map[string]*moduleEntry, error) {
-	data, err := fs.ReadFile(repo, manifestPath)
+	data, err := buildmanifest.ModulesJSON(repo, "server")
 	if err != nil {
 		return nil, err
 	}

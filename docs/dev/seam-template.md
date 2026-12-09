@@ -8,7 +8,7 @@ English. Follow the repository's i18n rules for user-facing text. See the
 ## Capability
 
 State what callers can do and which behavior every implementation shares.
-Name the owning module and the `server/modules.json` entry under `seams`.
+Name the owning module and the `server/architecture.json` entry under `seams`.
 
 ## Roles
 
@@ -41,7 +41,7 @@ cases describe guarantees the existing providers already meet.
 2. Register the provider explicitly from the composition root or owning
    module's `module.go` with the definition's `Registry.Register` method.
    Add the provider package to the seam's `providers` in
-   `server/modules.json`, keeping `definition` and `providers` directories
+   `server/architecture.json`, keeping `definition` and `providers` directories
    relative to `server/` and `config` aligned with the existing selection key.
 3. Run the shared contract from the provider's test and include its registered
    key in the coverage test. Use the same cases for all providers.

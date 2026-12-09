@@ -1,0 +1,10 @@
+{
+  "layer": "app",
+  "context": "Solo 与会话",
+  "summary": "对话命令解析及执行约定",
+  "paths": [
+    "internal/chatcmd"
+  ],
+  "tables": [],
+  "deps": []
+}
