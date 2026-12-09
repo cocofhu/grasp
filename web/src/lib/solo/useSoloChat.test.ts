@@ -328,7 +328,7 @@ describe('useSoloChat', () => {
 
     it('opens on the latest page and prepends older pages on request', async () => {
       const { chat, app } = await opened({ messages: range(4, 7), hasMore: true })
-      expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 40)
+      expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 20)
       expect(ids(chat)).toEqual(['m4', 'm5', 'm6', 'm7'])
       expect(chat.hasOlder.value).toBe(true)
 
@@ -337,7 +337,7 @@ describe('useSoloChat', () => {
       const loading = chat.loadOlder()
       expect(chat.loadingOlder.value).toBe(true)
       void chat.loadOlder()
-      expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 40, 'm4')
+      expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 20, 'm4')
       release({ messages: range(0, 3), hasMore: false })
       await loading
       expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(2)
