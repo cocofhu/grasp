@@ -1,0 +1,39 @@
+package session
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+)
+
+// SoloError is the API error used by the Solo service.
+type SoloError = apperr.Error
+
+func soloErr(status int, code apperr.Code, format string, args ...any) error {
+	return apperr.New(status, code, fmt.Sprintf(format, args...), nil)
+}
+
+func soloErrParams(status int, code apperr.Code, format string, params map[string]any, args ...any) error {
+	return apperr.New(status, code, fmt.Sprintf(format, args...), params)
+}
+
+func agentNotFound(name string) error {
+	return soloErrParams(http.StatusBadRequest, apperr.AgentNotFound, "agent %q not found", map[string]any{"agent": name}, name)
+}
+
+func sessionClosed() error {
+	return soloErr(http.StatusConflict, apperr.SessionClosed, "session is closed; restart it first")
+}
+
+func modelNotInConfiguration() error {
+	return apperr.NewModelNotInConfiguration()
+}
+
+func modelUnavailable() error {
+	return apperr.NewModelUnavailable()
+}
+
+func reasoningEffortUnavailable() error {
+	return apperr.NewReasoningEffortUnavailable()
+}

@@ -255,7 +255,7 @@ func captureActiveVisitModel(t *testing.T, contract *m4HTTPContract) {
 	}
 	seedM4HTTPRows(t, hn, &sb)
 	hn.fg.SetStatus(sb.Name, "running")
-	if _, err := hn.h.Eng.EnqueueClarifyTurnAs("", runID, nodeID, "hold this running turn", nil, nil); err != nil {
+	if _, err := hn.engine().EnqueueClarifyTurnAs("", runID, nodeID, "hold this running turn", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	select {

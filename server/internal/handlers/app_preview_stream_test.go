@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
 )
@@ -49,7 +49,7 @@ func TestPreviewMainTailKeepsHistoryImmutableAndSkipsUnchangedPrefix(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	live := &services.SoloPreviewMessage{ID: "live:current-user", Role: "assistant", Content: "First words"}
+	live := &solosession.SoloPreviewMessage{ID: "live:current-user", Role: "assistant", Content: "First words"}
 	first, err := seed.withLive(live, true)
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestPreviewMainErrorsKeepTheirHTTPStatus(t *testing.T) {
 }
 
 func TestPreviewSoloPartsDoNotDuplicateThoughtAndTools(t *testing.T) {
-	row := previewSoloRow(lang.ZH, services.SoloPreviewMessage{ID: "reply", Role: "assistant", Content: "Done", Events: []json.RawMessage{
+	row := previewSoloRow(lang.ZH, solosession.SoloPreviewMessage{ID: "reply", Role: "assistant", Content: "Done", Events: []json.RawMessage{
 		json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"Thinking"}}}`),
 		json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"read","title":"read_file","status":"completed"}}`),
 		json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"Done"}}}`),
@@ -182,7 +182,7 @@ func BenchmarkPreviewMainLiveTail(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				live := &services.SoloPreviewMessage{ID: "live:current-user", Role: "assistant"}
+				live := &solosession.SoloPreviewMessage{ID: "live:current-user", Role: "assistant"}
 				b.ReportAllocs()
 				b.ResetTimer()
 				var bytes int

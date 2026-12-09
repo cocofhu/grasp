@@ -15,8 +15,8 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/run/sharefacts"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
@@ -40,7 +40,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if h.GateShare == nil || h.Preview == nil || h.MCP == nil {
+	if h.AppPreviewShares == nil || h.Preview == nil || h.MCP == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewUnavailable, "preview unavailable", nil))
 		return
 	}
@@ -59,7 +59,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 			writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "solo unavailable", nil))
 			return
 		}
-		sb, err := h.Solo.ResourceSandbox(runID, user)
+		sb, err := h.Solo.SandboxResources(runID, user)
 		if err != nil {
 			writeError(c, err)
 			return
@@ -75,7 +75,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		return
 	}
 	if c.Request.Method == http.MethodDelete {
-		if err := h.GateShare.AppPreviews.RevokeAppPreview(c.Request.Context(), runID, nodeID, sb.ID, body.Port, body.ChatMode); err != nil {
+		if err := h.AppPreviewShares.RevokeAppPreview(c.Request.Context(), runID, nodeID, sb.ID, body.Port, body.ChatMode); err != nil {
 			writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewShareRevokeFailed, "The preview link could not be revoked", nil))
 			return
 		}
@@ -95,7 +95,7 @@ func (h *Handlers) ManageAppPreviewShare(c *gin.Context) {
 		}
 		iteration = state.Iteration
 	}
-	result, err := h.GateShare.AppPreviews.CreateAppPreview(c.Request.Context(), runID, nodeID, sb.ID, body.Port, iteration, body.ChatMode, user, h.shareOrigin(c))
+	result, err := h.AppPreviewShares.CreateAppPreview(c.Request.Context(), runID, nodeID, sb.ID, body.Port, iteration, body.ChatMode, user, h.shareOrigin(c))
 	if err != nil {
 		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewShareCreateFailed, "The preview link could not be created", nil))
 		return
@@ -139,7 +139,7 @@ func (h *Handlers) sharedAppPreviewSandbox(link *shareapi.Link) (sandboxapi.Prev
 }
 
 func (h *Handlers) publicAppShare(c *gin.Context) (*shareapi.Link, sandboxapi.PreviewBinding) {
-	if h.GateShare == nil {
+	if h.AppPreviewShares == nil {
 		writeLegacyError(c, errShareUnavailable, "unavailable", nil)
 		return nil, sandboxapi.PreviewBinding{}
 	}
@@ -148,10 +148,10 @@ func (h *Handlers) publicAppShare(c *gin.Context) (*shareapi.Link, sandboxapi.Pr
 		return nil, sandboxapi.PreviewBinding{}
 	}
 	token := c.GetHeader(headerShareToken)
-	link, ok := h.GateShare.AppPreviews.LookupAppPreview(c.Request.Context(), token)
+	link, ok := h.AppPreviewShares.LookupAppPreview(c.Request.Context(), token)
 	if !ok && h.Embed != nil {
 		if claims, found := h.Embed.LookupSession(c.Request.Context(), token); found && claims.Kind == shareapi.EmbedAppPreview {
-			link, ok = h.GateShare.AppPreviews.LookupAppPreviewByHash(c.Request.Context(), claims.ShareTokenHash)
+			link, ok = h.AppPreviewShares.LookupAppPreviewByHash(c.Request.Context(), claims.ShareTokenHash)
 			ok = ok && link.RunID == claims.RunID && link.NodeID == claims.NodeID
 		}
 	}
@@ -170,7 +170,7 @@ func (h *Handlers) PublicAppPreviewOpen(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketTicket) {
 		return
 	}
-	if h.GateShare == nil || h.Embed == nil {
+	if h.AppPreviewShares == nil || h.Embed == nil {
 		writeLegacyError(c, errShareUnavailable, "unavailable", nil)
 		return
 	}
@@ -178,7 +178,7 @@ func (h *Handlers) PublicAppPreviewOpen(c *gin.Context) {
 		writePublicError(c, errPublicCSRF, nil)
 		return
 	}
-	link, ok := h.GateShare.AppPreviews.LookupAppPreview(c.Request.Context(), c.GetHeader(headerShareToken))
+	link, ok := h.AppPreviewShares.LookupAppPreview(c.Request.Context(), c.GetHeader(headerShareToken))
 	if !ok {
 		writeError(c, errShareLinkInactive)
 		return
@@ -273,10 +273,10 @@ type sharedPreviewRow struct {
 }
 
 type previewChatMessage struct {
-	Text        string                    `json:"text"`
-	Annotations []models.ReactAnnotation  `json:"annotations"`
-	Images      []models.PromptImage      `json:"images"`
-	References  []services.ReferenceInput `json:"references"`
+	Text        string                   `json:"text"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	Images      []models.PromptImage     `json:"images"`
+	References  []refapi.ReferenceInput  `json:"references"`
 }
 
 func (m *previewChatMessage) normalize() bool {
@@ -364,10 +364,10 @@ func (h *Handlers) PublicAppPreviewMainChat(c *gin.Context) {
 }
 
 func (h *Handlers) activeAppPreviewTicket(ctx context.Context, claims *shareapi.PreviewTicket) (*shareapi.Link, sandboxapi.PreviewBinding) {
-	if claims == nil || claims.Purpose != shareapi.PurposeAPI || h.GateShare == nil {
+	if claims == nil || claims.Purpose != shareapi.PurposeAPI || h.ShareApprovals == nil {
 		return nil, sandboxapi.PreviewBinding{}
 	}
-	link, err := h.GateShare.Approval.LoadLinkByTokenHash(ctx, claims.TokenHash)
+	link, err := h.ShareApprovals.LoadLinkByTokenHash(ctx, claims.TokenHash)
 	if err != nil || link == nil || link.Kind != shareapi.KindAppPreview ||
 		link.RevokedAt != nil || link.UsedAt != nil || !time.Now().Before(link.ExpiresAt) ||
 		link.RunID != claims.RunID || link.NodeID != claims.NodeID || link.PreviewPort != claims.Port {

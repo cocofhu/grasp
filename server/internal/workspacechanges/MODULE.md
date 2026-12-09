@@ -35,12 +35,15 @@ None.
 
 The composition root supplies the Run change-enabled read and the owner row locks for Run and Solo. Baseline setup reads the flag first, then locks the owner and reserves the baseline in the existing transaction. Baseline saves and snapshot publication lock the same owner in their respective existing transactions. Lists filter by generation. Files in a saved snapshot use owner and snapshot ID for authorization. Archive publication retains the last two queryable records. Archive deletion and garbage enqueue use one transaction.
 
-Run and Solo bind `OwnerDeleter` to their existing delete transactions. It locks the owner and reads archive IDs, deletes file content, snapshots, and baselines, then queues archive cleanup. The Run deletion unit of work in #1474 uses this contract.
+The Lifecycle Run removal unit of work supplies its transaction in the context passed to `OwnerDeleter`. Solo supplies its already-bound transaction. Cleanup locks the owner, reads archive IDs, deletes file content, snapshots, and baselines, then queues archive cleanup.
 
 ## In-process state
 
-Captures share a concurrency budget and publish serially per owner. The composition root starts the archive cleanup loop and stops it with the existing shutdown context. Refresh cancels with its request. End-of-turn capture uses a separate cancellation lifetime bounded by a timeout.
+Captures share a concurrency budget and publish serially per owner. Module
+`Start` collects archives immediately and then every minute. Module `Stop`
+cancels the cleanup loop at the existing drain boundary. Refresh cancels with
+its request. End-of-turn capture uses a separate lifetime bounded by a timeout.
 
 ## Tests
 
-Run `go test ./internal/workspacechanges/...` from `server/`. SQLite and the in-memory implementation run the same query contract. Module tests cover archive retention and baseline recovery from a separate clone. HTTP goldens and Run/Solo deletion rollback tests live in `internal/handlers` and `internal/services`.
+Run `go test ./internal/workspacechanges/...` from `server/`. SQLite and the in-memory implementation run the same query contract. Module tests cover archive retention, baseline recovery from a separate clone, and rollback when Run or Solo deletion fails. The HTTP goldens live in `internal/handlers`.

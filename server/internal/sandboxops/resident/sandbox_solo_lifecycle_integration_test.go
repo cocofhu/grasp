@@ -5,9 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/services"
-
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
@@ -24,7 +23,7 @@ func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	view, err := solo.Create(ctx, "alice", services.SoloCreateInput{AgentName: agent.Name})
+	view, err := solo.Create(ctx, "alice", solosession.SoloCreateInput{AgentName: agent.Name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +48,7 @@ func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if err := sbx.skills.Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := solo.Create(ctx, "alice", services.SoloCreateInput{AgentName: agent.Name})
+	fresh, err := solo.Create(ctx, "alice", solosession.SoloCreateInput{AgentName: agent.Name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +82,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	v, err := solo.Create(ctx, "alice", services.SoloCreateInput{AgentName: "agentA", Repos: []services.SoloRepoChoice{{ProjectID: p.ID}}, Text: "hello there"})
+	v, err := solo.Create(ctx, "alice", solosession.SoloCreateInput{AgentName: "agentA", Repos: []solosession.SoloRepoChoice{{ProjectID: p.ID}}, Text: "hello there"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

@@ -6,7 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gin-gonic/gin"
 )
 
@@ -72,7 +72,7 @@ func (h *Handlers) workflowReferenceScope(user, workflowID string) (refapi.Scope
 			}
 		}
 	}
-	return services.ReferenceScope(user, h.firstClarifyAgent(wf.Graph), repos), true
+	return solosession.ReferenceScope(user, h.firstClarifyAgent(wf.Graph), repos), true
 }
 
 // firstClarifyAgent walks the graph from its start and returns the Agent of
@@ -126,12 +126,12 @@ func (h *Handlers) runReferenceScope(user, runID, nodeID string) (refapi.Scope, 
 			}
 		}
 	}
-	return services.ReferenceScope(user, models.AgentProfile(node.Config), run.Repos), true
+	return solosession.ReferenceScope(user, models.AgentProfile(node.Config), run.Repos), true
 }
 
 // prepareRunReferences validates the @ picks of a run chat message for the
 // signed-in sender. It writes the error response and reports false on failure.
-func (h *Handlers) prepareRunReferences(c *gin.Context, runID, nodeID string, inputs []services.ReferenceInput) ([]models.MessageReference, bool) {
+func (h *Handlers) prepareRunReferences(c *gin.Context, runID, nodeID string, inputs []refapi.ReferenceInput) ([]models.MessageReference, bool) {
 	if len(inputs) == 0 {
 		return nil, true
 	}

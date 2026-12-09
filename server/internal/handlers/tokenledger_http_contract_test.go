@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/run/runtest"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -146,7 +146,7 @@ func TestLedgerReportingHTTPContracts(t *testing.T) {
 
 func TestLedgerSoloTaskHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	setLedgerHTTPPricing(t, hn)
 	stamp := ledgerContractTime
 	seedLedgerHTTPSamples(t, hn,

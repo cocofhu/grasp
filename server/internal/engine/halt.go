@@ -9,20 +9,36 @@ import (
 // in flight requeue their run at the next node boundary (see execute), and
 // agent sandboxes keep running so the next process can reattach them.
 func (e *Engine) Halt() {
+	e.halt(true)
+}
+
+func (e *Engine) halt(report bool) {
 	e.haltMu.Lock()
 	e.halted = true
 	e.haltMu.Unlock()
-	log.Info().Msg("scheduler halted")
+	if report {
+		log.Info().Msg("scheduler halted")
+	}
 }
 
 // Close halts admission and stops the dispatcher goroutine. Safe to call more
 // than once. Tests should Close engines so leftover dispatch loops do not keep
 // polling a closed *sql.DB after the case ends.
-func (e *Engine) Close() {
-	e.stopOnce.Do(func() {
-		e.Halt()
-		close(e.stop)
-	})
+func (e *Engine) Close() { e.stopLifecycle(true) }
+
+// Stop ends scheduling and visitor polling after admission has been drained.
+func (e *Engine) Stop() { e.stopLifecycle(false) }
+
+func (e *Engine) stopLifecycle(reportHalt bool) {
+	e.lifecycleMu.Lock()
+	defer e.lifecycleMu.Unlock()
+	if e.stopped {
+		return
+	}
+	e.stopped = true
+	e.halt(reportHalt)
+	close(e.stop)
+	e.visitorTickers.Stop()
 }
 
 // IsHalted reports whether the scheduler is stopped for shutdown.

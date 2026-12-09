@@ -14,7 +14,7 @@ import (
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gorilla/websocket"
 )
 
@@ -87,7 +87,7 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 
 func TestProductionSandboxACPClipboardRequiresSoloOwner(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
 	defer platform.Close()
 	var calls atomic.Int32

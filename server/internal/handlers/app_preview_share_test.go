@@ -11,6 +11,7 @@ import (
 	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -18,7 +19,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 )
@@ -107,7 +107,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 				ConfigurationID: "private-recorded-configuration", StartedAt: time.Now().Add(-2 * time.Second)}
 			usage := &models.TokenUsage{InputTokens: 123, OutputTokens: 45}
 			if solo {
-				hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+				hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 				if err := hn.db.Create(&models.SoloSession{ID: sb.ThreadID, UserID: "admin", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 					t.Fatal(err)
 				}
@@ -421,7 +421,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 				}
 			}
 			if name == "clarify" {
-				if _, err := hn.h.Eng.EnqueueClarifyTurnAs("", runID, nodeID, "first cancellable", nil, nil); err != nil {
+				if _, err := hn.engine().EnqueueClarifyTurnAs("", runID, nodeID, "first cancellable", nil, nil); err != nil {
 					t.Fatal(err)
 				}
 				select {
@@ -429,7 +429,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 				case <-time.After(3 * time.Second):
 					t.Fatal("clarify did not start")
 				}
-				if _, err := hn.h.Eng.EnqueueClarifyTurnAs("", runID, nodeID, "next cancellable", nil, nil); err != nil {
+				if _, err := hn.engine().EnqueueClarifyTurnAs("", runID, nodeID, "next cancellable", nil, nil); err != nil {
 					t.Fatal(err)
 				}
 				getTurn := func() string {

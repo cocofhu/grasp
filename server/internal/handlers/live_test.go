@@ -168,6 +168,7 @@ func TestPublicLiveChatBeginUsesSharePermission(t *testing.T) {
 					Variants: []models.LiveVariant{{N: 1}}})
 				provider := &livePermissionProvider{reports: make(chan error, 1)}
 				eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
+				eng.Start()
 				provider.eng = eng
 				h.h.Eng = eng
 				t.Cleanup(eng.Close)
@@ -271,6 +272,7 @@ func TestChatLiveGenerateThroughAuthenticatedAndEmbedReplies(t *testing.T) {
 				seedDirectPreview(t, h, runID, nodeID)
 				provider := &chatLiveProvider{calls: make(chan chatLiveCall, 1)}
 				eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
+				eng.Start()
 				eng.SetBlobStore(blob.NewMemory())
 				provider.eng = eng
 				h.h.Eng = eng
