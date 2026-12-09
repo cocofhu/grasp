@@ -83,8 +83,9 @@ func (s *Store) SaveHead(head *api.Definition) error {
 	return s.db.For(context.Background()).Save((*WorkflowDef)(head)).Error
 }
 
-func (s *Store) TouchLastRun(id string, now time.Time) error {
-	return s.db.For(context.Background()).Model(&WorkflowDef{}).Where("id = ?", id).Update("last_run_at", now).Error
+// TouchLastRun records the start time in the caller's transaction.
+func (s *Store) TouchLastRun(ctx context.Context, id string, now time.Time) error {
+	return s.db.For(ctx).Model(&WorkflowDef{}).Where("id = ?", id).Update("last_run_at", now).Error
 }
 
 // ClearProjectDefaults removes the repository from each workflow in the caller's transaction.

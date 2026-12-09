@@ -7,6 +7,7 @@
     "root"
   ],
   "unitsOfWork": [
+    "internal/engine/start_run.go#Engine.createQueuedRun",
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
     "internal/lifecycle/project.go#ProjectRemoval.RemoveProject",
     "internal/lifecycle/run.go#RunRemoval.RemoveRun",

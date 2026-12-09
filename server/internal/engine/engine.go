@@ -8,7 +8,6 @@ package engine
 import (
 	"sync"
 	"sync/atomic"
-	"time"
 
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
 
@@ -38,7 +37,7 @@ import (
 type workflowLaunchCatalog interface {
 	Head(id string) (workflowapi.Definition, error)
 	Version(id string, version int) (workflowapi.Version, error)
-	TouchLastRun(tx *gorm.DB, id string, at time.Time) error
+	workflowapi.LastRunRecorder
 }
 
 // Engine orchestrates workflow runs.
