@@ -1,0 +1,517 @@
+/auth/setup:
+  parameters:
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  get:
+    operationId: getIdentitySetupStatus
+    tags: [identity]
+    summary: Read first-run setup status
+    security: []
+    responses:
+      '200':
+        description: Whether this installation still needs initial setup.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentitySetupStatus'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: Installation state was not found (account_not_found).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503': {$ref: '#/components/responses/IdentityAuthUnavailable'}
+  post:
+    operationId: completeIdentitySetup
+    tags: [identity]
+    summary: Complete first-run setup and sign in
+    description: "Initializes the installation, creates its first administrator and starts that account\u2019s browser\
+      \ session."
+    security: []
+    parameters:
+    - {$ref: '#/components/parameters/IdentityForwardedProto'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/IdentitySetupRequest'}
+    responses:
+      '201': {$ref: '#/components/responses/IdentityLoginResult'}
+      '400':
+        description: The body, username or password is invalid (request_invalid, invalid_username or invalid_password).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401':
+        description: The setup code is invalid or expired (invalid_setup_code).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: Installation state was not found (account_not_found).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '409':
+        description: Setup is already complete (setup_complete).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
+      '429': {$ref: '#/components/responses/IdentityAuthRateLimited'}
+      '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
+/auth/login:
+  parameters:
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  post:
+    operationId: loginIdentity
+    tags: [identity]
+    summary: Start a browser session
+    description: The response includes a validated same-origin path in redirect. It does not issue an HTTP redirect.
+    security: []
+    parameters:
+    - {$ref: '#/components/parameters/IdentityForwardedProto'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/IdentityLoginRequest'}
+    responses:
+      '200': {$ref: '#/components/responses/IdentityLoginResult'}
+      '400': {$ref: '#/components/responses/IdentityInvalidAuthJSON'}
+      '401':
+        description: The credentials do not identify an active account (invalid_credentials).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
+      '429': {$ref: '#/components/responses/IdentityAuthRateLimited'}
+      '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
+/auth/logout:
+  parameters:
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  post:
+    operationId: logoutIdentity
+    tags: [identity]
+    summary: End browser sessions presented by this request
+    description: Reads the cf_session cookies when present, revokes their server-side sessions and expires the browser
+      cookie.
+    security: []
+    parameters:
+    - {$ref: '#/components/parameters/IdentityForwardedProto'}
+    responses:
+      '200':
+        description: Logout is idempotent, including without a valid browser session.
+        headers: {Set-Cookie: {$ref: '#/components/headers/IdentityClearSessionCookies'}}
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [ok]}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+/auth/me:
+  parameters:
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  get:
+    operationId: getIdentitySession
+    tags: [identity]
+    summary: Read the current browser session
+    security:
+    - {WorkspaceSession: []}
+    responses:
+      '200':
+        description: Current account, current administrator status and session expiry.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentitySession'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+/auth/password:
+  parameters:
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  put:
+    operationId: changeIdentityPassword
+    tags: [identity]
+    summary: Change the password of the current account
+    security:
+    - {WorkspaceSession: []}
+    parameters:
+    - {$ref: '#/components/parameters/IdentityForwardedProto'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/IdentityPasswordChange'}
+    responses:
+      '204':
+        description: Password changed and existing sessions revoked. No response body.
+        headers: {Set-Cookie: {$ref: '#/components/headers/IdentityClearSessionCookie'}}
+      '400':
+        description: The body is invalid, the current password is incorrect, or the new password is invalid (request_invalid,
+          current_password_incorrect or invalid_password).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403':
+        description: The browser origin check failed or the actor is no longer authorized (cross_origin_session_request
+          or access_denied).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
+      '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
+      '429': {$ref: '#/components/responses/IdentityAuthRateLimited'}
+      '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
+/admin/accounts:
+  parameters:
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  get:
+    operationId: listIdentityAccounts
+    tags: [identity]
+    summary: List workspace accounts
+    description: Requires an administrator session.
+    security:
+    - {WorkspaceSession: []}
+    responses:
+      '200':
+        description: Accounts sorted by username. An empty result is an array.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/IdentityAccount'}
+            example: []
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/IdentityAdminForbidden'}
+      '503': {$ref: '#/components/responses/IdentityAuthUnavailable'}
+  post:
+    operationId: createIdentityAccount
+    tags: [identity]
+    summary: Create a workspace account
+    description: Requires an administrator session.
+    security:
+    - {WorkspaceSession: []}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/IdentityAccountCreate'}
+    responses:
+      '201':
+        description: Created account.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityAccount'}
+      '400':
+        description: The body, username or password is invalid (request_invalid, invalid_username or invalid_password).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/IdentityAdminForbidden'}
+      '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
+      '409':
+        description: The username is already in use (account_exists).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
+      '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
+/admin/accounts/{username}:
+  parameters:
+  - name: username
+    in: path
+    required: true
+    description: Username, trimmed and lowercased before lookup.
+    schema: {type: string}
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  patch:
+    operationId: updateIdentityAccount
+    tags: [identity]
+    summary: Update account administrator or disabled status
+    description: Requires an administrator session. Omitted or null fields keep their current value. A changed account
+      version revokes existing sessions for that account.
+    security:
+    - {WorkspaceSession: []}
+    parameters:
+    - {$ref: '#/components/parameters/IdentityForwardedProto'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/IdentityAccountPatch'}
+    responses:
+      '200':
+        description: "Updated account. The browser cookie is cleared when this request changes the current account\u2019\
+          s session version."
+        headers: {Set-Cookie: {$ref: '#/components/headers/IdentityClearSessionCookie'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityAccount'}
+      '400': {$ref: '#/components/responses/IdentityInvalidAuthJSON'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/IdentityAdminForbidden'}
+      '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
+      '409':
+        description: The workspace must retain an active administrator (last_admin).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
+      '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
+/admin/accounts/{username}/password:
+  parameters:
+  - name: username
+    in: path
+    required: true
+    description: Username, trimmed and lowercased before lookup.
+    schema: {type: string}
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  put:
+    operationId: resetIdentityAccountPassword
+    tags: [identity]
+    summary: "Reset another account\u2019s password"
+    description: Requires an administrator session.
+    security:
+    - {WorkspaceSession: []}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/IdentityPasswordReset'}
+    responses:
+      '204':
+        description: "Password reset and the target account\u2019s sessions revoked. No response body."
+      '400':
+        description: The body is invalid (request_invalid) or the password does not meet the length requirements (invalid_password).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403':
+        description: The actor is not allowed to reset this password, including self-reset, or the origin check failed
+          (access_denied or cross_origin_session_request).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
+      '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
+      '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
+/me/ssh-keys:
+  parameters:
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  get:
+    operationId: listIdentitySSHKeys
+    tags: [identity]
+    summary: List SSH public keys registered by the current account
+    security:
+    - {WorkspaceSession: []}
+    responses:
+      '200':
+        description: Keys in creation order, with key ID as a tie-breaker. The keys array is present even when empty.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentitySSHKeyList'}
+            example: {keys: []}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
+      '503': {$ref: '#/components/responses/IdentitySSHKeysUnavailable'}
+  post:
+    operationId: createIdentitySSHKey
+    tags: [identity]
+    summary: Register an SSH public key for the current account
+    security:
+    - {WorkspaceSession: []}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/IdentitySSHKeyCreate'}
+    responses:
+      '201':
+        description: Registered public key.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentitySSHKey'}
+      '400':
+        description: Invalid request (invalid_request_body), invalid public key (ssh_key_invalid), unsupported key type
+          (ssh_key_type_unsupported), RSA key too short (ssh_key_rsa_too_short), or account limit reached (ssh_key_limit).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '409':
+        description: The public key is already registered (ssh_key_exists).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
+      '503': {$ref: '#/components/responses/IdentitySSHKeysWriteUnavailable'}
+/me/ssh-keys/{id}:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    description: Numeric SSH key ID.
+    schema: {type: integer, format: int64, minimum: 0, maximum: 4294967295}
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  delete:
+    operationId: deleteIdentitySSHKey
+    tags: [identity]
+    summary: Delete a registered SSH public key
+    security:
+    - {WorkspaceSession: []}
+    responses:
+      '200':
+        description: Key deleted. Gateway connections using it are revoked when the gateway is enabled.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [ok]}
+      '400':
+        description: The identifier is not a valid unsigned 32-bit integer (ssh_key_id_invalid).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The public key does not belong to the current account or is missing (ssh_key_not_found).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
+      '503': {$ref: '#/components/responses/IdentitySSHKeysWriteUnavailable'}
+/workflows/{id}/api-keys:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    description: Workflow ID.
+    schema: {type: string}
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  get:
+    operationId: listIdentityWorkflowAPIKeys
+    tags: [identity]
+    summary: List active API keys for a workflow
+    security:
+    - {WorkspaceSession: []}
+    responses:
+      '200':
+        description: Active keys, newest first. An empty result is an array; plaintext key values are omitted.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/IdentityWorkflowAPIKey'}
+            example: []
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/IdentityWorkflowNotFound'}
+  post:
+    operationId: createIdentityWorkflowAPIKey
+    tags: [identity]
+    summary: Create a workflow API key
+    security:
+    - {WorkspaceSession: []}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              name:
+                type: string
+                description: Required key name, trimmed before storage.
+    responses:
+      '201':
+        description: Created key. The plaintext value is returned only at creation.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityCreatedWorkflowAPIKey'}
+      '400':
+        description: Invalid JSON request body (invalid_request_body), missing key name or creation rejected (request_invalid).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/IdentityWorkflowNotFound'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+/workflows/{id}/api-keys/{keyId}:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    description: Workflow ID.
+    schema: {type: string}
+  - name: keyId
+    in: path
+    required: true
+    description: Workflow API key ID.
+    schema: {type: string}
+  - {$ref: '#/components/parameters/IdentityFetchSite'}
+  - {$ref: '#/components/parameters/IdentityOrigin'}
+  delete:
+    operationId: revokeIdentityWorkflowAPIKey
+    tags: [identity]
+    summary: Revoke a workflow API key
+    security:
+    - {WorkspaceSession: []}
+    responses:
+      '200':
+        description: Key revoked.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [revoked]}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: No active API key with this workflow and ID (api_key_not_found).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+
+# Model configuration and catalog routes

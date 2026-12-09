@@ -1,0 +1,185 @@
+/workspace/audit:
+  get:
+    operationId: listWorkspaceAudit
+    tags:
+    - audit
+    summary: List audit events and aggregate counts
+    security:
+    - WorkspaceSession: []
+    parameters:
+    - $ref: '#/components/parameters/AuditTime'
+    - $ref: '#/components/parameters/AuditFrom'
+    - $ref: '#/components/parameters/AuditTo'
+    - $ref: '#/components/parameters/AuditRunID'
+    - $ref: '#/components/parameters/AuditActor'
+    - $ref: '#/components/parameters/AuditCallerKind'
+    - $ref: '#/components/parameters/AuditAction'
+    - $ref: '#/components/parameters/AuditResource'
+    - $ref: '#/components/parameters/AuditNodeID'
+    - $ref: '#/components/parameters/AuditSearch'
+    - $ref: '#/components/parameters/AuditPageNumber'
+    - $ref: '#/components/parameters/AuditPageSize'
+    responses:
+      '200':
+        description: Most recent matching events first. Counts cover the entire filter.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditPage'
+      '400':
+        description: Invalid filter, page or export format.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: A workspace session is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '403':
+        description: The request origin or the audit permission check was rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The audit query or export failed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The audit service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/workspace/audit/facets:
+  get:
+    operationId: listWorkspaceAuditFacets
+    tags:
+    - audit
+    summary: List run, node and resource filter options
+    security:
+    - WorkspaceSession: []
+    parameters:
+    - $ref: '#/components/parameters/AuditTime'
+    - $ref: '#/components/parameters/AuditFrom'
+    - $ref: '#/components/parameters/AuditTo'
+    - $ref: '#/components/parameters/AuditRunID'
+    responses:
+      '200':
+        description: Options available within the selected time window.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditFacets'
+      '400':
+        description: Invalid filter, page or export format.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: A workspace session is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '403':
+        description: The request origin or the audit permission check was rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The audit query or export failed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The audit service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+/workspace/audit/export:
+  get:
+    operationId: exportWorkspaceAudit
+    tags:
+    - audit
+    summary: Export up to 5000 matching audit events
+    security:
+    - WorkspaceSession: []
+    parameters:
+    - $ref: '#/components/parameters/AuditTime'
+    - $ref: '#/components/parameters/AuditFrom'
+    - $ref: '#/components/parameters/AuditTo'
+    - $ref: '#/components/parameters/AuditRunID'
+    - $ref: '#/components/parameters/AuditActor'
+    - $ref: '#/components/parameters/AuditCallerKind'
+    - $ref: '#/components/parameters/AuditAction'
+    - $ref: '#/components/parameters/AuditResource'
+    - $ref: '#/components/parameters/AuditNodeID'
+    - $ref: '#/components/parameters/AuditSearch'
+    - $ref: '#/components/parameters/AuditPageNumber'
+    - $ref: '#/components/parameters/AuditPageSize'
+    - name: format
+      in: query
+      description: JSON by default. Accepts json, text and txt, ignoring case and surrounding spaces.
+      schema:
+        type: string
+        default: json
+    responses:
+      '200':
+        description: Audit attachment. The server records a separate export event after generating the attachment.
+        headers:
+          Content-Disposition:
+            description: Attachment filename for the selected format.
+            schema:
+              type: string
+              enum:
+              - attachment; filename="workspace-audit.json"
+              - attachment; filename="workspace-audit.txt"
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuditEvent'
+          text/plain:
+            schema:
+              type: string
+      '400':
+        description: Invalid filter, page or export format.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '401':
+        description: A workspace session is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '403':
+        description: The request origin or the audit permission check was rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '500':
+        description: The audit query or export failed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'
+      '503':
+        description: The audit service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactError'

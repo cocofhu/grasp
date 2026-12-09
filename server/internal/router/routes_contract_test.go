@@ -57,9 +57,9 @@ func TestRoutesContract(t *testing.T) {
 		}
 	}
 
-	operations, err := openAPIOperations(readContractFile(t, "../../openapi.yaml"))
+	operations, err := openAPIOperations(bundleOpenAPI(t, "../../openapi"))
 	if err != nil {
-		t.Fatalf("openapi.yaml: %v", err)
+		t.Fatalf("openapi: %v", err)
 	}
 	var allowlist map[string]string
 	if err := json.Unmarshal(readContractFile(t, "route_allowlist.json"), &allowlist); err != nil {
@@ -106,6 +106,64 @@ func TestRoutesContract(t *testing.T) {
 }
 
 var openAPIPathParameter = regexp.MustCompile(`\{[^{}/]+\}`)
+
+// bundleOpenAPI joins the OpenAPI sources as web/scripts/gen-openapi.mjs and
+// .github/scripts/oasdiff.sh do: document.yaml, then every paths/<module>.yaml
+// under paths, then components.yaml under components.
+func bundleOpenAPI(t *testing.T, dir string) []byte {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(dir, "..", "openapi.yaml")); err == nil {
+		t.Fatal("server/openapi.yaml is no longer used; edit server/openapi/")
+	}
+	indent := func(data []byte) string {
+		var b strings.Builder
+		for _, line := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+			if line != "" {
+				b.WriteString("  ")
+			}
+			b.WriteString(line + "\n")
+		}
+		return b.String()
+	}
+	out := string(readContractFile(t, filepath.Join(dir, "document.yaml"))) + "paths:\n"
+	files, err := filepath.Glob(filepath.Join(dir, "paths", "*.yaml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("OpenAPI path files: %v", err)
+	}
+	slices.Sort(files)
+	for _, file := range files {
+		data := readContractFile(t, file)
+		checkOpenAPIPathFile(t, file, data)
+		out += indent(data)
+	}
+	return []byte(out + "components:\n" + indent(readContractFile(t, filepath.Join(dir, "components.yaml"))))
+}
+
+// checkOpenAPIPathFile requires every operation in paths/<module>.yaml to be
+// tagged with that module, so each file holds one module's paths.
+func checkOpenAPIPathFile(t *testing.T, file string, data []byte) {
+	t.Helper()
+	module := strings.TrimSuffix(filepath.Base(file), ".yaml")
+	var items map[string]map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &items); err != nil {
+		t.Fatalf("%s: %v", file, err)
+	}
+	for path, item := range items {
+		nodes, err := pathOperationNodes(item, []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+			http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace})
+		if err != nil || len(nodes) == 0 {
+			t.Fatalf("%s: %s: no operations (%v)", file, path, err)
+		}
+		for method, node := range nodes {
+			var operation struct {
+				Tags []string `yaml:"tags"`
+			}
+			if err := node.Decode(&operation); err != nil || !slices.Equal(operation.Tags, []string{module}) {
+				t.Errorf("%s: %s %s: tag the operation %q or move it to the file of its module", file, method, path, module)
+			}
+		}
+	}
+}
 
 func readContractFile(t *testing.T, path string) []byte {
 	t.Helper()

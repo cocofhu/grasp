@@ -4,7 +4,8 @@ set -euo pipefail
 
 VERSION="1.42.0"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-spec="server/openapi.yaml"
+legacy_spec="server/openapi.yaml"
+sources="server/openapi"
 
 if [[ $# -ne 2 ]]; then
   echo "usage: oasdiff.sh BASE_COMMIT CANDIDATE_COMMIT" >&2
@@ -13,10 +14,32 @@ fi
 
 base="$(git rev-parse --verify --end-of-options "$1^{commit}")"
 candidate="$(git rev-parse --verify --end-of-options "$2^{commit}")"
-base_blob="$(git rev-parse --verify --end-of-options "${base}:${spec}")"
-candidate_blob="$(git rev-parse --verify --end-of-options "${candidate}:${spec}")"
-git cat-file -e "${base_blob}^{blob}"
-git cat-file -e "${candidate_blob}^{blob}"
+
+indent() {
+  awk '{ if (length($0)) print "  " $0; else print "" }'
+}
+
+# Join the OpenAPI sources at a commit as web/scripts/gen-openapi.mjs does.
+# Commits before the split keep a single server/openapi.yaml.
+bundle_at() {
+  local commit="$1" out="$2" file
+  if git cat-file -e "${commit}:${legacy_spec}" 2>/dev/null; then
+    git cat-file blob "${commit}:${legacy_spec}" > "$out"
+    return
+  fi
+  git cat-file blob "${commit}:${sources}/document.yaml" > "$out"
+  printf 'paths:\n' >> "$out"
+  while IFS= read -r file; do
+    [[ "$file" == *.yaml ]] && git cat-file blob "${commit}:${file}" | indent >> "$out"
+  done < <(git ls-tree --name-only "$commit" -- "${sources}/paths/" | LC_ALL=C sort)
+  printf 'components:\n' >> "$out"
+  git cat-file blob "${commit}:${sources}/components.yaml" | indent >> "$out"
+}
+
+bundles="$(mktemp -d)"
+trap 'rm -r -- "$bundles"' EXIT
+bundle_at "$base" "${bundles}/base.yaml"
+bundle_at "$candidate" "${bundles}/candidate.yaml"
 
 summarize() {
   local message="$1"
@@ -34,7 +57,7 @@ summarize() {
   fi
 }
 
-if [[ "$base_blob" == "$candidate_blob" ]]; then
+if cmp -s "${bundles}/base.yaml" "${bundles}/candidate.yaml"; then
   summarize "OpenAPI is unchanged."
   exit 0
 fi
@@ -43,7 +66,7 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}/grasp-ci"
 mkdir -p "$cache"
 bin="${cache}/oasdiff-${VERSION}"
 tmp="$(mktemp -d "${cache}/oasdiff-work.XXXXXX")"
-trap 'rm -r -- "$tmp"' EXIT
+trap 'rm -r -- "$tmp" "$bundles"' EXIT
 
 if [[ ! -x "$bin" ]]; then
   platform="$(uname -s)-$(uname -m)"
@@ -74,8 +97,8 @@ if [[ ! -x "$bin" ]]; then
   mv -f -- "${tmp}/oasdiff-install" "$bin"
 fi
 
-git cat-file blob "$base_blob" > "${tmp}/base.yaml"
-git cat-file blob "$candidate_blob" > "${tmp}/candidate.yaml"
+cp "${bundles}/base.yaml" "${tmp}/base.yaml"
+cp "${bundles}/candidate.yaml" "${tmp}/candidate.yaml"
 printf '{}\n' > "${tmp}/config.yaml"
 report="${tmp}/report.md"
 

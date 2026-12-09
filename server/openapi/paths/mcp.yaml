@@ -1,0 +1,97 @@
+/mcp/runs/{runId}:
+  servers: [{url: /}]
+  parameters:
+    - {$ref: '#/components/parameters/ArtifactRunID'}
+    - name: Origin
+      in: header
+      schema: {type: string}
+      description: Optional request origin. A supplied HTTP or HTTPS origin must match the endpoint host.
+  get:
+    operationId: openMcpRunEventStream
+    tags: [mcp]
+    summary: Open the run's MCP tool notification stream
+    description: >-
+      Send `Accept: text/event-stream` and the MCP session ID. Changes to the available tools can trigger stream notifications.
+    security: [{McpRunBearer: []}]
+    parameters: &requiredMcpRunSession
+      - name: Mcp-Session-Id
+        in: header
+        required: true
+        schema: {type: string}
+        description: MCP session ID.
+    responses:
+      '200':
+        description: Server-sent events for this MCP session.
+        headers:
+          Cache-Control: {schema: {type: string, enum: [no-cache]}}
+          X-Accel-Buffering: {schema: {type: string, enum: ['no']}}
+        content:
+          text/event-stream:
+            schema: {type: string}
+      '400':
+        description: Mcp-Session-Id header is missing.
+        content:
+          text/plain:
+            schema: {type: string}
+      '401': {$ref: '#/components/responses/McpRunUnauthorized'}
+      '403': {$ref: '#/components/responses/McpRunInvalidOrigin'}
+      '404': {$ref: '#/components/responses/McpRunSessionNotFound'}
+      '406':
+        description: Accept does not permit text/event-stream.
+        content:
+          text/plain:
+            schema: {type: string}
+  post:
+    operationId: postMcpRunMessage
+    tags: [mcp]
+    summary: Send one JSON-RPC message to the run-scoped MCP server
+    description: Sessionless messages are accepted. An initialize response creates a session for stream notifications and termination.
+    security: [{McpRunBearer: []}]
+    parameters:
+      - name: Mcp-Session-Id
+        in: header
+        schema: {type: string}
+        description: Session ID returned by initialize, when available.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/McpRunRequest'}
+    responses:
+      '200':
+        description: JSON-RPC result or error.
+        headers:
+          Mcp-Session-Id:
+            schema: {type: string, format: uuid}
+            description: Session ID returned for initialize.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/McpRunResponse'}
+      '202':
+        description: Notification accepted with an empty response body.
+      '400':
+        description: JSON-RPC parse error, or a plain-text transport error when the body could not be read.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/McpRunResponse'}
+          text/plain:
+            schema: {type: string}
+      '401': {$ref: '#/components/responses/McpRunUnauthorized'}
+      '403': {$ref: '#/components/responses/McpRunInvalidOrigin'}
+      '404': {$ref: '#/components/responses/McpRunSessionNotFound'}
+  delete:
+    operationId: deleteMcpRunSession
+    tags: [mcp]
+    summary: End an MCP session for this run
+    security: [{McpRunBearer: []}]
+    parameters: *requiredMcpRunSession
+    responses:
+      '200':
+        description: The session was closed or already absent. The response body is empty.
+      '400':
+        description: Mcp-Session-Id header is missing.
+        content:
+          text/plain:
+            schema: {type: string}
+      '401': {$ref: '#/components/responses/McpRunUnauthorized'}
+      '403': {$ref: '#/components/responses/McpRunInvalidOrigin'}

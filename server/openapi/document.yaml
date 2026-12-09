@@ -1,0 +1,82 @@
+openapi: 3.0.3
+info:
+  title: Grasp Platform API (partial)
+  version: 0.1.0
+  description: |
+    OpenAPI contract for selected platform endpoints and workflow-key /v1 operations.
+
+    **Pagination pattern (shared):** GET /api/artifacts, GET /api/runs,
+    GET /api/pending-nodes and GET /api/workspace/audit always return the paginated
+    envelope `{ items, total, page, pageSize, hasMore }` as implemented in
+    `internal/handlers/pagination.go` (`parsePagination`, `paginatedResponse`).
+    Omitted `page` / `pageSize` default to `1` / `20`; `maxPageSize=100`;
+    `hasMore = page × pageSize < total`.
+
+servers:
+  - url: /api
+    description: Platform HTTP API (session cookie or Bearer workflow API key)
+
+tags:
+  - name: artifact
+    description: Platform-wide artifact catalog
+  - name: agentcatalog
+    description: Agent profiles, shared defaults, templates, workspace history and ZIP exchange
+  - name: workflow
+    description: Workflow creation and lifecycle
+  - name: run
+    description: Workflow run operations
+
+  - name: reporting
+    description: Workspace analytics and platform status
+  - name: solo
+    description: Solo sessions and usage
+  - name: project
+    description: Git repositories available to Solo sessions and workflows
+  - name: workspace
+    description: Workspace settings and totals
+
+  - name: audit
+    description: Workspace audit events, filters and export
+
+  - name: notification
+    description: Terminal-run notifications and account-specific read state
+
+  - name: workspacechanges
+    description: Run and Solo workspace snapshots and file changes
+
+  - name: share
+    description: Approval shares, app previews and embed tickets
+
+  - name: identity
+    description: Installation, browser sessions, accounts, SSH public keys and workflow API keys
+
+  - name: reference
+    description: Search candidates scoped to a Solo session, workflow, run or shared app
+
+  - name: sandbox
+    description: Sandbox observation and admission capacity
+
+  - name: soloflow
+    description: Solo turn execution and its waiting queue
+  - name: preview
+    description: Mounted preview, feedback, and Live sessions
+  - name: chatsession
+    description: Waiting turns in node and approval-gate chat sessions
+  - name: mcp
+    description: Run-scoped Model Context Protocol transport
+  - name: pagebridge
+    description: Browser scripts for preview picking and page control
+
+  - name: root
+    description: Server status and local diagnostics
+  - name: http
+    description: Workspace HTTP shell and browser attachment transport
+  - name: sshgateway
+    description: Workspace SSH gateway connection information
+
+  - name: onboarding
+    description: First-install workflow and Agent team provisioning
+  - name: inbox
+    description: Pending gates, clarify and review node contexts
+  - name: engine
+    description: Workflow node dialogue and turn controls

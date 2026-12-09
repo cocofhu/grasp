@@ -45,7 +45,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ### HTTP 契约 {#http-contract}
 
-模块可通过 `server/modules/<模块>.json` 的 `routes` 声明负责的 HTTP 路径前缀，例如 `/api/artifacts` 或 `/api/runs/:id/artifacts`。路由守卫按路径段选择最长的匹配前缀，并要求每条实际注册的路由都有唯一归属。`server/openapi.yaml` 中每个 operation 的 tag 使用对应的模块名，Gin 参数（如 `:id`）在规范中写为 `{id}`。
+模块可通过 `server/modules/<模块>.json` 的 `routes` 声明负责的 HTTP 路径前缀，例如 `/api/artifacts` 或 `/api/runs/:id/artifacts`。路由守卫按路径段选择最长的匹配前缀，并要求每条实际注册的路由都有唯一归属。`server/openapi/paths/<模块>.yaml` 中每个 operation 的 tag 使用对应的模块名（文件名即模块名），Gin 参数（如 `:id`）在规范中写为 `{id}`。
 
 新增路由时一并补齐 OpenAPI。随模块迁移补齐既有接口时，删除 `server/internal/router/route_allowlist.json` 中对应的条目。WebSocket 帧和 SSE 事件继续由 JSON 快照固定。
 
@@ -168,7 +168,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 想做的事 | 放在哪里 |
 | --- | --- |
 | 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
-| 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi.yaml`。 |
+| 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi/paths/<模块>.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `server/architecture.json` 的 `unitsOfWork`。 |
 | 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `modelrouting.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
 | 加一个节点类型 | 在 `nodereg/provider` 提供规格和执行逻辑，由 `nodereg/module.go` 登记。前端清单由 `cmd/gen-nodereg` 生成。 [节点类型 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/nodereg/api/SEAM.md) |

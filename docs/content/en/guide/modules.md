@@ -28,7 +28,7 @@ Guards check these boundaries; the compiler does not. Three gaps remain, and new
 
 ### HTTP contracts {#http-contract}
 
-Modules can declare HTTP path prefixes in the optional `routes` field of `server/modules/<module>.json`. For example, the artifact module owns `/api/artifacts` and `/api/runs/:id/artifacts`. The route guard matches whole path segments and uses the longest matching prefix to assign each registered route to one module. Use that module name as the operation's tag in `server/openapi.yaml` and write Gin parameters such as `:id` as `{id}`.
+Modules can declare HTTP path prefixes in the optional `routes` field of `server/modules/<module>.json`. For example, the artifact module owns `/api/artifacts` and `/api/runs/:id/artifacts`. The route guard matches whole path segments and uses the longest matching prefix to assign each registered route to one module. Use that module name as the operation's tag in `server/openapi/paths/<module>.yaml` (named after the module) and write Gin parameters such as `:id` as `{id}`.
 
 Document new routes in OpenAPI when registering them. When documenting existing routes during a module migration, remove their entries from `server/internal/router/route_allowlist.json`. JSON snapshots cover WebSocket frames and SSE events.
 

@@ -1,0 +1,99 @@
+/projects:
+  get:
+    operationId: listProjects
+    tags: [project]
+    summary: List repositories available to Solo sessions and workflows
+    description: Repositories with recent use come first, followed by unused repositories in reverse update order.
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: The ordered repository catalog.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/ProjectView'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+  post:
+    operationId: createProject
+    tags: [project]
+    summary: Register a Git repository
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectInput'}
+    responses:
+      '200': {$ref: '#/components/responses/ProjectWritten'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectUnavailable'}
+/projects/{id}:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+  get:
+    operationId: getProject
+    tags: [project]
+    summary: Get a repository and its active Solo session count
+    description: Counts each starting or running Solo session that includes the repository in its frozen selection. If the activity query fails, the count is zero.
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Repository details and the active session count.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectDetail'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+  put:
+    operationId: updateProject
+    tags: [project]
+    summary: Replace a repository's editable settings
+    description: The updated settings apply to future selections. Existing sessions and runs retain their frozen clone location and branch.
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectInput'}
+    responses:
+      '200': {$ref: '#/components/responses/ProjectWritten'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectUnavailable'}
+  delete:
+    operationId: deleteProject
+    tags: [project]
+    summary: Remove a repository and clear its workflow defaults
+    description: Workflow defaults and the repository are updated in one transaction. Prior run and session selections remain available.
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: The repository was deleted.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ok]
+              properties:
+                ok: {type: boolean, enum: [true]}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectUnavailable'}

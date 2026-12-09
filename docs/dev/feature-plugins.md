@@ -40,7 +40,7 @@ web: true
 插件用 `Host.Handle(method, path, handler)` 登记 HTTP 处理器，处理器是标准库的 `http.Handler`，路径参数用 `Request.PathValue` 读取。路由有两种：
 
 - 认领核心路由：路径与核心在 `server/internal/router` 中注册的路由一致，且属于插件实现的模块（见 `server/modules/<模块>.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 7 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
-- 新路由：放在 `/api/plugins/<插件名>/` 下，挂在 `/api` 分组上，沿用登录校验。新路由同样要在所属模块的 `server/modules/<模块>.json` 中登记、在 `openapi.yaml` 中登记操作。
+- 新路由：放在 `/api/plugins/<插件名>/` 下，挂在 `/api` 分组上，沿用登录校验。新路由同样要在所属模块的 `server/modules/<模块>.json` 中登记、在 `server/openapi/paths/<模块>.yaml` 中登记操作。
 
 其他路径会让服务启动失败。插件未被选中时，核心不注册它认领的路由；路由契约测试据此检查，只由插件实现的模块（核心中只有 `api` 包）在未选中插件的构建中没有路由。
 
@@ -95,7 +95,7 @@ web: true
 | `ConversationWidgetContext` | 宿主传给组件的界面类型和会话工作区范围（`workspace`：Run 或 Solo、节点、迭代、轮次） |
 | `featureHttp.request` | 带核心凭据与错误处理的 API 请求 |
 | `renderMarkdown`、`codeHighlighter` | 核心的 Markdown 渲染和代码高亮，插件共用同一份依赖 |
-| `ApiSchemas` | `openapi.yaml` 生成的数据结构类型 |
+| `ApiSchemas` | `server/openapi/components.yaml` 生成的数据结构类型 |
 
 插件目录没有自己的 `package.json`，需要的第三方库由核心通过 `web/src/plugins/api` 转出。插件的前端单测放在插件自己的 `web/` 目录中，以 `.test.ts` 结尾，随前端测试一起运行。
 

@@ -371,7 +371,8 @@ Before you open a server pull request:
   imports implementation packages of other modules. Do not copy that pattern.
 - **Register what you add.** A new package, table or route prefix goes into
   the module's `server/modules/<name>.json` in the same pull request. A new or changed HTTP route
-  also updates `server/openapi.yaml`; then run `npm run gen:openapi` in `web/`
+  also updates the module's `server/openapi/paths/<module>.yaml` (shared schemas
+  live in `server/openapi/components.yaml`); then run `npm run gen:openapi` in `web/`
   to refresh the generated types.
 - **When a guard fails, fix the dependency.** Do not add an allowlist entry,
   raise a cap or weaken a rule. If you think an exception is needed, explain
@@ -388,11 +389,12 @@ Before you open a server pull request:
   `CHANGELOG.md` only for user-visible changes.
 - **Resolving conflicts in shared files.** Each module has its own manifest,
   so pull requests that touch different modules no longer conflict there.
-  `server/openapi.yaml` and the generated
-  `web/src/lib/api/generated/openapi.d.ts` change in many pull requests. When
-  a rebase conflicts in a module manifest or `openapi.yaml`, keep both sides'
-  entries, then run the architecture guards. Never resolve `openapi.d.ts` by
-  hand: resolve `openapi.yaml`, then run `npm run gen:openapi` in `web/`.
+  The OpenAPI sources are split the same way (`server/openapi/paths/<module>.yaml`),
+  and the generated types in `web/src/lib/api/generated/` have one file per
+  module. When a rebase conflicts in a module manifest or an OpenAPI source,
+  keep both sides' entries, then run the architecture guards. Never resolve
+  the generated types by hand: resolve the source, then run
+  `npm run gen:openapi` in `web/`.
 
 Pull requests from forks:
 

@@ -1,0 +1,18 @@
+/ssh-gateway:
+  get:
+    operationId: getWorkspaceSshGateway
+    tags: [sshgateway]
+    summary: Read this user's SSH gateway connection information
+    description: The service reports its enabled state, its connection details when enabled, and whether the current account can use it and has a registered public key.
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Disabled state or enabled connection details. An enabled gateway with an ineligible account returns allowed=false.
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/WorkspaceSshGatewayDisabled'}
+                - {$ref: '#/components/schemas/WorkspaceSshGatewayEnabled'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
