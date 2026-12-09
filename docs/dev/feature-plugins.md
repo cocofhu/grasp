@@ -33,7 +33,11 @@ web: true
 
 插件通过扩展点在定义包中声明的 `plugin.Slot` 提供实现，例如 `@ 引用` 用 `refapi.Implementation.Provide(host, factory)`。槽按 Go 值区分而非字符串键，插件、扩展点和组合根都导入同一个定义包，依赖关系对静态检查可见。同一个槽只允许一个插件提供，重复提供时启动失败。需要随服务启停的工作通过 `Host.OnStart` 与 `Host.OnStop` 登记。
 
-组合根为每种贡献只构造一个实例。`@ 引用` 的 Solo 会话来源由 Solo 会话提供搜索、准备、展示和固定，由会话历史提供读取，组合根用 `refapi.MergeBindings` 合并后构造一次，再注入两者；GitHub 与产物来源只读核心能力槽。测试用 `plugintest.UseReferences` 按同样方式装配，传入的服务若实现 `GitHubReferences()`，就由它提供 GitHub 能力，否则匿名读取。
+组合根为每种贡献只构造一个实例。`@ 引用` 的五类来源都只读核心能力槽，组合根用 `refapi.Bind` 构造一次，再注入 Solo 会话和会话历史。测试用 `plugintest.UseReferences` 按同样方式装配：Solo 服务提供 GitHub 能力和会话摘要，会话历史服务提供被引用会话的读取，没有传入的部分以不可用的替身代替。
+
+### 启动顺序
+
+组合根先创建核心服务，再填入能力槽并加载插件，然后按插件选择完成装配（例如工作区改动的轮次快照），最后才启动引擎调度器。这样插件在 `Register` 中就能拿到所有能力，任何回合开始执行前装配都已完成。新增能力槽时，提供它的服务需要在插件加载前创建。
 
 ## 核心能力目录
 
@@ -43,6 +47,8 @@ web: true
 | --- | --- | --- |
 | `artifactapi.References` | `artifact` | 搜索可引用的产物、读取产物记录、检查版本是否存在、打开某个版本的文件 |
 | `hostingapi.GitHubReferenceCapability` | `platform` | 共用的 GitHub 引用客户端（搜索、精确查找 Issue、PR、Discussion），以及会话仓库在沙箱中会使用的凭据 |
+| `soloapi.References` | `solo` | 按用户搜索可引用的会话、读取引用目标、读取固定快照的锚点和消息数 |
+| `soloapi.ReferenceHistory` | `solo` | 渲染固定会话的用户需求摘要，读取被引用会话的对话（由 Solo 服务与会话历史共同提供） |
 
 核心模块也可以在 `api` 包中声明由插件提供、组合根读取的功能开关。`changesapi.Feature` 由工作区改动插件提供：组合根只在该槽有值时开启轮次快照和查看接口，表和捕获规则仍归 `workspacechanges` 模块。插件名可以与模块名不同，`workspace-changes` 插件与 `workspacechanges` 模块即如此，模块说明继续放在核心目录。
 
