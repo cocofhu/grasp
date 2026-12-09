@@ -30,7 +30,6 @@ Run supplies reads bound to the original run, gate, and review iteration, includ
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `audit`
 - `run`
 <!-- END GENERATED: allowed dependencies -->
 

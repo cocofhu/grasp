@@ -36,11 +36,7 @@ Consumers use the sandbox record store and the existing admission, connection, a
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `agentcatalog`
 - `modelconfig`
-- `project`
-- `tokenledger`
-- `workflow`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 

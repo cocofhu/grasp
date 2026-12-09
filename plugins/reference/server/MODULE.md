@@ -21,15 +21,7 @@ None.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `artifact`
-- `history`
-- `mcp`
-- `project`
-- `run`
-- `runtime`
-- `sandbox`
-- `solo`
-- `soloflow`
+None.
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

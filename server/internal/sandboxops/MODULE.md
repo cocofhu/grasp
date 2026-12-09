@@ -47,7 +47,6 @@ dialogue.
 - `chatcmd`
 - `mcp`
 - `modelconfig`
-- `preview`
 - `run`
 - `runtime`
 - `sandbox`
@@ -55,7 +54,6 @@ dialogue.
 - `soloflow`
 - `tokenledger`
 - `visitmodel`
-- `workflow`
 - `workspace`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->

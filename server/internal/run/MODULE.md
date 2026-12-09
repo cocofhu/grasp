@@ -53,7 +53,7 @@ The catalog and visit projections are exposed through the module and `api`.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `workflow`
+None.
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
