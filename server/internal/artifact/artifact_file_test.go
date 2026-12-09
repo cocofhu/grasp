@@ -14,11 +14,12 @@ import (
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	s := artifact.NewLegacyService(db)
+	s := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
 	ctx := context.Background()
 	first := []byte("%PDF-1.7\noriginal PDF bytes\n")
 	a, err := s.SaveFile(ctx, "run", "writer", "报告.pdf", "session", bytes.NewReader(first))
@@ -69,7 +70,8 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	var source *preview.Service
-	s := artifact.NewLegacyDelivery(db, artifact.NewLegacyService(db), source.OpenArtifactSource)
+	arts := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
+	s := artifact.NewLegacyDelivery(db, arts, source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
 	turn := artifact.Turn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
 	s.CurrentTurn = func(string, string) (artifact.Turn, error) { return turn, nil }
 	s.OpenSource = func(context.Context, string, string, string) (io.ReadCloser, string, error) {

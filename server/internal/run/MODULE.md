@@ -64,6 +64,14 @@ The Lifecycle Workflow removal unit of work uses the caller's transaction when R
 
 The Lifecycle Run removal unit of work calls the [Run deletion contract](api/run_deletion.go) to recheck the terminal status and remove the Run-owned rows. It takes the existing Run row lock before WorkspaceChanges cleanup and deletes the Run row last.
 
+The [Artifact file-save contract](api/artifact_file.go) locks the Run row by
+its ID before Artifact looks up the name. It reads the workflow ID and name
+only when Artifact creates a file record.
+
+The [file delivery flags](api/file_delivery.go) mark the optional StateRun
+row before marking the conversation for its Run, node, and iteration. Both
+writes use the transaction that inserts the delivery receipt.
+
 ## In-process state
 
 Run records are written through the existing module transactions.

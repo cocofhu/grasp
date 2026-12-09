@@ -205,7 +205,7 @@ func main() {
 	}
 	ledgerWriter := ledgerModule.Writer()
 
-	artifactModule := artifact.New(db, cfg.Storage.MaxFileBytes)
+	artifactModule := artifact.NewWithFileSave(db, cfg.Storage.MaxFileBytes, sandboxops.NewArtifactFileSave(db))
 	artifactModule.Start()
 	artifactSvc := artifactModule.Legacy()
 	artifactStore := artifactModule.MCPStore()
@@ -600,7 +600,7 @@ func main() {
 	wfSvc := workflow.New(db, projectSvc, agentSvc, nodereg.ValidateNodeTypes, workflowRemoval.RemoveWorkflow)
 	wfSvc.Start()
 
-	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource)
+	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource, sandboxops.NewFileDelivery(db))
 	fileDelivery.CurrentTurn = func(runID, nodeID string) (artifact.Turn, error) {
 		if strings.HasPrefix(runID, models.SoloArtifactRunPrefix) {
 			return soloSvc.CurrentArtifactTurn(runID, nodeID)

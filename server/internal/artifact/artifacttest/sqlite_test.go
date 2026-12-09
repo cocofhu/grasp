@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestSQLiteContract(t *testing.T) {
@@ -31,6 +32,6 @@ func TestSQLiteContract(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		return artifact.New(db, limit).API()
+		return artifact.NewWithFileSave(db, limit, sandboxops.NewArtifactFileSave(db)).API()
 	})
 }

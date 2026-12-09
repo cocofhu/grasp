@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -60,6 +61,12 @@ func artifactFileKind(name, media string) models.ArtifactKind {
 	}
 }
 
+type fileRevisionWrite func(context.Context, api.FileWorkflowReader) error
+
+func (save fileRevisionWrite) WriteFileRevision(ctx context.Context, readWorkflow api.FileWorkflowReader) error {
+	return save(ctx, readWorkflow)
+}
+
 // SaveFile imports bytes from an already-authorized sandbox. File paths never
 // come from the client when serving a download; only the owning record does.
 func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, sessionID string, reader io.Reader) (models.Artifact, error) {
@@ -69,6 +76,9 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 	}
 	if _, reserved := mcp.ExpectedKindForReservedName(name); reserved {
 		return models.Artifact{}, errors.New("reserved contract artifacts must use their existing artifact tools")
+	}
+	if s.fileSave == nil {
+		return models.Artifact{}, errors.New("artifact file save transaction is not configured")
 	}
 	store, err := filestore.FromDB(s.db.For(context.Background()))
 	if err != nil {
@@ -103,10 +113,8 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 	}
 	_, digest, _ := filestore.Parse(ref)
 	var out models.Artifact
-	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockArtifactNamespace(tx, runID); err != nil {
-			return err
-		}
+	err = s.fileSave.SaveFileRevision(ctx, runID, fileRevisionWrite(func(txCtx context.Context, readWorkflow api.FileWorkflowReader) error {
+		tx := s.db.For(txCtx)
 		var existing models.Artifact
 		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("run_id = ? AND name = ?", runID, name).First(&existing).Error
 		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
@@ -138,17 +146,17 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 			existing.Revision++
 			out = existing
 		} else {
-			var run models.Run
-			if err := tx.Select("workflow_id", "workflow_name").Where("id = ?", runID).Find(&run).Error; err != nil {
+			workflowID, workflowName, err := readWorkflow(txCtx, runID)
+			if err != nil {
 				return err
 			}
-			out = models.Artifact{ID: "art-" + uuid.NewString(), RunID: runID, WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName, Name: name, Revision: 1, CreatedAt: now}
+			out = models.Artifact{ID: "art-" + uuid.NewString(), RunID: runID, WorkflowID: workflowID, WorkflowName: workflowName, Name: name, Revision: 1, CreatedAt: now}
 		}
 		out.NodeID, out.Kind, out.Content, out.PathRef = nodeID, kind, ref, ref
 		out.MimeType, out.SHA256, out.SizeBytes, out.UpdatedAt, out.SessionID = media, digest, int(size), now, sessionID
 		out.PrivateFile = true
 		return tx.WithContext(filestore.WithReferences(ctx)).Save(&out).Error
-	})
+	}))
 	out.Content = ""
 	return out, err
 }

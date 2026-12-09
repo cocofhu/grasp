@@ -41,6 +41,17 @@ The Lifecycle Run removal unit of work uses the [Run deletion contract](api/run_
 
 Artifacts with the same name in one run retain their original ID and advance their revision. File saving writes the payload before committing its reference. Delivery pins the artifact revision and originating turn. Repeated delivery returns the existing record.
 
+The [file-save unit of work](../sandboxops/artifact_file.go) calls the
+[Artifact revision writer](api/file_save.go) after locking the namespace.
+Artifact locks the named row, updates its file flags or records the prior
+revision, and saves the current row. A new file reads its Run attribution from
+inside the transaction.
+
+The [file delivery contract](api/delivery_write.go) inserts the prepared
+receipt before Run or Solo persists its side of the delivery. A repeated
+delivery reads the committed receipt. Artifact publishes a first delivery
+after its transaction commits.
+
 ## In-process state
 
 Each service instance holds the file size limit supplied by the composition root. Artifact records, revisions, and deliveries persist in the database and file store.
