@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/shutdown"
 )
 
 const gatewayTCPEOF = "eof"
@@ -36,6 +37,7 @@ type gatewayBridge struct {
 	wg        sync.WaitGroup
 	infoMu    sync.Mutex
 	metadata  *GatewayInfo
+	tickers   *shutdown.Tickers
 }
 
 type gatewayListener struct {
@@ -44,9 +46,9 @@ type gatewayListener struct {
 	nativeID string
 }
 
-func newGatewayBridge(client *GatewayClient) *gatewayBridge {
+func newGatewayBridge(client *GatewayClient, tickers *shutdown.Tickers) *gatewayBridge {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &gatewayBridge{client: client, ctx: ctx, cancel: cancel, listeners: map[string]*gatewayListener{}}
+	return &gatewayBridge{client: client, ctx: ctx, cancel: cancel, listeners: map[string]*gatewayListener{}, tickers: tickers}
 }
 
 func (b *gatewayBridge) info(ctx context.Context) (*GatewayInfo, error) {
@@ -117,7 +119,7 @@ func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, nativeID st
 				}
 				return
 			}
-			relayTunnel(ctx, ws, tcp)
+			relayTunnel(ctx, ws, tcp, b.tickers)
 		}()
 	}
 }
@@ -175,7 +177,7 @@ func (b *gatewayBridge) close() {
 
 // Keep this wire implementation compatible with gateway/internal/api/connect.go.
 // Binary messages carry TCP bytes; text "eof" means CloseWrite, not Close.
-func relayTunnel(ctx context.Context, ws *websocket.Conn, tcp net.Conn) {
+func relayTunnel(ctx context.Context, ws *websocket.Conn, tcp net.Conn, tickers *shutdown.Tickers) {
 	defer func() { _ = ws.Close() }()
 	defer func() { _ = tcp.Close() }()
 	ws.SetReadLimit(64 << 10)
@@ -241,7 +243,7 @@ func relayTunnel(ctx context.Context, ws *websocket.Conn, tcp net.Conn) {
 			}
 		}
 	}()
-	ticker := time.NewTicker(20 * time.Second)
+	ticker := tickers.NewTicker(20 * time.Second)
 	defer ticker.Stop()
 	finished := 0
 loop:

@@ -128,7 +128,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketTicket) {
 		return
 	}
-	if h.GateShare == nil || h.Embed == nil {
+	if h.ShareApprovals == nil || h.Embed == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.EmbedUnavailable, "The embedded preview service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -142,7 +142,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.Approval.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
 	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return

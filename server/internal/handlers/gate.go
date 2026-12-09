@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/inbox/sharestatus"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -131,7 +131,7 @@ type reactReplyBody struct {
 	// echoed on clarify_visit_ended so the sender can match its local copy.
 	ClientMessageID string `json:"clientMessageId"`
 	// References are the sender's @ picks, validated before the turn is queued.
-	References []services.ReferenceInput `json:"references"`
+	References []refapi.ReferenceInput `json:"references"`
 }
 
 // validClientMessageID accepts "" (absent) or a UUID.
@@ -221,10 +221,10 @@ func (h *Handlers) ReactCancel(c *gin.Context) {
 }
 
 type gateReactReviseBody struct {
-	Text        string                    `json:"text"`
-	Images      []models.PromptImage      `json:"images"`
-	Annotations []models.ReactAnnotation  `json:"annotations"`
-	References  []services.ReferenceInput `json:"references"`
+	Text        string                   `json:"text"`
+	Images      []models.PromptImage     `json:"images"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	References  []refapi.ReferenceInput  `json:"references"`
 }
 
 // GateReactRevise issues a ReAct reject-and-annotate against a pending approval
@@ -387,8 +387,8 @@ func (h *Handlers) ListGates(c *gin.Context) {
 	offset := (pg.Page - 1) * pg.PageSize
 	items, total := h.Inbox.PendingInboxItems(wf, tags, offset, pg.PageSize)
 	h.attachInboxReplying(items)
-	if h.GateShare != nil {
-		sharestatus.Attach(c.Request.Context(), h.GateShare.Inbox, items)
+	if h.ShareInbox != nil {
+		sharestatus.Attach(c.Request.Context(), h.ShareInbox, items)
 	}
 	c.JSON(http.StatusOK, paginatedResponse(items, total, pg.Page, pg.PageSize))
 }

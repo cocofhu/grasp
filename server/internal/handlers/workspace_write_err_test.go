@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/services"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/gin-gonic/gin"
@@ -47,8 +47,8 @@ func TestWriteCredentialErrUsesCodedResponse(t *testing.T) {
 		message string
 		alias   any
 	}{
-		{"alias taken", &services.CredentialAliasTakenError{Alias: "example"}, http.StatusConflict,
-			apperr.AliasTaken, services.ErrCredentialAliasTaken.Error(), "example"},
+		{"alias taken", &credentialapi.CredentialAliasTakenError{Alias: "example"}, http.StatusConflict,
+			apperr.AliasTaken, credentialapi.ErrCredentialAliasTaken.Error(), "example"},
 		{"missing secrets key", crypto.ErrNoSecretsKey, http.StatusPreconditionFailed,
 			apperr.SecretsKeyMissing, "server secrets key is missing or invalid", nil},
 	} {

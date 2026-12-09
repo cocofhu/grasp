@@ -19,7 +19,7 @@ import (
 
 func TestSettingsAndLiveEndpoints(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = workspace.NewSettingsService(h.db, h.h.Eng, h.h.Sbx, config.GetConfig)
+	h.h.Settings = workspace.NewSettingsService(h.db, h.engine(), h.sandboxService(), config.GetConfig)
 	h.h.Shutdown = shutdown.New(600 * time.Second)
 
 	if w := h.do("GET", "/api/live", nil); w.Code != 200 {
@@ -69,7 +69,7 @@ func TestSettingsAndLiveEndpoints(t *testing.T) {
 		t.Fatalf("update settings below min: %d", w.Code)
 	}
 
-	h.h.Shutdown.BeginDraining()
+	h.shutdownCoordinator().BeginDraining()
 	if w := h.do("GET", "/api/health", nil); w.Code != 503 {
 		t.Fatalf("health draining: %d %s", w.Code, w.Body)
 	}

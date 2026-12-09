@@ -256,7 +256,7 @@ func (e *Engine) retireVisitorLane(st *visitorLaneState) {
 }
 
 func (e *Engine) sweepVisitorLanesLoop() {
-	t := time.NewTicker(visitorSweepEvery)
+	t := e.visitorTickers.NewTicker(visitorSweepEvery)
 	defer t.Stop()
 	for {
 		select {

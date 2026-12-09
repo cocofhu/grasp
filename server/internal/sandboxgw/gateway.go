@@ -24,15 +24,16 @@ import (
 // clients use returned endpoints directly; configured gateway transport adapts
 // them to private local listeners backed by authenticated gateway TCP channels.
 type GatewayClient struct {
-	baseURL        string // e.g. http://127.0.0.1:8899
-	apiKey         string // Authorization: Bearer <key>; empty = no auth header
-	http           *http.Client
-	id             string
-	profile        string
-	transport      previewexpose.GatewayTransport
-	gateways       map[string]*GatewayClient
-	defaultGateway string
-	bridge         *gatewayBridge
+	baseURL          string // e.g. http://127.0.0.1:8899
+	apiKey           string // Authorization: Bearer <key>; empty = no auth header
+	http             *http.Client
+	id               string
+	profile          string
+	transport        previewexpose.GatewayTransport
+	gateways         map[string]*GatewayClient
+	defaultGateway   string
+	bridge           *gatewayBridge
+	connectionTimers ConnectionTimers
 }
 
 type GatewayHTTPError struct {

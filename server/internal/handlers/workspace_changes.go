@@ -16,7 +16,7 @@ func (h *Handlers) SoloWorkspaceChanges(c *gin.Context) {
 	if !ok {
 		return
 	}
-	session, err := h.Solo.Require(c.Param("id"), user)
+	session, err := h.Solo.SessionRecord(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return

@@ -16,7 +16,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/workspacechanges/workspacechangestest"
 )
 
@@ -167,8 +167,8 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
 	module := workspacechangestest.NewModule(hn.db)
 	hn.h.Changes = module.Reader()
-	hn.h.Sbx.SetWorkspaceChanges(module.Bind)
-	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.sandboxService().SetWorkspaceChanges(module.Bind)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	seedWorkspaceChangesHTTPContract(t, hn)
 
 	captures := 0

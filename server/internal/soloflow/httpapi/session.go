@@ -1,13 +1,13 @@
 package httpapi
 
 import (
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 // Session projects the current session view for both the workspace and drawer.
-func Session(view *services.SoloSessionView) *soloapi.SessionView {
+func Session(view *solosession.SoloSessionView) *soloapi.SessionView {
 	if view == nil {
 		return nil
 	}
@@ -32,7 +32,7 @@ func Session(view *services.SoloSessionView) *soloapi.SessionView {
 }
 
 // Sessions projects the workspace's saved sessions and their runtime summaries.
-func Sessions(views []services.SoloSessionView) []soloapi.SessionView {
+func Sessions(views []solosession.SoloSessionView) []soloapi.SessionView {
 	if views == nil {
 		return nil
 	}
@@ -44,11 +44,11 @@ func Sessions(views []services.SoloSessionView) []soloapi.SessionView {
 }
 
 // MessagePage presents a cursor page with the same saved message shape as the full transcript.
-func MessagePage(page services.SoloMessagePage) soloapi.MessagePage {
+func MessagePage(page solo.MessagePage) soloapi.MessagePage {
 	return soloapi.MessagePage{Messages: solo.PresentMessages(page.Messages), HasMore: page.HasMore}
 }
 
-func sandboxView(view *services.SoloSandboxInfo) *soloapi.SandboxView {
+func sandboxView(view *solosession.SoloSandboxInfo) *soloapi.SandboxView {
 	if view == nil {
 		return nil
 	}

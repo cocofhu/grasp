@@ -366,11 +366,13 @@ func readPreviewGuestRequests(ctx context.Context, cancel context.CancelFunc, co
 func (h *Handlers) watchAppPreviewChat(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, claims *shareapi.PreviewTicket) {
 	defer cancel()
 	defer func() { _ = conn.Close() }()
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := h.tickers.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-ticker.Done():
 			return
 		case <-ticker.C:
 			if link, _ := h.activeAppPreviewTicket(ctx, claims); link == nil {

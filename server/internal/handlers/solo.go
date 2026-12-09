@@ -15,10 +15,10 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
-	"github.com/cocofhu/grasp/internal/services"
-	"github.com/cocofhu/grasp/internal/solo"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -163,7 +163,7 @@ func (h *Handlers) CreateSoloSession(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in services.SoloCreateInput
+	var in solosession.SoloCreateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -210,7 +210,7 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sb, err := h.Solo.ResourceSandbox(c.Param("id"), user)
+	sb, err := h.Solo.SandboxResources(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -227,7 +227,7 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 				artifacts = append(artifacts, a)
 			}
 		}
-		if sb.Status == models.SandboxStatusRunning {
+		if sb.Running {
 			preview = h.activePreview(sb.RunID, "solo")
 		}
 	}
@@ -247,12 +247,12 @@ func (h *Handlers) PatchSoloSession(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	row, err := h.Solo.Rename(c.Param("id"), user, body.Title)
+	row, err := h.Solo.RenameSession(c.Param("id"), user, body.Title)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, solo.PresentSession(row))
+	c.JSON(http.StatusOK, row)
 }
 
 type keepAliveBody struct {
@@ -429,12 +429,12 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 		c.JSON(http.StatusOK, soloflowhttp.MessagePage(page))
 		return
 	}
-	rows, err := h.Solo.Messages(c.Param("id"), user)
+	rows, err := h.Solo.Transcript(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, solo.PresentMessages(rows))
+	c.JSON(http.StatusOK, rows)
 }
 
 // GetSoloEnv handles GET /api/solo/sessions/:id/env.
@@ -486,9 +486,9 @@ func (h *Handlers) SearchLaunchReferences(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func referenceQuery(c *gin.Context) services.ReferenceSearchQuery {
+func referenceQuery(c *gin.Context) refapi.SearchQuery {
 	page, _ := strconv.Atoi(c.Query("page"))
-	q := services.ReferenceSearchQuery{Lane: models.ReferenceSearchLane(c.Query("lane")), Query: c.Query("q"), State: c.Query("state"), Page: page}
+	q := refapi.SearchQuery{Lane: models.ReferenceSearchLane(c.Query("lane")), Query: c.Query("q"), State: c.Query("state"), Page: page}
 	if kind := c.Query("kind"); kind != "" {
 		q.Kinds = []string{kind}
 	}
@@ -496,10 +496,10 @@ func referenceQuery(c *gin.Context) services.ReferenceSearchQuery {
 }
 
 type soloTurnRequest struct {
-	Text        string                    `json:"text"`
-	Images      []models.PromptImage      `json:"images"`
-	Annotations []models.ReactAnnotation  `json:"annotations"`
-	References  []services.ReferenceInput `json:"references"`
+	Text        string                   `json:"text"`
+	Images      []models.PromptImage     `json:"images"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	References  []refapi.ReferenceInput  `json:"references"`
 	// Steer handles the turn now instead of in queue order.
 	Steer bool `json:"steer"`
 }
@@ -653,7 +653,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 	writeDone := make(chan struct{})
 	go func() {
 		defer close(writeDone)
-		ping := time.NewTicker(soloPingPeriod)
+		ping := h.tickers.NewTicker(soloPingPeriod)
 		defer ping.Stop()
 		pumpChatSubscription(conn, ch, func(v any) error {
 			if sandboxID != 0 {
@@ -663,7 +663,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 				}
 			}
 			return writeChatJSON(conn, v)
-		}, ping.C)
+		}, ping.C, ping.Done())
 	}()
 
 	for {

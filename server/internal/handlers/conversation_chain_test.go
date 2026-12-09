@@ -120,7 +120,7 @@ func getChain(t *testing.T, h *harness, query string) (chainResp, int, string) {
 
 func TestConversationChain(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	long := strings.Repeat("长", 300) + "{{vars.topic}}"
 	seedChainRun(t, h, long)
 	out, code, body := getChain(t, h, "")
@@ -254,7 +254,7 @@ func TestConversationChain(t *testing.T) {
 
 func TestConversationChainHandoff(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	seedChainRun(t, h, "长")
 	out, code, body := getChain(t, h, "")
 	if code != 200 {
@@ -278,7 +278,7 @@ func TestConversationChainHandoff(t *testing.T) {
 // conversation segments keep it on their own turns.
 func TestConversationChainAutoReplyInfo(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	seedChainRun(t, h, "长")
 	usage := &models.TokenUsage{InputTokens: 900, OutputTokens: 40}
 	exec := &models.ChatExecution{AgentName: "dev", Backend: "codex", ModelID: "gpt-x"}
@@ -322,7 +322,7 @@ func TestConversationChainAutoReplyInfo(t *testing.T) {
 
 func TestConversationChainBoot(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	seedChainRun(t, h, "长")
 	ready := time.Date(2026, 10, 21, 5, 5, 30, 0, time.UTC)
 	h.db.Model(&models.StateRun{}).Where("run_id = ? AND node_id = ? AND iteration = ?", "chain", "design", 1).
@@ -355,7 +355,7 @@ func TestConversationChainBoot(t *testing.T) {
 
 func TestConversationChainResumedDialogueShowsOnce(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	g := chainGraph("p")
 	h.db.Create(&models.Run{ID: "chain", Status: "waiting_human", WorkflowID: "wf", Graph: g, StartedAt: time.Now()})
 	t0 := time.Date(2026, 10, 21, 5, 0, 0, 0, time.UTC)
@@ -383,7 +383,7 @@ func TestConversationChainResumedDialogueShowsOnce(t *testing.T) {
 
 func TestConversationChainUntil(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	seedChainRun(t, h, "p")
 	ids := func(out chainResp) string {
 		var s []string
@@ -422,7 +422,7 @@ func TestConversationChainUntil(t *testing.T) {
 // running. currentNode follows that running visit.
 func TestConversationChainCurrentPrefersNewerRunning(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	clarify := &models.AgentCapabilities{Interaction: models.InteractionClarify, Tools: []string{models.ToolAskQuestion}}
 	impl := &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true}
 	g := models.Graph{Nodes: []models.Node{

@@ -14,7 +14,7 @@ import (
 // conversations and blank prompts do not.
 func TestTakeoverConversationTask(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	auto := &models.AgentCapabilities{Interaction: models.InteractionAuto}
 	review := &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true}
 	g := models.Graph{Nodes: []models.Node{
@@ -79,7 +79,7 @@ func TestTakeoverConversationTask(t *testing.T) {
 // limit pages omit it).
 func TestCurrentNodeAndNodeEventsTask(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	auto := &models.AgentCapabilities{Interaction: models.InteractionAuto}
 	g := models.Graph{Nodes: []models.Node{
 		{ID: "impl", Type: "agent", Label: "实现", Caps: auto, Config: map[string]any{"prompt": "用 {{vars.tok}} 实现 {{vars.env}}"}},
@@ -132,7 +132,7 @@ func TestCurrentNodeAndNodeEventsTask(t *testing.T) {
 // conversation carries neither.
 func TestInboxContextTakeoverTask(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	auto := &models.AgentCapabilities{Interaction: models.InteractionAuto}
 	review := &models.AgentCapabilities{Interaction: models.InteractionAuto, Review: true}
 	g := models.Graph{Nodes: []models.Node{

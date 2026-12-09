@@ -3,21 +3,22 @@ package handlers_test
 import (
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"strings"
 	"testing"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	connections := modelconfig.NewConnections(hn.db)
 
 	created := postCredential(t, hn, map[string]any{"purpose": "model_api", "issuer": "deepseek", "name": "1", "value": "synthetic-model-key"})
@@ -73,7 +74,7 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 func TestRemoveCredentialHTTPDeletesToolAuthAndKeepsPlatformConfigurationClosed(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	connections := modelconfig.NewConnections(hn.db)
 	configurations := modelconfig.NewConfigurations(hn.db)
 
@@ -119,7 +120,7 @@ func TestRemoveCredentialHTTPDeletesToolAuthAndKeepsPlatformConfigurationClosed(
 func TestRemoveCredentialHTTPDeletesGitAndBindingFailsClosed(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	credentials := services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	credentials := lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	hn.h.Credentials = credentials
 
 	git := postCredential(t, hn, map[string]any{"purpose": "git", "provider": "github", "name": "GitHub", "value": "ghp-synthetic"})
@@ -154,13 +155,13 @@ func assertCredentialNotListed(t *testing.T, hn *harness, id string) {
 	}
 }
 
-func postCredential(t *testing.T, hn *harness, body map[string]any) services.CredentialView {
+func postCredential(t *testing.T, hn *harness, body map[string]any) credentialapi.CredentialView {
 	t.Helper()
 	response := hn.do(http.MethodPost, "/api/workspace/credentials", body)
 	if response.Code != http.StatusOK {
 		t.Fatalf("create credential %d %s", response.Code, response.Body.String())
 	}
-	var created services.CredentialView
+	var created credentialapi.CredentialView
 	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}

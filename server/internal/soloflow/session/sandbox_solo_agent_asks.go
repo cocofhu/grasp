@@ -1,0 +1,22 @@
+package session
+
+import (
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+// soloAskRunID is the MCP run namespace of a Solo sandbox ("" when unknown).
+func (s *SoloService) soloAskRunID(sandboxID uint) string {
+	if s.sbx == nil {
+		return ""
+	}
+	return s.sbx.SoloAskNamespace(sandboxID)
+}
+
+// takeSoloAsks returns and clears what the Agent raised through ask_question
+// and ask_form on the Solo node.
+func (s *SoloService) takeSoloAsks(runID string) ([]models.ReactQuestion, []models.ReactForm) {
+	if runID == "" {
+		return nil, nil
+	}
+	return s.sbx.TakeSandboxAsks(runID)
+}

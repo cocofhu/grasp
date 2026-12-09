@@ -23,8 +23,6 @@
   "internal/handlers": "14576: Remaining HTTP routes share one package; extract module handlers and DTOs in #1471 and #1473.",
   "internal/mcp": "7028: Tool families share one host package; migrate them behind the registered seams in #1491.",
   "internal/runtime": "9619: Agent execution adapters and routing are collected in one package; split providers in #1491 and #1496.",
-  "internal/soloflow/resident_route_records.go#ResidentRouteRecords.saveRoute": "Model route changes still write the Sandbox binding and Solo handoff flag in the same transaction. Move both writes together through their owner ports in #1474 item 6. https://github.com/cocofhu/grasp/issues/1474",
-  "internal/solo/internal/store/session_reads.go#Records.db": "Solo records retain the connection used by the existing session queries. Convert the field during Solo and Sandbox transaction integration in #1474. https://github.com/cocofhu/grasp/discussions/1466#discussioncomment-20237911",
   "mcp -> Run": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "mcp -> StateRun": "Legacy MCP tools read workflow context and persisted products; use the owning APIs in #1469 and #1472.",
   "platform -> ArtifactDelivery": "Legacy model helpers and fresh-install seeds still touch persisted rows; move model helpers and wiring in #1469 and #1472.",
