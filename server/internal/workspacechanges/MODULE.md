@@ -35,7 +35,7 @@ None.
 
 The composition root supplies the Run change-enabled read and the owner row locks for Run and Solo. Baseline setup reads the flag first, then locks the owner and reserves the baseline in the existing transaction. Baseline saves and snapshot publication lock the same owner in their respective existing transactions. Lists filter by generation. Files in a saved snapshot use owner and snapshot ID for authorization. Archive publication retains the last two queryable records. Archive deletion and garbage enqueue use one transaction.
 
-Run and Solo bind `OwnerDeleter` to their existing delete transactions. It locks the owner and reads archive IDs, deletes file content, snapshots, and baselines, then queues archive cleanup. The Run deletion unit of work in #1474 uses this contract.
+The Lifecycle Run removal unit of work supplies its transaction in the context passed to `OwnerDeleter`. Solo supplies its already-bound transaction. Cleanup locks the owner, reads archive IDs, deletes file content, snapshots, and baselines, then queues archive cleanup.
 
 ## In-process state
 
