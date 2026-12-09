@@ -11,9 +11,9 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -128,7 +128,7 @@ func (h *Handlers) SaveAgent(c *gin.Context) {
 	}
 	name := c.Param("name")
 	agent := b.toAgent(name)
-	if err := services.RejectSecretEnvKeys(agent.Env); err != nil {
+	if err := envauth.RejectSecretEnvKeys(agent.Env); err != nil {
 		writeError(c, err)
 		return
 	}

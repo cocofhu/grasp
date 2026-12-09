@@ -2,26 +2,27 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"strings"
 	"testing"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestGitCredentialHostHTTPContract(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	response := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{
 		"purpose": "git", "provider": "gitlab", "name": "GitLab API test", "value": "private-handler-token",
 	})
 	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "private-handler-token") {
 		t.Fatalf("create credential status: %d", response.Code)
 	}
-	var view services.CredentialView
+	var view credentialapi.CredentialView
 	if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil || view.Host != "https://gitlab.com" {
 		t.Fatalf("API did not return the default host: %v", err)
 	}

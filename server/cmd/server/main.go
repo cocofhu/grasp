@@ -42,6 +42,7 @@ import (
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/engine"
@@ -70,7 +71,6 @@ import (
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/serverschema"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/share"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
@@ -241,7 +241,8 @@ func main() {
 	workspaceSvc := workspace.New(db)
 	workspaceWorkflows := workspaceview.New(db)
 	auditSvc := audit.New(db)
-	credentialSvc := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	credentialRemoval := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
+	credentialSvc := credential.New(db, credentialRemoval.RemoveCredential)
 	projectRemoval := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db), workflow.NewProjectDefaultsCleaner(db))
 	projectSvc := project.New(db, credentialSvc.ResolveGitValue, projectRemoval)
 	projectLookup := func(id string) (name, email, credentialID string, ok bool) {
@@ -594,7 +595,7 @@ func main() {
 	host.SetArtifactFiles(artifact.MCPFiles(artifact.DeliveryOf(fileDelivery)))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
-	githubDevice := services.NewGitHubDeviceFlowService(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
+	githubDevice := credential.NewGitHubDeviceFlow(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
 	credentialSvc.SetGitHubLoginLookup(githubDevice.LookupLogin)
 	onboardingModels := onboarding.NewModelSelection(modelConfigurationSvc, modelConnectionSvc.Resolve)
 	h := &handlers.Handlers{
@@ -631,7 +632,7 @@ func main() {
 		Audit:               auditSvc,
 		Credentials:         credentialSvc,
 		GitHubDevice:        githubDevice,
-		CodexDevice:         services.NewCodexDeviceFlowService(credentialSvc, cfg.CodexAuthBaseURL()),
+		CodexDevice:         credential.NewCodexDeviceFlow(credentialSvc, cfg.CodexAuthBaseURL()),
 		OpenCodeCatalog:     openCodeCatalog,
 		ModelConnections:    modelConnectionSvc,
 		ModelConfigurations: modelConfigurationSvc,

@@ -94,7 +94,7 @@ the Solo namespace. The Solo turn reads and clears questions followed by forms
 from that same Host.
 
 Run the scope lifetime and pending ask contracts with
-`go test ./internal/sandboxops/resident ./internal/services -run 'TestSandboxScopes|TestDestroyRunSandboxLeavesWorkflowMCPToEngine|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.
+`go test ./internal/sandboxops/resident ./internal/soloflow/session -run 'TestSandboxScopes|TestDestroyRunSandboxLeavesWorkflowMCPToEngine|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.
 
 ## Workflow sandbox recovery
 
@@ -110,7 +110,7 @@ register the resident, and align and retry its turns. Sandbox publishes the
 new resident before attaching its registration. With no Hub the auth file
 still contains the token-free sandbox copy.
 
-Verify with `go test ./internal/services ./internal/sandboxops/... -run 'TestWorkflowColdRecovery|TestCodex|TestInstallLiveCodex|TestLiveCodex'`.
+Verify with `go test ./internal/sandboxops/... -run 'TestWorkflowColdRecovery|TestCodex|TestInstallLiveCodex|TestLiveCodex'`.
 
 ## Resident launch and transport
 

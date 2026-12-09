@@ -13,7 +13,7 @@ order. The reader uses the original database connection, and an absent
 visit leaves the provider's default route in place.
 
 Test the Sandbox caller with
-`go test ./internal/services -run '^TestWorkflowColdRecovery'`.
+`go test ./internal/sandboxops/resident -run '^TestWorkflowColdRecovery'`.
 
 `VisitSelectionStore` reads an individual node visit in the original
 iteration and latest-row order. The caller supplies the model choice after
