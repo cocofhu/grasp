@@ -8,13 +8,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/services"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/solobackup"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"gorm.io/gorm"
 )
 
@@ -71,7 +70,7 @@ func (w *workspaceExec) restoredArchives() []string {
 }
 
 type stopFixture struct {
-	solo  *services.SoloService
+	solo  *solosession.SoloService
 	sbx   *SandboxService
 	fg    *sandboxtest.FakeGateway
 	db    *gorm.DB
@@ -95,7 +94,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	solo.SetChatterForTest(newRestoreChat(false))
 	exec := &workspaceExec{archive: "workspace-archive-v1"}
 	exec.install(t)
-	view, err := solo.Create(context.Background(), "alice", services.SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", solosession.SoloCreateInput{AgentName: "agentA"})
 	// Create saves the sandbox ID that the ready callback uses to find the session.
 	close(bound)
 	if err != nil {

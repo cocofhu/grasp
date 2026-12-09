@@ -6,19 +6,18 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/services"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 type pausedFixture struct {
 	ds   *dockerState
 	svc  *SandboxService
-	solo *services.SoloService
+	solo *solosession.SoloService
 	row  models.Sandbox
 }
 
@@ -27,7 +26,7 @@ func newPausedFixture(t *testing.T, sessionStatus models.SoloStatus) pausedFixtu
 	db := newTestDB(t)
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
-	solo := services.NewSoloService(db, svc, svc.skills, project.New(db, nil, nil))
+	solo := solosession.NewSoloService(db, svc, svc.skills, project.New(db, nil, nil))
 	row := models.Sandbox{Name: "paused-resident", Purpose: models.SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -43,7 +42,7 @@ func statusFrames(ch <-chan chatsession.Event) int {
 	for {
 		select {
 		case ev := <-ch:
-			if ev.Event == string(services.SoloEventStatus) {
+			if ev.Event == string(solosession.SoloEventStatus) {
 				n++
 			}
 		default:

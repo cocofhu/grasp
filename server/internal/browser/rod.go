@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/cdp"
 	"github.com/go-rod/rod/lib/launcher"
@@ -78,12 +79,15 @@ func dialRod(_ context.Context, httpBase string) (Engine, error) {
 		_ = ws.Close()
 		return nil, fmt.Errorf("connect: %w", err)
 	}
-	return &rodEngine{browser: b, ws: ws}, nil
+	engine := &rodEngine{browser: b, ws: ws}
+	engine.tickers.Start()
+	return engine, nil
 }
 
 type rodEngine struct {
 	browser *rod.Browser
 	ws      *cdp.WebSocket
+	tickers shutdown.Tickers
 }
 
 func (e *rodEngine) OpenDesktop(_ context.Context, url string) (Page, error) {
@@ -473,11 +477,13 @@ func (rp *rodPage) armDesktopWatchLocked() {
 }
 
 func (rp *rodPage) watchDesktop(ctx context.Context) {
-	ticker := time.NewTicker(desktopWatchInterval)
+	ticker := rp.engine.tickers.NewTicker(desktopWatchInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-ticker.Done():
 			return
 		case <-ticker.C:
 			rp.maintainDesktop()
@@ -608,7 +614,10 @@ func (rp *rodPage) readContentSize() (int, int, error) {
 	return 0, 0, fmt.Errorf("content size unavailable")
 }
 
-func (e *rodEngine) Close() error { return e.ws.Close() }
+func (e *rodEngine) Close() error {
+	e.tickers.Stop()
+	return e.ws.Close()
+}
 
 type rodPage struct {
 	engine *rodEngine

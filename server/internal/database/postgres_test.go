@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
@@ -18,7 +19,6 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/workspace"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -155,14 +155,14 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 				if err := db.Create(&sessions).Error; err != nil {
 					t.Fatal(err)
 				}
-				solo := services.NewSoloService(db, nil, nil, nil)
-				scope := services.ReferenceScope("alice", "", nil)
+				solo := solosession.NewSoloService(db, nil, nil, nil)
+				scope := solosession.ReferenceScope("alice", "", nil)
 				results, err := solo.SearchScopedReferences(t.Context(), scope,
-					services.ReferenceSearchQuery{Lane: "solo", Query: "cli_100%"})
+					solosession.ReferenceSearchQuery{Lane: "solo", Query: "cli_100%"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				items := results.Items.([]services.SoloReferenceItem)
+				items := results.Items.([]solosession.SoloReferenceItem)
 				if len(items) != 1 || items[0].Target != "wanted" {
 					t.Fatalf("Solo reference search returned %+v", items)
 				}

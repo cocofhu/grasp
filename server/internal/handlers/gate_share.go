@@ -55,7 +55,7 @@ func (h *Handlers) CreateGateShareLink(c *gin.Context) {
 	}
 	var body createShareBody
 	_ = c.ShouldBindJSON(&body)
-	res, err := h.GateShare.Gate.Create(c.Request.Context(), c.Param("id"), c.Param("nodeId"), body.TTLTier, body.PermissionPreset, h.shareActor(c), h.shareOrigin(c))
+	res, err := h.GateShare.Create(c.Request.Context(), c.Param("id"), c.Param("nodeId"), body.TTLTier, body.PermissionPreset, h.shareActor(c), h.shareOrigin(c))
 	if err != nil {
 		writeShareErr(c, err)
 		return
@@ -68,7 +68,7 @@ func (h *Handlers) GetGateShareLink(c *gin.Context) {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	st, err := h.GateShare.Gate.Status(c.Request.Context(), c.Param("id"), c.Param("nodeId"))
+	st, err := h.GateShare.Status(c.Request.Context(), c.Param("id"), c.Param("nodeId"))
 	if err != nil && !errors.Is(err, gateshare.ErrGateNotPending) && !errors.Is(err, gateshare.ErrRunEnded) && !errors.Is(err, gateshare.ErrUsedReadonly) {
 		writeShareErr(c, err)
 		return
@@ -81,7 +81,7 @@ func (h *Handlers) RegenGateShareLink(c *gin.Context) {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	res, err := h.GateShare.Gate.Regenerate(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c), h.shareOrigin(c))
+	res, err := h.GateShare.Regenerate(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c), h.shareOrigin(c))
 	if err != nil {
 		writeShareErr(c, err)
 		return
@@ -94,7 +94,7 @@ func (h *Handlers) RevokeGateShareLink(c *gin.Context) {
 		writeError(c, errShareUnavailable)
 		return
 	}
-	if err := h.GateShare.Gate.Revoke(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c)); err != nil {
+	if err := h.GateShare.Revoke(c.Request.Context(), c.Param("id"), c.Param("nodeId"), h.shareActor(c)); err != nil {
 		writeShareErr(c, err)
 		return
 	}

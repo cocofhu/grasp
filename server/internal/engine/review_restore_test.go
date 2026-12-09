@@ -66,6 +66,7 @@ func TestClarifyQueuedTurnsSurviveRestart(t *testing.T) {
 	host := mcp.NewHost(arts)
 	p := &fakeProvider{host: host, reactPending: 10}
 	next := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	next.Start()
 	next.SetBlobStore(blob.NewMemory())
 	t.Cleanup(next.Close)
 	next.RestoreQueuedTurns()

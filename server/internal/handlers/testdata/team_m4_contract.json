@@ -1,0 +1,203 @@
+{
+  "agent_conflict": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_name_taken",
+      "error": "agent name already exists",
+      "message": "agent name already exists"
+    }
+  },
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "malformed": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "missing_get": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "team_setup_not_found",
+      "error": "team bootstrap session not found",
+      "message": "team bootstrap session not found"
+    }
+  },
+  "missing_model": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "team_setup_invalid",
+      "error": "team bootstrap validation failed",
+      "message": "team bootstrap validation failed"
+    }
+  },
+  "missing_prefix": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "team_setup_invalid",
+      "error": "team bootstrap validation failed",
+      "message": "team bootstrap validation failed"
+    }
+  },
+  "missing_retry": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "team_setup_not_found",
+      "error": "team bootstrap session not found",
+      "message": "team bootstrap session not found"
+    }
+  },
+  "ready": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentNames": [
+        "Pilot需求澄清",
+        "Pilot实现",
+        "Pilot测试评审",
+        "Pilot交付"
+      ],
+      "createdAt": "\u003cpersisted-request-time\u003e",
+      "events": [
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "sys",
+          "message": "bootstrap session \u003cteam-session\u003e"
+        },
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "sys",
+          "message": "preparing workspace 工作区"
+        },
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "ok",
+          "message": "workspace ready: 工作区"
+        },
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "warn",
+          "message": "provision 4 engineers from templates (inherit mcp/env)"
+        },
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "sys",
+          "message": "create agent from template clarify: Pilot需求澄清"
+        },
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "sys",
+          "message": "create agent from template implement: Pilot实现"
+        },
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "sys",
+          "message": "create agent from template test_review: Pilot测试评审"
+        },
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "sys",
+          "message": "create agent from template deliver: Pilot交付"
+        },
+        {
+          "at": "\u003crequest-time\u003e",
+          "kind": "ok",
+          "message": "done: 4 engineers"
+        }
+      ],
+      "id": "\u003cteam-session\u003e",
+      "prefix": "Pilot",
+      "resources": [
+        {
+          "kind": "workspace",
+          "name": "工作区"
+        },
+        {
+          "detail": "template clarify",
+          "kind": "agent",
+          "name": "Pilot需求澄清"
+        },
+        {
+          "detail": "template implement",
+          "kind": "agent",
+          "name": "Pilot实现"
+        },
+        {
+          "detail": "template test_review",
+          "kind": "agent",
+          "name": "Pilot测试评审"
+        },
+        {
+          "detail": "template deliver",
+          "kind": "agent",
+          "name": "Pilot交付"
+        }
+      ],
+      "status": "ready",
+      "updatedAt": "\u003cpersisted-request-time\u003e"
+    }
+  },
+  "ready_cannot_retry": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "team_setup_invalid",
+      "error": "team bootstrap validation failed",
+      "message": "team bootstrap validation failed"
+    }
+  },
+  "unavailable_create": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "team_unavailable",
+      "error": "team service unavailable",
+      "message": "team service unavailable"
+    }
+  },
+  "unavailable_get": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "team_unavailable",
+      "error": "team service unavailable",
+      "message": "team service unavailable"
+    }
+  },
+  "unavailable_retry": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "team_unavailable",
+      "error": "team service unavailable",
+      "message": "team service unavailable"
+    }
+  }
+}

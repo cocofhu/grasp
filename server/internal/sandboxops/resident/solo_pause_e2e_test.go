@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 // A woken guest accepts connections before its bridge serves: the first turn
@@ -28,7 +28,7 @@ func TestSoloFirstTurnAfterProviderPauseE2E(t *testing.T) {
 	solo, sbx, fg, db := newSoloFixture(t, port, 3)
 	sbx.soloBridgeReady = nil
 	insertSoloModelConfig(t, db)
-	view, err := solo.Create(context.Background(), "alice", services.SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", solosession.SoloCreateInput{AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

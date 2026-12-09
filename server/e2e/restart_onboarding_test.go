@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
@@ -27,7 +29,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -58,7 +59,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	agents := agentcatalogtest.New(t.TempDir())
 	shared := agentcatalogtest.NewShared(t.TempDir())
-	credentials := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	connections := modelconfig.NewConnections(db)
 	configurations := modelconfig.NewConfigurations(db)
 	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
@@ -70,7 +71,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		Agents:         agents,
 		AgentWorkspace: agents,
 		Credentials:    credentials,
-		Onboarding:     services.NewOnboardingService(agents, shared, workflows, workflows, credentials),
+		Onboarding:     onboarding.New(agents, shared, workflows, workflows, onboarding.NewModelSelection(configurations, connections.Resolve), nil),
 	}
 	connectionHandlers := &handlers.ModelConnectionHandlers{Service: connections}
 	configurationHandlers := &handlers.ModelConfigurationHandlers{Service: configurations}

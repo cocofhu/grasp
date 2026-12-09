@@ -21,6 +21,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/shutdown"
 )
 
 const (
@@ -142,9 +143,11 @@ type Server struct {
 	bySandbox map[uint]int
 	pending   int
 	bySource  map[string]int
+	started   bool
 	closed    bool
 	wg        sync.WaitGroup
 	nextID    atomic.Uint64
+	tickers   shutdown.Tickers
 }
 
 type gatewayConn struct {
@@ -188,9 +191,20 @@ func New(opts Options, auth Authorizer, sbx Sandboxes) (*Server, error) {
 		PublicKeyCallback: s.authenticate,
 	}
 	s.config.AddHostKey(hostKey)
+	return s, nil
+}
+
+// Start begins revalidating connections within the gateway lifecycle.
+func (s *Server) Start() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.started {
+		return
+	}
+	s.started = true
+	s.tickers.Start()
 	s.wg.Add(1)
 	go s.revalidateLoop()
-	return s, nil
 }
 
 // HostKeyFingerprint is the SHA256 fingerprint clients see on first connect.
@@ -235,6 +249,7 @@ func (s *Server) authenticate(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Pe
 
 // Serve accepts connections on ln until Close. It returns nil after Close.
 func (s *Server) Serve(ln net.Listener) error {
+	s.Start()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -281,8 +296,12 @@ func (s *Server) Close() error {
 	}
 	s.mu.Unlock()
 	s.wg.Wait()
+	s.tickers.Stop()
 	return nil
 }
+
+// Stop closes the gateway and releases its periodic work.
+func (s *Server) Stop() error { return s.Close() }
 
 // DisconnectFingerprint closes every connection authenticated with the key.
 func (s *Server) DisconnectFingerprint(fingerprint string) int {
@@ -318,7 +337,7 @@ func (s *Server) disconnect(match func(*gatewayConn) bool, reason string) int {
 
 func (s *Server) revalidateLoop() {
 	defer s.wg.Done()
-	t := time.NewTicker(s.opts.RevalidateInterval)
+	t := s.tickers.NewTicker(s.opts.RevalidateInterval)
 	defer t.Stop()
 	for {
 		select {
@@ -532,7 +551,7 @@ func (s *Server) handle(nc net.Conn) {
 }
 
 func (s *Server) touchLoop(id uint, done <-chan struct{}) {
-	t := time.NewTicker(s.opts.TouchInterval)
+	t := s.tickers.NewTicker(s.opts.TouchInterval)
 	defer t.Stop()
 	for {
 		select {

@@ -1,7 +1,9 @@
 package api
 
 import (
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -29,4 +31,29 @@ func GitHubPresentationFor(kind conversationwire.ReferenceKind) GitHubPresentati
 		return presentation
 	}
 	return githubPresentations[conversationwire.IssueReference]
+}
+
+// GitHubCommands renders the existing retrieval commands for a pinned GitHub reference.
+func GitHubCommands(l lang.Tag, ref conversationwire.Reference) string {
+	t, ok := hostingapi.ParseGitHubTarget(ref.Target, nil)
+	if !ok {
+		return ""
+	}
+	repo := t.Owner + "/" + t.Repo
+	presentation := GitHubPresentationFor(ref.Kind)
+	if presentation.Discussion {
+		return githubDiscussionCommand(t)
+	}
+	target := prompts.Args{"Number": t.Number, "Repo": repo}
+	return prompts.Text(l, presentation.Commands, target)
+}
+
+// GitHubHint tells the caller how to read a GitHub reference through its own tools.
+func GitHubHint(l lang.Tag, ref conversationwire.Reference) string {
+	commands := prompts.Args{"Commands": GitHubCommands(l, ref)}
+	return prompts.Text(l, GitHubPresentationFor(ref.Kind).Hint, commands)
+}
+
+func githubDiscussionCommand(t hostingapi.GitHubTarget) string {
+	return `python3 "${GRASP_RUNTIME_ROOT:-/opt/grasp-runtime}/current/scripts/read-github-discussion.py" ` + t.URL(conversationwire.DiscussionReference)
 }

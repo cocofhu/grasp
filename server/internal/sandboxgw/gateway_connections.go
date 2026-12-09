@@ -70,7 +70,7 @@ func NewConfiguredGatewayClient(cfg config.SandboxConfig) (*GatewayClient, error
 			client.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		}
 		if client.transport == previewexpose.TransportGateway {
-			client.bridge = newGatewayBridge(client)
+			client.bridge = newGatewayBridge(client, &g.connectionTimers.ticks)
 		}
 	}
 	return g, nil
@@ -96,6 +96,7 @@ func (g *GatewayClient) Close() error {
 		}
 		client.http.CloseIdleConnections()
 	}
+	g.connectionTimers.Stop()
 	return nil
 }
 

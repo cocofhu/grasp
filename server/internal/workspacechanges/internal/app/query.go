@@ -161,8 +161,8 @@ func (s *Service) prune(tx *gorm.DB, scope api.Scope, turn bool) error {
 
 // deleteOwner is called by the owner's delete transaction so no archive is
 // left independently addressable.
-func deleteOwner(tx *gorm.DB, lockOwner func(*gorm.DB, string) error, kind api.OwnerKind, id string) error {
-	if err := lockOwner(tx, id); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+func deleteOwner(tx *gorm.DB, lockOwner func() error, kind api.OwnerKind, id string) error {
+	if err := lockOwner(); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
 	var snapshotIDs, baselineIDs []string

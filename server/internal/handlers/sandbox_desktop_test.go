@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 
@@ -24,7 +25,6 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/gin-gonic/gin"
@@ -52,7 +52,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	agents := agentcatalogtest.New(t.TempDir())
 	sbx := resident.New(db, mgr, agents, mcp.NewHost(artifact.NewLegacyService(db)), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}
-	f.h = &Handlers{Sbx: sbx, Agents: agents, Solo: services.NewSoloService(db, nil, agents, nil)}
+	f.h = &Handlers{Sbx: sbx, Agents: agents, Solo: solosession.NewSoloService(db, nil, agents, nil)}
 	f.r = gin.New()
 	f.r.Use(func(c *gin.Context) {
 		if u := c.GetHeader("X-Test-User"); u != "" {

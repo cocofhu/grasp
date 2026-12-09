@@ -6,12 +6,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/services"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestSoloStopAndResumeEndpoints(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
 	for _, row := range []models.SoloSession{
 		{ID: "stopped", UserID: "admin", Status: models.SoloStatusStopped},
 		{ID: "closed", UserID: "admin", Status: models.SoloStatusClosed},
@@ -42,7 +42,7 @@ func TestSoloStopAndResumeEndpoints(t *testing.T) {
 
 func TestSoloBackupSelectionRemoved(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
 	if err := hn.db.Create(&models.SoloSession{ID: "stopped", UserID: "admin", Status: models.SoloStatusStopped}).Error; err != nil {
 		t.Fatal(err)
 	}

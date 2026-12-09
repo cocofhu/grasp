@@ -315,7 +315,6 @@
   "server/internal/handlers/dto.go#94f6227e4aba07481615dc24241fa04ca98a72c7577d919919f545a5bf0101d0": "1: Existing Chinese Go comment.",
   "server/internal/handlers/dto.go#a1233e85c81567c7e7018a52ac23df0b413adb7234918c5ff4ca3d0bcde228f4": "1: Existing Chinese Go comment.",
   "server/internal/handlers/gate.go#a9f045dfeedcadb5bea1eb412fab722da4f910a99f93c2fa110dd0d85fd46228": "1: Existing Chinese Go comment.",
-  "server/internal/handlers/onboarding.go#4824916b3a4b875560c262176935e9c7ee84cee3900a844c8b02058664e5d524": "1: Existing Chinese Go comment.",
   "server/internal/handlers/run_llm_transcript.go#bb6424d40ca3b355cf7613b3c80d566a2f15e881ec5343d484e1be17e61b2246": "1: Existing Chinese Go comment.",
   "server/internal/handlers/solo.go#60972eff3a7ae18a824813fc2967c50be7de29b345eab0e4ed6d5dc5ba84ebc9": "1: Existing Chinese Go comment.",
   "server/internal/handlers/solo.go#64a45042aed03afe3accd5827e998a438a63e008c2eb5e11a0c86e725d7e7854": "1: Existing Chinese Go comment.",
@@ -338,8 +337,6 @@
   "server/internal/runtime/provider.go#d494a2d22c484270833844365b6dd69ddf6bb5cdbd70a011d3202654eb458098": "1: Existing Chinese Go comment.",
   "server/internal/runtime/provider_e2e_test.go#3e8aca5749c3933f1cbb760d65c5260b011f18780d18a0330f048a6b2aa3aaef": "1: Existing Chinese Go comment.",
   "server/internal/sandboxgw/acp/token_usage.go#9bddd6b1a376c80318dcb5a394503c946299184ded251a6b6db6db308f617a28": "1: Existing Chinese Go comment.",
-  "server/internal/services/onboarding.go#33c35bf230fb29a206544ba97cb452f66643de69034260f0d0d1dcf620a9987f": "1: Existing Chinese Go comment.",
-  "server/internal/services/team_embed.go#3baf38301177593b5d6db6a45de3d715d5db4cabb314e65fa525f0b966982b45": "1: Existing Chinese Go comment.",
   "server/internal/share/internal/links/preview.go#2cda5580ad9926ca4006c07b69113c346d67f8f6baef644910cd56fb0dde8664": "1: Existing Chinese Go comment.",
   "server/internal/share/internal/links/sanitize.go#057fa96ee3c4a9f2cb9d7de4a5f7b362a7ba176ec627f3e9a4b9b5a06cc79629": "1: Existing Chinese Go comment.",
   "server/internal/textutil/truncate_test.go#d5de1530f3ce51ba71cd3c133bead0889c1370816720a10ff323182cce0943f0": "1: Existing Chinese Go comment."

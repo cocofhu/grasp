@@ -7,7 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/services"
+	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,7 +20,7 @@ func (h *Handlers) BootstrapAgentTeam(c *gin.Context) {
 		writeError(c, errTeamUnavailable)
 		return
 	}
-	var req services.TeamBootstrapRequest
+	var req onboardingapi.TeamBootstrapRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -29,9 +29,9 @@ func (h *Handlers) BootstrapAgentTeam(c *gin.Context) {
 	if err != nil {
 		status := http.StatusBadRequest
 		switch {
-		case errors.Is(err, services.ErrTeamAgentConflict):
+		case errors.Is(err, onboardingapi.ErrTeamAgentConflict):
 			status = http.StatusConflict
-		case errors.Is(err, services.ErrTeamValidation), errors.Is(err, agentcatalog.ErrInvalidAgentName),
+		case errors.Is(err, onboardingapi.ErrTeamValidation), errors.Is(err, agentcatalog.ErrInvalidAgentName),
 			errors.Is(err, agentcatalog.ErrInvalidAcpBackend):
 			status = http.StatusBadRequest
 		default:
@@ -51,7 +51,7 @@ func (h *Handlers) GetAgentTeamBootstrap(c *gin.Context) {
 	}
 	sess, err := h.Team.GetSession(c.Param("id"))
 	if err != nil {
-		if errors.Is(err, services.ErrTeamSessionNotFound) {
+		if errors.Is(err, onboardingapi.ErrTeamSessionNotFound) {
 			writeErrorStatus(c, http.StatusNotFound, err)
 			return
 		}
@@ -70,7 +70,7 @@ func (h *Handlers) RetryAgentTeamBootstrap(c *gin.Context) {
 	sess, err := h.Team.Retry(c.Param("id"))
 	if err != nil {
 		status := http.StatusBadRequest
-		if errors.Is(err, services.ErrTeamSessionNotFound) {
+		if errors.Is(err, onboardingapi.ErrTeamSessionNotFound) {
 			status = http.StatusNotFound
 		}
 		writeErrorStatus(c, status, err)

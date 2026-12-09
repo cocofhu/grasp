@@ -49,6 +49,7 @@ Workspace, drawer, and public entry points submit work through the same Solo flo
 - `project`
 - `reference`
 - `reporting`
+- `run`
 - `runtime`
 - `sandbox`
 - `sandboxops`
@@ -64,6 +65,10 @@ The queue retains its FIFO, single worker, and original cancellation and recover
 ## In-process state
 
 The live chat tracks the current turn phase and attached Sandbox.
+After the listener is available, `RecoveryProcess` probes the existing guests
+and restores queued turns when the recovery context remains active. The
+periodic recovery loop then checks guests every 30 seconds under the same
+lifetime.
 
 ## Tests
 

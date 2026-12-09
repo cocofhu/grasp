@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
@@ -18,7 +19,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/project/projecttest"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/google/uuid"
 )
 
@@ -26,7 +26,7 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	removal := lifecycle.NewProjectRemoval(hn.db, project.NewRowDeletion(hn.db), workflow.NewProjectDefaultsCleaner(hn.db))
 	projects := project.New(hn.db, nil, removal)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, projects)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, projects)
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/projects"
 	const recent = "project-recent"

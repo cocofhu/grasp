@@ -3,12 +3,13 @@ package handlers
 import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 
 	"github.com/gin-gonic/gin"
 )
 
-func projectReviewSessionsDTO(out gin.H, eng *engine.Engine, runID string) {
+func projectReviewSessionsDTO(out gin.H, eng ports.ReviewProjection, runID string) {
 	sessions := reviewSessionsPayload(eng, runID)
 	out["reviewSessionGeneration"] = sessions.ReviewSessionGeneration
 	if sessions.ReactSessions != nil {
@@ -19,7 +20,7 @@ func projectReviewSessionsDTO(out gin.H, eng *engine.Engine, runID string) {
 
 // Capture the generation floor before reading the map. A session created
 // during collection may be absent from it and must still be accepted live.
-func reviewSessionsPayload(eng *engine.Engine, runID string) *inboxhttpapi.ReviewSessions {
+func reviewSessionsPayload(eng ports.ReviewProjection, runID string) *inboxhttpapi.ReviewSessions {
 	return &inboxhttpapi.ReviewSessions{
 		ReviewSessionGeneration: chatsession.CurrentSessionGeneration(),
 		ReactSessions:           reactSessionsDTO(eng.ReviewSessionsForRun(runID)),

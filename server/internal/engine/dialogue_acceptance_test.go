@@ -208,6 +208,7 @@ func TestDialogueAcceptanceFlipReconnectRestart(t *testing.T) {
 
 	// Restart: a new process on the same database, and the tab reconnects.
 	eng2 := New(db, provider, eng.host, eng.store, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng2.Start()
 	t.Cleanup(eng2.Close)
 	if err := eng2.InitDialogueEpoch(); err != nil {
 		t.Fatal(err)
@@ -261,6 +262,7 @@ func TestDialogueAcceptanceRestartMidTurn(t *testing.T) {
 	before := connectDialogues(t, eng, run.ID, "clarify")
 
 	eng2 := New(db, provider, eng.host, eng.store, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng2.Start()
 	t.Cleanup(eng2.Close)
 	if err := eng2.InitDialogueEpoch(); err != nil {
 		t.Fatal(err)

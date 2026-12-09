@@ -9,6 +9,7 @@
   "unitsOfWork": [
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
     "internal/lifecycle/project.go#ProjectRemoval.RemoveProject",
+    "internal/lifecycle/run.go#RunRemoval.RemoveRun",
     "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow",
     "internal/sandboxops/admission.go#Admission.Create",
     "internal/sandboxops/admission.go#Admission.Reserve"
@@ -230,8 +231,7 @@
         "internal/credential/credentialtest",
         "internal/credential/internal/app",
         "internal/credential/internal/store",
-        "internal/credential/schema",
-        "internal/services/workspace_credentials.go"
+        "internal/credential/schema"
       ],
       "routes": [
         "/api/workspace/credentials"
@@ -291,7 +291,8 @@
       "context": "查询与引导",
       "summary": "跨会话的对话历史查询",
       "paths": [
-        "internal/services/conversation_history.go"
+        "internal/history",
+        "internal/history/internal/app"
       ],
       "tables": [],
       "deps": [
@@ -309,6 +310,7 @@
       "summary": "HTTP 路由与 REST、WebSocket 协议适配",
       "paths": [
         "internal/handlers",
+        "internal/handlers/internal/ports",
         "internal/handlers/internal/previewrouting",
         "internal/router",
         "internal/artifact/httpapi",
@@ -415,8 +417,7 @@
       "context": "工作流与运行",
       "summary": "跨模块的删除与清理工作单元",
       "paths": [
-        "internal/lifecycle",
-        "internal/services/credential_removal_wiring.go"
+        "internal/lifecycle"
       ],
       "routes": [],
       "tables": [],
@@ -424,9 +425,12 @@
         "artifact",
         "credential",
         "modelconfig",
+        "preview",
         "project",
         "run",
-        "workflow"
+        "sandbox",
+        "workflow",
+        "workspacechanges"
       ]
     },
     "mcp": {
@@ -536,10 +540,9 @@
       "context": "查询与引导",
       "summary": "团队初始化与新手引导",
       "paths": [
-        "internal/services/onboarding.go",
-        "internal/services/onboarding_names.go",
-        "internal/services/onboarding_solo_seed.go",
-        "internal/services/team*.go"
+        "internal/onboarding",
+        "internal/onboarding/api",
+        "internal/onboarding/internal/app"
       ],
       "routes": [
         "/api/agent-teams/bootstrap",
@@ -548,7 +551,6 @@
       "tables": [],
       "deps": [
         "agentcatalog",
-        "credential",
         "modelconfig",
         "project",
         "runtime",
@@ -615,7 +617,6 @@
         "internal/previewexpose/provider/subdomain",
         "internal/prompts",
         "internal/repository",
-        "internal/services/enums.go",
         "internal/shutdown",
         "internal/solobackup",
         "internal/sshkey",
@@ -688,8 +689,7 @@
         "plugins/reference/server/source/githubdiscussion",
         "plugins/reference/server/source/githubissue",
         "plugins/reference/server/source/githubpr",
-        "plugins/reference/server/source/solo",
-        "internal/services/solo_reference*.go"
+        "plugins/reference/server/source/solo"
       ],
       "routes": [
         "/api/runs/:id/nodes/:nodeId/references/search",
@@ -825,8 +825,7 @@
         "StateRun"
       ],
       "deps": [
-        "workflow",
-        "workspacechanges"
+        "workflow"
       ]
     },
     "runtime": {
@@ -973,7 +972,6 @@
       "context": "Solo 与会话",
       "summary": "Solo 会话与消息",
       "paths": [
-        "internal/services/solo*.go",
         "internal/solo",
         "internal/solo/api",
         "internal/solo/internal/store",
@@ -1004,10 +1002,10 @@
       "context": "Solo 与会话",
       "summary": "Solo 会话队列与专用沙箱编排",
       "paths": [
-        "internal/services/sandbox_solo*.go",
         "internal/soloflow",
         "internal/soloflow/api",
-        "internal/soloflow/httpapi"
+        "internal/soloflow/httpapi",
+        "internal/soloflow/session"
       ],
       "routes": [
         "/api/solo/sessions/:id/chat",
@@ -1036,6 +1034,7 @@
         "project",
         "reference",
         "reporting",
+        "run",
         "runtime",
         "sandbox",
         "sandboxops",
@@ -1071,7 +1070,9 @@
         "internal/codehosting/codehostingtest",
         "internal/databasetest",
         "internal/filestore/filestoretest",
+        "internal/history/historytest",
         "internal/identity/identitytest",
+        "internal/lifecycle/lifecycletest",
         "internal/mcp/mcptest",
         "internal/mcp/toolreg/toolregtest",
         "internal/nodereg/noderegtest",

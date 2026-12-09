@@ -73,6 +73,9 @@ tags:
     description: Workspace HTTP shell and browser attachment transport
   - name: sshgateway
     description: Workspace SSH gateway connection information
+
+  - name: onboarding
+    description: First-install workflow and Agent team provisioning
   - name: inbox
     description: Pending gates, clarify and review node contexts
 
@@ -5006,6 +5009,95 @@ paths:
         '404': {$ref: '#/components/responses/AgentCatalogFailure'}
         '500': {$ref: '#/components/responses/AgentCatalogFailure'}
         '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+  /workspace/bootstrap-onboarding:
+    post:
+      operationId: bootstrapOnboarding
+      tags: [onboarding]
+      summary: Configure the built-in Agents and publish the default workflow
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OnboardingBootstrapRequest'}
+      responses:
+        '200':
+          description: The default workflow and its Agents are available.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OnboardingBootstrapResult'}
+        '400': {$ref: '#/components/responses/OnboardingFailure'}
+        '401': {$ref: '#/components/responses/OnboardingFailure'}
+        '403': {$ref: '#/components/responses/OnboardingFailure'}
+        '412': {$ref: '#/components/responses/OnboardingFailure'}
+        '500': {$ref: '#/components/responses/OnboardingFailure'}
+        '503': {$ref: '#/components/responses/OnboardingDraining'}
+
+  /agent-teams/bootstrap:
+    post:
+      operationId: bootstrapAgentTeam
+      tags: [onboarding]
+      summary: Begin provisioning a team from built-in roles
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TeamBootstrapRequest'}
+      responses:
+        '202':
+          description: Current state of the new provisioning session.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamBootstrapSession'}
+        '400': {$ref: '#/components/responses/OnboardingFailure'}
+        '401': {$ref: '#/components/responses/OnboardingFailure'}
+        '403': {$ref: '#/components/responses/OnboardingFailure'}
+        '409': {$ref: '#/components/responses/OnboardingFailure'}
+        '500': {$ref: '#/components/responses/OnboardingFailure'}
+        '503': {$ref: '#/components/responses/OnboardingDraining'}
+
+  /agent-teams/bootstrap/{id}:
+    parameters: &teamBootstrapID
+      - name: id
+        in: path
+        required: true
+        description: Team provisioning session ID.
+        schema: {type: string}
+    get:
+      operationId: getAgentTeamBootstrap
+      tags: [onboarding]
+      summary: Read a team provisioning session and its progress
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Current team provisioning state and progress events.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamBootstrapSession'}
+        '401': {$ref: '#/components/responses/OnboardingFailure'}
+        '404': {$ref: '#/components/responses/OnboardingFailure'}
+        '503': {$ref: '#/components/responses/OnboardingFailure'}
+
+  /agent-teams/bootstrap/{id}/retry:
+    parameters: *teamBootstrapID
+    post:
+      operationId: retryAgentTeamBootstrap
+      tags: [onboarding]
+      summary: Continue provisioning a failed team
+      security: [{WorkspaceSession: []}]
+      responses:
+        '202':
+          description: Current state of the retried provisioning session.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamBootstrapSession'}
+        '400': {$ref: '#/components/responses/OnboardingFailure'}
+        '401': {$ref: '#/components/responses/OnboardingFailure'}
+        '403': {$ref: '#/components/responses/OnboardingFailure'}
+        '404': {$ref: '#/components/responses/OnboardingFailure'}
+        '503': {$ref: '#/components/responses/OnboardingDraining'}
 
   /agent-teams/templates:
     get:
@@ -11962,6 +12054,21 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ProjectView'}
+    OnboardingFailure:
+      description: The error code identifies the request, access, configuration or provisioning failure.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ArtifactError'}
+    OnboardingDraining:
+      description: The service is unavailable or the server is draining.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/ArtifactError'}
+              - type: object
+                properties:
+                  grace_remaining_seconds: {type: integer}
     AgentCatalogFailure:
       description: The error code identifies the request, access or storage failure.
       content:
@@ -13809,6 +13916,85 @@ components:
       properties:
         path: {type: string}
         content: {type: string}
+    OnboardingBootstrapRequest:
+      type: object
+      required: [modelConfigurationId]
+      properties:
+        modelConfigurationId: {type: string}
+        modelConfigurationIds: {type: array, items: {type: string}}
+        language: {type: string}
+        region: {type: string}
+        repoUrl: {type: string}
+        repoBranch: {type: string}
+        repoCredentialId: {type: string}
+        commitName: {type: string}
+        commitEmail: {type: string}
+        agents:
+          type: array
+          items:
+            type: object
+            required: [templateId]
+            properties:
+              templateId: {type: string}
+              name: {type: string}
+              modelConfigurationId: {type: string}
+              modelConfigurationIds: {type: array, items: {type: string}}
+
+    OnboardingBootstrapResult:
+      type: object
+      required: [agentIds, soloAgentId, workflowId, published]
+      properties:
+        agentIds: {type: array, items: {type: string}}
+        soloAgentId: {type: string}
+        soloLanguageKept: {type: boolean}
+        workflowId: {type: string}
+        published: {type: boolean}
+
+    TeamBootstrapRequest:
+      type: object
+      required: [prefix, modelConfigurationId]
+      properties:
+        prefix: {type: string}
+        modelConfigurationId: {type: string}
+        modelConfigurationIds: {type: array, items: {type: string}}
+        region: {type: string}
+        mcp: {type: array, items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}}
+        env:
+          type: object
+          additionalProperties: {type: string}
+
+    TeamBootstrapSession:
+      type: object
+      required: [id, status, events, resources, createdAt, updatedAt]
+      properties:
+        id: {type: string}
+        status: {type: string, enum: [starting, running, ready, failed]}
+        error: {type: string}
+        prefix: {type: string}
+        agentNames: {type: array, items: {type: string}}
+        events:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [kind, message, at]
+            properties:
+              kind: {type: string}
+              message: {type: string}
+              at: {type: string, format: date-time}
+        resources:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [kind, name]
+            properties:
+              kind: {type: string, enum: [workspace, agent]}
+              name: {type: string}
+              detail: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+
     AgentCatalogMCPServer:
       type: object
       required: [name]

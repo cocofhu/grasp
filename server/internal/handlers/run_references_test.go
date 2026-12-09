@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/history"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,7 +19,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/project/projecttest"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 type githubQueries struct {
@@ -37,7 +38,7 @@ func (g *githubQueries) last() string {
 func referenceHarness(t *testing.T) (*harness, *githubQueries) {
 	t.Helper()
 	hn := newHarness(t)
-	solo := services.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	solo := solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
 	gh := &githubQueries{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("q"); q != "" {
@@ -87,7 +88,7 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 		!strings.Contains(list.Body.String(), `"total":1`) || strings.Contains(list.Body.String(), "first version") {
 		t.Fatalf("artifact picker: %d %s", list.Code, list.Body)
 	}
-	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, services.ReferenceScope("admin", "", nil), []services.ReferenceInput{
+	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, solosession.ReferenceScope("admin", "", nil), []solosession.ReferenceInput{
 		{Kind: string(models.ReferenceKindArtifact), Target: file.ID},
 	})
 	if err != nil || len(refs) != 1 || refs[0].Anchor != "1" {
@@ -96,8 +97,8 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 	if _, err := hn.h.Arts.SaveFile(ctx, "source", "writer", "design.md", "", strings.NewReader("second version")); err != nil {
 		t.Fatal(err)
 	}
-	refs = hn.h.Solo.PinRunReferences("destination", "reader", "admin", refs)
-	hn.host.SetConversationHistoryProvider(services.NewConversationHistoryService(hn.db, nil))
+	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
+	hn.host.SetConversationHistoryProvider(history.New(hn.db, nil))
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	base := "/mcp/runs/destination"
 	read := hn.doPublic(http.MethodPost, base, map[string]any{
@@ -154,12 +155,12 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 		}
 		fileID = file.ID
 	}
-	scope := services.ReferenceScope("admin", "", nil)
+	scope := solosession.ReferenceScope("admin", "", nil)
 	for _, tc := range []struct {
 		revision int
 		anchor   string
 	}{{0, "3"}, {3, "3"}, {1, "1"}} {
-		refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
+		refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []solosession.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
 		if err != nil || len(refs) != 1 || refs[0].Anchor != tc.anchor {
 			t.Fatalf("revision %d: %+v %v", tc.revision, refs, err)
 		}
@@ -168,19 +169,19 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 		revision int
 		code     apperr.Code
 	}{{9, "reference_revision_not_found"}, {-1, "reference_revision_invalid"}} {
-		_, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
-		var se *services.SoloError
+		_, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []solosession.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
+		var se *solosession.SoloError
 		if !errors.As(err, &se) || se.Code != tc.code {
 			t.Fatalf("revision %d: %v", tc.revision, err)
 		}
 	}
 
-	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: 1}})
+	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []solosession.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	refs = hn.h.Solo.PinRunReferences("destination", "reader", "admin", refs)
-	hn.host.SetConversationHistoryProvider(services.NewConversationHistoryService(hn.db, nil))
+	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
+	hn.host.SetConversationHistoryProvider(history.New(hn.db, nil))
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	read := hn.doPublic(http.MethodPost, "/mcp/runs/destination", map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",

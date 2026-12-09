@@ -2,14 +2,16 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	credential "github.com/cocofhu/grasp/internal/credential"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 const contractCredentials = "/api/workspace/credentials"
@@ -17,7 +19,7 @@ const contractCredentials = "/api/workspace/credentials"
 func TestM4CredentialOperationsHTTPContract(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	contract := newM4HTTPContract(t, hn)
 
 	for _, provider := range []string{"github", "codex"} {
@@ -31,7 +33,7 @@ func TestM4CredentialOperationsHTTPContract(t *testing.T) {
 	startTime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	var githubAuthorized atomic.Bool
 	github := newDeviceGitHub(t, &githubAuthorized)
-	githubFlow := services.NewGitHubDeviceFlowService(hn.h.Credentials, func() string { return "fixture-client" })
+	githubFlow := credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "fixture-client" })
 	githubFlow.SetBaseURLs(github.URL, github.URL)
 	githubClock := startTime
 	githubFlow.SetClock(func() time.Time { return githubClock })
@@ -40,14 +42,14 @@ func TestM4CredentialOperationsHTTPContract(t *testing.T) {
 
 	var codexAuthorized atomic.Bool
 	openAI := newDeviceOpenAI(t, &codexAuthorized, false)
-	codexFlow := services.NewCodexDeviceFlowService(hn.h.Credentials, openAI.URL)
+	codexFlow := credential.NewCodexDeviceFlow(hn.credentials(), openAI.URL)
 	codexClock := startTime
 	codexFlow.SetClock(func() time.Time { return codexClock })
 	hn.h.CodexDevice = codexFlow
 	codexID := characterizeCredentialDevice(t, contract, "codex", "cxd-", openAI.URL+"/codex/device", &codexClock, &codexAuthorized)
 
 	closedProvider := newDeviceOpenAI(t, &codexAuthorized, true)
-	hn.h.CodexDevice = services.NewCodexDeviceFlowService(hn.h.Credentials, closedProvider.URL)
+	hn.h.CodexDevice = credential.NewCodexDeviceFlow(hn.credentials(), closedProvider.URL)
 	contract.request("codex_upstream_disabled", http.MethodPost, contractCredentials+"/codex/device", map[string]any{"name": "Provider disabled"}, http.StatusConflict)
 
 	contract.request("revoke_missing", http.MethodPost, contractCredentials+"/missing/revoke", nil, http.StatusNotFound)
@@ -131,7 +133,7 @@ func normalizeCredentialDeviceStart(t *testing.T, body map[string]any, idPrefix,
 	return id
 }
 
-func normalizeCredentialContractView(t *testing.T, body map[string]any, view services.CredentialView) {
+func normalizeCredentialContractView(t *testing.T, body map[string]any, view credentialapi.CredentialView) {
 	t.Helper()
 	if view.ID == "" || body["id"] != view.ID {
 		t.Fatalf("credential does not describe its persisted row: %v", body)

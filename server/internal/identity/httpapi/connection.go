@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/identity/api"
+	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
@@ -21,7 +22,7 @@ func (s *HTTP) bindSession(c *gin.Context, sess *api.Session) {
 	if _, ok := c.Writer.(*sessionWriter); ok {
 		return
 	}
-	c.Writer = &sessionWriter{ResponseWriter: c.Writer, ctx: c.Request.Context(), sessions: s.ports.Sessions, sessionID: sess.ID, expiresAt: sess.ExpiresAt}
+	c.Writer = &sessionWriter{ResponseWriter: c.Writer, ctx: c.Request.Context(), sessions: s.ports.Sessions, sessionID: sess.ID, expiresAt: sess.ExpiresAt, tickers: &s.tickers}
 }
 
 // Wrapping the hijack covers Gorilla handlers and WebSockets forwarded by
@@ -32,6 +33,7 @@ type sessionWriter struct {
 	sessions  api.Sessions
 	sessionID string
 	expiresAt time.Time
+	tickers   *shutdown.Tickers
 }
 
 func (w *sessionWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
@@ -45,11 +47,14 @@ func (w *sessionWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 }
 
 func (w *sessionWriter) checkSession(ctx context.Context, conn net.Conn, interval time.Duration) {
-	tick := time.NewTicker(interval)
+	tick := w.tickers.NewTicker(interval)
 	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-tick.Done():
+			_ = conn.Close()
 			return
 		case <-tick.C:
 			if !time.Now().Before(w.expiresAt) {

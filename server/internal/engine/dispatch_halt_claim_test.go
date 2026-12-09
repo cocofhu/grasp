@@ -56,6 +56,7 @@ func TestDispatcherDoesNotClaimAfterHaltReturns(t *testing.T) {
 	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	eng := New(db, &fakeProvider{host: host}, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 
