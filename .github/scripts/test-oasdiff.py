@@ -193,6 +193,34 @@ class TestOasdiff(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.comparisons.read_text(), "changed spec -> new spec\n")
 
+    def write_split(self, document, paths, components):
+        sources = self.repo / "server" / "openapi"
+        (sources / "paths").mkdir(parents=True, exist_ok=True)
+        (sources / "document.yaml").write_text(document)
+        for name, text in paths.items():
+            (sources / "paths" / name).write_text(text)
+        (sources / "components.yaml").write_text(components)
+
+    def test_split_sources_bundle_like_the_single_file(self):
+        self.spec.write_text("openapi: 3.0.3\npaths:\n  /a: 1\n  /b:\n    x: 2\ncomponents:\n  c: 3\n")
+        legacy = self.commit("Single file")
+        self.spec.unlink()
+        self.write_split("openapi: 3.0.3\n", {"b.yaml": "/b:\n  x: 2", "a.yaml": "/a: 1\n"}, "c: 3\n")
+        split = self.commit("Split by module")
+        result = self.compare(base=legacy, candidate=split)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("OpenAPI is unchanged.", result.stdout)
+        self.assertFalse(self.comparisons.exists())
+        self.write_split("openapi: 3.0.3\n", {"b.yaml": "/b:\n  x: 4\n"}, "c: 3\n")
+        changed = self.commit("Change a module")
+        result = self.compare(base=split, candidate=changed)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.comparisons.read_text(),
+            "openapi: 3.0.3\npaths:\n  /a: 1\n  /b:\n    x: 2\ncomponents:\n  c: 3\n -> "
+            "openapi: 3.0.3\npaths:\n  /a: 1\n  /b:\n    x: 4\ncomponents:\n  c: 3\n\n",
+        )
+
     def test_unchanged_blob_skips_before_cache_and_download(self):
         (self.repo / "README.md").write_text("Unrelated edit")
         unchanged = self.commit("Unrelated edit")
