@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/inbox"
+	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 	"github.com/cocofhu/grasp/internal/inbox/sharestatus"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
@@ -390,7 +391,13 @@ func (h *Handlers) ListGates(c *gin.Context) {
 	if h.ShareInbox != nil {
 		sharestatus.Attach(c.Request.Context(), h.ShareInbox, items)
 	}
-	c.JSON(http.StatusOK, paginatedResponse(items, total, pg.Page, pg.PageSize))
+	if items == nil {
+		items = []any{}
+	}
+	c.JSON(http.StatusOK, inboxhttpapi.PendingPage{
+		Items: items, Total: total, Page: pg.Page, PageSize: pg.PageSize,
+		HasMore: pageHasMore(pg.Page, pg.PageSize, total),
+	})
 }
 
 // attachInboxReplying derives ClarifyInboxItem.state=replying from the live
