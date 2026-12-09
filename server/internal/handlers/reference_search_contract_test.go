@@ -9,6 +9,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -17,6 +19,7 @@ import (
 var updateReferenceSearchContract = flag.Bool("update-reference-search-contract", false, "write the reference search contract fixture")
 
 func TestReferenceSearchHTTPContract(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	h, _ := referenceHarness(t)
 	current := models.SoloSession{ID: "current", UserID: "admin", Title: "Current session", Status: models.SoloStatusClosed}
 	current.Repos = []models.SessionRepo{{RepoURL: "https://github.com/acme/web.git"}}
