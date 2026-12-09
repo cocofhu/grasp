@@ -183,7 +183,10 @@ describe('useArtifactPreview coverage', () => {
       artifact: artifact({ id: 'img', name: 'screen.png', kind: 'image', content: undefined }),
     })
     await flushPromises()
-    expect(fetch).toHaveBeenCalledWith('/api/artifacts/img/download', { credentials: 'include' })
+    expect(fetch).toHaveBeenCalledWith('/api/artifacts/img/download', {
+      credentials: 'include',
+      signal: expect.any(AbortSignal),
+    })
     expect(preview.imageSrc.value).toBe('blob:preview')
     expect(preview.imageDownloadLoading.value).toBe(false)
 
@@ -207,7 +210,7 @@ describe('useArtifactPreview coverage', () => {
       shareToken: 'token',
     })
     await flushPromises()
-    expect(mocks.publicArtifactContent).toHaveBeenCalledWith('token', 'public.png')
+    expect(mocks.publicArtifactContent).toHaveBeenCalledWith('token', 'public.png', expect.any(AbortSignal))
     expect(pub.preview.imageSrc.value).toBe('blob:preview')
     pub.app.unmount()
   })

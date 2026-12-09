@@ -141,6 +141,7 @@ const inspectToggleLabel = computed(() =>
 )
 const instanceId = createInstanceId()
 let resizeTimeout: ReturnType<typeof setTimeout> | undefined
+let heightSettleTimeout: number | undefined
 let pendingResizeHeight: number | null = null
 let resizeRafId: number | null = null
 
@@ -239,7 +240,9 @@ function applyMeasuredHeight(measured: number) {
     isFirstHeightConvergence.value &&
     next > INLINE_FALLBACK_HEIGHT + RESIZE_HEIGHT_EPSILON
   ) {
-    window.setTimeout(() => {
+    clearHeightSettleTimeout()
+    heightSettleTimeout = window.setTimeout(() => {
+      heightSettleTimeout = undefined
       heightStable.value = true
       isFirstHeightConvergence.value = false
     }, 180)
@@ -345,6 +348,13 @@ function clearResizeTimeout() {
   if (resizeTimeout !== undefined) {
     clearTimeout(resizeTimeout)
     resizeTimeout = undefined
+  }
+}
+
+function clearHeightSettleTimeout() {
+  if (heightSettleTimeout !== undefined) {
+    window.clearTimeout(heightSettleTimeout)
+    heightSettleTimeout = undefined
   }
 }
 
@@ -605,6 +615,7 @@ onBeforeUnmount(() => {
   boxObserver?.disconnect()
   boxObserver = null
   clearResizeTimeout()
+  clearHeightSettleTimeout()
   if (resizeRafId != null) cancelAnimationFrame(resizeRafId)
 })
 
