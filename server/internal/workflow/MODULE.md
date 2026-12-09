@@ -36,7 +36,7 @@ Workflow manages workflow edit heads, versions, publication status, repository b
 - `internal/app` preserves validation and versioning. A content change appends a version. A settings-only change follows the original save path. Publishing again and restoring equivalent content preserve existing state. Project validates repository existence. The original validators and readers supply node types and Agent definitions.
 - `internal/store` preserves statement order and transactions for saving, publishing, pruning, and renaming Agents. Pruning checks Run references with its original query.
 - In the Lifecycle Workflow removal unit of work, Run and Artifact clean up their records before Workflow calls `DeleteVersionsAndHead` in the same transaction.
-- In the Lifecycle Project removal unit of work, Workflow clears default repositories. Workflow writes the last run time in Engine's launch transaction.
+- In the Lifecycle Project removal unit of work, Workflow clears default repositories. In Engine's Run start unit of work, Workflow writes the last run time in the caller's transaction after Run saves the run and its variables.
 
 ## In-process state
 
