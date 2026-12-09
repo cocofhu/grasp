@@ -12,6 +12,7 @@ on:
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
       - ".golangci.yml"
+      - ".golangci.new.yml"
   pull_request:
     paths:
       - "server/**"
@@ -22,6 +23,7 @@ on:
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
       - ".golangci.yml"
+      - ".golangci.new.yml"
 
 permissions:
   contents: read
@@ -66,6 +68,8 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.11"
@@ -76,6 +80,11 @@ jobs:
           version: v2.12
           working-directory: server
           args: --config=${{ github.workspace }}/.golangci.yml
+      - name: Check complexity of changed Go code
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+        run: golangci-lint run --config "$GITHUB_WORKSPACE/.golangci.new.yml" "--new-from-merge-base=origin/$PR_BASE_REF" ./...
       - name: golangci-lint (built-in reference plugin)
         uses: golangci/golangci-lint-action@v9
         with:
