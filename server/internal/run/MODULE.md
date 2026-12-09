@@ -54,7 +54,6 @@ The catalog and visit projections are exposed through the module and `api`.
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `workflow`
-- `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
@@ -62,6 +61,8 @@ The catalog and visit projections are exposed through the module and `api`.
 Recovery and visit reads preserve the original row filters and ordering.
 
 The Lifecycle Workflow removal unit of work uses the caller's transaction when Run looks up IDs and deletes its state, variables, gates, conversations, and records. Artifact removal runs between the variable and gate deletes.
+
+The Lifecycle Run removal unit of work calls the [Run deletion contract](api/run_deletion.go) to recheck the terminal status and remove the Run-owned rows. It takes the existing Run row lock before WorkspaceChanges cleanup and deletes the Run row last.
 
 ## In-process state
 

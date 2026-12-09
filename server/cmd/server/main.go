@@ -208,7 +208,7 @@ func main() {
 	// host.SetRPCOutcomeValidator(...). Default checks always run first.
 	// Expose read-only run history to the list_run_history / get_history_detail
 	// MCP tools so agent nodes can recall past executions and human feedback.
-	runSvc := runmodule.New(db)
+	runSvc := lifecycle.NewRunService(db)
 	host.SetHistoryProvider(runSvc)
 	host.SetReviewPhaseSource(func(runID string) bool {
 		nodeID := host.ActiveNode(runID)

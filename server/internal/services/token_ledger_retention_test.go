@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	runmodule "github.com/cocofhu/grasp/internal/run"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/workflow"
@@ -63,7 +63,7 @@ func TestTokenUsageOutlivesDeletedRunsWorkflowsAndSoloSessions(t *testing.T) {
 		t.Fatalf("seeded stats = %+v", before)
 	}
 
-	if err := runmodule.New(db).Delete("run-deleted"); err != nil {
+	if err := lifecycle.NewRunService(db).Delete("run-deleted"); err != nil {
 		t.Fatal(err)
 	}
 	if err := wf.Delete("wf-gone"); err != nil {

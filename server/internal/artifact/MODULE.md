@@ -37,6 +37,8 @@ See the [module manifest](../../modules.json) for the existing MCP artifact rule
 
 The Lifecycle Workflow removal unit of work calls `DeleteWorkflowArtifacts` to remove the current artifact rows by Run ID in the same transaction. Existing versions and delivery records are retained.
 
+The Lifecycle Run removal unit of work uses the [Run deletion contract](api/run_deletion.go) to delete current artifact records for that Run. Existing revisions and delivery records remain available to their owning storage.
+
 Artifacts with the same name in one run retain their original ID and advance their revision. File saving writes the payload before committing its reference. Delivery pins the artifact revision and originating turn. Repeated delivery returns the existing record.
 
 ## In-process state

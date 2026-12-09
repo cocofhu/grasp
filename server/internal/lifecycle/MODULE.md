@@ -18,6 +18,7 @@ None.
 
 - `CredentialRemoval.RemoveCredential` first has Credential read and validate the credential. For a `model_api` credential, Modelconfig removes its model connections before Credential deletes the credential.
 - `ProjectRemoval.RemoveProject` first has Workflow remove the repository from its defaults, then has Project delete the repository.
+- `RunRemoval.RemoveRun` rechecks terminal status, deletes node state, variables, current artifacts, gates, conversations, references, preview records, and sandbox records, then retires workspace archives and deletes the Run. All owners participate in the same transaction.
 - `WorkflowRemoval.RemoveWorkflow` finds the Run IDs, then removes node state, variables, current artifact rows, gates, conversations, and Runs in that order. It deletes Workflow versions and the workflow head last. If there are no Runs, it performs the lookup and the final two deletions.
 
 ## Allowed dependencies
@@ -26,9 +27,12 @@ None.
 - `artifact`
 - `credential`
 - `modelconfig`
+- `preview`
 - `project`
 - `run`
+- `sandbox`
 - `workflow`
+- `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

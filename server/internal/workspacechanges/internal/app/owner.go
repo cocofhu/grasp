@@ -25,17 +25,30 @@ func (o Owners) lock(tx *gorm.DB, kind api.OwnerKind, id string) error {
 }
 
 type deletion struct {
-	tx   database.Handle
-	lock func(*gorm.DB, string) error
+	db   database.Handle
+	lock func(context.Context, string) error
 }
 
-func Deletion(tx *gorm.DB, lockOwner func(*gorm.DB, string) error) api.OwnerDeleter {
-	return deletion{tx: database.NewHandle(tx), lock: lockOwner}
+// NewOwnerDeletion joins the owner cleanup to the transaction in the context.
+func NewOwnerDeletion(db *gorm.DB, lockOwner func(context.Context, string) error) api.OwnerDeleter {
+	return deletion{db: database.NewHandle(db), lock: lockOwner}
 }
 
-func (d deletion) DeleteOwner(_ context.Context, kind api.OwnerKind, id string) error {
-	if err := deleteOwner(d.tx.For(context.Background()), d.lock, kind, id); err != nil {
+func (d deletion) DeleteOwner(ctx context.Context, kind api.OwnerKind, id string) error {
+	if err := deleteOwner(d.db.For(ctx), func() error { return d.lock(ctx, id) }, kind, id); err != nil {
 		return apperr.Wrap(err, http.StatusInternalServerError, apperr.RequestFailed, http.StatusText(http.StatusInternalServerError), nil)
 	}
 	return nil
+}
+
+type transactionDeletion struct{ api.OwnerDeleter }
+
+func (d transactionDeletion) DeleteOwner(_ context.Context, kind api.OwnerKind, id string) error {
+	return d.OwnerDeleter.DeleteOwner(context.Background(), kind, id)
+}
+
+func Deletion(tx *gorm.DB, lockOwner func(*gorm.DB, string) error) api.OwnerDeleter {
+	return transactionDeletion{OwnerDeleter: NewOwnerDeletion(tx, func(_ context.Context, id string) error {
+		return lockOwner(tx, id)
+	})}
 }

@@ -40,6 +40,11 @@ func (bind BindCapture) For(sb *sandbox.Sandbox) api.Capture {
 	return bind(sb)
 }
 
+// NewOwnerDeletion binds the workspace changes cleanup to its owning row lock.
+func NewOwnerDeletion(db *gorm.DB, lockOwner func(context.Context, string) error) api.OwnerDeleter {
+	return app.NewOwnerDeletion(db, lockOwner)
+}
+
 // Deletion binds the workspace changes API to the owner's existing transaction.
 func Deletion(tx *gorm.DB, lockOwner func(*gorm.DB, string) error) api.OwnerDeleter {
 	return app.Deletion(tx, lockOwner)
