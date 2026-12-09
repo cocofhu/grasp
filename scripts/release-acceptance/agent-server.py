@@ -13,4 +13,6 @@ binary = Path(settings["binary"]).resolve(strict=True)
 environment = os.environ.copy()
 environment["GRASP_DB_DRIVER"] = settings["driver"]
 environment["GRASP_DB_DSN"] = settings.get("dsn", "")
+if settings["driver"] != "sqlite":
+    environment["GRASP_SECRETS_KEY"] = settings["secrets_key"]
 os.execve(binary, [str(binary), *sys.argv[1:]], environment)

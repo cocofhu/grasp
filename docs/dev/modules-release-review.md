@@ -116,14 +116,31 @@ docker build --build-arg SANDBOX_IMAGE=universal-sandbox:agent-e2e \
 ./scripts/build-sandbox-runtime.sh "$agent_dir/runtime"
 ```
 
-Set `acceptance_driver` to `sqlite`, `mysql`, or `postgres`, and set `acceptance_suite_dsn` to the fresh application's connection. Leave it empty for SQLite. MySQL application DSNs need `parseTime=true`. The Agent harness limits the subprocess environment. The fixture launcher supplies only the selected database configuration to the real binary, including deployment setup calls.
+Set `acceptance_driver` to `sqlite`, `mysql`, or `postgres`, and set `acceptance_suite_dsn` to the fresh application's connection. Leave it empty for SQLite. MySQL application DSNs need `parseTime=true`. The Agent harness limits the subprocess environment. The fixture launcher passes the database settings and a temporary key for external databases to the real binary, including deployment setup calls.
 
 ```bash
 install -m 700 scripts/release-acceptance/agent-server.py "$agent_dir/server"
-jq -n --arg binary "$agent_dir/grasp" --arg driver "$acceptance_driver" \
-  --arg dsn "$acceptance_suite_dsn" '{binary:$binary,driver:$driver,dsn:$dsn}' \
-  > "$agent_dir/database.json"
-chmod 600 "$agent_dir/database.json"
+(
+  umask 077
+  ACCEPTANCE_SUITE_DSN="$acceptance_suite_dsn" python3 - "$agent_dir" "$acceptance_driver" <<'PY'
+import base64
+import json
+import os
+from pathlib import Path
+import secrets
+import sys
+
+directory = Path(sys.argv[1])
+settings = {
+    "binary": str(directory / "grasp"),
+    "driver": sys.argv[2],
+    "dsn": os.environ["ACCEPTANCE_SUITE_DSN"],
+    "secrets_key": base64.b64encode(secrets.token_bytes(32)).decode("ascii"),
+}
+with (directory / "database.json").open("x", encoding="utf-8") as output:
+    json.dump(settings, output)
+PY
+)
 python3 sandbox-gateway/scripts/test-agent-switching.py \
   --server "$agent_dir/server" --gateway "$agent_dir/gateway" \
   --runtime-bundle "$agent_dir/runtime/sandbox-runtime.tgz" \
