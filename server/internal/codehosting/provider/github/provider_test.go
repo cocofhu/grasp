@@ -17,7 +17,7 @@ func TestGitHubProviderContract(t *testing.T) {
 func TestGitHubRepositoryIdentityAndDelivery(t *testing.T) {
 	p := New()
 	ctx := context.Background()
-	origin, err := p.CredentialOrigin(ctx, "")
+	origin, err := p.CredentialOrigin("")
 	if err != nil || origin != "https://github.com" {
 		t.Fatalf("GitHub origin = %q, %v", origin, err)
 	}

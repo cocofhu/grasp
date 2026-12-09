@@ -23,7 +23,7 @@ func (s *Store) ListConnections() ([]ModelConnection, error) {
 
 func (s *Store) GetConnection(id string) (ModelConnection, error) {
 	var row ModelConnection
-	err := s.db.For(context.Background()).First(&row, "id = ?", id).Error
+	err := s.db.Connection().First(&row, "id = ?", id).Error
 	return row, err
 }
 

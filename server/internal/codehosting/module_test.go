@@ -1,7 +1,6 @@
 package codehosting
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -38,7 +37,7 @@ func TestCredentialProviderSelection(t *testing.T) {
 		{"glab", envauth.EnvGitLabToken, "https://gitlab.com"},
 		{"github", envauth.EnvGitHubToken, "https://github.com"},
 	} {
-		origin, err := CredentialOrigin(context.Background(), tc.alias, "")
+		origin, err := CredentialOrigin(tc.alias, "")
 		if err != nil || origin != tc.origin || Builtins().CredentialEnv(tc.alias) != tc.env {
 			t.Fatalf("provider %q: origin %q, %v", tc.alias, origin, err)
 		}
@@ -49,7 +48,7 @@ func TestCredentialProviderSelection(t *testing.T) {
 	if Builtins().CredentialEnv("other") != "" {
 		t.Fatal("unknown credential provider acquired a built-in token key")
 	}
-	origin, err := CredentialOrigin(context.Background(), "other", "HTTP.example")
+	origin, err := CredentialOrigin("other", "HTTP.example")
 	if err != nil || origin != "https://http.example" {
 		t.Fatalf("explicit origin with an unknown provider: %q, %v", origin, err)
 	}

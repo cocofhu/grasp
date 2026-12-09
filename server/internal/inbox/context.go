@@ -111,34 +111,34 @@ func ClarifySlimNodeIDs(node *models.Node, currentNodeID string, artifacts []api
 			}
 		}
 	}
-	var walk func(v any)
-	walk = func(v any) {
-		switch x := v.(type) {
-		case string:
-			for _, m := range clarifyNodeOutputRef.FindAllStringSubmatch(x, -1) {
-				if len(m) > 1 {
-					add(m[1])
-				}
-			}
-			for _, m := range clarifyArtifactRef.FindAllStringSubmatch(x, -1) {
-				if len(m) > 1 {
-					if nid := artByName[strings.TrimSpace(m[1])]; nid != "" {
-						add(nid)
-					}
-				}
-			}
-		case map[string]any:
-			for _, child := range x {
-				walk(child)
-			}
-		case []any:
-			for _, child := range x {
-				walk(child)
+	visitClarifyNodeIDs(node.Config, artByName, add)
+	return out
+}
+
+func visitClarifyNodeIDs(v any, artByName map[string]string, add func(string)) {
+	switch x := v.(type) {
+	case string:
+		for _, m := range clarifyNodeOutputRef.FindAllStringSubmatch(x, -1) {
+			if len(m) > 1 {
+				add(m[1])
 			}
 		}
+		for _, m := range clarifyArtifactRef.FindAllStringSubmatch(x, -1) {
+			if len(m) > 1 {
+				if nid := artByName[strings.TrimSpace(m[1])]; nid != "" {
+					add(nid)
+				}
+			}
+		}
+	case map[string]any:
+		for _, child := range x {
+			visitClarifyNodeIDs(child, artByName, add)
+		}
+	case []any:
+		for _, child := range x {
+			visitClarifyNodeIDs(child, artByName, add)
+		}
 	}
-	walk(node.Config)
-	return out
 }
 
 // NodeStatuses returns each executed node's latest visit (nodeId, iteration,

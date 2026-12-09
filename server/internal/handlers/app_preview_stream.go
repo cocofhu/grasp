@@ -192,18 +192,7 @@ func (h *Handlers) publishPreviewMain(stream *previewMainStream, update previewM
 }
 
 func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStreamKey, stream *previewMainStream, link shareapi.Link, sb sandboxapi.PreviewBinding) {
-	defer func() {
-		h.previewMainMu.Lock()
-		stream.finished = true
-		for subscriber := range stream.subscribers {
-			close(subscriber)
-		}
-		if h.previewMainStreams[key] == stream {
-			delete(h.previewMainStreams, key)
-		}
-		h.previewMainMu.Unlock()
-		stream.cancel()
-	}()
+	defer h.finishPreviewMainStream(key, stream)
 	var soloEvents <-chan chatsession.Event
 	var workflowEvents <-chan []byte
 	var unsubscribe func()
@@ -259,13 +248,7 @@ func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStre
 			if !dirty {
 				continue
 			}
-			var next *previewMainSnapshot
-			if reload {
-				next, err = load()
-			} else {
-				live, busy := h.Solo.PreviewLiveReply(sb.ThreadID)
-				next, err = current.withLive(live, busy)
-			}
+			next, err := h.refreshPreviewMainSnapshot(current, load, sb.ThreadID, reload)
 			if err != nil {
 				h.publishPreviewMain(stream, previewMainUpdate{err: err})
 				return
@@ -277,4 +260,25 @@ func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStre
 			dirty, reload = false, false
 		}
 	}
+}
+
+func (h *Handlers) finishPreviewMainStream(key previewMainStreamKey, stream *previewMainStream) {
+	h.previewMainMu.Lock()
+	stream.finished = true
+	for subscriber := range stream.subscribers {
+		close(subscriber)
+	}
+	if h.previewMainStreams[key] == stream {
+		delete(h.previewMainStreams, key)
+	}
+	h.previewMainMu.Unlock()
+	stream.cancel()
+}
+
+func (h *Handlers) refreshPreviewMainSnapshot(current *previewMainSnapshot, load func() (*previewMainSnapshot, error), threadID string, reload bool) (*previewMainSnapshot, error) {
+	if reload {
+		return load()
+	}
+	live, busy := h.Solo.PreviewLiveReply(threadID)
+	return current.withLive(live, busy)
 }

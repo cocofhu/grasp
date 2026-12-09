@@ -190,20 +190,9 @@ func (s *Service) ConversationChain(run models.Run, until string, untilIter int)
 	ownTurns, gateTurns := attributeGateTurns(run.Graph, rows, convByVisit)
 	dropCarriedTurns(rows, ownTurns)
 
-	if until != "" {
-		cut := -1
-		for i, sr := range rows {
-			if sr.NodeID == until && (untilIter == 0 || sr.Iteration == untilIter) {
-				cut = i
-				if untilIter != 0 {
-					break
-				}
-			}
-		}
-		if cut < 0 {
-			return nil, nil, ErrChainUntilNotFound
-		}
-		rows = rows[:cut+1]
+	rows, err := chainThroughVisit(rows, until, untilIter)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	segs := make([]ChainSegment, 0, len(rows))
@@ -251,6 +240,25 @@ func (s *Service) ConversationChain(run models.Run, until string, untilIter int)
 		segs = append(segs, seg)
 	}
 	return segs, rows, nil
+}
+
+func chainThroughVisit(rows []models.StateRun, nodeID string, iteration int) ([]models.StateRun, error) {
+	if nodeID == "" {
+		return rows, nil
+	}
+	cut := -1
+	for i, row := range rows {
+		if row.NodeID == nodeID && (iteration == 0 || row.Iteration == iteration) {
+			cut = i
+			if iteration != 0 {
+				break
+			}
+		}
+	}
+	if cut < 0 {
+		return nil, ErrChainUntilNotFound
+	}
+	return rows[:cut+1], nil
 }
 
 // bootingSandboxes maps node id → status of the run's node sandboxes still

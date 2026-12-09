@@ -520,23 +520,7 @@ func (s *Service) LookupByToken(ctx context.Context, token string) (*LookupResul
 	}
 	res := &LookupResult{Link: link, Kind: kind, Run: run, Node: s.runs.EffectiveNode(ctx, run, link.NodeID)}
 	if kind == models.ShareLinkKindReview {
-		if st == models.ShareLinkStateActive {
-			if run.Status.IsTerminal() {
-				st = models.ShareLinkStateUsed
-			} else {
-				conv, err := s.reviews.Review(ctx, link.RunID, link.NodeID, link.Iteration)
-				if err != nil || conv.Done || run.Status != models.RunStatusWaitingHuman {
-					st = models.ShareLinkStateUsed
-				} else {
-					if latest, err := s.reviews.LatestReview(ctx, link.RunID, link.NodeID); err == nil {
-						if latest.Iteration != link.Iteration {
-							st = models.ShareLinkStateRevoked
-						}
-					}
-				}
-			}
-		}
-		return res, st, nil
+		return res, s.reviewLinkState(ctx, link, run, st), nil
 	}
 	if link.GateID == nil || *link.GateID == 0 {
 		return nil, st, ErrTokenInvalid
@@ -558,6 +542,23 @@ func (s *Service) LookupByToken(ctx context.Context, token string) (*LookupResul
 		}
 	}
 	return res, st, nil
+}
+
+func (s *Service) reviewLinkState(ctx context.Context, link sharestore.GateShareLink, run sharefacts.Run, state models.ShareLinkState) models.ShareLinkState {
+	if state != models.ShareLinkStateActive {
+		return state
+	}
+	if run.Status.IsTerminal() {
+		return models.ShareLinkStateUsed
+	}
+	conv, err := s.reviews.Review(ctx, link.RunID, link.NodeID, link.Iteration)
+	if err != nil || conv.Done || run.Status != models.RunStatusWaitingHuman {
+		return models.ShareLinkStateUsed
+	}
+	if latest, err := s.reviews.LatestReview(ctx, link.RunID, link.NodeID); err == nil && latest.Iteration != link.Iteration {
+		return models.ShareLinkStateRevoked
+	}
+	return state
 }
 
 // lookupRunNodeReview backs a logged-in drawer token with a review link that

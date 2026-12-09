@@ -130,29 +130,8 @@ func (s *SettingsService) resolve(k knob, cfg *config.Config) (value int, source
 // UpdateWithBrand validates the complete patch before writing, then persists
 // scheduling and brand values in one transaction.
 func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand api.BrandPatch) ([]api.SettingItem, error) {
-	known := make(map[string]bool)
-	for _, k := range knobs() {
-		known[k.key] = true
-	}
-	for key := range patch {
-		if !known[key] {
-			return nil, fmt.Errorf("unknown setting %q", key)
-		}
-	}
-	for _, k := range knobs() {
-		v, ok := patch[k.key]
-		if !ok {
-			continue
-		}
-		if k.key == api.KeySandboxMemoryMB && v > 0 && v < 1024 {
-			return nil, apperr.New(http.StatusBadRequest, apperr.SettingMemoryTooSmall, "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB", nil)
-		}
-		if v < k.min {
-			return nil, apperr.New(http.StatusBadRequest, apperr.SettingBelowMin, fmt.Sprintf("%s cannot be less than %d", k.key, k.min), map[string]any{"setting": k.key, "min": k.min})
-		}
-		if k.max > 0 && v > k.max {
-			return nil, apperr.New(http.StatusBadRequest, apperr.SettingAboveMax, fmt.Sprintf("%s cannot be greater than %d", k.key, k.max), map[string]any{"setting": k.key, "max": k.max})
-		}
+	if err := validateSettingsPatch(patch); err != nil {
+		return nil, err
 	}
 	if err := validateBrandPatch(brand); err != nil {
 		return nil, err
@@ -183,6 +162,34 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand api.BrandP
 	}
 	s.apply()
 	return s.Effective(), nil
+}
+
+func validateSettingsPatch(patch map[string]int) error {
+	known := make(map[string]bool)
+	for _, k := range knobs() {
+		known[k.key] = true
+	}
+	for key := range patch {
+		if !known[key] {
+			return fmt.Errorf("unknown setting %q", key)
+		}
+	}
+	for _, k := range knobs() {
+		v, ok := patch[k.key]
+		if !ok {
+			continue
+		}
+		if k.key == api.KeySandboxMemoryMB && v > 0 && v < 1024 {
+			return apperr.New(http.StatusBadRequest, apperr.SettingMemoryTooSmall, "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB", nil)
+		}
+		if v < k.min {
+			return apperr.New(http.StatusBadRequest, apperr.SettingBelowMin, fmt.Sprintf("%s cannot be less than %d", k.key, k.min), map[string]any{"setting": k.key, "min": k.min})
+		}
+		if k.max > 0 && v > k.max {
+			return apperr.New(http.StatusBadRequest, apperr.SettingAboveMax, fmt.Sprintf("%s cannot be greater than %d", k.key, k.max), map[string]any{"setting": k.key, "max": k.max})
+		}
+	}
+	return nil
 }
 
 func validateBrandPatch(patch api.BrandPatch) error {

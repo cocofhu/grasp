@@ -198,49 +198,54 @@ func TestArtifactRawAndDownloadContracts(t *testing.T) {
 	base := "/api/artifacts/contract-file"
 	for _, mode := range []string{"raw", "download"} {
 		t.Run(mode, func(t *testing.T) {
-			disposition := "inline"
-			csp := "default-src 'none'; object-src 'self'; frame-ancestors 'self'"
-			if mode == "download" {
-				disposition = "attachment"
-				csp = "sandbox; default-src 'none'"
-			}
-			for _, tc := range []struct {
-				name, method, rangeHeader, body string
-				status, length                  int
-			}{
-				{"full", http.MethodGet, "", payload, http.StatusOK, len(payload)},
-				{"head", http.MethodHead, "", "", http.StatusOK, len(payload)},
-				{"range", http.MethodGet, "bytes=0-3", "%PDF", http.StatusPartialContent, 4},
-			} {
-				t.Run(tc.name, func(t *testing.T) {
-					headers := map[string]string{}
-					if tc.rangeHeader != "" {
-						headers["Range"] = tc.rangeHeader
-					}
-					w := requestArtifactContract(hn, tc.method, base+"/"+mode, headers)
-					if w.Code != tc.status || w.Body.String() != tc.body {
-						t.Fatalf("status=%d body=%q, want %d %q", w.Code, w.Body, tc.status, tc.body)
-					}
-					contentRange := ""
-					if tc.status == http.StatusPartialContent {
-						contentRange = fmt.Sprintf("bytes 0-3/%d", len(payload))
-					}
-					for key, want := range map[string]string{
-						"Content-Type": "application/pdf", "Content-Disposition": disposition + "; filename=report.pdf",
-						"ETag": `"` + digest + `"`, "Last-Modified": stamp.Format(http.TimeFormat),
-						"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp,
-						"Accept-Ranges": "bytes", "Content-Length": strconv.Itoa(tc.length), "Content-Range": contentRange,
-					} {
-						if got := w.Header().Get(key); got != want {
-							t.Fatalf("%s = %q, want %q", key, got, want)
-						}
-					}
-				})
-			}
+			assertArtifactReadMode(t, hn, base, mode, payload, digest, stamp)
 		})
 	}
 	requireArtifactContract(t, hn.do(http.MethodGet, base+"/raw?revision=0", nil), "file_bad_revision", http.StatusBadRequest)
 	requireArtifactContract(t, hn.do(http.MethodGet, base+"/download?revision=2", nil), "file_missing_revision", http.StatusNotFound)
+}
+
+func assertArtifactReadMode(t *testing.T, hn *harness, base, mode, payload, digest string, stamp time.Time) {
+	t.Helper()
+	disposition := "inline"
+	csp := "default-src 'none'; object-src 'self'; frame-ancestors 'self'"
+	if mode == "download" {
+		disposition = "attachment"
+		csp = "sandbox; default-src 'none'"
+	}
+	for _, tc := range []struct {
+		name, method, rangeHeader, body string
+		status, length                  int
+	}{
+		{"full", http.MethodGet, "", payload, http.StatusOK, len(payload)},
+		{"head", http.MethodHead, "", "", http.StatusOK, len(payload)},
+		{"range", http.MethodGet, "bytes=0-3", "%PDF", http.StatusPartialContent, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			headers := map[string]string{}
+			if tc.rangeHeader != "" {
+				headers["Range"] = tc.rangeHeader
+			}
+			w := requestArtifactContract(hn, tc.method, base+"/"+mode, headers)
+			if w.Code != tc.status || w.Body.String() != tc.body {
+				t.Fatalf("status=%d body=%q, want %d %q", w.Code, w.Body, tc.status, tc.body)
+			}
+			contentRange := ""
+			if tc.status == http.StatusPartialContent {
+				contentRange = fmt.Sprintf("bytes 0-3/%d", len(payload))
+			}
+			for key, want := range map[string]string{
+				"Content-Type": "application/pdf", "Content-Disposition": disposition + "; filename=report.pdf",
+				"ETag": `"` + digest + `"`, "Last-Modified": stamp.Format(http.TimeFormat),
+				"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp,
+				"Accept-Ranges": "bytes", "Content-Length": strconv.Itoa(tc.length), "Content-Range": contentRange,
+			} {
+				if got := w.Header().Get(key); got != want {
+					t.Fatalf("%s = %q, want %q", key, got, want)
+				}
+			}
+		})
+	}
 }
 
 func TestArtifactPublicContracts(t *testing.T) {

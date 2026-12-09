@@ -57,7 +57,7 @@ func (s *SSHKeyService) SetRevokeHook(fn func(fingerprint string)) {
 
 func (s *SSHKeyService) List(_ context.Context, username string) ([]api.SSHKey, error) {
 	keys := []store.UserSSHKey{}
-	err := s.db.For(context.Background()).Where("username = ?", username).Order("created_at asc, id asc").Find(&keys).Error
+	err := s.db.Connection().Where("username = ?", username).Order("created_at asc, id asc").Find(&keys).Error
 	out := make([]api.SSHKey, len(keys))
 	for i, key := range keys {
 		out[i] = sshKeyFromRow(key)
@@ -74,7 +74,7 @@ func sshKeyFromRow(key store.UserSSHKey) api.SSHKey {
 
 func (s *SSHKeyService) HasKey(_ context.Context, username string) bool {
 	var n int64
-	return s.db.For(context.Background()).Model(&store.UserSSHKey{}).Where("username = ?", username).Count(&n).Error == nil && n > 0
+	return s.db.Connection().Model(&store.UserSSHKey{}).Where("username = ?", username).Count(&n).Error == nil && n > 0
 }
 
 // Add registers publicKey for username. An empty name uses the key comment.
@@ -98,7 +98,7 @@ func (s *SSHKeyService) Add(_ context.Context, username, name, publicKey string)
 		Username: username, Name: name, Fingerprint: fingerprint,
 		PublicKey: sshkey.Canonical(key), CreatedAt: s.now(),
 	}
-	err = s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+	err = s.db.Connection().Transaction(func(tx *gorm.DB) error {
 		var n int64
 		if err := tx.Model(&store.UserSSHKey{}).Where("fingerprint = ?", fingerprint).Count(&n).Error; err != nil {
 			return err
@@ -125,7 +125,7 @@ func (s *SSHKeyService) Add(_ context.Context, username, name, publicKey string)
 
 // Delete removes one of username's keys and disconnects sessions using it.
 func (s *SSHKeyService) Delete(_ context.Context, username string, id uint) error {
-	db := s.db.For(context.Background())
+	db := s.db.Connection()
 	var row store.UserSSHKey
 	if err := db.Where("id = ? AND username = ?", id, username).First(&row).Error; err != nil {
 		return ErrSSHKeyNotFound
@@ -144,7 +144,7 @@ func (s *SSHKeyService) Delete(_ context.Context, username string, id uint) erro
 
 // AuthorizeSSHKey requires an active account and honors the live admin setting.
 func (s *SSHKeyService) AuthorizeSSHKey(_ context.Context, fingerprint, canonicalPublicKey string) (api.SSHIdentity, error) {
-	db := s.db.For(context.Background())
+	db := s.db.Connection()
 	var row store.UserSSHKey
 	if err := db.Where("fingerprint = ?", fingerprint).First(&row).Error; err != nil {
 		return api.SSHIdentity{}, errors.New("key not registered")

@@ -27,12 +27,16 @@ func (s *Store) List() ([]Credential, error) {
 }
 
 func (s *Store) Get(id string) (Credential, error) {
-	return s.GetFor(context.Background(), id)
+	return get(s.db.Connection(), id)
 }
 
 func (s *Store) GetFor(ctx context.Context, id string) (Credential, error) {
+	return get(s.db.For(ctx), id)
+}
+
+func get(db *gorm.DB, id string) (Credential, error) {
 	var row Credential
-	err := s.db.For(ctx).Where("id = ?", id).First(&row).Error
+	err := db.Where("id = ?", id).First(&row).Error
 	return row, err
 }
 
@@ -44,7 +48,7 @@ func (s *Store) GetEnabled(id string) (Credential, error) {
 
 func (s *Store) ListByEnvKey(envKey string) ([]Credential, error) {
 	var rows []Credential
-	err := s.db.For(context.Background()).Where("env_key = ?", envKey).Find(&rows).Error
+	err := s.db.Connection().Where("env_key = ?", envKey).Find(&rows).Error
 	return rows, err
 }
 
@@ -61,11 +65,11 @@ func (s *Store) ListEnabledByEnvKey(envKey string) ([]Credential, error) {
 }
 
 func (s *Store) Create(row *Credential) error {
-	return s.db.For(context.Background()).Create(row).Error
+	return s.db.Connection().Create(row).Error
 }
 
 func (s *Store) Update(row *Credential, previousValue string, previousRevision uint64) (int64, error) {
-	result := s.db.For(context.Background()).Model(&Credential{}).
+	result := s.db.Connection().Model(&Credential{}).
 		Where("id = ? AND value_enc = ? AND secret_revision = ?", row.ID, previousValue, previousRevision).
 		Select("*").Omit("id", "created_at").Updates(row)
 	return result.RowsAffected, result.Error

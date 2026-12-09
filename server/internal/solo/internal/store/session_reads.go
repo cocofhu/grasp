@@ -26,7 +26,7 @@ type Records struct{ db database.Handle }
 func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(db)} }
 
 // connection retains the supplied GORM session for the existing store methods.
-func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) }
+func (s *Records) connection() *gorm.DB { return s.db.Connection() }
 
 // CountActiveForPlatform counts opening sessions and sessions with an executing turn.
 func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {

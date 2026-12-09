@@ -2,7 +2,6 @@
 package auth
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -42,7 +41,7 @@ func NewService(db *gorm.DB, cfg func() *config.Config) *Service {
 }
 
 func (s *Service) Login(username, password string) (*IssuedSession, error) {
-	db := s.db.For(context.Background())
+	db := s.db.Connection()
 	user, err := findAccount(db, accountname.Normalize(username))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
@@ -84,7 +83,7 @@ func (s *Service) ValidateSession(token string) (*store.Session, error) {
 	if token == "" {
 		return nil, gorm.ErrRecordNotFound
 	}
-	return findActiveSession(s.db.For(context.Background()), tokenDigest(token))
+	return findActiveSession(s.db.Connection(), tokenDigest(token))
 }
 
 func findActiveSession(db *gorm.DB, id string) (*store.Session, error) {
@@ -100,11 +99,11 @@ func (s *Service) DeleteSession(token string) error {
 	if token == "" {
 		return nil
 	}
-	return s.db.For(context.Background()).Delete(&store.Session{}, "id = ?", tokenDigest(token)).Error
+	return s.db.Connection().Delete(&store.Session{}, "id = ?", tokenDigest(token)).Error
 }
 
 func (s *Service) IsAdmin(username string) bool {
-	user, err := findAccount(s.db.For(context.Background()), username)
+	user, err := findAccount(s.db.Connection(), username)
 	return err == nil && !user.Disabled && user.IsAdmin
 }
 

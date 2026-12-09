@@ -165,27 +165,8 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 				add(location, "invalid declared dependency "+dependency)
 			}
 		}
-		for _, table := range mod.Tables {
-			if !known[table] {
-				add(location, "unknown table "+table)
-			}
-			if other := owners.tables[table]; other != "" {
-				add(location, fmt.Sprintf("table %s already belongs to %s", table, other))
-			}
-			owners.tables[table] = name
-		}
-		for _, prefix := range mod.Routes {
-			shape, err := routePrefixShape(prefix)
-			if err != nil {
-				add(location, err.Error())
-				continue
-			}
-			if owner, exists := routeOwners[shape]; exists {
-				add(location, fmt.Sprintf("route prefix %q duplicates a prefix in %s", prefix, owner))
-				continue
-			}
-			routeOwners[shape] = name
-		}
+		recordTableOwners(name, mod.Tables, known, owners.tables, add)
+		recordRouteOwners(name, mod.Routes, routeOwners, add)
 		for _, pattern := range mod.Paths {
 			rule, err := resolvePath(fsys, name, pattern, sources)
 			if err != nil {
@@ -200,6 +181,40 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 			add("modules.json", "assign table "+table.name+" to its owning module")
 		}
 	}
+	assignSourceOwners(sources, rules, owners.files, add)
+	return owners, findings
+}
+
+func recordTableOwners(name string, tables []string, known map[string]bool, owners map[string]string, add func(string, string)) {
+	location := "modules.json#" + name
+	for _, table := range tables {
+		if !known[table] {
+			add(location, "unknown table "+table)
+		}
+		if other := owners[table]; other != "" {
+			add(location, fmt.Sprintf("table %s already belongs to %s", table, other))
+		}
+		owners[table] = name
+	}
+}
+
+func recordRouteOwners(name string, prefixes []string, routeOwners map[string]string, add func(string, string)) {
+	location := "modules.json#" + name
+	for _, prefix := range prefixes {
+		shape, err := routePrefixShape(prefix)
+		if err != nil {
+			add(location, err.Error())
+			continue
+		}
+		if owner, exists := routeOwners[shape]; exists {
+			add(location, fmt.Sprintf("route prefix %q duplicates a prefix in %s", prefix, owner))
+			continue
+		}
+		routeOwners[shape] = name
+	}
+}
+
+func assignSourceOwners(sources []sourceFile, rules []pathRule, owners map[string]string, add func(string, string)) {
 	for _, source := range sources {
 		bestRank := 0
 		var matches []pathRule
@@ -217,13 +232,12 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 		case 0:
 			add(source.path, "assign this file to one module in modules.json")
 		case 1:
-			owners.files[source.path] = matches[0].owner
+			owners[source.path] = matches[0].owner
 		default:
 			add(source.path, fmt.Sprintf("paths %q (%s) and %q (%s) have equal precedence; choose one owner",
 				matches[0].pattern, matches[0].owner, matches[1].pattern, matches[1].owner))
 		}
 	}
-	return owners, findings
 }
 
 // Parameter names do not distinguish patterns that match the same Gin routes.

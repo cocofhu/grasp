@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"unicode/utf8"
 
@@ -42,7 +41,7 @@ func (s *Service) changeAccounts(actor *store.Session, admin bool, change func(*
 	if actor == nil {
 		return errForbidden
 	}
-	return s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+	return s.db.Connection().Transaction(func(tx *gorm.DB) error {
 		lock := tx.Model(&store.Installation{}).Where("id = ?", store.InstallationRowID).
 			UpdateColumn("account_revision", gorm.Expr("account_revision + 1"))
 		if lock.Error != nil {
@@ -128,7 +127,7 @@ func (s *Service) updateAccount(actor *store.Session, username string, patch acc
 }
 
 func (s *Service) changePassword(actor *store.Session, current, next string) error {
-	account, err := findAccount(s.db.For(context.Background()), actor.Username)
+	account, err := findAccount(s.db.Connection(), actor.Username)
 	if err != nil {
 		return err
 	}

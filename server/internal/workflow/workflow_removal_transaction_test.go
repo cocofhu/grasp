@@ -120,11 +120,7 @@ func replayWorkflowRemoval(t *testing.T, db *gorm.DB, remove func(string) error)
 	}
 	artifactVersion := &models.ArtifactVersion{ArtifactID: artifactID, RunID: runID, Revision: 1}
 	artifactDelivery := &models.ArtifactDelivery{ID: "delivery", RunID: runID}
-	for _, row := range append(rows, artifactVersion, artifactDelivery) {
-		if err := db.Create(row).Error; err != nil {
-			t.Fatalf("create %T: %v", row, err)
-		}
-	}
+	createWorkflowRemovalRows(t, db, append(rows, artifactVersion, artifactDelivery)...)
 	count := func(model any, want int64) {
 		t.Helper()
 		var got int64
@@ -200,16 +196,7 @@ func replayWorkflowRemoval(t *testing.T, db *gorm.DB, remove func(string) error)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(deletes, expectedDeletes) {
-			t.Fatalf("committed delete order = %v, want %v", deletes, expectedDeletes)
-		}
-		if len(statements) != len(expectedDeletes)+1 {
-			t.Fatalf("SQL statements = %v, want the Run ID lookup and %d deletes", statements, len(expectedDeletes))
-		}
-		for _, sql := range statements {
-			t.Logf("WORKFLOW-SQL %s: %s", id, sql)
-		}
-		return slices.Clone(statements)
+		return checkWorkflowRemovalStatements(t, id, deletes, statements, expectedDeletes)
 	}
 	withRuns := captureRemoval(workflowID, wantDeletes)
 	for _, row := range rows {
@@ -221,11 +208,7 @@ func replayWorkflowRemoval(t *testing.T, db *gorm.DB, remove func(string) error)
 	const emptyWorkflowID = "workflow-without-runs"
 	emptyWorkflow := &workflowtest.Definition{ID: emptyWorkflowID, Name: "Workflow without runs"}
 	emptyVersion := &workflowtest.Version{WorkflowID: emptyWorkflowID, Version: 1}
-	for _, row := range []any{emptyWorkflow, emptyVersion} {
-		if err := db.Create(row).Error; err != nil {
-			t.Fatalf("create %T: %v", row, err)
-		}
-	}
+	createWorkflowRemovalRows(t, db, emptyWorkflow, emptyVersion)
 	count(emptyWorkflow, 1)
 	count(emptyVersion, 1)
 
@@ -233,4 +216,27 @@ func replayWorkflowRemoval(t *testing.T, db *gorm.DB, remove func(string) error)
 	count(emptyWorkflow, 0)
 	count(emptyVersion, 0)
 	return workflowRemovalStatements{withRuns: withRuns, withoutRuns: withoutRuns}
+}
+
+func checkWorkflowRemovalStatements(t *testing.T, id string, deletes, statements, expectedDeletes []string) []string {
+	t.Helper()
+	if !slices.Equal(deletes, expectedDeletes) {
+		t.Fatalf("committed delete order = %v, want %v", deletes, expectedDeletes)
+	}
+	if len(statements) != len(expectedDeletes)+1 {
+		t.Fatalf("SQL statements = %v, want the Run ID lookup and %d deletes", statements, len(expectedDeletes))
+	}
+	for _, sql := range statements {
+		t.Logf("WORKFLOW-SQL %s: %s", id, sql)
+	}
+	return slices.Clone(statements)
+}
+
+func createWorkflowRemovalRows(t *testing.T, db *gorm.DB, rows ...any) {
+	t.Helper()
+	for _, row := range rows {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("create %T: %v", row, err)
+		}
+	}
 }

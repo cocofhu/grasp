@@ -35,20 +35,26 @@ func NewOwnerDeletion(db *gorm.DB, lockOwner func(context.Context, string) error
 }
 
 func (d deletion) DeleteOwner(ctx context.Context, kind api.OwnerKind, id string) error {
-	if err := deleteOwner(d.db.For(ctx), func() error { return d.lock(ctx, id) }, kind, id); err != nil {
+	return wrapOwnerDeletion(deleteOwner(d.db.For(ctx), func() error { return d.lock(ctx, id) }, kind, id))
+}
+
+func wrapOwnerDeletion(err error) error {
+	if err != nil {
 		return apperr.Wrap(err, http.StatusInternalServerError, apperr.RequestFailed, http.StatusText(http.StatusInternalServerError), nil)
 	}
 	return nil
 }
 
-type transactionDeletion struct{ api.OwnerDeleter }
+type transactionDeletion struct {
+	db        database.Handle
+	lockOwner func(*gorm.DB, string) error
+}
 
 func (d transactionDeletion) DeleteOwner(_ context.Context, kind api.OwnerKind, id string) error {
-	return d.OwnerDeleter.DeleteOwner(context.Background(), kind, id)
+	tx := d.db.Connection()
+	return wrapOwnerDeletion(deleteOwner(tx, func() error { return d.lockOwner(tx, id) }, kind, id))
 }
 
 func Deletion(tx *gorm.DB, lockOwner func(*gorm.DB, string) error) api.OwnerDeleter {
-	return transactionDeletion{OwnerDeleter: NewOwnerDeletion(tx, func(_ context.Context, id string) error {
-		return lockOwner(tx, id)
-	})}
+	return transactionDeletion{db: database.NewHandle(tx), lockOwner: lockOwner}
 }

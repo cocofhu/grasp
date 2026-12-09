@@ -145,15 +145,7 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 	}
 	// A production import of a testkit package is invalid even if it only
 	// imports the package for its side effects.
-	testkits := make(map[string]string)
-	for _, pkg := range pkgs {
-		for _, filename := range pkg.GoFiles {
-			name := owners.files[within(root, filename)]
-			if m.Modules[name].Layer == "testkit" {
-				testkits[pkg.PkgPath] = name
-			}
-		}
-	}
+	testkits := m.testkitPackages(root, pkgs, owners)
 	for _, pkg := range pkgs {
 		info := pkg.TypesInfo
 		for _, file := range pkg.Syntax {
@@ -175,43 +167,12 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 					unitDecls[filename+"#"+declarationName(obj)] = true
 				}
 			}
-			findings = append(findings, m.transactionFindings(filename, file, transactionScan{
+			scan := transactionScan{
 				root: root, fileSet: pkg.Fset, info: info, from: from, owners: owners, byType: byType, bySQL: bySQL,
-			})...)
-			findings = append(findings, storageFieldFindings(filename, file, pkg.Fset, info)...)
-			var definitions map[ast.Node]bool
-			if m.Modules[from].Layer == "platform" {
-				definitions = tableDefinitions(pkg.PkgPath, file, info, byType)
 			}
-			ast.Inspect(file, func(node ast.Node) bool {
-				var tableName string
-				switch n := node.(type) {
-				case *ast.Ident:
-					obj := info.Uses[n]
-					if !moduleSymbol(obj) {
-						return true
-					}
-					to := owners.files[within(root, pkg.Fset.Position(obj.Pos()).Filename)]
-					if to != "" && from != to {
-						for _, f := range m.checkDependency(filename, from, to) {
-							report(f)
-						}
-					}
-					if typeName, ok := obj.(*types.TypeName); ok && !definitions[n] {
-						tableName = byType[typeID(typeName.Type())]
-					}
-				case *ast.CallExpr:
-					tableName = bySQL[gormTable(info, n)]
-				}
-				if tableName != "" && owners.tables[tableName] != "" && owners.tables[tableName] != from {
-					report(finding{
-						rule: tableRule, key: from + " -> " + tableName, location: filename,
-						detail: fmt.Sprintf("module %s uses table %s owned by %s; go through that module's API",
-							from, tableName, owners.tables[tableName]),
-					})
-				}
-				return true
-			})
+			findings = append(findings, m.transactionFindings(filename, file, scan)...)
+			findings = append(findings, storageFieldFindings(filename, file, pkg.Fset, info)...)
+			m.inspectFileReferences(scan, filename, pkg.PkgPath, file, report)
 		}
 	}
 	for _, unit := range m.UnitsOfWork {
@@ -222,6 +183,57 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 		}
 	}
 	return findings
+}
+
+func (m manifest) testkitPackages(root string, pkgs []*packages.Package, owners ownership) map[string]string {
+	testkits := make(map[string]string)
+	for _, pkg := range pkgs {
+		for _, filename := range pkg.GoFiles {
+			name := owners.files[within(root, filename)]
+			if m.Modules[name].Layer == "testkit" {
+				testkits[pkg.PkgPath] = name
+			}
+		}
+	}
+	return testkits
+}
+
+func (m manifest) inspectFileReferences(scan transactionScan, filename, pkgPath string, file *ast.File, report func(finding)) {
+	from, root, info, owners := scan.from, scan.root, scan.info, scan.owners
+	byType, bySQL := scan.byType, scan.bySQL
+	var definitions map[ast.Node]bool
+	if m.Modules[from].Layer == "platform" {
+		definitions = tableDefinitions(pkgPath, file, info, byType)
+	}
+	ast.Inspect(file, func(node ast.Node) bool {
+		var tableName string
+		switch n := node.(type) {
+		case *ast.Ident:
+			obj := info.Uses[n]
+			if !moduleSymbol(obj) {
+				return true
+			}
+			to := owners.files[within(root, scan.fileSet.Position(obj.Pos()).Filename)]
+			if to != "" && from != to {
+				for _, f := range m.checkDependency(filename, from, to) {
+					report(f)
+				}
+			}
+			if typeName, ok := obj.(*types.TypeName); ok && !definitions[n] {
+				tableName = byType[typeID(typeName.Type())]
+			}
+		case *ast.CallExpr:
+			tableName = bySQL[gormTable(info, n)]
+		}
+		if tableName != "" && owners.tables[tableName] != "" && owners.tables[tableName] != from {
+			report(finding{
+				rule: tableRule, key: from + " -> " + tableName, location: filename,
+				detail: fmt.Sprintf("module %s uses table %s owned by %s; go through that module's API",
+					from, tableName, owners.tables[tableName]),
+			})
+		}
+		return true
+	})
 }
 
 // Table declarations and the migration inventory belong to the legacy models
@@ -245,22 +257,26 @@ func tableDefinitions(pkg string, file *ast.File, info *types.Info, byType map[s
 				}
 			}
 		case *ast.FuncDecl:
-			if decl.Recv != nil {
-				receiver := info.TypeOf(decl.Recv.List[0].Type)
-				if byType[typeID(receiver)] != "" {
-					mark(decl.Recv)
-				}
-			}
-			if pkg == "github.com/cocofhu/grasp/internal/models" && decl.Name.Name == "AllModels" {
-				for _, statement := range decl.Body.List {
-					if ret, ok := statement.(*ast.ReturnStmt); ok {
-						mark(ret)
-					}
-				}
-			}
+			markTableFunction(pkg, decl, info, byType, mark)
 		}
 	}
 	return marked
+}
+
+func markTableFunction(pkg string, decl *ast.FuncDecl, info *types.Info, byType map[string]string, mark func(ast.Node)) {
+	if decl.Recv != nil {
+		receiver := info.TypeOf(decl.Recv.List[0].Type)
+		if byType[typeID(receiver)] != "" {
+			mark(decl.Recv)
+		}
+	}
+	if pkg == "github.com/cocofhu/grasp/internal/models" && decl.Name.Name == "AllModels" {
+		for _, statement := range decl.Body.List {
+			if ret, ok := statement.(*ast.ReturnStmt); ok {
+				mark(ret)
+			}
+		}
+	}
 }
 
 func within(root, filename string) string {

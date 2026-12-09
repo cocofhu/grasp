@@ -335,6 +335,10 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest, t
 	if (page-1)*githubPageSize >= githubMaxDepth {
 		return githubSearchResult{}, githubPageLimit()
 	}
+	return c.searchRepositoryPage(ctx, req, query, page, want, tokenOf)
+}
+
+func (c *githubRefClient) searchRepositoryPage(ctx context.Context, req githubSearchRequest, query string, page int, want map[models.ReferenceKind]bool, tokenOf api.GitHubTokenResolver) (githubSearchResult, error) {
 	token := tokenOf(req.Repos[0])
 	var kind models.ReferenceKind
 	if len(want) == 1 {

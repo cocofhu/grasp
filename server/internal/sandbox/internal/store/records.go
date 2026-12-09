@@ -1,7 +1,6 @@
 package store
 
 import (
-	"context"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
@@ -16,7 +15,7 @@ func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(d
 
 // connection preserves the GORM session supplied by the caller. Operations
 // that have their own request context continue applying it to this session.
-func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) }
+func (s *Records) connection() *gorm.DB { return s.db.Connection() }
 
 func Tables() []any { return []any{&models.Sandbox{}, &models.SandboxLog{}} }
 

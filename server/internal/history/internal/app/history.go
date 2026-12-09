@@ -154,7 +154,7 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 			return page, errors.New("invalid history cursor")
 		}
 	}
-	base := soloHistoryQuery(s.db.For(context.Background()), scope.SessionID, scope.ContextID)
+	base := soloHistoryQuery(s.db.Connection(), scope.SessionID, scope.ContextID)
 	var snapshot models.SoloMessage
 	switch {
 	case cursor.SnapshotID != "":
@@ -256,7 +256,7 @@ func emptyReferencePage() mcp.ConversationHistoryPage {
 func (s *ConversationHistoryService) readAttachedSolo(_ context.Context, input refapi.ReadRequest) (mcp.ConversationHistoryPage, error) {
 	ref, req := input.Reference, input.Page
 	var target models.SoloSession
-	if ref.UserID == "" || s.db.For(context.Background()).Where("id = ? AND user_id = ?", ref.Target, ref.UserID).First(&target).Error != nil {
+	if ref.UserID == "" || s.db.Connection().Where("id = ? AND user_id = ?", ref.Target, ref.UserID).First(&target).Error != nil {
 		return emptyReferencePage(), errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
 	}
 	log.Debug().Str("run", input.RunID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")

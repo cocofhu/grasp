@@ -6,6 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -24,25 +25,7 @@ func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	git, err := credentials.Create(credentialapi.CredentialInput{Purpose: "git", Provider: "github", Name: "GitHub", Value: "ghp-synthetic"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := credentials.Remove(git.ID); err != nil {
-		t.Fatalf("git credential not removed: %v", err)
-	}
-	if _, err := credentials.Get(git.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
-		t.Fatalf("removed git credential still readable: %v", err)
-	}
-	if got, err := connections.Get(connection.ID); err != nil || got.CredentialID != key.ID {
-		t.Fatalf("removing a git credential changed a model connection: %+v %v", got, err)
-	}
-	if err := credentials.Remove(git.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
-		t.Fatalf("second remove: %v", err)
-	}
-	if err := credentials.Remove("missing-account"); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
-		t.Fatalf("missing account: %v", err)
-	}
+	checkGitCredentialRemoval(t, credentials, connections, key.ID, connection.ID)
 	if err := credentials.Clear(key.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +83,29 @@ func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing
 	}
 	if _, err := connections.Get(otherConnection.ID); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
 		t.Fatal("configured account connection remained", err)
+	}
+}
+
+func checkGitCredentialRemoval(t *testing.T, credentials *credential.Service, connections modelconfigapi.Connections, keyID, connectionID string) {
+	t.Helper()
+	git, err := credentials.Create(credentialapi.CredentialInput{Purpose: "git", Provider: "github", Name: "GitHub", Value: "ghp-synthetic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := credentials.Remove(git.ID); err != nil {
+		t.Fatalf("git credential not removed: %v", err)
+	}
+	if _, err := credentials.Get(git.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatalf("removed git credential still readable: %v", err)
+	}
+	if got, err := connections.Get(connectionID); err != nil || got.CredentialID != keyID {
+		t.Fatalf("removing a git credential changed a model connection: %+v %v", got, err)
+	}
+	if err := credentials.Remove(git.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatalf("second remove: %v", err)
+	}
+	if err := credentials.Remove("missing-account"); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatalf("missing account: %v", err)
 	}
 }
 

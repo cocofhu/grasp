@@ -191,7 +191,7 @@ func (s *CodexDeviceFlowService) Poll(ctx context.Context, owner, sessionID stri
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
 		return CodexDevicePoll{Status: CodexDeviceError, Error: DeviceLoginInvalidResponse}, nil
 	}
-	return s.save(sess, tokens), nil
+	return s.save(ctx, sess, tokens), nil
 }
 
 // Cancel drops a session. Unknown or foreign sessions are ignored.
@@ -246,7 +246,7 @@ func (s *CodexDeviceFlowService) reloginTarget(id string) (CredentialView, error
 	return v, nil
 }
 
-func (s *CodexDeviceFlowService) save(sess *codexDeviceSession, tokens codexoauth.Tokens) CodexDevicePoll {
+func (s *CodexDeviceFlowService) save(ctx context.Context, sess *codexDeviceSession, tokens codexoauth.Tokens) CodexDevicePoll {
 	auth := codexoauth.NewAuthFile(tokens, s.now())
 	content, err := auth.Encode()
 	if err != nil {
@@ -257,10 +257,10 @@ func (s *CodexDeviceFlowService) save(sess *codexDeviceSession, tokens codexoaut
 	updated := sess.credentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(sess.credentialID); err == nil {
-			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeToolAuth, Value: content}, metadata)
+			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeToolAuth, Value: content}, metadata)
 		}
 	} else {
-		view, err = s.creds.create(CredentialInput{
+		view, err = s.creds.create(ctx, CredentialInput{
 			Purpose: models.CredentialPurposeToolAuth, ToolID: "codex", Type: models.CredentialTypeAI, Provider: "codex",
 			EnvKey: envauth.EnvCodexAuthFile, Name: sess.name, Value: content,
 		}, metadata)

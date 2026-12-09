@@ -197,15 +197,8 @@ func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
 			return addr, nil
 		}
 		if s.mgr.Status(ctx, row.Name) == string(models.SandboxObservationRunning) {
-			if sb, aerr := s.mgr.Attach(ctx, row.Name); aerr == nil && sb != nil && sb.CodeServerPort > 0 {
-				host := sb.Host
-				if host == "" {
-					host = sb.SSHHost
-				}
-				if host == "" {
-					host = "127.0.0.1"
-				}
-				return fmt.Sprintf("%s:%d", host, sb.CodeServerPort), nil
+			if address, ok := s.attachedIDEAddress(ctx, row.Name); ok {
+				return address, nil
 			}
 		}
 	}
@@ -214,6 +207,21 @@ func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
 		host = "127.0.0.1"
 	}
 	return fmt.Sprintf("%s:%d", host, row.CodeServerPort), nil
+}
+
+func (s *Service) attachedIDEAddress(ctx context.Context, name string) (string, bool) {
+	sb, err := s.mgr.Attach(ctx, name)
+	if err != nil || sb == nil || sb.CodeServerPort <= 0 {
+		return "", false
+	}
+	host := sb.Host
+	if host == "" {
+		host = sb.SSHHost
+	}
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return fmt.Sprintf("%s:%d", host, sb.CodeServerPort), true
 }
 
 // resumeForAccess restores every sandbox purpose for an explicit IDE or

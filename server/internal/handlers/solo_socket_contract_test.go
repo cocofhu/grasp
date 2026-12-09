@@ -56,50 +56,16 @@ func TestM4SoloSocketContract(t *testing.T) {
 		{browserURI + "/chat", "", browserHeaders},
 		{drawerURI, "no-store", drawerHeaders},
 	} {
-		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+invalid.path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		request.Header = invalid.headers.Clone()
-		response, err := server.Client().Do(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = response.Body.Close()
-		if response.StatusCode != 400 || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/plain") || response.Header.Get("Cache-Control") != invalid.cacheControl {
-			t.Fatalf("invalid WebSocket negotiation: %d %v", response.StatusCode, response.Header)
-		}
-		t.Logf("SOLO_SOCKET invalid %s status=%d cache=%q", invalid.path, response.StatusCode, invalid.cacheControl)
+		assertM4InvalidSocketNegotiation(t, server, invalid.path, invalid.cacheControl, invalid.headers)
 	}
-	for _, denied := range []struct {
-		name, path, code, cacheControl string
-		dialer                         *websocket.Dialer
-		headers                        http.Header
-		status                         int
-	}{
+	for _, denied := range []m4SoloSocketDenial{
 		{"browser_anonymous", browserURI + "/chat", "authentication_required", "", plain, withOrigin, 401},
 		{"browser_origin", browserURI + "/chat", "cross_origin_session_request", "", plain, wrongOrigin, 403},
 		{"browser_owner", "/api/solo/sessions/wrong-owner/chat", "session_not_found", "", plain, browserHeaders, 404},
 		{"embed_missing_protocol", drawerURI, "embed_session_invalid", "", plain, withOrigin, 401},
 		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-run"), withOrigin, 401},
 	} {
-		conn, response, err := denied.dialer.DialContext(t.Context(), wsURL(server.URL, denied.path), denied.headers)
-		if conn != nil {
-			_ = conn.Close()
-		}
-		if !errors.Is(err, websocket.ErrBadHandshake) || response == nil || response.StatusCode != denied.status {
-			t.Fatalf("%s: response=%v err=%v", denied.name, response, err)
-		}
-		var value map[string]any
-		decode := json.NewDecoder(response.Body).Decode(&value)
-		_ = response.Body.Close()
-		if decode != nil || value["code"] != denied.code || response.Header.Get("Cache-Control") != denied.cacheControl {
-			t.Fatalf("%s: header=%v body=%v error=%v", denied.name, response.Header, value, decode)
-		}
-		if denied.code == "embed_session_invalid" && value["error"] != "invalid_session" {
-			t.Fatalf("%s: missing embed legacy error in %v", denied.name, value)
-		}
-		t.Logf("SOLO_SOCKET %s status=%d cache=%q body=%v", denied.name, denied.status, denied.cacheControl, value)
+		assertM4SoloSocketDenial(t, server.URL, denied)
 	}
 	connect := func(dialer *websocket.Dialer, path string, headers http.Header, protocol string) *websocket.Conn {
 		t.Helper()
@@ -149,6 +115,69 @@ func TestM4SoloSocketContract(t *testing.T) {
 	if embeddedHead.Event != "queue_state" || embeddedHead.UserMsgID != current.UserMsgID || embeddedTurn.Seq != later.Seq || embeddedTurn.Data.Data.Update.Content.Text != "earlier later" {
 		t.Fatalf("wrong original drawer replay: %+v and %+v", embeddedHead, embeddedTurn)
 	}
+	assertM4SoloDrawerCannotCancel(t, embedded, active.ctx)
+	if err := reconnected.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		terminal := readM4SoloSocketFrame(t, reconnected)
+		if terminal.Event == "turn_done" {
+			if !terminal.Interrupted || terminal.Waiting != 0 || terminal.UserMsgID != current.UserMsgID {
+				t.Fatalf("wrong browser terminal frame: %+v", terminal)
+			}
+			return
+		}
+	}
+}
+
+func assertM4InvalidSocketNegotiation(t *testing.T, server *httptest.Server, path, cacheControl string, headers http.Header) {
+	t.Helper()
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header = headers.Clone()
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != 400 || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/plain") || response.Header.Get("Cache-Control") != cacheControl {
+		t.Fatalf("invalid WebSocket negotiation: %d %v", response.StatusCode, response.Header)
+	}
+	t.Logf("SOLO_SOCKET invalid %s status=%d cache=%q", path, response.StatusCode, cacheControl)
+}
+
+type m4SoloSocketDenial struct {
+	name, path, code, cacheControl string
+	dialer                         *websocket.Dialer
+	headers                        http.Header
+	status                         int
+}
+
+func assertM4SoloSocketDenial(t *testing.T, serverURL string, denied m4SoloSocketDenial) {
+	t.Helper()
+	conn, response, err := denied.dialer.DialContext(t.Context(), wsURL(serverURL, denied.path), denied.headers)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if !errors.Is(err, websocket.ErrBadHandshake) || response == nil || response.StatusCode != denied.status {
+		t.Fatalf("%s: response=%v err=%v", denied.name, response, err)
+	}
+	var value map[string]any
+	decode := json.NewDecoder(response.Body).Decode(&value)
+	_ = response.Body.Close()
+	if decode != nil || value["code"] != denied.code || response.Header.Get("Cache-Control") != denied.cacheControl {
+		t.Fatalf("%s: header=%v body=%v error=%v", denied.name, response.Header, value, decode)
+	}
+	if denied.code == "embed_session_invalid" && value["error"] != "invalid_session" {
+		t.Fatalf("%s: missing embed legacy error in %v", denied.name, value)
+	}
+	t.Logf("SOLO_SOCKET %s status=%d cache=%q body=%v", denied.name, denied.status, denied.cacheControl, value)
+}
+
+func assertM4SoloDrawerCannotCancel(t *testing.T, embedded *websocket.Conn, active context.Context) {
+	t.Helper()
 	if err := embedded.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
 		t.Fatal(err)
 	}
@@ -166,21 +195,9 @@ func TestM4SoloSocketContract(t *testing.T) {
 		t.Fatalf("drawer cancel reader did not reach the following websocket control: %v", err)
 	}
 	select {
-	case <-active.ctx.Done():
+	case <-active.Done():
 		t.Fatal("drawer canceled the resident turn through a WebSocket frame")
 	default:
-	}
-	if err := reconnected.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
-		t.Fatal(err)
-	}
-	for {
-		terminal := readM4SoloSocketFrame(t, reconnected)
-		if terminal.Event == "turn_done" {
-			if !terminal.Interrupted || terminal.Waiting != 0 || terminal.UserMsgID != current.UserMsgID {
-				t.Fatalf("wrong browser terminal frame: %+v", terminal)
-			}
-			return
-		}
 	}
 }
 

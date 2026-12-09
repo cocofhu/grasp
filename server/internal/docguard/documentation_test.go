@@ -129,32 +129,36 @@ func documentationFiles(repo fs.FS) (map[string]*moduleEntry, error) {
 	// Also validate source documentation outside the manifest, including the
 	// gateway driver seam. Fixtures that belong to guard tests are skipped.
 	for _, dir := range []string{"server", "plugins", "sandbox-gateway"} {
-		err := fs.WalkDir(repo, dir, func(filename string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if entry.IsDir() {
-				switch entry.Name() {
-				case "node_modules", "testdata", "vendor", "team_embed", "locales":
-					return fs.SkipDir
-				}
-				if strings.HasPrefix(entry.Name(), ".") {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if entry.Name() == "MODULE.md" || entry.Name() == "SEAM.md" {
-				if _, registered := files[filename]; !registered {
-					files[filename] = nil
-				}
-			}
-			return nil
-		})
+		err := addUnlistedDocuments(repo, dir, files)
 		if err != nil {
 			return nil, err
 		}
 	}
 	return files, nil
+}
+
+func addUnlistedDocuments(repo fs.FS, dir string, files map[string]*moduleEntry) error {
+	return fs.WalkDir(repo, dir, func(filename string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			switch entry.Name() {
+			case "node_modules", "testdata", "vendor", "team_embed", "locales":
+				return fs.SkipDir
+			}
+			if strings.HasPrefix(entry.Name(), ".") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if entry.Name() == "MODULE.md" || entry.Name() == "SEAM.md" {
+			if _, registered := files[filename]; !registered {
+				files[filename] = nil
+			}
+		}
+		return nil
+	})
 }
 
 func checkDocument(repo fs.FS, filename string, source []byte, module *moduleEntry) ([]byte, error) {

@@ -125,36 +125,41 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 		if location := response.Header.Get("Location"); response.StatusCode != http.StatusFound || location != "/login?redirect="+url.QueryEscape(prefix+suffix) {
 			t.Fatalf("anonymous sandbox proxy: status=%d location=%q", response.StatusCode, location)
 		}
-		for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace} {
-			req, err := http.NewRequestWithContext(ctx, method, server.URL+prefix+suffix, nil)
-			if err != nil {
-				t.Fatal(err)
+		assertSandboxProxyMethods(t, ctx, client, server.URL, prefix, suffix, hn.cookie)
+	}
+}
+
+func assertSandboxProxyMethods(t *testing.T, ctx context.Context, client *http.Client, serverURL, prefix, suffix, cookie string) {
+	t.Helper()
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace} {
+		req, err := http.NewRequestWithContext(ctx, method, serverURL+prefix+suffix, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if method != http.MethodOptions {
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: cookie})
+		}
+		response, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if method == http.MethodOptions {
+			if err != nil || response.StatusCode != http.StatusNoContent || response.Header.Get("Access-Control-Allow-Origin") != "*" ||
+				response.Header.Get("Access-Control-Allow-Methods") != "GET,POST,PUT,DELETE,OPTIONS" ||
+				response.Header.Get("Access-Control-Allow-Headers") != "Content-Type, Authorization" || len(body) != 0 {
+				t.Fatalf("OPTIONS %s: status=%d headers=%v body=%q err=%v", prefix, response.StatusCode, response.Header, body, err)
 			}
-			if method != http.MethodOptions {
-				req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
-			}
-			response, err := client.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			body, err := io.ReadAll(response.Body)
-			_ = response.Body.Close()
-			if method == http.MethodOptions {
-				if err != nil || response.StatusCode != http.StatusNoContent || response.Header.Get("Access-Control-Allow-Origin") != "*" ||
-					response.Header.Get("Access-Control-Allow-Methods") != "GET,POST,PUT,DELETE,OPTIONS" ||
-					response.Header.Get("Access-Control-Allow-Headers") != "Content-Type, Authorization" || len(body) != 0 {
-					t.Fatalf("OPTIONS %s: status=%d headers=%v body=%q err=%v", prefix, response.StatusCode, response.Header, body, err)
-				}
-				continue
-			}
-			want := "upstream fixture\n"
-			if method == http.MethodHead {
-				want = ""
-			}
-			if err != nil || response.StatusCode != http.StatusAccepted || response.Header.Get("X-Transport-Method") != method ||
-				response.Header.Get("X-Transport-URI") != suffix || string(body) != want {
-				t.Fatalf("%s %s: status=%d headers=%v body=%q err=%v", method, prefix, response.StatusCode, response.Header, body, err)
-			}
+			continue
+		}
+		want := "upstream fixture\n"
+		if method == http.MethodHead {
+			want = ""
+		}
+		if err != nil || response.StatusCode != http.StatusAccepted || response.Header.Get("X-Transport-Method") != method ||
+			response.Header.Get("X-Transport-URI") != suffix || string(body) != want {
+			t.Fatalf("%s %s: status=%d headers=%v body=%q err=%v", method, prefix, response.StatusCode, response.Header, body, err)
 		}
 	}
 }

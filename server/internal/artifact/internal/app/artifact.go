@@ -86,7 +86,7 @@ func (s *ArtifactService) SaveWithContext(ctx context.Context, runID, nodeID, na
 }
 
 func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
-	db := s.db.For(context.Background())
+	db := s.db.Connection()
 	now := time.Now()
 	// Replace an existing same-named artifact within the run (idempotent writes).
 	var existing models.Artifact
@@ -234,7 +234,7 @@ func (s *ArtifactService) DeleteForRuns(runIDs ...string) error {
 type ArtifactFilter = api.Filter
 
 func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
-	db := s.db.For(context.Background())
+	db := s.db.Connection()
 	query := db.Table("artifacts").
 		Select(`artifacts.id, artifacts.run_id, artifacts.node_id, artifacts.workflow_id, artifacts.workflow_name,
 			artifacts.name, artifacts.kind, artifacts.size_bytes, artifacts.created_at, artifacts.updated_at, artifacts.revision,

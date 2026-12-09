@@ -25,13 +25,13 @@ func ArtifactReferenceRevision(l lang.Tag, ref models.MessageReference) (int, er
 	return revision, nil
 }
 
-func (s *ConversationHistoryService) ReadArtifactReference(l lang.Tag, ref models.MessageReference) (mcp.ConversationHistoryPage, error) {
+func (s *ConversationHistoryService) ReadArtifactReference(ctx context.Context, l lang.Tag, ref models.MessageReference) (mcp.ConversationHistoryPage, error) {
 	page := mcp.ConversationHistoryPage{Ref: ref.ID, HistoryVersion: ref.Anchor, Messages: []mcp.ConversationHistoryMessage{}}
 	revision, err := ArtifactReferenceRevision(l, ref)
 	if err != nil {
 		return page, err
 	}
-	file, err := artifact.APIOf(artifact.NewLegacyService(s.db.For(context.Background()))).OpenFile(context.Background(), api.FileRef{ID: ref.Target, Revision: revision})
+	file, err := artifact.APIOf(artifact.NewLegacyService(s.db.Connection())).OpenFile(ctx, api.FileRef{ID: ref.Target, Revision: revision})
 	if err != nil {
 		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
 	}

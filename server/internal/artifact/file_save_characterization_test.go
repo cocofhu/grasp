@@ -125,79 +125,82 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, owner string,
 }
 
 func TestArtifactFileSaveSQLAndRollback(t *testing.T) {
-	withFileSaveDatabases(t, func(t *testing.T, driver config.DatabaseDriver, db *gorm.DB, trace *fileSaveTrace) {
-		seedFileSaveOwners(t, db)
-		store := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
-		save := func(owner, contents string) func() (models.Artifact, error) {
-			return func() (models.Artifact, error) {
-				return store.SaveFile(t.Context(), owner, "trace-node", "trace.txt", "trace-session", strings.NewReader(contents))
-			}
-		}
+	withFileSaveDatabases(t, testArtifactFileSaveSQLAndRollback)
+}
 
-		create := []string{
-			"SELECT workflow_id,workflow_name FROM runs WHERE id = {owner}",
-			"UPDATE artifacts SET",
-			"INSERT INTO artifacts",
+func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriver, db *gorm.DB, trace *fileSaveTrace) {
+	t.Helper()
+	seedFileSaveOwners(t, db)
+	store := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
+	save := func(owner, contents string) func() (models.Artifact, error) {
+		return func() (models.Artifact, error) {
+			return store.SaveFile(t.Context(), owner, "trace-node", "trace.txt", "trace-session", strings.NewReader(contents))
 		}
-		for _, event := range []struct {
-			label, owner, content string
-			revision              int
-			writes                []string
-		}{
-			{"file-run-create", "trace-run", "original", 1, create},
-			{"file-run-identical", "trace-run", "original", 1, []string{"UPDATE artifacts SET private_file=true,session_id='trace-session' WHERE id ="}},
-			{"file-run-replace", "trace-run", "updated", 2, []string{"INSERT INTO artifact_versions", "UPDATE artifacts SET"}},
-			{"file-sandbox-fallback", "sandbox-only", "original", 1, create},
-			{"file-no-owner-fallback", "no-owner", "original", 1, create},
-		} {
-			row, err, statements := trace.record(t, event.label, save(event.owner, event.content))
-			if err != nil || row.Revision != event.revision || row.Content != "" || !row.PrivateFile {
-				t.Fatalf("%s revision=%d content=%q private=%t error=%v", event.label, row.Revision, row.Content, row.PrivateFile, err)
-			}
-			workflowID, workflowName := "", ""
-			if event.owner == "trace-run" {
-				workflowID, workflowName = "trace-workflow", "Trace Workflow"
-			}
-			if row.WorkflowID != workflowID || row.WorkflowName != workflowName {
-				t.Fatalf("%s workflow attribution=%q/%q, want %q/%q", event.label, row.WorkflowID, row.WorkflowName, workflowID, workflowName)
-			}
-			assertFileSaveSQL(t, driver, event.owner, statements, event.writes)
-		}
+	}
 
-		failure := errors.New("trace final artifact update")
-		if err := db.Callback().Update().Before("gorm:update").Register("trace:reject_final_artifact_update", func(tx *gorm.DB) {
-			if tx.Statement.Table == "artifacts" {
-				_ = tx.AddError(failure)
-			}
-		}); err != nil {
-			t.Fatal(err)
+	create := []string{
+		"SELECT workflow_id,workflow_name FROM runs WHERE id = {owner}",
+		"UPDATE artifacts SET",
+		"INSERT INTO artifacts",
+	}
+	for _, event := range []struct {
+		label, owner, content string
+		revision              int
+		writes                []string
+	}{
+		{"file-run-create", "trace-run", "original", 1, create},
+		{"file-run-identical", "trace-run", "original", 1, []string{"UPDATE artifacts SET private_file=true,session_id='trace-session' WHERE id ="}},
+		{"file-run-replace", "trace-run", "updated", 2, []string{"INSERT INTO artifact_versions", "UPDATE artifacts SET"}},
+		{"file-sandbox-fallback", "sandbox-only", "original", 1, create},
+		{"file-no-owner-fallback", "no-owner", "original", 1, create},
+	} {
+		row, err, statements := trace.record(t, event.label, save(event.owner, event.content))
+		if err != nil || row.Revision != event.revision || row.Content != "" || !row.PrivateFile {
+			t.Fatalf("%s revision=%d content=%q private=%t error=%v", event.label, row.Revision, row.Content, row.PrivateFile, err)
 		}
-		failed, err, statements := trace.record(t, "file-replace-rollback", save("trace-run", "not committed"))
-		if !errors.Is(err, failure) || failed.Revision != 3 || failed.Content != "" {
-			t.Fatalf("failure returned revision=%d content=%q error=%v", failed.Revision, failed.Content, err)
+		workflowID, workflowName := "", ""
+		if event.owner == "trace-run" {
+			workflowID, workflowName = "trace-workflow", "Trace Workflow"
 		}
-		assertFileSaveSQL(t, driver, "trace-run", statements, []string{"INSERT INTO artifact_versions"})
-		current, ok := store.GetByID(failed.ID)
-		if !ok || current.Revision != 2 || current.SHA256 == failed.SHA256 {
-			t.Fatalf("rollback left artifact=%+v", current)
+		if row.WorkflowID != workflowID || row.WorkflowName != workflowName {
+			t.Fatalf("%s workflow attribution=%q/%q, want %q/%q", event.label, row.WorkflowID, row.WorkflowName, workflowID, workflowName)
 		}
-		versions := store.ListVersions(failed.ID)
-		if len(versions) != 1 || versions[0].Revision != 1 {
-			t.Fatalf("rollback left versions=%+v", versions)
+		assertFileSaveSQL(t, driver, event.owner, statements, event.writes)
+	}
+
+	failure := errors.New("trace final artifact update")
+	if err := db.Callback().Update().Before("gorm:update").Register("trace:reject_final_artifact_update", func(tx *gorm.DB) {
+		if tx.Statement.Table == "artifacts" {
+			_ = tx.AddError(failure)
 		}
-		blobs, err := filestore.FromDB(db)
-		if err != nil {
-			t.Fatal(err)
-		}
-		file, err := blobs.Open(t.Context(), failed.PathRef)
-		if err != nil {
-			t.Fatalf("open payload written before transaction: %v", err)
-		}
-		defer func() { _ = file.Close() }()
-		if content, err := io.ReadAll(file); err != nil || string(content) != "not committed" {
-			t.Fatalf("prewritten payload=%q error=%v", content, err)
-		}
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	failed, err, statements := trace.record(t, "file-replace-rollback", save("trace-run", "not committed"))
+	if !errors.Is(err, failure) || failed.Revision != 3 || failed.Content != "" {
+		t.Fatalf("failure returned revision=%d content=%q error=%v", failed.Revision, failed.Content, err)
+	}
+	assertFileSaveSQL(t, driver, "trace-run", statements, []string{"INSERT INTO artifact_versions"})
+	current, ok := store.GetByID(failed.ID)
+	if !ok || current.Revision != 2 || current.SHA256 == failed.SHA256 {
+		t.Fatalf("rollback left artifact=%+v", current)
+	}
+	versions := store.ListVersions(failed.ID)
+	if len(versions) != 1 || versions[0].Revision != 1 {
+		t.Fatalf("rollback left versions=%+v", versions)
+	}
+	blobs, err := filestore.FromDB(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := blobs.Open(t.Context(), failed.PathRef)
+	if err != nil {
+		t.Fatalf("open payload written before transaction: %v", err)
+	}
+	defer func() { _ = file.Close() }()
+	if content, err := io.ReadAll(file); err != nil || string(content) != "not committed" {
+		t.Fatalf("prewritten payload=%q error=%v", content, err)
+	}
 }
 
 func TestArtifactFileMetadataReadError(t *testing.T) {

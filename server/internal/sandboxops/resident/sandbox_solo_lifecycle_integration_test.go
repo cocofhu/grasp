@@ -94,28 +94,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	}
 	id := v.ID
 
-	var msgs []models.SoloMessage
-	waitFor(t, "assistant reply", func() bool {
-		msgs, _ = solo.Messages(id, "alice")
-		for _, m := range msgs {
-			if m.Role == "assistant" {
-				return true
-			}
-		}
-		return false
-	})
-	var reply models.SoloMessage
-	for _, m := range msgs {
-		if m.Role == "assistant" {
-			reply = m
-		}
-	}
-	if reply.Content != "hi" || reply.Status != "ok" || len(reply.Events) == 0 {
-		t.Fatalf("reply: %+v", reply)
-	}
-	if msgs[0].Role != "user" || msgs[0].Content != "hello there" {
-		t.Fatalf("user message: %+v", msgs[0])
-	}
+	assertSoloInitialReply(t, solo, id)
 
 	row, _ := solo.Require(id, "alice")
 	if row.Status != models.SoloStatusRunning {
@@ -135,27 +114,7 @@ func TestSoloSessionLifecycle(t *testing.T) {
 		t.Fatalf("cleanup removed resident sandbox: %v", err)
 	}
 
-	env := fg.LastCreateEnv()
-	if env["PREVIEW_DIRECT"] != "1" || env["PREVIEW_AUTO_INJECT"] != "1" {
-		t.Fatal("preview-capable Solo sandbox was created without preview configuration")
-	}
-	if env["GIT_REPOS"] != "app|https://github.com/acme/app.git|main" {
-		t.Fatalf("GIT_REPOS = %q", env["GIT_REPOS"])
-	}
-	if env["APP_ENV"] != "" || env["AGENT_FLAG"] != "1" || env["GITHUB_TOKEN"] != "" {
-		t.Fatalf("env layering: APP_ENV=%q AGENT_FLAG=%q GITHUB_TOKEN=%q", env["APP_ENV"], env["AGENT_FLAG"], env["GITHUB_TOKEN"])
-	}
-	entries, err := solo.Env(id, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := map[string]envauth.EnvSource{}
-	for _, e := range entries {
-		src[e.Key] = e.Source
-	}
-	if src["APP_ENV"] != "" || src["AGENT_FLAG"] != envauth.EnvSourceAgent || src["GITHUB_TOKEN"] != "" || src["GIT_REPOS"] != envauth.EnvSourceSystem {
-		t.Fatalf("env sources: %+v", src)
-	}
+	assertSoloResidentEnvironment(t, solo, id, fg.LastCreateEnv())
 
 	if _, err := solo.Require(id, "bob"); err == nil {
 		t.Fatal("other users must not see the session")
@@ -217,5 +176,55 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	db.Model(&models.SoloMessage{}).Where("session_id = ?", id).Count(&left)
 	if left != 0 {
 		t.Fatalf("messages left after delete: %d", left)
+	}
+}
+
+func assertSoloInitialReply(t *testing.T, solo *solosession.SoloService, id string) {
+	t.Helper()
+	var msgs []models.SoloMessage
+	waitFor(t, "assistant reply", func() bool {
+		msgs, _ = solo.Messages(id, "alice")
+		for _, m := range msgs {
+			if m.Role == "assistant" {
+				return true
+			}
+		}
+		return false
+	})
+	var reply models.SoloMessage
+	for _, m := range msgs {
+		if m.Role == "assistant" {
+			reply = m
+		}
+	}
+	if reply.Content != "hi" || reply.Status != "ok" || len(reply.Events) == 0 {
+		t.Fatalf("reply: %+v", reply)
+	}
+	if msgs[0].Role != "user" || msgs[0].Content != "hello there" {
+		t.Fatalf("user message: %+v", msgs[0])
+	}
+}
+
+func assertSoloResidentEnvironment(t *testing.T, solo *solosession.SoloService, id string, env map[string]string) {
+	t.Helper()
+	if env["PREVIEW_DIRECT"] != "1" || env["PREVIEW_AUTO_INJECT"] != "1" {
+		t.Fatal("preview-capable Solo sandbox was created without preview configuration")
+	}
+	if env["GIT_REPOS"] != "app|https://github.com/acme/app.git|main" {
+		t.Fatalf("GIT_REPOS = %q", env["GIT_REPOS"])
+	}
+	if env["APP_ENV"] != "" || env["AGENT_FLAG"] != "1" || env["GITHUB_TOKEN"] != "" {
+		t.Fatalf("env layering: APP_ENV=%q AGENT_FLAG=%q GITHUB_TOKEN=%q", env["APP_ENV"], env["AGENT_FLAG"], env["GITHUB_TOKEN"])
+	}
+	entries, err := solo.Env(id, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := map[string]envauth.EnvSource{}
+	for _, e := range entries {
+		src[e.Key] = e.Source
+	}
+	if src["APP_ENV"] != "" || src["AGENT_FLAG"] != envauth.EnvSourceAgent || src["GITHUB_TOKEN"] != "" || src["GIT_REPOS"] != envauth.EnvSourceSystem {
+		t.Fatalf("env sources: %+v", src)
 	}
 }

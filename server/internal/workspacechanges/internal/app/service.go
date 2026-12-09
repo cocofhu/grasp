@@ -247,24 +247,7 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 	if turnID == "" {
 		s.recoverBaseline(ctx, sb, scope, before, queries, raw)
 	}
-	content := make([]store.WorkspaceChangeContent, 0)
-	available := false
-	for i, report := range raw {
-		repo := &item.Repos[i]
-		repo.Unavailable = report.Unavailable
-		if report.Unavailable {
-			continue
-		}
-		available = true
-		repo.Added, repo.Deleted, repo.FileCount = report.Added, report.Deleted, report.FileCount
-		for _, file := range report.Files {
-			path, payload := changeFile(item.ID, file)
-			repo.Files = append(repo.Files, path)
-			if path.HasPatch || path.HasBefore || path.HasAfter {
-				content = append(content, payload)
-			}
-		}
-	}
+	content, available := collectWorkspaceComparison(item, raw)
 	if !available && turnID == "" {
 		return nil, api.ErrUnavailable
 	}
@@ -294,6 +277,28 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 		return nil, err
 	}
 	return item, nil
+}
+
+func collectWorkspaceComparison(item *store.WorkspaceChangeSnapshot, reports []sandbox.WorkspaceTreeChanges) ([]store.WorkspaceChangeContent, bool) {
+	content := make([]store.WorkspaceChangeContent, 0)
+	available := false
+	for i, report := range reports {
+		repo := &item.Repos[i]
+		repo.Unavailable = report.Unavailable
+		if report.Unavailable {
+			continue
+		}
+		available = true
+		repo.Added, repo.Deleted, repo.FileCount = report.Added, report.Deleted, report.FileCount
+		for _, file := range report.Files {
+			path, payload := changeFile(item.ID, file)
+			repo.Files = append(repo.Files, path)
+			if path.HasPatch || path.HasBefore || path.HasAfter {
+				content = append(content, payload)
+			}
+		}
+	}
+	return content, available
 }
 
 func changeFile(snapshot string, file sandbox.WorkspaceTreeFile) (store.WorkspaceChangePath, store.WorkspaceChangeContent) {

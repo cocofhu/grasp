@@ -96,22 +96,61 @@ func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 		}
 	}()
 
+	if err := writeConfigWorkspace(dir, spec); err != nil {
+		return "", err
+	}
+	mcp := FollowBrowserMCP(spec.MCP)
+	if err := writeMCPJSON(dir, mcp); err != nil {
+		return "", err
+	}
+	if len(spec.Settings) > 0 {
+		if err := writeMergedSettingsJSON(dir, spec.Settings); err != nil {
+			return "", err
+		}
+	}
+	if spec.OpenCode {
+		openCodeConfig := cloneMap(spec.OpenCodeConfig)
+		if openCodeConfig == nil {
+			openCodeConfig = map[string]any{"$schema": "https://opencode.ai/config.json"}
+		}
+		if servers := openCodeMCPServers(mcp); len(servers) > 0 {
+			openCodeConfig["mcp"] = servers
+		}
+		if err := writeMergedOpenCodeJSON(dir, openCodeConfig); err != nil {
+			return "", err
+		}
+	}
+	if spec.Codex {
+		if err := writeCodexMCPConfig(dir, mcp); err != nil {
+			return "", err
+		}
+	}
+	if spec.DeepSeekHarness {
+		if err := writeDeepSeekInstructions(dir); err != nil {
+			return "", err
+		}
+	}
+	complete = true
+	return dir, nil
+}
+
+func writeConfigWorkspace(dir string, spec ConfigHomeSpec) error {
 	// First lay down workspace-shared workspace (extend), then agent workspace
 	// (overlay). The embedded base rules + mcp.json layer on top so they can't
 	// be silently dropped by the agent.
 	if spec.BaseWorkDirSrc != "" {
 		if err := copyTree(spec.BaseWorkDirSrc, dir); err != nil {
-			return "", err
+			return err
 		}
 	}
 	if spec.WorkDirSrc != "" {
 		if err := copyTree(spec.WorkDirSrc, dir); err != nil {
-			return "", err
+			return err
 		}
 	}
 
 	if err := os.MkdirAll(filepath.Join(dir, "rules"), 0o755); err != nil {
-		return "", err
+		return err
 	}
 	// Always-on base rule; grasp-tool rule only when the Agent opted in.
 	embedded := []string{"rules/base.md"}
@@ -122,23 +161,26 @@ func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 	for _, name := range embedded {
 		b, err := skillAssets.ReadFile(assets + "/" + name)
 		if err != nil {
-			return "", fmt.Errorf("resolve platform rule %s: %w", name, err)
+			return fmt.Errorf("resolve platform rule %s: %w", name, err)
 		}
 		if spec.OmitOutcomeRule && name == "rules/grasp-tool.md" {
 			b = stripOutcomeRuleSection(spec.Language, b)
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
-			return "", err
+			return err
 		}
 	}
 
 	for _, rel := range spec.EmbeddedSkills {
 		if err := copyEmbeddedDir(assets, rel, dir); err != nil {
-			return "", fmt.Errorf("embed platform skill %s: %w", rel, err)
+			return fmt.Errorf("embed platform skill %s: %w", rel, err)
 		}
 	}
 
-	mcp := FollowBrowserMCP(spec.MCP)
+	return nil
+}
+
+func writeMCPJSON(dir string, mcp []MCPServerSpec) error {
 	servers := map[string]any{}
 	for _, m := range mcp {
 		if m.Name == "" {
@@ -170,41 +212,13 @@ func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 	if len(servers) > 0 {
 		b, err := json.MarshalIndent(map[string]any{"mcpServers": servers}, "", "  ")
 		if err != nil {
-			return "", fmt.Errorf("marshal mcp.json: %w", err)
+			return fmt.Errorf("marshal mcp.json: %w", err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "mcp.json"), b, 0o644); err != nil {
-			return "", err
+			return err
 		}
 	}
-	if len(spec.Settings) > 0 {
-		if err := writeMergedSettingsJSON(dir, spec.Settings); err != nil {
-			return "", err
-		}
-	}
-	if spec.OpenCode {
-		openCodeConfig := cloneMap(spec.OpenCodeConfig)
-		if openCodeConfig == nil {
-			openCodeConfig = map[string]any{"$schema": "https://opencode.ai/config.json"}
-		}
-		if servers := openCodeMCPServers(mcp); len(servers) > 0 {
-			openCodeConfig["mcp"] = servers
-		}
-		if err := writeMergedOpenCodeJSON(dir, openCodeConfig); err != nil {
-			return "", err
-		}
-	}
-	if spec.Codex {
-		if err := writeCodexMCPConfig(dir, mcp); err != nil {
-			return "", err
-		}
-	}
-	if spec.DeepSeekHarness {
-		if err := writeDeepSeekInstructions(dir); err != nil {
-			return "", err
-		}
-	}
-	complete = true
-	return dir, nil
+	return nil
 }
 
 func writeCodexMCPConfig(dir string, specs []MCPServerSpec) error {

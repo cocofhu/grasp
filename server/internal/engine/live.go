@@ -126,32 +126,8 @@ func (e *Engine) ReactLiveAs(owner, runID, nodeID string, ev models.LiveEvent) (
 // chat composer sends a Live request instead of an ordinary reply.
 func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev models.LiveEvent, images []models.PromptImage, annotations []models.ReactAnnotation) (*previewapi.Session, error) {
 	l := e.nodeLanguageOf(runID, nodeID)
-	if e.IsHalted() {
-		return nil, errServerHalting
-	}
-	if strings.TrimSpace(string(ev.Op)) == string(models.LiveOpGenerate) && strings.TrimSpace(string(ev.Scope)) == string(models.LiveScopePage) && strings.TrimSpace(ev.Prompt) == "" && (len(images) > 0 || len(annotations) > 0) {
-		ev.Prompt = prompts.Text(l, prompts.LiveAttachmentsDefaultPrompt, nil)
-	}
-	if err := ev.Normalize(l); err != nil {
+	if err := e.prepareLiveRequest(owner, runID, nodeID, l, &ev, len(images) > 0 || len(annotations) > 0); err != nil {
 		return nil, err
-	}
-	if !e.LiveEnabled(runID, nodeID) {
-		return nil, ErrLiveDisabled
-	}
-	if err := e.reviewConvOpen(runID, nodeID); err != nil {
-		return nil, err
-	}
-	// Clarify visits that already ended must 409 before the Live request is
-	// accepted; ordinary user Live never auto-redelivers on resume.
-	if e.nodeIsClarify(runID, nodeID) {
-		if err := e.errIfClarifyVisitEnded(runID, nodeID, false, nil); err != nil {
-			return nil, err
-		}
-	}
-	if ev.Replace {
-		if err := e.discardIdleLiveForReplace(owner, runID, nodeID, ev.SID); err != nil {
-			return nil, err
-		}
 	}
 
 	e.liveMu.Lock()
@@ -167,32 +143,11 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 	state := models.LiveStateUnset
 	if cur != nil {
 		state = cur.State
-		if ev.Op == models.LiveOpSteer && cur.Mode != models.LiveSessionModeSteer {
-			return nil, prompts.NewError(prompts.LiveSteerReuse, nil)
+		discarded, err := e.prepareLiveSession(cur, &ev)
+		if err != nil {
+			return nil, err
 		}
-		if ev.Op == models.LiveOpAccept && cur.State == models.LiveStateFailed {
-			if !cur.RetryAccept || ev.Variant != cur.Selected {
-				return nil, prompts.NewError(prompts.LiveAcceptRetryOnly, nil)
-			}
-			// The wrapper (and page LiveCtx) may already be gone. Retry the
-			// durable adoption request, never the page's later knob values.
-			ev.Params = cur.FinalParams
-			ev.Retry = true
-		}
-		if ev.Op == models.LiveOpAccept || (ev.Op == models.LiveOpRefine && ev.Count == 0) {
-			if !liveVariantExists(cur, ev.Variant) {
-				return nil, prompts.NewError(prompts.LiveVariantMissing, nil)
-			}
-		}
-		if ev.Op == models.LiveOpDiscard && cur.Mode == models.LiveSessionModeSteer && cur.State == models.LiveStateFailed {
-			// Steer has no original-version wrapper to restore. Dismiss only the
-			// failed request; keep its partial edits for the human to review.
-			cur.State = models.LiveStateDiscarded
-			cur.Error = ""
-			if err := e.liveSessions.Save(cur); err != nil {
-				return nil, err
-			}
-			e.publishLive(cur)
+		if discarded {
 			return cur, nil
 		}
 	}
@@ -213,63 +168,12 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 		return nil, fmt.Errorf("ingest attachments: %w", err)
 	}
 	if cur == nil && ev.Op != models.LiveOpSteer {
-		for _, o := range e.LiveSessions(runID, nodeID, true) {
-			if o.Mode != models.LiveSessionModeSteer && !(ev.Replace && o.State == models.LiveStateDiscarding) {
-				return nil, prompts.NewError(prompts.LiveOpenSession, prompts.Args{"Summary": o.Summary})
-			}
+		if err := e.requireLiveSlot(runID, nodeID, ev.Replace); err != nil {
+			return nil, err
 		}
 	}
 
-	var prev *previewapi.Session
-	sess := cur
-	if sess == nil {
-		sess = &previewapi.Session{
-			ID: ev.SID, RunID: runID, NodeID: nodeID, Owner: owner,
-			Action: ev.Action, Prompt: ev.Prompt, Count: ev.Count, URL: ev.URL,
-		}
-		switch ev.Op {
-		case models.LiveOpInsert:
-			sess.Mode = models.LiveSessionModeInsert
-		case models.LiveOpSteer:
-			sess.Mode = models.LiveSessionModeSteer
-		default:
-			sess.Mode = models.LiveSessionModeReplace
-		}
-		if ev.Element != nil {
-			sess.Selector = ev.Element.Selector
-			sess.Summary = models.LiveSummary(l, ev.Element)
-		} else if ev.Scope == models.LiveScopePage {
-			sess.Summary = prompts.Text(l, prompts.LivePageCandidates, nil)
-		}
-	} else {
-		cp := *cur
-		prev = &cp
-	}
-	sess.State = next
-	sess.Error = ""
-	switch ev.Op {
-	case models.LiveOpAccept:
-		sess.Selected = ev.Variant
-		sess.FinalParams = ev.Params
-		sess.RetryAccept = true
-	case models.LiveOpSteer:
-		sess.Prompt = ev.Prompt
-		if ev.URL != "" {
-			sess.URL = ev.URL
-		}
-	case models.LiveOpMountFailed:
-		sess.Error = ev.Error
-		sess.RetryAccept = false
-		if ev.Auto {
-			sess.MountAutoReported = true
-		}
-	case models.LiveOpRefine:
-		sess.RetryAccept = false
-		sess.MountAutoReported = false
-	case models.LiveOpDiscard:
-		sess.RetryAccept = false
-	case models.LiveOpGenerate, models.LiveOpInsert:
-	}
+	sess, prev := liveSessionForEvent(cur, owner, runID, nodeID, l, ev, next)
 	if err := e.liveSessions.Save(sess); err != nil {
 		return nil, err
 	}
@@ -298,6 +202,122 @@ func (e *Engine) ReactLiveWithAttachmentsAs(owner, runID, nodeID string, ev mode
 	}
 	e.publishLive(sess)
 	return sess, nil
+}
+
+func (e *Engine) requireLiveSlot(runID, nodeID string, replacing bool) error {
+	for _, live := range e.LiveSessions(runID, nodeID, true) {
+		if live.Mode != models.LiveSessionModeSteer && !(replacing && live.State == models.LiveStateDiscarding) {
+			return prompts.NewError(prompts.LiveOpenSession, prompts.Args{"Summary": live.Summary})
+		}
+	}
+	return nil
+}
+
+func (e *Engine) prepareLiveRequest(owner, runID, nodeID string, l lang.Tag, ev *models.LiveEvent, hasAttachments bool) error {
+	if e.IsHalted() {
+		return errServerHalting
+	}
+	if strings.TrimSpace(string(ev.Op)) == string(models.LiveOpGenerate) && strings.TrimSpace(string(ev.Scope)) == string(models.LiveScopePage) && strings.TrimSpace(ev.Prompt) == "" && hasAttachments {
+		ev.Prompt = prompts.Text(l, prompts.LiveAttachmentsDefaultPrompt, nil)
+	}
+	if err := ev.Normalize(l); err != nil {
+		return err
+	}
+	if !e.LiveEnabled(runID, nodeID) {
+		return ErrLiveDisabled
+	}
+	if err := e.reviewConvOpen(runID, nodeID); err != nil {
+		return err
+	}
+	// A settled clarify visit rejects Live before a request is accepted.
+	if e.nodeIsClarify(runID, nodeID) {
+		if err := e.errIfClarifyVisitEnded(runID, nodeID, false, nil); err != nil {
+			return err
+		}
+	}
+	if ev.Replace {
+		return e.discardIdleLiveForReplace(owner, runID, nodeID, ev.SID)
+	}
+	return nil
+}
+
+func (e *Engine) prepareLiveSession(cur *previewapi.Session, ev *models.LiveEvent) (discarded bool, err error) {
+	if ev.Op == models.LiveOpSteer && cur.Mode != models.LiveSessionModeSteer {
+		return false, prompts.NewError(prompts.LiveSteerReuse, nil)
+	}
+	if ev.Op == models.LiveOpAccept && cur.State == models.LiveStateFailed {
+		if !cur.RetryAccept || ev.Variant != cur.Selected {
+			return false, prompts.NewError(prompts.LiveAcceptRetryOnly, nil)
+		}
+		// A retry uses the durable adoption request and its saved settings.
+		ev.Params, ev.Retry = cur.FinalParams, true
+	}
+	if (ev.Op == models.LiveOpAccept || (ev.Op == models.LiveOpRefine && ev.Count == 0)) && !liveVariantExists(cur, ev.Variant) {
+		return false, prompts.NewError(prompts.LiveVariantMissing, nil)
+	}
+	if ev.Op != models.LiveOpDiscard || cur.Mode != models.LiveSessionModeSteer || cur.State != models.LiveStateFailed {
+		return false, nil
+	}
+	// Dismissing a failed Steer preserves its partial edits.
+	cur.State, cur.Error = models.LiveStateDiscarded, ""
+	if err := e.liveSessions.Save(cur); err != nil {
+		return false, err
+	}
+	e.publishLive(cur)
+	return true, nil
+}
+
+func liveSessionForEvent(cur *previewapi.Session, owner, runID, nodeID string, l lang.Tag, ev models.LiveEvent, next models.LiveState) (*previewapi.Session, *previewapi.Session) {
+	sess := cur
+	var prev *previewapi.Session
+	if sess == nil {
+		sess = &previewapi.Session{
+			ID: ev.SID, RunID: runID, NodeID: nodeID, Owner: owner,
+			Action: ev.Action, Prompt: ev.Prompt, Count: ev.Count, URL: ev.URL,
+		}
+		switch ev.Op {
+		case models.LiveOpInsert:
+			sess.Mode = models.LiveSessionModeInsert
+		case models.LiveOpSteer:
+			sess.Mode = models.LiveSessionModeSteer
+		default:
+			sess.Mode = models.LiveSessionModeReplace
+		}
+		if ev.Element != nil {
+			sess.Selector = ev.Element.Selector
+			sess.Summary = models.LiveSummary(l, ev.Element)
+		} else if ev.Scope == models.LiveScopePage {
+			sess.Summary = prompts.Text(l, prompts.LivePageCandidates, nil)
+		}
+	} else {
+		cp := *cur
+		prev = &cp
+	}
+	sess.State, sess.Error = next, ""
+	switch ev.Op {
+	case models.LiveOpAccept:
+		sess.Selected = ev.Variant
+		sess.FinalParams = ev.Params
+		sess.RetryAccept = true
+	case models.LiveOpSteer:
+		sess.Prompt = ev.Prompt
+		if ev.URL != "" {
+			sess.URL = ev.URL
+		}
+	case models.LiveOpMountFailed:
+		sess.Error = ev.Error
+		sess.RetryAccept = false
+		if ev.Auto {
+			sess.MountAutoReported = true
+		}
+	case models.LiveOpRefine:
+		sess.RetryAccept = false
+		sess.MountAutoReported = false
+	case models.LiveOpDiscard:
+		sess.RetryAccept = false
+	case models.LiveOpGenerate, models.LiveOpInsert:
+	}
+	return sess, prev
 }
 
 // ReactReplyLiveCtxWithPermissionAs sends a plain chat message while a Live
@@ -494,26 +514,12 @@ func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*previ
 	if sess == nil {
 		return nil, prompts.NewError(prompts.LiveReportNoSession, prompts.Args{"SID": u.SID})
 	}
-	if u.State == models.LiveStateAccepting || u.State == models.LiveStateRefining {
-		if chat == nil || chat.SID != sess.ID || !liveVariantExists(sess, chat.Current) {
-			return nil, prompts.NewError(prompts.LiveReportNeedsContext, nil)
-		}
-		target := chat.Current
-		if u.Variant != 0 {
-			target = u.Variant
-		}
-		if !liveVariantExists(sess, target) {
-			return nil, prompts.NewError(prompts.LiveVariantMissing, nil)
-		}
-		if u.State == models.LiveStateAccepting && target != chat.Current {
-			return nil, prompts.NewError(prompts.LiveReportSwitchFirst, nil)
-		}
-		if u.State == models.LiveStateAccepting && sess.State == models.LiveStateAccepting {
-			if sess.Selected != chat.Current {
-				return nil, prompts.NewError(prompts.LiveReportOtherAccepting, nil)
-			}
-			return sess, nil // repeated begin must not replace the frozen knobs
-		}
+	repeated, err := validateLiveReportTarget(sess, chat, u)
+	if err != nil {
+		return nil, err
+	}
+	if repeated {
+		return sess, nil
 	}
 	if err := models.CheckLiveReport(sess.State, u.State); err != nil {
 		return nil, err
@@ -566,6 +572,32 @@ func (e *Engine) ApplyLiveReport(runID, nodeID string, u mcp.LiveReport) (*previ
 	}
 	e.publishLive(sess)
 	return sess, nil
+}
+
+func validateLiveReportTarget(sess *previewapi.Session, chat *models.LiveCtx, report mcp.LiveReport) (bool, error) {
+	if report.State != models.LiveStateAccepting && report.State != models.LiveStateRefining {
+		return false, nil
+	}
+	if chat == nil || chat.SID != sess.ID || !liveVariantExists(sess, chat.Current) {
+		return false, prompts.NewError(prompts.LiveReportNeedsContext, nil)
+	}
+	target := chat.Current
+	if report.Variant != 0 {
+		target = report.Variant
+	}
+	if !liveVariantExists(sess, target) {
+		return false, prompts.NewError(prompts.LiveVariantMissing, nil)
+	}
+	if report.State == models.LiveStateAccepting && target != chat.Current {
+		return false, prompts.NewError(prompts.LiveReportSwitchFirst, nil)
+	}
+	if report.State == models.LiveStateAccepting && sess.State == models.LiveStateAccepting {
+		if sess.Selected != chat.Current {
+			return false, prompts.NewError(prompts.LiveReportOtherAccepting, nil)
+		}
+		return true, nil // A repeated begin keeps the frozen settings.
+	}
+	return false, nil
 }
 
 // liveReadyVariantsError also guards recovery after a turn without live_update.

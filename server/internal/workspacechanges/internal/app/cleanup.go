@@ -15,7 +15,7 @@ import (
 // A publisher has a bounded capture context. An uncommitted directory can
 // be reclaimed after that context even if the server crashed before aborting.
 func (s *Service) stageArchive(ctx context.Context, id string) (context.Context, error) {
-	db := s.db.For(context.Background())
+	db := s.db.Connection()
 	files, err := filestore.FromDB(db)
 	if err != nil {
 		return nil, err
@@ -34,7 +34,7 @@ func (s *Service) stageArchive(ctx context.Context, id string) (context.Context,
 func (s *Service) abandonArchive(ctx context.Context, id string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	if err := s.db.For(context.Background()).WithContext(ctx).Model(&store.WorkspaceChangeGarbage{}).
+	if err := s.db.Connection().WithContext(ctx).Model(&store.WorkspaceChangeGarbage{}).
 		Where("id = ?", id).UpdateColumn("ready_at", time.Now().UTC()).Error; err != nil {
 		log.Warn().Err(err).Str("archive", id).Msg("schedule workspace archive cleanup")
 	}
@@ -70,7 +70,7 @@ func (s *Service) RunCleanup(ctx context.Context) {
 }
 
 func (s *Service) collectArchives(ctx context.Context) error {
-	db := s.db.For(context.Background())
+	db := s.db.Connection()
 	files, err := filestore.FromDB(db)
 	if err != nil {
 		return err
