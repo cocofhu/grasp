@@ -6,6 +6,8 @@ All notable public-release changes are documented here.
 
 - Solo 会话首次进入只加载最近约 10 轮消息，向上滚动接近顶部时自动加载更早的消息，轮次很多的会话打开更快。
 
+- 修复 Solo 使用 Cursor 时，在命令运行中「立即引导」会让 Cursor 把这条命令移到后台、Agent 不再等它的结果就提前收尾的问题。引导消息现在等当前工具调用结束后再送达；回合在此之前结束时，这条消息作为下一轮运行。沙箱运行时更新后生效。
+
 - Plugin API：新增核心能力槽 `internal/codehosting/api` 的 `GitHubReferenceCapability`（类型 `GitHubReferenceAccess`），使用它的插件需在 `coreModules` 中声明 `platform`；`internal/conversationwire` 新增 `ReferenceHintError` 与 `ReferenceAccessOK`、`ReferenceAccessDenied`、`ReferenceAccessUnchecked`。`internal/reference/api` 的 `Bindings.Issue`、`Bindings.Pull`、`Bindings.Discussion` 标为废弃：GitHub 引用改由插件读取上述能力槽实现，内置插件已迁移，这三个字段将在后续小版本删除。
 
 - Plugin API：前端 `web/src/plugins/api` 新增 `FeatureRegistry.registerConversationWidget`（对话工具栏与输入框上方的组件）、`ConversationWidget` 等上下文类型，以及 `featureHttp`、`renderMarkdown`、`codeHighlighter`、`ApiSchemas`；`features()` 增加 `toolbarWidgets` 与 `composerWidgets`。服务端新增核心能力槽 `internal/workspacechanges/api` 的 `Feature`。均为新增，既有插件无需迁移。工作区改动成为内置插件 `workspace-changes`，默认构建行为不变；未选中该插件的构建不记录工作区改动，也不显示入口。
