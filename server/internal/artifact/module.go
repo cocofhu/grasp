@@ -37,7 +37,12 @@ type Module struct {
 }
 
 func New(db *gorm.DB, maxFileBytes int64) *Module {
-	legacy := NewLegacyService(db)
+	return NewWithFileSave(db, maxFileBytes, nil)
+}
+
+// NewWithFileSave wires the sandbox file import transaction.
+func NewWithFileSave(db *gorm.DB, maxFileBytes int64, fileSave api.FileSaveTransaction) *Module {
+	legacy := implementation.NewArtifactServiceWithFileSave(db, fileSave)
 	legacy.SetFileSizeLimit(maxFileBytes)
 	return &Module{legacy: legacy}
 }

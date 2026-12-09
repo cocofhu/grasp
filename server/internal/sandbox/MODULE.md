@@ -56,6 +56,10 @@ The Solo flow route handoff uses the [Solo route write](api/solo_route.go) to
 save the resident binding and endpoint before marking the session in the same
 transaction.
 
+The [Artifact file namespace fallback](api/artifact_file.go) locks the
+highest-ID Sandbox for the recorded Run ID when the file-save unit finds no
+Run row.
+
 ## In-process state
 
 The resident service in Sandbox operations owns the capacity lock, resident

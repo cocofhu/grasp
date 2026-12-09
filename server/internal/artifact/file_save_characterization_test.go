@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -126,7 +127,7 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, owner string,
 func TestArtifactFileSaveSQLAndRollback(t *testing.T) {
 	withFileSaveDatabases(t, func(t *testing.T, driver config.DatabaseDriver, db *gorm.DB, trace *fileSaveTrace) {
 		seedFileSaveOwners(t, db)
-		store := artifact.NewLegacyService(db)
+		store := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
 		save := func(owner, contents string) func() (models.Artifact, error) {
 			return func() (models.Artifact, error) {
 				return store.SaveFile(t.Context(), owner, "trace-node", "trace.txt", "trace-session", strings.NewReader(contents))
@@ -210,7 +211,7 @@ func TestArtifactFileMetadataReadError(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		store := artifact.NewLegacyService(db)
+		store := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
 		file, err := store.SaveFile(t.Context(), "trace-run", "node", "file.txt", "session", strings.NewReader("payload"))
 		if !errors.Is(err, failure) || file.ID != "" || file.Content != "" {
 			t.Fatalf("file save returned row=%+v error=%v", file, err)

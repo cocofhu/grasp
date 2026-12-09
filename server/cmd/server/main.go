@@ -205,7 +205,7 @@ func main() {
 	}
 	ledgerWriter := ledgerModule.Writer()
 
-	artifactModule := artifact.New(db, cfg.Storage.MaxFileBytes)
+	artifactModule := artifact.NewWithFileSave(db, cfg.Storage.MaxFileBytes, sandboxops.NewArtifactFileSave(db))
 	artifactModule.Start()
 	artifactSvc := artifactModule.Legacy()
 	artifactStore := artifactModule.MCPStore()

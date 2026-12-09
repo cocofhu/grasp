@@ -64,6 +64,11 @@ dialogue.
 
 The individual operations below preserve their existing ordering, error, and lock semantics.
 
+The [Artifact file-save unit of work](artifact_file.go) locks the Run
+namespace or its Sandbox fallback before delegating to the Artifact revision
+writer. The named artifact lock and the workflow attribution read for new
+records share that transaction.
+
 ## In-process state
 
 The resident service owns the live connection registry, activity counters and
