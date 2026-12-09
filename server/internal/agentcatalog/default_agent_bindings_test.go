@@ -2,9 +2,10 @@ package agentcatalog_test
 
 import (
 	"errors"
+	"testing"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	"testing"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"

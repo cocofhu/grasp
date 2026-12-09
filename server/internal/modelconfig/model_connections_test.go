@@ -3,13 +3,14 @@ package modelconfig_test
 import (
 	"encoding/json"
 	"errors"
+	"strings"
+	"testing"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"strings"
-	"testing"
 
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"

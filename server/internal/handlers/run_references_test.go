@@ -4,14 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/history"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/history"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 

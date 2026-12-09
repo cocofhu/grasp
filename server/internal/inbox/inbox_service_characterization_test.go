@@ -1,8 +1,9 @@
 package inbox_test
 
 import (
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 
 	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/models"

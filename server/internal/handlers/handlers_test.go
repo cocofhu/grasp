@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
 	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/sandboxops"

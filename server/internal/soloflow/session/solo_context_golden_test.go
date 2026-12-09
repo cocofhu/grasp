@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/cocofhu/grasp/internal/history"
-	solorecords "github.com/cocofhu/grasp/internal/solo"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/history"
+	solorecords "github.com/cocofhu/grasp/internal/solo"
 
 	"unicode"
 

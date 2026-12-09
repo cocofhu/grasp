@@ -1,9 +1,10 @@
 package visitmodel_test
 
 import (
+	"testing"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/visitmodel"
-	"testing"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 

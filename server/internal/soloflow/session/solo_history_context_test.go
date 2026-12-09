@@ -3,11 +3,12 @@ package session
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/cocofhu/grasp/internal/history"
-	solorecords "github.com/cocofhu/grasp/internal/solo"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/history"
+	solorecords "github.com/cocofhu/grasp/internal/solo"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 

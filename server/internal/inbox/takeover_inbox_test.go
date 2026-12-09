@@ -1,9 +1,10 @@
 package inbox_test
 
 import (
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
 

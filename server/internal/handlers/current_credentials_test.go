@@ -2,10 +2,11 @@ package handlers_test
 
 import (
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
