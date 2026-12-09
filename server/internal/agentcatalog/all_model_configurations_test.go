@@ -2,12 +2,13 @@ package agentcatalog_test
 
 import (
 	"errors"
+	"reflect"
+	"testing"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/visitmodel"
-	"reflect"
-	"testing"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"

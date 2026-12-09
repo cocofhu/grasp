@@ -2,11 +2,12 @@ package project_test
 
 import (
 	"errors"
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/nodereg"

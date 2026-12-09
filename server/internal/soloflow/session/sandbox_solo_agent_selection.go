@@ -2,6 +2,7 @@ package session
 
 import (
 	"fmt"
+
 	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"

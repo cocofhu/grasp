@@ -2,11 +2,12 @@ package lifecycle_test
 
 import (
 	"errors"
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"

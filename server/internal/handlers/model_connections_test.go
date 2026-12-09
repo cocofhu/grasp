@@ -3,13 +3,14 @@ package handlers_test
 import (
 	"encoding/base64"
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
 	"github.com/cocofhu/grasp/internal/config"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"

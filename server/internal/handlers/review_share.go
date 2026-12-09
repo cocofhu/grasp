@@ -3,10 +3,11 @@ package handlers
 import (
 	"errors"
 
+	"net/http"
+
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
-	"net/http"
 )
 
 func (h *Handlers) CreateReviewShareLink(c *gin.Context) {

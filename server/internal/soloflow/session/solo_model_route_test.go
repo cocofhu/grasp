@@ -3,11 +3,12 @@ package session
 import (
 	"context"
 	"errors"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"

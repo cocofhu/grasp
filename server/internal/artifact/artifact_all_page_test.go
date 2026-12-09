@@ -1,9 +1,10 @@
 package artifact_test
 
 import (
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"

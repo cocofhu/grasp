@@ -1,9 +1,10 @@
 package session
 
 import (
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"strings"
 	"testing"
+
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"

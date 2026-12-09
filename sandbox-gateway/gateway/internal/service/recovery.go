@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
+
+	"github.com/rs/zerolog/log"
 )
 
 func (s *SandboxService) lockLifecycle(id string) func() {

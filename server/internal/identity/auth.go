@@ -3,7 +3,7 @@ package identity
 import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/identity/api"
-	"github.com/cocofhu/grasp/internal/identity/internal/authcore"
+	auth "github.com/cocofhu/grasp/internal/identity/internal/authcore"
 	"gorm.io/gorm"
 )
 
