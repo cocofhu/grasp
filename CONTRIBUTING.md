@@ -380,6 +380,12 @@ Before you open a server pull request:
 - **Add a development log entry** as described in
   [`docs/dev/devlog/README.md`](docs/dev/devlog/README.md). Edit
   `CHANGELOG.md` only for user-visible changes.
+- **Resolving conflicts in shared files.** `server/modules.json`,
+  `server/openapi.yaml` and the generated
+  `web/src/lib/api/generated/openapi.d.ts` change in many pull requests. When
+  a rebase conflicts in `modules.json` or `openapi.yaml`, keep both sides'
+  entries, then run the architecture guards. Never resolve `openapi.d.ts` by
+  hand: resolve `openapi.yaml`, then run `npm run gen:openapi` in `web/`.
 
 Pull requests from forks:
 
