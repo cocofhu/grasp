@@ -1,132 +1,1082 @@
 name: ci-agent-e2e
+run-name: Modules release acceptance
 
-# No repository/vendor secrets. Every product tool participates in a real
-# Docker sandbox built from this checkout; native CLI coverage and
-# proprietary-platform doubles are identified in the report.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'server/**'
-      - 'sandbox-gateway/gateway/**'
-      - 'sandbox-gateway/sandbox/**'
-      - 'sandbox-gateway/scripts/**'
-      - 'scripts/build-sandbox-runtime.sh'
-      - 'web/src/components/agent/**'
-      - 'web/src/components/solo/**'
-      - 'web/src/lib/agent/**'
-      - 'web/src/lib/solo/**'
-      - 'web/src/lib/api/clients/soloClient.ts'
-      - 'AGENTS.md'
-      - '.github/workflows/ci-agent-e2e.yml'
-  pull_request:
-    paths:
-      - 'server/**'
-      - 'sandbox-gateway/gateway/**'
-      - 'sandbox-gateway/sandbox/**'
-      - 'sandbox-gateway/scripts/**'
-      - 'scripts/build-sandbox-runtime.sh'
-      - 'web/src/components/agent/**'
-      - 'web/src/components/solo/**'
-      - 'web/src/lib/agent/**'
-      - 'web/src/lib/solo/**'
-      - 'web/src/lib/api/clients/soloClient.ts'
-      - 'AGENTS.md'
-      - '.github/workflows/ci-agent-e2e.yml'
   workflow_dispatch:
+    inputs:
+      main_sha:
+        description: Exact published main commit
+        required: true
+        type: string
+      release_sha:
+        description: Exact release/modules candidate commit
+        required: true
+        type: string
+      mysql_image:
+        description: Official mysql:8.4 image reference including @sha256 digest
+        required: true
+        type: string
+      postgres_image:
+        description: Official postgres:16 image reference including @sha256 digest
+        required: true
+        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: agent-e2e-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  agent-switching:
+  acceptance:
+    name: ${{ matrix.suite }} (${{ matrix.driver }})
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: playwright, driver: sqlite}
+          - {suite: playwright, driver: mysql}
+          - {suite: playwright, driver: postgres}
+          - {suite: upgrade, driver: sqlite}
+          - {suite: upgrade, driver: mysql}
+          - {suite: upgrade, driver: postgres}
+          - {suite: agent, driver: sqlite}
+          - {suite: agent, driver: mysql}
+          - {suite: agent, driver: postgres}
+          - {suite: restart, driver: sqlite}
+          - {suite: restart, driver: mysql}
+          - {suite: restart, driver: postgres}
+          - {suite: solo, driver: mysql}
     env:
+      ACCEPT_MAIN_SHA: ${{ inputs.main_sha }}
+      ACCEPT_RELEASE_SHA: ${{ inputs.release_sha }}
+      ACCEPT_MYSQL_IMAGE: ${{ inputs.mysql_image }}
+      ACCEPT_POSTGRES_IMAGE: ${{ inputs.postgres_image }}
+      ACCEPT_SUITE: ${{ matrix.suite }}
+      ACCEPT_DRIVER: ${{ matrix.driver }}
       GOPROXY: https://proxy.golang.org|direct
+      CGO_ENABLED: '1'
+      DOCKER_BUILDKIT: '1'
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_SYSTEM: /dev/null
       GIT_CONFIG_NOSYSTEM: '1'
       GIT_ASKPASS: /bin/false
       GIT_TERMINAL_PROMPT: '0'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Install the first part of the driver
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/grasp-acceptance-driver.sh" <<'GRASP_ACCEPTANCE_DRIVER'
+          #!/usr/bin/env bash
+          set -Eeuo pipefail
+
+          readonly driver_script=${BASH_SOURCE[0]}
+          readonly repository=cocofhu/grasp
+          readonly baseline=${GITHUB_WORKSPACE:?}/baseline
+          readonly candidate=$GITHUB_WORKSPACE/candidate
+          readonly harness=$GITHUB_WORKSPACE/acceptance-harness
+          readonly evidence=${RUNNER_TEMP:?}/grasp-acceptance-evidence
+          readonly work=$RUNNER_TEMP/grasp-acceptance-work
+          readonly suite=${ACCEPT_SUITE:?}
+          readonly dialect=${ACCEPT_DRIVER:?}
+          readonly fixture_password=acceptance-db-password
+          readonly db_container=grasp-acceptance-$suite-$dialect
+          readonly sandbox_image=universal-sandbox:acceptance
+          readonly agent_image=grasp-agent-sandbox:acceptance
+          readonly server_image=grasp:acceptance
+          readonly gateway_image=grasp-gateway:acceptance
+          readonly database_started=$work/database-started
+
+          fail() {
+            printf '%s\n' "$1" >&2
+            exit 1
+          }
+
+          validate_dispatch() {
+            [[ ${GITHUB_REPOSITORY:-} == "$repository" && ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]] \
+              || fail 'Use workflow_dispatch in cocofhu/grasp.'
+            [[ ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || fail 'The acceptance job requires a disposable hosted runner.'
+            [[ ${GITHUB_REF:-} =~ ^refs/heads/refactor/1466-acceptance-[a-z0-9][a-z0-9-]*$ ]] \
+              || fail 'Use a dedicated refactor/1466-acceptance-* branch.'
+            [[ ${GITHUB_WORKFLOW_REF:-} == "$repository/.github/workflows/ci-agent-e2e.yml@$GITHUB_REF" ]] \
+              || fail 'Unexpected workflow file or branch.'
+            [[ ${GITHUB_WORKFLOW_SHA:-} =~ ^[0-9a-f]{40}$ && ${GITHUB_SHA:-} == "$GITHUB_WORKFLOW_SHA" ]] \
+              || fail 'The workflow and dispatch commit do not match.'
+            [[ ${GITHUB_RUN_ID:-} =~ ^[1-9][0-9]*$ && ${GITHUB_RUN_ATTEMPT:-} =~ ^[1-9][0-9]*$ ]] \
+              || fail 'GitHub run identity is missing.'
+            [[ ${ACCEPT_MAIN_SHA:-} =~ ^[0-9a-f]{40}$ && ${ACCEPT_RELEASE_SHA:-} =~ ^[0-9a-f]{40}$ ]] \
+              || fail 'Both product revisions must be complete lowercase Git SHAs.'
+            [[ ${ACCEPT_MYSQL_IMAGE:-} =~ ^(docker\.io/library/)?mysql:8\.4@sha256:[0-9a-f]{64}$ ]] \
+              || fail 'Supply an official mysql:8.4 image with its SHA-256 digest.'
+            [[ ${ACCEPT_POSTGRES_IMAGE:-} =~ ^(docker\.io/library/)?postgres:16@sha256:[0-9a-f]{64}$ ]] \
+              || fail 'Supply an official postgres:16 image with its SHA-256 digest.'
+            case "$suite/$dialect" in
+              playwright/sqlite|playwright/mysql|playwright/postgres|upgrade/sqlite|upgrade/mysql|upgrade/postgres|\
+              agent/sqlite|agent/mysql|agent/postgres|restart/sqlite|restart/mysql|restart/postgres|solo/mysql) ;;
+              *) fail 'Unexpected suite or database dialect.' ;;
+            esac
+          }
+
+          initialize() {
+            mkdir -p "$evidence" "$work"
+            validate_dispatch
+            jq -n --arg ref "$GITHUB_WORKFLOW_REF" --arg harness "$GITHUB_WORKFLOW_SHA" \
+              --arg event "$GITHUB_EVENT_NAME" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+              --arg url "$GITHUB_SERVER_URL/$repository/actions/runs/$GITHUB_RUN_ID" \
+              --arg suite "$suite" --arg driver "$dialect" --arg main "$ACCEPT_MAIN_SHA" --arg release "$ACCEPT_RELEASE_SHA" \
+              --arg mysql "$ACCEPT_MYSQL_IMAGE" --arg postgres "$ACCEPT_POSTGRES_IMAGE" \
+              '{workflow_ref:$ref,workflow_sha:$harness,event:$event,run_id:$run,attempt:$attempt,url:$url,
+                suite:$suite,driver:$driver,requested:{main:$main,release:$release},images:{mysql:$mysql,postgres:$postgres}}' \
+              > "$evidence/request.json"
+          }
+
+          source_identity() {
+            local directory=$1 expected=$2 label=$3 commit tree
+            commit=$(git -C "$directory" rev-parse HEAD)
+            [[ $commit == "$expected" ]] || fail "$label checkout differs from the immutable input."
+            git -C "$directory" diff --quiet HEAD -- || fail "$label tracked files differ from HEAD."
+            tree=$(git -C "$directory" rev-parse 'HEAD^{tree}')
+            [[ $tree =~ ^[0-9a-f]{40}$ ]] || fail "$label tree could not be verified."
+            jq -nc --arg label "$label" --arg sha "$commit" --arg tree "$tree" '{name:$label,sha:$sha,tree:$tree}'
+          }
+
+          verify_sources_after_tests() {
+            source_identity "$baseline" "$ACCEPT_MAIN_SHA" main
+            source_identity "$candidate" "$ACCEPT_RELEASE_SHA" release
+          }
+
+          verify_sources() {
+            local main release
+            main=$(source_identity "$baseline" "$ACCEPT_MAIN_SHA" main)
+            release=$(source_identity "$candidate" "$ACCEPT_RELEASE_SHA" release)
+            jq -n --argjson main "$main" --argjson release "$release" '{main:$main,release:$release}' \
+              > "$evidence/sources.json"
+            if [[ $suite == upgrade ]]; then
+              # Both Actions checkouts are shallow. Import the exact baseline object from
+              # the second local checkout so the fixture runner can archive both commits.
+              git -C "$candidate" fetch --no-tags --depth=1 "$baseline" "$ACCEPT_MAIN_SHA"
+              git -C "$candidate" cat-file -e "$ACCEPT_MAIN_SHA^{commit}"
+              [[ $(git -C "$candidate" rev-parse FETCH_HEAD) == "$ACCEPT_MAIN_SHA" ]] || fail 'Baseline import mismatch.'
+            fi
+            {
+              printf 'Runner image: %s %s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+              uname -srm
+              node --version
+              python3 --version
+              go version
+            } > "$evidence/tools.txt"
+          }
+
+          db_settings() {
+            app_dsn=
+            case "$dialect" in
+              mysql)
+                export GRASP_ACCEPTANCE_MYSQL_ADMIN_DSN="root:$fixture_password@tcp(127.0.0.1:33060)/"
+                app_dsn="${GRASP_ACCEPTANCE_MYSQL_ADMIN_DSN}${suite}_suite?parseTime=true"
+                ;;
+              postgres)
+                local pg_base="postgres://acceptance:$fixture_password@127.0.0.1:54320"
+                export GRASP_ACCEPTANCE_POSTGRES_ADMIN_DSN="$pg_base/postgres?sslmode=disable"
+                app_dsn="$pg_base/${suite}_suite?sslmode=disable"
+                ;;
+            esac
+          }
+
+          mysql_query() {
+            docker exec -e "MYSQL_PWD=$fixture_password" "$db_container" \
+              mysql --protocol=tcp -h 127.0.0.1 -u root -N -e "$1"
+          }
+
+          postgres_query() {
+            docker exec -e "PGPASSWORD=$fixture_password" "$db_container" \
+              psql -h 127.0.0.1 -U acceptance -d postgres -AXt -v ON_ERROR_STOP=1 -c "$1"
+          }
+
+          wait_for_database() {
+            local query_command=$1 attempt
+            for ((attempt=0; attempt<90; attempt++)); do
+              if "$query_command" 'SELECT 1' >/dev/null 2>&1; then
+                return
+              fi
+              sleep 1
+            done
+            fail 'Database did not accept an authenticated SQL query in time.'
+          }
+
+          prepare_database() {
+            mkdir -p "$work"
+            local image modes version
+            case "$dialect" in
+              sqlite)
+                printf '%s\n' 'SQLite is embedded in the selected Grasp build.' > "$evidence/database-version.txt"
+                return
+                ;;
+              mysql)
+                image=$ACCEPT_MYSQL_IMAGE
+                docker pull "$image"
+                docker run --detach --name "$db_container" -p 127.0.0.1:33060:3306 \
+                  -e MYSQL_ROOT_HOST=% -e "MYSQL_ROOT_PASSWORD=$fixture_password" "$image" > "$database_started"
+                wait_for_database mysql_query
+                mysql_query 'SELECT VERSION(), @@GLOBAL.sql_mode, @@SESSION.sql_mode' > "$evidence/database-version.txt"
+                version=$(mysql_query 'SELECT VERSION()')
+                [[ $version == 8.4.* ]] || fail 'The running MySQL version is outside 8.4.'
+                modes=$(mysql_query 'SELECT @@SESSION.sql_mode')
+                [[ ,$modes, == *,STRICT_TRANS_TABLES,* || ,$modes, == *,STRICT_ALL_TABLES,* ]] \
+                  || fail 'The MySQL image did not start in strict mode.'
+                [[ ,$modes, == *,NO_ZERO_DATE,* ]] || fail 'The MySQL image did not preserve zero-date validation.'
+                if [[ $suite != upgrade ]]; then
+                  mysql_query "CREATE DATABASE ${suite}_suite"
+                fi
+                ;;
+              postgres)
+                image=$ACCEPT_POSTGRES_IMAGE
+                docker pull "$image"
+                docker run --detach --name "$db_container" -p 127.0.0.1:54320:5432 \
+                  -e POSTGRES_USER=acceptance -e "POSTGRES_PASSWORD=$fixture_password" "$image" > "$database_started"
+                wait_for_database postgres_query
+                postgres_query 'SHOW server_version' > "$evidence/database-version.txt"
+                version=$(postgres_query 'SHOW server_version_num')
+                [[ $version =~ ^16[0-9]{4}$ ]] || fail 'The running PostgreSQL version is outside 16.'
+                if [[ $suite != upgrade ]]; then
+                  postgres_query "CREATE DATABASE ${suite}_suite"
+                fi
+                ;;
+              *) fail 'Database preparation was requested for a non-database suite.' ;;
+            esac
+            docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$image" > "$evidence/database-image.txt"
+          }
+
+          prepare_docker() {
+            docker version
+            docker compose version
+            df -h /
+            if [[ $suite == agent || $suite == restart || $suite == solo ]]; then
+              # This is the same optional preinstalled toolchain space reclaimed by the
+              # existing Agent/restart workflows, on a disposable GitHub-hosted VM.
+              sudo -n rm -rf -- /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+              df -h /
+            fi
+          }
+
+          build_web() {
+            local root=$1
+            (cd "$root/web" && npm ci --no-audit --no-fund && npm run build)
+          }
+
+          install_browsers() {
+            (cd "$candidate/web" && npx --no-install playwright --version && npx --no-install playwright install --with-deps chromium webkit)
+          }
+
+          GRASP_ACCEPTANCE_DRIVER
+      - name: Finish the driver and validate inputs
+        id: initialize
+        shell: bash
+        run: |
+          cat >> "$RUNNER_TEMP/grasp-acceptance-driver.sh" <<'GRASP_ACCEPTANCE_DRIVER'
+          playwright_contract() {
+            db_settings
+            (cd "$candidate/server" && go build -o "$work/playwright-grasp" ./cmd/server)
+            (cd "$work" && sha256sum playwright-grasp) > "$evidence/playwright-build.sha256"
+            GRASP_ACCEPTANCE_PLAYWRIGHT_DSN="$app_dsn" python3 "$work/browser/browser-acceptance.py" full \
+              --runner "$candidate/scripts/release-acceptance.py" --server "$work/playwright-grasp" \
+              --web "$candidate/web" --driver "$dialect" --output "$evidence/playwright"
+          }
+
+          upgrade() {
+            db_settings
+            python3 "$candidate/scripts/release-acceptance.py" --repo "$candidate" \
+              --main-ref "$ACCEPT_MAIN_SHA" --release-ref "$ACCEPT_RELEASE_SHA" --driver "$dialect" \
+              --startup-rounds 5 --requests 30 --output "$evidence/upgrade-performance"
+            jq -e '(.status == "pass" or .status == "pass_with_known_issue") and .phases.upgrade.same_database
+              and .phases.upgrade.http_equal and (.phases.performance | type == "object")' \
+              "$evidence/upgrade-performance/$dialect/summary.json"
+            jq -e '(.main | length == 5) and (.release | length == 5)' "$evidence/upgrade-performance/$dialect/samples.json"
+          }
+
+          database_browser() {
+            db_settings
+            # Performance has a separate full sample. Keep this second invocation focused
+            # on old and new Chromium/WebKit against their actual backend and seeded data.
+            python3 "$work/browser/browser-acceptance.py" probes --runner "$candidate/scripts/release-acceptance.py" -- \
+              --repo "$candidate" \
+              --main-ref "$ACCEPT_MAIN_SHA" --release-ref "$ACCEPT_RELEASE_SHA" --driver "$dialect" \
+              --browser-web "$candidate/web" --main-web-dist "$baseline/web/dist" --release-web-dist "$candidate/web/dist" \
+              --startup-rounds 1 --requests 1 --warmup 1 --output "$evidence/real-database-browser"
+            jq -e '.phases.browser.main.status == "pass" and .phases.browser.release.status == "pass"' \
+              "$evidence/real-database-browser/$dialect/summary.json"
+            local version
+            for version in main release; do
+              grep '^{' "$evidence/real-database-browser/$dialect/browser-$version.log" | jq -es '
+                length == 10 and all(.[]; .status == "passed") and
+                ([group_by(.engine)[] | .[0].engine] == ["Chromium", "WebKit"]) and
+                all(group_by(.engine)[]; ([.[].test] | sort) == ["artifacts", "login", "public-share", "run", "solo"])'
+            done
+          }
+
+          build_sandbox() {
+            cd "$candidate"
+            docker build --progress=plain --build-arg BASE_IMAGE=ubuntu:22.04 --build-arg USE_CN_MIRROR=false \
+              -t "$sandbox_image" sandbox-gateway/sandbox
+            local expected actual
+            expected=$(tr -d '[:space:]' < sandbox-gateway/sandbox/IMAGE_LEVEL)
+            actual=$(docker run --rm --entrypoint cat "$sandbox_image" /etc/grasp-image-level)
+            [[ $expected =~ ^[0-9]+$ && $actual =~ ^[0-9]+$ && $actual -ge $expected ]] \
+              || fail 'Sandbox image does not satisfy its checked-out image level.'
+            docker run --rm --entrypoint bash "$sandbox_image" -lc 'command -v opencode && command -v dsh'
+            docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$sandbox_image" > "$evidence/sandbox-image.txt"
+          }
+
+          agent_contracts() {
+            cd "$candidate"
+            node --test sandbox-gateway/scripts/mock-agent-model.test.mjs \
+              sandbox-gateway/scripts/mock-chat-model.test.mjs sandbox-gateway/scripts/agent-platform-wire-fixture.test.mjs
+            PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s sandbox-gateway/scripts -p 'test_agent_switching_test.py'
+          }
+
+          build_agent() {
+            cd "$candidate"
+            docker build --progress=plain --build-arg "SANDBOX_IMAGE=$sandbox_image" \
+              -f sandbox-gateway/scripts/agent-e2e-sandbox.Dockerfile -t "$agent_image" sandbox-gateway/scripts
+            (cd server && go build -o "$work/grasp" ./cmd/server)
+            (cd sandbox-gateway/gateway && go build -o "$work/gateway" ./cmd/server)
+            ./scripts/build-sandbox-runtime.sh "$work/runtime"
+            (cd "$work" && sha256sum grasp gateway runtime/sandbox-runtime.tgz) > "$evidence/build-sha256.txt"
+            go version -m "$work/grasp" "$work/gateway" > "$evidence/binaries.txt"
+            docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$agent_image" > "$evidence/agent-image.txt"
+          }
+
+          agent_matrix() {
+            cd "$candidate"
+            db_settings
+            cat > "$work/server" <<'ACCEPTANCE_SERVER_LAUNCHER'
+          #!/usr/bin/env python3
+          """Launch the exact Agent E2E server with its disposable database settings."""
+          
+          import json
+          import os
+          from pathlib import Path
+          import sys
+          
+          
+          runner = Path(sys.argv[0]).resolve()
+          settings = json.loads(runner.with_name("database.json").read_text(encoding="utf-8"))
+          binary = Path(settings["binary"]).resolve(strict=True)
+          environment = os.environ.copy()
+          environment["GRASP_DB_DRIVER"] = settings["driver"]
+          environment["GRASP_DB_DSN"] = settings.get("dsn", "")
+          if settings["driver"] != "sqlite":
+              environment["GRASP_SECRETS_KEY"] = settings["secrets_key"]
+          os.execve(binary, [str(binary), *sys.argv[1:]], environment)
+          ACCEPTANCE_SERVER_LAUNCHER
+            chmod 700 "$work/server"
+            printf '%s  %s\n' 'c8efeb0310fdd66860c803a1e3191136dcf157f7c6e01e9b6c0aea81250de90b' "$work/server" | sha256sum -c
+            (
+              umask 077
+              ACCEPTANCE_SUITE_DSN="$app_dsn" python3 - "$work" "$dialect" <<'PYTHON'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+          import secrets
+          import sys
+
+          directory = Path(sys.argv[1])
+          settings = {
+              "binary": str(directory / "grasp"),
+              "driver": sys.argv[2],
+              "dsn": os.environ["ACCEPTANCE_SUITE_DSN"],
+              "secrets_key": base64.b64encode(secrets.token_bytes(32)).decode("ascii"),
+          }
+          with (directory / "database.json").open("x", encoding="utf-8") as output:
+              json.dump(settings, output)
+          PYTHON
+            )
+            python3 sandbox-gateway/scripts/test-agent-switching.py --server "$work/server" \
+              --gateway "$work/gateway" --runtime-bundle "$work/runtime/sandbox-runtime.tgz" \
+              --sandbox-image "$agent_image" --output "$evidence/agent"
+            jq -e '.fullInventory == true and .status == "passed" and .paidModelCalls == 0
+              and .codexFastMode.status == "passed" and (.switches | length > 0)' "$evidence/agent/report.json"
+          }
+
+          mysql_solo_reconnect() {
+            [[ $suite == solo && $dialect == mysql ]] || fail 'Use the supplemental Solo suite with MySQL.'
+            [[ $(git -C "$harness" rev-parse HEAD) == "$GITHUB_WORKFLOW_SHA" ]] || fail 'Unexpected Solo script source.'
+            git -C "$harness" diff --quiet HEAD -- .github/scripts/mysql-solo-reconnect.py || fail 'The Solo script differs from its commit.'
+            (cd "$baseline/server" && go build -buildvcs=true -o "$work/main-grasp" ./cmd/server)
+            (cd "$work" && sha256sum main-grasp grasp) > "$evidence/solo-binaries.sha256"
+            local mysql_config=$work/mysql-solo.json
+            (umask 077; GRASP_SOLO_FIXTURE_PASSWORD="$fixture_password" jq -n \
+              --arg container "$db_container" --arg image "$ACCEPT_MYSQL_IMAGE" \
+              '{container:$container,image:$image,port:33060,database:"solo_suite",username:"root",
+                password:env.GRASP_SOLO_FIXTURE_PASSWORD}' > "$mysql_config")
+            python3 "$harness/.github/scripts/mysql-solo-reconnect.py" run \
+              --main-sha "$ACCEPT_MAIN_SHA" --release-sha "$ACCEPT_RELEASE_SHA" \
+              --main-checkout "$baseline" --release-checkout "$candidate" \
+              --main-binary "$work/main-grasp" --release-binary "$work/grasp" \
+              --gateway "$work/gateway" --runtime-bundle "$work/runtime/sandbox-runtime.tgz" \
+              --sandbox-image "$agent_image" --mysql-config "$mysql_config" --output "$evidence/mysql-solo-reconnect"
+            (cd "$evidence/mysql-solo-reconnect" && sha256sum -c SHA256SUMS)
+            jq -e '.supplemental_mysql_solo.status == "passed"' "$evidence/mysql-solo-reconnect/summary.json"
+          }
+
+          build_restart() {
+            cd "$candidate"
+            docker build --progress=plain -f sandbox-gateway/Dockerfile -t "$gateway_image" sandbox-gateway
+            docker build --progress=plain --build-arg "GIT_COMMIT=$ACCEPT_RELEASE_SHA" -f server/Dockerfile -t "$server_image" .
+            docker image inspect --format '{{json .RepoTags}} {{.Id}} {{json .RepoDigests}}' "$gateway_image" "$server_image" \
+              > "$evidence/restart-images.txt"
+          }
+
+          restart_contracts() {
+            cd "$candidate/server"
+            go test -json -tags e2ereal ./e2e -run '^TestRestartReattach(ComposeReadsOnlyStdout|OnboardingContract)$' -count=1 \
+              | tee "$evidence/restart-fixed-contracts.jsonl"
+            jq -es 'any(.[]; .Action == "pass" and .Test == "TestRestartReattachComposeReadsOnlyStdout")
+              and any(.[]; .Action == "pass" and .Test == "TestRestartReattachOnboardingContract")' \
+              "$evidence/restart-fixed-contracts.jsonl"
+          }
+
+          restart_reattach() {
+            cd "$candidate"
+            db_settings
+            export GRASP_IMAGE=$server_image SANDBOX_GATEWAY_IMAGE=$gateway_image SANDBOX_IMAGE=$sandbox_image
+            export GRASP_RESTART_MODEL_URL=http://127.0.0.1:19117
+            unset DEEPSEEK_API_KEY
+            mkdir -p e2e-artifacts
+            node sandbox-gateway/scripts/mock-agent-model.mjs --listen 0.0.0.0 --port 19117 \
+              --report-file e2e-artifacts/model-report.json > e2e-artifacts/model.log 2>&1 &
+            restart_model_pid=$!
+            trap 'kill "$restart_model_pid" 2>/dev/null || true' EXIT
+            curl -fsS --retry 30 --retry-connrefused "$GRASP_RESTART_MODEL_URL/health" >/dev/null
+            (cd server && GRASP_DB_DRIVER="$dialect" GRASP_DB_DSN="$app_dsn" \
+              go test -json -tags e2ereal ./e2e -run '^TestRestartReattach$' -count=1 -timeout 45m) \
+              | tee "$evidence/restart.jsonl"
+            jq -es 'any(.[]; .Action == "pass" and .Test == "TestRestartReattach")' "$evidence/restart.jsonl"
+          }
+
+          stage() {
+            validate_dispatch
+            case "$1" in
+              verify-sources) verify_sources ;;
+              verify-sources-after-tests) verify_sources_after_tests ;;
+              docker) prepare_docker ;;
+              database) prepare_database ;;
+              main-web) build_web "$baseline" ;;
+              candidate-web) build_web "$candidate" ;;
+              playwright-dependencies) (cd "$candidate/web" && npm ci --no-audit --no-fund) ;;
+              browsers) install_browsers ;;
+              playwright) playwright_contract ;;
+              upgrade-performance) upgrade ;;
+              real-database-browser) database_browser ;;
+              sandbox-image) build_sandbox ;;
+              agent-contracts) agent_contracts ;;
+              agent-build) build_agent ;;
+              agent-matrix) agent_matrix ;;
+              mysql-solo-reconnect) mysql_solo_reconnect ;;
+              restart-build) build_restart ;;
+              restart-fixed-contracts) restart_contracts ;;
+              restart-reattach) restart_reattach ;;
+              *) fail 'Unknown stage.' ;;
+            esac
+          }
+
+          record_stage() {
+            local name=$1 outcome=$2 code=$3 start=$4 reason=${5:-}
+            jq -nc --arg name "$name" --arg status "$outcome" --arg started "$start" \
+              --arg ended "$(date -u +%FT%TZ)" --argjson exit "$code" --arg reason "$reason" \
+              '{name:$name,status:$status,exit_code:$exit,started_at:$started,ended_at:$ended,reason:$reason}' \
+              >> "$evidence/stages.jsonl" || fail 'Could not write the stage result.'
+          }
+
+          attempt() {
+            local name=$1 start status rc=0 reason=
+            start=$(date -u +%FT%TZ)
+            printf '\n## %s\n' "$name"
+            if "$BASH" "$driver_script" stage "$name" 2>&1 | tee "$evidence/$name.log"; then
+              status=passed
+              case "$name" in
+                upgrade-performance|real-database-browser)
+                  if jq -e '.status == "pass_with_known_issue"' "$evidence/$name/$dialect/summary.json" >/dev/null; then
+                    status=pass_with_known_issue
+                    reason='#1589 remains observable on the native Run creation route. See the original HTTP evidence.'
+                  fi
+                  ;;
+              esac
+            else
+              rc=$?
+              status=failed
+              failed=1
+            fi
+            record_stage "$name" "$status" "$rc" "$start" "$reason"
+            return "$rc"
+          }
+
+          blocked() {
+            record_stage "$1" blocked null '' "$2"
+          }
+
+          run_playwright() {
+            if database_ready && attempt playwright-dependencies && attempt browsers; then
+              attempt playwright || true
+            else
+              blocked playwright 'Candidate database, Playwright dependencies or browsers failed to prepare.'
+            fi
+          }
+
+          database_ready() {
+            if [[ $dialect != sqlite ]]; then
+              attempt docker || return 1
+            fi
+            attempt database
+          }
+
+          run_upgrade() {
+            if ! database_ready; then
+              blocked upgrade-performance 'Database could not be prepared.'
+              blocked real-database-browser 'Database could not be prepared.'
+              return
+            fi
+            attempt upgrade-performance || true
+            local web_ok=1
+            attempt main-web || web_ok=0
+            attempt candidate-web || web_ok=0
+            if ((web_ok)) && attempt browsers; then
+              attempt real-database-browser || true
+            else
+              blocked real-database-browser 'Building the two UIs or installing browsers failed.'
+            fi
+          }
+
+          run_agent() {
+            attempt agent-contracts || true
+            if attempt docker && attempt database && attempt sandbox-image && attempt agent-build; then
+              attempt agent-matrix || true
+            else
+              blocked agent-matrix 'Docker, the fresh database or the native build failed.'
+            fi
+          }
+
+          run_mysql_solo() {
+            if attempt docker && attempt database && attempt sandbox-image && attempt agent-build; then
+              attempt mysql-solo-reconnect || true
+            else
+              blocked mysql-solo-reconnect 'Docker, strict MySQL or the native build failed.'
+            fi
+          }
+
+          run_restart() {
+            if [[ $dialect == sqlite ]]; then
+              # These fixed contracts are separate from the Docker case, and the
+              # onboarding fixture always opens SQLite in its test code.
+              attempt restart-fixed-contracts || true
+            fi
+            if attempt docker && attempt database && attempt sandbox-image && attempt restart-build; then
+              attempt restart-reattach || true
+            else
+              blocked restart-reattach 'Docker, the fresh database or the restart image build failed.'
+            fi
+          }
+
+          run_suite() {
+            validate_dispatch
+            failed=0
+            attempt verify-sources || return 1
+            case "$suite" in
+              playwright) run_playwright ;;
+              upgrade) run_upgrade ;;
+              agent) run_agent ;;
+              restart) run_restart ;;
+              solo) run_mysql_solo ;;
+            esac
+            attempt verify-sources-after-tests || true
+            return "$failed"
+          }
+
+          finalize() {
+            mkdir -p "$evidence"
+            if [[ $suite == restart && -d $candidate/e2e-artifacts ]] && (validate_dispatch) >/dev/null 2>&1; then
+              mkdir -p "$evidence/restart-artifacts"
+              find "$candidate/e2e-artifacts" -maxdepth 1 -type f \( -name '*.json' -o -name '*.log' \) \
+                -exec cp -t "$evidence/restart-artifacts" -- {} +
+            fi
+            if [[ -s $database_started ]] && (validate_dispatch) >/dev/null 2>&1; then
+              local container
+              container=$(<"$database_started")
+              if [[ $container =~ ^[0-9a-f]{64}$ ]]; then
+                docker logs "$container" > "$evidence/database-container.log" 2>&1 || true
+                docker rm -f "$container" > "$evidence/database-cleanup.log" 2>&1 || true
+              fi
+            fi
+            jq -n --arg initialize "${ACCEPT_INITIALIZE_OUTCOME:-}" --arg main "${ACCEPT_MAIN_OUTCOME:-}" \
+              --arg release "${ACCEPT_RELEASE_OUTCOME:-}" --arg go "${ACCEPT_GO_OUTCOME:-}" \
+              --arg node "${ACCEPT_NODE_OUTCOME:-}" --arg tests "${ACCEPT_TEST_OUTCOME:-}" \
+              '{initialize:$initialize,checkout_main:$main,checkout_release:$release,setup_go:$go,setup_node:$node,test_driver:$tests}' \
+              > "$evidence/workflow-steps.json"
+            if [[ -f $evidence/stages.jsonl ]]; then
+              jq -s '.' "$evidence/stages.jsonl" > "$evidence/stages.json"
+            fi
+            if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+              {
+                printf '### %s / %s\n\n' "$suite" "$dialect"
+                printf 'Test driver: %s\n\n' "${ACCEPT_TEST_OUTCOME:-not reached}"
+                if [[ -f $evidence/stages.json ]]; then
+                  jq -r '.[] | "- **\(.name)**: \(.status) \(.reason)"' "$evidence/stages.json"
+                fi
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            # Match upload-artifact's hidden-file exclusion when deriving the manifest.
+            (cd "$evidence" && find . -type f ! -path '*/.*' ! -path './SHA256SUMS' -print0 \
+              | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          }
+
+          case "${1:-}" in
+            initialize) initialize ;;
+            run) run_suite ;;
+            stage) stage "${2:?}" ;;
+            finalize) finalize ;;
+            *) fail 'Use initialize, run, or finalize.' ;;
+          esac
+          GRASP_ACCEPTANCE_DRIVER
+          bash "$RUNNER_TEMP/grasp-acceptance-driver.sh" initialize
+      - name: Install the off-tree browser harness
+        if: matrix.suite == 'playwright' || matrix.suite == 'upgrade'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/grasp-acceptance-work/browser"
+          cat > "$RUNNER_TEMP/grasp-acceptance-work/browser/browser-acceptance.py" <<'GRASP_ACCEPTANCE_BROWSER_FILE'
+          #!/usr/bin/env python3
+          """Run Grasp browser acceptance without changing either product checkout."""
+
+          import argparse
+          import base64
+          from contextlib import contextmanager
+          from importlib.util import module_from_spec, spec_from_file_location
+          import json
+          import os
+          from pathlib import Path
+          import secrets
+          import signal
+          import subprocess
+          import sys
+          import tempfile
+          import time
+          import urllib.error
+          import urllib.request
+
+
+          HERE = Path(__file__).resolve().parent
+
+
+          def load_runner(path):
+              spec = spec_from_file_location("grasp_release_acceptance", path)
+              module = module_from_spec(spec)
+              sys.modules[spec.name] = module
+              spec.loader.exec_module(module)
+              return module
+
+
+          def write_configs(web, work, backend, ledger):
+              playwright = work / "playwright.config.mjs"
+              fixture_vite = json.dumps(str(web / "vite.e2e.config.ts"))
+              fixture_playwright = json.dumps(str(web / "playwright.config.ts"))
+              bridge = json.dumps(str(HERE / "browser-bridge.mjs"))
+              vite = work / "vite.config.mjs"
+              vite.write_text(
+                  f"import fixture from {fixture_vite}\n"
+                  f"import {{ acceptanceBridge }} from {bridge}\n"
+                  f"export default {{ ...fixture, cacheDir: {json.dumps(str(work / 'vite-cache'))}, "
+                  f"plugins: [...fixture.plugins, acceptanceBridge({json.dumps(backend)}, {json.dumps(str(ledger))})] }}\n",
+                  encoding="utf-8",
+              )
+              playwright.write_text(
+                  f"import fixture from {fixture_playwright}\n"
+                  f"export default {{ ...fixture, testDir: {json.dumps(str(web / 'e2e'))}, webServer: undefined }}\n",
+                  encoding="utf-8",
+              )
+              return playwright, vite
+
+
+          def cli(web):
+              return ["node", str(web / "node_modules/playwright/cli.js"), "test"]
+
+
+          def collect(web, playwright, evidence, env):
+              command = cli(web) + ["--list", "--reporter=list"]
+              original_log, hybrid_log = (evidence / filename for filename in ("original-collection.log", "hybrid-collection.log"))
+              with original_log.open("w") as log:
+                  subprocess.run(command, cwd=web, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+              with hybrid_log.open("w") as log:
+                  subprocess.run(command + ["--config", str(playwright)], cwd=web, env=env, stdout=log,
+                                 stderr=subprocess.STDOUT, check=True)
+              original, hybrid = original_log.read_text(), hybrid_log.read_text()
+              if original != hybrid or "Total:" not in hybrid:
+                  raise RuntimeError("fixture and hybrid Playwright collections differ")
+              return next(line for line in hybrid.splitlines() if line.startswith("Total:"))
+
+
+          @contextmanager
+          def vite_server(web, config, port, evidence, env):
+              command = ["node", str(web / "node_modules/vite/bin/vite.js"), "--config", str(config), "--host", "127.0.0.1",
+                         "--port", str(port), "--strictPort"]
+              with (evidence / "vite.log").open("w") as log:
+                  process = subprocess.Popen(command, cwd=web, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                             start_new_session=True)
+                  try:
+                      yield process
+                  finally:
+                      if process.poll() is None:
+                          os.killpg(process.pid, signal.SIGTERM)
+                          process.wait(timeout=20)
+
+
+          def preflight(process, port):
+              url = f"http://127.0.0.1:{port}/api/health?_acceptance_preflight=1"
+              request = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+              for _ in range(80):
+                  if process.poll() is not None:
+                      raise RuntimeError("Vite exited before its proxy reached the real candidate")
+                  try:
+                      with request.open(url, timeout=1) as response:
+                          if response.status == 200 and json.load(response).get("ready") is True:
+                              return
+                  except (OSError, ValueError, urllib.error.URLError):
+                      pass
+                  time.sleep(.25)
+              raise RuntimeError("Vite did not forward candidate readiness successfully")
+
+
+          def run_full(options):
+              runner = load_runner(options.runner)
+              evidence = options.output.resolve()
+              evidence.mkdir(parents=True)
+              web = options.web.resolve(strict=True)
+              result = {"database": options.driver, "full_playwright": "not_reached", "fixture_mode": "original",
+                        "forward_eligible": ["GET /api/health"], "preflight": "not_reached"}
+              ledger = evidence / "forwarded-http.jsonl"
+              ledger.touch()
+              try:
+                  with tempfile.TemporaryDirectory(prefix="grasp-browser-acceptance-") as directory:
+                      work = Path(directory)
+                      data = work / "database"
+                      data.mkdir()
+                      dsn = os.environ.get("GRASP_ACCEPTANCE_PLAYWRIGHT_DSN", "")
+                      if options.driver != "sqlite" and not dsn:
+                          raise RuntimeError("set GRASP_ACCEPTANCE_PLAYWRIGHT_DSN with the fresh test database")
+                      database = runner.Database("playwright_fixture", data, dsn)
+                      key = base64.b64encode(secrets.token_bytes(32)).decode()
+                      with runner.launch(options.server.resolve(strict=True), database, options.driver, key, "candidate-backend",
+                                         work, evidence, 60) as backend:
+                          runner.initialize_identity(options.server.resolve(strict=True), backend)
+                          result["backend_setup_http"] = 201
+                          port = runner.local_port()
+                          playwright, vite = write_configs(web, work, backend.api.url, ledger)
+                          env = dict(os.environ, E2E_PORT=str(port), CI="true")
+                          result["collection"] = collect(web, playwright, evidence, env)
+                          with vite_server(web, vite, port, evidence, env) as process:
+                              preflight(process, port)
+                              result["preflight"] = "passed"
+                              env.update(PLAYWRIGHT_JSON_OUTPUT_FILE=str(evidence / "report.json"),
+                                         PLAYWRIGHT_HTML_OUTPUT_DIR=str(evidence / "html"))
+                              executed = subprocess.run(cli(web) + ["--config", str(playwright), "--reporter=list,json,html",
+                                                                    "--output", str(evidence / "test-results")], cwd=web, env=env)
+                              result["full_playwright"] = "passed" if executed.returncode == 0 else "failed"
+                              result["exit_code"] = executed.returncode
+                              return executed.returncode
+              except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                  result["error"] = str(error)
+                  print(error, file=sys.stderr)
+                  return 1
+              finally:
+                  rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+                  result["forwarded_preflight_requests"] = sum(row["phase"] == "preflight" for row in rows)
+                  result["forwarded_suite_requests"] = sum(row["phase"] == "suite" for row in rows)
+                  result["successful_forwarded_suite_requests"] = sum(row["phase"] == "suite" and row["status"] == 200 for row in rows)
+                  (evidence / "browser-scope.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+
+
+          def run_probes(options):
+              runner = load_runner(options.runner)
+              with tempfile.TemporaryDirectory(prefix="grasp-extended-probes-") as directory:
+                  helpers = Path(directory)
+                  (helpers / "main.go").symlink_to(runner.HELPERS / "main.go")
+                  (helpers / "browser.mjs").symlink_to(HERE / "browser-probes.mjs")
+                  runner.HELPERS = helpers
+                  arguments = options.runner_args
+                  sys.argv = [str(options.runner), *(arguments[1:] if arguments[:1] == ["--"] else arguments)]
+                  return runner.main()
+
+
+          def main():
+              parser = argparse.ArgumentParser(description=__doc__)
+              modes = parser.add_subparsers(dest="mode", required=True)
+              full = modes.add_parser("full")
+              full.add_argument("--runner", type=Path, required=True)
+              full.add_argument("--server", type=Path, required=True)
+              full.add_argument("--web", type=Path, required=True)
+              full.add_argument("--driver", choices=("sqlite", "mysql", "postgres"), required=True)
+              full.add_argument("--output", type=Path, required=True)
+              probes = modes.add_parser("probes")
+              probes.add_argument("--runner", type=Path, required=True)
+              probes.add_argument("runner_args", nargs=argparse.REMAINDER)
+              options = parser.parse_args()
+              return run_full(options) if options.mode == "full" else run_probes(options)
+
+
+          if __name__ == "__main__":
+              raise SystemExit(main())
+          GRASP_ACCEPTANCE_BROWSER_FILE
+          cat > "$RUNNER_TEMP/grasp-acceptance-work/browser/browser-bridge.mjs" <<'GRASP_ACCEPTANCE_BROWSER_FILE'
+          import { appendFileSync } from 'node:fs'
+          import { request } from 'node:http'
+
+          export function acceptanceBridge(backend, ledger) {
+            const origin = new URL(backend)
+            if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port) {
+              throw new Error('The browser fixture bridge requires the local acceptance backend')
+            }
+            return {
+              name: 'grasp-acceptance-backend',
+              enforce: 'post',
+              configureServer(server) {
+                // The original Vite fixture handlers register before this middleware.
+                // A request fulfilled by a Playwright route never reaches Vite at all.
+                server.middlewares.use((incoming, outgoing, next) => {
+                  const url = new URL(incoming.url ?? '/', 'http://e2e.local')
+                  if (incoming.method !== 'GET' || url.pathname !== '/api/health') return next()
+                  const phase = url.searchParams.has('_acceptance_preflight') ? 'preflight' : 'suite'
+                  const report = status => appendFileSync(ledger, JSON.stringify({ phase, path: url.pathname, status }) + '\n')
+                  const upstream = request(new URL('/api/health', origin), { headers: { accept: 'application/json' } }, response => {
+                    report(response.statusCode)
+                    outgoing.writeHead(response.statusCode ?? 502, { 'content-type': response.headers['content-type'] ?? 'application/json' })
+                    response.pipe(outgoing)
+                  })
+                  upstream.setTimeout(10_000, () => upstream.destroy(new Error('backend health timed out')))
+                  upstream.on('error', () => {
+                    report(502)
+                    if (!outgoing.headersSent) outgoing.writeHead(502, { 'content-type': 'application/json' })
+                    outgoing.end('{"error":"acceptance backend unavailable"}')
+                  })
+                  upstream.end()
+                })
+              },
+            }
+          }
+          GRASP_ACCEPTANCE_BROWSER_FILE
+          cat > "$RUNNER_TEMP/grasp-acceptance-work/browser/browser-probes.mjs" <<'GRASP_ACCEPTANCE_BROWSER_FILE'
+          import assert from 'node:assert/strict'
+          import { createHash } from 'node:crypto'
+          import { readFile } from 'node:fs/promises'
+          import { createRequire } from 'node:module'
+          import { join } from 'node:path'
+
+          const input = JSON.parse(await readFile(process.argv[2], 'utf8'))
+          const fromWeb = createRequire(join(input.web, 'package.json'))
+          const { chromium, webkit } = fromWeb('playwright')
+          const fixture = input.fixture
+          const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
+
+          function record(engine, test, status, evidence = {}) {
+            console.log(JSON.stringify({ engine, test, status, ...evidence }))
+          }
+
+          async function open(page, path) {
+            await page.goto(new URL(path, input.base).toString(), { waitUntil: 'domcontentloaded' })
+            assert.equal(new URL(page.url()).pathname, new URL(path, input.base).pathname)
+          }
+
+          async function browserRequest(page, path, options = {}) {
+            return page.evaluate(async ({ path, method, payload, binary }) => {
+              const response = await fetch(path, {
+                method,
+                credentials: 'same-origin',
+                ...(payload ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : {}),
+              })
+              return {
+                status: response.status,
+                body: binary
+                  ? Array.from(new Uint8Array(await response.arrayBuffer()))
+                  : await response.json().catch(() => null),
+              }
+            }, { path, method: options.method ?? 'GET', payload: options.payload, binary: options.binary ?? false })
+          }
+
+          async function checkEngine(engine, name) {
+            let browser
+            const expected = ['login', 'run', 'solo', 'artifacts', 'public-share']
+            try {
+              browser = await engine.launch()
+            } catch (error) {
+              record(name, 'engine-launch', 'failed', { error: String(error) })
+              for (const test of expected) record(name, test, 'blocked', { reason: 'engine did not launch' })
+              process.exitCode = 1
+              return
+            }
+            const step = async (test, check) => {
+              try {
+                record(name, test, 'passed', await check())
+                return true
+              } catch (error) {
+                // Navigation errors can include the one-time share URL. Keep the error
+                // type and scrub the transient token before writing evidence.
+                record(name, test, 'failed', { error: String(error).replaceAll(fixture.share_token, '[fixture-token]') })
+                process.exitCode = 1
+                return false
+              }
+            }
+            try {
+              const workspace = await browser.newContext()
+              workspace.setDefaultTimeout(20_000)
+              const loginPage = await workspace.newPage()
+              const signedIn = await step('login', async () => {
+                await open(loginPage, '/login')
+                const result = await browserRequest(loginPage, '/api/auth/login', {
+                  method: 'POST', payload: { username: input.username, password: input.password },
+                })
+                assert.equal(result.status, 200)
+                return { ui: '/login', api: '/api/auth/login', http: result.status }
+              })
+
+              if (signedIn) {
+                const run = encodeURIComponent(fixture.run)
+                const solo = encodeURIComponent(fixture.solo)
+                const artifact = encodeURIComponent(fixture.artifact)
+
+                await step('run', async () => {
+                  const page = await workspace.newPage()
+                  const path = `/api/runs/${run}`
+                  const [response] = await Promise.all([
+                    page.waitForResponse(item => item.request().method() === 'GET' && new URL(item.url()).pathname === path),
+                    open(page, `/runs/${run}`),
+                  ])
+                  assert.equal(response.status(), 200)
+                  const detail = await response.json()
+                  assert.equal((detail.run ?? detail).id, fixture.run)
+                  return { ui: `/runs/${run}`, api: path, http: response.status() }
+                })
+
+                await step('solo', async () => {
+                  const page = await workspace.newPage()
+                  const path = `/api/solo/sessions/${solo}`
+                  await open(page, `/solo/${solo}`)
+                  const [detail, messages] = await Promise.all([
+                    browserRequest(page, path), browserRequest(page, `${path}/messages`),
+                  ])
+                  assert.equal(detail.status, 200)
+                  assert.equal(detail.body?.id, fixture.solo)
+                  assert.equal(messages.status, 200)
+                  const items = Array.isArray(messages.body) ? messages.body : messages.body?.messages ?? messages.body?.items
+                  assert.ok(items?.some(item => JSON.stringify(item.content ?? '').includes(fixture.solo_message)))
+                  return { ui: `/solo/${solo}`, api: [path, `${path}/messages`], http: [detail.status, messages.status] }
+                })
+
+                await step('artifacts', async () => {
+                  const page = await workspace.newPage()
+                  const ui = `/runs/${run}?detail=artifacts`
+                  const listPath = `/api/runs/${run}/artifacts`
+                  const filePath = `/api/artifacts/${artifact}/download`
+                  await open(page, ui)
+                  const [listing, download] = await Promise.all([
+                    browserRequest(page, listPath), browserRequest(page, filePath, { binary: true }),
+                  ])
+                  assert.equal(listing.status, 200)
+                  const items = Array.isArray(listing.body) ? listing.body : listing.body?.items
+                  assert.ok(items?.some(item => String(item.id) === String(fixture.artifact) && item.name === fixture.artifact_name))
+                  assert.equal(download.status, 200)
+                  const contentHash = sha256(Buffer.from(download.body))
+                  assert.equal(contentHash, sha256(Buffer.from(fixture.artifact_content)))
+                  return { ui, api: [listPath, filePath], http: [listing.status, download.status], content_sha256: contentHash }
+                })
+              } else {
+                for (const test of ['run', 'solo', 'artifacts']) record(name, test, 'blocked', { reason: 'login failed' })
+              }
+
+              await step('public-share', async () => {
+                const visitor = await browser.newContext()
+                visitor.setDefaultTimeout(20_000)
+                const page = await visitor.newPage()
+                const path = '/public/approvals/preview'
+                const [response] = await Promise.all([
+                  page.waitForResponse(item => item.request().method() === 'GET' && new URL(item.url()).pathname === path),
+                  open(page, `/public/approvals#t=${encodeURIComponent(fixture.share_token)}`),
+                ])
+                assert.equal(response.status(), 200)
+                assert.equal((await response.json()).status, 'active')
+                await page.getByTestId('public-gate-workbench').waitFor({ state: 'visible' })
+                return { ui: '/public/approvals', api: path, http: response.status(), browser_context: 'separate visitor' }
+              })
+            } finally {
+              await browser.close()
+            }
+          }
+
+          for (const [engine, name] of [[chromium, 'Chromium'], [webkit, 'WebKit']]) {
+            await checkEngine(engine, name)
+          }
+          GRASP_ACCEPTANCE_BROWSER_FILE
+      - name: Checkout immutable main
+        id: baseline
+        uses: actions/checkout@v7
+        with:
+          repository: cocofhu/grasp
+          ref: ${{ inputs.main_sha }}
+          fetch-depth: 1
+          path: baseline
+          persist-credentials: false
+      - name: Checkout immutable release
+        id: release
+        uses: actions/checkout@v7
+        with:
+          repository: cocofhu/grasp
+          ref: ${{ inputs.release_sha }}
+          fetch-depth: 1
+          path: candidate
+          persist-credentials: false
+      - name: Checkout the supplemental acceptance script
+        if: matrix.suite == 'solo'
+        uses: actions/checkout@v7
+        with:
+          repository: cocofhu/grasp
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          path: acceptance-harness
+          persist-credentials: false
+      - id: node
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: actions/setup-go@v7
+      - id: go
+        uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
-          cache-dependency-path: |
-            server/go.sum
-            sandbox-gateway/gateway/go.sum
-            sandbox-gateway/sandbox/go.sum
-      - name: Mock model and complete-matrix contracts
+          cache: false
+      - name: Run the acceptance suite
+        id: acceptance
+        shell: bash
+        run: bash "$RUNNER_TEMP/grasp-acceptance-driver.sh" run
+      - name: Preserve records and compute their checksums
+        if: ${{ always() }}
+        shell: bash
+        env:
+          ACCEPT_INITIALIZE_OUTCOME: ${{ steps.initialize.outcome }}
+          ACCEPT_MAIN_OUTCOME: ${{ steps.baseline.outcome }}
+          ACCEPT_RELEASE_OUTCOME: ${{ steps.release.outcome }}
+          ACCEPT_GO_OUTCOME: ${{ steps.go.outcome }}
+          ACCEPT_NODE_OUTCOME: ${{ steps.node.outcome }}
+          ACCEPT_TEST_OUTCOME: ${{ steps.acceptance.outcome }}
         run: |
-          node --test sandbox-gateway/scripts/mock-agent-model.test.mjs sandbox-gateway/scripts/mock-chat-model.test.mjs sandbox-gateway/scripts/agent-platform-wire-fixture.test.mjs
-          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s sandbox-gateway/scripts -p 'test_agent_switching_test.py'
-      - name: Free disk space for the sandbox image
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          docker system prune -af >/dev/null
-          df -h /
-      - uses: docker/setup-buildx-action@v4
-      - name: Build sandbox image from this checkout
-        uses: docker/build-push-action@v7
+          mkdir -p "$RUNNER_TEMP/grasp-acceptance-evidence"
+          if [[ -s $RUNNER_TEMP/grasp-acceptance-driver.sh ]]; then
+            bash "$RUNNER_TEMP/grasp-acceptance-driver.sh" finalize
+          else
+            printf '%s\n' 'Runner did not install the acceptance driver.' \
+              > "$RUNNER_TEMP/grasp-acceptance-evidence/driver-unavailable.txt"
+            (cd "$RUNNER_TEMP/grasp-acceptance-evidence" && sha256sum driver-unavailable.txt > SHA256SUMS)
+          fi
+      - name: Upload evidence for this outcome
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
         with:
-          context: ./sandbox-gateway/sandbox
-          file: ./sandbox-gateway/sandbox/Dockerfile
-          load: true
-          tags: universal-sandbox:agent-e2e
-          build-args: |
-            BASE_IMAGE=ubuntu:22.04
-            USE_CN_MIRROR=false
-          cache-from: type=gha,scope=sandbox-image
-      - name: Install platform wire doubles and verify every native CLI
-        run: |
-          set -o pipefail
-          mkdir -p "$RUNNER_TEMP/agent-e2e-artifacts"
-          docker build --progress=plain --build-arg SANDBOX_IMAGE=universal-sandbox:agent-e2e \
-            -f sandbox-gateway/scripts/agent-e2e-sandbox.Dockerfile -t grasp-agent-e2e-sandbox:ci \
-            sandbox-gateway/scripts 2>&1 | tee "$RUNNER_TEMP/agent-e2e-artifacts/sandbox-image.log"
-      - name: Build real server, gateway and runtime from this checkout
-        run: |
-          (cd server && go build -o "$RUNNER_TEMP/grasp-agent-server" ./cmd/server)
-          (cd sandbox-gateway/gateway && go build -o "$RUNNER_TEMP/grasp-agent-gateway" ./cmd/server)
-          ./scripts/build-sandbox-runtime.sh "$RUNNER_TEMP/grasp-agent-runtime"
-      - name: All tools, all directed switches, models, reasoning and native MCP
-        run: >-
-          python3 sandbox-gateway/scripts/test-agent-switching.py
-          --server "$RUNNER_TEMP/grasp-agent-server"
-          --gateway "$RUNNER_TEMP/grasp-agent-gateway"
-          --runtime-bundle "$RUNNER_TEMP/grasp-agent-runtime/sandbox-runtime.tgz"
-          --sandbox-image grasp-agent-e2e-sandbox:ci
-          --output "$RUNNER_TEMP/agent-e2e-artifacts"
-      - name: Publish coverage boundary and results
-        if: always()
-        run: |
-          python3 - "$RUNNER_TEMP/agent-e2e-artifacts/report.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json, pathlib, sys
-          p = pathlib.Path(sys.argv[1])
-          if not p.exists():
-              print('Agent switching E2E did not reach the matrix. Inspect the failed build/install step.')
-              raise SystemExit(0)
-          r = json.loads(p.read_text())
-          print('### Agent switching E2E: ' + r['status'])
-          print('\n| Tool | Execution coverage |\n| --- | --- |')
-          for tool in r['tools']:
-              print('| ' + tool['id'] + ' | ' + tool['mode'] + ' |')
-          print('\nCompleted cases: ' + str(len(r['switches'])) + '. Paid model calls: 0.')
-          print('\n' + r['nativePlatformInference'])
-          PY
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: agent-e2e-results
-          path: ${{ runner.temp }}/agent-e2e-artifacts/
-          if-no-files-found: ignore
-          retention-days: 7
+          name: acceptance-${{ matrix.suite }}-${{ matrix.driver }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/grasp-acceptance-evidence
+          include-hidden-files: false
+          if-no-files-found: error
+          retention-days: 14
