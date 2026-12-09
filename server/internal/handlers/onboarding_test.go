@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
@@ -22,7 +23,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func setSecretsKey(t *testing.T) {
@@ -226,7 +226,7 @@ func TestBootstrapPutsGitCredentialOnTheRepository(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
 	seedOnboardingModel(t, hn)
-	credential, err := hn.onboardingCredentials.Create(services.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "GitHub", EnvKey: "GITHUB_TOKEN", Value: "test-github-key"})
+	credential, err := hn.onboardingCredentials.Create(credentialapi.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "GitHub", EnvKey: "GITHUB_TOKEN", Value: "test-github-key"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestBootstrapPutsGitCredentialOnTheRepository(t *testing.T) {
 
 func seedOnboardingModel(t *testing.T, hn *harness) {
 	t.Helper()
-	credential, err := hn.onboardingCredentials.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor onboarding", Value: "test-key"})
+	credential, err := hn.onboardingCredentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor onboarding", Value: "test-key"})
 	if err != nil {
 		t.Fatal(err)
 	}

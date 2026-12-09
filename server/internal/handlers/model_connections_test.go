@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,13 +12,13 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -30,7 +31,7 @@ func TestModelConnectionHandlerLifecycle(t *testing.T) {
 	if sqlDB, err := db.DB(); err == nil {
 		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
-	key, err := services.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Create(services.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Name: "Key", Value: "secret-handler-value"})
+	key, err := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Name: "Key", Value: "secret-handler-value"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	// Build the normal authenticated routes with their real model service.
 	hn.h.ModelConnections = service
 	hn.r = router.New(hn.h, config.GetConfig)
-	key, err := services.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential).Create(services.CredentialInput{Purpose: "model_api", Issuer: "custom", Name: "Discovery", Value: "discovery-private-key"})
+	key, err := lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential).Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "custom", Name: "Discovery", Value: "discovery-private-key"})
 	if err != nil {
 		t.Fatal(err)
 	}

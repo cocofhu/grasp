@@ -21,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
+	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/engine"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
@@ -35,7 +36,6 @@ import (
 	"github.com/cocofhu/grasp/internal/reporting"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/internal/services"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
@@ -81,9 +81,9 @@ type Handlers struct {
 	Auth                *auth.HTTP
 	Browser             *browser.Service
 	Audit               auditService
-	Credentials         *services.CredentialService
-	GitHubDevice        *services.GitHubDeviceFlowService
-	CodexDevice         *services.CodexDeviceFlowService
+	Credentials         *credential.Service
+	GitHubDevice        *credential.GitHubDeviceFlowService
+	CodexDevice         *credential.CodexDeviceFlowService
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding

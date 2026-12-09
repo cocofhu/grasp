@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
@@ -21,7 +22,6 @@ import (
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reporting"
-	"github.com/cocofhu/grasp/internal/services"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/gin-gonic/gin"
 )
@@ -65,13 +65,13 @@ var serviceErrorCodes = []struct {
 	{agentcatalog.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
 	{workspaceapi.ErrWorkspaceMissing, apperr.WorkspaceMissing},
 	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
-	{services.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
-	{services.ErrCredentialKnownHosts, apperr.CredentialKnownHostsInvalid},
-	{services.ErrCredentialType, apperr.CredentialTypeRequired},
-	{services.ErrCredentialName, apperr.CredentialNameRequired},
-	{services.ErrCredentialTarget, apperr.CredentialTargetRequired},
-	{services.ErrCredentialEnvKey, apperr.CredentialEnvKeyInvalid},
-	{services.ErrCredentialNotFound, apperr.CredentialNotFound},
+	{credentialapi.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
+	{credentialapi.ErrCredentialKnownHosts, apperr.CredentialKnownHostsInvalid},
+	{credentialapi.ErrCredentialType, apperr.CredentialTypeRequired},
+	{credentialapi.ErrCredentialName, apperr.CredentialNameRequired},
+	{credentialapi.ErrCredentialTarget, apperr.CredentialTargetRequired},
+	{credentialapi.ErrCredentialEnvKey, apperr.CredentialEnvKeyInvalid},
+	{credentialapi.ErrCredentialNotFound, apperr.CredentialNotFound},
 	{modelconfigapi.ErrModelConfigurationNotFound, apperr.ModelConfigurationNotFound},
 	{modelconfigapi.ErrModelConfigurationInvalid, apperr.ModelConfigRequestInvalid},
 	{modelconfigapi.ErrModelConnectionNotFound, apperr.ModelConnectionNotFound},
