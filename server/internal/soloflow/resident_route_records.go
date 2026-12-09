@@ -6,15 +6,21 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/visitmodel"
 	"gorm.io/gorm"
 )
 
 // ResidentRouteRecords supplies the saved Solo selection and its handoff writes.
-type ResidentRouteRecords struct{ db database.Handle }
+type ResidentRouteRecords struct {
+	db      database.Handle
+	sandbox sandboxapi.SoloRouteWriter
+	solo    soloapi.ModelHandoffWriter
+}
 
-func NewResidentRouteRecords(db *gorm.DB) ResidentRouteRecords {
-	return ResidentRouteRecords{db: database.NewHandle(db)}
+func NewResidentRouteRecords(db *gorm.DB, sandbox sandboxapi.SoloRouteWriter, solo soloapi.ModelHandoffWriter) ResidentRouteRecords {
+	return ResidentRouteRecords{db: database.NewHandle(db), sandbox: sandbox, solo: solo}
 }
 
 func (r ResidentRouteRecords) load(threadID string, id uint) (*models.SoloSession, error) {
@@ -30,14 +36,15 @@ func (r ResidentRouteRecords) selectConfiguration(agent agentapi.Agent, id strin
 }
 
 func (r ResidentRouteRecords) markHandoff(id uint, threadID string) error {
-	return r.db.For(context.Background()).Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ?", threadID, id).Update("model_context_pending", true).Error
+	return r.solo.MarkModelHandoff(context.Background(), threadID, id)
 }
 
 func (r ResidentRouteRecords) saveRoute(id uint, threadID, modelFingerprint, host string, port int) error {
 	return r.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"model_binding_fingerprint": modelFingerprint, "host": host, "acp_port": port}).Error; err != nil {
+		ctx := database.WithTx(tx.Statement.Context, tx)
+		if err := r.sandbox.SaveSoloRoute(ctx, id, modelFingerprint, host, port); err != nil {
 			return err
 		}
-		return tx.Model(&models.SoloSession{}).Where("id = ? AND sandbox_id = ?", threadID, id).Update("model_context_pending", true).Error
+		return r.solo.MarkModelHandoff(ctx, threadID, id)
 	})
 }

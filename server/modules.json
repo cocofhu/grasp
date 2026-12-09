@@ -12,7 +12,8 @@
     "internal/lifecycle/run.go#RunRemoval.RemoveRun",
     "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow",
     "internal/sandboxops/admission.go#Admission.Create",
-    "internal/sandboxops/admission.go#Admission.Reserve"
+    "internal/sandboxops/admission.go#Admission.Reserve",
+    "internal/soloflow/resident_route_records.go#ResidentRouteRecords.saveRoute"
   ],
   "seams": {
     "agent-backends": {
