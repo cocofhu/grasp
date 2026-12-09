@@ -13,7 +13,8 @@
     "internal/identity/httpapi",
     "internal/identity/httpapi/apikey",
     "internal/inbox/httpapi",
-    "internal/workspacechanges/httpapi"
+    "internal/workspacechanges/httpapi",
+    "internal/notification/httpapi"
   ],
   "routes": [
     "/",

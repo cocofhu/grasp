@@ -14,7 +14,7 @@ Notification lists completed and failed workflow runs for the signed-in account.
 
 First access establishes the account baseline. Runs finishing at or before that time count as read without a marker. Mark-all scans unread runs in the same order as the inbox and writes one marker at a time. The existing unique constraints serialize duplicate inserts. The module uses the existing database handle, registration sequence and transaction boundaries.
 
-`GET /api/notifications`, `POST /api/notifications/read` and `POST /api/notifications/read-all` are documented in `server/openapi/paths/notification.yaml`. The Gin router continues to own session middleware, origin checks and drain behavior.
+`GET /api/notifications`, `POST /api/notifications/read` and `POST /api/notifications/read-all` are documented in `server/openapi/paths/notification.yaml`. [`httpapi`](httpapi/notifications.go) serves them; the HTTP layer passes in the session account and the API error format, and the Gin router keeps the session middleware, origin checks, drain behavior and registration order.
 
 ## Owned tables
 

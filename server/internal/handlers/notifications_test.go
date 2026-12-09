@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
+	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
 	"github.com/cocofhu/grasp/internal/run"
 
 	"github.com/gin-gonic/gin"
@@ -39,18 +40,10 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 	svc := notification.New(db, run.New(db))
 	h := &Handlers{Notifications: svc}
 	r := gin.New()
-	r.GET("/api/notifications", func(c *gin.Context) {
+	api := r.Group("/api", func(c *gin.Context) {
 		c.Set("auth_session", &identityapi.Session{Username: c.GetHeader("X-Test-User")})
-		h.ListNotifications(c)
 	})
-	r.POST("/api/notifications/read", func(c *gin.Context) {
-		c.Set("auth_session", &identityapi.Session{Username: c.GetHeader("X-Test-User")})
-		h.MarkNotificationRead(c)
-	})
-	r.POST("/api/notifications/read-all", func(c *gin.Context) {
-		c.Set("auth_session", &identityapi.Session{Username: c.GetHeader("X-Test-User")})
-		h.MarkAllNotificationsRead(c)
-	})
+	notificationhttp.Register(api, h.NotificationRouteConfig())
 	return r, db
 }
 

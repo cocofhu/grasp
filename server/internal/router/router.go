@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/lang"
+	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
 	"github.com/cocofhu/grasp/internal/shutdown"
 
 	"github.com/gin-gonic/gin"
@@ -131,9 +132,7 @@ func registerAccountAndPlatformRoutes(api *gin.RouterGroup, h *handlers.Handlers
 	api.GET("/settings", h.GetSettings)
 	api.PUT("/settings", h.UpdateSettings)
 
-	api.GET("/notifications", h.ListNotifications)
-	api.POST("/notifications/read", h.MarkNotificationRead)
-	api.POST("/notifications/read-all", h.MarkAllNotificationsRead)
+	notificationhttp.Register(api, h.NotificationRouteConfig())
 
 	api.GET("/ssh-gateway", h.GetSSHGateway)
 	api.GET("/me/ssh-keys", h.ListSSHKeys)

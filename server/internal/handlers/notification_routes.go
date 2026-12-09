@@ -1,0 +1,26 @@
+package handlers
+
+import (
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
+	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
+
+	"github.com/gin-gonic/gin"
+)
+
+// NotificationRouteConfig shares the session and the API error format with
+// the notification routes.
+func (h *Handlers) NotificationRouteConfig() notificationhttp.Config {
+	return notificationhttp.Config{
+		Service: func() notificationapi.Service { return h.Notifications },
+		Username: func(c *gin.Context) (string, bool) {
+			sess, ok := auth.GetSession(c)
+			if !ok || sess == nil {
+				return "", false
+			}
+			return sess.Username, true
+		},
+		WriteError: writeError, WriteErrorStatus: writeErrorStatus,
+		AuthenticationRequired: errAuthenticationRequired, InvalidBody: errInvalidRequestBody,
+	}
+}
