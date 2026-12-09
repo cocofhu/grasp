@@ -814,8 +814,9 @@ func main() {
 		log.Warn().Err(err).Msg("http server shutdown")
 	}
 
-	// Exit without unwinding: node goroutines must not get a chance to record
-	// failures for work the next process is about to resume.
+	// The Stop calls below only cancel loops and timers; none waits for node
+	// goroutines. Exit without unwinding so those goroutines get no chance to
+	// record failures for work the next process is about to resume.
 	log.Info().Msg("exit")
 	ledgerModule.Stop()
 	h.Stop()
