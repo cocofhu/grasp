@@ -94,6 +94,7 @@ const copying = ref(false)
 const structuredMode = ref<'structured' | 'raw'>('structured')
 let contentLoadGen = 0
 let contentLoadAbort: AbortController | null = null
+let imageLoadAbort: AbortController | null = null
 /** Raw API content only — never store highlighted HTML here. */
 const contentCache = ref<Record<string, string>>({})
 
@@ -268,8 +269,14 @@ function revokeImageBlob() {
   }
 }
 
+function abortImageDownload() {
+  imageLoadAbort?.abort()
+  imageLoadAbort = null
+}
+
 function resetImageDownloadState() {
   imageLoadGen++
+  abortImageDownload()
   revokeImageBlob()
   imageSrc.value = null
   imageDownloadError.value = false
@@ -279,6 +286,9 @@ function resetImageDownloadState() {
 async function loadImageDownload(a: Artifact) {
   imageLoadGen++
   const gen = imageLoadGen
+  abortImageDownload()
+  const abort = new AbortController()
+  imageLoadAbort = abort
   revokeImageBlob()
   imageSrc.value = null
   imageDownloadError.value = false
@@ -286,7 +296,7 @@ async function loadImageDownload(a: Artifact) {
   try {
     let blob: Blob
     if (props.shareToken) {
-      const full = await publicGateApi.artifactContent(props.shareToken, a.name)
+      const full = await publicGateApi.artifactContent(props.shareToken, a.name, abort.signal)
       const raw = full.content ?? ''
       const binary = atob(raw.replace(/\s/g, ''))
       const bytes = new Uint8Array(binary.length)
@@ -294,7 +304,7 @@ async function loadImageDownload(a: Artifact) {
       blob = new Blob([bytes], { type: a.kind === 'image' ? 'image/png' : 'application/octet-stream' })
     } else {
       const url = viewingHistorical.value ? api.artifactDownloadUrl(a.id, selectedChoice.value!.revision) : api.artifactDownloadUrl(a.id)
-      const res = await fetch(url, { credentials: 'include' })
+      const res = await fetch(url, { credentials: 'include', signal: abort.signal })
       if (!res.ok) throw new Error(String(res.status))
       blob = await res.blob()
     }
@@ -305,7 +315,10 @@ async function loadImageDownload(a: Artifact) {
   } catch {
     if (gen === imageLoadGen) imageDownloadError.value = true
   } finally {
-    if (gen === imageLoadGen) imageDownloadLoading.value = false
+    if (gen === imageLoadGen) {
+      imageDownloadLoading.value = false
+      imageLoadAbort = null
+    }
   }
 }
 
@@ -501,6 +514,7 @@ onBeforeUnmount(() => {
   contentLoadAbort = null
   contentLoadGen++
   imageLoadGen++
+  abortImageDownload()
   revokeImageBlob()
 })
 

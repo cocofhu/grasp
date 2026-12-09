@@ -30,7 +30,6 @@ None.
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
 - `modelconfig`
-- `project`
 - `run`
 <!-- END GENERATED: allowed dependencies -->
 

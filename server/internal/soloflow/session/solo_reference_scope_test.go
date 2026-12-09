@@ -22,6 +22,7 @@ import (
 )
 
 func TestScopedReferencesSearchAndPrepare(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, db, gh, id := referenceFixture(t)
 	ctx := context.Background()
 	if err := db.Create(&models.SoloSession{ID: "bob1", UserID: "bob", Title: "bob 的", Status: models.SoloStatusClosed}).Error; err != nil {
@@ -66,6 +67,7 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 }
 
 func TestRunReferencesPinAndRead(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	solo, db, _, _ := referenceFixture(t)
 	at := time.Now().Add(-time.Hour)
 	for _, s := range []models.SoloSession{

@@ -1,0 +1,3 @@
+package idle
+
+func Idle() {}

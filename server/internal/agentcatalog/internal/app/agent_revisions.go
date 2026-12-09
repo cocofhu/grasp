@@ -19,7 +19,7 @@ func (s *AgentService) RestoreWorkspaceVcs(agent, sha, author, reason string) (s
 	return s.vcs.RestoreRevision(agent, sha, author, strings.TrimSpace(reason))
 }
 
-// SaveAgentWithVcs saves agent files and records studio revisions per changed path.
+// SaveAgentWithVcs saves agent files and records one studio revision for the save.
 func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVcs bool) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

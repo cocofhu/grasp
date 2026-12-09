@@ -16,6 +16,7 @@ import (
 )
 
 func TestM4SoloSubmitHTTPContract(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn := newHarness(t)
 	const recoverID = "m4-solo-submit-recover"
 	oldQueue := chatsession.NewPendingStore(hn.db)

@@ -284,10 +284,8 @@ jobs:
             echo "::error::minimal server links a feature plugin"
             exit 1
           fi
-          go test ./internal/archguard ./internal/chatsession ./internal/config \
-            ./internal/engine ./internal/modelrouting ./internal/reference/api ./internal/router
-          # The default database suite still tests the reference plugin's search parity.
-          go test ./internal/database -skip '^TestPostgresSearchMatchesSQLite/(sqlite|postgres)/solo_references$'
+          # Tests that need a feature plugin call plugintest.Requires and skip here.
+          go test ./...
       - name: Compile and test the web core without the reference plugin
         working-directory: web
         run: |

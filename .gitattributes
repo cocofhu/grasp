@@ -5,11 +5,22 @@
 server/internal/mcp/testdata/** linguist-generated=true
 server/internal/models/testdata/** linguist-generated=true
 server/internal/runtime/testdata/** linguist-generated=true
-server/internal/services/testdata/** linguist-generated=true
 server/internal/prompts/locales/en/.source-hashes.json linguist-generated=true
 
-# Manifests written by server/cmd/gen-errcodes and server/cmd/gen-nodereg
+# Database schema snapshots (go test ./internal/database -run TestSchemaSnapshot -update)
+server/internal/database/testdata/schema/*.golden linguist-generated=true
+
+# Manifests written by server/cmd/gen-errcodes, gen-nodereg and gen-codingtools
 web/src/data/*.generated.json linguist-generated=true
+
+# Registrations written by server/cmd/gen-codingtools and server/cmd/gen-plugins
+server/**/codingtools_gen.go linguist-generated=true
+server/cmd/server/plugins_gen.go linguist-generated=true
+server/internal/plugintest/registry_gen.go linguist-generated=true
+web/src/plugins/registry.generated.ts linguist-generated=true
+
+# Types generated from server/openapi.yaml (npm run gen:openapi)
+web/src/lib/api/generated/** linguist-generated=true
 
 # Recorded provider transcripts and model lists
 sandbox-gateway/sandbox/internal/provider/*/testdata/** linguist-generated=true

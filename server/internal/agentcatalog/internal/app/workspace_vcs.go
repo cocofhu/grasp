@@ -512,26 +512,22 @@ func DiffAgentFiles(before, after []AgentFile) []VcsPathChange {
 	return changes
 }
 
-// CommitStudioSave records each changed path as its own revision with shared reason.
+// CommitStudioSave records one save as a single revision listing every changed path.
 func (v *WorkspaceVcsService) CommitStudioSave(agent string, before, after []AgentFile, author, reason string) ([]string, error) {
 	changes := DiffAgentFiles(before, after)
 	if len(changes) == 0 {
 		return nil, nil
 	}
-	var shas []string
-	for _, ch := range changes {
-		sha, err := v.CommitChange(agent, VcsCommitMeta{
-			Author:  author,
-			Source:  VcsSourceStudio,
-			Reason:  reason,
-			Changes: []VcsPathChange{ch},
-		})
-		if err != nil {
-			return shas, err
-		}
-		shas = append(shas, sha)
+	sha, err := v.CommitChange(agent, VcsCommitMeta{
+		Author:  author,
+		Source:  VcsSourceStudio,
+		Reason:  reason,
+		Changes: changes,
+	})
+	if err != nil {
+		return nil, err
 	}
-	return shas, nil
+	return []string{sha}, nil
 }
 
 // PlaceholderFileName is used to track empty directories in git.

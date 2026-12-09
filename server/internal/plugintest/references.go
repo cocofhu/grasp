@@ -56,3 +56,14 @@ func References(t testing.TB, db *gorm.DB, owners ...refapi.Bindings) refapi.Mod
 	}
 	return refapi.Bind(Host(t, db), bindings)
 }
+
+// Requires skips the test when the named plugin is not in this build's selection.
+func Requires(t testing.TB, name string) {
+	t.Helper()
+	for _, p := range Plugins() {
+		if p.Name() == name {
+			return
+		}
+	}
+	t.Skipf("plugin %s is not selected in this build", name)
+}

@@ -36,7 +36,6 @@ Handlers call `Reader` and use `sharestatus.Attach` to decorate selected items.
 - `artifact`
 - `run`
 - `share`
-- `workflow`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

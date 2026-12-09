@@ -18,14 +18,15 @@ type SandboxOptions = resident.Options
 type ChatSwitch = sandboxops.ChatSwitch
 
 var (
-	NewSandboxService        = resident.New
-	ErrChatModelUnknown      = sandboxops.ErrChatModelUnknown
-	fakeACPServer            = sandboxtest.ACPServer
-	fakeACPServerFrames      = sandboxtest.ACPServerFrames
-	insertSoloModelConfig    = modelconfigtest.SaveSoloModelConfiguration
-	waitFor                  = sandboxtest.WaitFor
-	sandboxTestModelBinding  = sandboxtest.FixtureModelBinding
-	sandboxTestModelResolver = sandboxtest.ResolveFixtureModel
+	NewSandboxService            = resident.New
+	ErrChatModelUnknown          = sandboxops.ErrChatModelUnknown
+	fakeACPServer                = sandboxtest.ACPServer
+	fakeACPServerWithConnectGate = sandboxtest.ACPServerWithConnectGate
+	fakeACPServerFrames          = sandboxtest.ACPServerFrames
+	insertSoloModelConfig        = modelconfigtest.SaveSoloModelConfiguration
+	waitFor                      = sandboxtest.WaitFor
+	sandboxTestModelBinding      = sandboxtest.FixtureModelBinding
+	sandboxTestModelResolver     = sandboxtest.ResolveFixtureModel
 )
 
 type restoreChat struct {

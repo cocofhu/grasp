@@ -65,7 +65,8 @@ func TestSoloLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 }
 
 func TestSoloSessionLifecycle(t *testing.T) {
-	acp, port := fakeACPServer(t)
+	bound := make(chan struct{})
+	acp, port := fakeACPServerWithConnectGate(t, bound)
 	defer acp.Close()
 	solo, sbx, fg, db := newSoloFixture(t, port, 3)
 	ctx := context.Background()
@@ -83,6 +84,8 @@ func TestSoloSessionLifecycle(t *testing.T) {
 	}
 
 	v, err := solo.Create(ctx, "alice", solosession.SoloCreateInput{AgentName: "agentA", Repos: []solosession.SoloRepoChoice{{ProjectID: p.ID}}, Text: "hello there"})
+	// Create saves the sandbox ID that the ready callback uses to find the session.
+	close(bound)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

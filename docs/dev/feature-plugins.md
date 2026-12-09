@@ -88,4 +88,4 @@ export GRASP_PLUGINS=plugins.minimal.yaml
 docker build -f server/Dockerfile --build-arg GRASP_PLUGINS=plugins.minimal.yaml .
 ```
 
-CI 的最小构建运行核心测试，检查 Go 服务端依赖和前端产物的源码来源。默认构建保留功能契约、已有端到端用例和界面测试。 [引用插件示例](../../plugins/reference/README.md)
+CI 的最小构建运行全部服务端测试，检查 Go 服务端依赖和前端产物的源码来源。依赖某个插件的服务端测试在开头调用 `plugintest.Requires(t, "<插件名>")`，在未选中该插件的构建中跳过并说明原因。前端在最小构建下暂只运行类型检查、构建和少量单测，其余单测仍假定插件存在（#1658）。默认构建保留功能契约、已有端到端用例和界面测试。 [引用插件示例](../../plugins/reference/README.md)

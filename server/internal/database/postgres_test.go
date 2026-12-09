@@ -149,6 +149,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 			t.Cleanup(func() { _ = database.Close(db) })
 
 			t.Run("solo references", func(t *testing.T) {
+				plugintest.Requires(t, "reference")
 				sessions := []models.SoloSession{
 					{ID: "wanted", UserID: "alice", Title: "CLI_100% report"},
 					{ID: "wildcard", UserID: "alice", Title: "CLIX1000 report"},

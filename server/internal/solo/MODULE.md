@@ -40,14 +40,9 @@ Consumers read and write sessions and messages through the Solo API and record s
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `agentcatalog`
 - `artifact`
-- `modelconfig`
-- `project`
-- `run`
 - `sandbox`
 - `tokenledger`
-- `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

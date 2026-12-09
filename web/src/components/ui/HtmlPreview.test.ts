@@ -839,3 +839,34 @@ describe('HtmlPreview device segment hover', () => {
   })
 })
 
+
+describe('HtmlPreview unmount cleanup', () => {
+  beforeEach(() => {
+    vi.stubGlobal('crypto', { randomUUID: () => FIXED_ID })
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      writable: true,
+      value: 1000,
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('clears the pending height settle callback on unmount', async () => {
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout')
+    const wrapper = mountPreview()
+    await flushPromises()
+
+    await sendResize(wrapper, 400)
+    const settle = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === 180)
+    expect(settle).toBeGreaterThanOrEqual(0)
+    const handle = setTimeoutSpy.mock.results[settle].value
+
+    wrapper.unmount()
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(handle)
+  })
+})

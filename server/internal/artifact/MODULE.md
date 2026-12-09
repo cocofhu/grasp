@@ -25,9 +25,7 @@ See the [module manifest](../../modules.json). This phase uses the existing tabl
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `agentcatalog`
-- `run`
-- `workflow`
+None.
 <!-- END GENERATED: allowed dependencies -->
 
 See the [module manifest](../../modules.json) for the dependencies. [Artifact names](api/names.go) defines the filename and kind rules used by storage and MCP. File saves and delivery use their existing transaction boundaries. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)

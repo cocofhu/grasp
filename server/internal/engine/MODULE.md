@@ -35,7 +35,6 @@ The engine takes the existing workflow, Run, provider, and tool contracts. HTTP 
 - `run`
 - `runtime`
 - `share`
-- `solo`
 - `tokenledger`
 - `visitmodel`
 - `workflow`
