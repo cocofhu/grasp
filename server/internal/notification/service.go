@@ -96,14 +96,11 @@ func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Pag
 	}
 
 	total := int64(len(filtered))
-	start := (page - 1) * pageSize
-	if start > len(filtered) {
-		start = len(filtered)
+	start := len(filtered)
+	if page-1 <= len(filtered)/pageSize {
+		start = (page - 1) * pageSize
 	}
-	end := start + pageSize
-	if end > len(filtered) {
-		end = len(filtered)
-	}
+	end := start + min(pageSize, len(filtered)-start)
 
 	items := make([]api.Item, 0, end-start)
 	for _, e := range filtered[start:end] {

@@ -2,6 +2,7 @@ package notificationtest
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -71,6 +72,14 @@ func checkHistory(t *testing.T, fixture Fixture) {
 	})
 	requirePage(t, fixture.Service, "alice", "unrecognized", 4, 1, api.Page{
 		Items: []api.Item{}, Page: 4, PageSize: 1,
+		Total: 3, AllCount: 3, UnreadCount: 2, ReadCount: 1,
+	})
+	requirePage(t, fixture.Service, "alice", "all", math.MaxInt, math.MaxInt, api.Page{
+		Items: []api.Item{}, Page: math.MaxInt, PageSize: math.MaxInt,
+		Total: 3, AllCount: 3, UnreadCount: 2, ReadCount: 1,
+	})
+	requirePage(t, fixture.Service, "alice", "all", 1, math.MaxInt, api.Page{
+		Items: []api.Item{second, first, old}, Page: 1, PageSize: math.MaxInt,
 		Total: 3, AllCount: 3, UnreadCount: 2, ReadCount: 1,
 	})
 }
