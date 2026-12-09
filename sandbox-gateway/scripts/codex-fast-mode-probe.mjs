@@ -37,7 +37,9 @@ const catalogModel = id => ({
 const catalogPath = join(home, 'catalog.json')
 writeFileSync(catalogPath, JSON.stringify({models: [catalogModel(primary), catalogModel(standard)]}))
 // An inherited Fast default must not defeat an explicit session Standard choice.
-writeFileSync(join(home, 'config.toml'), `model_catalog_json = ${JSON.stringify(catalogPath)}\nservice_tier = "fast"\n[features]\nfast_mode = true\n`)
+// Plugins stay off: their startup sync fetches github.com/openai/plugins.git in
+// background git processes that outlive a runtime restart (#1591).
+writeFileSync(join(home, 'config.toml'), `model_catalog_json = ${JSON.stringify(catalogPath)}\nservice_tier = "fast"\n[features]\nfast_mode = true\nplugins = false\n`)
 const model = await createMockAgentServer({scenarios: [{id: run, turns: labels.map(id => ({id, reply: `FAST_PROBE_PASS_${id}`}))}]})
 const portServer = createServer()
 await new Promise(resolve => portServer.listen(0, '127.0.0.1', resolve))
