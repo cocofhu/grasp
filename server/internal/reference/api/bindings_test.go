@@ -36,7 +36,9 @@ func TestBindUsesTheProvidedImplementation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pin := func(_ context.Context, _ Scope, ref conversationwire.Reference) conversationwire.Reference { return ref }
+	pin := func(_ context.Context, _ Scope, ref conversationwire.Reference) conversationwire.Reference {
+		return ref
+	}
 	Bind(host, Bindings{Solo: Actions{PinReference: pin}})
 	if got.Solo.PinReference == nil {
 		t.Fatal("Bind did not pass the bindings to the provided factory")
