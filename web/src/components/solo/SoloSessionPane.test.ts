@@ -206,6 +206,37 @@ describe('SoloSessionPane', () => {
     }
   })
 
+  it('loads older history as the reader scrolls near the top', async () => {
+    box.loadOlder.mockClear()
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      const transcript = wrapper.get('[data-testid="solo-transcript"]')
+      const el = transcript.element as HTMLElement
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 5000 })
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 600 })
+      const scrollTo = async (top: number) => {
+        el.scrollTop = top
+        await transcript.trigger('scroll')
+        await flushPromises()
+      }
+      hasOlder.value = true
+      await flushPromises()
+      await scrollTo(4400)
+      await scrollTo(2000)
+      expect(box.loadOlder).not.toHaveBeenCalled()
+      await scrollTo(300)
+      expect(box.loadOlder).toHaveBeenCalledTimes(1)
+      hasOlder.value = false
+      await flushPromises()
+      await scrollTo(100)
+      expect(box.loadOlder).toHaveBeenCalledTimes(1)
+    } finally {
+      hasOlder.value = false
+      wrapper.unmount()
+    }
+  })
+
   it('offers slash commands and lets the user add a task before sending a skill', async () => {
     resetCliCatalog()
     const { api } = await import('@/lib/api/api')
