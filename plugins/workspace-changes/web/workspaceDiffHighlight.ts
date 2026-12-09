@@ -1,5 +1,5 @@
-import hljs from 'highlight.js/lib/common'
-import type { WorkspaceChangedPath, WorkspaceChangeFile } from '@/lib/api/clients/workspaceChangesClient'
+import { codeHighlighter as hljs } from '@/plugins/api'
+import type { WorkspaceChangedPath, WorkspaceChangeFile } from './workspaceChangesClient'
 import type { DiffLine } from './workspaceDiffLines'
 
 type Token = { text: string; className?: string }

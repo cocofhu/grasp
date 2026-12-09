@@ -3,11 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
-import { workspaceChangesToolbarEntry } from '@/components/changes/workspaceChangesToolbar'
 import { sandboxInfoToolbarEntry } from '@/components/sandbox/sandboxInfoToolbar'
 import { api } from '@/lib/api/api'
 import type { SoloSession } from '@/lib/api/apiTypes'
-import { workspaceChangesClient } from '@/lib/api/clients/workspaceChangesClient'
+import { featureHttp } from '@/plugins/api'
 import { resetSSHGatewayForTest } from '@/lib/sandbox/useSSHGateway'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
@@ -35,19 +34,18 @@ afterEach(() => {
 
 describe('conversation toolbar registrations', () => {
   it('aborts the workspace summary and removes its outside listener when unmounted', async () => {
-    const list = vi.spyOn(workspaceChangesClient, 'list').mockReturnValue(new Promise(() => {}))
+    const list = vi.spyOn(featureHttp, 'request').mockReturnValue(new Promise(() => {}))
     const add = vi.spyOn(document, 'addEventListener')
     const remove = vi.spyOn(document, 'removeEventListener')
     const wrapper = render({
       surface: 'run-detail',
-      widgets: [workspaceChangesToolbarEntry],
-      workspaceChanges: { target: { kind: 'run', id: 'run-1' } },
+      workspace: { target: { kind: 'run', id: 'run-1' } },
     })
     const trigger = wrapper.get('[data-testid="workspace-changes"]')
     vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 10, 32, 32))
     await trigger.trigger('click')
     expect(document.querySelector('[data-testid="workspace-changes-card"]')).not.toBeNull()
-    const signal = list.mock.calls[0]?.[2]
+    const signal = list.mock.calls[0]?.[1]?.signal
     const listener = add.mock.calls.find(call => call[0] === 'pointerdown' && call[2] === true)?.[1]
     expect(signal?.aborted).toBe(false)
     expect(listener).toBeTypeOf('function')
