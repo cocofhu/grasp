@@ -319,6 +319,7 @@
         "internal/share/httpapi",
         "internal/identity/httpapi",
         "internal/identity/httpapi/apikey",
+        "internal/inbox/httpapi",
         "internal/workspacechanges/httpapi"
       ],
       "routes": [
