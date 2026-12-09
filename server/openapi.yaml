@@ -78,8 +78,283 @@ tags:
     description: First-install workflow and Agent team provisioning
   - name: inbox
     description: Pending gates, clarify and review node contexts
+  - name: engine
+    description: Workflow node dialogue and turn controls
 
 paths:
+  /runs/{id}/nodes/{nodeId}/dialogue:
+    parameters: &engineNodeContractPath
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: nodeId, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getRunNodeDialogue
+      summary: Read a workflow node's current dialogue
+      description: Returns the complete current dialogue snapshot, including rendered rows and tracked turns.
+      tags: [engine]
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: The node's current full dialogue.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EngineNodeDialogue'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The run or the node's dialogue was not found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /runs/{id}/nodes/{nodeId}/reply:
+    parameters: *engineNodeContractPath
+    post:
+      operationId: replyToRunNode
+      summary: Reply to a workflow node
+      description: |
+        Submits a clarification or review turn, retries the previous clarify turn, or requests confirmation.
+        A supplied Live action takes precedence on a node. For a human gate, text, images,
+        annotations and references go to its upstream producer's review session.
+      tags: [engine]
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EngineNodeReplyInput'}
+      responses:
+        '200':
+          description: The reply was acknowledged, queued, or accepted as a Live operation.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EngineNodeReplyResult'}
+        '400':
+          description: The body, reply parameters or target dialogue rejected the reply.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The node, dialogue target or a supplied reference was not found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The visit or its session cannot accept the requested turn in its current state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EngineNodeReplyConflict'}
+        '500':
+          description: A supplied reference could not be resolved because of a server error.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': &engineNodeUnavailable
+          description: The server cannot take the request, including while draining.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EngineNodeUnavailable'}
+  /runs/{id}/nodes/{nodeId}/cancel:
+    parameters: *engineNodeContractPath
+    post:
+      operationId: cancelRunNodeTurn
+      summary: Cancel a workflow node's current turn
+      description: |
+        Review and human-gate cancellation clear pending review items. Clarification stops only the active turn and preserves its queue. A human gate cancels on its upstream producer's session.
+      tags: [engine]
+      security: [{WorkspaceSession: []}]
+      responses:
+        '200':
+          description: Cancellation was acknowledged. A human gate includes the upstream producer node ID.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EngineNodeTurnAcknowledged'}
+        '400':
+          description: The upstream review session is unavailable or the session rejected cancellation.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '503': *engineNodeUnavailable
+  /runs/{id}/nodes/{nodeId}/takeover:
+    parameters: *engineNodeContractPath
+    post:
+      operationId: takeOverRunNode
+      summary: Take over an automatic workflow node visit
+      description: Requests manual handling of the current visit, or reports that it is already manual.
+      tags: [engine]
+      security: [{WorkspaceSession: []}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              nullable: true
+              properties:
+                iteration:
+                  type: integer
+                  minimum: 0
+                  description: Omitted or zero selects the current visit. A positive value pins the requested iteration.
+      responses:
+        '200':
+          description: The takeover was accepted or the visit was already manual.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EngineNodeTakeoverResult'}
+        '400':
+          description: The body or requested iteration is invalid.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+        '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+        '404':
+          description: The run or node was not found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The takeover was refused with the current run and visit information.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EngineNodeTakeoverConflict'}
+        '500':
+          description: The server could not load or update the visit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503': *engineNodeUnavailable
+  /health:
+    get:
+      operationId: getServerReadiness
+      summary: Read the server readiness probe
+      tags: [root]
+      security: []
+      responses:
+        '200':
+          description: The server is ready.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootReadinessReady'}
+        '503':
+          description: The server is draining or the database is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootReadinessUnavailable'}
+  /live:
+    get:
+      operationId: getServerLiveness
+      summary: Read the server liveness probe
+      description: Remains successful while the server process is responding, including during drain.
+      tags: [root]
+      security: []
+      responses:
+        '200':
+          description: The server is alive.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootLiveness'}
+  /workspace/maintenance:
+    get:
+      operationId: getWorkspaceMaintenance
+      summary: Read the workspace maintenance status
+      description: Requires a workspace administrator. Reads the status without asking the server to begin draining.
+      tags: [root]
+      security: [{WorkspaceSession: []}]
+      responses: &rootWorkspaceMaintenanceResponses
+        '200':
+          description: The current state returned by the maintenance callback.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootWorkspaceMaintenanceStatus'}
+        '401':
+          description: A workspace session is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '403':
+          description: The request was rejected or the workspace member is not an administrator.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The callback reports a maintenance conflict and includes the current state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootWorkspaceMaintenanceConflict'}
+        '503':
+          description: The maintenance callback is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+    post:
+      operationId: requestWorkspaceMaintenance
+      summary: Request workspace maintenance
+      description: Requires a workspace administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
+      tags: [root]
+      security: [{WorkspaceSession: []}]
+      responses: *rootWorkspaceMaintenanceResponses
+  /_internal/doctor/artifact-sessions:
+    servers: [{url: /}]
+    post:
+      operationId: createDoctorArtifactSession
+      summary: Open an artifact session for the local doctor command
+      description: Accepts the configured diagnostic bearer from loopback clients. The session is short-lived.
+      tags: [root]
+      security: [{DoctorBearer: []}]
+      responses:
+        '201':
+          description: The two diagnostic run identities and the session cleanup credential.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootDoctorArtifactSession'}
+        '401':
+          description: Diagnostic authorization from a loopback client is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The artifact service is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /_internal/doctor/artifact-sessions/{id}:
+    servers: [{url: /}]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+    delete:
+      operationId: deleteDoctorArtifactSession
+      summary: Clean up a local doctor artifact session
+      tags: [root]
+      security: [{DoctorBearer: []}]
+      parameters:
+        - name: X-Grasp-Doctor-Cleanup
+          in: header
+          required: true
+          description: The cleanup credential returned when the session was created.
+          schema: {type: string}
+      responses:
+        '204':
+          description: The diagnostic session was removed.
+        '401':
+          description: Diagnostic authorization from a loopback client is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The session was not found or its cleanup credential was invalid.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The artifact service is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
   /pending-nodes:
     get:
       operationId: listPendingInboxNodes
@@ -1250,6 +1525,26 @@ paths:
         '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
         default:
           description: The workload response with the existing proxy header and cookie handling.
+    x-oai-additionalOperations:
+      CONNECT:
+        operationId: sandboxIDEProxyConnect
+        tags:
+        - sandbox
+        summary: Handle CONNECT at the mounted sandbox IDE route
+        description: The workspace session and sandbox are checked before the sandbox proxy reports a transport failure.
+        security:
+        - WorkspaceSession: []
+        responses:
+          '302':
+            $ref: '#/components/responses/SandboxProxyLogin'
+          '400':
+            $ref: '#/components/responses/SandboxTransportTextFailure'
+          '403':
+            $ref: '#/components/responses/ArtifactCrossOrigin'
+          '404':
+            $ref: '#/components/responses/SandboxTransportTextFailure'
+          '502':
+            $ref: '#/components/responses/SandboxProxyUnavailable'
   /sandbox-bridge/{id}/{path}:
     servers: [{url: /}]
     parameters:
@@ -1364,6 +1659,28 @@ paths:
         '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
         default:
           description: The workload response with the existing proxy header and cookie handling.
+    x-oai-additionalOperations:
+      CONNECT:
+        operationId: sandboxACPProxyConnect
+        tags:
+        - sandbox
+        summary: Handle CONNECT at the mounted sandbox ACP route
+        description: The workspace session and sandbox bridge are checked before the sandbox proxy reports a transport failure.
+        security:
+        - WorkspaceSession: []
+        responses:
+          '302':
+            $ref: '#/components/responses/SandboxProxyLogin'
+          '400':
+            $ref: '#/components/responses/SandboxTransportTextFailure'
+          '401':
+            $ref: '#/components/responses/IdentitySessionUnauthorized'
+          '403':
+            $ref: '#/components/responses/ArtifactCrossOrigin'
+          '404':
+            $ref: '#/components/responses/SandboxTransportTextFailure'
+          '502':
+            $ref: '#/components/responses/SandboxProxyUnavailable'
   /solo/sessions/{id}/references/search:
     get:
       operationId: searchSoloReferences
@@ -7727,6 +8044,54 @@ paths:
         '502': {$ref: '#/components/responses/ShareProxyUpstreamUnavailable'}
         '503': {$ref: '#/components/responses/ShareProxyServiceUnavailable'}
         default: {$ref: '#/components/responses/ShareProxyUpstreamResponse'}
+    x-oai-additionalOperations:
+      CONNECT:
+        operationId: proxyPublicSharePreviewConnect
+        tags:
+        - share
+        summary: Handle CONNECT at the ticketed preview route
+        description: The scoped API ticket and current preview are checked before the reverse proxy rejects the method. A reserved
+          runtime path on an active shared app returns an empty response.
+        responses:
+          '204':
+            description: A reserved runtime path on an active shared app returned no content.
+            headers:
+              Cache-Control:
+                $ref: '#/components/headers/ShareNoStore'
+              Pragma:
+                $ref: '#/components/headers/ShareNoCache'
+              Referrer-Policy:
+                $ref: '#/components/headers/ShareNoReferrer'
+              X-Content-Type-Options:
+                $ref: '#/components/headers/ShareNoSniff'
+          '401':
+            $ref: '#/components/responses/ShareProxyCredentialRejected'
+          '403':
+            $ref: '#/components/responses/ShareProxyLinkInactive'
+          '404':
+            $ref: '#/components/responses/ShareProxyTargetMissing'
+          '410':
+            $ref: '#/components/responses/ShareProxyPreviewGone'
+          '502':
+            $ref: '#/components/responses/ShareProxyUpstreamUnavailable'
+          '503':
+            description: The preview service is unavailable or its health check failed.
+            headers:
+              Cache-Control:
+                $ref: '#/components/headers/ShareNoStore'
+              Pragma:
+                $ref: '#/components/headers/ShareNoCache'
+              Referrer-Policy:
+                $ref: '#/components/headers/ShareNoReferrer'
+              X-Content-Type-Options:
+                $ref: '#/components/headers/ShareNoSniff'
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/ArtifactError'
+              text/plain:
+                schema:
+                  type: string
   /public/approvals/app/open:
     servers:
     - {url: /}
@@ -11137,6 +11502,26 @@ paths:
         '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
         '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
         default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+    x-oai-additionalOperations:
+      CONNECT:
+        operationId: proxyMountedPreviewConnect
+        tags:
+        - preview
+        summary: Handle CONNECT at the mounted preview route
+        description: The registered preview and runtime availability are checked before the reverse proxy rejects the method.
+        responses:
+          '400':
+            $ref: '#/components/responses/PreviewMountedBadPort'
+          '404':
+            $ref: '#/components/responses/PreviewMountedUnregistered'
+          '409':
+            $ref: '#/components/responses/PreviewMountedRecoveryUnavailable'
+          '410':
+            $ref: '#/components/responses/PreviewMountedGone'
+          '502':
+            $ref: '#/components/responses/PreviewMountedBadGateway'
+          '503':
+            $ref: '#/components/responses/PreviewMountedUnavailable'
   /solo/sessions:
     get:
       operationId: listSoloSessions
@@ -13152,6 +13537,481 @@ components:
         example: run
 
   schemas:
+    EngineNodeDialogue:
+      type: object
+      required: [type, runId, nodeId, iteration, epoch, seq, mode, rows, turns, busy, steerable, done]
+      properties:
+        type: {type: string, enum: [dialogue]}
+        runId: {type: string}
+        nodeId: {type: string}
+        iteration: {type: integer}
+        kind: {type: string, enum: [clarify, review]}
+        epoch: {type: integer, format: int64}
+        seq: {type: integer, format: int64}
+        mode: {type: string, enum: [full]}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/EngineNodeDialogueRow'}
+        turns:
+          type: array
+          items: {$ref: '#/components/schemas/EngineNodeDialogueTurn'}
+        orphan:
+          type: object
+          required: [runningOpId, desynced]
+          properties:
+            runningOpId: {type: string}
+            desynced: {type: boolean}
+        busy: {type: boolean}
+        steerable: {type: boolean}
+        steerPending: {type: boolean}
+        done: {type: boolean}
+        observe: {type: boolean}
+    EngineNodeDialogueRow:
+      type: object
+      required: [id, phase, rev, role, text, at]
+      properties:
+        id: {type: string}
+        phase: {type: string, enum: [running, orphan, sealed]}
+        rev: {type: integer, format: int64}
+        role: {type: string, enum: [human, agent]}
+        text: {type: string}
+        at: {type: string, description: A timestamp when recorded. Historical rows may carry an empty string.}
+        thought: {type: string}
+        streaming: {type: boolean}
+        turnId: {type: string}
+        clientMessageId: {type: string}
+        contextCommand: {type: string}
+        outcome: {$ref: '#/components/schemas/EngineNodeReplyOutcome'}
+        failureKind: {type: string, enum: [clarify_open_failed, clarify_reply_failed, clarify_session_lost, review_edit_failed, interrupted]}
+        error: {type: string}
+        execution: {$ref: '#/components/schemas/EngineNodeDialogueExecution'}
+        usage: {$ref: '#/components/schemas/EngineNodeDialogueUsage'}
+        usageByModel:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/ModelTokenUsage'}
+        durationMs: {type: integer, format: int64}
+        files:
+          type: array
+          items:
+            type: object
+            required: [artifactId, revision, name, kind, sizeBytes]
+            properties:
+              artifactId: {type: string}
+              revision: {type: integer}
+              name: {type: string}
+              kind: {type: string}
+              mimeType: {type: string}
+              sizeBytes: {type: integer}
+              caption: {type: string}
+        images:
+          type: array
+          items: {$ref: '#/components/schemas/SharePromptImage'}
+        previewShared: {type: boolean}
+        questions:
+          type: array
+          items:
+            type: object
+            required: [id, prompt, options]
+            properties:
+              id: {type: string}
+              prompt: {type: string}
+              allowMultiple: {type: boolean}
+              options:
+                type: array
+                items:
+                  type: object
+                  required: [id, label]
+                  properties:
+                    id: {type: string}
+                    label: {type: string}
+                    recommended: {type: boolean}
+                    demoHtml: {type: string}
+        forms:
+          type: array
+          items:
+            type: object
+            required: [fields]
+            properties:
+              title: {type: string}
+              fields:
+                type: array
+                nullable: true
+                items:
+                  type: object
+                  required: [name, label]
+                  properties:
+                    name: {type: string}
+                    label: {type: string}
+                    type: {type: string, enum: [text, url]}
+                    placeholder: {type: string}
+                    value: {type: string}
+                    required: {type: boolean}
+                    why: {type: string}
+        annotations:
+          type: array
+          items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
+        references:
+          type: array
+          items: {$ref: '#/components/schemas/EngineNodeSavedReference'}
+        live:
+          type: object
+          required: [sid, op]
+          properties:
+            sid: {type: string}
+            op: {$ref: '#/components/schemas/EngineNodeLiveOperation'}
+            variant: {type: integer}
+            prompt: {type: string}
+            generated: {type: boolean}
+        events:
+          type: array
+          description: Historical activity carried by the opening row of a takeover dialogue when available.
+          items: {type: object, additionalProperties: true}
+        startedAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time}
+        gateNodeId: {type: string}
+        narration: {type: string}
+        interrupted: {type: boolean}
+        handoff: {type: boolean}
+        opId: {type: string}
+        tools:
+          type: array
+          items:
+            type: object
+            required: [title]
+            properties:
+              title: {type: string}
+              status: {$ref: '#/components/schemas/EngineNodeToolStatus'}
+        parts:
+          type: array
+          items:
+            type: object
+            required: [kind]
+            properties:
+              kind: {type: string, enum: [thought, message, tool, steer]}
+              text: {type: string}
+              imageURLs: {type: array, items: {type: string}}
+              title: {type: string}
+              status: {$ref: '#/components/schemas/EngineNodeToolStatus'}
+              summary: {type: string}
+              input: {type: string}
+              output: {type: string}
+              durationMs: {type: integer, format: int64}
+    EngineNodeDialogueTurn:
+      type: object
+      required: [turnId, phase]
+      properties:
+        turnId: {type: string}
+        phase: {type: string, enum: [queued, running, orphan, ended]}
+        position: {type: integer, minimum: 0}
+        clientMessageId: {type: string}
+        outcome: {$ref: '#/components/schemas/EngineNodeReplyOutcome'}
+        error: {type: string}
+        code: {type: string}
+        autoRetryOnResume: {type: boolean}
+        runningOpId: {type: string}
+        item:
+          type: object
+          required: [id, text, images, annotations]
+          properties:
+            id: {type: string}
+            text: {type: string}
+            clientMessageId: {type: string}
+            images:
+              type: array
+              items: {$ref: '#/components/schemas/SharePromptImage'}
+            annotations:
+              type: array
+              items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
+            references:
+              type: array
+              items: {$ref: '#/components/schemas/EngineNodeSavedReference'}
+    EngineNodeDialogueExecution:
+      type: object
+      required: [agentName, backend, startedAt]
+      properties:
+        agentName: {type: string}
+        backend: {type: string}
+        configurationId: {type: string}
+        modelId: {type: string}
+        reasoningEffort: {type: string}
+        serviceTier: {type: string}
+        startedAt: {type: string, format: date-time}
+    EngineNodeDialogueUsage:
+      type: object
+      required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
+      properties:
+        inputTokens: {type: integer, format: int64}
+        outputTokens: {type: integer, format: int64}
+        cacheReadTokens: {type: integer, format: int64}
+        cacheWriteTokens: {type: integer, format: int64}
+    EngineNodeReplyOutcome:
+      type: string
+      enum: [ok, empty, failed, interrupted, dropped]
+    EngineNodeToolStatus:
+      type: string
+      enum: [pending, in_progress, completed, failed, cancelled, running]
+    EngineNodeAnnotation:
+      type: object
+      properties:
+        jsonPath: {type: string}
+        selector: {type: string}
+        url: {type: string}
+        label: {type: string}
+        note: {type: string}
+        quote: {type: string}
+        truncated: {type: boolean}
+        tagName: {type: string}
+        text: {type: string}
+        outerHTML: {type: string}
+    EngineNodeReferenceKind:
+      type: string
+      enum: [solo, github_issue, github_pr, github_discussion, artifact]
+    EngineNodeSavedReference:
+      type: object
+      required: [id, kind, target, title, createdAt]
+      properties:
+        id: {type: string}
+        kind: {$ref: '#/components/schemas/EngineNodeReferenceKind'}
+        target: {type: string}
+        title: {type: string}
+        url: {type: string}
+        anchor: {type: string}
+        messages: {type: integer}
+        state: {type: string, enum: [open, closed, merged]}
+        access: {type: string, enum: [ok, denied, unchecked]}
+        error: {type: string}
+        createdAt: {type: string, format: date-time}
+    EngineNodeReplyInput:
+      type: object
+      properties:
+        text: {type: string}
+        images:
+          type: array
+          items:
+            type: object
+            properties:
+              data: {type: string}
+              ref: {type: string}
+              mimeType: {type: string}
+              name: {type: string}
+              sizeBytes: {type: integer, format: int64}
+              history: {type: boolean}
+        annotations:
+          type: array
+          items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
+        force: {type: boolean, description: Confirms the dialogue and continues the workflow.}
+        retryLast: {type: boolean, description: Retries the previous clarification turn without adding a new human row.}
+        abortRunning: {type: boolean, description: Stops an orphan sandbox turn before a forced confirmation.}
+        clientMessageId: {type: string, maxLength: 64, description: Empty or a client-generated UUID.}
+        references:
+          type: array
+          items:
+            type: object
+            required: [kind, target]
+            properties:
+              kind: {$ref: '#/components/schemas/EngineNodeReferenceKind'}
+              target: {type: string}
+              revision: {type: integer, description: Zero or omitted selects the latest revision of an artifact.}
+        live: {$ref: '#/components/schemas/EngineNodeLiveRequest'}
+        liveCtx:
+          type: object
+          nullable: true
+          description: The current Live variant referred to by an ordinary message.
+          properties:
+            sid: {type: string}
+            current: {type: integer}
+            params: {type: object, additionalProperties: true}
+    EngineNodeLiveOperation:
+      type: string
+      enum: [generate, insert, steer, refine, accept, discard, mount_failed]
+    EngineNodeLiveRequest:
+      type: object
+      nullable: true
+      required: [op, sid]
+      properties:
+        op: {$ref: '#/components/schemas/EngineNodeLiveOperation'}
+        sid: {type: string}
+        scope: {type: string, enum: ['', page]}
+        action: {type: string}
+        prompt: {type: string}
+        count: {type: integer}
+        element:
+          type: object
+          nullable: true
+          properties:
+            selector: {type: string}
+            tagName: {type: string}
+            id: {type: string}
+            classes: {type: array, items: {type: string}}
+            text: {type: string}
+            outerHTML: {type: string}
+            styles: {type: object, additionalProperties: {type: string}}
+        url: {type: string}
+        position: {type: string, enum: ['', before, after]}
+        variant: {type: integer}
+        params: {type: object, additionalProperties: true}
+        notes: {type: array, items: {type: string}}
+        marks:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: {type: string, enum: [draw, note]}
+              points:
+                type: array
+                items:
+                  type: object
+                  required: [x, y]
+                  properties:
+                    x: {type: number, format: double}
+                    y: {type: number, format: double}
+              text: {type: string}
+              targets:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    selector: {type: string}
+                    text: {type: string}
+        error: {type: string}
+        auto: {type: boolean}
+        replace: {type: boolean}
+    EngineNodeTurnAcknowledged:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [ok]}
+        producerNodeId: {type: string, description: The upstream node when cancelling an approval gate's review.}
+    EngineNodeReplyResult:
+      oneOf:
+        - {$ref: '#/components/schemas/EngineNodeTurnAcknowledged'}
+        - type: object
+          required: [status, waiting]
+          properties:
+            status: {type: string, enum: [accepted]}
+            waiting: {type: integer, minimum: 0, description: Queued turns after the request. Zero is present when a turn is active.}
+            producerNodeId: {type: string, description: The upstream node for an approval gate's review.}
+        - type: object
+          required: [status, live]
+          properties:
+            status: {type: string, enum: [accepted]}
+            live:
+              allOf:
+                - {$ref: '#/components/schemas/PreviewLiveSession'}
+                - type: object
+                  required: [runId, nodeId]
+                  properties:
+                    runId: {type: string}
+                    nodeId: {type: string}
+                    mountAutoReported: {type: boolean}
+    EngineNodeReplyConflict:
+      allOf:
+        - {$ref: '#/components/schemas/ArtifactError'}
+        - type: object
+          properties:
+            runningOpId: {type: string}
+            desynced: {type: boolean}
+            autoRetryOnResume: {type: boolean}
+            clientMessageId: {type: string}
+            dropped:
+              type: object
+              description: A reply that never started because the clarification visit ended.
+              properties:
+                text: {type: string}
+                attachments:
+                  type: array
+                  items: {$ref: '#/components/schemas/SharePromptImage'}
+                annotations:
+                  type: array
+                  items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
+    EngineNodeTakeoverResult:
+      type: object
+      required: [status, runId, nodeId, iteration, mode, state]
+      properties:
+        status: {type: string, enum: [taken_over, already_manual]}
+        runId: {type: string}
+        nodeId: {type: string}
+        iteration: {type: integer}
+        mode: {type: string, enum: [manual]}
+        state: {type: string, enum: [stopping, waiting_human]}
+    EngineNodeTakeoverConflict:
+      allOf:
+        - {$ref: '#/components/schemas/ArtifactError'}
+        - type: object
+          required: [current]
+          properties:
+            current:
+              type: object
+              required: [runStatus]
+              properties:
+                runStatus: {type: string, enum: ['', queued, running, waiting_human, completed, failed, cancelled]}
+                nodeId: {type: string}
+                iteration: {type: integer}
+                mode: {type: string, enum: [auto, manual]}
+    EngineNodeUnavailable:
+      allOf:
+        - {$ref: '#/components/schemas/ArtifactError'}
+        - type: object
+          properties:
+            status: {type: string, enum: [shutting_down]}
+            grace_remaining_seconds: {type: integer}
+    RootReadinessReady:
+      type: object
+      required: [status, ready, vnc_preview]
+      properties:
+        status: {type: string, enum: [ok]}
+        ready: {type: boolean, enum: [true]}
+        vnc_preview: {type: boolean}
+        commit:
+          type: string
+          description: The abbreviated build commit when available.
+    RootReadinessUnavailable:
+      oneOf:
+        - type: object
+          required: [status, ready, message]
+          properties:
+            status: {type: string, enum: [db_error]}
+            ready: {type: boolean, enum: [false]}
+            message: {type: string}
+        - type: object
+          required: [status, ready, message, grace_remaining_seconds]
+          properties:
+            status: {type: string, enum: [shutting_down]}
+            ready: {type: boolean, enum: [false]}
+            message: {type: string}
+            grace_remaining_seconds: {type: integer, minimum: 0}
+    RootLiveness:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [alive]}
+    RootWorkspaceMaintenanceStatus:
+      type: object
+      nullable: true
+      description: The assembled server supplies the four listed fields. The handler preserves additional fields and null values returned by the registered callback.
+      additionalProperties: true
+      properties:
+        draining: {type: boolean}
+        workflowDrivers: {type: integer, minimum: 0}
+        soloTurns: {type: integer, minimum: 0}
+        safeToStop: {type: boolean}
+    RootWorkspaceMaintenanceConflict:
+      allOf:
+        - $ref: '#/components/schemas/ArtifactError'
+        - type: object
+          required: [status]
+          properties:
+            status: {$ref: '#/components/schemas/RootWorkspaceMaintenanceStatus'}
+    RootDoctorArtifactSession:
+      type: object
+      required: [id, run_a, token_a, run_b, token_b, cleanup_token]
+      properties:
+        id: {type: string, format: uuid}
+        run_a: {type: string}
+        token_a: {type: string}
+        run_b: {type: string}
+        token_b: {type: string}
+        cleanup_token: {type: string, format: uuid}
     TokenPricingTable:
       type: object
       required: [currency, models]

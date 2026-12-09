@@ -104,3 +104,11 @@ case "$status" in
     exit "$status"
     ;;
 esac
+
+# The fixed-method comparison omits OpenAPI 3.0 additional operations.
+"$bin" flatten "${tmp}/base.yaml" --allow-external-refs=false --format json > "${tmp}/base.json"
+"$bin" flatten "${tmp}/candidate.yaml" --allow-external-refs=false --format json > "${tmp}/candidate.json"
+python3 -I "${script_dir}/oasdiff-connect.py" "${tmp}/base.json" "${tmp}/candidate.json" "${tmp}/connect.json"
+if [[ -s "${tmp}/connect.json" ]]; then
+  "$bin" validate "${tmp}/connect.json" --allow-external-refs=false
+fi

@@ -1,16 +1,1 @@
-{
-  "CONNECT /preview/{runId}/{nodeId}/{port}/{path}": "Existing Gin Any proxy method. OpenAPI 3.0.3 has no CONNECT operation field. Tracked by #1473.",
-  "CONNECT /public/approvals/preview-api/{ticket}/{path}": "Existing Gin Any proxy method. OpenAPI 3.0.3 has no CONNECT operation field. Tracked by #1473.",
-  "CONNECT /sandbox-bridge/{id}/{path}": "Existing Gin Any proxy method. OpenAPI 3.0.3 has no CONNECT operation field. Tracked by #1473.",
-  "CONNECT /sandbox/{id}/{path}": "Existing Gin Any proxy method. OpenAPI 3.0.3 has no CONNECT operation field. Tracked by #1473.",
-  "DELETE /_internal/doctor/artifact-sessions/{id}": "Existing root route. Document its HTTP contract as tracked by #1473.",
-  "GET /api/health": "Existing root route. Document its HTTP contract as tracked by #1473.",
-  "GET /api/live": "Existing root route. Document its HTTP contract as tracked by #1473.",
-  "GET /api/runs/{id}/nodes/{nodeId}/dialogue": "Existing engine route. Document its HTTP contract as tracked by #1473.",
-  "GET /api/workspace/maintenance": "Existing root route. Document its HTTP contract as tracked by #1473.",
-  "POST /_internal/doctor/artifact-sessions": "Existing root route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/runs/{id}/nodes/{nodeId}/cancel": "Existing engine route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/runs/{id}/nodes/{nodeId}/reply": "Existing engine route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/runs/{id}/nodes/{nodeId}/takeover": "Existing engine route. Document its HTTP contract as tracked by #1473.",
-  "POST /api/workspace/maintenance": "Existing root route. Document its HTTP contract as tracked by #1473."
-}
+{}

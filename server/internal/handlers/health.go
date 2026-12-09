@@ -48,16 +48,26 @@ func bearer(h string) string {
 	return strings.TrimSpace(h)
 }
 
+type serverProbeResponse struct {
+	Status                models.ServerProbeStatus `json:"status"`
+	Ready                 *bool                    `json:"ready,omitempty"`
+	VNCPreview            *bool                    `json:"vnc_preview,omitempty"`
+	Commit                string                   `json:"commit,omitempty"`
+	Message               string                   `json:"message,omitempty"`
+	GraceRemainingSeconds *int                     `json:"grace_remaining_seconds,omitempty"`
+}
+
 // Health is the readiness probe. During shutdown it returns 503 with grace info;
 // an unreadable database also returns 503 so the pod is taken out of service.
 func (h *Handlers) Health(c *gin.Context) {
+	ready := false
+	response := serverProbeResponse{Ready: &ready}
 	if h.Shutdown != nil && h.Shutdown.IsDraining() {
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			"status":                  "shutting_down",
-			"ready":                   false,
-			"message":                 "server is shutting down and not accepting new requests",
-			"grace_remaining_seconds": h.Shutdown.GraceRemainingSeconds(),
-		})
+		grace := h.Shutdown.GraceRemainingSeconds()
+		response.Status = models.ServerProbeStatusShuttingDown
+		response.Message = "server is shutting down and not accepting new requests"
+		response.GraceRemainingSeconds = &grace
+		c.JSON(http.StatusServiceUnavailable, response)
 		return
 	}
 	if h.Runs != nil {
@@ -66,24 +76,23 @@ func (h *Handlers) Health(c *gin.Context) {
 		cancel()
 		if err != nil {
 			_ = c.Error(err)
-			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"status":  "db_error",
-				"ready":   false,
-				"message": "database unavailable: " + err.Error(),
-			})
+			response.Status = models.ServerProbeStatusDatabaseError
+			response.Message = "database unavailable: " + err.Error()
+			c.JSON(http.StatusServiceUnavailable, response)
 			return
 		}
 	}
-	body := gin.H{"status": apiStatusOK, "ready": true, "vnc_preview": h.Browser != nil}
-	if sha := version.ShortSHA(); sha != "" {
-		body["commit"] = sha
-	}
-	c.JSON(http.StatusOK, body)
+	ready = true
+	vncPreview := h.Browser != nil
+	response.Status = models.ServerProbeStatusReady
+	response.VNCPreview = &vncPreview
+	response.Commit = version.ShortSHA()
+	c.JSON(http.StatusOK, response)
 }
 
 // Live is the liveness probe: always 200 while the process is up.
 func (h *Handlers) Live(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "alive"})
+	c.JSON(http.StatusOK, serverProbeResponse{Status: models.ServerProbeStatusAlive})
 }
 
 // PlatformStatus returns the shell StatusMetrics (Auth-protected via /api group).

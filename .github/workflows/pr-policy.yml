@@ -59,4 +59,7 @@ jobs:
           trap 'rm -r -- "$tools_dir"' EXIT
           git show "${oasdiff_ref}:.github/scripts/oasdiff.sh" > "$tools_dir/oasdiff.sh"
           git show "${oasdiff_ref}:.github/scripts/retry-network.sh" > "$tools_dir/retry-network.sh"
+          if git cat-file -e "${oasdiff_ref}:.github/scripts/oasdiff-connect.py" 2>/dev/null; then
+            git show "${oasdiff_ref}:.github/scripts/oasdiff-connect.py" > "$tools_dir/oasdiff-connect.py"
+          fi
           bash "$tools_dir/oasdiff.sh" "$PR_BASE" "$PR_CANDIDATE"
