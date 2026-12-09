@@ -70,6 +70,10 @@ The resident service owns the live connection registry, activity counters and
 the per-resident locks. Persisted guest identity, recovery points and archives
 remain in the [Sandbox record store](../sandbox/MODULE.md).
 
+The composition root reconciles residents before starting `resident.Sweeper`.
+The first sweep follows a 30-second interval. Draining cancels the sweep under
+the existing Sandbox lifetime.
+
 ## Tests
 
 Run `go test ./internal/sandboxops/...` from `server/`.

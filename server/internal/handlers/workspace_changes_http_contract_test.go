@@ -167,8 +167,8 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
 	module := workspacechangestest.NewModule(hn.db)
 	hn.h.Changes = module.Reader()
-	hn.h.Sbx.SetWorkspaceChanges(module.Bind)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.sandboxService().SetWorkspaceChanges(module.Bind)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	seedWorkspaceChangesHTTPContract(t, hn)
 
 	captures := 0

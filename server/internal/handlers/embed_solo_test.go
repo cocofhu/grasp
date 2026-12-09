@@ -163,7 +163,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 
 func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 
 	sb := models.Sandbox{
@@ -218,7 +218,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	// A provider pause publishes a status frame while the Solo session stays running.
 	hn.fg.SetStatus(sb.Name, "stopped")
-	hn.h.Sbx.ReleaseVanishedSoloSandboxes(t.Context())
+	hn.sandboxService().ReleaseVanishedSoloSandboxes(t.Context())
 	requireFrame("status")
 
 	replacement := models.Sandbox{
@@ -233,7 +233,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	}
 	hn.fg.SetStatus(sb.Name, "running")
 	hn.fg.SetStatus(replacement.Name, "stopped")
-	hn.h.Sbx.ReleaseVanishedSoloSandboxes(t.Context())
+	hn.sandboxService().ReleaseVanishedSoloSandboxes(t.Context())
 
 	_ = socket.SetReadDeadline(time.Now().Add(3 * time.Second))
 	_, _, err = socket.ReadMessage()

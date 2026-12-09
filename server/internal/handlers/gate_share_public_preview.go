@@ -34,7 +34,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketTicket) {
 		return
 	}
-	if h.GateShare == nil || h.GateShareTickets == nil {
+	if h.ShareApprovals == nil || h.GateShareTickets == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewTicketUnavailable, "Preview tickets are unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -62,7 +62,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	lookup, st, err := h.GateShare.Approval.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
 	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
@@ -123,7 +123,7 @@ func publicTicketPurpose(p gateshare.PublicPreview, requested shareapi.PreviewPu
 // desktop, the same screen signed-in viewers see (no Session).
 func (h *Handlers) PublicPreviewVNC(c *gin.Context) {
 	applyPublicSecurityHeaders(c)
-	if h.GateShare == nil || h.GateShareTickets == nil || h.Browser == nil || h.Preview == nil {
+	if h.ShareApprovals == nil || h.GateShareTickets == nil || h.Browser == nil || h.Preview == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.DesktopPreviewUnavailable, "vnc preview disabled", nil))
 		return
 	}
@@ -191,7 +191,7 @@ func publicVncMsgAllowed(m vncClientMsg) bool {
 // Must remain embeddable in same-origin public-page iframes (no DENY / frame-ancestors none).
 func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 	applyPublicPreviewAPIHeaders(c)
-	if h.GateShare == nil || h.GateShareTickets == nil || h.MCP == nil || h.Preview == nil {
+	if h.ShareApprovals == nil || h.GateShareTickets == nil || h.MCP == nil || h.Preview == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewUnavailable, "preview unavailable", nil))
 		return
 	}
@@ -309,11 +309,13 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 
 func (h *Handlers) watchSharedAppProxy(ctx context.Context, stop context.CancelFunc, claims *shareapi.PreviewTicket) {
 	defer stop()
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := h.tickers.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-ticker.Done():
 			return
 		case <-ticker.C:
 			if link, _ := h.activeAppPreviewTicket(ctx, claims); link == nil {
@@ -352,10 +354,10 @@ func (h *Handlers) publicTicketLinkActive(ctx context.Context, tokenHash string)
 }
 
 func (h *Handlers) activePreviewLink(ctx context.Context, tokenHash string) *shareapi.Link {
-	if h.GateShare == nil || strings.TrimSpace(tokenHash) == "" {
+	if h.ShareApprovals == nil || strings.TrimSpace(tokenHash) == "" {
 		return nil
 	}
-	link, err := h.GateShare.Approval.LoadLinkByTokenHash(ctx, tokenHash)
+	link, err := h.ShareApprovals.LoadLinkByTokenHash(ctx, tokenHash)
 	if err != nil || link == nil || link.UsedAt != nil || link.RevokedAt != nil || !time.Now().Before(link.ExpiresAt) {
 		return nil
 	}
@@ -368,11 +370,13 @@ func (h *Handlers) watchPublicPreviewLink(
 	closeFn func() error,
 	done <-chan struct{},
 ) {
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := h.tickers.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-done:
+			return
+		case <-ticker.Done():
 			return
 		case <-ticker.C:
 			if h.publicTicketLinkActive(context.Background(), tokenHash) {

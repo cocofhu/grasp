@@ -18,11 +18,11 @@ import (
 
 func TestM4SoloSocketContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chatter := &m4SoloSocketChatter{begin: make(chan m4SoloSocketCall, 1)}
-	hn.h.Solo.SetChatterForTest(chatter)
-	hn.h.Solo.SetModelAlignerForTest(m4SoloQueueModelAligner{})
+	hn.soloService().SetChatterForTest(chatter)
+	hn.soloService().SetModelAlignerForTest(m4SoloQueueModelAligner{})
 	sandbox := models.Sandbox{
 		Name: "m4-solo-socket", RunID: "m4-solo-socket-run", ThreadID: "m4-solo-socket-session",
 		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,

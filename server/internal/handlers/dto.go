@@ -349,7 +349,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 	if len(r.Repos) > 0 {
 		out["repos"] = r.Repos
 	}
-	if g, ok := h.Runs.PendingGate(r.ID); ok {
+	if g, ok := h.Runs.PendingGateDetail(r.ID); ok {
 		gateDTO := gin.H{
 			"runId": g.RunID, "nodeId": g.NodeID, "iteration": g.Iteration, "workflowId": g.WorkflowID, "workflowName": g.WorkflowName,
 			"title": g.Title, "bodyMd": g.BodyMd, "actions": g.Actions, "form": g.Form,

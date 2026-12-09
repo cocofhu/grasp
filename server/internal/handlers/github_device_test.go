@@ -45,7 +45,7 @@ func TestGitHubDeviceRoutesDisabled(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"enabled":false`) {
 		t.Fatalf("status=%d %s", w.Code, w.Body.String())
 	}
-	hn.h.GitHubDevice = credential.NewGitHubDeviceFlow(hn.h.Credentials, func() string { return "" })
+	hn.h.GitHubDevice = credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "" })
 	for _, req := range []struct{ method, path string }{
 		{http.MethodPost, "/api/workspace/credentials/github/device"},
 		{http.MethodPost, "/api/workspace/credentials/github/device/ghd-x/poll"},
@@ -63,7 +63,7 @@ func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	gh := newDeviceGitHub(t, &authorized)
-	svc := credential.NewGitHubDeviceFlow(hn.h.Credentials, func() string { return "cid" })
+	svc := credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "cid" })
 	svc.SetBaseURLs(gh.URL, gh.URL)
 	hn.h.GitHubDevice = svc
 
@@ -119,7 +119,7 @@ func TestGitHubDeviceRoutesSavesCredentialWithoutLeakingToken(t *testing.T) {
 	var authorized atomic.Bool
 	authorized.Store(true)
 	gh := newDeviceGitHub(t, &authorized)
-	svc := credential.NewGitHubDeviceFlow(hn.h.Credentials, func() string { return "cid" })
+	svc := credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "cid" })
 	svc.SetBaseURLs(gh.URL, gh.URL)
 	now := time.Now()
 	svc.SetClock(func() time.Time { return now })

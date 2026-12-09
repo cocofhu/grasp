@@ -15,7 +15,7 @@ import (
 func (c *ACPClient) WaitBridgeKnown(ctx context.Context, wait time.Duration) (BridgeState, bool) {
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
-	tick := time.NewTicker(50 * time.Millisecond)
+	tick := c.pollingTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		if st := c.BridgeState(); st.Known {
@@ -52,7 +52,7 @@ func (c *ACPClient) AwaitTurn(ctx context.Context, opID string) error {
 	idleC, idleReset, idleStop := newIdleWatch(watch)
 	defer func() { idleStop() }()
 	// prompt_done can precede acquireReader; the queue_state mirror updates even without readers.
-	tick := time.NewTicker(time.Second)
+	tick := c.pollingTicker(time.Second)
 	defer tick.Stop()
 	for {
 		select {

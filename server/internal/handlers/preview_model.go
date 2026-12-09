@@ -124,7 +124,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 }
 
 func (h *Handlers) SoloEmbedModelCatalog(c *gin.Context) {
-	row, err := h.Solo.Require(c.Param("id"), c.GetString(soloEmbedUserKey))
+	row, err := h.Solo.SessionRecord(c.Param("id"), c.GetString(soloEmbedUserKey))
 	if err != nil {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return
@@ -250,11 +250,11 @@ func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb sandboxapi.PreviewBi
 		if h.Solo == nil {
 			return visitmodel.VisitModelChoice{}, errSoloUnavailable
 		}
-		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
+		row, tiers, err := h.Solo.PreviewModelContext(sb.ThreadID, link.CreatedBy)
 		if err != nil {
 			return visitmodel.VisitModelChoice{}, err
 		}
-		return soloPreviewModel(solorecords.PresentSession(row), h.Solo.ServiceTiers(row)), nil
+		return soloPreviewModel(row, tiers), nil
 	}
 	return h.VisitModels.Get(link.RunID, link.NodeID, link.Iteration)
 }

@@ -27,7 +27,7 @@ func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 		writeError(c, errEmbedUnavailable)
 		return
 	}
-	sb, err := h.Solo.ResourceSandbox(c.Param("id"), user)
+	sb, err := h.Solo.SandboxResources(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return

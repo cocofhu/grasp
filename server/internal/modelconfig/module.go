@@ -11,6 +11,21 @@ import (
 	"gorm.io/gorm"
 )
 
+// Module exposes model routing and configuration to the server.
+type Module struct {
+	Connections    api.Connections
+	Configurations api.Configurations
+}
+
+func New(db *gorm.DB) *Module {
+	return &Module{Connections: NewConnections(db), Configurations: NewConfigurations(db)}
+}
+
+// Start and Stop participate in the server lifecycle for request-scoped work.
+func (*Module) Start() {}
+
+func (*Module) Stop() {}
+
 func NewConnections(db *gorm.DB) api.Connections {
 	return app.NewModelConnectionService(store.New(db), credential.New(db, nil))
 }

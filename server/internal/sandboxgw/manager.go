@@ -1139,6 +1139,9 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 // pre-authenticated with the sandbox token when the bridge requires it.
 func (s *Sandbox) ACP(language lang.Tag) *ACPClient {
 	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithLanguage(language)
+	if s.mgr != nil && s.mgr.gw != nil {
+		c.WithPollingTimers(&s.mgr.gw.connectionTimers.ticks)
+	}
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)
 	}

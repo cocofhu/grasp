@@ -20,14 +20,14 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 	if err := oldQueue.Save("solo", recoverID, []chatsession.PendingTurn{{ID: "old-pending", Payload: json.RawMessage(`{"Text":"original"}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chat := &m4SoloSubmitChatter{
 		m4SoloQueueChatter: m4SoloQueueChatter{started: make(chan struct{}, 1)},
 		steered:            make(chan string, 2),
 	}
-	hn.h.Solo.SetChatterForTest(chat)
-	hn.h.Solo.SetModelAlignerForTest(m4SoloQueueModelAligner{})
+	hn.soloService().SetChatterForTest(chat)
+	hn.soloService().SetModelAlignerForTest(m4SoloQueueModelAligner{})
 	sbx := models.Sandbox{
 		Name: "m4-solo-submit", RunID: "m4-solo-submit-run", ThreadID: "m4-solo-submit-session",
 		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,

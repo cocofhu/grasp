@@ -16,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/solo"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
@@ -211,7 +210,7 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sb, err := h.Solo.ResourceSandbox(c.Param("id"), user)
+	sb, err := h.Solo.SandboxResources(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -228,7 +227,7 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 				artifacts = append(artifacts, a)
 			}
 		}
-		if sb.Status == models.SandboxStatusRunning {
+		if sb.Running {
 			preview = h.activePreview(sb.RunID, "solo")
 		}
 	}
@@ -248,12 +247,12 @@ func (h *Handlers) PatchSoloSession(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	row, err := h.Solo.Rename(c.Param("id"), user, body.Title)
+	row, err := h.Solo.RenameSession(c.Param("id"), user, body.Title)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, solo.PresentSession(row))
+	c.JSON(http.StatusOK, row)
 }
 
 type keepAliveBody struct {
@@ -430,12 +429,12 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 		c.JSON(http.StatusOK, soloflowhttp.MessagePage(page))
 		return
 	}
-	rows, err := h.Solo.Messages(c.Param("id"), user)
+	rows, err := h.Solo.Transcript(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, solo.PresentMessages(rows))
+	c.JSON(http.StatusOK, rows)
 }
 
 // GetSoloEnv handles GET /api/solo/sessions/:id/env.
@@ -654,7 +653,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 	writeDone := make(chan struct{})
 	go func() {
 		defer close(writeDone)
-		ping := time.NewTicker(soloPingPeriod)
+		ping := h.tickers.NewTicker(soloPingPeriod)
 		defer ping.Stop()
 		pumpChatSubscription(conn, ch, func(v any) error {
 			if sandboxID != 0 {
@@ -664,7 +663,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 				}
 			}
 			return writeChatJSON(conn, v)
-		}, ping.C)
+		}, ping.C, ping.Done())
 	}()
 
 	for {

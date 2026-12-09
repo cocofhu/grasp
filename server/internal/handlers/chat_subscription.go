@@ -21,7 +21,7 @@ func writeChatJSON(conn *websocket.Conn, v any) error {
 // pumpChatSubscription 在订阅结束或写失败时关闭 WebSocket，使主读循环退出。
 // 数据写在独立 goroutine 中进行：订阅 channel 关闭时即使写调用尚未返回，pump
 // 也会关闭连接并退出，避免慢订阅把重连一直卡在阻塞写上。
-func pumpChatSubscription(conn *websocket.Conn, ch <-chan chatsession.Event, write func(any) error, ping <-chan time.Time) {
+func pumpChatSubscription(conn *websocket.Conn, ch <-chan chatsession.Event, write func(any) error, ping <-chan time.Time, stop <-chan struct{}) {
 	defer func() { _ = conn.Close() }()
 	var pending []chatsession.Event
 	var writing chan error
@@ -40,6 +40,8 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan chatsession.Event, wri
 		}
 		if writing != nil {
 			select {
+			case <-stop:
+				return
 			case err := <-writing:
 				writing = nil
 				_ = conn.SetWriteDeadline(time.Time{})
@@ -55,6 +57,8 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan chatsession.Event, wri
 			continue
 		}
 		select {
+		case <-stop:
+			return
 		case ev, ok := <-ch:
 			if !ok {
 				return
