@@ -78,6 +78,7 @@ class MatrixContracts(unittest.TestCase):
             (output/'codex-fast-report.json').write_text(json.dumps(report))
             (output/'probe.log').write_text('native probe completed\n')
             (output/'codex-fast-runtime.log').write_text('runtime completed\n')
+            (output/'codex-fast-processes.log').write_text('after runtime stop: none\n')
             self.assertEqual(runner.load_codex_fast_report(output), report)
             private = output/'codex-home'/'tmp'/'arg0-linux'
             private.mkdir(parents=True, mode=0o700)

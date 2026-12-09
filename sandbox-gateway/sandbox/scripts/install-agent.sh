@@ -28,7 +28,12 @@ retry() {
   done
 }
 
-npm_global() { retry 3 npm install -g "$@"; }
+# 镜像源同步新发布的依赖可能滞后（ETARGET），最后改用官方源装一次；镜像内默认源不变。
+npm_global() {
+  retry 3 npm install -g "$@" && return 0
+  log "改用官方 npm 源重试：$*"
+  npm install -g --registry https://registry.npmjs.org "$@"
+}
 
 # curl_install <url> <shell> —— 官方 `curl | sh` 安装脚本。子 shell 不继承 pipefail，
 # 下载失败时 sh 读到空输入也会返回 0，所以显式开 pipefail，装完再由调用方校验二进制。

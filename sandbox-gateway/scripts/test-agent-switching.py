@@ -94,7 +94,7 @@ def load_codex_fast_report(output):
     # Only bounded diagnostic logs and the result report may be published.
     # Native CLI homes contain private, container-owned state which the
     # unprivileged CI artifact uploader cannot traverse.
-    allowed = {'probe.log', 'codex-fast-runtime.log', 'codex-fast-report.json'}
+    allowed = {'probe.log', 'codex-fast-runtime.log', 'codex-fast-report.json', 'codex-fast-processes.log', 'codex-fast-model-report.json'}
     for artifact in output.iterdir():
         if artifact.name not in allowed or artifact.is_symlink() or not artifact.is_file():
             raise AssertionError('Codex Fast artifacts must contain only report/log files; private CLI state must stay outside the artifact directory')
