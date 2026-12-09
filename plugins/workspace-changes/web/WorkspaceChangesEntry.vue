@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import WorkspaceChangesDialog from './WorkspaceChangesDialog.vue'
-import { workspaceChangesClient, type WorkspaceChangesTarget, type WorkspaceChangesView } from '@/lib/api/clients/workspaceChangesClient'
+import { workspaceChangesClient, type WorkspaceChangesTarget, type WorkspaceChangesView } from './workspaceChangesClient'
 
 const props = defineProps<{
   target: WorkspaceChangesTarget

@@ -190,7 +190,7 @@ if touched 'server/*' 'plugins/*/server/*' 'codingtools/*' 'plugins.yaml' 'plugi
   fi
 fi
 
-if touched 'plugins/*/server/*' 'server/internal/reference/*'; then
+if touched 'plugins/*/server/*' 'server/internal/reference/*' 'server/internal/workspacechanges/api/*'; then
   for plugin_dir in plugins/*/server; do
     [[ -f "$plugin_dir/go.mod" ]] || continue
     go_module "$plugin_dir" "$plugin_dir"

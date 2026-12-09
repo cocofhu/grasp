@@ -5,11 +5,13 @@ package main
 import (
 	"github.com/cocofhu/grasp/internal/plugin"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
+	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
 // featurePlugins lists the server plugins selected by the build manifest, in manifest order.
 func featurePlugins() []plugin.Plugin {
 	return []plugin.Plugin{
 		feature_reference.Plugin(),
+		feature_workspace_changes.Plugin(),
 	}
 }

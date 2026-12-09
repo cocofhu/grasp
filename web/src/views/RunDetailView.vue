@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
-import { workspaceChangesToolbarEntry } from '@/components/changes/workspaceChangesToolbar'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
@@ -257,8 +256,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
   const current = run.value
   return {
     surface: 'run-detail',
-    widgets: [workspaceChangesToolbarEntry],
-    workspaceChanges: current?.repos?.length ? {
+    workspace: current?.repos?.length ? {
       target: {
         kind: 'run',
         id: current.id,
