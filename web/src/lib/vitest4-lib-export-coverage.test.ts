@@ -7,8 +7,25 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const loaders = import.meta.glob('@/lib/**/*.ts')
 
+// Helpers called with dummy args schedule timers (for example the 240 ms theme
+// motion cleanup) that would otherwise run after the environment tears down.
+const pendingTimers = new Set<ReturnType<typeof setTimeout>>()
+
 describe('lib export smoke coverage (vitest 4 remapping)', () => {
   beforeAll(() => {
+    const realSetTimeout = globalThis.setTimeout
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      callback: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
+      const handle = realSetTimeout(() => {
+        pendingTimers.delete(handle)
+        callback(...args)
+      }, delay)
+      pendingTimers.add(handle)
+      return handle
+    }) as typeof setTimeout)
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ items: [] }), { status: 200 })),
@@ -23,6 +40,9 @@ describe('lib export smoke coverage (vitest 4 remapping)', () => {
   })
 
   afterAll(() => {
+    for (const handle of pendingTimers) clearTimeout(handle)
+    pendingTimers.clear()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
