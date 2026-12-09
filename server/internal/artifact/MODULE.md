@@ -20,18 +20,17 @@ See the [module manifest](../../modules.json). This phase uses the existing tabl
 
 ## Public API
 
-[Service contract](api/service.go), [DTOs](api/types.go), [delivery queries](api/delivery_query.go), and [reference queries](api/references.go). `New` wires the database implementation. `API()` provides the service contract and `MCPStore()` adapts existing MCP calls. Artifact REST handlers and shared file responses live in [httpapi](httpapi/).
+[Service contract](api/service.go), [DTOs](api/types.go), [delivery queries](api/delivery_query.go), and [reference queries](api/references.go). `New` wires the database implementation. `API()` provides the service contract. MCP assembles its adapters from the public contracts. Artifact REST handlers and shared file responses live in [httpapi](httpapi/).
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
-- `mcp`
 - `run`
 - `workflow`
 <!-- END GENERATED: allowed dependencies -->
 
-See the [module manifest](../../modules.json) for the existing MCP artifact rules and interactions with Preview, Run, and Workflow. File saves and delivery use their existing transaction boundaries. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
+See the [module manifest](../../modules.json) for the dependencies. [Artifact names](api/names.go) defines the filename and kind rules used by storage and MCP. File saves and delivery use their existing transaction boundaries. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
 
 ## Invariants
 

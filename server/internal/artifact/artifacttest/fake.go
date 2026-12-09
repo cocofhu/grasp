@@ -18,7 +18,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -158,7 +157,7 @@ func importKind(name, media string) models.ArtifactKind {
 	case strings.HasPrefix(media, "text/"), media == "application/json":
 		switch strings.ToLower(filepath.Ext(name)) {
 		case ".md", ".markdown", ".json", ".yaml", ".yml", ".html", ".htm":
-			return models.ArtifactKind(mcp.InferWriteArtifactKind(name))
+			return models.ArtifactKind(api.InferWriteArtifactKind(name))
 		default:
 			return models.ArtifactKindText
 		}
@@ -172,7 +171,7 @@ func (f *Fake) SaveFile(ctx context.Context, runID, nodeID, name, sessionID stri
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
 		return api.Artifact{}, errors.New("invalid artifact name")
 	}
-	if _, reserved := mcp.ExpectedKindForReservedName(name); reserved {
+	if _, reserved := api.ExpectedKindForReservedName(name); reserved {
 		return api.Artifact{}, errors.New("reserved contract artifacts must use their existing artifact tools")
 	}
 	if err := ctx.Err(); err != nil {
@@ -235,7 +234,7 @@ func (f *Fake) SaveFile(ctx context.Context, runID, nodeID, name, sessionID stri
 }
 
 func visible(row *storedArtifact) (api.Artifact, bool) {
-	if row == nil || mcp.IsFeedbackArtifactName(row.live.record.Name) {
+	if row == nil || api.IsFeedbackArtifactName(row.live.record.Name) {
 		return api.Artifact{}, false
 	}
 	return row.live.record, true
@@ -263,8 +262,8 @@ func (f *Fake) ByRun(_ context.Context, runID string) []api.Artifact {
 	defer f.mu.RUnlock()
 	rows := make([]api.Artifact, 0)
 	for key, item := range f.byName {
-		if key.runID != runID || key.name == mcp.FeedbackIndexArtifactName ||
-			strings.HasPrefix(strings.ToLower(key.name), mcp.FeedbackArtifactPrefix) {
+		if key.runID != runID || key.name == api.FeedbackIndexArtifactName ||
+			strings.HasPrefix(strings.ToLower(key.name), api.FeedbackArtifactPrefix) {
 			continue
 		}
 		row := item.live.record

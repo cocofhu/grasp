@@ -1,20 +1,24 @@
-package artifact
+package mcp
 
 import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/mcp"
 )
 
 type mcpStore struct {
 	service api.Service
 }
 
+// NewArtifactStore adapts the artifact service to MCP storage calls.
+func NewArtifactStore(service api.Service) Store {
+	return mcpStore{service: service}
+}
+
 var (
-	_ mcp.Store           = mcpStore{}
-	_ mcp.StampStore      = mcpStore{}
-	_ mcp.ArtifactDeleter = mcpStore{}
+	_ Store           = mcpStore{}
+	_ StampStore      = mcpStore{}
+	_ ArtifactDeleter = mcpStore{}
 )
 
 func (s mcpStore) Save(runID, nodeID, name, kind, content string) (string, error) {
@@ -25,16 +29,14 @@ func (s mcpStore) Get(runID, name string) (string, bool) {
 	return s.service.Get(context.Background(), runID, name)
 }
 
-func (s mcpStore) List(runID string) []mcp.ArtifactInfo {
+func (s mcpStore) List(runID string) []ArtifactInfo {
 	items := s.service.List(context.Background(), runID)
-	out := make([]mcp.ArtifactInfo, len(items))
-	for i, item := range items {
-		out[i] = mcp.ArtifactInfo(item)
-	}
+	out := make([]ArtifactInfo, len(items))
+	copy(out, items)
 	return out
 }
 
-func (s mcpStore) Stamps(runID string) []mcp.ArtifactStamp {
+func (s mcpStore) Stamps(runID string) []ArtifactStamp {
 	return s.service.Stamps(context.Background(), runID)
 }
 

@@ -15,7 +15,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -52,7 +51,7 @@ func artifactFileKind(name, media string) models.ArtifactKind {
 	case strings.HasPrefix(media, "text/") || media == "application/json":
 		switch strings.ToLower(filepath.Ext(name)) {
 		case ".md", ".markdown", ".json", ".yaml", ".yml", ".html", ".htm":
-			return models.ArtifactKind(mcp.InferWriteArtifactKind(name))
+			return models.ArtifactKind(api.InferWriteArtifactKind(name))
 		default:
 			return models.ArtifactKindText
 		}
@@ -74,7 +73,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
 		return models.Artifact{}, errors.New("invalid artifact name")
 	}
-	if _, reserved := mcp.ExpectedKindForReservedName(name); reserved {
+	if _, reserved := api.ExpectedKindForReservedName(name); reserved {
 		return models.Artifact{}, errors.New("reserved contract artifacts must use their existing artifact tools")
 	}
 	if s.fileSave == nil {

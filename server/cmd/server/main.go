@@ -208,7 +208,7 @@ func main() {
 	artifactModule := artifact.NewWithFileSave(db, cfg.Storage.MaxFileBytes, sandboxops.NewArtifactFileSave(db))
 	artifactModule.Start()
 	artifactSvc := artifactModule.Legacy()
-	artifactStore := artifactModule.MCPStore()
+	artifactStore := mcp.NewArtifactStore(artifactModule.API())
 	host := mcp.NewHost(artifactStore)
 	host.Start()
 	// Outcome validation chain is DefaultThenRPC (see mcp.ChainedOutcomeValidator).
@@ -618,7 +618,7 @@ func main() {
 			eng.ArtifactDelivered(runID, nodeID, turn, file)
 		}
 	}
-	host.SetArtifactFiles(artifact.MCPFiles(artifact.DeliveryOf(fileDelivery)))
+	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), artifact.LegacyAttachment))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
 	githubDevice := credential.NewGitHubDeviceFlow(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })

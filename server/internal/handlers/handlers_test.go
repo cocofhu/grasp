@@ -143,7 +143,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		t.Fatalf("db: %v", err)
 	}
 	artifactModule := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db))
-	artifactStore := artifactModule.MCPStore()
+	artifactStore := mcp.NewArtifactStore(artifactModule.API())
 	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		Connections: []previewexpose.ConnSpec{{Transport: "direct"}},

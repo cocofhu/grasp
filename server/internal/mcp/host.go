@@ -35,13 +35,7 @@ import (
 var ErrUnauthorized = errors.New("mcp: token not bound to run")
 
 // ArtifactInfo is the listing entry returned by list_artifacts.
-type ArtifactInfo struct {
-	Name string `json:"name"`
-	Node string `json:"node"`
-	Size int    `json:"size"`
-	// Note is an optional listing remark. Empty for ordinary products.
-	Note string `json:"note,omitempty"`
-}
+type ArtifactInfo = artifactapi.Info
 
 // ArtifactStamp is the live revision of one run artifact. The product store
 // keeps a single row per name, so a later execution tells its own write from
@@ -59,14 +53,13 @@ type StampStore interface {
 // Historical feedback-ledger file names. Lists, search, and reads treat these
 // as absent. The names stay recognizable so leftover rows are not shown.
 const (
-	FeedbackIndexArtifactName = "feedback_index.json"
-	FeedbackArtifactPrefix    = "feedback."
+	FeedbackIndexArtifactName = artifactapi.FeedbackIndexArtifactName
+	FeedbackArtifactPrefix    = artifactapi.FeedbackArtifactPrefix
 )
 
 // IsFeedbackArtifactName reports whether name is a historical feedback-ledger file.
 func IsFeedbackArtifactName(name string) bool {
-	name = strings.TrimSpace(name)
-	return name == FeedbackIndexArtifactName || strings.HasPrefix(name, FeedbackArtifactPrefix)
+	return artifactapi.IsFeedbackArtifactName(name)
 }
 
 // Store is the persistence backend for MCP artifacts.
