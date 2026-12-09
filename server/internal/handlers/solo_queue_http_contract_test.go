@@ -20,11 +20,11 @@ import (
 
 func TestM4SoloQueueHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chat := &m4SoloQueueChatter{started: make(chan struct{}, 1)}
-	hn.h.Solo.SetChatterForTest(chat)
-	hn.h.Solo.SetModelAlignerForTest(m4SoloQueueModelAligner{})
+	hn.soloService().SetChatterForTest(chat)
+	hn.soloService().SetModelAlignerForTest(m4SoloQueueModelAligner{})
 	sandbox := models.Sandbox{
 		Name: "m4-solo-queue", RunID: "m4-solo-queue-run", ThreadID: "m4-solo-queue-session",
 		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
@@ -105,7 +105,7 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
 
 	hn.h.Shutdown = shutdown.New(time.Minute)
-	hn.h.Shutdown.BeginDraining()
+	hn.shutdownCoordinator().BeginDraining()
 	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
 	drain := response.(map[string]any)
 	grace, ok := drain["grace_remaining_seconds"].(json.Number)

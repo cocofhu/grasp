@@ -252,7 +252,7 @@ func TestV1ContractSnapshots(t *testing.T) {
 	})
 
 	t.Run("start while halted", func(t *testing.T) {
-		hn.h.Eng.Halt()
+		hn.engine().Halt()
 		result := requestV1(hn, http.MethodPost, startPath, key, "", nil)
 		requireV1Snapshot(t, snapshots, "server_halting", readV1Response(t, result, http.StatusServiceUnavailable))
 	})

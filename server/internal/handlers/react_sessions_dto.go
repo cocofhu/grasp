@@ -3,13 +3,14 @@ package handlers
 import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 
 	"github.com/gin-gonic/gin"
 )
 
 // Capture the generation floor before reading the map. A session created
 // during collection may be absent from it and must still be accepted live.
-func projectReviewSessionsDTO(out gin.H, eng *engine.Engine, runID string) {
+func projectReviewSessionsDTO(out gin.H, eng ports.ReviewProjection, runID string) {
 	out["reviewSessionGeneration"] = chatsession.CurrentSessionGeneration()
 	if byNode := reactSessionsDTO(eng.ReviewSessionsForRun(runID)); byNode != nil {
 		out["reactSessions"] = byNode

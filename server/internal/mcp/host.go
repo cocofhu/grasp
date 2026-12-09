@@ -27,6 +27,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/rs/zerolog/log"
 )
 
@@ -154,6 +155,7 @@ type Host struct {
 	outcomeAllowed map[string]bool
 	toolsListGen   map[string]int
 	toolSessions   map[string]map[string]*toolSession // runID -> MCP session ID -> subscription
+	streamTickers  shutdown.Tickers
 	// outcomeValidator is DefaultThenRPC (see ChainedOutcomeValidator). Nil
 	// means DefaultOutcomeValidator only.
 	outcomeValidator OutcomeValidator

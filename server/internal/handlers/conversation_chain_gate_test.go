@@ -51,7 +51,7 @@ func gateReactChainRun(t *testing.T, h *harness) {
 
 func TestConversationChainGateReactSegments(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	gateReactChainRun(t, h)
 	w := h.do("GET", "/api/runs/gr/conversation-chain", nil)
 	if w.Code != 200 {
@@ -96,7 +96,7 @@ func TestConversationChainGateReactSegments(t *testing.T) {
 // counted without loading the event payloads (correct counts, task per row).
 func TestConversationChainLargeRun(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	auto := &models.AgentCapabilities{Interaction: models.InteractionAuto}
 	g := models.Graph{Nodes: []models.Node{{ID: "a", Type: "agent", Caps: auto,
 		Config: map[string]any{"prompt": "x {{nodes.a.outputs.content}} {{artifact(\"spec.md\")}}"}}}}
@@ -141,7 +141,7 @@ func decodeChain(t *testing.T, b []byte, out *chainResp) {
 // the producer keeps kind=agent/auto and its eventCount.
 func TestReview850GateReactAttribution(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	auto := &models.AgentCapabilities{Interaction: models.InteractionAuto}
 	g := models.Graph{Nodes: []models.Node{
 		{ID: "impl", Type: "agent", Label: "实现", Caps: auto, Config: map[string]any{"prompt": "p"}},

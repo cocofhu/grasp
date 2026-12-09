@@ -310,6 +310,7 @@
       "summary": "HTTP 路由与 REST、WebSocket 协议适配",
       "paths": [
         "internal/handlers",
+        "internal/handlers/internal/ports",
         "internal/handlers/internal/previewrouting",
         "internal/router",
         "internal/artifact/httpapi",

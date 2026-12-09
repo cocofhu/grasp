@@ -22,7 +22,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 | # | 检查 | 约束 |
 | --- | --- | --- |
-| 1 | 归属完整 | 每个非测试 Go 文件和 `models.AllModels()` 中的每张表只归到一个模块，清单路径和表必须存在。模块拆分期间的通配符只用于 `internal/services/`。 |
+| 1 | 归属完整 | 每个非测试 Go 文件和 `serverschema.Tables()` 注册的每张表只归到一个模块，清单路径和表必须存在。 |
 | 2 | 层级方向 | 按被引用对象的声明文件判定跨模块依赖，低层不得依赖高层，生产代码不得引用 `testkit`。 |
 | 3 | 声明依赖与无环 | 对平台层以上的模块依赖必须登记，领域模块之间不能形成依赖环。 |
 | 4 | 表归属 | 只有所有者可以直接使用表类型或在 GORM `Table(...)` 调用中使用表名。 |
@@ -33,7 +33,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 事务检查从 GORM 闭包的表类型参数、表结构字面量、`Table` 的表名，以及传给其他模块的事务对象或 `database.WithTx` 上下文确定参与模块。模块内部存储通过 `database.Handle` 获取调用方事务。检查有两个盲区：它不会展开同模块辅助函数，也不会解析 `Exec` 或 `Raw` 中的 SQL 表名。读取调用方传入的结构体字段不会增加参与模块。
 
-表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。事务检查落地后以事务闭包中可见的表操作和跨模块调用判定参与者，同模块辅助函数的内部操作仍需审阅。
+表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。
 
 ### HTTP 契约 {#http-contract}
 
@@ -67,7 +67,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ## 服务端 {#server}
 
-代码在 `server/`，是 Go 服务，HTTP 框架是 Gin，数据访问用 GORM。`cmd/server` 是组合根，装配以下四层。模块拆分期间，许多实现仍在 `internal/services` 里，各文件的归属见 `server/modules.json`。
+`server/` 使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。`cmd/server` 是组合根，负责以下各层的装配。`server/modules.json` 记录各模块的目录归属和允许依赖。
 
 ### 入口与接入层 {#server-entry}
 

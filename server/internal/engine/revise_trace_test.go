@@ -51,6 +51,7 @@ func setupRecEngine(t *testing.T, g models.Graph, fp *fakeProvider) (*Engine, *g
 	fp.host = host
 	fp.recordCalls = true
 	eng := New(db, fp, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	cleanupEngineDB(t, eng, db)
 	return eng, db, host
 }

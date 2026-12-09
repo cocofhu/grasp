@@ -55,6 +55,24 @@ func NewProviderRegistry(host *mcp.Host, opts Options) *ProviderRegistry {
 
 func (r *ProviderRegistry) Name() string { return "registry" }
 
+// Start opens the process scope for polling on the registered execution providers.
+func (r *ProviderRegistry) Start() {
+	for _, provider := range r.providers {
+		if backend, ok := provider.(*acpProvider); ok {
+			backend.timeline.ticks.Start()
+		}
+	}
+}
+
+// Stop releases polling timers at process exit while Agent connections remain attachable.
+func (r *ProviderRegistry) Stop() {
+	for _, provider := range r.providers {
+		if backend, ok := provider.(*acpProvider); ok {
+			backend.timeline.ticks.Stop()
+		}
+	}
+}
+
 func (r *ProviderRegistry) PrepareLiveBaseline(ctx context.Context, runID, nodeID string) error {
 	for _, p := range r.providers {
 		if rp, ok := p.(ReviewProvider); ok && rp.HasLiveSession(runID, nodeID) {

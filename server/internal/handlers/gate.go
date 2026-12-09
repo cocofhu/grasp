@@ -387,8 +387,8 @@ func (h *Handlers) ListGates(c *gin.Context) {
 	offset := (pg.Page - 1) * pg.PageSize
 	items, total := h.Inbox.PendingInboxItems(wf, tags, offset, pg.PageSize)
 	h.attachInboxReplying(items)
-	if h.GateShare != nil {
-		sharestatus.Attach(c.Request.Context(), h.GateShare.Inbox, items)
+	if h.ShareInbox != nil {
+		sharestatus.Attach(c.Request.Context(), h.ShareInbox, items)
 	}
 	c.JSON(http.StatusOK, paginatedResponse(items, total, pg.Page, pg.PageSize))
 }

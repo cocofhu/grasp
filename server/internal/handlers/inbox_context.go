@@ -87,7 +87,7 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 	}
 	// Gate DTO subset + reactSessions for Inbox hard-refresh seed-then-live
 	// (parity with runDetailDTO / clarify inbox-context).
-	if g, ok := h.Runs.PendingGate(runID); ok && g.NodeID == gateNodeID {
+	if g, ok := h.Runs.PendingGateDetail(runID); ok && g.NodeID == gateNodeID {
 		gateDTO := gin.H{
 			"runId": g.RunID, "nodeId": g.NodeID, "iteration": g.Iteration,
 			"workflowId": g.WorkflowID, "workflowName": g.WorkflowName,
