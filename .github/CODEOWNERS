@@ -1,4 +1,31 @@
-/server/internal/enumguard/*.json @cocofhu
+# Paths that pr-policy protects, plus the module manifest, the database schema
+# snapshots and the feature plugins. Keep this list in sync with
+# .github/pr-policy.json.
+
+# Rules, guards and allowlists
+/.golangci.yml @cocofhu
+/.golangci.new.yml @cocofhu
 /server/modules.json @cocofhu
-/server/internal/archguard/allowlist.json @cocofhu
+/server/internal/archguard/ @cocofhu
+/server/internal/docguard/ @cocofhu
+/server/internal/enumguard/ @cocofhu
+/server/internal/i18nguard/ @cocofhu
 /server/internal/router/route_allowlist.json @cocofhu
+
+# Database schema snapshots
+/server/internal/database/testdata/schema/ @cocofhu
+
+# CI, PR policy and contribution rules
+/.github/workflows/ @cocofhu
+/.github/scripts/ @cocofhu
+/.github/pr-policy.json @cocofhu
+/.github/CODEOWNERS @cocofhu
+/.github/PULL_REQUEST_TEMPLATE.md @cocofhu
+/docs/dev/module-template.md @cocofhu
+/docs/dev/seam-template.md @cocofhu
+/AGENTS.md @cocofhu
+
+# Feature plugins run with the server's privileges
+/plugins/ @cocofhu
+/plugins.yaml @cocofhu
+/plugins.minimal.yaml @cocofhu
