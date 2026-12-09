@@ -201,6 +201,17 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 				header[headerShareToken] = token
 				session := hn.doEmbed(http.MethodPost, path+"/session", map[string]any{}, header)
 				tokens[mode+"-api"] = parseJSON(t, session)["ticket"].(string)
+
+				if name == "workflow" {
+					reserved := httptest.NewRecorder()
+					req := httptest.NewRequest(http.MethodConnect, "/public/approvals/preview-api/"+tokens[mode+"-api"]+"/__grasp/example", nil)
+					req.Host = publicHost
+					hn.r.ServeHTTP(reserved, req)
+					if reserved.Code != http.StatusNoContent || reserved.Body.Len() != 0 || reserved.Header().Get("Cache-Control") != "no-store" || reserved.Header().Get("Content-Type") != "" {
+						t.Fatalf("public CONNECT reserved route: %d %v %q", reserved.Code, reserved.Header(), reserved.Body.String())
+					}
+					t.Logf("CONNECT reserved %s: status=%d cache=%q", mode, reserved.Code, reserved.Header().Get("Cache-Control"))
+				}
 				if session.Code != http.StatusOK || parseJSON(t, session)["chatMode"] != mode {
 					t.Fatalf("drawer session: %d %s", session.Code, session.Body)
 				}

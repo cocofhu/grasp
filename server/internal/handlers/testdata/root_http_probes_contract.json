@@ -1,0 +1,60 @@
+{
+  "commit_and_vnc": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "commit": "0123456",
+      "ready": true,
+      "status": "ok",
+      "vnc_preview": true
+    }
+  },
+  "db_error": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "message": "database unavailable: sql: database is closed",
+      "ready": false,
+      "status": "db_error"
+    }
+  },
+  "draining_over_db_error": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "grace_remaining_seconds": "\u003cinteger-in-grace-window\u003e",
+      "message": "server is shutting down and not accepting new requests",
+      "ready": false,
+      "status": "shutting_down"
+    }
+  },
+  "live": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "alive"
+    }
+  },
+  "live_during_drain": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "alive"
+    }
+  },
+  "no_commit": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "ready": true,
+      "status": "ok",
+      "vnc_preview": false
+    }
+  }
+}

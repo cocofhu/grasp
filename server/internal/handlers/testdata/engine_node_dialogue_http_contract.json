@@ -1,0 +1,81 @@
+{
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "full_snapshot": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "busy": false,
+      "done": false,
+      "epoch": 1,
+      "iteration": 1,
+      "kind": "clarify",
+      "mode": "full",
+      "nodeId": "react",
+      "rows": [
+        {
+          "at": "",
+          "id": "i1:0",
+          "outcome": "ok",
+          "phase": "sealed",
+          "rev": 1,
+          "role": "agent",
+          "text": "要做什么？"
+        },
+        {
+          "at": "",
+          "id": "t1:h",
+          "phase": "sealed",
+          "rev": 1,
+          "role": "human",
+          "text": "登录页",
+          "turnId": "t1"
+        },
+        {
+          "at": "",
+          "id": "t1:a0",
+          "outcome": "empty",
+          "phase": "sealed",
+          "rev": 1,
+          "role": "agent",
+          "text": "",
+          "turnId": "t1"
+        }
+      ],
+      "runId": "engine-dialogue",
+      "seq": 1,
+      "steerable": false,
+      "turns": [],
+      "type": "dialogue"
+    }
+  },
+  "missing_dialogue": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "dialogue_not_found",
+      "error": "The conversation for this node and visit was not found",
+      "message": "The conversation for this node and visit was not found"
+    }
+  },
+  "missing_run": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  }
+}

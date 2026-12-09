@@ -1,0 +1,53 @@
+{
+  "GET_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "POST_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "begin_during_drain": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "draining": true,
+      "extension": {
+        "state": null
+      },
+      "safeToStop": true,
+      "soloTurns": 0,
+      "workflowDrivers": 0
+    }
+  },
+  "conflict_null_status": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "maintenance_conflict",
+      "error": "workspace maintenance is blocked",
+      "message": "workspace maintenance is blocked",
+      "status": null
+    }
+  },
+  "read_null_status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": null
+  }
+}
