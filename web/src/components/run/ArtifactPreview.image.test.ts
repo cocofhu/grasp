@@ -24,6 +24,16 @@ vi.mock('@/lib/api/api', async () => {
   }
 })
 
+const shareMocks = vi.hoisted(() => ({ artifactContent: vi.fn() }))
+
+vi.mock('@/lib/inbox/gateShareLink', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/inbox/gateShareLink')>('@/lib/inbox/gateShareLink')
+  return {
+    ...actual,
+    publicGateApi: { ...actual.publicGateApi, artifactContent: shareMocks.artifactContent },
+  }
+})
+
 vi.mock('@/lib/composables/useToast', () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn() }),
 }))
@@ -41,14 +51,14 @@ const imageArtifact = {
   createdAt: '2026-07-21T09:30:00Z',
 }
 
-function mountPreview() {
+function mountPreview(shareToken = '') {
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
     messages: { 'zh-CN': { ...common, ...pages } },
   })
   return mount(ArtifactPreview, {
-    props: { artifact: imageArtifact },
+    props: { artifact: imageArtifact, shareToken },
     global: {
       plugins: [i18n],
       stubs: {
@@ -134,6 +144,57 @@ describe('ArtifactPreview image preview UI', () => {
     })
     await flushPromises()
     expect(wrapper.find('[data-testid="artifact-preview-image-loading"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('aborts a pending image download when the preview unmounts', async () => {
+    const signals: AbortSignal[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/download')) signals.push(init!.signal!)
+        return new Promise(() => {})
+      }),
+    )
+    const wrapper = mountPreview()
+    await flushPromises()
+    expect(signals).toHaveLength(1)
+    expect(signals[0].aborted).toBe(false)
+    wrapper.unmount()
+    expect(signals[0].aborted).toBe(true)
+  })
+
+  it('aborts a pending shared image read when the preview unmounts', async () => {
+    const signals: AbortSignal[] = []
+    shareMocks.artifactContent.mockImplementation((_token: string, _name: string, signal?: AbortSignal) => {
+      signals.push(signal!)
+      return new Promise(() => {})
+    })
+    const wrapper = mountPreview('share-token')
+    await flushPromises()
+    const latest = signals.at(-1)!
+    expect(latest.aborted).toBe(false)
+    wrapper.unmount()
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+  })
+
+  it('aborts the previous image download when switching artifacts', async () => {
+    const signals: AbortSignal[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/download')) signals.push(init!.signal!)
+        return new Promise(() => {})
+      }),
+    )
+    const wrapper = mountPreview()
+    await flushPromises()
+    await wrapper.setProps({ artifact: { ...imageArtifact, id: 'art-img-2', name: 'second.png' } })
+    await flushPromises()
+    expect(signals).toHaveLength(2)
+    expect(signals[0].aborted).toBe(true)
+    expect(signals[1].aborted).toBe(false)
+    expect(wrapper.find('[data-testid="artifact-preview-image-error"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

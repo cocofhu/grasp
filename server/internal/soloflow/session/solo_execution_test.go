@@ -44,11 +44,14 @@ func (*executionSnapshotChat) Cancel(uint) {}
 func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) {
 	for _, status := range []string{"ok", "failed", "stopped"} {
 		t.Run(status, func(t *testing.T) {
-			acp, port := fakeACPServer(t)
+			bound := make(chan struct{})
+			acp, port := fakeACPServerWithConnectGate(t, bound)
 			defer acp.Close()
 			solo, _, _, db := newSoloFixture(t, port, 3)
 			insertSoloModelConfig(t, db)
 			view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+			// Create saves the sandbox ID that the ready callback uses to find the session.
+			close(bound)
 			if err != nil {
 				t.Fatal(err)
 			}
