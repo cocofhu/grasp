@@ -35,6 +35,15 @@ web: true
 
 组合根为每种贡献只构造一个实例。`@ 引用` 的五类来源都只读核心能力槽，组合根用 `refapi.Bind` 构造一次，再注入 Solo 会话和会话历史。测试用 `plugintest.UseReferences` 按同样方式装配：Solo 服务提供 GitHub 能力和会话摘要，会话历史服务提供被引用会话的读取，没有传入的部分以不可用的替身代替。
 
+### 路由
+
+插件用 `Host.Handle(method, path, handler)` 登记 HTTP 处理器，处理器是标准库的 `http.Handler`，路径参数用 `Request.PathValue` 读取。路由有两种：
+
+- 认领核心路由：路径与核心在 `server/internal/router` 中注册的路由一致，且属于插件实现的模块（见 `server/modules.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 7 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
+- 新路由：放在 `/api/plugins/<插件名>/` 下，挂在 `/api` 分组上，沿用登录校验。新路由同样要在 `modules.json` 中登记所属模块、在 `openapi.yaml` 中登记操作。
+
+其他路径会让服务启动失败。插件未被选中时，核心不注册它认领的路由；路由契约测试据此检查，只由插件实现的模块（核心中只有 `api` 包）在未选中插件的构建中没有路由。
+
 ### 启动顺序
 
 组合根先创建核心服务，再填入能力槽并加载插件，然后按插件选择完成装配（例如工作区改动的轮次快照），最后才启动引擎调度器。这样插件在 `Register` 中就能拿到所有能力，任何回合开始执行前装配都已完成。新增能力槽时，提供它的服务需要在插件加载前创建。
@@ -60,7 +69,7 @@ web: true
 
 | 可以导入 | 条件 |
 | --- | --- |
-| 插件契约 `internal/plugin`、API 错误 `internal/apperr`、语言标签 `internal/lang`、文案目录 `internal/prompts`、会话线上类型 `internal/conversationwire` | 所有插件都可以 |
+| 插件契约 `internal/plugin`（含 `Host.Handle` 与 `Claim`）、API 错误 `internal/apperr`、语言标签 `internal/lang`、文案目录 `internal/prompts`、会话线上类型 `internal/conversationwire` | 所有插件都可以 |
 | 某个核心模块的 `api` 包 | 该模块写在 `coreModules` 中 |
 | 某个扩展点的定义包 | 该扩展点写在 `provides` 中 |
 

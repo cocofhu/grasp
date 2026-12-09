@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[`api`](../../../server/internal/reference/api/SEAM.md) defines sources, search parameters, request scope, and display results. [`module.go`](module.go) explicitly registers five sources and provides the service through the `Implementation` plugin slot. One GitHub search lane returns issues and pull requests. Discussions use their own lane. Callers validate scope and identity at the existing entry point, then pass scope IDs and repository snapshots to the reference module.
+[`api`](../../../server/internal/reference/api/SEAM.md) defines sources, search parameters, request scope, and display results. [`module.go`](module.go) explicitly registers five sources and provides the service through the `Implementation` plugin slot. One GitHub search lane returns issues and pull requests. Discussions use their own lane. Callers validate scope and identity at the existing entry point, then pass scope IDs and repository snapshots to the reference module. [`http.go`](http.go) claims the seven `references/search` routes of the core with `plugin.Host.Handle`; the core registers them with their middleware and a handler that resolves the caller scope, and the plugin reads that scope with `plugin.ClaimFrom`. Without the plugin the routes are not registered.
 
 ## Allowed dependencies
 

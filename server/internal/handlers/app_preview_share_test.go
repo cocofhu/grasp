@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
@@ -366,7 +367,11 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 			if w := hn.doEmbed(http.MethodGet, path+"/images/"+guestID+"/0", nil, headers("isolated-drawer")); w.Code != http.StatusNotFound {
 				t.Fatalf("independent link accessed shared attachment: %d", w.Code)
 			}
-			if w := hn.doEmbed(http.MethodGet, path+"/references/search?lane=solo", nil, mainHeaders); w.Code != http.StatusBadRequest {
+			rejected := http.StatusBadRequest
+			if !plugintest.Selected("reference") {
+				rejected = http.StatusNotFound
+			}
+			if w := hn.doEmbed(http.MethodGet, path+"/references/search?lane=solo", nil, mainHeaders); w.Code != rejected {
 				t.Fatalf("private Solo lookup accepted: %d", w.Code)
 			}
 			if w := hn.doEmbed(http.MethodPost, path+"/main-chat", map[string]any{"images": []models.PromptImage{{Ref: "blob:someone-elses-file"}}}, mainHeaders); w.Code != http.StatusBadRequest {

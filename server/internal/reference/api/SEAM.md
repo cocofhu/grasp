@@ -18,6 +18,7 @@ conversation or workflow scope. The `reference` module owns the
 | Provider | [`source/artifact`](../../../../plugins/reference/server/source/artifact/source.go) | Artifact display; search, version pins and file reads come from the plugin's [`artifact_actions.go`](../../../../plugins/reference/server/artifact_actions.go) over the `artifactapi.References` capability |
 | Consumer | [`reference`](../../../../plugins/reference/server/module.go) | Select the source, deduplicate, and assign local handles |
 | Consumer | `soloflow/session`, `history` and `handlers` | Validate caller scope and use the registered operations on the existing entrances |
+| Consumer | [`http.go`](../../../../plugins/reference/server/http.go) | Serve the search routes the core resolves scope for, read through `plugin.ClaimFrom[Scope]` |
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
 | Composition | `cmd/server` | Provide the core capabilities (`artifactapi.References`, `hostingapi.GitHubReferenceCapability`, `soloapi.References`, `soloapi.ReferenceHistory`), load the plugin, and build one service with `Bind` |
 

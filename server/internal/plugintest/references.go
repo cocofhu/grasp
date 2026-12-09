@@ -122,12 +122,19 @@ func References(t testing.TB, db *gorm.DB) refapi.Module {
 // Requires skips the test when the named plugin is not in this build's selection.
 func Requires(t testing.TB, name string) {
 	t.Helper()
+	if !Selected(name) {
+		t.Skipf("plugin %s is not selected in this build", name)
+	}
+}
+
+// Selected reports whether the named plugin is in this build's selection.
+func Selected(name string) bool {
 	for _, p := range Plugins() {
 		if p.Name() == name {
-			return
+			return true
 		}
 	}
-	t.Skipf("plugin %s is not selected in this build", name)
+	return false
 }
 
 // anonymousGitHub reads public GitHub without credentials.

@@ -10,4 +10,6 @@
 - GitHub Issue、PR 与 Discussion：`server/github_actions.go`，通过 `hostingapi.GitHubReferenceCapability` 取得共用的 GitHub 客户端和沙箱会使用的仓库凭据；
 - 产物：`server/artifact_actions.go`，通过 `artifactapi.References` 访问产物。
 
+候选搜索的 7 条路由（`references/search`）由插件的 `server/http.go` 认领：核心在原位置注册路由，保留中间件，并先完成登录校验和会话、运行、工作流或公开预览的范围解析，再把范围交给插件处理。未选中插件的构建不注册这些路由。
+
 新增来源时，按现有接口分别在服务端的 `server/source/` 和前端的 `web/source/` 实现并登记。 [引用来源契约](../../server/internal/reference/api/SEAM.md) · [功能级插件开发](../../docs/dev/feature-plugins.md)

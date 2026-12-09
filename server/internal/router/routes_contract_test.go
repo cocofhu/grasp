@@ -63,18 +63,24 @@ func TestRoutesContract(t *testing.T) {
 	if allowlist == nil {
 		t.Fatal("route_allowlist.json must be a JSON object")
 	}
-	// A module implemented by a plugin outside this build's selection serves no routes.
+	// A module whose only core packages are api packages is implemented by
+	// plugins; outside this build's plugin selection it serves no routes.
 	selected := make(map[string]bool)
 	for _, p := range plugintest.Plugins() {
 		selected[p.Name()] = true
 	}
 	withheld := make(map[string]bool)
 	for owner, module := range manifest.Modules {
+		absent := false
 		for _, path := range module.Paths {
-			if name, ok := strings.CutPrefix(path, "plugins/"); ok && !selected[strings.Split(name, "/")[0]] {
-				withheld[owner] = true
+			if name, ok := strings.CutPrefix(path, "plugins/"); ok {
+				absent = absent || !selected[strings.Split(name, "/")[0]]
+			} else if filepath.Base(path) != "api" {
+				absent = false
+				break
 			}
 		}
+		withheld[owner] = absent
 	}
 	for key := range operations {
 		_, path, _ := strings.Cut(key, " ")
