@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/plugintest"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codehosting/codehostingtest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -368,14 +370,14 @@ func TestSearchReferences(t *testing.T) {
 	}
 
 	res, err = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "github", Query: "bug", Kinds: []string{"github_issue"}})
-	if err != nil || res.Error != nil || res.Source != "search" || len(res.Items.([]githubItem)) != 1 {
+	if err != nil || res.Error != nil || res.Source != "search" || len(res.Items.([]hostingapi.GitHubItem)) != 1 {
 		t.Fatalf("github search: %+v %v", res, err)
 	}
 	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
 		t.Fatalf("scoped to session repo: %q", q)
 	}
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "github", Query: "repo:x/y"})
-	if res.Error == nil || res.Error.Reason != githubErrInvalid || res.Error.Code != apperr.GitHubQualifierScoped || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]githubItem)) != 0 {
+	if res.Error == nil || res.Error.Reason != conversationwire.GitHubInvalid || res.Error.Code != apperr.GitHubQualifierScoped || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]hostingapi.GitHubItem)) != 0 {
 		t.Fatalf("lane error: %+v", res)
 	}
 	gh.Mu.Lock()
@@ -386,7 +388,7 @@ func TestSearchReferences(t *testing.T) {
 	}
 	gh.Mu.Unlock()
 	res, _ = solo.SearchReferences(ctx, id, "alice", ReferenceSearchQuery{Lane: "github", Query: "acme/web#55"})
-	if res.Error == nil || res.Error.Reason != githubErrRateLimited || res.Error.Code != apperr.GitHubRateLimited || res.Error.RetryAfterMs != 3000 {
+	if res.Error == nil || res.Error.Reason != conversationwire.GitHubRateLimited || res.Error.Code != apperr.GitHubRateLimited || res.Error.RetryAfterMs != 3000 {
 		t.Fatalf("rate limited: %+v", res.Error)
 	}
 }

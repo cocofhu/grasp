@@ -9,6 +9,7 @@ import (
 	"time"
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/source/artifact"
@@ -33,21 +34,39 @@ func (feature) Register(h *plugin.Host) error {
 	if !ok {
 		return errors.New("the core did not provide the artifact references capability")
 	}
-	sourceActions := artifactActions(artifacts)
-	return api.Implementation.Provide(h, func(bindings api.Bindings) api.Module { return newModule(bindings, sourceActions) })
+	github, ok := hostingapi.GitHubReferenceCapability.Get(h)
+	if !ok {
+		return errors.New("the core did not provide the GitHub references capability")
+	}
+	actions := sourceActions{
+		Issue:      githubActions(github, api.IssueReference),
+		Pull:       githubActions(github, api.PullReference),
+		Discussion: githubActions(github, api.DiscussionReference),
+		Artifact:   artifactActions(artifacts),
+	}
+	return api.Implementation.Provide(h, func(bindings api.Bindings) api.Module {
+		bound := actions
+		bound.Solo = bindings.Solo
+		return newModule(bound)
+	})
+}
+
+// sourceActions binds each registered source to its data.
+type sourceActions struct {
+	Solo, Issue, Pull, Discussion, Artifact api.Actions
 }
 
 type module struct {
 	registry api.Registry
 }
 
-func newModule(bindings api.Bindings, artifacts api.Actions) *module {
+func newModule(actions sourceActions) *module {
 	m := &module{}
-	m.registry.Register(api.SoloReference, solo.New(bindings.Solo))
-	m.registry.Register(api.IssueReference, githubissue.New(bindings.Issue))
-	m.registry.Register(api.PullReference, githubpr.New(bindings.Pull))
-	m.registry.Register(api.DiscussionReference, githubdiscussion.New(bindings.Discussion))
-	m.registry.Register(api.ArtifactReference, artifact.New(artifacts))
+	m.registry.Register(api.SoloReference, solo.New(actions.Solo))
+	m.registry.Register(api.IssueReference, githubissue.New(actions.Issue))
+	m.registry.Register(api.PullReference, githubpr.New(actions.Pull))
+	m.registry.Register(api.DiscussionReference, githubdiscussion.New(actions.Discussion))
+	m.registry.Register(api.ArtifactReference, artifact.New(actions.Artifact))
 	return m
 }
 

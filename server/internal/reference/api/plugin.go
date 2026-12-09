@@ -12,13 +12,17 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// Bindings supplies the operations that the existing conversation and code
-// hosting owners still implement for the selected reference implementation.
-// Artifact references read the artifact module's capability slot instead.
+// Bindings supplies the operations that the existing conversation owners still
+// implement for the selected reference implementation. Code hosting and
+// artifact references read core capability slots instead.
 type Bindings struct {
-	Solo       Actions
-	Issue      Actions
-	Pull       Actions
+	Solo Actions
+	// Deprecated: GitHub references read hostingapi.GitHubReferenceCapability.
+	// The built-in plugin ignores this field; it will be removed in a later minor version.
+	Issue Actions
+	// Deprecated: see Issue.
+	Pull Actions
+	// Deprecated: see Issue.
 	Discussion Actions
 }
 

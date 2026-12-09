@@ -1,9 +1,6 @@
 package app
 
 import (
-	"context"
-
-	"github.com/cocofhu/grasp/internal/mcp"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
@@ -18,17 +15,7 @@ func (s *ConversationHistoryService) references() refapi.Module {
 func (s *ConversationHistoryService) UseReferences(m refapi.Module) { s.referenceSources = m }
 
 // ReferenceBindings supplies the read operation that conversation history owns
-// for Solo and code hosting references.
+// for Solo references.
 func (s *ConversationHistoryService) ReferenceBindings() refapi.Bindings {
-	github := refapi.Actions{
-		ReadPage: func(_ context.Context, req refapi.ReadRequest) (refapi.HistoryPage, error) {
-			return emptyReferencePage(), &mcp.ReferenceHintError{Hint: refapi.GitHubHint(req.Page.Language, req.Reference)}
-		},
-	}
-	return refapi.Bindings{
-		Solo:       refapi.Actions{ReadPage: s.readAttachedSolo},
-		Issue:      github,
-		Pull:       github,
-		Discussion: github,
-	}
+	return refapi.Bindings{Solo: refapi.Actions{ReadPage: s.readAttachedSolo}}
 }

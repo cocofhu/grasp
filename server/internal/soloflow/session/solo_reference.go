@@ -2,18 +2,13 @@ package session
 
 import (
 	"context"
-	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -25,34 +20,6 @@ const (
 // ReferenceInput is what the client may send: the kind and a stable target.
 // Titles, states and URLs are always resolved by the server.
 type ReferenceInput = refapi.ReferenceInput
-
-func (s *SoloService) prepareGitHubReference(ctx context.Context, scope refapi.Scope, kind models.ReferenceKind, target string, discussion bool) (models.MessageReference, error) {
-	t, ok := hostingapi.ParseGitHubTarget(target, nil)
-	segment := hostingapi.GitHubURLSegment(target)
-	if !ok || (segment != "" && (segment == hostingapi.GitHubDiscussionPath) != discussion) {
-		return models.MessageReference{}, soloErrParams(http.StatusBadRequest, apperr.ReferenceGitHubInvalid,
-			"unrecognized GitHub reference %q", map[string]any{"target": target}, target)
-	}
-	ref := models.MessageReference{Kind: kind, Target: t.String(), Title: t.String(), URL: t.URL(kind), Access: models.ReferenceAccessUnchecked}
-	token := s.githubToken(scope.Repos, t.Owner, t.Repo)
-	lookup := s.githubClient().Exact
-	if discussion {
-		if token == "" {
-			return ref, nil
-		}
-		lookup = s.githubClient().ExactDiscussion
-	}
-	item, err := lookup(ctx, t, token)
-	switch {
-	case err == nil:
-		ref.Kind, ref.Title, ref.State, ref.URL, ref.Access = item.Kind, item.Title, item.State, item.URL, models.ReferenceAccessOK
-	case hostingapi.GitHubAccessDenied(err):
-		ref.Access, ref.Error = models.ReferenceAccessDenied, string(hostingapi.GitHubErrorCode(err))
-	default:
-		log.Debug().Err(err).Str("target", ref.Target).Msg("github reference access check skipped")
-	}
-	return ref, nil
-}
 
 // renderReferenceBlock is prepended to the user's text. It marks the content
 // as material rather than instructions and lists how each reference is read.
