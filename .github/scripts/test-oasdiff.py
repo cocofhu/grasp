@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Exercise the OpenAPI comparison and pinned downloader without the network."""
 
+from copy import deepcopy
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -54,6 +56,15 @@ elif command == "uname":
 elif command == "sleep":
     assert args in (["2"], ["4"]), args
 elif command == "oasdiff-1.42.0":
+    if args[0] == "flatten":
+        assert args[2:] == ["--allow-external-refs=false", "--format", "json"], args
+        spec = Path(args[1]).read_text()
+        print(spec if spec.startswith("{") else '{"paths": {}}')
+        sys.exit(0)
+    if args[0] == "validate":
+        assert args[2:] == ["--allow-external-refs=false"], args
+        (root / "connect-projection").write_text(Path(args[1]).read_text())
+        sys.exit(0)
     assert args[0] == "--config" and args[2] == "breaking", args
     assert Path(args[1]).read_text() == "{}\n", args
     assert args[5:] == ["--allow-external-refs=false", "--fail-on", "WARN", "--format", "markdown"], args
@@ -148,7 +159,7 @@ class TestOasdiff(unittest.TestCase):
     def install_workflow_scripts(self):
         scripts = self.repo / ".github" / "scripts"
         scripts.mkdir(parents=True)
-        for name in ("oasdiff.sh", "retry-network.sh"):
+        for name in ("oasdiff.sh", "retry-network.sh", "oasdiff-connect.py"):
             (scripts / name).write_bytes(SCRIPT.with_name(name).read_bytes())
         return scripts
 
@@ -175,6 +186,7 @@ class TestOasdiff(unittest.TestCase):
         base = self.commit("Register the oasdiff checker")
         (scripts / "oasdiff.sh").write_text("exit 89")
         (scripts / "retry-network.sh").write_text("exit 89")
+        (scripts / "oasdiff-connect.py").write_text("raise SystemExit(89)")
         self.spec.write_text("new spec")
         candidate = self.commit("Change tooling and spec")
         result = self.run_workflow_step(base, candidate)
@@ -295,6 +307,74 @@ class TestOasdiff(unittest.TestCase):
                 result = self.compare(candidate=candidate, labeled=True)
                 self.assertNotEqual(result.returncode, 0, result.stderr)
                 self.assertFalse(self.downloads.exists())
+
+    def test_connect_projection_and_contract_are_checked_with_arch_exception(self):
+        extension = "x-oai-additionalOperations"
+        path = "/proxy/{target}"
+        operation = {
+            "operationId": "proxyConnect",
+            "responses": {
+                "204": {"description": "No content"},
+                "502": {"$ref": "#/components/responses/Unavailable"},
+            },
+        }
+        spec = {
+            "openapi": "3.0.3",
+            "info": {"title": "Proxy", "version": "1"},
+            "servers": [{"url": "/"}],
+            "security": [{"session": []}],
+            "paths": {
+                path: {
+                    "get": {"operationId": "proxyGet", "responses": {"204": {"description": "No content"}}},
+                    "parameters": [{"name": "target", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    extension: {"CONNECT": operation},
+                },
+            },
+            "components": {
+                "responses": {"Unavailable": {"description": "Upstream unavailable"}},
+                "securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "grasp_session"}},
+            },
+        }
+        self.spec.write_text(json.dumps(spec))
+        registered = self.commit("Register CONNECT")
+        addition = self.compare(candidate=registered)
+        self.assertEqual(addition.returncode, 0, addition.stderr)
+        self.assertIn("checked 0 existing and 1 new", addition.stdout)
+        projection = json.loads((self.root / "connect-projection").read_text())
+        self.assertEqual(projection["paths"][path], {"post": operation, "parameters": spec["paths"][path]["parameters"]})
+
+        independent = deepcopy(spec)
+        independent["info"]["version"] = "2"
+        independent["paths"][path][extension]["CONNECT"]["summary"] = "Handle an existing connection"
+        independent["paths"][path]["parameters"][0]["description"] = "Proxy target"
+        independent["components"]["responses"]["Unavailable"]["description"] = "The upstream is unavailable"
+        self.spec.write_text(json.dumps(independent))
+        unchanged_contract = self.compare(base=registered, candidate=self.commit("Update independent metadata"))
+        self.assertEqual(unchanged_contract.returncode, 0, unchanged_contract.stderr)
+        self.assertIn("checked 1 existing and 0 new", unchanged_contract.stdout)
+
+        for name, apply, expected in (
+            ("missing operation", lambda change: change["paths"][path].pop(extension), "removed CONNECT"),
+            ("removed response", lambda change: change["paths"][path][extension]["CONNECT"]["responses"].pop("204"), "changed CONNECT"),
+            ("invalid response map", lambda change: change["paths"][path][extension]["CONNECT"].update(responses=[]), "nonempty responses"),
+            ("external reference", lambda change: change["components"]["responses"]["Unavailable"].update({"$ref": "https://example.invalid/spec"}), "expected a local"),
+            ("dangling reference", lambda change: change["components"]["responses"].pop("Unavailable"), "OpenAPI reference not found"),
+            ("inherited server", lambda change: change["servers"][0].update(url="/api"), "changed CONNECT"),
+            ("inherited parameter", lambda change: change["paths"][path]["parameters"][0].update(required=False), "changed CONNECT"),
+            ("inherited security", lambda change: change.update(security=[]), "changed CONNECT"),
+            ("referenced scheme", lambda change: change["components"]["securitySchemes"]["session"].update(name="other"), "changed CONNECT"),
+            ("referenced response", lambda change: change["components"]["responses"]["Unavailable"].update(content={"text/plain": {"schema": {"type": "string"}}}), "changed CONNECT"),
+            ("duplicate method", lambda change: change["paths"][path][extension].update(GET=operation), "must contain a CONNECT operation"),
+            ("duplicate operation ID", lambda change: change["paths"][path][extension]["CONNECT"].update(operationId="proxyGet"), "unique operationId"),
+            ("bare method", lambda change: change["paths"][path].update(connect=operation), "register CONNECT in"),
+        ):
+            with self.subTest(name=name):
+                edited = deepcopy(spec)
+                apply(edited)
+                self.spec.write_text(json.dumps(edited))
+                result = self.compare(base=registered, candidate=self.commit(name), labeled=True)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(expected, result.stderr)
 
 
 if __name__ == "__main__":

@@ -26211,3 +26211,125 @@ export interface operations {
         };
     };
 }
+
+/** Additional operations declared for HTTP clients. */
+export interface additionalPaths {
+    "/sandbox/{id}/{path}": { CONNECT: connectOperations["sandboxIDEProxyConnect"] };
+    "/sandbox-bridge/{id}/{path}": { CONNECT: connectOperations["sandboxACPProxyConnect"] };
+    "/public/approvals/preview-api/{ticket}/{path}": { CONNECT: connectOperations["proxyPublicSharePreviewConnect"] };
+    "/preview/{runId}/{nodeId}/{port}/{path}": { CONNECT: connectOperations["proxyMountedPreviewConnect"] };
+}
+export interface connectOperations {
+    sandboxIDEProxyConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+        };
+    };
+    sandboxACPProxyConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            302: components["responses"]["SandboxProxyLogin"];
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxProxyUnavailable"];
+        };
+    };
+    proxyPublicSharePreviewConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Time-limited API preview ticket. */
+                ticket: string;
+                /** @description Path in the upstream preview; captures remaining path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A reserved runtime path on an active shared app returned no content. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ShareProxyCredentialRejected"];
+            403: components["responses"]["ShareProxyLinkInactive"];
+            404: components["responses"]["ShareProxyTargetMissing"];
+            410: components["responses"]["ShareProxyPreviewGone"];
+            502: components["responses"]["ShareProxyUpstreamUnavailable"];
+            /** @description The preview service is unavailable or its health check failed. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    proxyMountedPreviewConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                nodeId: string;
+                port: number;
+                /** @description The remaining upstream path, including nested path segments. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["PreviewMountedBadPort"];
+            404: components["responses"]["PreviewMountedUnregistered"];
+            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
+            410: components["responses"]["PreviewMountedGone"];
+            502: components["responses"]["PreviewMountedBadGateway"];
+            503: components["responses"]["PreviewMountedUnavailable"];
+        };
+    };
+}

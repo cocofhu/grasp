@@ -1525,6 +1525,26 @@ paths:
         '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
         default:
           description: The workload response with the existing proxy header and cookie handling.
+    x-oai-additionalOperations:
+      CONNECT:
+        operationId: sandboxIDEProxyConnect
+        tags:
+        - sandbox
+        summary: Handle CONNECT at the mounted sandbox IDE route
+        description: The workspace session and sandbox are checked before the sandbox proxy reports a transport failure.
+        security:
+        - WorkspaceSession: []
+        responses:
+          '302':
+            $ref: '#/components/responses/SandboxProxyLogin'
+          '400':
+            $ref: '#/components/responses/SandboxTransportTextFailure'
+          '403':
+            $ref: '#/components/responses/ArtifactCrossOrigin'
+          '404':
+            $ref: '#/components/responses/SandboxTransportTextFailure'
+          '502':
+            $ref: '#/components/responses/SandboxProxyUnavailable'
   /sandbox-bridge/{id}/{path}:
     servers: [{url: /}]
     parameters:
@@ -1639,6 +1659,28 @@ paths:
         '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
         default:
           description: The workload response with the existing proxy header and cookie handling.
+    x-oai-additionalOperations:
+      CONNECT:
+        operationId: sandboxACPProxyConnect
+        tags:
+        - sandbox
+        summary: Handle CONNECT at the mounted sandbox ACP route
+        description: The workspace session and sandbox bridge are checked before the sandbox proxy reports a transport failure.
+        security:
+        - WorkspaceSession: []
+        responses:
+          '302':
+            $ref: '#/components/responses/SandboxProxyLogin'
+          '400':
+            $ref: '#/components/responses/SandboxTransportTextFailure'
+          '401':
+            $ref: '#/components/responses/IdentitySessionUnauthorized'
+          '403':
+            $ref: '#/components/responses/ArtifactCrossOrigin'
+          '404':
+            $ref: '#/components/responses/SandboxTransportTextFailure'
+          '502':
+            $ref: '#/components/responses/SandboxProxyUnavailable'
   /solo/sessions/{id}/references/search:
     get:
       operationId: searchSoloReferences
@@ -8002,6 +8044,54 @@ paths:
         '502': {$ref: '#/components/responses/ShareProxyUpstreamUnavailable'}
         '503': {$ref: '#/components/responses/ShareProxyServiceUnavailable'}
         default: {$ref: '#/components/responses/ShareProxyUpstreamResponse'}
+    x-oai-additionalOperations:
+      CONNECT:
+        operationId: proxyPublicSharePreviewConnect
+        tags:
+        - share
+        summary: Handle CONNECT at the ticketed preview route
+        description: The scoped API ticket and current preview are checked before the reverse proxy rejects the method. A reserved
+          runtime path on an active shared app returns an empty response.
+        responses:
+          '204':
+            description: A reserved runtime path on an active shared app returned no content.
+            headers:
+              Cache-Control:
+                $ref: '#/components/headers/ShareNoStore'
+              Pragma:
+                $ref: '#/components/headers/ShareNoCache'
+              Referrer-Policy:
+                $ref: '#/components/headers/ShareNoReferrer'
+              X-Content-Type-Options:
+                $ref: '#/components/headers/ShareNoSniff'
+          '401':
+            $ref: '#/components/responses/ShareProxyCredentialRejected'
+          '403':
+            $ref: '#/components/responses/ShareProxyLinkInactive'
+          '404':
+            $ref: '#/components/responses/ShareProxyTargetMissing'
+          '410':
+            $ref: '#/components/responses/ShareProxyPreviewGone'
+          '502':
+            $ref: '#/components/responses/ShareProxyUpstreamUnavailable'
+          '503':
+            description: The preview service is unavailable or its health check failed.
+            headers:
+              Cache-Control:
+                $ref: '#/components/headers/ShareNoStore'
+              Pragma:
+                $ref: '#/components/headers/ShareNoCache'
+              Referrer-Policy:
+                $ref: '#/components/headers/ShareNoReferrer'
+              X-Content-Type-Options:
+                $ref: '#/components/headers/ShareNoSniff'
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/ArtifactError'
+              text/plain:
+                schema:
+                  type: string
   /public/approvals/app/open:
     servers:
     - {url: /}
@@ -11412,6 +11502,26 @@ paths:
         '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
         '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
         default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+    x-oai-additionalOperations:
+      CONNECT:
+        operationId: proxyMountedPreviewConnect
+        tags:
+        - preview
+        summary: Handle CONNECT at the mounted preview route
+        description: The registered preview and runtime availability are checked before the reverse proxy rejects the method.
+        responses:
+          '400':
+            $ref: '#/components/responses/PreviewMountedBadPort'
+          '404':
+            $ref: '#/components/responses/PreviewMountedUnregistered'
+          '409':
+            $ref: '#/components/responses/PreviewMountedRecoveryUnavailable'
+          '410':
+            $ref: '#/components/responses/PreviewMountedGone'
+          '502':
+            $ref: '#/components/responses/PreviewMountedBadGateway'
+          '503':
+            $ref: '#/components/responses/PreviewMountedUnavailable'
   /solo/sessions:
     get:
       operationId: listSoloSessions

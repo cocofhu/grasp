@@ -14,7 +14,7 @@
     "test:e2e:mobile": "playwright test e2e/mobile-browser-contract.spec.ts --project=mobile-chromium --project=mobile-webkit",
     "test:e2e:mobile:critical": "playwright test e2e/mobile-browser-contract.spec.ts e2e/gate-mobile-fill.spec.ts e2e/run-detail-mobile.spec.ts e2e/run-detail-mobile-panel.spec.ts e2e/board-workspace.spec.ts e2e/workspace-credentials.spec.ts e2e/workspace-shared-env.spec.ts e2e/workspace-audit.spec.ts e2e/desktop-sidebar-hide.spec.ts e2e/shell-loading.spec.ts e2e/artifacts-page-version.spec.ts --project=mobile-chromium-critical --project=mobile-webkit-critical --grep-invert '768px Settings'",
     "lint": "eslint . && node scripts/lint-feature-plugins.mjs",
-    "gen:openapi": "openapi-typescript ../server/openapi.yaml --output src/lib/api/generated/openapi.d.ts",
+    "gen:openapi": "node scripts/gen-openapi.mjs",
     "check:openapi": "npm run gen:openapi -- --check",
     "assert:novnc-http": "node scripts/assert-no-novnc-secure-context.mjs",
     "assert:brand": "node ../scripts/assert-no-approving-brand.mjs",

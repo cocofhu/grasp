@@ -132,6 +132,8 @@ func (server openAPIServer) pathPrefix() (string, error) {
 	return strings.TrimSuffix(path, "/"), nil
 }
 
+const additionalOperationsExtension = "x-oai-additionalOperations"
+
 func openAPIOperations(data []byte) (map[string][]string, error) {
 	var spec struct {
 		Servers []openAPIServer `yaml:"servers"`
@@ -151,11 +153,12 @@ func openAPIOperations(data []byte) (map[string][]string, error) {
 			return nil, fmt.Errorf("invalid OpenAPI path %q", path)
 		}
 		item := spec.Paths[path]
-		for _, method := range methods {
-			node, ok := item.Fields[strings.ToLower(method)]
-			if !ok {
-				continue
-			}
+		nodes, err := pathOperationNodes(item.Fields, methods)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		for _, method := range slices.Sorted(maps.Keys(nodes)) {
+			node := nodes[method]
 			var operation struct {
 				Servers []openAPIServer `yaml:"servers"`
 				Tags    []string        `yaml:"tags"`
@@ -193,6 +196,42 @@ func openAPIOperations(data []byte) (map[string][]string, error) {
 		}
 	}
 	return operations, nil
+}
+
+func pathOperationNodes(fields map[string]yaml.Node, methods []string) (map[string]yaml.Node, error) {
+	for key := range fields {
+		if strings.EqualFold(key, http.MethodConnect) {
+			return nil, fmt.Errorf("register CONNECT in %s", additionalOperationsExtension)
+		}
+	}
+	nodes := make(map[string]yaml.Node)
+	for _, method := range methods {
+		if node, ok := fields[strings.ToLower(method)]; ok {
+			nodes[method] = node
+		}
+	}
+	extra, present := fields[additionalOperationsExtension]
+	if !present {
+		return nodes, nil
+	}
+	if extra.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("%s must map methods to operations", additionalOperationsExtension)
+	}
+	var additional map[string]yaml.Node
+	if err := extra.Decode(&additional); err != nil {
+		return nil, err
+	}
+	for _, method := range slices.Sorted(maps.Keys(additional)) {
+		if method != http.MethodConnect {
+			return nil, fmt.Errorf("unsupported additional OpenAPI method %q", method)
+		}
+		node := additional[method]
+		if node.Kind != yaml.MappingNode {
+			return nil, fmt.Errorf("%s operation must be an object", method)
+		}
+		nodes[method] = node
+	}
+	return nodes, nil
 }
 
 func routeContractProblems(routes gin.RoutesInfo, prefixes map[string]string, operations map[string][]string, allowlist map[string]string) []string {
@@ -317,5 +356,77 @@ func TestRouteContractReportsDrift(t *testing.T) {
 	got := routeContractProblems(routes, prefixes, operations, allowlist)
 	if !slices.Equal(got, want) {
 		t.Errorf("got:\n%s\n\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestOpenAPIAdditionalOperations(t *testing.T) {
+	const pathItem = `
+servers: [{url: /api}]
+paths:
+  /preview/{port}:
+    servers: [{url: /}]
+    get: {tags: [preview]}
+    x-oai-additionalOperations:
+      CONNECT:
+        tags: [preview]
+`
+	operations, err := openAPIOperations([]byte(pathItem))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"GET /preview/{port}":     {"preview"},
+		"CONNECT /preview/{port}": {"preview"},
+	}
+	if !maps.EqualFunc(operations, want, slices.Equal) {
+		t.Fatalf("operations %v, want %v", operations, want)
+	}
+
+	for _, tc := range []struct {
+		name string
+		spec string
+		want string
+	}{
+		{
+			name: "bare method",
+			spec: strings.Replace(pathItem, "    x-oai-additionalOperations:\n      CONNECT:", "    connect:", 1),
+			want: "register CONNECT in x-oai-additionalOperations",
+		},
+		{
+			name: "ordinary method duplicated",
+			spec: strings.Replace(pathItem, "      CONNECT:", "      GET:", 1),
+			want: `unsupported additional OpenAPI method "GET"`,
+		},
+		{
+			name: "lowercase extension method",
+			spec: strings.Replace(pathItem, "      CONNECT:", "      connect:", 1),
+			want: `unsupported additional OpenAPI method "connect"`,
+		},
+		{
+			name: "non-operation value",
+			spec: strings.Replace(pathItem, "      CONNECT:\n        tags: [preview]", "      CONNECT: false", 1),
+			want: "CONNECT operation must be an object",
+		},
+		{
+			name: "invalid extension structure",
+			spec: strings.Replace(pathItem, "x-oai-additionalOperations:\n      CONNECT:\n        tags: [preview]", "x-oai-additionalOperations: null", 1),
+			want: "x-oai-additionalOperations must map methods to operations",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := openAPIOperations([]byte(tc.spec)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+
+	routes := gin.RoutesInfo{{Method: http.MethodConnect, Path: "/preview/:port"}}
+	prefixes := map[string]string{"/preview/:": "preview"}
+	withConnect := map[string][]string{"CONNECT /preview/{port}": {"preview"}}
+	if problems := routeContractProblems(routes, prefixes, withConnect, nil); len(problems) != 0 {
+		t.Fatalf("CONNECT drift: %v", problems)
+	}
+	if problems := routeContractProblems(routes, prefixes, withConnect, map[string]string{"CONNECT /preview/{port}": "old exception"}); !slices.Equal(problems, []string{"CONNECT /preview/{port}: remove stale route_allowlist.json entry"}) {
+		t.Fatalf("CONNECT exception drift: %v", problems)
 	}
 }
