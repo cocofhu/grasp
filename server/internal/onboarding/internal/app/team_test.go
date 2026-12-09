@@ -26,11 +26,23 @@ import (
 	"gorm.io/gorm"
 )
 
+// closeOnCleanup drops a shared-cache memory database once the test ends, so a
+// repeated run with the same name starts empty.
+func closeOnCleanup(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+}
+
 func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:team_boot_"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	closeOnCleanup(t, db)
 	if err := filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +116,7 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	closeOnCleanup(t, db)
 	if err := filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
