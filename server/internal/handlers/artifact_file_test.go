@@ -15,11 +15,12 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	h := newHarness(t)
-	arts := artifact.NewLegacyService(h.db)
+	arts := artifact.NewWithFileSave(h.db, 0, sandboxops.NewArtifactFileSave(h.db)).Legacy()
 	var source *preview.Service
 	delivery := artifact.NewLegacyDelivery(h.db, arts, source.OpenArtifactSource)
 	body := []byte("%PDF-1.7\noriginal report bytes\n")

@@ -45,11 +45,19 @@ func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
 type ArtifactService struct {
 	db           database.Handle
 	maxFileBytes int64
+	fileSave     api.FileSaveTransaction
 }
 
 // NewArtifactService builds the service.
 func NewArtifactService(db *gorm.DB) *ArtifactService {
 	return &ArtifactService{db: database.NewHandle(db), maxFileBytes: MaxArtifactFileBytes}
+}
+
+// NewArtifactServiceWithFileSave builds the store for sandbox file imports.
+func NewArtifactServiceWithFileSave(db *gorm.DB, fileSave api.FileSaveTransaction) *ArtifactService {
+	service := NewArtifactService(db)
+	service.fileSave = fileSave
+	return service
 }
 
 // SetFileSizeLimit is called during startup, before serving imports.
