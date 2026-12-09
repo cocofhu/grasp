@@ -18,6 +18,9 @@ import (
 const pluginImportPrefix = "github.com/cocofhu/grasp/plugins/"
 const coreImportPrefix = "github.com/cocofhu/grasp/"
 
+// Every plugin implements the plugin contract, so it may always import it.
+const pluginContract = "internal/plugin"
+
 // architectureFS retains the server-relative paths in modules.json and opens
 // repository-relative paths for Go packages owned by built-in plugins.
 type architectureFS struct {
@@ -128,6 +131,9 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		return fmt.Sprintf("plugin %s may only be imported inside its own plugin or from a generated registration", imported)
 	}
 	if core, local := strings.CutPrefix(importPath, coreImportPrefix); external && local {
+		if core == pluginContract {
+			return ""
+		}
 		for _, mod := range plugins[name].CoreModules {
 			for _, api := range m.Modules[mod].Paths {
 				if path.Base(api) == "api" && core == api {

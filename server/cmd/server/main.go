@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/history"
+	"github.com/cocofhu/grasp/internal/plugin"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/visitmodel"
@@ -509,10 +511,29 @@ func main() {
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
 	sbxSvc.SetWorkspaceChanges(changes.Bind)
-	registerFeaturePlugins()
+	plugins, err := plugin.Load(featurePlugins()...)
+	if err != nil {
+		log.Fatal().Err(err).Msg("feature plugins")
+	}
+	// Conversation history resolves Solo MCP bindings through the preview
+	// service, which is assembled after Solo.
+	var soloMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
+	conversationHistory := history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
+		if soloMCPBinding == nil {
+			return sandboxapi.PreviewBinding{}, false
+		}
+		return soloMCPBinding(runID)
+	})
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
 	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
+	referenceBindings, err := refapi.MergeBindings(soloSvc.ReferenceBindings(), conversationHistory.ReferenceBindings())
+	if err != nil {
+		log.Fatal().Err(err).Msg("reference bindings")
+	}
+	references := refapi.Bind(plugins, referenceBindings)
+	soloSvc.UseReferences(references)
+	conversationHistory.UseReferences(references)
 	soloSvc.Records.Start()
 	soloSvc.SetBlobStore(blobStore)
 	soloBackups, err := solobackup.New(cfg.SoloBackup)
@@ -561,10 +582,11 @@ func main() {
 		ShowDesktopURL: browserSvc.ShowURL,
 	})
 	previewSvc.Start()
-	host.SetConversationHistoryProvider(history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
+	soloMCPBinding = func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
 		return row, ok
-	}))
+	}
+	host.SetConversationHistoryProvider(conversationHistory)
 	wireArtifactMCPPersistence(host, db, runSvc, previewSvc)
 	host.SetSoloArtifactPreviewHook(previewSvc.PinSoloArtifact)
 	previewExposePolicy := cfg.PreviewExposePolicy()
@@ -727,6 +749,9 @@ func main() {
 	if err != nil {
 		log.Fatal().Err(err).Str("addr", addr).Msg("listen failed")
 	}
+	if err := plugins.Start(context.Background()); err != nil {
+		log.Fatal().Err(err).Msg("start feature plugins")
+	}
 	srv := &http.Server{Handler: r}
 	// Agent MCP clients hold a tool-list SSE stream open for the whole run.
 	srv.RegisterOnShutdown(host.CloseToolStreams)
@@ -793,6 +818,9 @@ func main() {
 	agentSvc.Stop()
 	shareModule.Stop()
 	host.Stop()
+	if err := plugins.Stop(context.Background()); err != nil {
+		log.Warn().Err(err).Msg("stop feature plugins")
+	}
 	eng.Stop()
 	providerRegistry.Stop()
 	modelConfigModule.Stop()

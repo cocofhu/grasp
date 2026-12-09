@@ -25,7 +25,15 @@ server: true
 web: true
 ```
 
-模板中的模块名和扩展点名替换为 `server/modules.json` 中由实现使用的条目。至少提供一个运行于服务端或前端的入口。服务端的内置 Go 模块用 `github.com/cocofhu/grasp/plugins/example` 作为导入路径。根 `server/go.mod` 使用相对 `replace` 指向 `plugins/example/server`。服务端入口导出 `Register()`；前端入口导出 `register(registry: FeatureRegistry)`。README 记录用途、配置和从核心获得的权限。
+模板中的模块名和扩展点名替换为 `server/modules.json` 中由实现使用的条目。至少提供一个运行于服务端或前端的入口。服务端的内置 Go 模块用 `github.com/cocofhu/grasp/plugins/example` 作为导入路径。根 `server/go.mod` 使用相对 `replace` 指向 `plugins/example/server`。服务端入口导出 `Plugin() plugin.Plugin`；前端入口导出 `register(registry: FeatureRegistry)`。README 记录用途、配置和从核心获得的权限。
+
+## 服务端插件契约
+
+服务端插件实现 `server/internal/plugin` 的 `Plugin`：`Name()` 与目录名和清单条目一致，`Register(*plugin.Host)` 登记插件的贡献。`gen-plugins` 按清单顺序生成插件列表，组合根用 `plugin.Load` 装配一个 `Host`，在开始接收请求前调用 `Start`，停机时按相反顺序调用 `Stop`。
+
+插件通过扩展点在定义包中声明的 `plugin.Slot` 提供实现，例如 `@ 引用` 用 `refapi.Implementation.Provide(host, factory)`。槽按 Go 值区分而非字符串键，插件、扩展点和组合根都导入同一个定义包，依赖关系对静态检查可见。同一个槽只允许一个插件提供，重复提供时启动失败。需要随服务启停的工作通过 `Host.OnStart` 与 `Host.OnStop` 登记。
+
+组合根为每种贡献只构造一个实例。`@ 引用` 由 Solo 会话提供搜索、准备、展示和固定，由会话历史提供读取，组合根用 `refapi.MergeBindings` 合并后构造一次，再注入两者。测试用 `plugintest.UseReferences` 按同样方式装配。
 
 插件使用声明的核心 `api` 及前端的 `web/src/plugins/api` 和通用 UI。核心只在生成注册文件导入插件。插件扩展数据操作沿用所属模块的契约，持久化表继续归核心所有者。插件 Go 源码沿用核心的枚举、国际化、API 错误和 lint 检查。新能力需要一个清晰的注册入口及其契约测试。
 

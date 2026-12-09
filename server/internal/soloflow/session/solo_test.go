@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
 	"github.com/cocofhu/grasp/internal/artifact"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
@@ -127,7 +129,9 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 		},
 	}, ledgertest.Writer(db))
 	fixture.SandboxService = sbx
-	return NewSoloService(db, fixture, skills, project.New(db, nil, nil)), sbx, fg, db, host
+	solo := NewSoloService(db, fixture, skills, project.New(db, nil, nil))
+	plugintest.UseReferences(t, solo)
+	return solo, sbx, fg, db, host
 }
 
 func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {

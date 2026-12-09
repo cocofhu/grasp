@@ -13,36 +13,41 @@ func (s *SoloService) references() refapi.Module {
 	if s.referenceSources != nil {
 		return s.referenceSources
 	}
-	return newSoloReferenceModule(s)
+	return refapi.Bind(nil, refapi.Bindings{})
 }
 
-func newSoloReferenceModule(solo *SoloService) refapi.Module {
-	return refapi.NewModule(refapi.Bindings{
+// UseReferences sets the reference service shared with conversation history.
+func (s *SoloService) UseReferences(m refapi.Module) { s.referenceSources = m }
+
+// ReferenceBindings supplies the search, prepare, display and pin operations
+// that Solo owns for each reference kind.
+func (s *SoloService) ReferenceBindings() refapi.Bindings {
+	return refapi.Bindings{
 		Solo: refapi.Actions{
 			SearchPage: func(_ context.Context, scope refapi.Scope, q refapi.SearchQuery) (conversationwire.SearchResult, error) {
-				return solo.searchSoloReferences(scope, q)
+				return s.searchSoloReferences(scope, q)
 			},
 			PrepareReference: func(_ context.Context, scope refapi.Scope, in refapi.ReferenceInput) (conversationwire.Reference, error) {
-				return solo.prepareSoloReference(scope, in.Target)
+				return s.prepareSoloReference(scope, in.Target)
 			},
 			DisplayReference: func(_ context.Context, req refapi.DisplayRequest) refapi.Display {
-				return refapi.Display{Text: solo.renderSoloReference(req.Language, req.Reference)}
+				return refapi.Display{Text: s.renderSoloReference(req.Language, req.Reference)}
 			},
-			PinReference: solo.pinSoloReference,
+			PinReference: s.pinSoloReference,
 		},
-		Issue:      solo.githubReferenceActions(models.ReferenceKindGitHubIssue),
-		Pull:       solo.githubReferenceActions(models.ReferenceKindGitHubPR),
-		Discussion: solo.githubReferenceActions(models.ReferenceKindGitHubDiscussion),
+		Issue:      s.githubReferenceActions(models.ReferenceKindGitHubIssue),
+		Pull:       s.githubReferenceActions(models.ReferenceKindGitHubPR),
+		Discussion: s.githubReferenceActions(models.ReferenceKindGitHubDiscussion),
 		Artifact: refapi.Actions{
 			SearchPage: func(ctx context.Context, _ refapi.Scope, q refapi.SearchQuery) (conversationwire.SearchResult, error) {
-				return solo.searchArtifactReferences(ctx, q)
+				return s.searchArtifactReferences(ctx, q)
 			},
 			PrepareReference: func(ctx context.Context, _ refapi.Scope, in refapi.ReferenceInput) (conversationwire.Reference, error) {
-				return solo.prepareArtifactReference(ctx, in.Target, in.Revision)
+				return s.prepareArtifactReference(ctx, in.Target, in.Revision)
 			},
-			PinReference: solo.pinArtifactReference,
+			PinReference: s.pinArtifactReference,
 		},
-	})
+	}
 }
 
 func (s *SoloService) githubReferenceActions(kind models.ReferenceKind) refapi.Actions {

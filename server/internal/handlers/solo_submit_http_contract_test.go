@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
@@ -20,7 +22,9 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 	if err := oldQueue.Save("solo", recoverID, []chatsession.PendingTurn{{ID: "old-pending", Payload: json.RawMessage(`{"Text":"original"}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	solo := solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	plugintest.UseReferences(t, solo)
+	hn.h.Solo = solo
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chat := &m4SoloSubmitChatter{
 		m4SoloQueueChatter: m4SoloQueueChatter{started: make(chan struct{}, 1)},

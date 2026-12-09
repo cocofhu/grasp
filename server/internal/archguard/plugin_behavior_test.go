@@ -25,6 +25,8 @@ func TestPluginImportBoundaries(t *testing.T) {
 		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/reference/api", true},
 		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/reference/store", false},
 		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/workspace/api", false},
+		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/plugin", true},
+		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/plugin/other", false},
 	} {
 		if problem := m.pluginImportProblem(tt.file, tt.plugin, tt.plugin != "", tt.target, plugins); (problem == "") != tt.allowed {
 			t.Errorf("%s imports %s: allowed=%v, got %q", tt.file, tt.target, tt.allowed, problem)

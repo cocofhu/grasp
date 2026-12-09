@@ -170,7 +170,6 @@ type soloTurn = soloflow.Turn
 // persistence.
 func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
 	s := &SoloService{soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
-	s.referenceSources = newSoloReferenceModule(s)
 	s.runtime = s.newSoloRuntime()
 	if sbx != nil {
 		s.chat = sbx

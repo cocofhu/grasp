@@ -610,6 +610,7 @@
         "internal/models/nodereg",
         "internal/nodetype",
         "internal/opencodecatalog",
+        "internal/plugin",
         "internal/preview/types",
         "internal/previewexpose",
         "internal/previewexpose/api",
