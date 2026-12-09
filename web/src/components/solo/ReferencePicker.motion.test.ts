@@ -8,6 +8,7 @@ vi.mock('@/lib/api/api', () => ({ api: { searchSoloReferences: search } }))
 
 import ReferencePicker from './ReferencePicker.vue'
 import pages from '@/locales/zh-CN/pages.json'
+import { withoutReference } from '@/test/plugins'
 
 const session = (i: number) => ({ kind: 'solo', target: `s${i}`, title: `会话 ${i}`, status: 'running', lastActiveAt: '2026-10-30T10:00:00Z' })
 const gh = (kind: string, n: number, state: string) => ({ kind, target: `acme/web#${n}`, title: `T${n}`, state, url: '', repo: 'acme/web', number: n })
@@ -51,7 +52,7 @@ afterEach(() => {
 })
 
 describe('ReferencePicker motion', () => {
-  it('keeps the same row element when a refresh returns the same key', async () => {
+  it.skipIf(withoutReference)('keeps the same row element when a refresh returns the same key', async () => {
     search.mockImplementation(async (_id: string, p: any) => (p.lane === 'solo' ? { lane: 'solo', items: [session(0), session(1)] } : { lane: 'github', items: [] }))
     const w = mountPicker()
     await settle()
@@ -61,7 +62,7 @@ describe('ReferencePicker motion', () => {
     expect(w.find('[data-testid="solo-reference-option-s1"]').element).toBe(before)
   })
 
-  it('keeps the highlight on the same item when a reply reorders the rows', async () => {
+  it.skipIf(withoutReference)('keeps the highlight on the same item when a reply reorders the rows', async () => {
     let items = [session(0), session(1), session(2)]
     search.mockImplementation(async (_id: string, p: any) => (p.lane === 'solo' ? { lane: 'solo', items } : { lane: 'github', items: [] }))
     const w = mountPicker()
@@ -81,7 +82,7 @@ describe('ReferencePicker motion', () => {
     expect(vm.confirm()).toBe(false)
   })
 
-  it('keeps the old rows and dims the list while a refresh is pending', async () => {
+  it.skipIf(withoutReference)('keeps the old rows and dims the list while a refresh is pending', async () => {
     let call = 0
     search.mockImplementation((_id: string, p: any) => {
       if (p.lane !== 'solo') return Promise.resolve({ lane: p.lane, items: [] })
@@ -95,7 +96,7 @@ describe('ReferencePicker motion', () => {
     expect(w.find('.ref-picker__list').classes()).toContain('ref-picker__list--stale')
   })
 
-  it('tints icons by kind and state and uses the ghost scrollbar', async () => {
+  it.skipIf(withoutReference)('tints icons by kind and state and uses the ghost scrollbar', async () => {
     search.mockImplementation(async (_id: string, p: any) =>
       p.lane === 'solo'
         ? { lane: 'solo', items: [session(0)] }
@@ -116,7 +117,7 @@ describe('ReferencePicker motion', () => {
     expect(w.find('.ref-picker__list').classes()).toContain('scroll-area')
   })
 
-  it('slides the highlight to the selected row and scrolls it into view smoothly', async () => {
+  it.skipIf(withoutReference)('slides the highlight to the selected row and scrolls it into view smoothly', async () => {
     search.mockImplementation(async (_id: string, p: any) => (p.lane === 'solo' ? { lane: 'solo', items: [session(0), session(1), session(2)] } : { lane: 'github', items: [] }))
     const w = mountPicker()
     await settle()
@@ -136,7 +137,7 @@ describe('ReferencePicker motion', () => {
     expect(w.find('.ref-picker').classes()).not.toContain('ref-picker--still')
   })
 
-  it('measures the highlight from the list content when each row is its own offset parent', async () => {
+  it.skipIf(withoutReference)('measures the highlight from the list content when each row is its own offset parent', async () => {
     const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
     Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
       configurable: true,
@@ -166,7 +167,7 @@ describe('ReferencePicker motion', () => {
     }
   })
 
-  it('drops transitions under prefers-reduced-motion', async () => {
+  it.skipIf(withoutReference)('drops transitions under prefers-reduced-motion', async () => {
     window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} })) as any
     search.mockImplementation(async (_id: string, p: any) => (p.lane === 'solo' ? { lane: 'solo', items: [session(0), session(1), session(2)] } : { lane: 'github', items: [] }))
     const w = mountPicker()

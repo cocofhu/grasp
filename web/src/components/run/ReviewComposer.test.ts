@@ -7,6 +7,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import ReviewComposer from './ReviewComposer.vue'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { feedDialogue, runningTurn } from '@/test/dialogueKit'
+import { withoutReference } from '@/test/plugins'
 
 afterEach(() => clearDialogues())
 
@@ -355,7 +356,7 @@ describe('ReviewComposer gate review semantics (send + confirm)', () => {
     wrapper.unmount()
   })
 
-  it('hot session keeps send and has no cold note', async () => {
+  it.skipIf(withoutReference)('hot session keeps send and has no cold note', async () => {
     const wrapper = mountGate()
     await flushPromises()
     // plan g4.2: hot path — send present, no cold note

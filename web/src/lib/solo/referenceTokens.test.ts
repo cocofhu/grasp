@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import { MAX_REFERENCES, activeTrigger, inlineReferences, insertToken, parseGitHubReference, parseGitHubReferences, referenceLabel, restoreTokens, toReferenceInput } from './referenceTokens'
 import { githubRepoOf, referenceHref, referenceIcon } from './referenceDisplay'
+import { withoutReference } from '@/test/plugins'
 
 const solo: MessageReference = { kind: 'solo', target: 's2', title: '登录  重构' }
 const issue: MessageReference = { kind: 'github_issue', target: 'acme/web#12', title: 'Bug' }
 
 describe('parseGitHubReference', () => {
-  it('reads issue and pull URLs and the short form', () => {
+  it.skipIf(withoutReference)('reads issue and pull URLs and the short form', () => {
     expect(parseGitHubReference('https://github.com/acme/web/pull/0042/files')).toEqual({ kind: 'github_pr', target: 'acme/web#42' })
     expect(parseGitHubReference(' https://github.com/acme/web/issues/7 ')).toEqual({ kind: 'github_issue', target: 'acme/web#7' })
     expect(parseGitHubReference('acme/web#3')).toEqual({ kind: 'github_issue', target: 'acme/web#3' })
@@ -19,7 +20,7 @@ describe('parseGitHubReference', () => {
 })
 
 describe('parseGitHubReferences', () => {
-  it('reads every link in a pasted list, dropping duplicates', () => {
+  it.skipIf(withoutReference)('reads every link in a pasted list, dropping duplicates', () => {
     const text = 'https://github.com/acme/web/pull/184\nhttps://github.com/acme/web/pull/132\n acme/web#3 https://github.com/acme/web/pull/184/files'
     expect(parseGitHubReferences(text)).toEqual([
       { ref: { kind: 'github_pr', target: 'acme/web#184' }, raw: 'https://github.com/acme/web/pull/184' },
@@ -34,11 +35,11 @@ describe('parseGitHubReferences', () => {
 })
 
 describe('referenceLabel', () => {
-  it('uses the collapsed title for sessions, falling back to the id', () => {
+  it.skipIf(withoutReference)('uses the collapsed title for sessions, falling back to the id', () => {
     expect(referenceLabel(solo)).toBe('登录 重构')
     expect(referenceLabel({ ...solo, title: '  ' })).toBe('s2')
   })
-  it('shortens to #n inside the session repo only', () => {
+  it.skipIf(withoutReference)('shortens to #n inside the session repo only', () => {
     expect(referenceLabel(issue, 'ACME/web')).toBe('#12')
     expect(referenceLabel(issue, 'acme/api')).toBe('acme/web#12')
     expect(referenceLabel(issue)).toBe('acme/web#12')
@@ -79,20 +80,20 @@ describe('token helpers', () => {
 describe('restoreTokens', () => {
   const label = (ref: MessageReference) => referenceLabel(ref, 'acme/web')
 
-  it('claims each @label already in the text', () => {
+  it.skipIf(withoutReference)('claims each @label already in the text', () => {
     const res = restoreTokens('看 @登录 重构 和 @#12，谢谢', [issue, solo], label)
     expect(res.text).toBe('看 @登录 重构 和 @#12，谢谢')
     expect(res.tokens).toEqual([{ ref: solo, start: 2, end: 8 }, { ref: issue, start: 11, end: 15 }])
   })
 
-  it('appends a reference whose label is missing or only part of a longer word', () => {
+  it.skipIf(withoutReference)('appends a reference whose label is missing or only part of a longer word', () => {
     expect(restoreTokens('', [issue], label)).toEqual({ text: '@#12 ', tokens: [{ ref: issue, start: 0, end: 4 }] })
     const res = restoreTokens('see @#123 and a@#12', [issue], label)
     expect(res.text).toBe('see @#123 and a@#12 @#12 ')
     expect(res.tokens).toEqual([{ ref: issue, start: 20, end: 24 }])
   })
 
-  it('gives repeated labels separate spans', () => {
+  it.skipIf(withoutReference)('gives repeated labels separate spans', () => {
     const twin: MessageReference = { kind: 'solo', target: 's3', title: '登录 重构' }
     const res = restoreTokens('@登录 重构 vs @登录 重构', [solo, twin], label)
     expect(res.tokens).toEqual([{ ref: solo, start: 0, end: 6 }, { ref: twin, start: 10, end: 16 }])
@@ -111,7 +112,7 @@ describe('restoreTokens', () => {
 describe('inlineReferences', () => {
   const label = (ref: MessageReference) => referenceLabel(ref, 'acme/web')
 
-  it('splits references into in-text spans and the rest, without editing the text', () => {
+  it.skipIf(withoutReference)('splits references into in-text spans and the rest, without editing the text', () => {
     const pr: MessageReference = { kind: 'github_pr', target: 'acme/web#9', title: 'Fix' }
     const res = inlineReferences('看 @#12 和 @登录', [issue, pr, solo], label)
     expect(res.inline).toEqual([{ ref: issue, start: 2, end: 6 }])
@@ -121,7 +122,7 @@ describe('inlineReferences', () => {
 })
 
 describe('referenceDisplay', () => {
-  it('picks icons by kind, state and access', () => {
+  it.skipIf(withoutReference)('picks icons by kind, state and access', () => {
     expect(referenceIcon(solo)).toBe('chat')
     expect(referenceIcon({ kind: 'github_pr', state: 'merged' })).toBe('git')
     expect(referenceIcon({ kind: 'github_pr', state: 'open' })).toBe('branch')
@@ -130,7 +131,7 @@ describe('referenceDisplay', () => {
     expect(referenceIcon({ kind: 'github_issue', access: 'denied' })).toBe('warning')
     expect(referenceIcon({ kind: 'solo', error: 'deleted' })).toBe('warning')
   })
-  it('links sessions in-app and GitHub items to their URL', () => {
+  it.skipIf(withoutReference)('links sessions in-app and GitHub items to their URL', () => {
     expect(referenceHref({ kind: 'solo', target: 'a b' })).toBe('/solo/a%20b')
     expect(referenceHref({ kind: 'github_pr', target: 'x', url: 'https://github.com/x' })).toBe('https://github.com/x')
     expect(referenceHref({ kind: 'github_pr', target: 'x' })).toBe('')

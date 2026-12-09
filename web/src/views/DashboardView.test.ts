@@ -69,6 +69,7 @@ import { setBrandSettings } from '@/lib/composables/useBrandSettings'
 import { onboardingOpen } from '@/lib/onboarding/firstInstall'
 import DashboardView from './DashboardView.vue'
 import dashboardSource from './DashboardView.vue?raw'
+import { withoutReference } from '@/test/plugins'
 
 const soloAgents = [
   { name: 'clarifier', capabilities: { interaction: 'clarify', tools: ['ask_question'] } },
@@ -499,7 +500,7 @@ describe('DashboardView home composer', () => {
   })
 
   // plan g1.2 — placeholder typewriter when idle/empty
-  it('shows placeholder typewriter when empty and unfocused', async () => {
+  it.skipIf(withoutReference)('shows placeholder typewriter when empty and unfocused', async () => {
     const wrapper = mountDashboard()
     await flushPromises()
     expect(wrapper.find('[data-testid="home-composer-placeholder"]').exists()).toBe(true)
@@ -801,7 +802,7 @@ describe('DashboardView home composer', () => {
     })
   }
 
-  it('places the model picker between workflow and priority and keeps the menu selection', async () => {
+  it.skipIf(withoutReference)('places the model picker between workflow and priority and keeps the menu selection', async () => {
     readyLaunchCatalog()
     const wrapper = mountDashboard()
     await flushPromises()
@@ -854,7 +855,7 @@ describe('DashboardView home composer', () => {
     wrapper.unmount()
   })
 
-  it('sends startRun with high after choosing 高 in the toolbar (plan g2.1 / g3.3)', async () => {
+  it.skipIf(withoutReference)('sends startRun with high after choosing 高 in the toolbar (plan g2.1 / g3.3)', async () => {
     const wrapper = mountDashboard()
     await flushPromises()
     await wrapper.get('[data-testid="home-priority-select-trigger"]').trigger('click')
@@ -875,7 +876,7 @@ describe('DashboardView home composer', () => {
     wrapper.unmount()
   })
 
-  it('sending the first message starts the run and opens inbox', async () => {
+  it.skipIf(withoutReference)('sending the first message starts the run and opens inbox', async () => {
     const wrapper = mountDashboard()
     await flushPromises()
     await wrapper.get('[data-testid="home-composer-input"]').setValue('把登录做清楚')
@@ -891,7 +892,7 @@ describe('DashboardView home composer', () => {
     wrapper.unmount()
   })
 
-  it('passes composer focus, typing and sendable submits to yume', async () => {
+  it.skipIf(withoutReference)('passes composer focus, typing and sendable submits to yume', async () => {
     const wrapper = mountDashboard()
     await flushPromises()
     const yume = wrapper.getComponent({ name: 'HomeYumeCharacter' })
@@ -917,7 +918,7 @@ describe('DashboardView home composer', () => {
   })
 
   // plan g1.1 / g2.2 — Ctrl/⌘+Enter submits; bare Enter / Shift+Enter do not
-  it('Ctrl/Meta+Enter submits; bare Enter and Shift+Enter keep the draft for a new line', async () => {
+  it.skipIf(withoutReference)('Ctrl/Meta+Enter submits; bare Enter and Shift+Enter keep the draft for a new line', async () => {
     const wrapper = mountDashboard()
     await flushPromises()
     const input = wrapper.get('[data-testid="home-composer-input"]')
@@ -944,7 +945,7 @@ describe('DashboardView home composer', () => {
   })
 
   // plan g1.2 — IME composing ignores Ctrl/⌘+Enter
-  it('does not submit while IME is composing even with Ctrl/Meta+Enter', async () => {
+  it.skipIf(withoutReference)('does not submit while IME is composing even with Ctrl/Meta+Enter', async () => {
     const wrapper = mountDashboard()
     await flushPromises()
     const input = wrapper.get('[data-testid="home-composer-input"]')
@@ -968,7 +969,7 @@ describe('DashboardView home composer', () => {
     wrapper.unmount()
   })
 
-  it('plus opens the file picker; paste and attach-only send work', async () => {
+  it.skipIf(withoutReference)('plus opens the file picker; paste and attach-only send work', async () => {
     class FakeReader {
       result: string | ArrayBuffer | null = null
       onload: null | (() => void) = null
@@ -1048,7 +1049,7 @@ describe('DashboardView home composer', () => {
     vi.unstubAllGlobals()
   })
 
-  it('opens draft image preview, close keeps attachment, no unavailable overlay (g1.3)', async () => {
+  it.skipIf(withoutReference)('opens draft image preview, close keeps attachment, no unavailable overlay (g1.3)', async () => {
     class FakeReader {
       result: string | ArrayBuffer | null = null
       onload: null | (() => void) = null

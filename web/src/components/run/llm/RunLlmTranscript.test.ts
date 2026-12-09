@@ -34,6 +34,7 @@ import ClarifyChat from '../ClarifyChat.vue'
 import ChatMessageRail from '@/components/chat/ChatMessageRail.vue'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { endedTurn, feedDialogue, runningTurn, type RowInput } from '@/test/dialogueKit'
+import { withoutReference } from '@/test/plugins'
 
 const transcriptSrc = readFileSync(join(process.cwd(), 'src/components/run/llm/RunLlmTranscript.vue'), 'utf8')
 const chatSrc = readFileSync(join(process.cwd(), 'src/components/run/ClarifyChat.vue'), 'utf8')
@@ -236,7 +237,7 @@ describe('RunLlmTranscript', () => {
     expect(prior.find('[data-testid="clarify-input"]').exists()).toBe(false)
   })
 
-  it('shows the conversation composer only on the current conversational node', async () => {
+  it.skipIf(withoutReference)('shows the conversation composer only on the current conversational node', async () => {
     llmTranscript.mockResolvedValue({
       executions: [
         {
@@ -446,7 +447,7 @@ describe('RunLlmTranscript', () => {
     expect(w.find('[data-testid="clarify-input"]').exists()).toBe(false)
   })
 
-  it('keeps the failure row when a conversational node cannot load the transcript', async () => {
+  it.skipIf(withoutReference)('keeps the failure row when a conversational node cannot load the transcript', async () => {
     llmTranscript.mockRejectedValueOnce(new Error('boom'))
     const w = mountView({
       run: run({

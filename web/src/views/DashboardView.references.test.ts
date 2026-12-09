@@ -44,6 +44,7 @@ vi.mock('@/lib/api/api', async () => {
 })
 
 import DashboardView from './DashboardView.vue'
+import { withoutReference } from '@/test/plugins'
 
 function mountDashboard() {
   return mount(DashboardView, {
@@ -92,7 +93,7 @@ afterEach(() => {
 })
 
 describe('home Solo composer @ references', () => {
-  it('searches with the picked agent and projects and starts the session with the references', async () => {
+  it.skipIf(withoutReference)('searches with the picked agent and projects and starts the session with the references', async () => {
     const w = mountDashboard()
     await flushPromises()
     await typeAt(w, '参考 @登')
@@ -111,7 +112,7 @@ describe('home Solo composer @ references', () => {
     expect((ta.element as HTMLTextAreaElement).value).toBe('')
   })
 
-  it('opens the picker once an IME composition that typed @ ends', async () => {
+  it.skipIf(withoutReference)('opens the picker once an IME composition that typed @ ends', async () => {
     const w = mountDashboard()
     await flushPromises()
     const ta = w.get('[data-testid="home-composer-input"]')
@@ -129,7 +130,7 @@ describe('home Solo composer @ references', () => {
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
   })
 
-  it('opens right after Chinese text and keeps the prefix when picking', async () => {
+  it.skipIf(withoutReference)('opens right after Chinese text and keeps the prefix when picking', async () => {
     const w = mountDashboard()
     await flushPromises()
     await typeAt(w, '打完@')
@@ -146,7 +147,7 @@ describe('home Solo composer @ references', () => {
     expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({ text: '打完 @登录重构', references: [{ kind: 'solo', target: 's2' }] }))
   })
 
-  it('offers references from the + menu and turns pasted links into #n for the picked repo', async () => {
+  it.skipIf(withoutReference)('offers references from the + menu and turns pasted links into #n for the picked repo', async () => {
     const w = mountDashboard()
     await flushPromises()
     await w.get('[data-testid="home-composer-plus"]').trigger('click')
@@ -170,7 +171,7 @@ describe('home Solo composer @ references', () => {
     expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({ references: [{ kind: 'github_issue', target: 'acme/web#3' }, { kind: 'github_pr', target: 'acme/web#9' }] }))
   })
 
-  it('keeps the text but drops references when switching to workflow mode', async () => {
+  it.skipIf(withoutReference)('keeps the text but drops references when switching to workflow mode', async () => {
     const w = mountDashboard()
     await flushPromises()
     await typeAt(w, '看 @')
@@ -220,7 +221,7 @@ describe('home workflow composer @ references', () => {
     return ta.element as HTMLTextAreaElement
   }
 
-  it('searches the selected workflow and starts the run with the references', async () => {
+  it.skipIf(withoutReference)('searches the selected workflow and starts the run with the references', async () => {
     const w = mountDashboard()
     await flushPromises()
     const el = await pickSession(w)
@@ -237,7 +238,7 @@ describe('home workflow composer @ references', () => {
     expect(el.value).toBe('')
   })
 
-  it('keeps the input and references when the start fails', async () => {
+  it.skipIf(withoutReference)('keeps the input and references when the start fails', async () => {
     mocks.startRun.mockRejectedValueOnce(new Error('boom'))
     const w = mountDashboard()
     await flushPromises()
@@ -248,7 +249,7 @@ describe('home workflow composer @ references', () => {
     expect(w.findAll('[data-testid="solo-reference-chip"]').length).toBe(1)
   })
 
-  it('opens references from the + menu and drops them when the workflow changes', async () => {
+  it.skipIf(withoutReference)('opens references from the + menu and drops them when the workflow changes', async () => {
     const w = mountDashboard()
     await flushPromises()
     await w.get('[data-testid="home-composer-plus"]').trigger('click')

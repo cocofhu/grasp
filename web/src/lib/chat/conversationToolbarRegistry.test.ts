@@ -11,6 +11,7 @@ import { resetSSHGatewayForTest } from '@/lib/sandbox/useSSHGateway'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { ConversationToolbarContext } from './conversationToolbarRegistry'
+import { withoutWorkspaceChanges } from '@/test/plugins'
 
 const session: SoloSession = {
   id: 'solo-1', userId: 'user-1', title: 'Conversation', agentName: 'Agent',
@@ -33,7 +34,7 @@ afterEach(() => {
 })
 
 describe('conversation toolbar registrations', () => {
-  it('aborts the workspace summary and removes its outside listener when unmounted', async () => {
+  it.skipIf(withoutWorkspaceChanges)('aborts the workspace summary and removes its outside listener when unmounted', async () => {
     const list = vi.spyOn(featureHttp, 'request').mockReturnValue(new Promise(() => {}))
     const add = vi.spyOn(document, 'addEventListener')
     const remove = vi.spyOn(document, 'removeEventListener')

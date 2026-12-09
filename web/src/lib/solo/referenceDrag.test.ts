@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { REFERENCE_DRAG_TYPE, blockedReferenceDrop, hasReferenceDrag, readReferenceDrag, startReferenceDrag } from './referenceDrag'
+import { withoutReference } from '@/test/plugins'
 
 function fakeDataTransfer(initial: Record<string, string> = {}) {
   const store = new Map(Object.entries(initial))
@@ -16,7 +17,7 @@ function fakeDataTransfer(initial: Record<string, string> = {}) {
 const dragEvent = (dataTransfer: unknown) => ({ dataTransfer }) as unknown as DragEvent
 
 describe('referenceDrag', () => {
-  it('round-trips a reference and replaces link data with the title', () => {
+  it.skipIf(withoutReference)('round-trips a reference and replaces link data with the title', () => {
     const data = fakeDataTransfer({ 'text/uri-list': 'http://localhost/solo/s1' })
     startReferenceDrag(dragEvent(data), { kind: 'artifact', target: 'a1', title: 'design.md', revision: 2, anchor: 'x', url: 'u', state: 'open' })
     expect(data.types).toEqual([REFERENCE_DRAG_TYPE, 'text/plain'])
@@ -26,7 +27,7 @@ describe('referenceDrag', () => {
     expect(readReferenceDrag(dragEvent(data))).toEqual({ kind: 'artifact', target: 'a1', title: 'design.md', revision: 2, state: 'open', url: 'u' })
   })
 
-  it('drops a revision on non-artifact kinds and falls back to the target for plain text', () => {
+  it.skipIf(withoutReference)('drops a revision on non-artifact kinds and falls back to the target for plain text', () => {
     const data = fakeDataTransfer()
     startReferenceDrag(dragEvent(data), { kind: 'solo', target: 's1', title: '', revision: 3 })
     expect(data.getData('text/plain')).toBe('s1')
@@ -34,7 +35,7 @@ describe('referenceDrag', () => {
     startReferenceDrag(dragEvent(null), { kind: 'solo', target: 's1', title: '' })
   })
 
-  it('rejects malformed payloads', () => {
+  it.skipIf(withoutReference)('rejects malformed payloads', () => {
     for (const raw of ['', '{', 'null', '"x"', '{"kind":"jira","target":"a"}', '{"kind":"solo","target":"  "}', '{"kind":"solo"}']) {
       expect(readReferenceDrag(dragEvent(fakeDataTransfer(raw ? { [REFERENCE_DRAG_TYPE]: raw } : {})))).toBeNull()
     }
@@ -43,7 +44,7 @@ describe('referenceDrag', () => {
     expect(hasReferenceDrag(dragEvent(undefined))).toBe(false)
   })
 
-  it('blocks a session referencing itself and workspace kinds where only GitHub is allowed', () => {
+  it.skipIf(withoutReference)('blocks a session referencing itself and workspace kinds where only GitHub is allowed', () => {
     const self = { kind: 'solo' as const, target: 's1', title: '' }
     expect(blockedReferenceDrop(self, { sessionId: 's1' })).toBe('self')
     expect(blockedReferenceDrop(self, { sessionId: 's2' })).toBeNull()

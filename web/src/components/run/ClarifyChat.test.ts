@@ -18,6 +18,7 @@ import { acceptConfirmFlowDialog } from '@/test/acceptConfirmFlowDialog'
 import { LIVE_CARD_HOST, createLiveStore, type LiveCardHost } from '@/lib/inbox/liveVariants'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { endedTurn, feedDialogue, orphanTurn, queuedTurn, runningTurn, type RowInput } from '@/test/dialogueKit'
+import { withoutReference, withoutWorkspaceChanges } from '@/test/plugins'
 
 enableAutoUnmount(afterEach)
 afterEach(() => {
@@ -156,7 +157,7 @@ function expectConfirmHidden(wrapper: ReturnType<typeof mountChat>) {
 }
 
 describe('ClarifyChat', () => {
-  it('places the latest completed turn changes in the hot composer and hides them in observe mode', async () => {
+  it.skipIf(withoutWorkspaceChanges)('places the latest completed turn changes in the hot composer and hides them in observe mode', async () => {
     const list = vi.spyOn(featureHttp, 'request').mockResolvedValue({
       status: 'ready',
       canRefresh: false,
@@ -203,7 +204,7 @@ describe('ClarifyChat', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders turns and composer on active dialogue', () => {
+  it.skipIf(withoutReference)('renders turns and composer on active dialogue', () => {
     const turns: ClarifyTurn[] = [
       { role: 'agent', text: '你好，请描述需求', at: '2026-07-18T00:00:00Z' },
     ]
@@ -458,7 +459,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('emits send when user submits text', async () => {
+  it.skipIf(withoutReference)('emits send when user submits text', async () => {
     const wrapper = mountChat()
     await wrapper.find('textarea').setValue('我的需求说明')
     await clickSend(wrapper)
@@ -769,7 +770,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('review mode: confirm disabled while thinking/queued (FR4 ready gate)', async () => {
+  it.skipIf(withoutReference)('review mode: confirm disabled while thinking/queued (FR4 ready gate)', async () => {
     const wrapper = mountChat({ reviewMode: true })
     // Enqueue a revise: thinking/queue must block 确认并流转 until ready.
     await wrapper.find('textarea').setValue('补充修订')
@@ -914,7 +915,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('returns focus to the input when an external draft hides a focused abort-confirm action', async () => {
+  it.skipIf(withoutReference)('returns focus to the input when an external draft hides a focused abort-confirm action', async () => {
     const wrapper = mountChat({ reviewMode: true, confirmError: 'sandbox busy', confirmCanAbort: true })
     const abort = wrapper.get('[data-testid="clarify-abort-and-confirm"]')
     ;(abort.element as HTMLButtonElement).focus()
@@ -927,7 +928,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('keeps abort-confirm hidden until a pending send is acknowledged even if its draft is cleared', async () => {
+  it.skipIf(withoutReference)('keeps abort-confirm hidden until a pending send is acknowledged even if its draft is cleared', async () => {
     let complete!: (accepted: boolean) => void
     const sendRequest = vi.fn(() => new Promise<boolean>((resolve) => { complete = resolve }))
     const wrapper = mountChat({ draft: '正在发送', reviewMode: true, confirmError: 'sandbox busy', confirmCanAbort: true, sendRequest })
@@ -990,7 +991,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('pending host handoff keeps the confirm button on 校验中 when the same error arrives', async () => {
+  it.skipIf(withoutReference)('pending host handoff keeps the confirm button on 校验中 when the same error arrives', async () => {
     const wrapper = mountChat({
       turns: [{ role: 'agent', text: '要做登录吗', at: '2026-08-21T17:00:00+08:00' }],
       handoff: { phase: 'pending', at: '2026-08-21T17:01:00+08:00' },
@@ -1292,7 +1293,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it.each((['other-run', 'return-to-a'] as const).flatMap(destination =>
+  it.skipIf(withoutReference).each((['other-run', 'return-to-a'] as const).flatMap(destination =>
     [true, false].map(accepted => ({ destination, accepted }))))('a previous visit sendRequest $accepted cannot change the $destination composer or its pending send', async ({ destination, accepted }) => {
     let finishOld!: (accepted: boolean) => void
     let finishCurrent!: (accepted: boolean) => void
@@ -1340,13 +1341,13 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('uses the first-speaker placeholder by default', () => {
+  it.skipIf(withoutReference)('uses the first-speaker placeholder by default', () => {
     const wrapper = mountChat()
     expect(wrapper.find('[data-testid="clarify-input"]').attributes('placeholder')).toBe('请先描述目标…')
     wrapper.unmount()
   })
 
-  it('uses review placeholder in reviewMode', () => {
+  it.skipIf(withoutReference)('uses review placeholder in reviewMode', () => {
     const wrapper = mountChat({ reviewMode: true })
     expect(wrapper.find('[data-testid="clarify-input"]').attributes('placeholder')).toBe(
       '补充批注或修改说明…',
@@ -1354,7 +1355,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('uses first-speaker placeholder and empty hint with no turns', () => {
+  it.skipIf(withoutReference)('uses first-speaker placeholder and empty hint with no turns', () => {
     const wrapper = mountChat({ turns: null })
     const openingHint = '请先描述目标…'
     expect(wrapper.find('[data-testid="clarify-input"]').attributes('placeholder')).toBe(
@@ -1421,7 +1422,7 @@ describe('ClarifyChat', () => {
     Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height })
   }
 
-  it('autoGrow: empty/single-line keeps ~40px and hides overflow', async () => {
+  it.skipIf(withoutReference)('autoGrow: empty/single-line keeps ~40px and hides overflow', async () => {
     const wrapper = mountChat()
     const ta = wrapper.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement
     mockScrollHeight(ta, 40)
@@ -1433,7 +1434,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('autoGrow: grows with content up to 128px max', async () => {
+  it.skipIf(withoutReference)('autoGrow: grows with content up to 128px max', async () => {
     const wrapper = mountChat()
     const ta = wrapper.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement
     mockScrollHeight(ta, 96)
@@ -1451,7 +1452,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('autoGrow: clears draft and collapses to ~40px instantly', async () => {
+  it.skipIf(withoutReference)('autoGrow: clears draft and collapses to ~40px instantly', async () => {
     const wrapper = mountChat({ draft: '多行\n内容\n说明' })
     const ta = wrapper.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement
     mockScrollHeight(ta, 160)
@@ -1468,7 +1469,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('keeps Enter send and Shift+Enter keybinding on textarea', async () => {
+  it.skipIf(withoutReference)('keeps Enter send and Shift+Enter keybinding on textarea', async () => {
     const wrapper = mountChat({ draft: '发送我' })
     const ta = wrapper.find('[data-testid="clarify-input"]')
     await ta.trigger('keydown', { key: 'Enter', shiftKey: false })
@@ -1483,7 +1484,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('keeps a tall review draft within the input height limit while hiding confirm', async () => {
+  it.skipIf(withoutReference)('keeps a tall review draft within the input height limit while hiding confirm', async () => {
     const wrapper = mountChat({ reviewMode: true, draft: 'a\n'.repeat(30) })
     const ta = wrapper.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement
     mockScrollHeight(ta, 240)
@@ -1494,7 +1495,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('keeps the single primary action inside the input toolbar', async () => {
+  it.skipIf(withoutReference)('keeps the single primary action inside the input toolbar', async () => {
     const wrapper = mountChat({ sendLabel: '发送澄清回复' })
     const inputRow = wrapper.get('[data-testid="clarify-input-row"]')
     const actionRow = wrapper.get('[data-testid="clarify-action-row"]')
@@ -1538,7 +1539,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('keeps a working send-only composer when the finish action is hidden', async () => {
+  it.skipIf(withoutReference)('keeps a working send-only composer when the finish action is hidden', async () => {
     const wrapper = mountChat({ hideFinish: true })
     expect(wrapper.find('[data-testid="clarify-input"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="clarify-confirm-flow"]').exists()).toBe(false)
@@ -1550,7 +1551,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it.each([
+  it.skipIf(withoutReference).each([
     { content: 'text', props: { draft: '1' } },
     { content: 'attachment', props: { attachments: [{ data: 'abc', mimeType: 'image/png', name: 'draft.png' }] } },
     { content: 'annotation', props: { annotateEnabled: true, annotations: [{ label: '标题', jsonPath: 'title' }] } },
@@ -1583,7 +1584,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('keeps focus on the morphing primary when an external draft turns confirm into send', async () => {
+  it.skipIf(withoutReference)('keeps focus on the morphing primary when an external draft turns confirm into send', async () => {
     const wrapper = mountChat()
     const confirm = wrapper.get('[data-testid="clarify-confirm-flow"]')
     ;(confirm.element as HTMLButtonElement).focus()
@@ -1615,7 +1616,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it.each([
+  it.skipIf(withoutReference).each([
     { accepted: true, result: 'accepted' },
     { accepted: false, result: 'rejected' },
   ])('updates confirm visibility after an $result send without losing a rejected draft', async ({ accepted }) => {
@@ -1668,7 +1669,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('keeps confirm hidden if the draft is cleared while its send request is pending', async () => {
+  it.skipIf(withoutReference)('keeps confirm hidden if the draft is cleared while its send request is pending', async () => {
     let complete!: (ok: boolean) => void
     const sendRequest = vi.fn((..._args: [string, ClarifyImage[], ReactAnnotation[], string?]) => new Promise<boolean>((resolve) => { complete = resolve }))
     const wrapper = mountChat({ draft: '1', sendRequest })
@@ -1759,7 +1760,7 @@ describe('ClarifyChat', () => {
       w.unmount()
     })
 
-    it('draft → 发送; send in flight → spinner 发送; busy → 停止; busy + draft → 发送; turn done → 确认并流转', async () => {
+    it.skipIf(withoutReference)('draft → 发送; send in flight → spinner 发送; busy → 停止; busy + draft → 发送; turn done → 确认并流转', async () => {
       let complete!: (ok: boolean) => void
       const sendRequest = vi.fn((..._args: [string, ClarifyImage[], ReactAnnotation[], string?]) => new Promise<boolean>((resolve) => { complete = resolve }))
       const w = mountChat({ sendRequest })
@@ -1807,7 +1808,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('busy composer with a new draft shows only send; Esc does not stop the run', async () => {
+  it.skipIf(withoutReference)('busy composer with a new draft shows only send; Esc does not stop the run', async () => {
     const wrapper = mountChat({ sendLabel: '发送回复', draft: '排队' })
     await clickSend(wrapper)
     await wrapper.find('[data-testid="clarify-input"]').setValue('再写一句')
@@ -1824,7 +1825,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('Esc in a busy empty composer does not stop the run (same as main)', async () => {
+  it.skipIf(withoutReference)('Esc in a busy empty composer does not stop the run (same as main)', async () => {
     const wrapper = mountChat({ sendLabel: '发送回复', draft: '排队' })
     await clickSend(wrapper)
     expect(wrapper.find('[data-testid="clarify-review-cancel"]').exists()).toBe(true)
@@ -1865,7 +1866,7 @@ describe('ClarifyChat', () => {
     en.unmount()
   })
 
-  it('shows Cancel inside the input chrome while session is busy', async () => {
+  it.skipIf(withoutReference)('shows Cancel inside the input chrome while session is busy', async () => {
     const wrapper = mountChat()
     await wrapper.find('[data-testid="clarify-input"]').setValue('排队')
     await clickSend(wrapper)
@@ -1878,7 +1879,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('keeps an accessible attachment button and wrapping toolbar when draft is multiline', async () => {
+  it.skipIf(withoutReference)('keeps an accessible attachment button and wrapping toolbar when draft is multiline', async () => {
     const wrapper = mountChat({ draft: 'line1\nline2\nline3' })
     const ta = wrapper.find('[data-testid="clarify-input"]').element as HTMLTextAreaElement
     expect(ta.tagName).toBe('TEXTAREA')
@@ -2019,7 +2020,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it('unread FAB: thinking alone does not show or increment unread', async () => {
+  it.skipIf(withoutReference)('unread FAB: thinking alone does not show or increment unread', async () => {
     const wrapper = mountChat({
       turns: [agentTurn('seed', '2026-07-18T00:00:00Z')],
     })
@@ -2886,7 +2887,7 @@ describe('ClarifyChat', () => {
   })
 
   describe('authoritative idle clears sticky thinking (plan g1/g4.1)', () => {
-    it('ghost queued + turn_begin(with id) + turn_done → thinking/Cancel/confirm idle', async () => {
+    it.skipIf(withoutReference)('ghost queued + turn_begin(with id) + turn_done → thinking/Cancel/confirm idle', async () => {
       const wrapper = mountChat({ reviewMode: true, draft: '请按意见修改' })
       await wrapper.find('textarea').setValue('请按意见修改')
       await clickSend(wrapper)
