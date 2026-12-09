@@ -13,12 +13,18 @@ This page walks through Grasp by code module. For the overall split and connecti
 
 ## Dependency rules {#rules}
 
-- Server layers depend downward. The entry layer only parses requests and authenticates; business rules live in the orchestration layer and `services`. Only the sandbox and workspace layer talks to gateways and sandboxes.
+- The server is organized as platform, domain, app (orchestration), entry and composition root layers. Dependencies point downward, and dependencies within a layer are declared in the module's `deps` in `server/modules.json`. Domain modules own their tables and business rules, app modules run cross-module use cases, and the entry layer parses requests, authenticates and converts protocols. `testkit` is for tests only.
 - Node types are defined once, in Go, by `nodereg`. `cmd/gen-nodereg` generates `web/src/data/nodeManifest.generated.json`, and the canvas reads that manifest instead of a second copy.
 - The server owns dialogue state. The front end draws what `chatsession` pushes and rebuilds from the server after reconnecting; pages do not guess turn outcomes.
 - The sandbox backend is layered too: `handler` holds no queue, `service` does not know CLI protocols, and a new agent transport only touches `provider`.
 
 Cross-module transactions belong in app-layer units of work registered in `server/modules.json`. Module stores use `database.Handle` to access the caller's transaction. The guard identifies participating modules from table types passed to GORM methods, table struct literals, GORM `Table` names, and calls that pass the transaction or a `database.WithTx` context to another module. Reading fields from a caller-supplied record does not add a participant. The check has two blind spots. It does not expand helpers in the same module or parse table names in `Exec` or `Raw` SQL.
+
+Guards check these boundaries; the compiler does not. Three gaps remain, and new code should not copy them:
+
+- Calls into another module should go through its `api` package, but some existing code still imports other modules' implementation packages.
+- `database.Handle.Connection()` returns the raw handle outside the caller's transaction and still has existing callers. Use `Handle.For(ctx)` to join a transaction.
+- `api` types are designed to be transport-neutral, but no test yet verifies that they round-trip through JSON.
 
 ### HTTP contracts {#http-contract}
 

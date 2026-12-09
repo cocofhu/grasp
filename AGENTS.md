@@ -397,8 +397,14 @@ not a substitute for these gates.
     module that owns its tables, and register a new package or table in
     `modules.json` in the same PR. See "Where new behavior goes" in
     `docs/content/guide/modules.md`. A module api package exports at most 40 names.
+    Call another module through its `api` package. Existing imports of other
+    modules' implementation packages are legacy; do not add new ones.
     Swappable capabilities are seams (definition, provider, consumer) with a compile-time registry and contract tests; see SEAM.md in each definition package.
-    A transaction may span modules only inside an app-layer unit of work registered in modules.json; module stores reach the database through database.Handle.
+    A transaction may span modules only inside an app-layer unit of work registered in modules.json; module stores reach the database through `database.Handle.For(ctx)`.
+    `Handle.Connection()` returns the raw handle outside the caller's
+    transaction and is not for new code. These boundaries are checked by
+    guards, not by the compiler, and `api` types are not yet tested to
+    round-trip through JSON.
 11. **Engineering gates** — Refactors must not change behavior: JSON snapshots,
     the database schema snapshot and test assertions stay the same, and `move:`
     commits contain only renames and import changes. Never add the
