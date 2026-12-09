@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -52,6 +53,7 @@ func checkBytesAndSeek(t *testing.T, backend api.Backend) {
 	const data = "\x00ab\xffz"
 	digest := put(t, backend, "", data, int64(len(data)))
 	requireBytes(t, backend, "", digest, data)
+	requireBytes(t, backend, "", put(t, backend, "", data, math.MaxInt64), data)
 	requireBytes(t, backend, "", put(t, backend, "", "", 0), "")
 
 	reader := open(t, backend, "", digest)
