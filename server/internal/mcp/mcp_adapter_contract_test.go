@@ -12,7 +12,7 @@ import (
 
 func TestArtifactMCPStoreListingContract(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	store := artifact.New(db, 0).MCPStore()
+	store := mcp.NewArtifactStore(artifact.New(db, 0).API())
 	const runID = "boundary-run"
 	assertListing := func(expected string) {
 		t.Helper()

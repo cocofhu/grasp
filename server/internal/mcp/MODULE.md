@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The MCP host exposes its tool registry, request scopes, and structured tool results. See the [tool seam](toolreg/api/SEAM.md).
+The MCP host exposes its tool registry, request scopes, and structured tool results. See the [tool seam](toolreg/api/SEAM.md). The [artifact store](artifact_store.go) and [file adapter](artifact_files.go) compose the owning module’s contracts.
 
 ## Allowed dependencies
 

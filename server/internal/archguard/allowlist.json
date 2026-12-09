@@ -1,7 +1,6 @@
 {
   "artifact -> Run": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
   "artifact -> Sandbox": "Legacy artifact services directly load ownership data and update delivery state across tables; isolate through #1469 and #1474.",
-  "artifact -> mcp": "Artifact collection currently uses MCP file helpers; route it through the Artifact boundary in #1469.",
   "engine -> Gate": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> ReactConversation": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",
   "engine -> Run": "Engine orchestration directly reads or persists legacy rows; use owning APIs as modules move in #1469, #1471 and #1472.",

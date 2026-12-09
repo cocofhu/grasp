@@ -53,7 +53,7 @@ func TestMCPArtifactFileAdapterContract(t *testing.T) {
 	delivery := &recordingArtifactDelivery{file: artifactapi.Attachment{
 		ArtifactID: id, Revision: 3, Name: name, Kind: string(models.ArtifactKindText), MimeType: "text/plain", SizeBytes: 25, Caption: "report",
 	}}
-	var files mcp.ArtifactFiles = artifact.MCPFiles(delivery)
+	files := mcp.NewArtifactFiles(delivery, artifact.LegacyAttachment)
 	wantFile := models.ArtifactAttachment{
 		ArtifactID: id, Revision: 3, Name: name, Kind: models.ArtifactKindText, MimeType: "text/plain", SizeBytes: 25, Caption: "report",
 	}
