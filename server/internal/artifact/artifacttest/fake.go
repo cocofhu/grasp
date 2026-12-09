@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -180,7 +181,11 @@ func (f *Fake) SaveFile(ctx context.Context, runID, nodeID, name, sessionID stri
 	if f.fileLimit < 1 {
 		return api.Artifact{}, errors.New("invalid file size limit")
 	}
-	data, err := io.ReadAll(io.LimitReader(reader, f.fileLimit+1))
+	limited := reader
+	if f.fileLimit < math.MaxInt64 {
+		limited = io.LimitReader(reader, f.fileLimit+1)
+	}
+	data, err := io.ReadAll(limited)
 	if err != nil {
 		return api.Artifact{}, err
 	}

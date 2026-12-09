@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,7 +93,7 @@ func (s *store) Put(ctx context.Context, reader io.Reader, limit int64) (api.Obj
 	if err := ctx.Err(); err != nil {
 		return api.ObjectKey{}, 0, err
 	}
-	if limit > 0 {
+	if limit > 0 && limit < math.MaxInt64 {
 		reader = &io.LimitedReader{R: reader, N: limit + 1}
 	}
 	f, err := s.createTemp()
