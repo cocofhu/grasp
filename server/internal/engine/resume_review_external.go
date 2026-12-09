@@ -98,6 +98,10 @@ func (e *Engine) ResumeReviewExternalOpts(share shareapi.ApprovalLinks, token, a
 
 	confirm := prompts.Text(e.nodeLanguageOf(lookup.Link.RunID, lookup.Link.NodeID), prompts.EngineConfirmAndContinue, nil)
 	err = e.ReactConfirmAs("", lookup.Link.RunID, lookup.Link.NodeID, confirm, nil, nil, abortRunning)
+	return e.finishExternalReview(share, lookup, usedLink, err)
+}
+
+func (e *Engine) finishExternalReview(share shareapi.ApprovalLinks, lookup *shareapi.Lookup, usedLink *shareapi.Link, err error) (*ExternalResumeResult, error) {
 	if err != nil {
 		_ = share.RollbackConsume(e.db.Statement.Context, usedLink.ID)
 		if errors.Is(err, ErrSandboxBusy) {

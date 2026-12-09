@@ -17,16 +17,16 @@ func RunContractTests(t *testing.T, newProvider func() api.Provider) {
 	ctx := context.Background()
 
 	t.Run("credential authority", func(t *testing.T) {
-		origin, err := p.CredentialOrigin(ctx, "")
+		origin, err := p.CredentialOrigin("")
 		if err != nil || !strings.HasPrefix(origin, "https://") {
 			t.Fatalf("default origin = %q, %v", origin, err)
 		}
-		origin, err = p.CredentialOrigin(ctx, " Code.Example:8443/ ")
+		origin, err = p.CredentialOrigin(" Code.Example:8443/ ")
 		if err != nil || origin != "https://code.example:8443" {
 			t.Fatalf("configured origin = %q, %v", origin, err)
 		}
 		for _, raw := range []string{"https://code.example/repo", "https://user@code.example", "https://code.example/?token=sample"} {
-			if _, err := p.CredentialOrigin(ctx, raw); !errors.Is(err, models.ErrGitCredentialHost) {
+			if _, err := p.CredentialOrigin(raw); !errors.Is(err, models.ErrGitCredentialHost) {
 				t.Errorf("origin %q: %v", raw, err)
 			}
 		}

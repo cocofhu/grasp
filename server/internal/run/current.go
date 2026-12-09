@@ -114,58 +114,7 @@ func (s *Service) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 	out := make(map[string]CurrentNode, len(activeIDs))
 	for _, id := range activeIDs {
 		r := runByID[id]
-		srRun, hasRun := running[id]
-		srWait, hasWait := waiting[id]
-		var cn CurrentNode
-		switch r.Status {
-		case models.RunStatusWaitingHuman:
-			// Confirm returns before the run status leaves waiting_human.
-			// resumeAdmitted may already have opened a later running visit;
-			// that visit is current, and the older waiting_human row is the
-			// node just left. A running visit that is not newer stays hidden
-			// so a gate or a still-waiting human node remains current.
-			if hasRun && hasWait && srRun.ID > srWait.ID {
-				cn = currentFromVisit(r, srRun, models.NodeStateRunning, false)
-				break
-			}
-			if g, ok := gateByRun[id]; ok {
-				cn = CurrentNode{ID: g.NodeID, Iteration: g.Iteration, Kind: CurrentKindGate, Mode: models.NodeModeManual, State: models.NodeStateWaitingHuman}
-				break
-			}
-			// The successor's visit is already running and the human visit
-			// has closed, but the run status has not caught up. Any other
-			// running row stays hidden, same as before this mark existed.
-			if hasRun && !hasWait {
-				if mark, ok := pendingAutoTarget(r); ok && srRun.NodeID == mark.nodeID {
-					cn = currentFromVisit(r, srRun, models.NodeStateRunning, false)
-					break
-				}
-			}
-			if entered, ok := enteringAutoSuccessor(r, hasWait, srWait); ok {
-				cn = entered
-				break
-			}
-			if hasWait {
-				cn = currentFromVisit(r, srWait, models.NodeStateWaitingHuman, true)
-			}
-		case models.RunStatusRunning:
-			if hasRun {
-				cn = currentFromVisit(r, srRun, models.NodeStateRunning, false)
-				break
-			}
-			// Early Done can leave the run "running" with only the human
-			// visit still waiting, until the successor's row exists.
-			if entered, ok := enteringAutoSuccessor(r, hasWait, srWait); ok {
-				cn = entered
-				break
-			}
-			// A confirm can close the conversation before the opening driver
-			// pauses the run. Until its successor is settled or starts, the
-			// waiting visit remains current even while the run is running.
-			if hasWait {
-				cn = currentFromVisit(r, srWait, models.NodeStateWaitingHuman, true)
-			}
-		} //exhaustive:ignore Only running or waiting runs have a current node here.
+		cn := currentFromActivity(r, running, waiting, gateByRun)
 		if cn.ID == "" {
 			continue
 		}
@@ -173,6 +122,42 @@ func (s *Service) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 		out[id] = cn
 	}
 	return out
+}
+
+func currentFromActivity(r models.Run, running, waiting map[string]models.StateRun, gates map[string]models.Gate) CurrentNode {
+	srRun, hasRun := running[r.ID]
+	srWait, hasWait := waiting[r.ID]
+	switch r.Status {
+	case models.RunStatusWaitingHuman:
+		// A newer visit can start before the run leaves waiting_human.
+		if hasRun && hasWait && srRun.ID > srWait.ID {
+			return currentFromVisit(r, srRun, models.NodeStateRunning, false)
+		}
+		if gate, ok := gates[r.ID]; ok {
+			return CurrentNode{ID: gate.NodeID, Iteration: gate.Iteration, Kind: CurrentKindGate, Mode: models.NodeModeManual, State: models.NodeStateWaitingHuman}
+		}
+		// Once the human visit closes, only the marked successor can
+		// become current before the run status catches up.
+		if hasRun && !hasWait {
+			if mark, ok := pendingAutoTarget(r); ok && srRun.NodeID == mark.nodeID {
+				return currentFromVisit(r, srRun, models.NodeStateRunning, false)
+			}
+		}
+	case models.RunStatusRunning:
+		if hasRun {
+			return currentFromVisit(r, srRun, models.NodeStateRunning, false)
+		}
+	default:
+		return CurrentNode{}
+	}
+	if entered, ok := enteringAutoSuccessor(r, hasWait, srWait); ok {
+		return entered
+	}
+	// Confirm can close the conversation before its driver pauses the run.
+	if hasWait {
+		return currentFromVisit(r, srWait, models.NodeStateWaitingHuman, true)
+	}
+	return CurrentNode{}
 }
 
 // pendingAuto is the successor a confirm wrote before its visit existed.

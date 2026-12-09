@@ -106,17 +106,7 @@ func characterizeRoutePersistence(t *testing.T, db *gorm.DB) {
 	}
 	checkUpdates := func(step string, want ...routeUpdate) {
 		t.Helper()
-		if len(updates) != len(want) {
-			t.Fatalf("%s statements = %v, want %v", step, updates, want)
-		}
-		unquote := strings.NewReplacer("`", "", `"`, "", "$1", "?", "$2", "?", "$3", "?", "$4", "?", "$5", "?")
-		for i, update := range updates {
-			t.Logf("SQL %s %s %v", step, update.query, update.args)
-			update.query = unquote.Replace(update.query)
-			if !reflect.DeepEqual(update, want[i]) {
-				t.Errorf("%s statement %d = %v, want %v", step, i+1, update, want[i])
-			}
-		}
+		assertResidentRouteUpdates(t, step, updates, want)
 		updates = nil
 	}
 	assertSessions := func(pending bool, updatedAt time.Time) {
@@ -178,6 +168,21 @@ func characterizeRoutePersistence(t *testing.T, db *gorm.DB) {
 	checkUpdates("no-match", sandboxUpdate(otherSandboxID), soloUpdate(otherSandboxID))
 	assertRouteSandbox(t, db, sandboxID, "new.example", 3002, "new-model", committedAt)
 	assertSessions(true, committedAt)
+}
+
+func assertResidentRouteUpdates(t *testing.T, step string, updates, want []routeUpdate) {
+	t.Helper()
+	if len(updates) != len(want) {
+		t.Fatalf("%s statements = %v, want %v", step, updates, want)
+	}
+	unquote := strings.NewReplacer("`", "", `"`, "", "$1", "?", "$2", "?", "$3", "?", "$4", "?", "$5", "?")
+	for i, update := range updates {
+		t.Logf("SQL %s %s %v", step, update.query, update.args)
+		update.query = unquote.Replace(update.query)
+		if !reflect.DeepEqual(update, want[i]) {
+			t.Errorf("%s statement %d = %v, want %v", step, i+1, update, want[i])
+		}
+	}
 }
 
 func assertRouteSandbox(t *testing.T, db *gorm.DB, id uint, host string, port int, fingerprint string, updatedAt time.Time) {

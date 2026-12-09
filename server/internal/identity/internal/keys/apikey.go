@@ -65,7 +65,7 @@ func (s *APIKeyService) Create(ctx context.Context, workflowID, name string) (ap
 // List returns active (non-revoked) keys for a workflow, newest first.
 func (s *APIKeyService) List(_ context.Context, workflowID string) []api.Key {
 	var keys []store.WorkflowAPIKey
-	s.db.For(context.Background()).Where("workflow_id = ? AND revoked_at IS NULL", workflowID).
+	s.db.Connection().Where("workflow_id = ? AND revoked_at IS NULL", workflowID).
 		Order("created_at desc").Find(&keys)
 	if keys == nil {
 		return nil
@@ -84,7 +84,7 @@ func apiKeyFromRow(key store.WorkflowAPIKey) api.Key {
 // Revoke marks a key as revoked. Returns false when not found or already revoked.
 func (s *APIKeyService) Revoke(_ context.Context, workflowID, keyID string) bool {
 	now := time.Now()
-	res := s.db.For(context.Background()).Model(&store.WorkflowAPIKey{}).
+	res := s.db.Connection().Model(&store.WorkflowAPIKey{}).
 		Where("id = ? AND workflow_id = ? AND revoked_at IS NULL", keyID, workflowID).
 		Update("revoked_at", now)
 	return res.RowsAffected > 0
@@ -98,7 +98,7 @@ func (s *APIKeyService) ValidateBearer(_ context.Context, plain string) (workflo
 		return "", false
 	}
 	var keys []store.WorkflowAPIKey
-	s.db.For(context.Background()).Where("revoked_at IS NULL").Find(&keys)
+	s.db.Connection().Where("revoked_at IS NULL").Find(&keys)
 	for _, k := range keys {
 		if bcrypt.CompareHashAndPassword([]byte(k.KeyHash), []byte(plain)) == nil {
 			return k.WorkflowID, true

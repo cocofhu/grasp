@@ -190,31 +190,7 @@ func (s *Service) SaveAs(wf *api.Definition, source api.VersionSource) error {
 	}
 	existing, err := s.store.Head(wf.ID)
 	if err != nil {
-		if wf.Defaults != nil {
-			cp := *wf.Defaults
-			vars, err := workspace.SanitizeVars(cp.Variables)
-			if err != nil {
-				return err
-			}
-			cp.Variables = vars
-			if cp.Repos, err = s.BoundRepos(cp.Repos); err != nil {
-				return err
-			}
-			wf.Defaults = &cp
-		}
-		wf.CreatedAt = time.Now()
-		wf.UpdatedAt = wf.CreatedAt
-		if err := s.ValidateName(wf.Name, wf.ID); err != nil {
-			return err
-		}
-		if err := s.validateGraph(wf); err != nil {
-			return err
-		}
-		// Create always starts hidden on Home (plan g1.3).
-		wf.ShowOnHome = false
-		return s.store.InTransaction(func(tx *store.Store) error {
-			return tx.CreateWithHead(wf, source)
-		})
+		return s.createWorkflow(wf, source)
 	}
 	if wf.Defaults == nil {
 		wf.Defaults = existing.Defaults
@@ -264,6 +240,34 @@ func (s *Service) SaveAs(wf *api.Definition, source api.VersionSource) error {
 	}
 	return s.store.InTransaction(func(tx *store.Store) error {
 		return tx.AppendVersion(wf, source, nil)
+	})
+}
+
+func (s *Service) createWorkflow(wf *api.Definition, source api.VersionSource) error {
+	if wf.Defaults != nil {
+		cp := *wf.Defaults
+		vars, err := workspace.SanitizeVars(cp.Variables)
+		if err != nil {
+			return err
+		}
+		cp.Variables = vars
+		if cp.Repos, err = s.BoundRepos(cp.Repos); err != nil {
+			return err
+		}
+		wf.Defaults = &cp
+	}
+	wf.CreatedAt = time.Now()
+	wf.UpdatedAt = wf.CreatedAt
+	if err := s.ValidateName(wf.Name, wf.ID); err != nil {
+		return err
+	}
+	if err := s.validateGraph(wf); err != nil {
+		return err
+	}
+	// Create always starts hidden on Home (plan g1.3).
+	wf.ShowOnHome = false
+	return s.store.InTransaction(func(tx *store.Store) error {
+		return tx.CreateWithHead(wf, source)
 	})
 }
 

@@ -246,34 +246,39 @@ func TestRunDeleteRechecksExistenceAndStatus(t *testing.T) {
 		t.Run(string(driver), func(t *testing.T) {
 			for _, change := range cases {
 				t.Run(change.name, func(t *testing.T) {
-					db := runDeletionDatabase(t, driver)
-					removed := &models.Run{ID: runID, Status: models.RunStatusCompleted, StartedAt: time.Date(2026, 1, 3, 1, 0, 0, 0, time.UTC)}
-					if err := db.Create(removed).Error; err != nil {
-						t.Fatal(err)
-					}
-					if err := db.Create(&models.RunVariable{RunID: runID, Name: "keep"}).Error; err != nil {
-						t.Fatal(err)
-					}
-					changed := false
-					if err := db.Callback().Query().After("gorm:query").Register("trace:change_before_transaction", func(tx *gorm.DB) {
-						if !changed && tx.Statement.Table == "runs" {
-							changed = true
-							if err := change.race(db); err != nil {
-								t.Errorf("change persisted Run after pre-read: %v", err)
-							}
-						}
-					}); err != nil {
-						t.Fatal(err)
-					}
-					if err := lifecycle.NewRunService(db).Delete(runID); !changed || !errors.Is(err, change.error) {
-						t.Fatalf("changed=%t error=%v, want %v on the transactional re-check", changed, err, change.error)
-					}
-					var count int64
-					if err := db.Model(&models.RunVariable{}).Where("run_id = ?", runID).Count(&count).Error; err != nil || count != 1 {
-						t.Fatalf("preserved variables=%d, error=%v", count, err)
-					}
+					assertRunDeleteRecheck(t, driver, runID, change.race, change.error)
 				})
 			}
 		})
+	}
+}
+
+func assertRunDeleteRecheck(t *testing.T, driver config.DatabaseDriver, runID string, race func(*gorm.DB) error, wantErr error) {
+	t.Helper()
+	db := runDeletionDatabase(t, driver)
+	removed := &models.Run{ID: runID, Status: models.RunStatusCompleted, StartedAt: time.Date(2026, 1, 3, 1, 0, 0, 0, time.UTC)}
+	if err := db.Create(removed).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.RunVariable{RunID: runID, Name: "keep"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	changed := false
+	if err := db.Callback().Query().After("gorm:query").Register("trace:change_before_transaction", func(tx *gorm.DB) {
+		if !changed && tx.Statement.Table == "runs" {
+			changed = true
+			if err := race(db); err != nil {
+				t.Errorf("change persisted Run after pre-read: %v", err)
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := lifecycle.NewRunService(db).Delete(runID); !changed || !errors.Is(err, wantErr) {
+		t.Fatalf("changed=%t error=%v, want %v on the transactional re-check", changed, err, wantErr)
+	}
+	var count int64
+	if err := db.Model(&models.RunVariable{}).Where("run_id = ?", runID).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("preserved variables=%d, error=%v", count, err)
 	}
 }

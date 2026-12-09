@@ -61,31 +61,36 @@ func TestConfigHomeLayoutContract(t *testing.T) {
 			if filepath.Dir(home) != HomeBaseDir || !strings.HasPrefix(filepath.Base(home), "grasp-acp-") {
 				t.Fatalf("config home outside the configured location: %s", home)
 			}
-			const expectedFiles = 22
-			hash := sha256.New()
-			count := 0
-			err = filepath.WalkDir(home, func(name string, entry fs.DirEntry, err error) error {
-				if err != nil || entry.IsDir() {
-					return err
-				}
-				relative, err := filepath.Rel(home, name)
-				if err != nil {
-					return err
-				}
-				body, err := os.ReadFile(name)
-				if err != nil {
-					return err
-				}
-				count++
-				_, err = fmt.Fprintf(hash, "%s %x\n", filepath.ToSlash(relative), sha256.Sum256(body))
-				return err
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if digest := fmt.Sprintf("%x", hash.Sum(nil)); count != expectedFiles || digest != example.digest {
-				t.Fatalf("config home manifest: %d files with digest %s", count, digest)
-			}
+			assertConfigHomeManifest(t, home, example.digest)
 		})
+	}
+}
+
+func assertConfigHomeManifest(t *testing.T, home, wantDigest string) {
+	t.Helper()
+	const expectedFiles = 22
+	hash := sha256.New()
+	count := 0
+	err := filepath.WalkDir(home, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relative, err := filepath.Rel(home, name)
+		if err != nil {
+			return err
+		}
+		body, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		count++
+		_, err = fmt.Fprintf(hash, "%s %x\n", filepath.ToSlash(relative), sha256.Sum256(body))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if digest := fmt.Sprintf("%x", hash.Sum(nil)); count != expectedFiles || digest != wantDigest {
+		t.Fatalf("config home manifest: %d files with digest %s", count, digest)
 	}
 }

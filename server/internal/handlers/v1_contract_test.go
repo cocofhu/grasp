@@ -128,43 +128,7 @@ func TestV1ContractSnapshots(t *testing.T) {
 	})
 
 	startPath := "/v1/workflows/" + v1FixtureWorkflow + "/runs"
-	runIDPattern := regexp.MustCompile("^run-[0-9a-f]{8}$")
-	starts := []struct {
-		name, body, trigger string
-		env                 []models.EnvEntry
-		tags                []string
-	}{
-		{name: "no body defaults to API", trigger: models.TriggerAPI, tags: []string{}},
-		{
-			name:    "body supports normalized workflow inputs",
-			body:    `{"inputs":{"question":"fixture input"},"trigger":" manual ","tags":[" contract ","release/fixture","contract"],"env":[{"key":"EXAMPLE_PUBLIC","value":"visible"},{"key":"EXAMPLE_PRIVATE","value":"fixture-secret-env","secret":true}]}`,
-			trigger: models.TriggerManual, env: env, tags: []string{"contract", "release/fixture"},
-		},
-	}
-	for _, start := range starts {
-		t.Run(start.name, func(t *testing.T) {
-			response, ok := readV1Response(t, requestV1(hn, http.MethodPost, startPath, key, start.body, nil), http.StatusOK).(map[string]any)
-			if !ok {
-				t.Fatal("start response is not an object")
-			}
-			id, ok := response["run_id"].(string)
-			if !ok || !runIDPattern.MatchString(id) {
-				t.Fatalf("invalid generated run ID: %v", response["run_id"])
-			}
-			row, ok := hn.h.Runs.Get(id)
-			if !ok || row.ID != id || row.WorkflowID != v1FixtureWorkflow || row.WorkflowVersion != 1 || row.Trigger != start.trigger {
-				t.Fatalf("created run %q does not match the requested published workflow and trigger", id)
-			}
-			if !reflect.DeepEqual(row.Tags, start.tags) || !reflect.DeepEqual(row.SandboxEnv, start.env) {
-				t.Fatalf("created run %q did not persist the submitted tags and environment", id)
-			}
-			if start.body != "" && row.Inputs["question"] != "fixture input" {
-				t.Fatalf("created run %q did not persist the submitted input", id)
-			}
-			response["run_id"] = "<generated-run-id>"
-			requireV1Snapshot(t, snapshots, "started", response)
-		})
-	}
+	assertV1StartContracts(t, hn, key, startPath, env, snapshots)
 
 	for _, tt := range []struct {
 		name, method, path, key, body, snapshot string
@@ -209,46 +173,7 @@ func TestV1ContractSnapshots(t *testing.T) {
 	}
 
 	t.Run("download file contract", func(t *testing.T) {
-		path := "/v1/artifacts/art-contract/download"
-		etag := `"` + digest + `"`
-		oldETag := fmt.Sprintf("\"%x\"", sha256.Sum256([]byte("old")))
-		for _, tt := range []struct {
-			name, suffix, body string
-			request, response  map[string]string
-			status             int
-		}{
-			{"full", "", "# hi", nil, map[string]string{
-				"Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=out.md",
-				"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'",
-				"Cache-Control": "private, no-cache", "Accept-Ranges": "bytes", "Content-Length": "4",
-				"ETag": etag, "Last-Modified": "Fri, 02 Jan 2026 03:04:05 GMT",
-			}, 200},
-			{"history", "?revision=1", "old", nil, map[string]string{
-				"Content-Length": "3", "ETag": oldETag, "Last-Modified": "Fri, 02 Jan 2026 02:04:05 GMT",
-			}, 200},
-			{"single range", "", "# ", map[string]string{"Range": "bytes=0-1"}, map[string]string{
-				"Content-Range": "bytes 0-1/4", "Content-Length": "2", "ETag": etag,
-			}, 206},
-			{"not modified", "", "", map[string]string{"If-None-Match": etag}, map[string]string{
-				"ETag": etag, "Content-Type": "", "Content-Length": "", "Last-Modified": "",
-			}, 304},
-			{"precondition failed", "", "", map[string]string{"If-Match": `"different"`}, map[string]string{"ETag": etag}, 412},
-			{"unsatisfiable range", "", "invalid range: failed to overlap\n", map[string]string{"Range": "bytes=8-9"}, map[string]string{
-				"Content-Range": "bytes */4", "Content-Type": "text/plain; charset=utf-8",
-			}, 416},
-		} {
-			t.Run(tt.name, func(t *testing.T) {
-				result := requestV1(hn, http.MethodGet, path+tt.suffix, key, "", tt.request)
-				if result.Code != tt.status || result.Body.String() != tt.body {
-					t.Fatalf("download status=%d body=%q, want %d %q", result.Code, result.Body, tt.status, tt.body)
-				}
-				for header, want := range tt.response {
-					if got := result.Header().Get(header); got != want {
-						t.Errorf("%s = %q, want %q", header, got, want)
-					}
-				}
-			})
-		}
+		assertV1DownloadContracts(t, hn, key, digest)
 	})
 
 	t.Run("start while halted", func(t *testing.T) {
@@ -256,4 +181,89 @@ func TestV1ContractSnapshots(t *testing.T) {
 		result := requestV1(hn, http.MethodPost, startPath, key, "", nil)
 		requireV1Snapshot(t, snapshots, "server_halting", readV1Response(t, result, http.StatusServiceUnavailable))
 	})
+}
+
+func assertV1StartContracts(t *testing.T, hn *harness, key, startPath string, env []models.EnvEntry, snapshots map[string]json.RawMessage) {
+	t.Helper()
+	runIDPattern := regexp.MustCompile("^run-[0-9a-f]{8}$")
+	starts := []struct {
+		name, body, trigger string
+		env                 []models.EnvEntry
+		tags                []string
+	}{
+		{name: "no body defaults to API", trigger: models.TriggerAPI, tags: []string{}},
+		{
+			name:    "body supports normalized workflow inputs",
+			body:    `{"inputs":{"question":"fixture input"},"trigger":" manual ","tags":[" contract ","release/fixture","contract"],"env":[{"key":"EXAMPLE_PUBLIC","value":"visible"},{"key":"EXAMPLE_PRIVATE","value":"fixture-secret-env","secret":true}]}`,
+			trigger: models.TriggerManual, env: env, tags: []string{"contract", "release/fixture"},
+		},
+	}
+	for _, start := range starts {
+		t.Run(start.name, func(t *testing.T) {
+			response, ok := readV1Response(t, requestV1(hn, http.MethodPost, startPath, key, start.body, nil), http.StatusOK).(map[string]any)
+			if !ok {
+				t.Fatal("start response is not an object")
+			}
+			id, ok := response["run_id"].(string)
+			if !ok || !runIDPattern.MatchString(id) {
+				t.Fatalf("invalid generated run ID: %v", response["run_id"])
+			}
+			row, ok := hn.h.Runs.Get(id)
+			if !ok || row.ID != id || row.WorkflowID != v1FixtureWorkflow || row.WorkflowVersion != 1 || row.Trigger != start.trigger {
+				t.Fatalf("created run %q does not match the requested published workflow and trigger", id)
+			}
+			if !reflect.DeepEqual(row.Tags, start.tags) || !reflect.DeepEqual(row.SandboxEnv, start.env) {
+				t.Fatalf("created run %q did not persist the submitted tags and environment", id)
+			}
+			if start.body != "" && row.Inputs["question"] != "fixture input" {
+				t.Fatalf("created run %q did not persist the submitted input", id)
+			}
+			response["run_id"] = "<generated-run-id>"
+			requireV1Snapshot(t, snapshots, "started", response)
+		})
+	}
+}
+
+func assertV1DownloadContracts(t *testing.T, hn *harness, key, digest string) {
+	t.Helper()
+	path := "/v1/artifacts/art-contract/download"
+	etag := `"` + digest + `"`
+	oldETag := fmt.Sprintf("\"%x\"", sha256.Sum256([]byte("old")))
+	for _, tt := range []struct {
+		name, suffix, body string
+		request, response  map[string]string
+		status             int
+	}{
+		{"full", "", "# hi", nil, map[string]string{
+			"Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=out.md",
+			"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'",
+			"Cache-Control": "private, no-cache", "Accept-Ranges": "bytes", "Content-Length": "4",
+			"ETag": etag, "Last-Modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+		}, 200},
+		{"history", "?revision=1", "old", nil, map[string]string{
+			"Content-Length": "3", "ETag": oldETag, "Last-Modified": "Fri, 02 Jan 2026 02:04:05 GMT",
+		}, 200},
+		{"single range", "", "# ", map[string]string{"Range": "bytes=0-1"}, map[string]string{
+			"Content-Range": "bytes 0-1/4", "Content-Length": "2", "ETag": etag,
+		}, 206},
+		{"not modified", "", "", map[string]string{"If-None-Match": etag}, map[string]string{
+			"ETag": etag, "Content-Type": "", "Content-Length": "", "Last-Modified": "",
+		}, 304},
+		{"precondition failed", "", "", map[string]string{"If-Match": `"different"`}, map[string]string{"ETag": etag}, 412},
+		{"unsatisfiable range", "", "invalid range: failed to overlap\n", map[string]string{"Range": "bytes=8-9"}, map[string]string{
+			"Content-Range": "bytes */4", "Content-Type": "text/plain; charset=utf-8",
+		}, 416},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result := requestV1(hn, http.MethodGet, path+tt.suffix, key, "", tt.request)
+			if result.Code != tt.status || result.Body.String() != tt.body {
+				t.Fatalf("download status=%d body=%q, want %d %q", result.Code, result.Body, tt.status, tt.body)
+			}
+			for header, want := range tt.response {
+				if got := result.Header().Get(header); got != want {
+					t.Errorf("%s = %q, want %q", header, got, want)
+				}
+			}
+		})
+	}
 }

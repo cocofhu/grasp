@@ -1,7 +1,6 @@
 package codehosting
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/codehosting/api"
@@ -35,9 +34,9 @@ func Builtins() api.Providers { return builtins }
 
 // CredentialOrigin applies the selected host's default to an empty value.
 // Explicit origins retain the existing generic HTTP(S) validation.
-func CredentialOrigin(ctx context.Context, provider, raw string) (string, error) {
+func CredentialOrigin(provider, raw string) (string, error) {
 	if host, ok := builtins.ForAlias(provider); ok {
-		return host.CredentialOrigin(ctx, raw)
+		return host.CredentialOrigin(raw)
 	}
 	return models.NormalizeGitCredentialHost("", raw)
 }

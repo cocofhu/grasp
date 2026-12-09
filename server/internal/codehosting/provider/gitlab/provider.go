@@ -22,7 +22,7 @@ func New() api.Provider {
 	return provider{}
 }
 
-func (provider) CredentialOrigin(_ context.Context, raw string) (string, error) {
+func (provider) CredentialOrigin(raw string) (string, error) {
 	return models.NormalizeGitCredentialHost(string(api.GitLab), raw)
 }
 

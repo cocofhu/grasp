@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"crypto/subtle"
 	"errors"
 	"strings"
@@ -20,7 +19,7 @@ var (
 
 func (s *Service) installation() (store.Installation, error) {
 	var state store.Installation
-	err := s.db.For(context.Background()).Take(&state, store.InstallationRowID).Error
+	err := s.db.Connection().Take(&state, store.InstallationRowID).Error
 	return state, err
 }
 
@@ -30,7 +29,7 @@ func (s *Service) IssueSetupCode() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	result := s.db.For(context.Background()).Model(&store.Installation{}).Where("id = ? AND initialized_at IS NULL", store.InstallationRowID).
+	result := s.db.Connection().Model(&store.Installation{}).Where("id = ? AND initialized_at IS NULL", store.InstallationRowID).
 		Updates(map[string]any{"setup_code_hash": tokenDigest(code), "setup_expires_at": time.Now().Add(setupCodeLifetime)})
 	if result.Error != nil {
 		return "", result.Error
@@ -59,7 +58,7 @@ func (s *Service) setup(code, username, password string) (*IssuedSession, error)
 	}
 
 	var session *IssuedSession
-	err = s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+	err = s.db.Connection().Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
 		result := tx.Model(&store.Installation{}).
 			Where("id = ? AND initialized_at IS NULL AND setup_code_hash = ? AND setup_expires_at > ?", state.ID, state.SetupCodeHash, now).

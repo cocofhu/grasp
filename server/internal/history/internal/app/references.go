@@ -25,8 +25,8 @@ func (s *ConversationHistoryService) bindReferences() refapi.Module {
 		Issue:      github,
 		Pull:       github,
 		Discussion: github,
-		Artifact: refapi.Actions{ReadPage: func(_ context.Context, req refapi.ReadRequest) (refapi.HistoryPage, error) {
-			return s.ReadArtifactReference(req.Page.Language, req.Reference)
+		Artifact: refapi.Actions{ReadPage: func(ctx context.Context, req refapi.ReadRequest) (refapi.HistoryPage, error) {
+			return s.ReadArtifactReference(ctx, req.Page.Language, req.Reference)
 		}},
 	})
 }

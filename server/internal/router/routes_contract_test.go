@@ -158,44 +158,50 @@ func openAPIOperations(data []byte) (map[string][]string, error) {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		for _, method := range slices.Sorted(maps.Keys(nodes)) {
-			node := nodes[method]
-			var operation struct {
-				Servers []openAPIServer `yaml:"servers"`
-				Tags    []string        `yaml:"tags"`
-			}
-			if err := node.Decode(&operation); err != nil {
-				return nil, fmt.Errorf("%s %s: %w", method, path, err)
-			}
-			servers := operation.Servers
-			if len(servers) == 0 {
-				servers = item.Servers
-			}
-			if len(servers) == 0 {
-				servers = spec.Servers
-			}
-			if len(servers) == 0 {
-				servers = []openAPIServer{{URL: "/"}}
-			}
-
-			paths := make(map[string]bool)
-			for _, server := range servers {
-				prefix, err := server.pathPrefix()
-				if err != nil {
-					return nil, fmt.Errorf("%s %s: %w", method, path, err)
-				}
-				key := method + " " + prefix + path
-				if paths[key] {
-					continue
-				}
-				if _, exists := operations[key]; exists {
-					return nil, fmt.Errorf("duplicate effective OpenAPI operation %s", key)
-				}
-				operations[key] = operation.Tags
-				paths[key] = true
+			if err := recordOpenAPIOperation(operations, path, method, nodes[method], item.Servers, spec.Servers); err != nil {
+				return nil, err
 			}
 		}
 	}
 	return operations, nil
+}
+
+func recordOpenAPIOperation(operations map[string][]string, path, method string, node yaml.Node, pathServers, defaultServers []openAPIServer) error {
+	var operation struct {
+		Servers []openAPIServer `yaml:"servers"`
+		Tags    []string        `yaml:"tags"`
+	}
+	if err := node.Decode(&operation); err != nil {
+		return fmt.Errorf("%s %s: %w", method, path, err)
+	}
+	servers := operation.Servers
+	if len(servers) == 0 {
+		servers = pathServers
+	}
+	if len(servers) == 0 {
+		servers = defaultServers
+	}
+	if len(servers) == 0 {
+		servers = []openAPIServer{{URL: "/"}}
+	}
+
+	paths := make(map[string]bool)
+	for _, server := range servers {
+		prefix, err := server.pathPrefix()
+		if err != nil {
+			return fmt.Errorf("%s %s: %w", method, path, err)
+		}
+		key := method + " " + prefix + path
+		if paths[key] {
+			continue
+		}
+		if _, exists := operations[key]; exists {
+			return fmt.Errorf("duplicate effective OpenAPI operation %s", key)
+		}
+		operations[key] = operation.Tags
+		paths[key] = true
+	}
+	return nil
 }
 
 func pathOperationNodes(fields map[string]yaml.Node, methods []string) (map[string]yaml.Node, error) {

@@ -29,7 +29,7 @@ type RepositoryCredential struct {
 }
 
 type Provider interface {
-	CredentialOrigin(ctx context.Context, raw string) (string, error)
+	CredentialOrigin(raw string) (string, error)
 	MatchRepository(ctx context.Context, input RepositoryCredential) (GitCredential, error)
 	DeliveryInstructions(ctx context.Context, language lang.Tag) string
 }

@@ -188,61 +188,8 @@ func relayTunnel(ctx context.Context, ws *websocket.Conn, tcp net.Conn, tickers 
 	done := make(chan error, 3)
 	var pumps sync.WaitGroup
 	pumps.Add(2)
-	go func() {
-		defer pumps.Done()
-		buf := make([]byte, 32<<10)
-		for {
-			n, err := tcp.Read(buf)
-			if n > 0 {
-				_ = ws.SetWriteDeadline(time.Now().Add(30 * time.Second))
-				if werr := ws.WriteMessage(websocket.BinaryMessage, buf[:n]); werr != nil {
-					done <- werr
-					return
-				}
-			}
-			if err != nil {
-				if errors.Is(err, io.EOF) {
-					_ = ws.SetWriteDeadline(time.Now().Add(30 * time.Second))
-					err = ws.WriteMessage(websocket.TextMessage, []byte("eof"))
-				}
-				done <- err
-				return
-			}
-		}
-	}()
-	go func() {
-		defer pumps.Done()
-		readEOF := false
-		for {
-			kind, data, err := ws.ReadMessage()
-			if err != nil {
-				done <- err
-				return
-			}
-			if readEOF {
-				done <- errors.New("tunnel data after EOF")
-				return
-			}
-			if kind == websocket.TextMessage && string(data) == gatewayTCPEOF {
-				readEOF = true
-				if cw, ok := tcp.(interface{ CloseWrite() error }); ok {
-					done <- cw.CloseWrite()
-				} else {
-					done <- errors.New("TCP half-close unavailable")
-				}
-				// Continue reading control frames until both TCP halves finish.
-				continue
-			}
-			if kind != websocket.BinaryMessage {
-				done <- errors.New("invalid tunnel frame")
-				return
-			}
-			if _, err := tcp.Write(data); err != nil {
-				done <- err
-				return
-			}
-		}
-	}()
+	go relayTCPToWebSocket(ws, tcp, done, &pumps)
+	go relayWebSocketToTCP(ws, tcp, done, &pumps)
 	ticker := tickers.NewTicker(20 * time.Second)
 	defer ticker.Stop()
 	finished := 0
@@ -265,4 +212,61 @@ loop:
 	_ = ws.Close()
 	_ = tcp.Close()
 	pumps.Wait()
+}
+
+func relayTCPToWebSocket(ws *websocket.Conn, tcp net.Conn, done chan<- error, pumps *sync.WaitGroup) {
+	defer pumps.Done()
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := tcp.Read(buf)
+		if n > 0 {
+			_ = ws.SetWriteDeadline(time.Now().Add(30 * time.Second))
+			if werr := ws.WriteMessage(websocket.BinaryMessage, buf[:n]); werr != nil {
+				done <- werr
+				return
+			}
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				_ = ws.SetWriteDeadline(time.Now().Add(30 * time.Second))
+				err = ws.WriteMessage(websocket.TextMessage, []byte("eof"))
+			}
+			done <- err
+			return
+		}
+	}
+}
+
+func relayWebSocketToTCP(ws *websocket.Conn, tcp net.Conn, done chan<- error, pumps *sync.WaitGroup) {
+	defer pumps.Done()
+	readEOF := false
+	for {
+		kind, data, err := ws.ReadMessage()
+		if err != nil {
+			done <- err
+			return
+		}
+		if readEOF {
+			done <- errors.New("tunnel data after EOF")
+			return
+		}
+		if kind == websocket.TextMessage && string(data) == gatewayTCPEOF {
+			readEOF = true
+			if cw, ok := tcp.(interface{ CloseWrite() error }); ok {
+				done <- cw.CloseWrite()
+			} else {
+				done <- errors.New("TCP half-close unavailable")
+			}
+			// Continue reading control frames until both TCP halves finish.
+			continue
+		}
+		if kind != websocket.BinaryMessage {
+			done <- errors.New("invalid tunnel frame")
+			return
+		}
+		if _, err := tcp.Write(data); err != nil {
+			done <- err
+			return
+		}
+	}
 }

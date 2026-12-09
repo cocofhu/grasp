@@ -44,7 +44,7 @@ func (s *Service) archiveBaseline(ctx context.Context, sb treeReader, scope api.
 		return err
 	}
 	defer release()
-	store, err := filestore.FromDB(s.db.For(context.Background()))
+	store, err := filestore.FromDB(s.db.Connection())
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func (s *Service) recoverBaseline(ctx context.Context, sb treeReader, scope api.
 }
 
 func (s *Service) restoreBaseline(ctx context.Context, sb treeReader, scope api.Scope, query sandbox.WorkspaceTreeQuery, ref string) error {
-	store, err := filestore.FromDB(s.db.For(context.Background()))
+	store, err := filestore.FromDB(s.db.Connection())
 	if err != nil {
 		return err
 	}

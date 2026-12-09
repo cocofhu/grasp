@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/soloflow/session"
+	"gorm.io/gorm"
 )
 
 func TestSoloResourceSandboxUsesOwnedGeneration(t *testing.T) {
@@ -38,19 +39,7 @@ func TestSoloResourceSandboxUsesOwnedGeneration(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			residents := []models.Sandbox{
-				{ID: 101, Name: "previous", RunID: "solo-previous", ThreadID: "session", Purpose: models.SandboxPurposeSolo},
-				{ID: 102, Name: "current", RunID: "solo-current", ThreadID: "session", Purpose: models.SandboxPurposeSolo},
-				{ID: 103, Name: "other-session", RunID: "solo-other", ThreadID: "foreign", Purpose: models.SandboxPurposeSolo},
-				{ID: 104, Name: "wrong-purpose", RunID: "workflow", ThreadID: "session", Purpose: models.SandboxPurposeRun},
-			}
-			ids := map[string]uint{"missing": 200}
-			for _, resident := range residents {
-				if err := db.Create(&resident).Error; err != nil {
-					t.Fatal(err)
-				}
-				ids[resident.Name] = resident.ID
-			}
+			ids := seedResourceSandboxGenerations(t, db)
 			row := models.SoloSession{ID: "session", UserID: "owner", SandboxID: ids[scenario.selected], Status: models.SoloStatusRunning}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
@@ -69,4 +58,22 @@ func TestSoloResourceSandboxUsesOwnedGeneration(t *testing.T) {
 			}
 		})
 	}
+}
+
+func seedResourceSandboxGenerations(t *testing.T, db *gorm.DB) map[string]uint {
+	t.Helper()
+	residents := []models.Sandbox{
+		{ID: 101, Name: "previous", RunID: "solo-previous", ThreadID: "session", Purpose: models.SandboxPurposeSolo},
+		{ID: 102, Name: "current", RunID: "solo-current", ThreadID: "session", Purpose: models.SandboxPurposeSolo},
+		{ID: 103, Name: "other-session", RunID: "solo-other", ThreadID: "foreign", Purpose: models.SandboxPurposeSolo},
+		{ID: 104, Name: "wrong-purpose", RunID: "workflow", ThreadID: "session", Purpose: models.SandboxPurposeRun},
+	}
+	ids := map[string]uint{"missing": 200}
+	for _, resident := range residents {
+		if err := db.Create(&resident).Error; err != nil {
+			t.Fatal(err)
+		}
+		ids[resident.Name] = resident.ID
+	}
+	return ids
 }

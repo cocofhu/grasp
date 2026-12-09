@@ -51,90 +51,95 @@ func TestInstallLiveCodexWithoutHubWritesTokenFreeCopy(t *testing.T) {
 func TestCodexLiveSandboxSurvivesRenewalAndRelogin(t *testing.T) {
 	for _, expiry := range []time.Duration{time.Hour, 240 * time.Hour} {
 		t.Run(expiry.String(), func(t *testing.T) {
-			credentialtest.SetKey(t)
-			db := newTestDB(t)
-			removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
-			creds := credential.New(db, removal.RemoveCredential)
-			view, err := creds.Create(credentialapi.CredentialInput{
-				Purpose: "tool_auth", ToolID: "codex", Type: "ai", Provider: "codex", Name: "Codex",
-				Value: credentialtest.CodexLogin(t, credentialtest.CodexAccess(0, time.Now().Add(expiry)), "rt-0"),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			hub := runtime.NewCodexLoginHub(nil)
-			endpoint := codexlogintest.NewTokenEndpoint(t)
-			manager := codexlogin.New(creds, hub, codexlogin.Config{AuthBaseURL: endpoint.URL, CheckInterval: time.Hour})
-			t.Cleanup(manager.Stop)
-			configurations := modelconfig.NewConfigurations(db)
-			configuration, err := configurations.Create(modelrouting.Configuration{
-				Name: "Codex", Backend: "codex", Binding: modelrouting.Binding{Kind: "platform", CredentialID: view.ID},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			acp, port := fakeACPServer(t)
-			defer acp.Close()
-			s := newSandboxService(t, db, &dockerState{acpPort: port})
-			s.SetCodexLogins(hub)
-			connections := modelconfig.NewConnections(db)
-			s.modelBinding = func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
-				return connections.Resolve(backend, *binding)
-			}
-			agent := agentapi.Agent{Name: "agentA", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
-			if err := s.skills.Save(agent); err != nil {
-				t.Fatal(err)
-			}
-			agent, _ = s.skills.Get(agent.Name)
-			row := models.Sandbox{Name: "codex-renewal", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, ThreadID: "codex-thread", Status: "creating", Token: "test-password"}
-			if err := s.db.Create(&row).Error; err != nil {
-				t.Fatal(err)
-			}
-			s.startAgentContainer(row.ID, row.Name, row.Profile, row.ThreadID, "bound-run", row.Token, nil, agent, agentContainerExtra{Resident: true})
-			if err := s.db.First(&row, row.ID).Error; err != nil || row.Status != "running" {
-				t.Fatalf("sandbox did not start: %v %s", err, row.Error)
-			}
-			defer func() { _ = s.Destroy(context.Background(), row.ID) }()
-			out, version, err := manager.EnsureFresh(context.Background(), view.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			file := codexlogintest.NewSandboxFile(out)
-			hub.Register(view.ID, fmt.Sprintf("sandbox:%d", row.ID), file, "/root/.codex/auth.json", version)
-			chat := func() {
-				t.Helper()
-				if _, _, err := s.ChatWithTimeout(context.Background(), row.ID, "continue", nil, 0, nil, nil); err != nil {
-					t.Fatalf("a platform-managed login could not continue: %v", err)
-				}
-			}
-			chat() // Includes renewal during sandbox preparation when expiry=1h.
-			if _, _, err := manager.ForceRefresh(context.Background(), view.ID, ""); err != nil {
-				t.Fatal(err)
-			}
-			chat()
-			user := credentialtest.CodexAccess(42, time.Now().Add(240*time.Hour))
-			if _, err := creds.Update(view.ID, credentialapi.CredentialInput{Value: credentialtest.CodexLogin(t, user, "rt-user")}); err != nil {
-				t.Fatal(err)
-			}
-			waitForSandboxLogin(t, file, user)
-			chat()
-			body, _ := file.Contents()
-			codexlogintest.AssertSandboxCopy(t, body, user)
-			// Route changes and revoked authorization still fail before chat.
-			configuration.Binding.ModelID = "another-model"
-			if _, err := configurations.Update(configuration.ID, configuration); err != nil {
-				t.Fatal(err)
-			}
-			if _, _, err := s.ChatWithTimeout(context.Background(), row.ID, "changed model", nil, 0, nil, nil); err == nil {
-				t.Fatal("changing the model bypassed the binding check")
-			}
-			if err := creds.Revoke(view.ID); err != nil {
-				t.Fatal(err)
-			}
-			if _, _, err := s.ChatWithTimeout(context.Background(), row.ID, "revoked", nil, 0, nil, nil); err == nil {
-				t.Fatal("a revoked credential remained usable")
-			}
+			assertCodexLiveSandboxRenewal(t, expiry)
 		})
+	}
+}
+
+func assertCodexLiveSandboxRenewal(t *testing.T, expiry time.Duration) {
+	t.Helper()
+	credentialtest.SetKey(t)
+	db := newTestDB(t)
+	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
+	creds := credential.New(db, removal.RemoveCredential)
+	view, err := creds.Create(credentialapi.CredentialInput{
+		Purpose: "tool_auth", ToolID: "codex", Type: "ai", Provider: "codex", Name: "Codex",
+		Value: credentialtest.CodexLogin(t, credentialtest.CodexAccess(0, time.Now().Add(expiry)), "rt-0"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := runtime.NewCodexLoginHub(nil)
+	endpoint := codexlogintest.NewTokenEndpoint(t)
+	manager := codexlogin.New(creds, hub, codexlogin.Config{AuthBaseURL: endpoint.URL, CheckInterval: time.Hour})
+	t.Cleanup(manager.Stop)
+	configurations := modelconfig.NewConfigurations(db)
+	configuration, err := configurations.Create(modelrouting.Configuration{
+		Name: "Codex", Backend: "codex", Binding: modelrouting.Binding{Kind: "platform", CredentialID: view.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	s := newSandboxService(t, db, &dockerState{acpPort: port})
+	s.SetCodexLogins(hub)
+	connections := modelconfig.NewConnections(db)
+	s.modelBinding = func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+		return connections.Resolve(backend, *binding)
+	}
+	agent := agentapi.Agent{Name: "agentA", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
+	if err := s.skills.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	agent, _ = s.skills.Get(agent.Name)
+	row := models.Sandbox{Name: "codex-renewal", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, ThreadID: "codex-thread", Status: "creating", Token: "test-password"}
+	if err := s.db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	s.startAgentContainer(row.ID, row.Name, row.Profile, row.ThreadID, "bound-run", row.Token, nil, agent, agentContainerExtra{Resident: true})
+	if err := s.db.First(&row, row.ID).Error; err != nil || row.Status != "running" {
+		t.Fatalf("sandbox did not start: %v %s", err, row.Error)
+	}
+	defer func() { _ = s.Destroy(context.Background(), row.ID) }()
+	out, version, err := manager.EnsureFresh(context.Background(), view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := codexlogintest.NewSandboxFile(out)
+	hub.Register(view.ID, fmt.Sprintf("sandbox:%d", row.ID), file, "/root/.codex/auth.json", version)
+	chat := func() {
+		t.Helper()
+		if _, _, err := s.ChatWithTimeout(context.Background(), row.ID, "continue", nil, 0, nil, nil); err != nil {
+			t.Fatalf("a platform-managed login could not continue: %v", err)
+		}
+	}
+	chat() // Includes renewal during sandbox preparation when expiry=1h.
+	if _, _, err := manager.ForceRefresh(context.Background(), view.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	chat()
+	user := credentialtest.CodexAccess(42, time.Now().Add(240*time.Hour))
+	if _, err := creds.Update(view.ID, credentialapi.CredentialInput{Value: credentialtest.CodexLogin(t, user, "rt-user")}); err != nil {
+		t.Fatal(err)
+	}
+	waitForSandboxLogin(t, file, user)
+	chat()
+	body, _ := file.Contents()
+	codexlogintest.AssertSandboxCopy(t, body, user)
+	// Route changes and revoked authorization still fail before chat.
+	configuration.Binding.ModelID = "another-model"
+	if _, err := configurations.Update(configuration.ID, configuration); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ChatWithTimeout(context.Background(), row.ID, "changed model", nil, 0, nil, nil); err == nil {
+		t.Fatal("changing the model bypassed the binding check")
+	}
+	if err := creds.Revoke(view.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ChatWithTimeout(context.Background(), row.ID, "revoked", nil, 0, nil, nil); err == nil {
+		t.Fatal("a revoked credential remained usable")
 	}
 }
 

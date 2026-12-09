@@ -258,7 +258,7 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 	}
 	delete(s.sessions, sessionID)
 	s.mu.Unlock()
-	return s.save(sess, tok.AccessToken, login, scopes), nil
+	return s.save(ctx, sess, tok.AccessToken, login, scopes), nil
 }
 
 // Cancel drops a session. Unknown or foreign sessions are ignored.
@@ -322,7 +322,7 @@ func (s *GitHubDeviceFlowService) checkAlias(name string) error {
 	return nil
 }
 
-func (s *GitHubDeviceFlowService) save(sess *githubDeviceSession, token, login string, scopes []string) GitHubDevicePoll {
+func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *githubDeviceSession, token, login string, scopes []string) GitHubDevicePoll {
 	metadata := map[string]any{"authMethod": "device_flow", "scopes": scopes}
 	if login != "" {
 		metadata["githubLogin"] = login
@@ -334,10 +334,10 @@ func (s *GitHubDeviceFlowService) save(sess *githubDeviceSession, token, login s
 	updated := sess.credentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(sess.credentialID); err == nil {
-			view, err = s.creds.update(sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeGit, Value: token}, metadata)
+			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeGit, Value: token}, metadata)
 		}
 	} else {
-		view, err = s.creds.create(CredentialInput{
+		view, err = s.creds.create(ctx, CredentialInput{
 			Purpose: models.CredentialPurposeGit, Type: models.CredentialTypeGit, Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
 			EnvKey: envauth.EnvGitHubToken, Name: sess.name, Value: token,
 		}, metadata)

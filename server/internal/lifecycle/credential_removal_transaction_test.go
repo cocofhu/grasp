@@ -29,80 +29,84 @@ func TestCredentialRemovalRollsBackConnections(t *testing.T) {
 		{config.DatabaseDriverPostgres, databasetest.PostgresDSN},
 	} {
 		t.Run(string(fixture.driver), func(t *testing.T) {
-			root := t.TempDir()
-			cfg := config.DatabaseConfig{Driver: fixture.driver, Path: filepath.Join(root, "credential.db")}
-			if fixture.dsn != nil {
-				cfg.DSN = fixture.dsn(t)
-			}
-			db, err := databasetest.OpenWithFiles(cfg, filepath.Join(root, "payloads"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := database.Close(db); err != nil {
-					t.Error(err)
-				}
-			})
-
-			credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-			connections := modelconfig.NewConnections(db)
-			key := credentialtest.CreateModelKey(t, credentials, "Transactional model key")
-			connection, err := connections.Create(modelconfigtest.CredentialConnection(key.ID))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			var notified []string
-			credentials.SetCodexLoginHooks(credentialRemovalHook{gone: func(id string) {
-				notified = append(notified, id)
-				if _, err := credentials.Get(key.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
-					t.Errorf("credential visible to the notification after deletion: %v", err)
-				}
-				if _, err := connections.Get(connection.ID); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
-					t.Errorf("connection visible to the notification after deletion: %v", err)
-				}
-			}})
-
-			failDelete := true
-			injectedErr := errors.New("credential delete failed")
-			if err := db.Callback().Delete().Before("gorm:delete").Register("test:credential_delete", func(tx *gorm.DB) {
-				if _, deletingCredential := tx.Statement.Dest.(*credentialtest.Record); !deletingCredential {
-					return
-				}
-				var remaining int64
-				err := tx.Session(&gorm.Session{NewDB: true}).Model(&modelconfigtest.Connection{}).
-					Where("credential_id = ?", key.ID).Count(&remaining).Error
-				if err != nil || remaining != 0 {
-					t.Errorf("credential delete began before its connections were deleted in the same transaction: remaining %d, err %v", remaining, err)
-				}
-				if failDelete {
-					_ = tx.AddError(injectedErr)
-				}
-			}); err != nil {
-				t.Fatal(err)
-			}
-
-			if err := credentials.Remove(" " + key.ID + " "); !errors.Is(err, injectedErr) {
-				t.Fatalf("remove error = %v, want %v", err, injectedErr)
-			}
-			if _, err := credentials.Get(key.ID); err != nil {
-				t.Fatalf("credential was lost on rollback: %v", err)
-			}
-			if _, err := connections.Get(connection.ID); err != nil {
-				t.Fatalf("connection was lost on rollback: %v", err)
-			}
-			if len(notified) != 0 {
-				t.Fatalf("rollback notified Codex about %v", notified)
-			}
-
-			failDelete = false
-			if err := credentials.Remove(key.ID); err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(notified, []string{key.ID}) {
-				t.Fatalf("committed removal notified Codex about %v, want %s", notified, key.ID)
-			}
+			checkCredentialRemovalRollback(t, fixture.driver, fixture.dsn)
 		})
+	}
+}
+
+func checkCredentialRemovalRollback(t *testing.T, driver config.DatabaseDriver, dsn func(*testing.T) string) {
+	root := t.TempDir()
+	cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(root, "credential.db")}
+	if dsn != nil {
+		cfg.DSN = dsn(t)
+	}
+	db, err := databasetest.OpenWithFiles(cfg, filepath.Join(root, "payloads"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := database.Close(db); err != nil {
+			t.Error(err)
+		}
+	})
+
+	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	connections := modelconfig.NewConnections(db)
+	key := credentialtest.CreateModelKey(t, credentials, "Transactional model key")
+	connection, err := connections.Create(modelconfigtest.CredentialConnection(key.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var notified []string
+	credentials.SetCodexLoginHooks(credentialRemovalHook{gone: func(id string) {
+		notified = append(notified, id)
+		if _, err := credentials.Get(key.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+			t.Errorf("credential visible to the notification after deletion: %v", err)
+		}
+		if _, err := connections.Get(connection.ID); !errors.Is(err, modelconfigapi.ErrModelConnectionNotFound) {
+			t.Errorf("connection visible to the notification after deletion: %v", err)
+		}
+	}})
+
+	failDelete := true
+	injectedErr := errors.New("credential delete failed")
+	if err := db.Callback().Delete().Before("gorm:delete").Register("test:credential_delete", func(tx *gorm.DB) {
+		if _, deletingCredential := tx.Statement.Dest.(*credentialtest.Record); !deletingCredential {
+			return
+		}
+		var remaining int64
+		err := tx.Session(&gorm.Session{NewDB: true}).Model(&modelconfigtest.Connection{}).
+			Where("credential_id = ?", key.ID).Count(&remaining).Error
+		if err != nil || remaining != 0 {
+			t.Errorf("credential delete began before its connections were deleted in the same transaction: remaining %d, err %v", remaining, err)
+		}
+		if failDelete {
+			_ = tx.AddError(injectedErr)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := credentials.Remove(" " + key.ID + " "); !errors.Is(err, injectedErr) {
+		t.Fatalf("remove error = %v, want %v", err, injectedErr)
+	}
+	if _, err := credentials.Get(key.ID); err != nil {
+		t.Fatalf("credential was lost on rollback: %v", err)
+	}
+	if _, err := connections.Get(connection.ID); err != nil {
+		t.Fatalf("connection was lost on rollback: %v", err)
+	}
+	if len(notified) != 0 {
+		t.Fatalf("rollback notified Codex about %v", notified)
+	}
+
+	failDelete = false
+	if err := credentials.Remove(key.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(notified, []string{key.ID}) {
+		t.Fatalf("committed removal notified Codex about %v, want %s", notified, key.ID)
 	}
 }
 

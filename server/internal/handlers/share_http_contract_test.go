@@ -195,51 +195,9 @@ func TestShareManagementHTTPContracts(t *testing.T) {
 
 			writeHeaders := map[string]string{headerShareToken: token, headerShareRequest: "1", "Origin": "http://" + publicHost}
 			if tc.kind == models.ShareLinkKindHumanGate {
-				visualHash, visualOK := active["visualHtmlHash"].(string)
-				upstreamHash, upstreamOK := active["upstreamHash"].(string)
-				if !visualOK || !upstreamOK || visualHash == "" || upstreamHash == "" {
-					t.Fatal("full preview is missing the hashes needed for sparse polling")
-				}
-				start = time.Now()
-				sparse := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/preview", nil, map[string]string{
-					headerShareToken: token, gateshare.HeaderSilentPoll: "1",
-					gateshare.HeaderKnownVisualHTMLHash: visualHash,
-					gateshare.HeaderKnownUpstreamHash:   upstreamHash,
-				}, http.StatusOK)
-				normalizeShareContractStatus(t, sparse, link.expiresAt, start)
-				requireShareContract(t, "gate_sparse_preview", sparse)
-
-				start = time.Now()
-				withNonce := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token, gateshare.HeaderSilentPoll: "1", gateshare.HeaderIssueNonce: "1"}, http.StatusOK)
-				nonce, _ := withNonce["nonce"].(string)
-				decoded, err := hex.DecodeString(nonce)
-				if err != nil || len(decoded) != 16 {
-					t.Fatal("preview response did not issue a 16-byte nonce")
-				}
-				var record sharetest.Nonce
-				check := hn.db.Where("token_hash = ? AND nonce = ?", gateshare.HashToken(token), nonce)
-				if err := sharetest.TakeNonce(check, &record); err != nil || record.ExpiresAt.Before(start.Add(15*time.Minute)) || record.ExpiresAt.After(time.Now().Add(15*time.Minute)) {
-					t.Fatalf("issued nonce has incorrect persistence or lifetime: %v", err)
-				}
-				normalizeShareContractStatus(t, withNonce, link.expiresAt, start)
-				withNonce["nonce"] = "<persisted-nonce>"
-				requireShareContract(t, "gate_preview_with_nonce", withNonce)
-				blocked := shareContractPublic(t, hn, http.MethodPost, "/public/approvals/decide",
-					map[string]string{"token": token, "nonce": nonce, "action": "approve", "name": "Reviewer", "comment": "Looks good"}, writeHeaders, http.StatusForbidden)
-				requireShareContract(t, "gate_react_only_decision_denied", blocked)
-				if err := sharetest.TakeNonce(check, &record); err != nil {
-					t.Fatalf("denied decision consumed the nonce: %v", err)
-				}
+				assertGateSharePreview(t, hn, link, token, active, writeHeaders)
 			} else {
-				start = time.Now()
-				ticket := shareContractPublic(t, hn, http.MethodPost, "/public/approvals/embed-ticket", nil, writeHeaders, http.StatusOK)
-				rawTicket := normalizeShareContractEmbedTicket(t, hn, ticket, runID, nodeID, models.EmbedKindShare, gateshare.HashToken(token), start)
-				requireShareContract(t, "review_drawer_ticket", ticket)
-				drawer := redeemShareContractTicket(t, hn, rawTicket, runID, nodeID, models.EmbedKindShare, gateshare.HashToken(token), "review_drawer_session")
-				disallowed := shareContractPublic(t, hn, http.MethodPost, "/public/approvals/embed-ticket", nil, map[string]string{
-					headerShareToken: drawer, headerShareRequest: "1", "Origin": "http://" + publicHost,
-				}, http.StatusOK)
-				requireShareContract(t, "public_invalid", disallowed)
+				assertReviewShareDrawer(t, hn, runID, nodeID, token, writeHeaders)
 			}
 
 			start = time.Now()
@@ -256,6 +214,58 @@ func TestShareManagementHTTPContracts(t *testing.T) {
 			requireShareContract(t, "management_revoked", shareContractJSON(t, hn.do(http.MethodPost, path+"/revoke", nil), http.StatusOK))
 		})
 	}
+}
+
+func assertGateSharePreview(t *testing.T, hn *harness, link shareContractLink, token string, active map[string]any, writeHeaders map[string]string) {
+	t.Helper()
+	visualHash, visualOK := active["visualHtmlHash"].(string)
+	upstreamHash, upstreamOK := active["upstreamHash"].(string)
+	if !visualOK || !upstreamOK || visualHash == "" || upstreamHash == "" {
+		t.Fatal("full preview is missing the hashes needed for sparse polling")
+	}
+	start := time.Now()
+	sparse := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/preview", nil, map[string]string{
+		headerShareToken: token, gateshare.HeaderSilentPoll: "1",
+		gateshare.HeaderKnownVisualHTMLHash: visualHash,
+		gateshare.HeaderKnownUpstreamHash:   upstreamHash,
+	}, http.StatusOK)
+	normalizeShareContractStatus(t, sparse, link.expiresAt, start)
+	requireShareContract(t, "gate_sparse_preview", sparse)
+
+	start = time.Now()
+	withNonce := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token, gateshare.HeaderSilentPoll: "1", gateshare.HeaderIssueNonce: "1"}, http.StatusOK)
+	nonce, _ := withNonce["nonce"].(string)
+	decoded, err := hex.DecodeString(nonce)
+	if err != nil || len(decoded) != 16 {
+		t.Fatal("preview response did not issue a 16-byte nonce")
+	}
+	var record sharetest.Nonce
+	check := hn.db.Where("token_hash = ? AND nonce = ?", gateshare.HashToken(token), nonce)
+	if err := sharetest.TakeNonce(check, &record); err != nil || record.ExpiresAt.Before(start.Add(15*time.Minute)) || record.ExpiresAt.After(time.Now().Add(15*time.Minute)) {
+		t.Fatalf("issued nonce has incorrect persistence or lifetime: %v", err)
+	}
+	normalizeShareContractStatus(t, withNonce, link.expiresAt, start)
+	withNonce["nonce"] = "<persisted-nonce>"
+	requireShareContract(t, "gate_preview_with_nonce", withNonce)
+	blocked := shareContractPublic(t, hn, http.MethodPost, "/public/approvals/decide",
+		map[string]string{"token": token, "nonce": nonce, "action": "approve", "name": "Reviewer", "comment": "Looks good"}, writeHeaders, http.StatusForbidden)
+	requireShareContract(t, "gate_react_only_decision_denied", blocked)
+	if err := sharetest.TakeNonce(check, &record); err != nil {
+		t.Fatalf("denied decision consumed the nonce: %v", err)
+	}
+}
+
+func assertReviewShareDrawer(t *testing.T, hn *harness, runID, nodeID, token string, writeHeaders map[string]string) {
+	t.Helper()
+	start := time.Now()
+	ticket := shareContractPublic(t, hn, http.MethodPost, "/public/approvals/embed-ticket", nil, writeHeaders, http.StatusOK)
+	rawTicket := normalizeShareContractEmbedTicket(t, hn, ticket, runID, nodeID, models.EmbedKindShare, gateshare.HashToken(token), start)
+	requireShareContract(t, "review_drawer_ticket", ticket)
+	drawer := redeemShareContractTicket(t, hn, rawTicket, runID, nodeID, models.EmbedKindShare, gateshare.HashToken(token), "review_drawer_session")
+	disallowed := shareContractPublic(t, hn, http.MethodPost, "/public/approvals/embed-ticket", nil, map[string]string{
+		headerShareToken: drawer, headerShareRequest: "1", "Origin": "http://" + publicHost,
+	}, http.StatusOK)
+	requireShareContract(t, "public_invalid", disallowed)
 }
 
 func normalizeShareContractEmbedTicket(t *testing.T, hn *harness, body map[string]any, runID, nodeID string, kind models.EmbedKind, linkHash string, start time.Time) string {

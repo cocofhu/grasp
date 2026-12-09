@@ -67,11 +67,7 @@ func (g Graph) HandoffTargets(node *Node) []HandoffTarget {
 				continue
 			}
 			if PassThroughNode(tn.Type) {
-				next := map[string]bool{tn.ID: true}
-				for k := range visited {
-					next[k] = true
-				}
-				walk(tn.ID, o, next)
+				walk(tn.ID, o, handoffVisitPath(visited, tn.ID))
 				continue
 			}
 			key := tn.ID + "|" + o
@@ -83,14 +79,18 @@ func (g Graph) HandoffTargets(node *Node) []HandoffTarget {
 			// An approval gate forwards the result it judged: the nodes it
 			// releases consume the handoff too.
 			if tn.Type == NodeTypeHumanGate {
-				next := map[string]bool{tn.ID: true}
-				for k := range visited {
-					next[k] = true
-				}
-				walk(tn.ID, o, next)
+				walk(tn.ID, o, handoffVisitPath(visited, tn.ID))
 			}
 		}
 	}
 	walk(node.ID, "", map[string]bool{node.ID: true})
 	return out
+}
+
+func handoffVisitPath(visited map[string]bool, current string) map[string]bool {
+	next := map[string]bool{current: true}
+	for id := range visited {
+		next[id] = true
+	}
+	return next
 }

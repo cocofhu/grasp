@@ -48,6 +48,10 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 	if target.Solo && (status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited)) {
 		target.NotifyPaused()
 	}
+	return r.resumeSavedOrStopped(ctx, target, status, prepare)
+}
+
+func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.ResumeTarget, status string, prepare func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error) {
 	files, snapshot := target.SavedFiles, target.SavedSnapshot
 	if target.DetectRecovery {
 		kind, err := r.Gateway().RecoveryKind(ctx, target.Name)

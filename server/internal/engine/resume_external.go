@@ -40,14 +40,7 @@ func (e *Engine) ResumeGateExternal(share shareapi.ApprovalLinks, token, action,
 		return &ExternalResumeResult{Status: models.ExternalResumeStatusRevoked, Link: &lookup.Link, Gate: lookup.Gate}, gateshare.ErrNotActive
 	case shareapi.StateUsed:
 		if strings.TrimSpace(lookup.Link.UsedAction) != "" && lookup.Link.UsedAction == action {
-			kind := models.ExternalResumeStatusApproved
-			if gateshare.IsFailAction(action) {
-				kind = models.ExternalResumeStatusRejected
-			}
-			return &ExternalResumeResult{
-				Status: kind, Action: action, AlreadyProcessed: true,
-				Link: &lookup.Link, Gate: lookup.Gate,
-			}, nil
+			return completedGateDecision(action, &lookup.Link, lookup.Gate, true), nil
 		}
 		return &ExternalResumeResult{
 			Status: models.ExternalResumeStatusUsed, Action: lookup.Link.UsedAction, Conflict: lookup.Link.UsedAction != "" && lookup.Link.UsedAction != action,
@@ -77,14 +70,7 @@ func (e *Engine) ResumeGateExternal(share shareapi.ApprovalLinks, token, action,
 	lookup = lookup2
 	if st2 == shareapi.StateUsed {
 		if lookup.Link.UsedAction == action {
-			kind := models.ExternalResumeStatusApproved
-			if gateshare.IsFailAction(action) {
-				kind = models.ExternalResumeStatusRejected
-			}
-			return &ExternalResumeResult{
-				Status: kind, Action: action, AlreadyProcessed: true,
-				Link: &lookup.Link, Gate: lookup.Gate,
-			}, nil
+			return completedGateDecision(action, &lookup.Link, lookup.Gate, true), nil
 		}
 		return &ExternalResumeResult{
 			Status: models.ExternalResumeStatusUsed, Action: lookup.Link.UsedAction, Conflict: true,
@@ -104,14 +90,7 @@ func (e *Engine) ResumeGateExternal(share shareapi.ApprovalLinks, token, action,
 	}
 	if !consumed {
 		if usedLink != nil && usedLink.UsedAction == action {
-			kind := models.ExternalResumeStatusApproved
-			if gateshare.IsFailAction(action) {
-				kind = models.ExternalResumeStatusRejected
-			}
-			return &ExternalResumeResult{
-				Status: kind, Action: action, AlreadyProcessed: true,
-				Link: usedLink, Gate: lookup.Gate,
-			}, nil
+			return completedGateDecision(action, usedLink, lookup.Gate, true), nil
 		}
 		conflict := usedLink != nil && usedLink.UsedAction != "" && usedLink.UsedAction != action
 		return &ExternalResumeResult{
@@ -120,56 +99,39 @@ func (e *Engine) ResumeGateExternal(share shareapi.ApprovalLinks, token, action,
 		}, gateshare.ErrActionConflict
 	}
 
-	form := map[string]any{}
-	if strings.TrimSpace(comment) != "" {
-		form[externalGateFormFieldComment] = comment
-		hasCommentKey := false
-		for _, f := range lookup.Gate.Form {
-			if f.Key == externalGateFormFieldComment {
-				hasCommentKey = true
-				break
-			}
-		}
-		if !hasCommentKey {
-			// Still persist comment as vars.comment for downstream; FR10 mapping.
-			form[externalGateFormFieldComment] = comment
-		}
-	}
-
+	// Both standard actions preserve the validated comment for downstream vars.
+	form := map[string]any{externalGateFormFieldComment: comment}
 	err = e.resumeGateLocked(lookup.Link.RunID, lookup.Link.NodeID, action, form, "", resumeGateOpts{
 		skipFormValidate: true,
 		callerKind:       models.CallerKindExternal,
 		externalName:     strings.TrimSpace(externalName),
 	})
-	if err != nil {
-		if errors.Is(err, errGateAlreadyResolved) || errors.Is(err, errRunAlreadyEnded) {
-			if usedLink != nil && usedLink.UsedAction == action {
-				kind := models.ExternalResumeStatusApproved
-				if gateshare.IsFailAction(action) {
-					kind = models.ExternalResumeStatusRejected
-				}
-				return &ExternalResumeResult{
-					Status: kind, Action: action, AlreadyProcessed: true,
-					Link: usedLink, Gate: lookup.Gate,
-				}, nil
-			}
-			return &ExternalResumeResult{Status: models.ExternalResumeStatusUsed, Link: usedLink, Gate: lookup.Gate, Conflict: true}, gateshare.ErrActionConflict
-		}
-		// Resume failed while the gate is still pending: roll back CAS so the
-		// one-shot link remains usable. Do not burn the token on loadCtx / node /
-		// persist errors.
-		if usedLink != nil {
-			_ = share.RollbackConsume(e.db.Statement.Context, usedLink.ID)
-		}
-		return nil, err
+	return e.finishExternalGate(share, action, lookup.Gate, usedLink, err)
+}
+
+func (e *Engine) finishExternalGate(share shareapi.ApprovalLinks, action string, gate sharefacts.Gate, link *shareapi.Link, err error) (*ExternalResumeResult, error) {
+	if err == nil {
+		return completedGateDecision(action, link, gate, false), nil
 	}
+	if errors.Is(err, errGateAlreadyResolved) || errors.Is(err, errRunAlreadyEnded) {
+		if link != nil && link.UsedAction == action {
+			return completedGateDecision(action, link, gate, true), nil
+		}
+		return &ExternalResumeResult{Status: models.ExternalResumeStatusUsed, Link: link, Gate: gate, Conflict: true}, gateshare.ErrActionConflict
+	}
+	// A pending gate keeps its one-shot link if the resume failed.
+	if link != nil {
+		_ = share.RollbackConsume(e.db.Statement.Context, link.ID)
+	}
+	return nil, err
+}
+
+func completedGateDecision(action string, link *shareapi.Link, gate sharefacts.Gate, alreadyProcessed bool) *ExternalResumeResult {
 	kind := models.ExternalResumeStatusApproved
 	if gateshare.IsFailAction(action) {
 		kind = models.ExternalResumeStatusRejected
 	}
-	return &ExternalResumeResult{
-		Status: kind, Action: action, Link: usedLink, Gate: lookup.Gate,
-	}, nil
+	return &ExternalResumeResult{Status: kind, Action: action, Link: link, Gate: gate, AlreadyProcessed: alreadyProcessed}
 }
 
 func usedLinkAction(link *shareapi.Link) string {

@@ -79,7 +79,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 	if s.fileSave == nil {
 		return models.Artifact{}, errors.New("artifact file save transaction is not configured")
 	}
-	store, err := filestore.FromDB(s.db.For(context.Background()))
+	store, err := filestore.FromDB(s.db.Connection())
 	if err != nil {
 		return models.Artifact{}, err
 	}
@@ -200,7 +200,7 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 	var reader io.ReadSeekCloser
 	digest := row.SHA256
 	if filestore.IsRef(row.Stored) {
-		store, err := filestore.FromDB(s.db.For(context.Background()))
+		store, err := filestore.FromDB(s.db.Connection())
 		if err != nil {
 			return ArtifactFile{}, err
 		}

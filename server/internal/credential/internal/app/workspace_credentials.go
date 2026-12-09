@@ -60,12 +60,12 @@ func (s *CredentialService) SetGitHubLoginLookup(lookup func(ctx context.Context
 }
 
 // githubLoginMetadata is best-effort: a failed lookup still saves the token.
-func (s *CredentialService) githubLoginMetadata(envKey, host, token string) map[string]any {
+func (s *CredentialService) githubLoginMetadata(ctx context.Context, envKey, host, token string) map[string]any {
 	token = strings.TrimSpace(token)
 	if s.githubLogin == nil || envKey != envauth.EnvGitHubToken || host != GitHubDeviceHost || token == "" {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), githubLoginLookupTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), githubLoginLookupTimeout)
 	defer cancel()
 	if login := strings.TrimSpace(s.githubLogin(ctx, token)); login != "" {
 		return map[string]any{"githubLogin": login}
@@ -75,7 +75,7 @@ func (s *CredentialService) githubLoginMetadata(envKey, host, token string) map[
 
 // githubLoginOnce remembers the lookup, including a failure, so update
 // conflict retries do not query GitHub again.
-func (s *CredentialService) githubLoginOnce(token string) func(envKey, host string) map[string]any {
+func (s *CredentialService) githubLoginOnce(ctx context.Context, token string) func(envKey, host string) map[string]any {
 	var (
 		looked   bool
 		key      string
@@ -83,7 +83,7 @@ func (s *CredentialService) githubLoginOnce(token string) func(envKey, host stri
 	)
 	return func(envKey, host string) map[string]any {
 		if k := envKey + "\x00" + host; !looked || k != key {
-			looked, key, metadata = true, k, s.githubLoginMetadata(envKey, host, token)
+			looked, key, metadata = true, k, s.githubLoginMetadata(ctx, envKey, host, token)
 		}
 		return metadata
 	}
@@ -165,10 +165,10 @@ func (s *CredentialService) List() ([]CredentialView, error) {
 // write and is never returned by this service. Client metadata is ignored;
 // only server-side sign-in flows and the github.com account lookup record it.
 func (s *CredentialService) Create(in CredentialInput) (CredentialView, error) {
-	return s.create(in, nil)
+	return s.create(context.Background(), in, nil)
 }
 
-func (s *CredentialService) create(in CredentialInput, metadata map[string]any) (CredentialView, error) {
+func (s *CredentialService) create(ctx context.Context, in CredentialInput, metadata map[string]any) (CredentialView, error) {
 	if err := normalizeCredentialDomainInput(&in); err != nil {
 		return CredentialView{}, err
 	}
@@ -222,7 +222,7 @@ func (s *CredentialService) create(in CredentialInput, metadata map[string]any) 
 		return CredentialView{}, err
 	}
 	if metadata == nil && in.Purpose == models.CredentialPurposeGit {
-		metadata = s.githubLoginMetadata(in.EnvKey, in.Host, in.Value)
+		metadata = s.githubLoginMetadata(ctx, in.EnvKey, in.Host, in.Value)
 	}
 	enc, err := crypto.Encrypt(in.Value)
 	if err != nil {
@@ -249,13 +249,13 @@ func (s *CredentialService) create(in CredentialInput, metadata map[string]any) 
 // or cleared secret drops sign-in metadata (e.g. the GitHub account), which
 // described the previous secret; a rotated github.com token is looked up again.
 func (s *CredentialService) Update(id string, in CredentialInput) (CredentialView, error) {
-	return s.update(id, in, nil)
+	return s.update(context.Background(), id, in, nil)
 }
 
-func (s *CredentialService) update(id string, in CredentialInput, metadata map[string]any) (CredentialView, error) {
+func (s *CredentialService) update(ctx context.Context, id string, in CredentialInput, metadata map[string]any) (CredentialView, error) {
 	// A renewal can rotate the secret after this request reads it. Rebuild the
 	// edit from the current row on conflict instead of restoring the old login.
-	githubLogin := s.githubLoginOnce(in.Value)
+	githubLogin := s.githubLoginOnce(ctx, in.Value)
 	for range 5 {
 		view, err := s.updateOnce(id, in, metadata, githubLogin)
 		if !errors.Is(err, errCredentialUpdateConflict) {
@@ -553,7 +553,7 @@ func (s *CredentialService) ResolveGitValue(id string) (envauth.GitCredentialVal
 	}
 	if row.Purpose == models.CredentialPurposeGit {
 		var err error
-		value.Host, err = codehosting.CredentialOrigin(context.Background(), row.Provider, row.Host)
+		value.Host, err = codehosting.CredentialOrigin(row.Provider, row.Host)
 		if err != nil {
 			return envauth.GitCredentialValue{}, false
 		}

@@ -17,7 +17,7 @@ func TestGitLabProviderContract(t *testing.T) {
 func TestGitLabRepositoryIdentityAndDelivery(t *testing.T) {
 	p := New()
 	ctx := context.Background()
-	origin, err := p.CredentialOrigin(ctx, "")
+	origin, err := p.CredentialOrigin("")
 	if err != nil || origin != "https://gitlab.com" {
 		t.Fatalf("GitLab origin = %q, %v", origin, err)
 	}

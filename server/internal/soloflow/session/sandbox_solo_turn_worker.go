@@ -27,31 +27,15 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 		if err != nil {
 			return 0, nil, err
 		}
-		l := row.Language()
-		switch row.Status {
-		case models.SoloStatusClosed:
-			return 0, nil, errors.New(prompts.Text(l, prompts.SoloSessionClosed, nil))
-		case models.SoloStatusStopped, models.SoloStatusStopping:
-			return 0, nil, errors.New(prompts.Text(l, prompts.SoloSessionStopped, nil))
-		case models.SoloStatusError:
-			if row.Error != "" {
-				return 0, nil, errors.New(row.Error)
-			}
-			return 0, nil, errors.New(prompts.Text(l, prompts.SoloSandboxStartFailed, nil))
-		case models.SoloStatusStarting, models.SoloStatusRunning:
+		if err := soloSandboxSessionError(row); err != nil {
+			return 0, nil, err
 		}
 		if row.SandboxID != 0 {
 			if row.Status == models.SoloStatusRunning && s.modelAlign == nil {
 				if err := s.sbx.EnsureSoloRunning(ctx, row.SandboxID); err != nil {
 					wakeFailures++
-					if wakeFailures >= soloWakeAttempts || ctx.Err() != nil || errors.Is(err, sandbox.ErrPausePending) {
+					if !c.retrySandboxWake(ctx, err, wakeFailures) {
 						return 0, nil, err
-					}
-					log.Warn().Err(err).Str("session", c.id).Int("attempt", wakeFailures).Msg("solo sandbox wake failed; retrying")
-					select {
-					case <-ctx.Done():
-						return 0, nil, err
-					case <-time.After(soloWakeRetryDelay):
 					}
 					continue
 				}
@@ -69,6 +53,36 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+func (c *soloChat) retrySandboxWake(ctx context.Context, err error, failures int) bool {
+	if failures >= soloWakeAttempts || ctx.Err() != nil || errors.Is(err, sandbox.ErrPausePending) {
+		return false
+	}
+	log.Warn().Err(err).Str("session", c.id).Int("attempt", failures).Msg("solo sandbox wake failed; retrying")
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(soloWakeRetryDelay):
+		return true
+	}
+}
+
+func soloSandboxSessionError(row *models.SoloSession) error {
+	l := row.Language()
+	switch row.Status {
+	case models.SoloStatusClosed:
+		return errors.New(prompts.Text(l, prompts.SoloSessionClosed, nil))
+	case models.SoloStatusStopped, models.SoloStatusStopping:
+		return errors.New(prompts.Text(l, prompts.SoloSessionStopped, nil))
+	case models.SoloStatusError:
+		if row.Error != "" {
+			return errors.New(row.Error)
+		}
+		return errors.New(prompts.Text(l, prompts.SoloSandboxStartFailed, nil))
+	case models.SoloStatusStarting, models.SoloStatusRunning:
+	}
+	return nil
 }
 
 // execute runs one queued turn on the chatsession worker: save the user

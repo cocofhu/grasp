@@ -25,6 +25,7 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"gorm.io/gorm"
 )
 
 func TestPreviewGuestSkillPromptUsesResidentAndFrozenLanguage(t *testing.T) {
@@ -200,22 +201,32 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 		if err != nil || result == nil || result.Narration != "guest reply" {
 			t.Fatalf("guest reply: %+v, %v", result, err)
 		}
-		var turn struct {
-			Images []models.PromptImage `json:"images"`
-		}
-		if err := json.Unmarshal(<-wireTurns, &turn); err != nil {
-			t.Fatal(err)
-		}
-		if len(turn.Images) != 1 || turn.Images[0].Data != file.Data || turn.Images[0].Name != file.Name || turn.Images[0].MimeType != file.MimeType {
-			t.Fatalf("bridge attachments: %+v", turn.Images)
-		}
-		if got := <-connected; got != expected {
-			t.Fatalf("connected to %q, want %q", got, expected)
-		}
-		if got := <-deleted; got != expected {
-			t.Fatalf("deleted %q, want %q", got, expected)
-		}
+		assertGuestBridgeTurn(t, file, expected, wireTurns, connected, deleted)
 	}
+	assertGuestBridgeUsage(t, db, row.ID)
+}
+
+func assertGuestBridgeTurn(t *testing.T, file models.PromptImage, expected string, wireTurns <-chan []byte, connected, deleted <-chan string) {
+	t.Helper()
+	var turn struct {
+		Images []models.PromptImage `json:"images"`
+	}
+	if err := json.Unmarshal(<-wireTurns, &turn); err != nil {
+		t.Fatal(err)
+	}
+	if len(turn.Images) != 1 || turn.Images[0].Data != file.Data || turn.Images[0].Name != file.Name || turn.Images[0].MimeType != file.MimeType {
+		t.Fatalf("bridge attachments: %+v", turn.Images)
+	}
+	if got := <-connected; got != expected {
+		t.Fatalf("connected to %q, want %q", got, expected)
+	}
+	if got := <-deleted; got != expected {
+		t.Fatalf("deleted %q, want %q", got, expected)
+	}
+}
+
+func assertGuestBridgeUsage(t *testing.T, db *gorm.DB, sandboxID uint) {
+	t.Helper()
 	// Visitor turns consume the owner's tokens and are ledgered like the
 	// workflow node's own visitor lanes.
 	var events []ledgertest.Event
@@ -227,7 +238,7 @@ func TestOpenPreviewGuestUsesSeparateBridgeChats(t *testing.T) {
 	}
 	for _, e := range events {
 		if e.Source != models.TokenLedgerSourceWorkflow || e.Phase != models.TokenLedgerPhaseInteractive || e.RunID != "run-shared" || e.NodeID != "preview-node" ||
-			e.SandboxID != row.ID || e.ModelKey != "fixture-model" || e.InputTokens != 7 || e.OutputTokens != 3 {
+			e.SandboxID != sandboxID || e.ModelKey != "fixture-model" || e.InputTokens != 7 || e.OutputTokens != 3 {
 			t.Fatalf("guest usage event = %+v", e)
 		}
 	}

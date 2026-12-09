@@ -66,48 +66,52 @@ func ACPServerGatedStream(t *testing.T, onChat func([]byte), closeAfterChat bool
 			return
 		}
 		defer func() { _ = c.Close() }()
-		generation := 1
-		for {
-			_, msg, err := c.ReadMessage()
-			if err != nil {
-				return
-			}
-			var m struct {
-				Op   string `json:"op"`
-				OpID string `json:"opId"`
-			}
-			_ = json.Unmarshal(msg, &m)
-			const connect, restart, chat = "connect", "restart_agent", "chat"
-			switch m.Op {
-			case connect:
-				if gate != nil {
-					select {
-					case <-gate:
-					case <-r.Context().Done():
-						return
-					}
-				}
-				_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
-			case restart:
-				generation++
-				_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
-			case chat:
-				if onChat != nil {
-					onChat(msg)
-				}
-				for _, frame := range frames {
-					if err := c.WriteJSON(map[string]any{"op": "event", "opId": m.OpID, "data": frame}); err != nil {
-						return
-					}
-				}
-				if closeAfterChat {
-					return
-				}
-			}
-		}
+		streamACPFrames(c, r, onChat, closeAfterChat, gate, frames)
 	})
 	srv := httptest.NewServer(mux)
 	_, portStr, _ := strings.Cut(srv.Listener.Addr().String(), ":")
 	port, _ := strconv.Atoi(portStr)
 	return srv, port
+}
+
+func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), closeAfterChat bool, gate <-chan struct{}, frames []map[string]any) {
+	generation := 1
+	for {
+		_, msg, err := c.ReadMessage()
+		if err != nil {
+			return
+		}
+		var m struct {
+			Op   string `json:"op"`
+			OpID string `json:"opId"`
+		}
+		_ = json.Unmarshal(msg, &m)
+		const connect, restart, chat = "connect", "restart_agent", "chat"
+		switch m.Op {
+		case connect:
+			if gate != nil {
+				select {
+				case <-gate:
+				case <-r.Context().Done():
+					return
+				}
+			}
+			_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
+		case restart:
+			generation++
+			_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
+		case chat:
+			if onChat != nil {
+				onChat(msg)
+			}
+			for _, frame := range frames {
+				if err := c.WriteJSON(map[string]any{"op": "event", "opId": m.OpID, "data": frame}); err != nil {
+					return
+				}
+			}
+			if closeAfterChat {
+				return
+			}
+		}
+	}
 }

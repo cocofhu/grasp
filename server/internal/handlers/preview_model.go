@@ -4,7 +4,6 @@ import (
 	"context"
 	"github.com/cocofhu/grasp/internal/visitmodel"
 	"net/http"
-	"slices"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
@@ -43,8 +42,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 		return
 	}
 	allowed := make([]modelrouting.Configuration, 0)
-	connections := make(map[string]modelrouting.Connection)
-	connectionModels := make(map[string]map[string]bool)
+	var connections visitmodel.CatalogConnections
 	cli := make(map[string][]clicatalog.Model)
 	efforts := make(map[string]map[string][]string)
 	unavailable := make([]string, 0)
@@ -61,15 +59,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 			if err == nil && conn.State == modelrouting.RoutingActive {
 				credentialID = conn.CredentialID
 				original = &conn
-				if connectionModels[conn.ID] == nil {
-					connectionModels[conn.ID] = make(map[string]bool)
-					connections[conn.ID] = modelrouting.Connection{
-						ID: conn.ID, Name: conn.Name, ProviderID: conn.ProviderID, Models: conn.Models, State: conn.State,
-					}
-				}
-				for _, id := range append([]string{binding.ModelID}, binding.AuxiliaryModelIDs...) {
-					connectionModels[conn.ID][id] = true
-				}
+				connections.Include(conn, *binding)
 			}
 		}
 		if h.Credentials != nil {
@@ -89,24 +79,10 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 			cli[key] = models
 			cliFailed = cliFailed || err != nil
 		}
-		efforts[config.ID] = make(map[string][]string)
-		for _, id := range append([]string{binding.ModelID}, binding.AuxiliaryModelIDs...) {
-			options := modelrouting.ReasoningEfforts(backend, id, original)
-			if config.Backend == modelrouting.BackendOpenCode {
-				options = modelrouting.SessionEffortChoices(options, binding.ToolSettings.ModelEfforts[id])
-			}
-			efforts[config.ID][id] = options
-		}
+		efforts[config.ID] = visitmodel.CatalogEfforts(config, original)
 		config.Binding.CredentialID = ""
 		config.Binding.ToolSettings = modelrouting.ToolSettings{Site: site}
 		allowed = append(allowed, config)
-	}
-	pickerConnections := make([]modelrouting.Connection, 0, len(connections))
-	for id, conn := range connections {
-		conn.Models = slices.DeleteFunc(slices.Clone(conn.Models), func(model modelrouting.Model) bool {
-			return !connectionModels[id][model.ID]
-		})
-		pickerConnections = append(pickerConnections, conn)
 	}
 	var agentBinding *modelrouting.Binding
 	if binding := agent.ModelBinding; binding != nil && binding.Kind == modelrouting.BindingConfiguration {
@@ -118,7 +94,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"agent":          gin.H{"name": agent.Name, "modelBinding": agentBinding},
-		"configurations": allowed, "connections": pickerConnections, "cliModels": cli,
+		"configurations": allowed, "connections": connections.List(), "cliModels": cli,
 		"cliFailed": cliFailed, "efforts": efforts, "unavailableConfigurationIds": unavailable,
 	})
 }

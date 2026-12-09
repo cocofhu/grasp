@@ -74,7 +74,7 @@ func (p authPorts) IsAdmin(_ context.Context, username string) bool {
 
 func (p authPorts) ListAccounts(_ context.Context) ([]api.Account, error) {
 	rows := []store.Account{}
-	err := p.service.db.For(context.Background()).Omit("password_hash", "version").Order("username").Find(&rows).Error
+	err := p.service.db.Connection().Omit("password_hash", "version").Order("username").Find(&rows).Error
 	accounts := make([]api.Account, 0, len(rows))
 	for _, row := range rows {
 		accounts = append(accounts, accountDTO(row))

@@ -103,20 +103,7 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 	record("ssh_cross_origin", http.MethodGet, sshPath, reader, crossSite, http.StatusForbidden)
 	record("ssh_disabled", http.MethodGet, sshPath, reader, nil, http.StatusOK)
 
-	for _, method := range []string{http.MethodGet, http.MethodHead} {
-		record("blob_anonymous", method, audioPath, nil, nil, http.StatusUnauthorized)
-		record("blob_cross_origin", method, audioPath, reader, crossSite, http.StatusForbidden)
-		record("blob_invalid", method, "/api/blobs/bad.id", reader, nil, http.StatusBadRequest)
-		record("blob_missing", method, "/api/blobs/noSuchFixtureBlob", reader, nil, http.StatusNotFound)
-		record("blob_full", method, audioPath, reader, nil, http.StatusOK)
-		record("blob_range", method, audioPath, reader, map[string]string{"Range": "bytes=2-5"}, http.StatusPartialContent)
-		record("blob_multi_range", method, audioPath, reader, map[string]string{"Range": "bytes=0-1,6-7"}, http.StatusPartialContent)
-		record("blob_range_outside", method, audioPath, reader, map[string]string{"Range": "bytes=112-"}, http.StatusRequestedRangeNotSatisfiable)
-		record("blob_range_malformed", method, audioPath, reader, map[string]string{"Range": "bytes=bad"}, http.StatusRequestedRangeNotSatisfiable)
-		record("blob_if_none_match_star", method, audioPath, reader, map[string]string{"If-None-Match": "*"}, http.StatusNotModified)
-		record("blob_if_match_absent", method, audioPath, reader, map[string]string{"If-Match": `"absent"`}, http.StatusPreconditionFailed)
-		record("blob_if_range_mismatch", method, audioPath, reader, map[string]string{"Range": "bytes=2-5", "If-Range": `"absent"`}, http.StatusOK)
-	}
+	recordBlobReadContracts(record, audioPath, reader, crossSite)
 	srv.Close()
 	h.SSHGateway = &handlers.SSHGatewayInfo{
 		PublicHost: "ssh.example.test", PublicPort: 2222, HostKeyFingerprint: "SHA256:fixture", AdminsOnly: true,
@@ -138,4 +125,21 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 		record("blob_read_failed", method, audioPath, reader, nil, http.StatusInternalServerError)
 	}
 	snapshot.assert()
+}
+
+func recordBlobReadContracts(record func(name, method, path string, cookie *http.Cookie, headers map[string]string, status int), audioPath string, reader *http.Cookie, crossSite map[string]string) {
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		record("blob_anonymous", method, audioPath, nil, nil, http.StatusUnauthorized)
+		record("blob_cross_origin", method, audioPath, reader, crossSite, http.StatusForbidden)
+		record("blob_invalid", method, "/api/blobs/bad.id", reader, nil, http.StatusBadRequest)
+		record("blob_missing", method, "/api/blobs/noSuchFixtureBlob", reader, nil, http.StatusNotFound)
+		record("blob_full", method, audioPath, reader, nil, http.StatusOK)
+		record("blob_range", method, audioPath, reader, map[string]string{"Range": "bytes=2-5"}, http.StatusPartialContent)
+		record("blob_multi_range", method, audioPath, reader, map[string]string{"Range": "bytes=0-1,6-7"}, http.StatusPartialContent)
+		record("blob_range_outside", method, audioPath, reader, map[string]string{"Range": "bytes=112-"}, http.StatusRequestedRangeNotSatisfiable)
+		record("blob_range_malformed", method, audioPath, reader, map[string]string{"Range": "bytes=bad"}, http.StatusRequestedRangeNotSatisfiable)
+		record("blob_if_none_match_star", method, audioPath, reader, map[string]string{"If-None-Match": "*"}, http.StatusNotModified)
+		record("blob_if_match_absent", method, audioPath, reader, map[string]string{"If-Match": `"absent"`}, http.StatusPreconditionFailed)
+		record("blob_if_range_mismatch", method, audioPath, reader, map[string]string{"Range": "bytes=2-5", "If-Range": `"absent"`}, http.StatusOK)
+	}
 }

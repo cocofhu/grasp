@@ -152,19 +152,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 		repos = nil
 	}
 	sandbox.ApplyRepoEnv(env, repos)
-	if initial := strings.TrimSpace(in.InitialChatModel); initial != "" {
-		env[runtime.EnvInitialChatModel] = initial
-	}
-	if in.InitialChatReasoningEffort != nil {
-		if effort := strings.TrimSpace(*in.InitialChatReasoningEffort); effort != "" {
-			env[runtime.EnvACPBridgeReasoningEffort] = effort
-		} else {
-			delete(env, runtime.EnvACPBridgeReasoningEffort)
-		}
-	}
-	if in.InitialChatServiceTier != nil {
-		env[runtime.EnvACPBridgeServiceTier] = runtime.ServiceTierEnv(*in.InitialChatServiceTier)
-	}
+	applyInitialChatSettings(env, in)
 	track.mark(env, envauth.EnvSourceSystem)
 	if in.OnEnv != nil {
 		in.OnEnv(track.sources)
@@ -184,4 +172,20 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 		Spec: spec, MCP: specs, Backend: backend, ModelFingerprint: modelFingerprint,
 		CodexCredentialID: codexCredentialID, CodexVersion: codexVersion,
 	}, nil
+}
+
+func applyInitialChatSettings(env map[string]string, in LaunchRequest) {
+	if initial := strings.TrimSpace(in.InitialChatModel); initial != "" {
+		env[runtime.EnvInitialChatModel] = initial
+	}
+	if in.InitialChatReasoningEffort != nil {
+		if effort := strings.TrimSpace(*in.InitialChatReasoningEffort); effort != "" {
+			env[runtime.EnvACPBridgeReasoningEffort] = effort
+		} else {
+			delete(env, runtime.EnvACPBridgeReasoningEffort)
+		}
+	}
+	if in.InitialChatServiceTier != nil {
+		env[runtime.EnvACPBridgeServiceTier] = runtime.ServiceTierEnv(*in.InitialChatServiceTier)
+	}
 }

@@ -166,21 +166,8 @@ func (r ResidentRoutes) Align(ctx context.Context, id uint, agent agentapi.Agent
 			previousKnown = false
 		}
 	}
-	if live.Guest() == nil {
-		if r.Gateway() == nil {
-			return false, fmt.Errorf("sandbox manager unavailable")
-		}
-		attached, attachErr := r.Gateway().Attach(ctx, row.Name)
-		err = attachErr
-		if err != nil {
-			return false, fmt.Errorf("attach: %w", err)
-		}
-		attached.Password = row.Token
-		if previousAgent.Layout.WorkspaceDir != "" {
-			attached.WorkspaceDir = previousAgent.Layout.WorkspaceDir
-		}
-		attached.ConfigRoot = previousAgent.Layout.ConfigRoot
-		live.SetGuest(attached)
+	if err := r.ensureRouteGuest(ctx, live, row, previousAgent); err != nil {
+		return false, err
 	}
 	if agent.Layout.WorkspaceDir != "" && agent.Layout.WorkspaceDir != live.Guest().WorkspaceDir {
 		return false, prompts.NewError(prompts.StatusRouteWorkdirMismatch, nil)
@@ -216,23 +203,7 @@ func (r ResidentRoutes) Align(ctx context.Context, id uint, agent agentapi.Agent
 		return false, r.StaleGit
 	}
 	modelFingerprint = prepared.ModelFingerprint
-	rollbackAvailable := true
-	previous := live.Prepared()
-	if previous == nil {
-		if previousKnown {
-			extra.Model = appliedRouteModel(session)
-			extra.Effort = &session.AppliedReasoningEffort
-			extra.Tier = &session.AppliedServiceTier
-			previous, err = r.Prepare(row, platformSpecs, previousAgent, extra)
-		}
-		if previous == nil || err != nil {
-			rollbackAvailable = false
-			previous = &sandboxapi.PreparedLaunch{Spec: sandbox.Spec{ConfigRoot: live.Guest().ConfigRoot}}
-		} else {
-			// Retain a reconstructed rollback bundle for the live sandbox.
-			live.Remember(previous)
-		}
-	}
+	previous, rollbackAvailable := r.previousRoute(live, row, session, platformSpecs, previousAgent, previousKnown, extra)
 	if rollbackSelection == nil {
 		previous = preparedRouteSettings(previous, appliedRouteModel(session), session.AppliedReasoningEffort, session.AppliedServiceTier)
 	}
@@ -270,6 +241,43 @@ func (r ResidentRoutes) Align(ctx context.Context, id uint, agent agentapi.Agent
 		return false, err
 	}
 	return true, nil
+}
+
+func (r ResidentRoutes) ensureRouteGuest(ctx context.Context, live *LiveRoute, row *sandboxrecord.Resident, previousAgent agentapi.Agent) error {
+	if live.Guest() != nil {
+		return nil
+	}
+	if r.Gateway() == nil {
+		return fmt.Errorf("sandbox manager unavailable")
+	}
+	attached, err := r.Gateway().Attach(ctx, row.Name)
+	if err != nil {
+		return fmt.Errorf("attach: %w", err)
+	}
+	attached.Password = row.Token
+	if previousAgent.Layout.WorkspaceDir != "" {
+		attached.WorkspaceDir = previousAgent.Layout.WorkspaceDir
+	}
+	attached.ConfigRoot = previousAgent.Layout.ConfigRoot
+	live.SetGuest(attached)
+	return nil
+}
+
+func (r ResidentRoutes) previousRoute(live *LiveRoute, row *sandboxrecord.Resident, session *models.SoloSession, servers []sandbox.MCPServerSpec, agent agentapi.Agent, known bool, launch RouteLaunch) (*sandboxapi.PreparedLaunch, bool) {
+	if previous := live.Prepared(); previous != nil {
+		return previous, true
+	}
+	if known {
+		launch.Model = appliedRouteModel(session)
+		launch.Effort = &session.AppliedReasoningEffort
+		launch.Tier = &session.AppliedServiceTier
+		previous, err := r.Prepare(row, servers, agent, launch)
+		if previous != nil && err == nil {
+			live.Remember(previous)
+			return previous, true
+		}
+	}
+	return &sandboxapi.PreparedLaunch{Spec: sandbox.Spec{ConfigRoot: live.Guest().ConfigRoot}}, false
 }
 
 func preparedRouteSettings(prepared *sandboxapi.PreparedLaunch, model, effort, tier string) *sandboxapi.PreparedLaunch {

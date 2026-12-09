@@ -28,5 +28,5 @@ func (r *DeliveryReceipt) InsertDelivery(ctx context.Context) (bool, error) {
 
 // Reload reads the committed receipt after an insert found a duplicate.
 func (r *DeliveryReceipt) Reload(ctx context.Context) error {
-	return r.db.For(context.Background()).WithContext(ctx).First(r.row, "id = ?", r.row.ID).Error
+	return r.db.Connection().WithContext(ctx).First(r.row, "id = ?", r.row.ID).Error
 }

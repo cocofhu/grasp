@@ -255,20 +255,7 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		if row.byModel != nil && modelFilter != "" {
 			narrowGlobalRowByModel(&row, modelFilter, unknownAlias)
 		}
-		row.cost, row.priced = 0, true
-		for mk, b := range row.byModel {
-			effective := rebucketGlobalModelKey(mk, unknownAlias)
-			if mk != "" {
-				modelSeen[effective] = effective
-			}
-			c, ok := pricing.Cost(effective, b.AsTokenUsage())
-			if !ok {
-				row.priced = false
-				unpriced[effective] = struct{}{}
-				continue
-			}
-			row.cost += c
-		}
+		priceGlobalRow(&row, pricing, unknownAlias, modelSeen, unpriced)
 		filtered = append(filtered, row)
 		if row.workflowID != "" {
 			wfSeen[row.workflowID] = row.workflowName
@@ -315,6 +302,12 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		return base, nil
 	}
 
+	return summarizeTokenWindows(base, plan, filtered, nowLocal, unknownAlias, unpriced), nil
+}
+
+func summarizeTokenWindows(base GlobalTokenStatsResult, plan globalWindowPlan, filtered []globalTokenUsageRow, nowLocal time.Time, unknownAlias string, unpriced map[string]struct{}) GlobalTokenStatsResult {
+	loc := nowLocal.Location()
+	window, bucketWidth, curWin, prevWin := plan.window, plan.bucketWidth, plan.cur, plan.prev
 	curRows := filterRowsByWindow(filtered, curWin, loc)
 	prevRows := filterRowsByWindow(filtered, prevWin, loc)
 
@@ -324,7 +317,7 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 	}
 	if len(curRows) == 0 {
 		base.Trend = fillTrendBuckets(trendEnd, curWin, bucketWidth, map[string]*tokenBucketAgg{})
-		return base, nil
+		return base
 	}
 
 	curAgg := aggregateGlobalRows(curRows, loc, bucketWidth, nowLocal, curWin, unknownAlias)
@@ -361,7 +354,7 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 	out.TopRuns = buildTopRuns(curAgg, unknownAlias, globalTokenStatsTopRuns)
 	out.ModelTrends = modelTrends
 	out.UnpricedModels = unpricedList
-	return out, nil
+	return out
 }
 
 type globalWindowPlan struct {
@@ -1251,4 +1244,21 @@ func unknownModelAlias(db *gorm.DB) string {
 		return workspace.ResolveUnknownModelDisplayName("")
 	}
 	return workspace.ResolveUnknownModelDisplayName(ws.UnknownModelDisplayName)
+}
+
+func priceGlobalRow(row *globalTokenUsageRow, pricing TokenPricing, unknownAlias string, modelSeen map[string]string, unpriced map[string]struct{}) {
+	row.cost, row.priced = 0, true
+	for mk, b := range row.byModel {
+		effective := rebucketGlobalModelKey(mk, unknownAlias)
+		if mk != "" {
+			modelSeen[effective] = effective
+		}
+		c, ok := pricing.Cost(effective, b.AsTokenUsage())
+		if !ok {
+			row.priced = false
+			unpriced[effective] = struct{}{}
+			continue
+		}
+		row.cost += c
+	}
 }

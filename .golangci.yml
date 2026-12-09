@@ -13,6 +13,7 @@ linters:
     - interfacebloat
     - exhaustive
     - forbidigo
+    - contextcheck
   settings:
     staticcheck:
       checks:
@@ -120,6 +121,8 @@ linters:
     paths:
       - _test\.go$
     rules:
+      - path-except: ^server/internal/[^/]+/(api|internal)/
+        linters: [contextcheck]
       - path-except: ^server/
         linters: [exhaustive, forbidigo]
       - path: ^server/cmd/server/

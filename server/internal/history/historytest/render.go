@@ -2,6 +2,8 @@
 package historytest
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/history/internal/app"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -28,5 +30,5 @@ func RenderInstructions(l lang.Tag, rows []solo.Instruction, budget int) string 
 }
 
 func ReadArtifactReference(s *app.ConversationHistoryService, l lang.Tag, ref refapi.Reference) (mcp.ConversationHistoryPage, error) {
-	return s.ReadArtifactReference(l, ref)
+	return s.ReadArtifactReference(context.Background(), l, ref)
 }

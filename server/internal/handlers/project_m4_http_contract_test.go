@@ -102,6 +102,29 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 	detail := contract.request("updated_detail", http.MethodGet, item, nil, http.StatusOK).(map[string]any)
 	m4NormalizeProject(t, detail["project"], stored, started)
 
+	assertM4ProjectRemoval(t, hn, contract, path, recent, other)
+
+	events, err := hn.h.Audit.ListAllMatching(auditapi.Filter{Action: models.AuditActionWorkspaceConfig}, 10)
+	if err != nil || len(events) != 3 {
+		t.Fatalf("project audit: %+v, err %v", events, err)
+	}
+	for i, want := range []struct{ summary, id, name string }{{"delete project", recent, ""}, {"update project", createdID, "Sample"}, {"create project", createdID, "Sample"}} {
+		event := events[i]
+		if event.Actor != "admin" || event.ResourceType != "project" || event.ResourceID != want.id || event.Summary != want.summary || event.Payload["name"] != want.name {
+			t.Fatalf("project audit event %d = %+v, want %+v", i, event, want)
+		}
+	}
+	if err := hn.db.Migrator().DropTable(&models.SoloSession{}); err != nil {
+		t.Fatal(err)
+	}
+	contract.request("ignore_activity_read_error", http.MethodGet, path+"/"+other, nil, http.StatusOK)
+	hn.h.Solo = nil
+	contract.request("service_unavailable", http.MethodGet, path, nil, http.StatusServiceUnavailable)
+	contract.assertGolden("project_m4_contract.json")
+}
+
+func assertM4ProjectRemoval(t *testing.T, hn *harness, contract *m4HTTPContract, path, recent, other string) {
+	t.Helper()
 	frozen := models.SessionRepo{Position: 0, ProjectID: recent, Name: "Recently used", RepoURL: "https://example.com/recent.git", RepoDirName: "recent", Branch: "pinned"}
 	variables := []models.WorkspaceVariable{{Name: "REGION", Type: models.VariableTypeString, Value: "west"}}
 	defaults := &models.WorkflowDefaults{Variables: variables, Repos: []models.RepoChoice{{ProjectID: recent, Branch: "first"}, {ProjectID: other, Branch: "untouched"}, {ProjectID: recent, Branch: "again"}}}
@@ -159,23 +182,6 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 	if !reflect.DeepEqual(run.Repos, []models.SessionRepo{frozen}) || !reflect.DeepEqual(solo.Repos, []models.SessionRepo{frozen}) {
 		t.Fatalf("frozen Run/Solo repositories changed: %+v, %+v", run.Repos, solo.Repos)
 	}
-	events, err := hn.h.Audit.ListAllMatching(auditapi.Filter{Action: models.AuditActionWorkspaceConfig}, 10)
-	if err != nil || len(events) != 3 {
-		t.Fatalf("project audit: %+v, err %v", events, err)
-	}
-	for i, want := range []struct{ summary, id, name string }{{"delete project", recent, ""}, {"update project", createdID, "Sample"}, {"create project", createdID, "Sample"}} {
-		event := events[i]
-		if event.Actor != "admin" || event.ResourceType != "project" || event.ResourceID != want.id || event.Summary != want.summary || event.Payload["name"] != want.name {
-			t.Fatalf("project audit event %d = %+v, want %+v", i, event, want)
-		}
-	}
-	if err := hn.db.Migrator().DropTable(&models.SoloSession{}); err != nil {
-		t.Fatal(err)
-	}
-	contract.request("ignore_activity_read_error", http.MethodGet, path+"/"+other, nil, http.StatusOK)
-	hn.h.Solo = nil
-	contract.request("service_unavailable", http.MethodGet, path, nil, http.StatusServiceUnavailable)
-	contract.assertGolden("project_m4_contract.json")
 }
 
 func m4NormalizeProject(t *testing.T, body any, row projecttest.Row, started time.Time) {

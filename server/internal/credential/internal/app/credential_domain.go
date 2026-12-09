@@ -1,10 +1,9 @@
 package app
 
 import (
-	"context"
-	"github.com/cocofhu/grasp/internal/codehosting"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/codehosting"
 	"github.com/cocofhu/grasp/internal/credential/internal/store"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
@@ -107,7 +106,7 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 	}
 	if in.Purpose == models.CredentialPurposeGit {
 		var err error
-		in.Host, err = codehosting.CredentialOrigin(context.Background(), in.Provider, in.Host)
+		in.Host, err = codehosting.CredentialOrigin(in.Provider, in.Host)
 		if err != nil {
 			return err
 		}

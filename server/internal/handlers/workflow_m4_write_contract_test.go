@@ -97,9 +97,16 @@ func TestM4WorkflowWritesAndCatalog(t *testing.T) {
 		t.Fatalf("saved workflow: %+v", edited)
 	}
 
+	assertM4WorkflowPublishAndCopy(t, contract, current, version, item, id)
+
+	contract.assertGolden("workflow_m4_write_contract.json")
+}
+
+func assertM4WorkflowPublishAndCopy(t *testing.T, contract *m4HTTPContract, current func(string) workflowtest.Definition, version func(string, int) workflowtest.Version, item, id string) {
+	t.Helper()
 	contract.request("missing_home_value", http.MethodPatch, item+"/home-visibility", map[string]any{}, http.StatusBadRequest)
-	started = time.Now()
-	reply = contract.request("home_visibility_only", http.MethodPatch, item+"/home-visibility", map[string]bool{"showOnHome": true}, http.StatusOK)
+	started := time.Now()
+	reply := contract.request("home_visibility_only", http.MethodPatch, item+"/home-visibility", map[string]bool{"showOnHome": true}, http.StatusOK)
 	visible := current(id)
 	m4HTTPRequestTime(t, reply, "updatedAt", visible.UpdatedAt, started, time.Now())
 	if !visible.ShowOnHome || visible.Version != 2 || visible.PublishedVersion != 0 {
@@ -135,8 +142,6 @@ func TestM4WorkflowWritesAndCatalog(t *testing.T) {
 	}
 	m4HTTPRequestTime(t, copied, "updatedAt", copiedRow.UpdatedAt, started, time.Now())
 	copied["id"] = "<generated-workflow-id>"
-
-	contract.assertGolden("workflow_m4_write_contract.json")
 }
 
 func TestM4WorkflowDeleteRollbackContract(t *testing.T) {
