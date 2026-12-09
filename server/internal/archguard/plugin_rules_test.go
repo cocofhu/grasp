@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,8 +20,11 @@ import (
 const pluginImportPrefix = "github.com/cocofhu/grasp/plugins/"
 const coreImportPrefix = "github.com/cocofhu/grasp/"
 
-// Every plugin implements the plugin contract, so it may always import it.
-const pluginContract = "internal/plugin"
+// pluginPlatformPackages are the platform packages every plugin may import:
+// the plugin contract, API errors and language tags. Other core packages are
+// reached through the api package of a module declared in coreModules, or the
+// definition of a seam declared in provides.
+var pluginPlatformPackages = []string{"internal/plugin", "internal/apperr", "internal/lang"}
 
 // architectureFS retains the server-relative paths in modules.json and opens
 // repository-relative paths for Go packages owned by built-in plugins.
@@ -103,6 +108,7 @@ func pluginSources(repository fs.FS, directory string) ([]sourceFile, error) {
 
 func (m manifest) inspectPluginImports(root string, pkgs []*packages.Package, plugins map[string]buildmanifest.Plugin) []finding {
 	var findings []finding
+	used := make(map[string]map[string]bool)
 	for _, pkg := range pkgs {
 		local, external := strings.CutPrefix(pkg.PkgPath, pluginImportPrefix)
 		plugin, _, _ := strings.Cut(local, "/")
@@ -113,10 +119,41 @@ func (m manifest) inspectPluginImports(root string, pkgs []*packages.Package, pl
 				if message := m.pluginImportProblem(filename, plugin, external, importPath, plugins); message != "" {
 					findings = append(findings, finding{rule: pluginRule, location: filename, detail: message})
 				}
+				if core, ok := strings.CutPrefix(importPath, coreImportPrefix); external && ok {
+					if used[plugin] == nil {
+						used[plugin] = make(map[string]bool)
+					}
+					used[plugin][core] = true
+				}
+			}
+		}
+	}
+	return append(findings, m.unusedPluginModules(plugins, used)...)
+}
+
+// unusedPluginModules reports core modules a plugin declares but never
+// imports, so coreModules stays an accurate list of what the plugin uses.
+func (m manifest) unusedPluginModules(plugins map[string]buildmanifest.Plugin, used map[string]map[string]bool) []finding {
+	var findings []finding
+	for _, name := range slices.Sorted(maps.Keys(plugins)) {
+		for _, mod := range plugins[name].CoreModules {
+			if !slices.ContainsFunc(m.moduleAPIs(mod), func(api string) bool { return used[name][api] }) {
+				findings = append(findings, finding{rule: pluginRule, location: "plugins/" + name + "/plugin.yaml",
+					detail: fmt.Sprintf("plugin %s declares core module %s but imports none of its api packages; remove it from coreModules", name, mod)})
 			}
 		}
 	}
 	return findings
+}
+
+func (m manifest) moduleAPIs(mod string) []string {
+	var apis []string
+	for _, p := range m.Modules[mod].Paths {
+		if path.Base(p) == "api" {
+			apis = append(apis, p)
+		}
+	}
+	return apis
 }
 
 func (m manifest) pluginImportProblem(filename, name string, external bool, importPath string, plugins map[string]buildmanifest.Plugin) string {
@@ -131,17 +168,21 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		return fmt.Sprintf("plugin %s may only be imported inside its own plugin or from a generated registration", imported)
 	}
 	if core, local := strings.CutPrefix(importPath, coreImportPrefix); external && local {
-		if core == pluginContract {
+		if slices.Contains(pluginPlatformPackages, core) {
 			return ""
 		}
 		for _, mod := range plugins[name].CoreModules {
-			for _, api := range m.Modules[mod].Paths {
-				if path.Base(api) == "api" && core == api {
-					return ""
-				}
+			if slices.Contains(m.moduleAPIs(mod), core) {
+				return ""
 			}
 		}
-		return fmt.Sprintf("plugin %s must use a declared core API to import %s", name, core)
+		for _, seam := range plugins[name].Provides {
+			if m.Seams[seam].Definition == core {
+				return ""
+			}
+		}
+		return fmt.Sprintf("plugin %s must use a declared core API to import %s; "+
+			"declare the owning module in coreModules or the seam in provides", name, core)
 	}
 	return ""
 }
