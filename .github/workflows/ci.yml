@@ -116,7 +116,7 @@ jobs:
               - ".dockerignore"
               - ".github/workflows/ci.yml"
 
-  # gofmt + go mod tidy + generated-code drift, per Go module.
+  # gofmt + goimports + go mod tidy + generated-code drift, per Go module.
   go-hygiene:
     needs: changes
     if: needs.changes.outputs.server == 'true' || needs.changes.outputs.gateway == 'true' || needs.changes.outputs.sandbox == 'true'
@@ -147,6 +147,15 @@ jobs:
           unformatted="$(gofmt -l .)"
           if [[ -n "$unformatted" ]]; then
             echo "::error::gofmt needed (run gofmt -w):"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: goimports
+        if: needs.changes.outputs[matrix.key] == 'true'
+        run: |
+          unformatted="$(go run golang.org/x/tools/cmd/goimports@v0.49.0 -l .)"
+          if [[ -n "$unformatted" ]]; then
+            echo "::error::goimports needed (run go run golang.org/x/tools/cmd/goimports@v0.49.0 -w .):"
             echo "$unformatted"
             exit 1
           fi
