@@ -88,8 +88,9 @@ type GitHubOwner interface {
 
 // UseReferences gives the services one reference service, as the composition
 // root does. The Solo service supplies the GitHub capability and pinned
-// summaries; conversation history supplies reads of referenced sessions.
-func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) {
+// summaries; conversation history supplies reads of referenced sessions. The
+// returned host carries the plugin routes that serve the same service.
+func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Host {
 	t.Helper()
 	var c capabilities
 	for _, user := range users {
@@ -103,10 +104,12 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) {
 			c.summary = r
 		}
 	}
-	module := refapi.Bind(host(t, db, c), refapi.Bindings{})
+	plugins := host(t, db, c)
+	module := refapi.Bind(plugins, refapi.Bindings{})
 	for _, user := range users {
 		user.UseReferences(module)
 	}
+	return plugins
 }
 
 // References builds the reference service of the default plugin selection

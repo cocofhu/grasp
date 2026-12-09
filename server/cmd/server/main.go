@@ -687,6 +687,7 @@ func main() {
 		Sbx:             sbxSvc,
 		SandboxGuest:    resident.NewSandboxGuest(sbxSvc),
 		Changes:         changesReader,
+		Plugins:         plugins,
 		Preview:         previewSvc,
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
 			return sandboxops.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)

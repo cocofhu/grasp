@@ -24,17 +24,36 @@ type ReferenceSearchResult = conversationwire.SearchResult
 // user's own, matched by title only; GitHub stays on the session's repos
 // except for exact targets.
 func (s *SoloService) SearchReferences(ctx context.Context, id, user string, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
-	row, err := s.Require(id, user)
+	scope, err := s.SessionReferenceScope(id, user)
 	if err != nil {
 		return ReferenceSearchResult{}, err
 	}
-	return s.SearchScopedReferences(ctx, newSoloReferenceScope(row.ID, row.UserID, row.AgentName, row.Repos), q)
+	return s.SearchScopedReferences(ctx, scope, q)
+}
+
+// SessionReferenceScope is the reference scope of session id for its owner.
+func (s *SoloService) SessionReferenceScope(id, user string) (refapi.Scope, error) {
+	row, err := s.Require(id, user)
+	if err != nil {
+		return refapi.Scope{}, err
+	}
+	return newSoloReferenceScope(row.ID, row.UserID, row.AgentName, row.Repos), nil
 }
 
 // SearchLaunchReferences lists candidates before a session exists: GitHub
 // searches the repositories picked for the launch, with the chosen agent's
 // credential.
 func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentName string, projectIDs []string, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
+	scope, err := s.LaunchReferenceScope(user, agentName, projectIDs)
+	if err != nil {
+		return ReferenceSearchResult{}, err
+	}
+	return s.SearchScopedReferences(ctx, scope, q)
+}
+
+// LaunchReferenceScope stands in for the session a launch will create: the
+// picked repositories and the chosen agent.
+func (s *SoloService) LaunchReferenceScope(user, agentName string, projectIDs []string) (refapi.Scope, error) {
 	choices := make([]SoloRepoChoice, 0, len(projectIDs))
 	for _, id := range projectIDs {
 		if id = strings.TrimSpace(id); id != "" {
@@ -43,7 +62,7 @@ func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentNam
 	}
 	repos, err := s.projects.Snapshot(choices)
 	if err != nil {
-		return ReferenceSearchResult{}, err
+		return refapi.Scope{}, err
 	}
-	return s.SearchScopedReferences(ctx, refapi.Scope{UserID: user, AgentName: strings.TrimSpace(agentName), Repos: repos}, q)
+	return refapi.Scope{UserID: user, AgentName: strings.TrimSpace(agentName), Repos: repos}, nil
 }

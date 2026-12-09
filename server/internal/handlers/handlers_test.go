@@ -55,6 +55,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/onboarding"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
@@ -250,6 +251,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		GateShareLimiter:  gateshare.NewIPLimiter(),
 		Embed:             embedStore,
 		PreviewExpose:     exposePolicy,
+		Plugins:           plugintest.Host(t, db),
 	}
 	hn := &harness{
 		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
@@ -278,6 +280,14 @@ func (hn *harness) login(t *testing.T) string {
 	}
 	t.Fatal("no session cookie")
 	return ""
+}
+
+// useReferences gives users and the router one reference plugin host, as
+// the composition root does.
+func (hn *harness) useReferences(t *testing.T, users ...plugintest.ReferenceUser) {
+	t.Helper()
+	hn.h.Plugins = plugintest.UseReferences(t, hn.db, users...)
+	hn.r = router.New(hn.h, config.GetConfig)
 }
 
 func (hn *harness) do(method, path string, body any) *httptest.ResponseRecorder {

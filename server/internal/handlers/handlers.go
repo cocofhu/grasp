@@ -16,6 +16,7 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
+	"github.com/cocofhu/grasp/internal/plugin"
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -52,6 +53,7 @@ type Handlers struct {
 	Sbx                 ports.Sandbox
 	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader
+	Plugins             *plugin.Host // the router serves the routes the selected plugins register
 	Eng                 ports.Engine
 	MCP                 ports.MCP
 	Solo                ports.Solo

@@ -29,7 +29,8 @@ type feature struct{}
 
 func (feature) Name() string { return "reference" }
 
-// Register provides the reference service to the core reference API.
+// Register provides the reference service to the core reference API and
+// serves the @ picker endpoints.
 func (feature) Register(h *plugin.Host) error {
 	artifacts, ok := artifactapi.References.Get(h)
 	if !ok {
@@ -54,6 +55,9 @@ func (feature) Register(h *plugin.Host) error {
 		Discussion: githubActions(github, api.DiscussionReference),
 		Artifact:   artifactActions(artifacts),
 	})
+	if err := module.handleSearch(h); err != nil {
+		return err
+	}
 	return api.Implementation.Provide(h, func(api.Bindings) api.Module { return module })
 }
 

@@ -7,26 +7,34 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
 func TestRoutesContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := &handlers.Handlers{Auth: &auth.HTTP{}, APIKeys: identity.NewWorkflowAPIKeys(nil, nil)}
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "routes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &handlers.Handlers{Auth: &auth.HTTP{}, APIKeys: identity.NewWorkflowAPIKeys(nil, nil), Plugins: plugintest.Host(t, db)}
 	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
 
 	var manifest struct {
 		Modules map[string]struct {
+			Paths  []string `json:"paths"`
 			Routes []string `json:"routes"`
 		} `json:"modules"`
 	}
@@ -55,12 +63,38 @@ func TestRoutesContract(t *testing.T) {
 	if allowlist == nil {
 		t.Fatal("route_allowlist.json must be a JSON object")
 	}
+	// A module implemented by a plugin outside this build's selection serves no routes.
+	selected := make(map[string]bool)
+	for _, p := range plugintest.Plugins() {
+		selected[p.Name()] = true
+	}
+	withheld := make(map[string]bool)
+	for owner, module := range manifest.Modules {
+		for _, path := range module.Paths {
+			if name, ok := strings.CutPrefix(path, "plugins/"); ok && !selected[strings.Split(name, "/")[0]] {
+				withheld[owner] = true
+			}
+		}
+	}
+	for key := range operations {
+		_, path, _ := strings.Cut(key, " ")
+		if withheld[routeOwner(openAPIPathParameter.ReplaceAllString(path, ":"), prefixes)] {
+			delete(operations, key)
+		}
+	}
+	for _, route := range routes {
+		if shape, _ := ginRoutePaths(route.Path); withheld[routeOwner(shape, prefixes)] {
+			t.Errorf("%s %s: module %s is not in this build's plugin selection", route.Method, route.Path, routeOwner(shape, prefixes))
+		}
+	}
 	for _, problem := range routeContractProblems(routes, prefixes, operations, allowlist) {
 		t.Error(problem)
 	}
 	t.Logf("%d Gin routes, %d route prefixes, %d OpenAPI operations, %d allowlist entries",
 		len(routes), len(prefixes), len(operations), len(allowlist))
 }
+
+var openAPIPathParameter = regexp.MustCompile(`\{[^{}/]+\}`)
 
 func readContractFile(t *testing.T, path string) []byte {
 	t.Helper()

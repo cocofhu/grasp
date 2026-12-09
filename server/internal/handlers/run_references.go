@@ -12,46 +12,37 @@ import (
 
 var errNodeNotFound = apperr.New(http.StatusNotFound, apperr.NodeNotFound, "node not found", nil)
 
-// SearchWorkflowReferences handles GET /api/workflows/:id/references/search
-// for the home composer in workflow mode. GitHub searches the workflow's bound
-// repositories with their own credentials.
-func (h *Handlers) SearchWorkflowReferences(c *gin.Context) {
+// WorkflowReferenceScope resolves the scope of the home composer in workflow
+// mode. GitHub searches the workflow's bound repositories with their own
+// credentials.
+func (h *Handlers) WorkflowReferenceScope(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
+		c.Abort()
 		return
 	}
 	scope, ok := h.workflowReferenceScope(user, c.Param("id"))
-	if !ok {
-		writeError(c, errWorkflowNotFound)
-		return
-	}
-	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, referenceQuery(c))
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, res)
+	useReferenceScope(c, scope, notFound(ok, errWorkflowNotFound), writeError)
 }
 
-// SearchRunNodeReferences handles GET /api/runs/:id/nodes/:nodeId/references/search
-// for a run chat. GitHub searches the run's repositories with their own
+// RunNodeReferenceScope resolves the scope of a run chat, on the /api route
+// and its embed twin. GitHub searches the run's repositories with their own
 // credentials.
-func (h *Handlers) SearchRunNodeReferences(c *gin.Context) {
+func (h *Handlers) RunNodeReferenceScope(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
+		c.Abort()
 		return
 	}
 	scope, ok := h.runReferenceScope(user, c.Param("id"), c.Param("nodeId"))
-	if !ok {
-		writeError(c, errNodeNotFound)
-		return
+	useReferenceScope(c, scope, notFound(ok, errNodeNotFound), writeError)
+}
+
+func notFound(found bool, err error) error {
+	if found {
+		return nil
 	}
-	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, referenceQuery(c))
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, res)
+	return err
 }
 
 // workflowReferenceScope is the launch scope of a workflow: its bound

@@ -28,6 +28,7 @@ type Host struct {
 	current string
 	starts  []func(context.Context) error
 	stops   []func(context.Context) error
+	routes  []Route
 }
 
 // NewHost returns an empty host. The composition root provides the core

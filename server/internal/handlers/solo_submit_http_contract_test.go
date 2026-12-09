@@ -24,7 +24,7 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	solo := solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
-	plugintest.UseReferences(t, hn.db, solo)
+	hn.useReferences(t, solo)
 	hn.h.Solo = solo
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chat := &m4SoloSubmitChatter{

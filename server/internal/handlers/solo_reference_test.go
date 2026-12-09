@@ -17,7 +17,7 @@ func TestSoloReferenceEndpoints(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	hn := newHarness(t)
 	solo := solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
-	plugintest.UseReferences(t, hn.db, solo)
+	hn.useReferences(t, solo)
 	hn.h.Solo = solo
 	for _, row := range []models.SoloSession{
 		{ID: "cur", UserID: "admin", Title: "当前", Status: models.SoloStatusRunning},

@@ -32,26 +32,27 @@ func (h *Handlers) appPreviewReferenceScope(link *shareapi.Link, sb sandboxapi.P
 	return scope, ok
 }
 
-func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
+// PublicAppPreviewReferenceScope resolves the scope of a preview share's @
+// picker, which searches the public GitHub lane only.
+func (h *Handlers) PublicAppPreviewReferenceScope(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
+		c.Abort()
 		return
 	}
 	link, sb := h.publicAppShare(c)
 	if link == nil {
+		c.Abort()
 		return
 	}
-	q := referenceQuery(c)
 	scope, ok := h.appPreviewReferenceScope(link, sb)
-	if !ok || q.Lane != models.ReferenceSearchLaneGitHub {
+	if !ok || models.ReferenceSearchLane(c.Query("lane")) != models.ReferenceSearchLaneGitHub {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ReferenceScopeUnavailable, "reference scope unavailable", nil))
+		c.Abort()
 		return
 	}
-	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, q)
-	if err != nil {
+	useReferenceScope(c, scope, nil, func(c *gin.Context, err error) {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
-		return
-	}
-	c.JSON(http.StatusOK, res)
+	})
 }
 
 func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *shareapi.Link, sb sandboxapi.PreviewBinding, inputs []refapi.ReferenceInput) ([]models.MessageReference, error) {
