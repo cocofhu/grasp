@@ -1,15 +1,17 @@
 import type { Component } from 'vue'
-import type { WorkspaceChangesToolbarProps } from '@/components/changes/workspaceChangesToolbar'
 import type { SandboxInfoToolbarProps } from '@/components/sandbox/sandboxInfoToolbar'
+import type { ConversationSurface, ConversationWidget, ConversationWidgetContext, ConversationWorkspace } from '@/plugins/api'
+import { featurePlugins } from '@/plugins/registry.generated'
 import { conversationPanels, type ConversationPanel } from './conversationPanelRegistry'
 
-type ToolbarSurface = 'conversation' | 'solo' | 'run-detail' | 'clarify'
+type ToolbarSurface = ConversationSurface
 
 export interface ConversationToolbarContext {
   surface: ToolbarSurface
   /** The host's lazy route loads its widgets together with the first keyboard focus targets. */
   widgets?: readonly ConversationToolbarWidget[]
-  workspaceChanges?: WorkspaceChangesToolbarProps
+  /** The workspace feature widgets read; omitted when the surface has none to show. */
+  workspace?: ConversationWorkspace
   sandboxInfo?: SandboxInfoToolbarProps
   panelEnabled?: boolean
   splitModes?: boolean
@@ -33,8 +35,29 @@ const panelControls = Object.values(conversationPanels).map((panel): PanelContro
   kind: 'panel', order: panel.order, panel,
 }))
 
+function featureContext({ surface, workspace }: ConversationToolbarContext): ConversationWidgetContext {
+  return { surface, workspace }
+}
+
+function featureWidget(widget: ConversationWidget): ConversationToolbarWidget {
+  return { ...widget, kind: 'widget', bindings: context => widget.bindings(featureContext(context)) }
+}
+
+const featureToolbarWidgets = featurePlugins.toolbarWidgets.map(featureWidget)
+
+/** Feature widgets above the composer whose bindings have data in this context. */
+export function resolveComposerWidgets(context: ConversationWidgetContext) {
+  return [...featurePlugins.composerWidgets]
+    .filter(widget => widget.surfaces.includes(context.surface))
+    .sort((left, right) => left.order - right.order)
+    .flatMap((widget) => {
+      const props = widget.bindings(context)
+      return props ? [{ id: widget.id, component: widget.component, props }] : []
+    })
+}
+
 export function resolveConversationToolbar(context: ConversationToolbarContext) {
-  const entries: ToolbarEntry[] = [...(context.widgets ?? []), ...panelControls]
+  const entries: ToolbarEntry[] = [...(context.widgets ?? []), ...featureToolbarWidgets, ...panelControls]
   entries.sort((left, right) => left.order - right.order)
   const widgets: { id: string; component: Component; props: Record<string, unknown> }[] = []
   const panels: ConversationPanel[] = []

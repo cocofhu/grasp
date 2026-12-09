@@ -1,0 +1,8 @@
+name: workspace-changes
+version: 1.0.0
+description: Show the files a run or Solo turn changed in its workspace.
+coreModules:
+  - workspacechanges
+provides: []
+server: true
+web: true

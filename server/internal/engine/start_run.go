@@ -15,6 +15,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -213,20 +214,7 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 
 	run.McpToken = mcp.NewToken()
 
-	now := time.Now()
-	if err := e.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&run).Error; err != nil {
-			return err
-		}
-
-		for _, rv := range seeded {
-			rv.RunID = runID
-			if err := tx.Create(&rv).Error; err != nil {
-				return err
-			}
-		}
-		return e.workflows.TouchLastRun(tx, def.ID, now)
-	}); err != nil {
+	if err := e.createQueuedRun(context.Background(), &run, seeded, def.ID, time.Now()); err != nil {
 		return nil, err
 	}
 
@@ -239,6 +227,23 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 
 	e.signalDispatch()
 	return &run, nil
+}
+
+// createQueuedRun is the Run start unit of work: the run, its variables and the
+// workflow's last run time commit together, in that order.
+func (e *Engine) createQueuedRun(ctx context.Context, run *models.Run, vars []models.RunVariable, workflowID string, now time.Time) error {
+	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(run).Error; err != nil {
+			return err
+		}
+		for _, rv := range vars {
+			rv.RunID = run.ID
+			if err := tx.Create(&rv).Error; err != nil {
+				return err
+			}
+		}
+		return e.workflows.TouchLastRun(database.WithTx(tx.Statement.Context, tx), workflowID, now)
+	})
 }
 
 // UpdateRunPriority sets the admission priority of a non-terminal run.

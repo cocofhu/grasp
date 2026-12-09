@@ -286,14 +286,14 @@ jobs:
           fi
           # Tests that need a feature plugin call plugintest.Requires and skip here.
           go test ./...
-      - name: Compile and test the web core without the reference plugin
+      - name: Compile and test the web core without feature plugins
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
           npx vue-tsc --noEmit
           npx vite build --sourcemap
-          if grep -R -q --include='*.map' 'plugins/reference/web/' dist; then
-            echo "::error::minimal web assets contain reference plugin modules"
+          if grep -R -q -E --include='*.map' '\.\./plugins/[a-z0-9-]+/web/' dist; then
+            echo "::error::minimal web assets contain feature plugin modules"
             exit 1
           fi
           npm test -- src/lib/chat/composerKeys.test.ts src/lib/chat/dialogueState.test.ts src/lib/chat/featurePluginLintGate.test.ts

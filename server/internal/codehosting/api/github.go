@@ -12,7 +12,19 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/plugin"
 )
+
+// GitHubReferenceAccess is the GitHub capability @ references read: the shared
+// reference client, and the credential a session's sandbox would use for a
+// repository. An empty token reads anonymously.
+type GitHubReferenceAccess interface {
+	References() GitHubReferences
+	Token(repos []conversationwire.Repository, owner, repo string) string
+}
+
+// GitHubReferenceCapability is provided by the composition root before plugins load.
+var GitHubReferenceCapability = plugin.NewSlot[GitHubReferenceAccess]("github references")
 
 // GitHubReferences reads the public GitHub service with the scope and
 // credentials supplied by the calling use case.

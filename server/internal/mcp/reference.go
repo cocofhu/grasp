@@ -38,11 +38,7 @@ func (h *Host) ResolveArtifactReference(runID, token, refID string) (string, int
 
 // ReferenceHintError answers a read_reference call for a reference the Agent
 // reads itself (GitHub): the hint carries the commands to run instead.
-type ReferenceHintError struct {
-	Hint string
-}
-
-func (e *ReferenceHintError) Error() string { return e.Hint }
+type ReferenceHintError = conversationwire.ReferenceHintError
 
 // referenceReader returns the configured provider when it also reads
 // references; the conversation history service implements both.

@@ -4,6 +4,10 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Plugin API：新增核心能力槽 `internal/codehosting/api` 的 `GitHubReferenceCapability`（类型 `GitHubReferenceAccess`），使用它的插件需在 `coreModules` 中声明 `platform`；`internal/conversationwire` 新增 `ReferenceHintError` 与 `ReferenceAccessOK`、`ReferenceAccessDenied`、`ReferenceAccessUnchecked`。`internal/reference/api` 的 `Bindings.Issue`、`Bindings.Pull`、`Bindings.Discussion` 标为废弃：GitHub 引用改由插件读取上述能力槽实现，内置插件已迁移，这三个字段将在后续小版本删除。
+
+- Plugin API：前端 `web/src/plugins/api` 新增 `FeatureRegistry.registerConversationWidget`（对话工具栏与输入框上方的组件）、`ConversationWidget` 等上下文类型，以及 `featureHttp`、`renderMarkdown`、`codeHighlighter`、`ApiSchemas`；`features()` 增加 `toolbarWidgets` 与 `composerWidgets`。服务端新增核心能力槽 `internal/workspacechanges/api` 的 `Feature`。均为新增，既有插件无需迁移。工作区改动成为内置插件 `workspace-changes`，默认构建行为不变；未选中该插件的构建不记录工作区改动，也不显示入口。
+
 - 修复 Solo 长时间运行的回合在重新打开页面后丢失后半段过程、最终回复和中途补发消息的问题。此前已经被截断的回复，重新打开后会补全最终回复的文字。回合进行中打开或重连页面时，也能看到完整过程。
 
 - Solo 会话打开时只加载最近的消息，较长的会话打开和重连更快。在会话顶部或对话定位栏可以加载更早的消息。

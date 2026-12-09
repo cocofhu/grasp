@@ -29,7 +29,7 @@ None.
 ### Data and callers
 
 - Solo stores the session and messages that contain references. Run stores the bindings for a workflow turn. Reading a bound reference starts by checking the receiving context, then calls the selected source. Artifact provides the original record, version, and file readers.
-- GitHub issues, pull requests, and discussions use the same REST and GraphQL clients and credential selection. When reading a code-hosting reference, MCP returns its existing instructions so the Agent reads the corresponding repository with its authorization.
+- GitHub issues, pull requests, and discussions use the same REST and GraphQL clients and credential selection, provided by the core `hostingapi.GitHubReferenceCapability` slot and implemented in [`github_actions.go`](github_actions.go). When reading a code-hosting reference, the plugin returns the existing instructions so the Agent reads the corresponding repository with its authorization.
 - Search returns `conversationwire.SearchResult`. The specification and frontend types come from `server/openapi.yaml`. The picker renders labels from its frontend source registry.
 
 ## In-process state

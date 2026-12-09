@@ -28,7 +28,19 @@ const (
 	ArtifactLane   = models.ReferenceSearchLaneArtifact
 
 	ReferenceErrorDeleted = models.ReferenceErrorDeleted
+
+	ReferenceAccessOK        = models.ReferenceAccessOK
+	ReferenceAccessDenied    = models.ReferenceAccessDenied
+	ReferenceAccessUnchecked = models.ReferenceAccessUnchecked
 )
+
+// ReferenceHintError answers a read_reference call for a reference the Agent
+// reads itself (GitHub): the hint carries the commands to run instead.
+type ReferenceHintError struct {
+	Hint string
+}
+
+func (e *ReferenceHintError) Error() string { return e.Hint }
 
 // GitHubError classifies failures from resolving a GitHub reference.
 //

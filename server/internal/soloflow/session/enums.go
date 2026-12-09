@@ -26,15 +26,6 @@ const (
 	SoloEventArtifact  SoloEvent = "artifact"
 )
 
-const (
-	githubErrNotFound     = conversationwire.GitHubNotFound
-	githubErrUnauthorized = conversationwire.GitHubUnauthorized
-	githubErrForbidden    = conversationwire.GitHubForbidden
-	githubErrRateLimited  = conversationwire.GitHubRateLimited
-	githubErrUpstream     = conversationwire.GitHubUpstream
-	githubErrInvalid      = conversationwire.GitHubInvalid
-)
-
 const referenceHintNoRepo = conversationwire.NoRepository
 
 const referenceSearchSourceSearch = conversationwire.ReferenceSearchSourceSearch

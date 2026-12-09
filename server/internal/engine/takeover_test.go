@@ -75,6 +75,15 @@ type takeoverEnv struct {
 
 func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 	t.Helper()
+	env := newTakeoverEngine(t, g)
+	env.eng.Start()
+	return env
+}
+
+// newTakeoverEngine does not start the dispatcher, so a run queued on it waits
+// until the test calls Start.
+func newTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
+	t.Helper()
 	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/takeover.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
@@ -92,7 +101,6 @@ func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 		runHold:    map[string]chan struct{}{"impl": make(chan struct{})},
 		runStarted: make(chan string, 4)}
 	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
-	eng.Start()
 	cleanupEngineDB(t, eng, db)
 	t.Cleanup(func() { provider.releaseHold("impl") })
 	return takeoverEnv{eng: eng, db: db, provider: provider, host: host, arts: arts}

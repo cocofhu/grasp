@@ -2,8 +2,6 @@
 import ArtifactFileAttachments from '@/components/chat/ArtifactFileAttachments.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
-import WorkspaceChangesEntry from '@/components/changes/WorkspaceChangesEntry.vue'
-import { workspaceChangesToolbarEntry } from '@/components/changes/workspaceChangesToolbar'
 import { sandboxInfoToolbarEntry } from '@/components/sandbox/sandboxInfoToolbar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -25,7 +23,7 @@ import type { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
 import { appendPreviewPick, readPreviewMessage, type AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import ReviewShell from '@/components/run/ReviewShell.vue'
 import { useChatTailScroll } from '@/lib/chat/chatScroll'
-import type { ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
+import { resolveComposerWidgets, type ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ContextCommandNotice from '@/components/chat/ContextCommandNotice.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
@@ -477,8 +475,8 @@ async function setKeepAlive(value: boolean) {
 
 const toolbar = computed<ConversationToolbarContext>(() => ({
   surface: 'solo',
-  widgets: [workspaceChangesToolbarEntry, sandboxInfoToolbarEntry],
-  workspaceChanges: !embedded && repos.value.length ? {
+  widgets: [sandboxInfoToolbarEntry],
+  workspace: !embedded && repos.value.length ? {
     target: { kind: 'solo', id: props.sessionId },
     revision: status.value + ':' + sandboxId.value + ':' + (latestChangeTurn.value || ''),
   } : undefined,
@@ -494,6 +492,13 @@ const toolbar = computed<ConversationToolbarContext>(() => ({
     onAction: onSandboxAction,
     onKeepAlive: setKeepAlive,
     onRefresh: () => chat.refreshSession(),
+  } : undefined,
+}))
+
+const composerWidgets = computed(() => resolveComposerWidgets({
+  surface: 'solo',
+  workspace: !embedded && repos.value.length && latestChangeTurn.value ? {
+    target: { kind: 'solo', id: props.sessionId, turnId: latestChangeTurn.value },
   } : undefined,
 }))
 
@@ -763,10 +768,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
           <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.solo.pausedStage.saving') }}</p>
           <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="solo-model-invalid-notice">{{ t('pages.solo.modelSelect.unavailableSelection') }}</p>
           <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-[12px] text-txt2" role="status" data-testid="solo-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailed') }}</p>
-          <WorkspaceChangesEntry
-            v-if="!embedded && repos.length && latestChangeTurn"
-            :target="{ kind: 'solo', id: props.sessionId, turnId: latestChangeTurn }"
-          />
+          <component :is="widget.component" v-for="widget in composerWidgets" :key="widget.id" v-bind="widget.props" />
           <ChatComposer
             :draft="draft"
             :command-skills="session.skills || []"

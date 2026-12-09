@@ -23,7 +23,7 @@ export default defineConfig(({ command }) => {
     },
     test: {
       environment: 'node',
-      include: ['src/**/*.test.ts'],
+      include: ['src/**/*.test.ts', '../plugins/*/web/**/*.test.ts'],
       // Vitest 4: happy-dom omits window.confirm/alert/prompt; stub so vi.spyOn(window, ...) works.
       setupFiles: ['./src/test/vitest-window-stubs.ts', './vitest.setup.ts'],
       coverage: {

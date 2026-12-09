@@ -52,9 +52,9 @@ func (c LaunchCatalog) Version(id string, version int) (api.Version, error) {
 	return c.store.Version(id, version)
 }
 
-// TouchLastRun updates the workflow at the end of the original Run start transaction.
-func (c LaunchCatalog) TouchLastRun(tx *gorm.DB, id string, at time.Time) error {
-	return store.New(tx).TouchLastRun(id, at)
+// TouchLastRun updates the workflow at the end of the Run start work unit.
+func (c LaunchCatalog) TouchLastRun(ctx context.Context, id string, at time.Time) error {
+	return c.store.TouchLastRun(ctx, id, at)
 }
 
 func NewProjectDefaultsCleaner(db *gorm.DB) api.ProjectDefaultsCleaner { return store.New(db) }

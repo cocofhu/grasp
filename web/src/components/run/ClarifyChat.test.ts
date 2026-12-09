@@ -11,7 +11,7 @@ import commonEn from '@/locales/en/common.json'
 import pagesEn from '@/locales/en/pages.json'
 import { i18n } from '@/lib/shared/i18n'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
-import { workspaceChangesClient } from '@/lib/api/clients/workspaceChangesClient'
+import { featureHttp } from '@/plugins/api'
 import type { AgentPart, ClarifyImage, ClarifyTurn, DialogueOutcome, ReactAnnotation } from '@/lib/shared/types'
 import ClarifyChat from './ClarifyChat.vue'
 import { acceptConfirmFlowDialog } from '@/test/acceptConfirmFlowDialog'
@@ -157,7 +157,7 @@ function expectConfirmHidden(wrapper: ReturnType<typeof mountChat>) {
 
 describe('ClarifyChat', () => {
   it('places the latest completed turn changes in the hot composer and hides them in observe mode', async () => {
-    const list = vi.spyOn(workspaceChangesClient, 'list').mockResolvedValue({
+    const list = vi.spyOn(featureHttp, 'request').mockResolvedValue({
       status: 'ready',
       canRefresh: false,
       snapshot: {
@@ -187,9 +187,8 @@ describe('ClarifyChat', () => {
       await wrapper.setProps({ showWorkspaceChanges: true })
       await flushPromises()
       expect(list).toHaveBeenCalledWith(
-        { kind: 'run', id: 'run-1', nodeId: 'react-1', iteration: 1, turnId: 'latest' },
-        undefined,
-        expect.any(AbortSignal),
+        '/runs/run-1/changes?nodeId=react-1&iteration=1&scope=turn&turnId=latest',
+        { signal: expect.any(AbortSignal) },
       )
       expect(wrapper.get('[data-testid="clarify-hot-actions"]').find('[data-testid="workspace-turn-changes"]').exists()).toBe(true)
       await wrapper.setProps({ observe: true })

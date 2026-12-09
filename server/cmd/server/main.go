@@ -44,6 +44,7 @@ import (
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/credential"
@@ -90,6 +91,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workspace"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
@@ -315,8 +317,24 @@ func main() {
 		LockRun:    runowner.Lock,
 		LockSolo:   soloowner.Lock,
 	})
+	plugins := plugin.NewHost()
+	if err := artifactapi.References.Provide(plugins, artifact.References(db)); err != nil {
+		log.Fatal().Err(err).Msg("plugin capabilities")
+	}
+	githubReferences := solosession.NewGitHubReferenceAccess(credentialSvc.ResolveGitValue, projectLookup)
+	if err := hostingapi.GitHubReferenceCapability.Provide(plugins, githubReferences); err != nil {
+		log.Fatal().Err(err).Msg("plugin capabilities")
+	}
+	if err := plugins.Load(featurePlugins()...); err != nil {
+		log.Fatal().Err(err).Msg("feature plugins")
+	}
+	var captureChanges workspacechanges.BindCapture
+	var changesReader changesapi.Reader
+	if _, ok := changesapi.Feature.Get(plugins); ok {
+		captureChanges, changesReader = changes.Bind, changes.Reader()
+	}
 	providerRegistry := runtime.NewProviderRegistry(host, runtime.Options{
-		WorkspaceChanges: changes.Bind,
+		WorkspaceChanges: captureChanges,
 		InstallationID:   installationID,
 		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
 			phase := req.UsagePhase
@@ -511,14 +529,7 @@ func main() {
 		Project:              projectLookup,
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
-	sbxSvc.SetWorkspaceChanges(changes.Bind)
-	plugins := plugin.NewHost()
-	if err := artifactapi.References.Provide(plugins, artifact.References(db)); err != nil {
-		log.Fatal().Err(err).Msg("plugin capabilities")
-	}
-	if err := plugins.Load(featurePlugins()...); err != nil {
-		log.Fatal().Err(err).Msg("feature plugins")
-	}
+	sbxSvc.SetWorkspaceChanges(captureChanges)
 	// Conversation history resolves Solo MCP bindings through the preview
 	// service, which is assembled after Solo.
 	var soloMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
@@ -670,7 +681,7 @@ func main() {
 		Dash:            reporting.NewDashboard(db, true),
 		Sbx:             sbxSvc,
 		SandboxGuest:    resident.NewSandboxGuest(sbxSvc),
-		Changes:         changes.Reader(),
+		Changes:         changesReader,
 		Preview:         previewSvc,
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
 			return sandboxops.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
@@ -808,8 +819,9 @@ func main() {
 		log.Warn().Err(err).Msg("http server shutdown")
 	}
 
-	// Exit without unwinding: node goroutines must not get a chance to record
-	// failures for work the next process is about to resume.
+	// The Stop calls below only cancel loops and timers; none waits for node
+	// goroutines. Exit without unwinding so those goroutines get no chance to
+	// record failures for work the next process is about to resume.
 	log.Info().Msg("exit")
 	ledgerModule.Stop()
 	h.Stop()
