@@ -4,6 +4,106 @@
  */
 
 export interface paths {
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the server readiness probe */
+        get: operations["getServerReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the server liveness probe
+         * @description Remains successful while the server process is responding, including during drain.
+         */
+        get: operations["getServerLiveness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the workspace maintenance status
+         * @description Requires a workspace administrator. Reads the status without asking the server to begin draining.
+         */
+        get: operations["getWorkspaceMaintenance"];
+        put?: never;
+        /**
+         * Request workspace maintenance
+         * @description Requires a workspace administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
+         */
+        post: operations["requestWorkspaceMaintenance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/_internal/doctor/artifact-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open an artifact session for the local doctor command
+         * @description Accepts the configured diagnostic bearer from loopback clients. The session is short-lived.
+         */
+        post: operations["createDoctorArtifactSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/_internal/doctor/artifact-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Clean up a local doctor artifact session */
+        delete: operations["deleteDoctorArtifactSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pending-nodes": {
         parameters: {
             query?: never;
@@ -4997,6 +5097,55 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        RootReadinessReady: {
+            /** @enum {string} */
+            status: "ok";
+            /** @enum {boolean} */
+            ready: true;
+            vnc_preview: boolean;
+            /** @description The abbreviated build commit when available. */
+            commit?: string;
+        };
+        RootReadinessUnavailable: {
+            /** @enum {string} */
+            status: "db_error";
+            /** @enum {boolean} */
+            ready: false;
+            message: string;
+        } | {
+            /** @enum {string} */
+            status: "shutting_down";
+            /** @enum {boolean} */
+            ready: false;
+            message: string;
+            grace_remaining_seconds: number;
+        };
+        RootLiveness: {
+            /** @enum {string} */
+            status: "alive";
+        };
+        /** @description The assembled server supplies the four listed fields. The handler preserves additional fields and null values returned by the registered callback. */
+        RootWorkspaceMaintenanceStatus: ({
+            draining?: boolean;
+            workflowDrivers?: number;
+            soloTurns?: number;
+            safeToStop?: boolean;
+        } & {
+            [key: string]: unknown;
+        }) | null;
+        RootWorkspaceMaintenanceConflict: components["schemas"]["ArtifactError"] & {
+            status: components["schemas"]["RootWorkspaceMaintenanceStatus"];
+        };
+        RootDoctorArtifactSession: {
+            /** Format: uuid */
+            id: string;
+            run_a: string;
+            token_a: string;
+            run_b: string;
+            token_b: string;
+            /** Format: uuid */
+            cleanup_token: string;
+        };
         TokenPricingTable: {
             /** @description Currency for all model prices, typically USD or CNY. */
             currency: string;
@@ -9860,6 +10009,255 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getServerReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server is ready. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootReadinessReady"];
+                };
+            };
+            /** @description The server is draining or the database is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootReadinessUnavailable"];
+                };
+            };
+        };
+    };
+    getServerLiveness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server is alive. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootLiveness"];
+                };
+            };
+        };
+    };
+    getWorkspaceMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current state returned by the maintenance callback. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootWorkspaceMaintenanceStatus"];
+                };
+            };
+            /** @description A workspace session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The request was rejected or the workspace member is not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The callback reports a maintenance conflict and includes the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootWorkspaceMaintenanceConflict"];
+                };
+            };
+            /** @description The maintenance callback is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    requestWorkspaceMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current state returned by the maintenance callback. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootWorkspaceMaintenanceStatus"];
+                };
+            };
+            /** @description A workspace session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The request was rejected or the workspace member is not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The callback reports a maintenance conflict and includes the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootWorkspaceMaintenanceConflict"];
+                };
+            };
+            /** @description The maintenance callback is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    createDoctorArtifactSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The two diagnostic run identities and the session cleanup credential. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootDoctorArtifactSession"];
+                };
+            };
+            /** @description Diagnostic authorization from a loopback client is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The artifact service is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    deleteDoctorArtifactSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The cleanup credential returned when the session was created. */
+                "X-Grasp-Doctor-Cleanup": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The diagnostic session was removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Diagnostic authorization from a loopback client is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The session was not found or its cleanup credential was invalid. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The artifact service is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
     listPendingInboxNodes: {
         parameters: {
             query?: {

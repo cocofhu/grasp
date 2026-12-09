@@ -80,6 +80,136 @@ tags:
     description: Pending gates, clarify and review node contexts
 
 paths:
+  /health:
+    get:
+      operationId: getServerReadiness
+      summary: Read the server readiness probe
+      tags: [root]
+      security: []
+      responses:
+        '200':
+          description: The server is ready.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootReadinessReady'}
+        '503':
+          description: The server is draining or the database is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootReadinessUnavailable'}
+  /live:
+    get:
+      operationId: getServerLiveness
+      summary: Read the server liveness probe
+      description: Remains successful while the server process is responding, including during drain.
+      tags: [root]
+      security: []
+      responses:
+        '200':
+          description: The server is alive.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootLiveness'}
+  /workspace/maintenance:
+    get:
+      operationId: getWorkspaceMaintenance
+      summary: Read the workspace maintenance status
+      description: Requires a workspace administrator. Reads the status without asking the server to begin draining.
+      tags: [root]
+      security: [{WorkspaceSession: []}]
+      responses: &rootWorkspaceMaintenanceResponses
+        '200':
+          description: The current state returned by the maintenance callback.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootWorkspaceMaintenanceStatus'}
+        '401':
+          description: A workspace session is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '403':
+          description: The request was rejected or the workspace member is not an administrator.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '409':
+          description: The callback reports a maintenance conflict and includes the current state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootWorkspaceMaintenanceConflict'}
+        '503':
+          description: The maintenance callback is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+    post:
+      operationId: requestWorkspaceMaintenance
+      summary: Request workspace maintenance
+      description: Requires a workspace administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
+      tags: [root]
+      security: [{WorkspaceSession: []}]
+      responses: *rootWorkspaceMaintenanceResponses
+  /_internal/doctor/artifact-sessions:
+    servers: [{url: /}]
+    post:
+      operationId: createDoctorArtifactSession
+      summary: Open an artifact session for the local doctor command
+      description: Accepts the configured diagnostic bearer from loopback clients. The session is short-lived.
+      tags: [root]
+      security: [{DoctorBearer: []}]
+      responses:
+        '201':
+          description: The two diagnostic run identities and the session cleanup credential.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RootDoctorArtifactSession'}
+        '401':
+          description: Diagnostic authorization from a loopback client is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The artifact service is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+  /_internal/doctor/artifact-sessions/{id}:
+    servers: [{url: /}]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+    delete:
+      operationId: deleteDoctorArtifactSession
+      summary: Clean up a local doctor artifact session
+      tags: [root]
+      security: [{DoctorBearer: []}]
+      parameters:
+        - name: X-Grasp-Doctor-Cleanup
+          in: header
+          required: true
+          description: The cleanup credential returned when the session was created.
+          schema: {type: string}
+      responses:
+        '204':
+          description: The diagnostic session was removed.
+        '401':
+          description: Diagnostic authorization from a loopback client is required.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '404':
+          description: The session was not found or its cleanup credential was invalid.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
+        '503':
+          description: The artifact service is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArtifactError'}
   /pending-nodes:
     get:
       operationId: listPendingInboxNodes
@@ -13152,6 +13282,63 @@ components:
         example: run
 
   schemas:
+    RootReadinessReady:
+      type: object
+      required: [status, ready, vnc_preview]
+      properties:
+        status: {type: string, enum: [ok]}
+        ready: {type: boolean, enum: [true]}
+        vnc_preview: {type: boolean}
+        commit:
+          type: string
+          description: The abbreviated build commit when available.
+    RootReadinessUnavailable:
+      oneOf:
+        - type: object
+          required: [status, ready, message]
+          properties:
+            status: {type: string, enum: [db_error]}
+            ready: {type: boolean, enum: [false]}
+            message: {type: string}
+        - type: object
+          required: [status, ready, message, grace_remaining_seconds]
+          properties:
+            status: {type: string, enum: [shutting_down]}
+            ready: {type: boolean, enum: [false]}
+            message: {type: string}
+            grace_remaining_seconds: {type: integer, minimum: 0}
+    RootLiveness:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [alive]}
+    RootWorkspaceMaintenanceStatus:
+      type: object
+      nullable: true
+      description: The assembled server supplies the four listed fields. The handler preserves additional fields and null values returned by the registered callback.
+      additionalProperties: true
+      properties:
+        draining: {type: boolean}
+        workflowDrivers: {type: integer, minimum: 0}
+        soloTurns: {type: integer, minimum: 0}
+        safeToStop: {type: boolean}
+    RootWorkspaceMaintenanceConflict:
+      allOf:
+        - $ref: '#/components/schemas/ArtifactError'
+        - type: object
+          required: [status]
+          properties:
+            status: {$ref: '#/components/schemas/RootWorkspaceMaintenanceStatus'}
+    RootDoctorArtifactSession:
+      type: object
+      required: [id, run_a, token_a, run_b, token_b, cleanup_token]
+      properties:
+        id: {type: string, format: uuid}
+        run_a: {type: string}
+        token_a: {type: string}
+        run_b: {type: string}
+        token_b: {type: string}
+        cleanup_token: {type: string, format: uuid}
     TokenPricingTable:
       type: object
       required: [currency, models]
