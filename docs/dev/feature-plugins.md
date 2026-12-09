@@ -41,7 +41,7 @@ web: true
 
 | 可以导入 | 条件 |
 | --- | --- |
-| 插件契约 `internal/plugin`、API 错误 `internal/apperr`、语言标签 `internal/lang` | 所有插件都可以 |
+| 插件契约 `internal/plugin`、API 错误 `internal/apperr`、语言标签 `internal/lang`、文案目录 `internal/prompts`、会话线上类型 `internal/conversationwire` | 所有插件都可以 |
 | 某个核心模块的 `api` 包 | 该模块写在 `coreModules` 中 |
 | 某个扩展点的定义包 | 该扩展点写在 `provides` 中 |
 

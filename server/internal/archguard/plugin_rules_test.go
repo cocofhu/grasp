@@ -21,10 +21,13 @@ const pluginImportPrefix = "github.com/cocofhu/grasp/plugins/"
 const coreImportPrefix = "github.com/cocofhu/grasp/"
 
 // pluginPlatformPackages are the platform packages every plugin may import:
-// the plugin contract, API errors and language tags. Other core packages are
+// the plugin contract, API errors, language tags, the prompt catalog and the
+// conversation wire types. Other core packages are
 // reached through the api package of a module declared in coreModules, or the
 // definition of a seam declared in provides.
-var pluginPlatformPackages = []string{"internal/plugin", "internal/apperr", "internal/lang"}
+var pluginPlatformPackages = []string{
+	"internal/plugin", "internal/apperr", "internal/lang", "internal/prompts", "internal/conversationwire",
+}
 
 // architectureFS retains the server-relative paths in modules.json and opens
 // repository-relative paths for Go packages owned by built-in plugins.
