@@ -1,9 +1,10 @@
 package run
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	runapi "github.com/cocofhu/grasp/internal/run/api"
-	"gorm.io/gorm"
 )
 
 // pendingGateScope restricts to unresolved gates whose node is still

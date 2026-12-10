@@ -24,7 +24,8 @@ lint() {
   cp "$root/.golangci.new.yml" "$tree/.golangci.ratchet.yml"
   (
     cd "$tree/server"
-    golangci-lint run --config "$tree/.golangci.ratchet.yml" --issues-exit-code=0 \
+    GOLANGCI_LINT_CACHE="$work/lint-cache-${tree##*/}" \
+      golangci-lint run --config "$tree/.golangci.ratchet.yml" --issues-exit-code=0 \
       --max-issues-per-linter=0 --max-same-issues=0 \
       --path-mode=abs --output.json.path="$report" ./...
   ) || status=$?
