@@ -119,12 +119,13 @@ class PRPolicyTest(unittest.TestCase):
         self.assertIn(f"| `{ROUTES}` | 0 | 0 |", report)
         self.assert_passes(self.run_policy(self.initial, head, "arch-exception")[0])
 
-    def test_main_activates_only_after_policy_is_on_base(self):
+    def test_main_bootstraps_from_the_head_policy(self):
         self.install()
         installed = self.commit("install policy")
-        inactive, report = self.run_policy(self.initial, installed, branch="main")
-        self.assert_passes(inactive)
-        self.assertIn("configuration lands on this base branch", report)
+        failed, report = self.run_policy(self.initial, installed, branch="main")
+        self.assert_fails(failed, POLICY, SCRIPT, "arch-exception")
+        self.assertIn("bootstraps from the PR head", report)
+        self.assert_passes(self.run_policy(self.initial, installed, "arch-exception", branch="main")[0])
         self.write("AGENTS.md", "changed\n")
         head = self.commit("edit a rule")
         self.assert_fails(self.run_policy(installed, head, branch="main")[0], "AGENTS.md", "arch-exception")
@@ -415,6 +416,16 @@ class PRPolicyTest(unittest.TestCase):
         allowed, report = self.run_policy(base, head, "arch-exception")
         self.assert_passes(allowed)
         self.assertIn(f"| `{COMMENT_ALLOWLIST}` | 1 | 1 |", report)
+
+    def test_first_comment_allowlist_registration_needs_only_the_label(self):
+        self.install()
+        base = self.commit("policy without a comment allowlist")
+        self.write_json(COMMENT_ALLOWLIST, {"server/old.go#" + "a" * 64: "3: Existing comments."})
+        head = self.commit("register existing comments")
+        self.assert_fails(self.run_policy(base, head)[0], COMMENT_ALLOWLIST, "added allowlist key")
+        allowed, report = self.run_policy(base, head, "arch-exception")
+        self.assert_passes(allowed)
+        self.assertIn(f"| `{COMMENT_ALLOWLIST}` | 1 | 0 |", report)
 
     def test_schema_uses_its_own_label(self):
         self.install()

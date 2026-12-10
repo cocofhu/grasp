@@ -159,7 +159,9 @@ def check_allowlists(repo, base, candidate, policy, labels, violations):
         try:
             old = read_allowlist(repo, base, path)
             new = read_allowlist(repo, candidate, path)
-            if path == COMMENT_ALLOWLIST:
+            # A base without the file registers it for the first time; the
+            # added-key check below requires the label for that.
+            if path == COMMENT_ALLOWLIST and read_blob(repo, base, path) is not None:
                 before = comment_occurrences(old)
                 after = comment_occurrences(new)
                 for fingerprint in sorted(after - before):
@@ -418,13 +420,9 @@ def main():
         check_candidate(repo, base, head, candidate)
 
         if policy_ref != base:
-            bootstrap = (
-                policy_ref == head
-                and event["base"]["ref"] == "release/modules"
-                and read_blob(repo, base, POLICY_PATH) is None
-            )
+            bootstrap = policy_ref == head and read_blob(repo, base, POLICY_PATH) is None
             if not bootstrap:
-                raise ValueError("use the base branch policy except when first registering it on release/modules")
+                raise ValueError("use the base branch policy except when first registering it on that branch")
         policy = read_json(repo, policy_ref, POLICY_PATH)
         if policy is None:
             raise ValueError(f"missing policy configuration {POLICY_PATH!r}")
