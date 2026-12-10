@@ -117,6 +117,7 @@ jobs:
               - "sandbox-gateway/sandbox/**"
               - "scripts/build-sandbox-runtime.sh"
               - "scripts/assert-no-approving-brand.mjs"
+              - "scripts/real-backend-smoke.*"
               - ".github/scripts/trivy-image.sh"
               - ".github/trivy-server-ignore.yaml"
               - ".dockerignore"
@@ -319,10 +320,48 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:e2e:minimal
 
+  # The production web build against a real server binary on SQLite in
+  # Chromium: first-run setup, a saved workflow and every main page.
+  real-backend-e2e:
+    needs: changes
+    if: needs.changes.outputs.server_image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the server
+        working-directory: server
+        run: go build -o "$RUNNER_TEMP/grasp-server" ./cmd/server
+      - name: Build the web app
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Smoke-test the web app against the real server
+        run: python3 scripts/real-backend-smoke.py --server "$RUNNER_TEMP/grasp-server" --web-dist web/dist --web web --output "$RUNNER_TEMP/real-backend"
+      - name: Upload the server log and failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: real-backend-e2e
+          path: ${{ runner.temp }}/real-backend
+          retention-days: 7
+          if-no-files-found: ignore
+
   ci-required:
     name: ci-required
     if: always()
-    needs: [gate, changes, go-hygiene, go-race, server-image, minimal-feature-build]
+    needs: [gate, changes, go-hygiene, go-race, server-image, minimal-feature-build, real-backend-e2e]
     runs-on: ubuntu-latest
     # Waits for ci-sandbox, whose image job may take up to 180 minutes.
     timeout-minutes: 200

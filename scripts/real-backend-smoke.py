@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Drive the built web app against a real Grasp server in a real browser.
+
+Start the given server binary on SQLite with the given web build, then run
+real-backend-smoke.mjs: first-run setup through the login page, a workflow
+saved through the API, and every main page. A 5xx response, a page error or a
+page that does not render fails the check. No sandbox gateway is configured.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
+
+
+HERE = Path(__file__).resolve().parent
+SAFE_ENV = {key: os.environ[key] for key in ("PATH", "HOME", "LANG", "LC_ALL", "TZ") if key in os.environ}
+BROWSER_ENV = ("PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "XAUTHORITY")
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def write_config(work, port):
+    data = work / "data"
+    data.mkdir()
+    url = f"http://127.0.0.1:{port}"
+    config = work / "config.json"
+    config.write_text(json.dumps({
+        "server": {"port": port, "deployment_mode": "local-demo", "public_advertise": url},
+        "database": {"driver": "sqlite", "path": str(data / "grasp.db")},
+        "security": {"secrets_key": secrets.token_urlsafe(32)},
+        "sandbox": {"gateway_url": "http://127.0.0.1:1", "opencode_catalog_url": "http://127.0.0.1:1",
+                    "work_dir": str(data / "sandbox")},
+        "ssh_gateway": {"enabled": False},
+        "storage": {"blobs_root": str(data / "blobs")},
+        "engine": {"profiles_root": str(data / "profiles")},
+        "solo_backup": {"local_dir": str(data / "backup")},
+    }))
+    config.chmod(0o600)
+    return config, url
+
+
+def wait_ready(url, process, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"server exited with {process.returncode}")
+        try:
+            with urlopen(url + "/api/health", timeout=1) as response:
+                if response.status == 200 and json.load(response).get("ready") is True:
+                    return
+        except (URLError, OSError, ValueError):
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f"server not ready after {timeout}s")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server", required=True, type=Path, help="built cmd/server binary")
+    parser.add_argument("--web-dist", required=True, type=Path, help="built web/dist directory")
+    parser.add_argument("--web", required=True, type=Path, help="web directory with Playwright installed")
+    parser.add_argument("--output", type=Path, help="directory for the server log and screenshots")
+    parser.add_argument("--timeout", type=int, default=60)
+    args = parser.parse_args()
+
+    with tempfile.TemporaryDirectory(prefix="grasp-real-backend-") as raw:
+        work = Path(raw)
+        output = (args.output or work / "output").resolve()
+        output.mkdir(parents=True, exist_ok=True)
+        (work / "web").mkdir()
+        (work / "web" / "dist").symlink_to(args.web_dist.resolve(), target_is_directory=True)
+        config, url = write_config(work, free_port())
+        server = args.server.resolve()
+        with (output / "server.log").open("w") as log:
+            process = subprocess.Popen([server, config], cwd=work, env=SAFE_ENV, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                wait_ready(url, process, args.timeout)
+                setup_code = subprocess.run([server, "setup-code", config], cwd=work, env=SAFE_ENV, check=True,
+                                            capture_output=True, text=True).stdout.strip()
+                settings = work / "browser.json"
+                settings.write_text(json.dumps({
+                    "base": url, "setupCode": setup_code, "web": str(args.web.resolve()), "output": str(output),
+                    "username": "smoke-admin", "password": "real-backend-" + secrets.token_hex(8),
+                }))
+                settings.chmod(0o600)
+                env = SAFE_ENV | {key: os.environ[key] for key in BROWSER_ENV if key in os.environ}
+                result = subprocess.run(["node", HERE / "real-backend-smoke.mjs", settings], env=env, check=False)
+            except (RuntimeError, subprocess.CalledProcessError) as error:
+                print(f"real-backend-smoke: {error}; see {output / 'server.log'}", file=sys.stderr)
+                return 1
+            finally:
+                process.terminate()
+                try:
+                    process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+        if result.returncode:
+            print(f"real-backend-smoke: browser checks failed; see {output}", file=sys.stderr)
+        return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
