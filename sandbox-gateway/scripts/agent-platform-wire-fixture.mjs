@@ -227,13 +227,22 @@ if (args.includes('--version')) {
     }
     return result
   }
+  const traePATMethod = 'trae-tob-pat'
+  const traeV2 = provider === 'trae' && args.includes('-c')
+  let authenticated = !traeV2
   for await (const line of lines) {
     const request = JSON.parse(line)
     if (request.id === undefined) continue
     try {
       let result = {}
-      if (request.method === 'initialize') result = {protocolVersion: 1, agentCapabilities: {mcpCapabilities: {http: true}}, agentInfo: {name: `grasp-${provider}-platform-wire-fixture`, version: '1'}}
-      else if (request.method === 'session/new') {
+      if (request.method === 'initialize') {
+        result = {protocolVersion: 1, agentCapabilities: {mcpCapabilities: {http: true}}, agentInfo: {name: `grasp-${provider}-platform-wire-fixture`, version: '1'}}
+        if (traeV2) result.authMethods = [{id: traePATMethod, name: 'PAT fixture'}]
+      } else if (request.method === 'authenticate' && traeV2) {
+        if (request.params.methodId !== traePATMethod || !process.env.TRAECLI_PERSONAL_ACCESS_TOKEN) throw new Error('Trae CLI 2 PAT authentication required')
+        authenticated = true
+      } else if (request.method === 'session/new') {
+        if (!authenticated) throw new Error('Trae CLI 2 session opened without authentication')
         mcp = request.params.mcpServers.find((server) => server.name === 'grasp-tool')
         result = {sessionId: sid, configOptions: options()}
       } else if (request.method === 'session/set_config_option') {

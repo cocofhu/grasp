@@ -45,3 +45,16 @@ func TestTraeAuthEnv(t *testing.T) {
 		t.Fatal("an explicit host must win over the region default")
 	}
 }
+
+func TestTraeAuthMethod(t *testing.T) {
+	env := []string{"TRAECLI_PERSONAL_ACCESS_TOKEN=fixture-token"}
+	if got := traeAuthMethod(env, true); got != "trae-tob-pat" {
+		t.Fatalf("Trae CLI 2 PAT authentication method = %q", got)
+	}
+	if got := traeAuthMethod(env, false); got != "" {
+		t.Fatalf("legacy Trae authentication method = %q", got)
+	}
+	if got := traeAuthMethod(nil, true); got != "" {
+		t.Fatalf("Trae CLI 2 method without configured PAT = %q", got)
+	}
+}
