@@ -10,10 +10,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -76,7 +78,7 @@ func (t *previewGuestTurns) cancel(id string) {
 	}
 }
 
-func (h *Handlers) writePreviewGuestModelCatalog(c *gin.Context, sb models.Sandbox) {
+func (h *Handlers) writePreviewGuestModelCatalog(c *gin.Context, sb sandboxapi.PreviewBinding) {
 	if h.Sbx == nil {
 		writeError(c, errModelCatalogUnavailable)
 		return
@@ -101,16 +103,20 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 		return
 	}
 	protocols := websocket.Subprotocols(c.Request)
-	if !sameOriginRequest(c) || h.GateShareTickets == nil || h.Sbx == nil ||
+	if !sameOriginRequest(c) || h.GateShareTickets == nil || h.Sbx == nil || h.SandboxGuest == nil ||
 		len(protocols) != 2 || protocols[0] != appPreviewGuestProtocol {
 		c.Status(http.StatusUnauthorized)
 		return
 	}
-	claims, _ := h.GateShareTickets.Lookup(protocols[1])
-	link, sb := h.activeAppPreviewTicket(claims)
+	claims, _ := h.GateShareTickets.Lookup(c.Request.Context(), protocols[1])
+	link, sb := h.activeAppPreviewTicket(c.Request.Context(), claims)
 	if link == nil || link.PreviewChatMode != models.PreviewChatIsolated {
 		c.Status(http.StatusUnauthorized)
 		return
+	}
+	target := sandboxapi.GuestTarget{
+		ID: sb.ID, Profile: sb.Profile, Solo: sb.Solo,
+		RunID: sb.RunID, NodeID: sb.NodeID, ThreadID: sb.ThreadID,
 	}
 	u := upgrader
 	u.Subprotocols = []string{appPreviewGuestProtocol}
@@ -124,7 +130,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 	requests := make(chan previewGuestRequest, 1)
 	go readPreviewGuestRequests(ctx, cancel, conn, requests, &previewGuestTurns{})
 	go h.watchAppPreviewChat(ctx, cancel, conn, claims)
-	language := h.Preview.SandboxAgentLanguage(sb)
+	language := h.PreviewLanguage.Resolve(target.Solo, target.ThreadID, target.RunID, target.NodeID)
 	readerLanguage := requestLanguage(c)
 	var client *sandbox.ACPClient
 	var closeChat func()
@@ -153,7 +159,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 		case request := <-requests:
 			finishTurn = request.finish
 			turnCtx := request.ctx
-			if active, _ := h.activeAppPreviewTicket(claims); active == nil {
+			if active, _ := h.activeAppPreviewTicket(ctx, claims); active == nil {
 				return
 			}
 			if turnCtx.Err() != nil {
@@ -169,7 +175,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 					closeChat()
 				}
 				restoreHistory = len(history) > 0
-				client, closeChat, err = h.Sbx.OpenPreviewGuest(turnCtx, sb)
+				client, closeChat, err = h.SandboxGuest.Open(turnCtx, target)
 				if err != nil {
 					writePreviewGuestUnavailable(conn, request)
 					continue
@@ -246,7 +252,7 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 			}
 			prompt := instruction
 			if command.Name == chatcmd.Skill {
-				prompt, err = h.Sbx.PreviewGuestSkillPrompt(sb, command.Skill, prompt)
+				prompt, err = h.SandboxGuest.SkillPrompt(target, command.Skill, prompt)
 				if err != nil {
 					if !writePreviewGuestCommand(conn, readerLanguage, language, "", err) {
 						return
@@ -258,9 +264,9 @@ func (h *Handlers) PublicAppPreviewGuestChat(c *gin.Context) {
 				prompt = "Earlier messages in this preview chat (context only):\n" +
 					strings.Join(history, "\n\n") + "\n\nCurrent user message:\n" + prompt
 			}
-			client.WithExecution(h.Sbx.PreviewGuestExecution(turnCtx, sb, client.ChatID()))
+			client.WithExecution(h.SandboxGuest.Execution(turnCtx, target, client.ChatID()))
 			chat := func(ctx context.Context, client *sandbox.ACPClient, prompt string, files []models.PromptImage, onProgress func(*sandbox.ChatResult)) (*sandbox.ChatResult, error) {
-				return h.Sbx.ChatPreviewGuestTurn(ctx, sb, link.RunID, link.NodeID, client, prompt, files, onProgress)
+				return h.SandboxGuest.Chat(ctx, target, link.RunID, link.NodeID, client, prompt, files, onProgress)
 			}
 			narration, completed, sent := writePreviewGuestTurn(turnCtx, cancel, conn, client, chat, prompt, request.Images)
 			if !sent {
@@ -357,17 +363,19 @@ func readPreviewGuestRequests(ctx context.Context, cancel context.CancelFunc, co
 	}
 }
 
-func (h *Handlers) watchAppPreviewChat(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, claims *gateshare.PreviewTicketClaims) {
+func (h *Handlers) watchAppPreviewChat(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, claims *shareapi.PreviewTicket) {
 	defer cancel()
 	defer func() { _ = conn.Close() }()
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := h.tickers.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-ticker.Done():
+			return
 		case <-ticker.C:
-			if link, _ := h.activeAppPreviewTicket(claims); link == nil {
+			if link, _ := h.activeAppPreviewTicket(ctx, claims); link == nil {
 				return
 			}
 			if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(chatWriteWait)); err != nil {
@@ -393,7 +401,7 @@ func writePreviewGuestTurn(ctx context.Context, cancel context.CancelFunc, conn 
 		narration := result.VisibleText()
 		return gin.H{"type": kind, "text": narration,
 			"parts":     gateshare.SanitizeParts(models.PartsForReply(result.AcpEvents(), narration)),
-			"startedAt": started.Format(time.RFC3339Nano), "execution": previewExecution(execution)}
+			"startedAt": started.Format(time.RFC3339Nano), "execution": gateshare.PreviewExecution(execution)}
 	}
 	result, err := chat(ctx, client, text, images, func(progress *sandbox.ChatResult) {
 		if progress == nil {

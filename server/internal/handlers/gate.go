@@ -6,9 +6,13 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/inbox"
+	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
+	"github.com/cocofhu/grasp/internal/inbox/sharestatus"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -128,7 +132,7 @@ type reactReplyBody struct {
 	// echoed on clarify_visit_ended so the sender can match its local copy.
 	ClientMessageID string `json:"clientMessageId"`
 	// References are the sender's @ picks, validated before the turn is queued.
-	References []services.ReferenceInput `json:"references"`
+	References []refapi.ReferenceInput `json:"references"`
 }
 
 // validClientMessageID accepts "" (absent) or a UUID.
@@ -165,7 +169,7 @@ func (h *Handlers) ReactReply(c *gin.Context) {
 			writeReactReplyError(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "live": sess})
+		c.JSON(http.StatusOK, engine.NodeLiveReplyResponse{Live: sess, Status: models.NodeTurnStatusAccepted})
 		return
 	}
 	var err error
@@ -187,11 +191,11 @@ func (h *Handlers) ReactReply(c *gin.Context) {
 
 	if !b.Force {
 		if w, thinking := h.Eng.ReviewSessionState(runID, nodeID); thinking || w > 0 {
-			c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "waiting": w})
+			c.JSON(http.StatusOK, engine.NodeTurnResponse{Status: models.NodeTurnStatusAccepted, Waiting: &w})
 			return
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, engine.NodeTurnResponse{Status: models.NodeTurnStatusOK})
 }
 
 // ReactCancel aborts the current turn. Review clears the pending FIFO (#77);
@@ -214,14 +218,14 @@ func (h *Handlers) ReactCancel(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, engine.NodeTurnResponse{Status: models.NodeTurnStatusOK})
 }
 
 type gateReactReviseBody struct {
-	Text        string                    `json:"text"`
-	Images      []models.PromptImage      `json:"images"`
-	Annotations []models.ReactAnnotation  `json:"annotations"`
-	References  []services.ReferenceInput `json:"references"`
+	Text        string                   `json:"text"`
+	Images      []models.PromptImage     `json:"images"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	References  []refapi.ReferenceInput  `json:"references"`
 }
 
 // GateReactRevise issues a ReAct reject-and-annotate against a pending approval
@@ -249,20 +253,12 @@ func (h *Handlers) GateReactRevise(c *gin.Context) {
 	}
 	producerID, _ := h.Eng.GateReactInfo(runID, gateNodeID)
 	waiting, _ := h.Eng.ReviewSessionState(runID, producerID)
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "waiting": waiting, "producerNodeId": producerID})
-}
-
-type reactQueueItemBody struct {
-	ItemID string `json:"itemId"`
-}
-
-type reactQueueReorderBody struct {
-	ItemIDs []string `json:"itemIds"`
+	c.JSON(http.StatusOK, engine.NodeTurnResponse{ProducerNodeID: &producerID, Status: models.NodeTurnStatusAccepted, Waiting: &waiting})
 }
 
 // ReactQueueRemove drops one waiting item from the node-inline review/clarify FIFO.
 func (h *Handlers) ReactQueueRemove(c *gin.Context) {
-	var b reactQueueItemBody
+	var b chatsession.QueueItemInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -272,13 +268,13 @@ func (h *Handlers) ReactQueueRemove(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, chatsession.QueueResult{Status: apiStatusOK})
 }
 
 // ReactQueueSteer handles one waiting item of the node-inline review/clarify
 // FIFO now.
 func (h *Handlers) ReactQueueSteer(c *gin.Context) {
-	var b reactQueueItemBody
+	var b chatsession.QueueItemInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -288,12 +284,12 @@ func (h *Handlers) ReactQueueSteer(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "steer": outcome})
+	c.JSON(http.StatusOK, chatsession.QueueSteerResult{Status: apiStatusOK, Steer: outcome})
 }
 
 // ReactQueueReorder reorders waiting items for a node-inline review/clarify session.
 func (h *Handlers) ReactQueueReorder(c *gin.Context) {
-	var b reactQueueReorderBody
+	var b chatsession.QueueReorderInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -303,12 +299,12 @@ func (h *Handlers) ReactQueueReorder(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK})
+	c.JSON(http.StatusOK, chatsession.QueueResult{Status: apiStatusOK})
 }
 
 // GateReactQueueRemove drops one waiting item from the upstream producer FIFO.
 func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
-	var b reactQueueItemBody
+	var b chatsession.QueueItemInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -323,12 +319,12 @@ func (h *Handlers) GateReactQueueRemove(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, chatsession.QueueResult{Status: apiStatusOK, ProducerNodeID: producerID})
 }
 
 // GateReactQueueSteer handles one waiting item of the upstream producer FIFO now.
 func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
-	var b reactQueueItemBody
+	var b chatsession.QueueItemInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -344,12 +340,12 @@ func (h *Handlers) GateReactQueueSteer(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "steer": outcome, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, chatsession.QueueSteerResult{Status: apiStatusOK, Steer: outcome, ProducerNodeID: producerID})
 }
 
 // GateReactQueueReorder reorders waiting items on the upstream producer FIFO.
 func (h *Handlers) GateReactQueueReorder(c *gin.Context) {
-	var b reactQueueReorderBody
+	var b chatsession.QueueReorderInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -364,7 +360,7 @@ func (h *Handlers) GateReactQueueReorder(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, chatsession.QueueResult{Status: apiStatusOK, ProducerNodeID: producerID})
 }
 
 // GateReactCancel cancels the upstream producer's review turn/queue from a gate.
@@ -379,7 +375,7 @@ func (h *Handlers) GateReactCancel(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "producerNodeId": producerID})
+	c.JSON(http.StatusOK, engine.NodeTurnResponse{ProducerNodeID: &producerID, Status: models.NodeTurnStatusOK})
 }
 
 func (h *Handlers) ListGates(c *gin.Context) {
@@ -390,12 +386,18 @@ func (h *Handlers) ListGates(c *gin.Context) {
 		return
 	}
 	offset := (pg.Page - 1) * pg.PageSize
-	items, total := h.Runs.PendingInboxItems(wf, tags, offset, pg.PageSize)
+	items, total := h.Inbox.PendingInboxItems(wf, tags, offset, pg.PageSize)
 	h.attachInboxReplying(items)
-	if h.GateShare != nil {
-		h.GateShare.AttachInboxStatus(items)
+	if h.ShareInbox != nil {
+		sharestatus.Attach(c.Request.Context(), h.ShareInbox, items)
 	}
-	c.JSON(http.StatusOK, paginatedResponse(items, total, pg.Page, pg.PageSize))
+	if items == nil {
+		items = []any{}
+	}
+	c.JSON(http.StatusOK, inboxhttpapi.PendingPage{
+		Items: items, Total: total, Page: pg.Page, PageSize: pg.PageSize,
+		HasMore: pageHasMore(pg.Page, pg.PageSize, total),
+	})
 }
 
 // attachInboxReplying derives ClarifyInboxItem.state=replying from the live
@@ -404,7 +406,7 @@ func (h *Handlers) attachInboxReplying(items []any) {
 	if h.Eng == nil {
 		return
 	}
-	services.AttachInboxReplyingState(items, func(runID, nodeID string) bool {
+	inbox.AttachInboxReplyingState(items, func(runID, nodeID string) bool {
 		waiting, thinking := h.Eng.ReviewSessionState(runID, nodeID)
 		return thinking || waiting > 0
 	})

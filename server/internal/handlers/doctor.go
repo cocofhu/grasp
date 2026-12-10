@@ -10,9 +10,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	artifacthttpapi "github.com/cocofhu/grasp/internal/artifact/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/sandbox"
-
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -23,12 +24,8 @@ const (
 )
 
 type doctorArtifactSession struct {
-	runA         string
-	tokenA       string
-	runB         string
-	tokenB       string
-	cleanupToken string
-	timer        *time.Timer
+	created artifacthttpapi.DoctorArtifactSessionCreated
+	timer   *time.Timer
 }
 
 // DoctorArtifactSession provisions short-lived run credentials for the local
@@ -81,7 +78,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 			writeErrorStatus(c, http.StatusBadGateway, err)
 			return
 		}
-		c.JSON(http.StatusCreated, gin.H{"id": sb.ID})
+		c.JSON(http.StatusCreated, sandboxapi.DoctorSandboxCreated{ID: sb.ID})
 	case http.MethodDelete:
 		id := strings.TrimSpace(c.Param("id"))
 		if id == "" {
@@ -103,11 +100,14 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 func (h *Handlers) startDoctorArtifactSession(c *gin.Context) {
 	id := uuid.NewString()
 	session := doctorArtifactSession{
-		runA:         doctorRunPrefix + "a-" + uuid.NewString(),
-		tokenA:       mcp.NewToken(),
-		runB:         doctorRunPrefix + "b-" + uuid.NewString(),
-		tokenB:       mcp.NewToken(),
-		cleanupToken: uuid.NewString(),
+		created: artifacthttpapi.DoctorArtifactSessionCreated{
+			ID:           id,
+			RunA:         doctorRunPrefix + "a-" + uuid.NewString(),
+			TokenA:       mcp.NewToken(),
+			RunB:         doctorRunPrefix + "b-" + uuid.NewString(),
+			TokenB:       mcp.NewToken(),
+			CleanupToken: uuid.NewString(),
+		},
 	}
 	h.doctorScopeOnce.Do(func() { h.MCP.AddScopeSource(h.doctorScope) })
 
@@ -119,7 +119,7 @@ func (h *Handlers) startDoctorArtifactSession(c *gin.Context) {
 	h.doctorMu.Unlock()
 
 	session.timer = time.AfterFunc(doctorSessionTTL, func() {
-		_ = h.cleanupDoctorArtifactSession(id, session.cleanupToken)
+		_ = h.cleanupDoctorArtifactSession(id, session.created.CleanupToken)
 	})
 	h.doctorMu.Lock()
 	if current, ok := h.doctorSessions[id]; ok {
@@ -128,20 +128,13 @@ func (h *Handlers) startDoctorArtifactSession(c *gin.Context) {
 	}
 	h.doctorMu.Unlock()
 
-	c.JSON(http.StatusCreated, gin.H{
-		"id":            id,
-		"run_a":         session.runA,
-		"token_a":       session.tokenA,
-		"run_b":         session.runB,
-		"token_b":       session.tokenB,
-		"cleanup_token": session.cleanupToken,
-	})
+	c.JSON(http.StatusCreated, session.created)
 }
 
 func (h *Handlers) cleanupDoctorArtifactSession(id, cleanupToken string) error {
 	h.doctorMu.Lock()
 	session, ok := h.doctorSessions[id]
-	if !ok || subtle.ConstantTimeCompare([]byte(cleanupToken), []byte(session.cleanupToken)) != 1 {
+	if !ok || subtle.ConstantTimeCompare([]byte(cleanupToken), []byte(session.created.CleanupToken)) != 1 {
 		h.doctorMu.Unlock()
 		return os.ErrNotExist
 	}
@@ -151,9 +144,9 @@ func (h *Handlers) cleanupDoctorArtifactSession(id, cleanupToken string) error {
 	if session.timer != nil {
 		session.timer.Stop()
 	}
-	h.MCP.ReleaseRun(session.runA, "doctor_cleanup")
-	h.MCP.ReleaseRun(session.runB, "doctor_cleanup")
-	return h.Arts.DeleteForRuns(session.runA, session.runB)
+	h.MCP.ReleaseRun(session.created.RunA, "doctor_cleanup")
+	h.MCP.ReleaseRun(session.created.RunB, "doctor_cleanup")
+	return h.Arts.DeleteForRuns(context.Background(), session.created.RunA, session.created.RunB)
 }
 
 // doctorScope authorizes the diagnostic run namespaces while their session
@@ -166,10 +159,10 @@ func (h *Handlers) doctorScope(runID string) (string, bool, bool) {
 	defer h.doctorMu.Unlock()
 	for _, session := range h.doctorSessions {
 		switch runID {
-		case session.runA:
-			return session.tokenA, true, true
-		case session.runB:
-			return session.tokenB, true, true
+		case session.created.RunA:
+			return session.created.TokenA, true, true
+		case session.created.RunB:
+			return session.created.TokenB, true, true
 		}
 	}
 	return "", false, true

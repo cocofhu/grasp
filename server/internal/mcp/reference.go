@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -17,15 +18,7 @@ type ReferenceReader interface {
 	ReadReference(runID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
 }
 
-type ReferenceArtifact struct {
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	MIMEType  string `json:"mimeType"`
-	Revision  int    `json:"revision"`
-	Content   string `json:"content,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
-	Download  string `json:"download"`
-}
+type ReferenceArtifact = conversationwire.ReferenceArtifact
 
 // ResolveArtifactReference authorizes downloading the pinned artifact revision
 // through a live destination token and a reference attached to that destination.
@@ -45,11 +38,7 @@ func (h *Host) ResolveArtifactReference(runID, token, refID string) (string, int
 
 // ReferenceHintError answers a read_reference call for a reference the Agent
 // reads itself (GitHub): the hint carries the commands to run instead.
-type ReferenceHintError struct {
-	Hint string
-}
-
-func (e *ReferenceHintError) Error() string { return e.Hint }
+type ReferenceHintError = conversationwire.ReferenceHintError
 
 // referenceReader returns the configured provider when it also reads
 // references; the conversation history service implements both.
@@ -105,21 +94,4 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 		return "read_reference failed: " + h.message(runID, err), true
 	}
 	return string(data), false
-}
-
-func referenceTool(l lang.Tag) map[string]any {
-	return map[string]any{
-		"name":        "read_reference",
-		"description": prompts.Text(l, prompts.ToolReadReferenceDescription, nil),
-		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
-		"inputSchema": map[string]any{
-			"type": "object", "additionalProperties": false, "required": []string{"ref"},
-			"properties": map[string]any{
-				"ref":    map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolReadReferenceRef, nil)},
-				"view":   map[string]any{"type": "string", "enum": []string{"summary", "messages"}, "default": "summary"},
-				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolReadReferenceCursor, nil)},
-				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
-			},
-		},
-	}
 }

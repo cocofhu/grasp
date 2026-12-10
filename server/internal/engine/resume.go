@@ -10,12 +10,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -128,6 +129,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	switch c.run.Status {
 	case models.RunStatusCancelled, models.RunStatusFailed, models.RunStatusCompleted:
 		return errRunAlreadyEnded
+	case models.RunStatusUnknown, models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 	}
 	gate, err := e.latestPendingGate(runID, nodeID)
 	if err != nil {
@@ -183,7 +185,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 			return lifeErr
 		}
 	}
-	reviewerActor := services.ActorFromUsername(reviewer)
+	reviewerActor := audit.ActorFromUsername(reviewer)
 	outputs := map[string]any{"action": action, "form": form, "reviewer_id": reviewerActor.Username, outVar: action}
 	if reviewerActor.Unattributable {
 		outputs["reviewer_unattributable"] = true
@@ -200,14 +202,14 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	log.Info().Str("run_id", runID).Str("node_id", nodeID).Str("transition", "resume").Msg("gate resumed")
 
 	// Audit: gate decision with real Session actor when provided.
-	rec := services.AuditRecord{
-		Actor:        services.ActorFromUsername(reviewer),
+	rec := auditapi.Record{
+		Actor:        audit.ActorFromUsername(reviewer),
 		Action:       models.AuditActionGateDecide,
 		ResourceType: "gate",
 		ResourceID:   nodeID,
 		RunID:        runID,
 		NodeID:       nodeID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "gate " + action,
 		Payload: map[string]any{
 			"runId":  runID,
@@ -217,7 +219,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 		},
 	}
 	if opts.callerKind != models.CallerKindUnset {
-		rec.CallerKind = opts.callerKind
+		rec.CallerKind = string(opts.callerKind)
 		if opts.externalName != "" {
 			rec.Payload["externalName"] = opts.externalName
 		}
@@ -229,7 +231,7 @@ func (e *Engine) resumeGateLocked(runID, nodeID, action string, form map[string]
 	e.recordAudit(rec)
 
 	if e.shareRevoker != nil && node.Type == models.NodeTypeHumanGate {
-		e.shareRevoker.RevokeUnusedForGate(runID, nodeID, gate.Iteration)
+		e.shareRevoker.RevokeUnusedForGate(e.db.Statement.Context, runID, nodeID, gate.Iteration)
 	}
 
 	next := e.routeSuccess(c, node, outcome)
@@ -298,7 +300,7 @@ func (e *Engine) forceClearPreviewIssueVars(c *execCtx, runID string) {
 // Returns the DB error so ResumeGate can abort and roll back rather than
 // advancing with open rows still locking Pass on rereview.
 func (e *Engine) markPreviewIssuesResolvedByNode(runID, nodeID string) error {
-	if err := e.issueService().MarkResolvedByNode(runID, nodeID); err != nil {
+	if err := e.issues.MarkResolvedByNode(runID, nodeID); err != nil {
 		log.Error().Str("run_id", runID).Str("node_id", nodeID).Err(err).
 			Msg("mark preview issues resolved: update failed")
 		return fmt.Errorf("mark preview issues resolved: %w", err)
@@ -323,9 +325,8 @@ func (e *Engine) markPreviewIssuesResolvedByNode(runID, nodeID string) error {
 // Load failure aborts without MarkResolved so open rows stay actionable.
 // MarkResolved failure is returned so ResumeGate can roll back the gate.
 func (e *Engine) snapshotPreviewIssues(c *execCtx, runID, nodeID string) error {
-	var issues []models.PreviewIssue
-	if err := e.db.Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, models.PreviewIssueStatusOpen).
-		Order("created_at asc").Find(&issues).Error; err != nil {
+	issues, err := e.issues.OpenByRunNode(runID, nodeID)
+	if err != nil {
 		// Do not write vars or MarkResolved: downstream must not lose context
 		// while open issues are cleared from the gate UI. Resume continues —
 		// open rows stay actionable for the next review (NFR).
@@ -350,7 +351,9 @@ func (e *Engine) snapshotPreviewIssues(c *execCtx, runID, nodeID string) error {
 		b.WriteString(strings.TrimSpace(is.Body))
 		if n := len(is.Images); n > 0 {
 			b.WriteString(c.runText(prompts.EnginePreviewIssueImages, prompts.Args{"N": n}))
-			images = append(images, is.Images...)
+			for _, image := range is.Images {
+				images = append(images, models.PromptImage(image))
+			}
 		}
 		b.WriteString("\n")
 	}
@@ -885,6 +888,7 @@ func (e *Engine) Cancel(runID string) error {
 			ab.AbortRun(runID)
 		}
 		return nil
+	case models.RunStatusUnknown, models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 	}
 	e.finish(runID, models.RunStatusCancelled)
 	// Drop the in-memory driver claim immediately so ResumeFrom is not blocked

@@ -3,9 +3,14 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
@@ -15,16 +20,16 @@ func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
 	published := slowGraph()
 	published.Language = "en"
 	published.Nodes[0].Label = "published v1"
-	if err := db.Where("workflow_id = ?", "wf").Delete(&models.WorkflowVersion{}).Error; err != nil {
+	if err := db.Where("workflow_id = ?", "wf").Delete(&workflowtest.Version{}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: "wf", Version: 1, Graph: published}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: "wf", Version: 1, Graph: published}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: "wf", Version: 2, Graph: slowGraph()}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: "wf", Version: 2, Graph: slowGraph()}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&models.WorkflowDef{}).Where("id = ?", "wf").
+	if err := db.Model(&workflowtest.Definition{}).Where("id = ?", "wf").
 		Updates(map[string]any{"version": 2, "published_version": 1}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +52,7 @@ func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
 		t.Fatalf("published launch language = %q, want en", got)
 	}
 
-	if err := db.Model(&models.WorkflowDef{}).Where("id = ?", "wf").Update("published_version", 0).Error; err != nil {
+	if err := db.Model(&workflowtest.Definition{}).Where("id = ?", "wf").Update("published_version", 0).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := eng.StartRunFromPublished("wf", nil, "", nil, nil); err == nil {
@@ -58,9 +63,9 @@ func TestStartRunFromPublishedUsesPublishedVersionNotHead(t *testing.T) {
 func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	eng, db, p := setupBlockingEngine(t, slowGraph(), 3)
 	defer p.ReleaseAll()
-	agents := services.NewAgentService(t.TempDir())
+	agents := agentcatalogtest.New(t.TempDir())
 	eng.SetAgents(agents)
-	agent := services.Agent{Name: "t", AcpBackend: models.AcpBackendCursor, Capabilities: capsPlain, Language: "en"}
+	agent := agentapi.Agent{Name: "t", AcpBackend: clicatalog.BackendCursor, Capabilities: capsPlain, Language: "en"}
 	if err := agents.Save(agent); err != nil {
 		t.Fatal(err)
 	}

@@ -17,13 +17,14 @@ import (
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
 
 // Options configures the execution providers (mainly the sandbox backend).
 type Options struct {
-	WorkspaceChanges *workspacechanges.Service
+	WorkspaceChanges workspacechanges.BindCapture
 	// InstallationID scopes workflow sandboxes to this Grasp installation.
 	InstallationID string
 	// RecordUsage receives each actual turn before result aggregation or retry.
@@ -92,7 +93,7 @@ type Options struct {
 	GitCredential GitCredentialFunc
 	// Project reads a repository's current credential and commit author by id.
 	// Nil or a miss clones the run's snapshot without either.
-	Project func(id string) (*models.Project, bool)
+	Project func(id string) (name, email, credentialID string, ok bool)
 	// RunSandboxEnvForRun, when set, returns the immutable StartRun sandbox env
 	// snapshot for this Run (plaintext). Applied in acpProvider.spec after Agent
 	// env and before mergeAuthEnv / mcpVars / passwords / CONFIG_ROOT so run-level
@@ -114,7 +115,7 @@ type Options struct {
 // SharedAgentView is the runtime-facing slice of the shared Agent config
 // needed for extend→overlay (avoids importing services into every call site).
 type SharedAgentView struct {
-	AcpBackend   models.AcpBackend
+	AcpBackend   modelrouting.Backend
 	ModelBinding *modelrouting.Binding
 	MCP          []SharedMCPView
 	Env          map[string]string
@@ -157,7 +158,7 @@ type NodeReq struct {
 	Repos                    []models.SessionRepo
 	WorkspaceChangeIteration int
 	WorkspaceChangeTurnID    string
-	workspaceTurn            *workspaceTurn
+	workspaceTurn            *workspacechanges.Turn
 	// PromptImages are vars-referenced image attachments collected by the engine
 	// for the node's first streamChat turn (react open / agent / rehydrate).
 	PromptImages []models.PromptImage
@@ -202,7 +203,7 @@ type NodeReq struct {
 // ChatRoute is one visit's model choice. It is not an Agent binding.
 type ChatRoute struct {
 	ConfigurationID string
-	Backend         models.AcpBackend
+	Backend         modelrouting.Backend
 	ModelID         string
 	ReasoningEffort string
 	ServiceTier     string
@@ -437,28 +438,8 @@ type RunAborter interface {
 	AbortRun(runID string)
 }
 
-// RunSandboxInfo describes a per-run node sandbox so it can be recorded in the
-// platform sandbox store and shown in the sandbox UI while the node runs.
-type RunSandboxInfo struct {
-	Name           string
-	Profile        string
-	RunID          string
-	WorkflowID     string
-	WorkflowName   string
-	NodeID         string
-	Host           string
-	ACPPort        int
-	CodeServerPort int
-	RepoURL        string
-	// HomeDir is the host cursor-home dir bind-mounted into the container; the
-	// store keeps it so it can be removed when the sandbox is finally destroyed.
-	HomeDir string
-	// Token is the run-scoped secret also injected as container PASSWORD for
-	// code-server; SandboxProxy uses it for IDE auto-login.
-	Token string
-	// Shared marks the run's shared sandbox.
-	Shared bool
-}
+// RunSandboxInfo carries the Sandbox domain input for a per-run registration.
+type RunSandboxInfo = sandboxapi.RunRegistration
 
 // RunResourceCanceller removes saved environments only on explicit cancellation.
 type RunResourceCanceller interface {
@@ -487,7 +468,7 @@ type RunSandboxBeginner interface {
 
 // ErrSandboxCapacity matches a BeginRunSandbox rejection caused by the shared
 // sandbox limit. The node waits for a free slot instead of failing.
-var ErrSandboxCapacity = errors.New("sandbox capacity full")
+var ErrSandboxCapacity = sandboxapi.ErrCapacity
 
 // RunSandboxRetirer is an optional registry capability: instead of destroying a
 // finished run's node sandbox immediately, keep the container alive and set an

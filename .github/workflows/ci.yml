@@ -3,17 +3,19 @@ name: ci
 # Always-on entry point for branch protection.
 #
 # - `gate`: repo-wide cheap checks (unchanged name; may already be required).
-# - `changes`: one paths-filter decides which jobs below run on a PR. On push
-#   to main everything runs.
+# - `changes`: one paths-filter decides which jobs below run on a PR. On pushes
+#   to main and release/modules all matrices run.
 # - `go-hygiene` / `go-race` / `server-image`: cross-module checks.
 # - `ci-required`: single fan-in check. Fails when any job above failed or was
 #   cancelled, then waits for the path-filtered sibling workflows (ci-server,
-#   ci-gateway, ci-sandbox, ci-web, ci-docs, ci-agent-e2e) of the same commit and fails when
-#   any of them did not succeed. Skipped / not triggered = not affected = OK.
-#   Require only `ci-required` (plus `gate` if desired) in branch protection.
+#   ci-gateway, ci-sandbox, ci-web, ci-docs, ci-agent-e2e, e2e-restart,
+#   security, fuzz) of the same commit and fails when any of them did not succeed.
+#   Skipped / not triggered = not affected = OK.
+#   Branch protection also requires the separate pr-policy check, which reruns
+#   on label changes.
 on:
   push:
-    branches: [main]
+    branches: [main, release/modules]
   pull_request:
 
 permissions:
@@ -48,6 +50,31 @@ jobs:
         run: ./.github/scripts/shellcheck-error.sh
       - name: Docs publish transport regressions
         run: python3 .github/scripts/test-publish-pages.py
+      - name: Code health report regressions
+        run: python3 .github/scripts/test-code-health.py
+      - name: PR policy regressions
+        run: python3 .github/scripts/test-pr-policy.py
+      - name: Architecture metrics regressions
+        run: python3 .github/scripts/test-arch-metrics.py
+      - name: OpenAPI compatibility regressions
+        run: python3 .github/scripts/test-oasdiff.py
+      - name: Complexity ratchet regressions
+        run: python3 .github/scripts/test-complexity-ratchet.py
+      - name: Module coverage regressions
+        run: python3 .github/scripts/test-module-coverage.py
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: server/go.sum
+      - name: Coding tool projection drift
+        working-directory: server
+        run: go run ./cmd/gen-codingtools -check
+      - name: Feature plugin registry drift
+        working-directory: server
+        run: go run ./cmd/gen-plugins -check
+      - name: Architecture documentation and comment language
+        working-directory: server
+        run: go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1
 
   changes:
     runs-on: ubuntu-latest
@@ -70,6 +97,9 @@ jobs:
           filters: |
             server:
               - "server/**"
+              - "plugins/**"
+              - "plugins*.yaml"
+              - "codingtools/**"
               - "web/src/data/**"
               - ".github/workflows/ci.yml"
             gateway:
@@ -80,14 +110,20 @@ jobs:
               - ".github/workflows/ci.yml"
             server_image:
               - "server/**"
+              - "plugins/**"
+              - "plugins*.yaml"
+              - "codingtools/**"
               - "web/**"
               - "sandbox-gateway/sandbox/**"
               - "scripts/build-sandbox-runtime.sh"
               - "scripts/assert-no-approving-brand.mjs"
+              - "scripts/real-backend-smoke.*"
+              - ".github/scripts/trivy-image.sh"
+              - ".github/trivy-server-ignore.yaml"
               - ".dockerignore"
               - ".github/workflows/ci.yml"
 
-  # gofmt + go mod tidy + generated-code drift, per Go module.
+  # gofmt + goimports + go mod tidy + generated-code drift, per Go module.
   go-hygiene:
     needs: changes
     if: needs.changes.outputs.server == 'true' || needs.changes.outputs.gateway == 'true' || needs.changes.outputs.sandbox == 'true'
@@ -99,6 +135,8 @@ jobs:
       matrix:
         include:
           - {name: server, dir: server, key: server}
+          - {name: plugin-reference, dir: plugins/reference/server, key: server}
+          - {name: plugin-workspace-changes, dir: plugins/workspace-changes/server, key: server}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
     defaults:
@@ -118,6 +156,15 @@ jobs:
           unformatted="$(gofmt -l .)"
           if [[ -n "$unformatted" ]]; then
             echo "::error::gofmt needed (run gofmt -w):"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: goimports
+        if: needs.changes.outputs[matrix.key] == 'true'
+        run: |
+          unformatted="$(go run golang.org/x/tools/cmd/goimports@v0.49.0 -l .)"
+          if [[ -n "$unformatted" ]]; then
+            echo "::error::goimports needed (run go run golang.org/x/tools/cmd/goimports@v0.49.0 -w .):"
             echo "$unformatted"
             exit 1
           fi
@@ -144,9 +191,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: server, key: server, pkgs: "./internal/engine/... ./internal/sandbox/... ./internal/runtime/... ./internal/services/... ./internal/chatsession/..."}
+          - {name: server-core, dir: server, key: server, pkgs: "./internal/engine/... ./internal/sandboxgw/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/soloflow/session/... ./internal/chatsession/..."}
           - {name: server-handlers, dir: server, key: server, pkgs: "./internal/handlers/..."}
           - {name: server-rest, dir: server, key: server, pkgs: "REST"}
+          - {name: plugins, dir: plugins, key: server, pkgs: "PLUGINS", sum: "plugins/*/server/go.sum"}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox, pkgs: "./..."}
     defaults:
@@ -159,7 +207,7 @@ jobs:
         if: needs.changes.outputs[matrix.key] == 'true'
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: ${{ matrix.dir }}/go.sum
+          cache-dependency-path: ${{ matrix.sum || format('{0}/go.sum', matrix.dir) }}
       - name: go test -race
         if: needs.changes.outputs[matrix.key] == 'true'
         env:
@@ -167,8 +215,14 @@ jobs:
           PKGS: ${{ matrix.pkgs }}
         run: |
           set -euo pipefail
+          if [[ "$PKGS" == "PLUGINS" ]]; then
+            for dir in */server; do
+              (cd "$dir" && go test -race -count=1 -timeout 25m ./...)
+            done
+            exit 0
+          fi
           if [[ "$PKGS" == "REST" ]]; then
-            PKGS="$(go list ./... | grep -vE '/internal/(engine|sandbox|runtime|services|handlers|chatsession)(/|$)' | tr '\n' ' ')"
+            PKGS="$(go list ./... | grep -vE '/internal/(engine|sandboxgw|runtime|sandboxops/resident|soloflow/session|handlers|chatsession)(/|$)' | tr '\n' ' ')"
           fi
           # shellcheck disable=SC2086 # PKGS is a space-separated package list
           go test -race -count=1 -timeout 25m $PKGS
@@ -179,7 +233,7 @@ jobs:
           -run '^(TestSaveRunArtifactRejectsBusySession|TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestFirstMessageReferencesReachTheClarifyTurn|TestDialogueContractFixtures|TestDialogueSandboxFlipKeepsTurnRunning)$'
           ./internal/engine ./internal/chatsession
 
-  # Build-only of the Grasp server+web image (same context/file as
+  # Build and scan the Grasp server+web image (same context/file as
   # publish-image). No push, no secrets, so fork PRs run it too.
   server-image:
     needs: changes
@@ -195,18 +249,119 @@ jobs:
           context: .
           file: server/Dockerfile
           push: false
+          load: true
+          tags: grasp-server:ci
           build-args: |
             GIT_COMMIT=${{ github.sha }}
             GITHUB_SHA=${{ github.sha }}
           cache-from: |
             type=gha,scope=grasp-server-image
             type=gha,scope=grasp-e2e
-          cache-to: type=gha,mode=max,scope=grasp-server-image
+          cache-to: type=gha,mode=max,scope=grasp-server-image,ignore-error=true
+      - name: Scan the built server image
+        id: trivy
+        run: ./.github/scripts/trivy-image.sh server "$RUNNER_TEMP/trivy-server.json"
+      - name: Upload the server image scan
+        if: ${{ !cancelled() && steps.trivy.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-server
+          path: ${{ runner.temp }}/trivy-server.json
+
+  minimal-feature-build:
+    needs: changes
+    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GRASP_PLUGINS: plugins.minimal.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Select the minimal feature set
+        working-directory: server
+        run: |
+          go run ./cmd/gen-plugins
+          go run ./cmd/gen-codingtools
+      - name: Compile and test the server core without the reference plugin
+        working-directory: server
+        run: |
+          go build -o "$RUNNER_TEMP/grasp-server-minimal" ./cmd/server
+          go list -deps ./cmd/server > "$RUNNER_TEMP/minimal-go-deps.txt"
+          if grep -q '^github.com/cocofhu/grasp/plugins/' "$RUNNER_TEMP/minimal-go-deps.txt"; then
+            echo "::error::minimal server links a feature plugin"
+            exit 1
+          fi
+          # Tests that need a feature plugin call plugintest.Requires and skip here.
+          go test ./...
+      - name: Compile and test the web core without feature plugins
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx vue-tsc --noEmit
+          npx vite build --sourcemap
+          if grep -R -q -E --include='*.map' '\.\./plugins/[a-z0-9-]+/web/' dist; then
+            echo "::error::minimal web assets contain feature plugin modules"
+            exit 1
+          fi
+          # Cases that need a feature plugin call it.skipIf(withoutReference) or similar from src/test/plugins.ts.
+          npm test
+      - name: Smoke-test sign-in, Run, Solo and artifacts without feature plugins
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e:minimal
+
+  # The production web build against a real server binary on SQLite in
+  # Chromium: first-run setup, a saved workflow and every main page.
+  real-backend-e2e:
+    needs: changes
+    if: needs.changes.outputs.server_image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the server
+        working-directory: server
+        run: go build -o "$RUNNER_TEMP/grasp-server" ./cmd/server
+      - name: Build the web app
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Smoke-test the web app against the real server
+        run: python3 scripts/real-backend-smoke.py --server "$RUNNER_TEMP/grasp-server" --web-dist web/dist --web web --output "$RUNNER_TEMP/real-backend"
+      - name: Upload the server log and failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: real-backend-e2e
+          path: ${{ runner.temp }}/real-backend
+          retention-days: 7
+          if-no-files-found: ignore
 
   ci-required:
     name: ci-required
     if: always()
-    needs: [gate, changes, go-hygiene, go-race, server-image]
+    needs: [gate, changes, go-hygiene, go-race, server-image, minimal-feature-build, real-backend-e2e]
     runs-on: ubuntu-latest
     # Waits for ci-sandbox, whose image job may take up to 180 minutes.
     timeout-minutes: 200
@@ -232,5 +387,5 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT: ${{ github.event_name }}
-          WORKFLOWS: ci-server,ci-gateway,ci-sandbox,ci-web,ci-docs,ci-agent-e2e
+          WORKFLOWS: ci-server,ci-gateway,ci-sandbox,ci-web,ci-docs,ci-agent-e2e,e2e-restart,security,fuzz
         run: ./.github/scripts/wait-workflows.sh

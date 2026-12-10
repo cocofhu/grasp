@@ -11,14 +11,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/share/sharetest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -85,14 +96,15 @@ func (v *visitorFake) retiredLanes() []string {
 
 func setupVisitorEngine(t *testing.T) (*Engine, *gorm.DB, *visitorFake) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	p := &visitorFake{fakeProvider: &fakeProvider{host: host}}
-	eng := New(db, p, host, arts, 5)
+	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 
@@ -291,8 +303,8 @@ func TestVisitorLaneCapPerLink(t *testing.T) {
 
 func TestRetireVisitorLanesOnInvalidation(t *testing.T) {
 	eng, db, p := setupVisitorEngine(t)
-	if err := db.Create(&models.GateShareLink{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
-		ExpiresAt: time.Now().Add(time.Hour)}).Error; err != nil {
+	if err := sharetest.CreateLink(db, &sharetest.Link{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
+		ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	lane := gateshare.VisitorLane("link1", strings.Repeat("c", 32))
@@ -324,8 +336,8 @@ func TestRetireVisitorLanesOnInvalidation(t *testing.T) {
 
 func TestSweepRetiresIdleAndClosedLinks(t *testing.T) {
 	eng, db, p := setupVisitorEngine(t)
-	if err := db.Create(&models.GateShareLink{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
-		ExpiresAt: time.Now().Add(time.Hour)}).Error; err != nil {
+	if err := sharetest.CreateLink(db, &sharetest.Link{ID: "link1", TokenHash: "th1", RunID: "r1", NodeID: "p1",
+		ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	lane := gateshare.VisitorLane("link1", strings.Repeat("d", 32))

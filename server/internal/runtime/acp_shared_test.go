@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // reprimingManager is a fakeManager that also re-primes (counts the calls).

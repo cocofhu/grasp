@@ -22,6 +22,38 @@ permissions:
   contents: read
 
 jobs:
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check added dependencies for high and critical vulnerabilities
+        id: review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          vulnerability-check: true
+          license-check: false
+          retry-on-snapshot-warnings: true
+      - name: Report added dependency licenses
+        if: ${{ !cancelled() && steps.review.outputs.dependency-changes != '' }}
+        continue-on-error: true
+        env:
+          DEPENDENCY_CHANGES: ${{ steps.review.outputs.dependency-changes }}
+        run: |
+          {
+            printf '## Added dependency licenses\n\n```text\n'
+            jq -r '
+              ["Manifest", "Package", "Version", "License"],
+              (.[] | select(.change_type == "added")
+                | [.manifest, .name, .version, (.license // "Unknown")])
+              | @tsv
+            ' <<<"$DEPENDENCY_CHANGES"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   codeql:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest

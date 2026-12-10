@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -485,6 +485,7 @@ func (h *Handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(
 			return
 		}
 		_ = page.Navigate(string(m.Action))
+	case previewClientMessageClipboard, previewClientMessageClipboardWatch, previewClientMessageClipboardReset, previewClientMessageClipboardCheck:
 	}
 }
 

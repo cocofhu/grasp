@@ -1,0 +1,104 @@
+{
+  "absent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "found": false
+    }
+  },
+  "creating": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "busy": false,
+      "connected": false,
+      "containerStatus": "not_found",
+      "createdAt": "2026-11-02T11:00:00Z",
+      "hasAcp": false,
+      "hasCodeServer": false,
+      "id": 501,
+      "name": "m4-node-creating",
+      "nodeId": "creating",
+      "profile": "agent",
+      "purpose": "run",
+      "runId": "m4-observe",
+      "status": "creating",
+      "updatedAt": "2026-11-02T11:00:00Z"
+    }
+  },
+  "log_absent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "content": "",
+      "found": false,
+      "live": false
+    }
+  },
+  "log_live": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "content": "live line\n",
+      "found": true,
+      "live": true
+    }
+  },
+  "log_live_read_error": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "sandbox_log_unavailable",
+      "content": "",
+      "error": "sandbox log read failed",
+      "found": false,
+      "live": false,
+      "message": "sandbox log read failed"
+    }
+  },
+  "log_shared_archive": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "content": "shared archive\n",
+      "found": true,
+      "live": false
+    }
+  },
+  "running": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "busy": false,
+      "connected": false,
+      "containerStatus": "running",
+      "createdAt": "2026-11-02T11:00:00Z",
+      "hasAcp": false,
+      "hasCodeServer": false,
+      "id": 502,
+      "name": "m4-node-live",
+      "nodeId": "live",
+      "password": "m4-node-fixture-password",
+      "profile": "agent",
+      "purpose": "run",
+      "runId": "m4-observe",
+      "status": "running",
+      "updatedAt": "2026-11-02T11:00:00Z"
+    }
+  },
+  "shared_stopped": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "found": false
+    }
+  }
+}

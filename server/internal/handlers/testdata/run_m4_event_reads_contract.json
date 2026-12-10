@@ -1,0 +1,246 @@
+{
+  "chain_bad_iteration": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "iteration_invalid",
+      "error": "invalid_iteration",
+      "message": "iteration must be a positive integer"
+    }
+  },
+  "chain_first_visit": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "runId": "m4-reads",
+      "segments": [
+        {
+          "endedAt": "2025-01-02T12:00:00Z",
+          "eventCount": 1,
+          "iteration": 1,
+          "kind": "agent",
+          "mode": "auto",
+          "name": "Input",
+          "nodeId": "input",
+          "startedAt": "2025-01-02T12:00:00Z",
+          "status": "completed"
+        }
+      ],
+      "status": "completed"
+    }
+  },
+  "chain_full": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "runId": "m4-reads",
+      "segments": [
+        {
+          "endedAt": "2025-01-02T12:00:00Z",
+          "eventCount": 1,
+          "iteration": 1,
+          "kind": "agent",
+          "mode": "auto",
+          "name": "Input",
+          "nodeId": "input",
+          "startedAt": "2025-01-02T12:00:00Z",
+          "status": "completed"
+        },
+        {
+          "endedAt": "2025-01-02T12:01:00Z",
+          "eventCount": 2,
+          "iteration": 2,
+          "kind": "agent",
+          "mode": "auto",
+          "name": "Input",
+          "nodeId": "input",
+          "startedAt": "2025-01-02T12:01:00Z",
+          "status": "completed"
+        }
+      ],
+      "status": "completed"
+    }
+  },
+  "chain_iteration_requires_until": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "iteration_requires_until",
+      "error": "invalid_iteration",
+      "message": "iteration requires until"
+    }
+  },
+  "chain_missing_run": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "chain_unknown_visit": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "until_not_found",
+      "error": "until_not_found",
+      "message": "no such execution in the chain"
+    }
+  },
+  "logs_missing_run": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "node_events": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "events": [
+        {
+          "kind": "message",
+          "t": 2,
+          "text": "second"
+        },
+        {
+          "kind": "message",
+          "t": 3,
+          "text": "third"
+        }
+      ],
+      "live": false
+    }
+  },
+  "node_events_bad_limit": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "limit_too_large",
+      "error": "limit must be ≤ 100",
+      "message": "limit must be ≤ 100"
+    }
+  },
+  "node_events_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "events": [],
+      "hasMore": false,
+      "live": false,
+      "nextCursor": ""
+    }
+  },
+  "node_events_next_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "events": [
+        {
+          "kind": "message",
+          "t": 2,
+          "text": "second"
+        }
+      ],
+      "hasMore": false,
+      "live": false,
+      "nextCursor": "0"
+    }
+  },
+  "node_events_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "events": [
+        {
+          "kind": "message",
+          "t": 3,
+          "text": "third"
+        }
+      ],
+      "hasMore": true,
+      "live": false,
+      "nextCursor": "1"
+    }
+  },
+  "transcript": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "executions": [
+        {
+          "durationSec": 0,
+          "events": [
+            {
+              "kind": "message",
+              "t": 1,
+              "text": "first"
+            }
+          ],
+          "id": 1,
+          "iteration": 1,
+          "mcpCalls": null,
+          "nodeId": "input",
+          "nodeType": "input",
+          "startedAt": "2025-01-02T12:00:00Z",
+          "status": "completed"
+        },
+        {
+          "durationSec": 0,
+          "events": [
+            {
+              "kind": "message",
+              "t": 2,
+              "text": "second"
+            },
+            {
+              "kind": "message",
+              "t": 3,
+              "text": "third"
+            }
+          ],
+          "id": 2,
+          "iteration": 2,
+          "mcpCalls": null,
+          "nodeId": "input",
+          "nodeType": "input",
+          "startedAt": "2025-01-02T12:01:00Z",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  "transcript_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
+    }
+  },
+  "variables_unknown_run": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  }
+}

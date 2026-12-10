@@ -1,0 +1,158 @@
+package plugintest
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/codehosting"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/plugin"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/internal/solo"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+)
+
+// capabilities are the core services behind the plugin capability slots.
+type capabilities struct {
+	github  hostingapi.GitHubReferenceAccess
+	reads   soloReads
+	summary soloSummary
+}
+
+type soloReads interface {
+	ReadSoloReference(context.Context, string, conversationwire.Reference, conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
+}
+
+type soloSummary interface {
+	SoloReferenceSummary(lang.Tag, conversationwire.Reference, int) string
+}
+
+type soloReader struct {
+	soloReads
+	soloSummary
+}
+
+// Host provides the core capabilities from db, as the composition root does,
+// and loads the default plugin selection. GitHub references read anonymously;
+// referenced sessions cannot be read or summarized.
+func Host(t testing.TB, db *gorm.DB) *plugin.Host {
+	t.Helper()
+	return host(t, db, capabilities{})
+}
+
+func host(t testing.TB, db *gorm.DB, c capabilities) *plugin.Host {
+	t.Helper()
+	if c.github == nil {
+		c.github = anonymousGitHub{}
+	}
+	if c.reads == nil {
+		c.reads = unavailableHistory{}
+	}
+	if c.summary == nil {
+		c.summary = unavailableHistory{}
+	}
+	h := plugin.NewHost()
+	for _, err := range []error{
+		artifactapi.References.Provide(h, artifact.References(db)),
+		hostingapi.GitHubReferenceCapability.Provide(h, c.github),
+		soloapi.References.Provide(h, solo.ReferenceIndex(solo.NewRecords(db))),
+		soloapi.ReferenceHistory.Provide(h, soloReader{c.reads, c.summary}),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.Load(Plugins()...); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// ReferenceUser is a service that uses the shared reference service.
+type ReferenceUser interface {
+	UseReferences(refapi.Module)
+}
+
+// GitHubOwner supplies the GitHub capability, as the Solo service does with
+// its sandbox credentials and test API.
+type GitHubOwner interface {
+	GitHubReferences() hostingapi.GitHubReferenceAccess
+}
+
+// UseReferences gives the services one reference service, as the composition
+// root does. The Solo service supplies the GitHub capability and pinned
+// summaries; conversation history supplies reads of referenced sessions. The
+// returned host carries the plugin routes that serve the same service.
+func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Host {
+	t.Helper()
+	var c capabilities
+	for _, user := range users {
+		if g, ok := user.(GitHubOwner); ok {
+			c.github = g.GitHubReferences()
+		}
+		if r, ok := user.(soloReads); ok {
+			c.reads = r
+		}
+		if r, ok := user.(soloSummary); ok {
+			c.summary = r
+		}
+	}
+	plugins := host(t, db, c)
+	module := refapi.Bind(plugins, refapi.Bindings{})
+	for _, user := range users {
+		user.UseReferences(module)
+	}
+	return plugins
+}
+
+// References builds the reference service of the default plugin selection
+// from db alone.
+func References(t testing.TB, db *gorm.DB) refapi.Module {
+	t.Helper()
+	return refapi.Bind(Host(t, db), refapi.Bindings{})
+}
+
+// Requires skips the test when the named plugin is not in this build's selection.
+func Requires(t testing.TB, name string) {
+	t.Helper()
+	if !Selected(name) {
+		t.Skipf("plugin %s is not selected in this build", name)
+	}
+}
+
+// Selected reports whether the named plugin is in this build's selection.
+func Selected(name string) bool {
+	for _, p := range Plugins() {
+		if p.Name() == name {
+			return true
+		}
+	}
+	return false
+}
+
+// anonymousGitHub reads public GitHub without credentials.
+type anonymousGitHub struct{}
+
+func (anonymousGitHub) References() hostingapi.GitHubReferences {
+	return codehosting.NewPublicGitHubReferences()
+}
+
+func (anonymousGitHub) Token([]conversationwire.Repository, string, string) string { return "" }
+
+// unavailableHistory stands in for services a test does not use.
+type unavailableHistory struct{}
+
+func (unavailableHistory) ReadSoloReference(context.Context, string, conversationwire.Reference, conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error) {
+	return conversationwire.ConversationHistoryPage{}, errors.New("conversation history is not part of this test")
+}
+
+func (unavailableHistory) SoloReferenceSummary(lang.Tag, conversationwire.Reference, int) string {
+	return ""
+}

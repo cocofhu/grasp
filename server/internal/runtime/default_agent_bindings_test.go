@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestRuntimeAgentInheritanceDefaultsPreserveExplicitFalse(t *testing.T) {
@@ -96,14 +95,14 @@ func TestRegistryInheritedModelUsesCurrentDefaultCLI(t *testing.T) {
 	writeProfileInto(t, root, "local", `{"inheritModel":false,"acpBackend":"cursor"}`)
 	shared := SharedAgentView{AcpBackend: "opencode", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "default"}}
 	registry := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID, ProfilesRoot: root, SharedAgent: func() SharedAgentView { return shared }})
-	if got, err := registry.backendFor(reqFor("inherits")); err != nil || got != models.AcpBackendOpenCode {
+	if got, err := registry.backendFor(reqFor("inherits")); err != nil || got != modelrouting.BackendOpenCode {
 		t.Fatalf("inherited route=%s err=%v", got, err)
 	}
 	shared.AcpBackend = "claude_code"
-	if got, err := registry.backendFor(reqFor("inherits")); err != nil || got != models.AcpBackendClaudeCode {
+	if got, err := registry.backendFor(reqFor("inherits")); err != nil || got != modelrouting.BackendClaudeCode {
 		t.Fatalf("changed default route=%s err=%v", got, err)
 	}
-	if got, err := registry.backendFor(reqFor("local")); err != nil || got != models.AcpBackendCursor {
+	if got, err := registry.backendFor(reqFor("local")); err != nil || got != modelrouting.BackendCursor {
 		t.Fatal("default changed a non-inheriting Agent")
 	}
 	shared.ModelBinding = nil

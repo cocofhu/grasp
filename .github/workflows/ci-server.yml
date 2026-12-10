@@ -2,20 +2,34 @@ name: ci-server
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/modules"]
     paths:
       - "server/**"
+      - "plugins/**/server/**"
+      - "plugins/**/plugin.yaml"
+      - "plugins*.yaml"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
       - ".golangci.yml"
+      - ".golangci.new.yml"
+      - ".github/scripts/complexity-ratchet.sh"
+      - ".github/scripts/complexity_ratchet.py"
+      - ".github/scripts/module_coverage.py"
   pull_request:
     paths:
       - "server/**"
+      - "plugins/**/server/**"
+      - "plugins/**/plugin.yaml"
+      - "plugins*.yaml"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
       - ".golangci.yml"
+      - ".golangci.new.yml"
+      - ".github/scripts/complexity-ratchet.sh"
+      - ".github/scripts/complexity_ratchet.py"
+      - ".github/scripts/module_coverage.py"
 
 permissions:
   contents: read
@@ -36,8 +50,32 @@ jobs:
         working-directory: server
     env:
       GOPROXY: https://proxy.golang.org|direct
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: grasp-test
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: grasp_test
+          POSTGRES_PASSWORD: grasp-test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U grasp_test -d postgres"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.11"
@@ -48,9 +86,42 @@ jobs:
           version: v2.12
           working-directory: server
           args: --config=${{ github.workspace }}/.golangci.yml
+      - name: Check complexity of changed Go code
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+        run: ../.github/scripts/complexity-ratchet.sh "origin/$PR_BASE_REF"
+      - name: golangci-lint (built-in reference plugin)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12
+          working-directory: plugins/reference/server
+          args: --config=${{ github.workspace }}/.golangci.yml
+      - name: golangci-lint (built-in workspace changes plugin)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12
+          working-directory: plugins/workspace-changes/server
+          args: --config=${{ github.workspace }}/.golangci.yml
       - run: go vet ./...
       - run: go run ./cmd/gen-configdoc -out CONFIGURATION.md -check
-      - run: go test ./...
+      - name: Go tests with SQLite, MySQL and PostgreSQL
+        env:
+          TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
+          TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
+        run: go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
+      - name: Module coverage floors
+        run: python3 ../.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --modules modules --floors coverage-floors.json
+      - name: Built-in plugin tests
+        working-directory: plugins
+        run: |
+          for dir in */server; do
+            echo "::group::$dir"
+            (cd "$dir" && go vet ./... && go test ./...)
+            echo "::endgroup::"
+          done
+      - name: Report architecture allowlist counts
+        run: ARCHGUARD_REPORT="$GITHUB_STEP_SUMMARY" go test ./internal/archguard/ -count=1
       - name: Server Go coverage gate
         id: cover
         run: ./scripts/cover-check-server.sh 90

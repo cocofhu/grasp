@@ -13,10 +13,34 @@ This page walks through Grasp by code module. For the overall split and connecti
 
 ## Dependency rules {#rules}
 
-- Server layers depend downward. The entry layer only parses requests and authenticates; business rules live in the orchestration layer and `services`. Only the sandbox and workspace layer talks to gateways and sandboxes.
+- The server is organized as platform, domain, app (orchestration), entry and composition root layers. Dependencies point downward, and dependencies within a layer are declared in the module's `deps` in `server/modules/<module>.json`. Domain modules own their tables and business rules, app modules run cross-module use cases, and the entry layer parses requests, authenticates and converts protocols. `testkit` is for tests only.
 - Node types are defined once, in Go, by `nodereg`. `cmd/gen-nodereg` generates `web/src/data/nodeManifest.generated.json`, and the canvas reads that manifest instead of a second copy.
 - The server owns dialogue state. The front end draws what `chatsession` pushes and rebuilds from the server after reconnecting; pages do not guess turn outcomes.
 - The sandbox backend is layered too: `handler` holds no queue, `service` does not know CLI protocols, and a new agent transport only touches `provider`.
+
+Cross-module transactions belong in app-layer units of work registered in `server/architecture.json`. Module stores use `database.Handle` to access the caller's transaction. The guard identifies participating modules from table types passed to GORM methods, table struct literals, GORM `Table` names, and calls that pass the transaction or a `database.WithTx` context to another module. Reading fields from a caller-supplied record does not add a participant. The check has two blind spots. It does not expand helpers in the same module or parse table names in `Exec` or `Raw` SQL.
+
+Guards check these boundaries; the compiler does not. Three gaps remain, and new code should not copy them:
+
+- Calls into another module should go through its `api` package, but some existing code still imports other modules' implementation packages.
+- `database.Handle.Connection()` returns the raw handle outside the caller's transaction and still has existing callers. Use `Handle.For(ctx)` to join a transaction.
+- `api` types are designed to be transport-neutral, but no test yet verifies that they round-trip through JSON.
+
+### HTTP contracts {#http-contract}
+
+Modules can declare HTTP path prefixes in the optional `routes` field of `server/modules/<module>.json`. For example, the artifact module owns `/api/artifacts` and `/api/runs/:id/artifacts`. The route guard matches whole path segments and uses the longest matching prefix to assign each registered route to one module. Use that module name as the operation's tag in `server/openapi/paths/<module>.yaml` (named after the module) and write Gin parameters such as `:id` as `{id}`.
+
+Document new routes in OpenAPI when registering them. When documenting existing routes during a module migration, remove their entries from `server/internal/router/route_allowlist.json`. JSON snapshots cover WebSocket frames and SSE events.
+
+### Capability seams {#seams}
+
+A module can use a seam for a capability with multiple implementations. The **definition** declares interfaces, DTOs, and error codes. Capability methods take `context.Context` first and use the same transport-neutral types as a module's `api` package. Each **provider** has its own implementation package and depends only on its definition and platform packages. A **consumer** depends only on the definition and calls the capability through its interface.
+
+The definition provides a `Registry` keyed by a named string type. Call `Registry.Register` explicitly from an ordinary function in the composition root or the owning module's `module.go`. Providers are linked at build time. The guard reports registration from `init()`. Select a provider using the existing configuration and defaults, or wire it explicitly when the capability has no selection setting. The guard resolves direct references to `Registry.Register` by Go type and reports references in `init()` or package initializers.
+
+In `server/architecture.json`, the `seams` object maps each seam name to `definition`, `providers`, and `config`. Package directories are relative to `server/`. Use `config` for the existing selection key. The definition's ownership identifies the owning module. Archguard check 8 verifies provider dependencies, limits imports of providers to the composition root and owning module, and checks registration locations.
+
+Read `SEAM.md` in the definition package for provider and consumer locations, configuration, contract cases, and the steps to add a provider. Each provider calls `<seam>test.RunContractTests(t, newProvider)`. A separate test verifies that every registered name is covered. For capabilities still being migrated, use the current locations in the table below. See the [SEAM.md template](https://github.com/cocofhu/grasp/blob/main/docs/dev/seam-template.md) and [minimal formatter example](https://github.com/cocofhu/grasp/blob/main/server/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md).
 
 ## Web front end {#web}
 
@@ -60,6 +84,7 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 | `handoff` | Hands a saved dialogue to a new agent session after a lost native session, an invalid resume pointer or a compacted context. Bounded by a token budget; whatever does not fit is named explicitly |
 | `chatcmd` | Platform agent chat commands |
 | `runtime` | Runs agent nodes: picks the backend from the agent's `acpBackend`; all backends share one ACP execution path |
+| `sandboxops` | Connects Runtime's workflow sandbox operations to the Sandbox service and reads live or archived sandbox logs |
 | `modelrouting` | Tool-independent model connections and bindings. It does not store secrets or run CLIs |
 | `clicatalog`, `opencodecatalog`, `codexoauth` | Model selection helpers: common model lists per CLI, the OpenCode catalog from models.dev, and ChatGPT sign-in and refresh for Codex |
 | `mcp` | The built-in `grasp-tool` MCP server. Each run or session gets its own endpoint and token, and every read and write stays inside that run's namespace |
@@ -68,20 +93,20 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 
 | Package | Responsibility |
 | --- | --- |
-| `sandbox` | Every interaction between the control plane and sandboxes; see the next table |
+| `sandboxgw` | Gateway, WSP and SSH clients for the server; see the next table |
 | `workspacechanges` | Read-only view of Solo and run workspaces behind the Changes panel's branches, line counts and per-file diffs |
 | `solobackup` | Workspace archive storage for stopped sandboxes: an S3-compatible bucket when configured, otherwise a local directory |
 
-Main parts of the `sandbox` package:
+The gateway client lives in `internal/sandboxgw`.
 
 | File | Role |
 | --- | --- |
 | `manager.go` | `Manager` creates and destroys sandboxes through sandbox-gateway and defines sandbox specs, repositories and Git credentials |
 | `gateway.go`, `gateway_connections.go` | Gateway client and named connections. Existing sandbox IDs record their connection, so changing the default gateway leaves them bound where they were |
 | `gateway_bridge.go` | Local listeners for the `gateway` transport, so existing HTTP, WebSocket and SSH callers reach sandboxes over the gateway's v2 channel |
-| `acp*.go` | WSP/1 session client: starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
+| `acp/` | WSP/1 session client that starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
 | `ssh.go`, `runtime_ensure.go` | SSH connections; checks the runtime bundle version of running sandboxes and pushes updates, restarting services as needed |
-| `confighome*.go`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
+| `confighome/`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
 | `workspace_archive.go` | Streams workspace archives and restores as gzip tar, excluding regenerable dependency and cache directories |
 | `idle_activity.go`, `memory_trim.go` | Tells whether a model turn is still running in the sandbox, for idle reclaim; returns idle memory on E2B |
 | `reprime.go` | Re-initializes a running shared sandbox for a new spec |
@@ -108,7 +133,23 @@ Main parts of the `sandbox` package:
 | `cmd/migrate-files` | Moves legacy file payloads out of the database and verifies them; resumable |
 | `cmd/gen-configdoc` | Generates `CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
 | `cmd/gen-nodereg` | Generates the front-end node manifest from `nodereg` |
+| `cmd/gen-codingtools` | Generates server, front-end and sandbox data from `codingtools/` |
+| `cmd/gen-plugins` | Generates the server and front-end registration code from the feature selection |
 | `cmd/acpsmoke` | Manual smoke test for the sandbox ACP client |
+
+## Where new behavior goes {#where-new-behavior-goes}
+
+| Change | Where to put it |
+| --- | --- |
+| Add a coding tool | Add one description in `codingtools/`, a hand-written `modelrouting.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
+| Add a node type | Put the specification and executor in `nodereg/provider` and register it in `nodereg/module.go`. Generate the front-end manifest with `cmd/gen-nodereg`. [Node types SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/nodereg/api/SEAM.md) |
+| Add a built-in tool | Wire the tool in its domain provider through `mcp/module.go`. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
+| Add an @ reference source | Register the source in `plugins/reference/server/module.go` and `plugins/reference/web/source/index.ts`. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
+| Add a feature-level plugin | Give the feature a directory and `plugin.yaml` under `plugins/`, update `plugins.yaml`, and regenerate the registries. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
+| Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
+| Add a sandbox provider | See the [seam conventions](#seams). Implement the existing gateway contract in an adapter gateway or implement `driver.Driver` in the separate gateway Go module. |
+| Add a preview exposure strategy | Register the provider in `previewexpose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |
+| Add a code hosting provider | Register the provider, credential key and delivery instructions in `codehosting/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/codehosting/api/SEAM.md) |
 
 ## sandbox-gateway {#gateway}
 

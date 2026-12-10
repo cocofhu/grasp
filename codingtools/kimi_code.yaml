@@ -1,0 +1,65 @@
+id: kimi_code
+name: Kimi Code
+logo: kimi
+configRoot: /root/.kimi-code
+agentProvider: kimi_code
+credential:
+  constant: EnvKimiCodeAPIKey
+  environmentKey: GRASP_KIMI_CODE_API_KEY
+  runtimeKey: KIMI_CODE_API_KEY
+  defaultKind: api_key
+  allowedKinds: [api_key]
+  secretFilter:
+    - {key: KIMI_CODE_API_KEY, serverOrder: 15, webOrder: 3}
+    - {key: ACP_KIMI_CODE_API_KEY, serverOrder: 16, webOrder: 4}
+capability:
+  order: 8
+  modes: [platform]
+  protocols: []
+  transport: acp
+  versionConstraint: 2.4.0
+  adapterState: existing
+  verification: not-run
+  evidence:
+    - kind: tool-documentation
+      url: https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/config-files
+    - kind: tool-documentation
+      url: https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp
+  platformSites: [intl, cn]
+catalog:
+  source: Shipped Kimi Code model shortlist and exact saved aliases
+  models:
+    - {id: k3.1-pro, name: Kimi K3.1 Pro, vendor: kimi, tags: [vision, reasoning], aliases: [kimi-k3.1-pro], context: 1000, recommended: true, efforts: [low, high, max]}
+    - {id: k3.1-pro-highspeed, name: Kimi K3.1 Pro Highspeed, vendor: kimi, tags: [vision, reasoning], aliases: [kimi-k3.1-pro-highspeed], context: 1000, efforts: [low, high, max]}
+    - {id: k3, name: Kimi K3, vendor: kimi, tags: [vision, reasoning], aliases: [kimi-k3], context: 1000, efforts: [low, high, max]}
+    - {id: k3-256k, name: Kimi K3 256K, vendor: kimi, tags: [vision, reasoning], context: 256, efforts: [low, high, max]}
+    - {id: kimi-for-coding, name: Kimi K2.8 Preview, vendor: kimi, tags: [vision, reasoning], context: 1000, efforts: [low, high, max]}
+    - {id: kimi-for-coding-highspeed, name: Kimi K2.7 Code Highspeed, vendor: kimi, tags: [vision, reasoning], context: 256}
+web:
+  credentialOrder: 8
+  authGuideOrder: 7
+  authNote: kimi_code
+  secret: apiKey
+  launchHead: kimi acp
+  modelArgument: configuration
+sandbox:
+  runtime: kimi-code-acp
+  binary: kimi
+  protocol: acp
+  process: long-lived
+  authKeys: [KIMI_CODE_API_KEY, GRASP_KIMI_CODE_API_KEY, ACP_KIMI_CODE_API_KEY]
+  models:
+    - {id: k3.1-pro, name: Kimi K3.1 Pro, isDefault: true}
+    - {id: k3.1-pro-highspeed, name: Kimi K3.1 Pro Highspeed}
+    - {id: k3, name: Kimi K3}
+    - {id: k3-256k, name: Kimi K3 256K}
+    - {id: kimi-for-coding, name: Kimi K2.8 Preview}
+    - {id: kimi-for-coding-highspeed, name: Kimi K2.7 Highspeed}
+    - {id: kimi-k3.1-pro, name: Kimi K3.1 Pro}
+    - {id: kimi-k3.1-pro-highspeed, name: Kimi K3.1 Pro Highspeed}
+    - {id: kimi-k3, name: Kimi K3}
+  installation:
+    method: native-installer
+    package: kimi-cli
+    version: 2.4.0
+  imageLevel: 3

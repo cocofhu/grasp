@@ -1,0 +1,149 @@
+[
+  {
+    "case": "workflow before confirmation",
+    "status": 200,
+    "response": {
+      "id": 1,
+      "names": [
+        "write_artifact",
+        "read_artifact",
+        "list_artifacts",
+        "list_run_history",
+        "get_history_detail",
+        "get_plan",
+        "get_clarified_requirement",
+        "get_root_cause",
+        "get_research",
+        "get_test_result",
+        "get_review",
+        "get_implementation_result",
+        "get_merge_request",
+        "get_preflight",
+        "node_complete",
+        "send_file",
+        "upload_file_artifact",
+        "send_artifact"
+      ]
+    }
+  },
+  {
+    "case": "workflow after confirmation",
+    "status": 200,
+    "response": {
+      "id": 2,
+      "names": [
+        "write_artifact",
+        "read_artifact",
+        "list_artifacts",
+        "list_run_history",
+        "get_history_detail",
+        "get_plan",
+        "get_clarified_requirement",
+        "get_root_cause",
+        "get_research",
+        "get_test_result",
+        "get_review",
+        "get_implementation_result",
+        "get_merge_request",
+        "get_preflight",
+        "node_complete",
+        "send_file",
+        "upload_file_artifact",
+        "send_artifact"
+      ]
+    }
+  },
+  {
+    "case": "Solo list",
+    "status": 200,
+    "response": {
+      "id": 3,
+      "names": [
+        "write_artifact",
+        "read_artifact",
+        "list_artifacts",
+        "get_plan",
+        "get_clarified_requirement",
+        "get_root_cause",
+        "get_research",
+        "get_test_result",
+        "get_review",
+        "get_implementation_result",
+        "get_merge_request",
+        "get_preflight",
+        "send_file",
+        "upload_file_artifact",
+        "send_artifact",
+        "get_history"
+      ]
+    }
+  },
+  {
+    "case": "Solo page call",
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "content": [
+          {
+            "text": "unknown tool: page_state",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    }
+  },
+  {
+    "case": "Solo file call",
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": {
+        "content": [
+          {
+            "text": "{\"artifactId\":\"file-1\",\"revision\":3,\"name\":\"report.pdf\",\"kind\":\"pdf\",\"sizeBytes\":20}",
+            "type": "text"
+          }
+        ],
+        "isError": false
+      }
+    }
+  },
+  {
+    "case": "file denied",
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": {
+        "content": [
+          {
+            "text": "mcp: token not bound to run",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    }
+  },
+  {
+    "case": "unknown tool",
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": "unknown",
+      "result": {
+        "content": [
+          {
+            "text": "unknown tool: not_registered",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    }
+  }
+]

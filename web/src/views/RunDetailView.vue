@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import WorkspaceChangesEntry from '@/components/changes/WorkspaceChangesEntry.vue'
+import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
@@ -36,6 +36,7 @@ import AppModal from '@/components/ui/AppModal.vue'
 
 import { useRunDetail } from '@/lib/run/useRunDetail'
 import { formatRepoNames } from '@/lib/run/runTitle'
+import type { ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import { api } from '@/lib/api/api'
 import type { Agent } from '@/lib/api/apiTypes'
 
@@ -251,6 +252,21 @@ onMounted(() => {
 const changeWorkspaceLabels = computed(() => Object.fromEntries(
   (run.value?.nodes ?? []).map(node => [node.id, node.label || node.id]),
 ))
+const toolbar = computed<ConversationToolbarContext>(() => {
+  const current = run.value
+  return {
+    surface: 'run-detail',
+    workspace: current?.repos?.length ? {
+      target: {
+        kind: 'run',
+        id: current.id,
+        nodeId: ['running', 'waiting_human'].includes(current.status) ? selNode.value?.id : undefined,
+      },
+      revision: current.status + ':' + (selRunView.value?.status || '') + ':' + (current.lastActivityAt || ''),
+      workspaceLabels: changeWorkspaceLabels.value,
+    } : undefined,
+  }
+})
 </script>
 
 <template>
@@ -323,12 +339,7 @@ const changeWorkspaceLabels = computed(() => Object.fromEntries(
             />
           </div>
           <div data-testid="run-header-actions" class="flex flex-wrap items-center gap-2 pl-10 md:ml-auto md:justify-end md:pl-0">
-            <WorkspaceChangesEntry
-              v-if="run.repos?.length"
-              :target="{ kind: 'run', id: run.id, nodeId: ['running', 'waiting_human'].includes(run.status) ? selNode?.id : undefined }"
-              :revision="run.status + ':' + (selRunView?.status || '') + ':' + (run.lastActivityAt || '')"
-              :workspace-labels="changeWorkspaceLabels"
-            />
+            <ConversationToolbarWidgets :context="toolbar" />
             <AppButton variant="ghost" size="sm" icon="edit" @click="router.push('/workflows/' + run.workflowId + '/edit')">{{ t('common.buttons.edit') }}</AppButton>
             <AppButton variant="ghost" size="sm" icon="doc" @click="showDetail = true">{{ t('common.buttons.details') }}</AppButton>
             <AppButton

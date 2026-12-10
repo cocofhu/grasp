@@ -1,5 +1,7 @@
 package models
 
+import workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
+
 // RunStatus is Run.Status. The nonzero values are persisted and part of the
 // public API.
 //
@@ -23,6 +25,7 @@ func (s RunStatus) Valid() bool {
 	case RunStatusQueued, RunStatusRunning, RunStatusWaitingHuman,
 		RunStatusCompleted, RunStatusFailed, RunStatusCancelled:
 		return true
+	case RunStatusUnknown:
 	}
 	return false
 }
@@ -32,6 +35,7 @@ func (s RunStatus) IsTerminal() bool {
 	switch s {
 	case RunStatusCompleted, RunStatusFailed, RunStatusCancelled:
 		return true
+	case RunStatusUnknown, RunStatusQueued, RunStatusRunning, RunStatusWaitingHuman:
 	}
 	return false
 }
@@ -75,6 +79,7 @@ func (s NodeRunStatus) Valid() bool {
 	case NodeRunStatusPending, NodeRunStatusRunning, NodeRunStatusWaitingHuman,
 		NodeRunStatusCompleted, NodeRunStatusFailed, NodeRunStatusSkipped, NodeRunStatusCancelled:
 		return true
+	case NodeRunStatusUnknown, NodeRunStatusPaused:
 	}
 	return false
 }
@@ -84,6 +89,7 @@ func (s NodeRunStatus) IsTerminal() bool {
 	switch s {
 	case NodeRunStatusCompleted, NodeRunStatusFailed, NodeRunStatusCancelled, NodeRunStatusSkipped:
 		return true
+	case NodeRunStatusUnknown, NodeRunStatusRunning, NodeRunStatusWaitingHuman, NodeRunStatusPending, NodeRunStatusPaused:
 	}
 	return false
 }
@@ -108,18 +114,15 @@ const (
 	NodeStateEntering NodeState = "entering"
 )
 
-// NodeType is Node.Type. The node registry defines how each type executes.
-//
-//grasp:enum
-type NodeType string
+type NodeType = workflowgraph.NodeType
 
 const (
-	NodeTypeInput     NodeType = "input"
-	NodeTypeOutput    NodeType = "output"
-	NodeTypeSetVar    NodeType = "set_var"
-	NodeTypeBranch    NodeType = "branch"
-	NodeTypeAgent     NodeType = "agent"
-	NodeTypeHumanGate NodeType = "human_gate"
+	NodeTypeInput     = workflowgraph.NodeTypeInput
+	NodeTypeOutput    = workflowgraph.NodeTypeOutput
+	NodeTypeSetVar    = workflowgraph.NodeTypeSetVar
+	NodeTypeBranch    = workflowgraph.NodeTypeBranch
+	NodeTypeAgent     = workflowgraph.NodeTypeAgent
+	NodeTypeHumanGate = workflowgraph.NodeTypeHumanGate
 )
 
 // NodeMode identifies automatic or manual execution in StateRun.Mode.

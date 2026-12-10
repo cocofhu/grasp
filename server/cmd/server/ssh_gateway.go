@@ -1,18 +1,24 @@
 package main
 
 import (
+	"context"
 	"net"
+
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/identity"
+	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/sshgateway"
+	"github.com/cocofhu/grasp/internal/sshkey"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/crypto/ssh"
 )
 
 // startSSHGateway serves the SSH gateway when enabled. Settings are read once
 // at startup; changing them needs a restart.
-func startSSHGateway(c config.SSHGatewayConfig, keys *services.SSHKeyService, sbx *services.SandboxService) (*sshgateway.Server, *handlers.SSHGatewayInfo, error) {
+func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *resident.Service) (*sshgateway.Server, *handlers.SSHGatewayInfo, error) {
 	if !c.Enabled {
 		return nil, nil, nil
 	}
@@ -20,10 +26,11 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *services.SSHKeyService, sb
 		HostKeyPath:        c.HostKeyPath,
 		MaxConns:           c.MaxConns,
 		MaxConnsPerSandbox: c.MaxConnsPerSandbox,
-	}, keys, sbx)
+	}, sshGatewayAuthorization{keys: keys}, sbx)
 	if err != nil {
 		return nil, nil, err
 	}
+	srv.Start()
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		_ = srv.Close()
@@ -43,4 +50,13 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *services.SSHKeyService, sb
 		HostKeyFingerprint: srv.HostKeyFingerprint(),
 		AdminsOnly:         c.AdminsOnly,
 	}, nil
+}
+
+type sshGatewayAuthorization struct {
+	keys identityapi.SSHKeyAuthorizer
+}
+
+func (a sshGatewayAuthorization) AuthorizeKey(key ssh.PublicKey) (sshgateway.Identity, error) {
+	verified, err := a.keys.AuthorizeSSHKey(context.Background(), ssh.FingerprintSHA256(key), sshkey.Canonical(key))
+	return sshgateway.Identity(verified), err
 }

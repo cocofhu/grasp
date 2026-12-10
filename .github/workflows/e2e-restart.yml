@@ -6,6 +6,8 @@ on:
   push:
     paths:
       - "server/**"
+      - "plugins/**/server/**"
+      - "plugins*.yaml"
       - "sandbox-gateway/sandbox/**"
       - "sandbox-gateway/scripts/mock-agent-model.mjs"
       - "compose.release.yaml"
@@ -13,6 +15,8 @@ on:
   pull_request:
     paths:
       - "server/**"
+      - "plugins/**/server/**"
+      - "plugins*.yaml"
       - "sandbox-gateway/sandbox/**"
       - "sandbox-gateway/scripts/mock-agent-model.mjs"
       - "compose.release.yaml"
@@ -76,7 +80,7 @@ jobs:
           load: true
           tags: sandbox-gateway:e2e
           cache-from: type=gha,scope=gateway-e2e
-          cache-to: type=gha,mode=max,scope=gateway-e2e
+          cache-to: type=gha,mode=max,scope=gateway-e2e,ignore-error=true
       - name: Build grasp image
         uses: docker/build-push-action@v7
         with:
@@ -85,7 +89,7 @@ jobs:
           load: true
           tags: grasp:e2e
           cache-from: type=gha,scope=grasp-e2e
-          cache-to: type=gha,mode=max,scope=grasp-e2e
+          cache-to: type=gha,mode=max,scope=grasp-e2e,ignore-error=true
       - name: Restart reattach e2e
         working-directory: server
         env:

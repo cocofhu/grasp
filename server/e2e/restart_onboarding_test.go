@@ -16,11 +16,21 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/onboarding"
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,7 +50,7 @@ func TestRestartReattachComposeReadsOnlyStdout(t *testing.T) {
 // HTTP handlers and persistence without Docker or a real model API key.
 func TestRestartReattachOnboardingContract(t *testing.T) {
 	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "restart.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "restart.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,27 +59,28 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	agents := services.NewAgentService(t.TempDir())
-	shared := services.NewSharedAgentService(t.TempDir())
-	credentials := services.NewCredentialService(db)
-	connections := services.NewModelConnectionService(db)
-	configurations := services.NewModelConfigurationService(db)
-	workflows := services.NewWorkflowService(db)
+	agents := agentcatalogtest.New(t.TempDir())
+	shared := agentcatalogtest.NewShared(t.TempDir())
+	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	connections := modelconfig.NewConnections(db)
+	configurations := modelconfig.NewConfigurations(db)
+	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
 		_, err := connections.Resolve(backend, *binding)
 		return err
 	})
 	h := &handlers.Handlers{
-		Agents: agents, Credentials: credentials,
-		Onboarding: services.NewOnboardingService(agents, shared, workflows, credentials),
+		Agents:              agents,
+		AgentWorkspace:      agents,
+		Credentials:         credentials,
+		ModelConnections:    connections,
+		ModelConfigurations: configurations,
+		Onboarding:          onboarding.New(agents, shared, workflows, workflows, onboarding.NewModelSelection(configurations, connections.Resolve), nil),
 	}
-	connectionHandlers := &handlers.ModelConnectionHandlers{Service: connections}
-	configurationHandlers := &handlers.ModelConfigurationHandlers{Service: configurations}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.POST("/api/workspace/credentials", h.CreateCredential)
-	router.POST("/api/workspace/model-connections", connectionHandlers.Create)
-	router.POST("/api/workspace/model-configurations", configurationHandlers.Create)
+	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())
 	router.POST("/api/workspace/bootstrap-onboarding", h.BootstrapOnboarding)
 	router.GET("/api/agents/:name", h.GetAgent)
 	router.PUT("/api/agents/:name", h.SaveAgent)

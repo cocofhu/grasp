@@ -1,16 +1,18 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/embed"
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 
+	"github.com/cocofhu/grasp/internal/share"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -19,11 +21,11 @@ const headerShareVisitor = "X-Gate-Share-Visitor"
 // publicLane resolves which dialogue lane a public credential talks on. A
 // share token gets one lane per browser visitor id; a share drawer inherits
 // the lane it was minted for; a logged-in drawer uses the node's own dialogue.
-func (h *Handlers) publicLane(token string, lookup *gateshare.LookupResult, visitor string) (string, bool) {
+func (h *Handlers) publicLane(ctx context.Context, token string, lookup *shareapi.Lookup, visitor string) (string, bool) {
 	token = strings.TrimSpace(token)
-	if embed.IsSessionToken(token) {
+	if share.IsEmbedSessionToken(token) {
 		if h.Embed != nil {
-			if cl, ok := h.Embed.LookupSession(token); ok && cl.Kind == models.EmbedKindShare {
+			if cl, ok := h.Embed.LookupSession(ctx, token); ok && cl.Kind == shareapi.EmbedShare {
 				return cl.Lane, true
 			}
 		}
@@ -41,8 +43,8 @@ func (h *Handlers) publicLane(token string, lookup *gateshare.LookupResult, visi
 
 // requestLane is publicLane for the X-Gate-Share-Visitor header; it writes
 // 400 visitor_required when a share token arrives without a valid visitor id.
-func (h *Handlers) requestLane(c *gin.Context, token string, lookup *gateshare.LookupResult) (string, bool) {
-	lane, ok := h.publicLane(token, lookup, c.GetHeader(headerShareVisitor))
+func (h *Handlers) requestLane(c *gin.Context, token string, lookup *shareapi.Lookup) (string, bool) {
+	lane, ok := h.publicLane(c.Request.Context(), token, lookup, c.GetHeader(headerShareVisitor))
 	if !ok {
 		writePublicError(c, errPublicVisitorRequired, nil)
 	}
@@ -58,7 +60,7 @@ func writeVisitorsFull(c *gin.Context, err error) bool {
 }
 
 // publicLaneTurns is the transcript a lane sees.
-func (h *Handlers) publicLaneTurns(lookup *gateshare.LookupResult, producerID, lane string) []models.ReactMessage {
+func (h *Handlers) publicLaneTurns(lookup *shareapi.Lookup, producerID, lane string) []models.ReactMessage {
 	if lane != "" && h.Eng != nil {
 		return h.Eng.VisitorTurns(lookup.Link.ID, lane, lookup.Link.RunID, producerID)
 	}

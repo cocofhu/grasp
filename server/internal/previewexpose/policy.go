@@ -1,8 +1,12 @@
 package previewexpose
 
 import (
+	"context"
 	"fmt"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/previewexpose/api"
+	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 )
 
 // ConnSpec describes one gateway connection's preview exposure inputs.
@@ -32,8 +36,8 @@ type ConnSummary struct {
 
 // Policy maps each gateway connection ID to its resolved Exposer.
 type Policy struct {
-	byConn    map[string]Exposer
-	inbounds  []Inbound
+	byConn    map[string]api.Exposer
+	inbounds  []api.Inbound
 	summaries []ConnSummary
 	// platformHost is server.public_advertise's hostname; it is never a
 	// retired preview ticket host, whatever its first label looks like.
@@ -58,13 +62,15 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 	}
 	globalBase := strings.TrimSpace(opts.GlobalBaseURL)
 
+	registry := newRegistry()
+	ctx := context.Background()
 	p := &Policy{
-		byConn:       make(map[string]Exposer, len(opts.Connections)),
+		byConn:       make(map[string]api.Exposer, len(opts.Connections)),
 		summaries:    make([]ConnSummary, 0, len(opts.Connections)),
-		platformHost: platformHostOf(opts.PublicAdvertise),
+		platformHost: origin.PlatformHost(opts.PublicAdvertise),
 	}
-	byOrigin := make(map[string]*SubdomainExposer)
-	var bases []Base
+	byOrigin := make(map[string]api.Exposer)
+	var bases []origin.Base
 	var warnings []string
 	warnedOrigins := make(map[string]bool)
 
@@ -110,16 +116,16 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 			if transport == TransportGateway {
 				return nil, nil, fmt.Errorf("gateway %q: preview_expose.strategy %q is not allowed on gateway transport", label, StrategyDirect)
 			}
-			p.byConn[conn.ConnID] = Direct()
+			p.byConn[conn.ConnID] = registeredExposer(ctx, registry, api.Direct, origin.Base{})
 			p.summaries = append(p.summaries, ConnSummary{ConnID: conn.ConnID, Strategy: StrategyDirect})
 		case StrategyNone:
-			p.byConn[conn.ConnID] = None()
+			p.byConn[conn.ConnID] = registeredExposer(ctx, registry, api.None, origin.Base{})
 			p.summaries = append(p.summaries, ConnSummary{ConnID: conn.ConnID, Strategy: StrategyNone})
 		case StrategySubdomain:
 			if baseRaw == "" {
 				return nil, nil, fmt.Errorf("gateway %q: preview_expose.strategy %q requires subdomain.base_url", label, StrategySubdomain)
 			}
-			base, err := ParseBase(baseRaw)
+			base, err := origin.ParseBase(baseRaw)
 			if err != nil {
 				return nil, nil, fmt.Errorf("gateway %q: %w", label, err)
 			}
@@ -127,47 +133,47 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 			if err != nil {
 				return nil, nil, fmt.Errorf("gateway %q: %w", label, err)
 			}
-			origin := base.Origin()
-			if warn != "" && !warnedOrigins[origin] {
-				warnedOrigins[origin] = true
+			baseOrigin := base.Origin()
+			if warn != "" && !warnedOrigins[baseOrigin] {
+				warnedOrigins[baseOrigin] = true
 				warnings = append(warnings, warn)
 			}
-			exp, exists := byOrigin[origin]
+			exp, exists := byOrigin[baseOrigin]
 			if !exists {
 				for _, prev := range bases {
 					if prev.Overlaps(base) {
-						return nil, nil, fmt.Errorf("gateway %q: preview subdomain base_url %q overlaps with %q", label, origin, prev.Origin())
+						return nil, nil, fmt.Errorf("gateway %q: preview subdomain base_url %q overlaps with %q", label, baseOrigin, prev.Origin())
 					}
 				}
-				exp = NewSubdomain(base)
-				byOrigin[origin] = exp
+				exp = registeredExposer(ctx, registry, api.Subdomain, base)
+				byOrigin[baseOrigin] = exp
 				bases = append(bases, base)
-				p.inbounds = append(p.inbounds, exp)
+				p.inbounds = append(p.inbounds, exp.(api.Inbound))
 			}
 			p.byConn[conn.ConnID] = exp
-			p.summaries = append(p.summaries, ConnSummary{ConnID: conn.ConnID, Strategy: StrategySubdomain, BaseURL: origin})
+			p.summaries = append(p.summaries, ConnSummary{ConnID: conn.ConnID, Strategy: StrategySubdomain, BaseURL: baseOrigin})
 		}
 	}
 	return p, warnings, nil
 }
 
-// For returns the Exposer bound to connID. Unknown connections fail closed to None().
-func (p *Policy) For(connID string, known bool) Exposer {
+// For returns the exposer bound to connID, defaulting to the no-exposure strategy.
+func (p *Policy) For(ctx context.Context, connID string, known bool) api.Exposer {
 	if p == nil || !known {
-		return None()
+		return noneExposer(ctx)
 	}
 	if exp, ok := p.byConn[connID]; ok && exp != nil {
 		return exp
 	}
-	return None()
+	return noneExposer(ctx)
 }
 
 // Inbounds returns the deduplicated list of Inbound handlers across all connections.
-func (p *Policy) Inbounds() []Inbound {
+func (p *Policy) Inbounds(_ context.Context) []api.Inbound {
 	if p == nil || len(p.inbounds) == 0 {
 		return nil
 	}
-	out := make([]Inbound, len(p.inbounds))
+	out := make([]api.Inbound, len(p.inbounds))
 	copy(out, p.inbounds)
 	return out
 }
@@ -187,13 +193,13 @@ func (p *Policy) Summaries() []ConnSummary {
 // here by wildcard DNS) and must therefore 404 instead of reaching platform
 // routes. The platform's own host is never treated as one, even when its
 // first label happens to be 32 hex characters.
-func (p *Policy) RetiredTicketHost(authority string) bool {
-	if !TicketHost(authority) {
+func (p *Policy) RetiredTicketHost(_ context.Context, authority string) bool {
+	if !origin.TicketHost(authority) {
 		return false
 	}
 	if p == nil || p.platformHost == "" {
 		return true
 	}
-	host, _ := authorityParts(authority)
+	host, _ := origin.AuthorityParts(authority)
 	return host != p.platformHost
 }

@@ -1,5 +1,6 @@
 import type { ClarifyImage, ReactAnnotation } from '../../shared/types'
 import { req, wsUrl } from '../httpCore'
+import type { components, operations } from '../generated/openapi'
 import type {
   Project,
   ProjectInput,
@@ -13,11 +14,21 @@ import type {
   SoloSession,
   SoloSessionList,
   SoloTaskInfo,
-  SteerOutcome,
 } from '../apiTypes'
 import type { EmbedTicket } from '../../inbox/embedChat'
 
 const enc = encodeURIComponent
+
+type SoloQueueAcknowledged = components['schemas']['SoloQueueAcknowledged']
+type SoloQueueOrder = components['schemas']['SoloQueueOrder']
+type SoloQueueSteered = components['schemas']['SoloQueueSteered']
+type SoloSubmitInput = components['schemas']['SoloSubmitInput']
+type SoloSubmitWaiting = components['schemas']['SoloSubmitWaiting']
+type SoloModelInput = components['schemas']['SoloModelInput']
+type SoloCreateInput = operations['createSoloSession']['requestBody']['content']['application/json']
+type SoloRenameInput = operations['renameSoloSession']['requestBody']['content']['application/json']
+type SoloKeepAliveInput = operations['setSoloKeepAlive']['requestBody']['content']['application/json']
+type SoloDeleteResult = operations['deleteSoloSession']['responses'][200]['content']['application/json']
 
 export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
 
@@ -35,13 +46,13 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
     getSoloSession: (id: string) => req<SoloSession>(path(id)),
     /** Empty modelId selects the primary model. The sandbox changes on the next turn. */
     setSoloSessionModel: (id: string, modelId: string, reasoningEffort?: string, configurationId?: string) =>
-      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ modelId, ...(reasoningEffort === undefined ? {} : { reasoningEffort }), ...(configurationId === undefined ? {} : { configurationId }) }) }),
+      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ modelId, ...(reasoningEffort === undefined ? {} : { reasoningEffort }), ...(configurationId === undefined ? {} : { configurationId }) } satisfies SoloModelInput) }),
     /** Omit modelId so changing effort preserves the selected model. */
     setSoloSessionReasoningEffort: (id: string, reasoningEffort: string) =>
-      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ reasoningEffort }) }),
+      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ reasoningEffort } satisfies SoloModelInput) }),
     /** Fast mode changes preserve both the selected model and reasoning effort. */
     setSoloSessionServiceTier: (id: string, serviceTier: string) =>
-      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier }) }),
+      req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier } satisfies SoloModelInput) }),
     listSoloMessages: (id: string) => req<SoloMessage[]>(`${path(id)}/messages`),
     /** The latest limit messages, or those before the message cursor. A server without paging answers the whole history. */
     listSoloMessagePage: async (id: string, limit: number, cursor?: string): Promise<SoloMessagePage> => {
@@ -49,18 +60,18 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
       return Array.isArray(page) ? { messages: cursor ? [] : page, hasMore: false } : page
     },
     sendSoloTurn: (id: string, body: { text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
-      req<{ waiting: number }>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body) }),
+      req<SoloSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies SoloSubmitInput) }),
     searchSoloReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
       req<ReferenceSearchResult<T>>(`${path(id)}/references/search?${referenceQuery(params)}`, { signal }),
     cancelSoloTurn: (id: string) =>
-      req<{ ok: boolean }>(`${path(id)}/turns/cancel`, { method: 'POST' }),
+      req<SoloQueueAcknowledged>(`${path(id)}/turns/cancel`, { method: 'POST' }),
     removeSoloQueued: (id: string, turnId: string) =>
-      req<{ ok: boolean }>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),
+      req<SoloQueueAcknowledged>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),
     /** joined: the running turn took it; next: that turn was interrupted and this one runs next. */
     steerSoloQueued: (id: string, turnId: string) =>
-      req<{ steer: SteerOutcome }>(`${path(id)}/queue/${enc(turnId)}/steer`, { method: 'POST' }),
+      req<SoloQueueSteered>(`${path(id)}/queue/${enc(turnId)}/steer`, { method: 'POST' }),
     reorderSoloQueue: (id: string, ids: string[]) =>
-      req<{ ok: boolean }>(`${path(id)}/queue`, { method: 'PUT', body: JSON.stringify({ ids }) }),
+      req<SoloQueueAcknowledged>(`${path(id)}/queue`, { method: 'PUT', body: JSON.stringify({ ids } satisfies SoloQueueOrder) }),
     soloChatWsUrl: (id: string, afterSeq?: number) =>
       wsUrl(`${path(id)}/chat${afterSeq != null && afterSeq >= 0 ? `?after=${afterSeq}` : ''}`),
   }
@@ -81,7 +92,7 @@ export const soloClient = {
   listSoloSessions: (params?: { status?: 'active' }) =>
     req<SoloSessionList>(`/solo/sessions${params?.status ? `?status=${params.status}` : ''}`),
   createSoloSession: (body: SoloCreateBody) =>
-    req<SoloSession>('/solo/sessions', { method: 'POST', body: JSON.stringify(body) }),
+    req<SoloSession>('/solo/sessions', { method: 'POST', body: JSON.stringify(body satisfies SoloCreateInput) }),
   getSoloResources: (id: string, signal?: AbortSignal) =>
     req<SoloResources>(`/solo/sessions/${enc(id)}/resources`, { signal }),
   getSoloTaskInfo: (id: string, signal?: AbortSignal) =>
@@ -89,9 +100,9 @@ export const soloClient = {
   soloEmbedTicket: (id: string) =>
     req<EmbedTicket>(`/solo/sessions/${enc(id)}/embed-ticket`, { method: 'POST' }),
   renameSoloSession: (id: string, title: string) =>
-    req<SoloSession>(`/solo/sessions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
+    req<SoloSession>(`/solo/sessions/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ title } satisfies SoloRenameInput) }),
   deleteSoloSession: (id: string) =>
-    req<{ ok: boolean }>(`/solo/sessions/${enc(id)}`, { method: 'DELETE' }),
+    req<SoloDeleteResult>(`/solo/sessions/${enc(id)}`, { method: 'DELETE' }),
   closeSoloSession: (id: string) =>
     req<SoloSession>(`/solo/sessions/${enc(id)}/close`, { method: 'POST' }),
   restartSoloSession: (id: string) =>
@@ -104,7 +115,7 @@ export const soloClient = {
     req<SoloSession>(`/solo/sessions/${enc(id)}/resume`, { method: 'POST' }),
   /** Turns automatic idle reclaim off (true) or back on; back on restarts the full idle interval. */
   setSoloKeepAlive: (id: string, keepAlive: boolean) =>
-    req<SoloSession>(`/solo/sessions/${enc(id)}/keep-alive`, { method: 'PUT', body: JSON.stringify({ keepAlive }) }),
+    req<SoloSession>(`/solo/sessions/${enc(id)}/keep-alive`, { method: 'PUT', body: JSON.stringify({ keepAlive } satisfies SoloKeepAliveInput) }),
   /** Resumes the same sandbox of a running session after the platform paused it. */
   wakeSoloSession: (id: string) =>
     req<SoloSession>(`/solo/sessions/${enc(id)}/wake`, { method: 'POST' }),

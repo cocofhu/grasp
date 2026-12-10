@@ -1,13 +1,20 @@
 package handlers
 
 import (
+	"context"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
+	"github.com/cocofhu/grasp/internal/artifact/api"
+	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/workspace"
 
 	"github.com/gin-gonic/gin"
 )
@@ -77,7 +84,7 @@ func graphEdgesDTO(g models.Graph) []models.Edge {
 // saved head so the editor is unchanged. When published is the row for
 // wf.PublishedVersion, publishedSnapshot carries that version's name,
 // description, nodes, and edges for the home page.
-func workflowDTO(wf models.WorkflowDef, published ...*models.WorkflowVersion) gin.H {
+func workflowDTO(wf workflowapi.Definition, published ...*workflowapi.Version) gin.H {
 	out := gin.H{
 		"id": wf.ID, "name": wf.Name, "description": wf.Description,
 		"status": wf.Status(), "version": wf.Version, "publishedVersion": wf.PublishedVersion,
@@ -94,7 +101,7 @@ func workflowDTO(wf models.WorkflowDef, published ...*models.WorkflowVersion) gi
 	return out
 }
 
-func publishedSnapshotDTO(wf models.WorkflowDef, published []*models.WorkflowVersion) gin.H {
+func publishedSnapshotDTO(wf workflowapi.Definition, published []*workflowapi.Version) gin.H {
 	if wf.PublishedVersion <= 0 || len(published) == 0 || published[0] == nil {
 		return nil
 	}
@@ -108,21 +115,6 @@ func publishedSnapshotDTO(wf models.WorkflowDef, published []*models.WorkflowVer
 	}
 }
 
-// workspaceDTO shapes the workspace for the frontend with secret values masked.
-// totalTokens is nil when no Usage has been reported (UI "—");
-// a non-nil 0 means usage was reported and sums to zero.
-// workflowTokens exposes the workflow share for the workspace Token tip.
-func workspaceDTO(p models.Workspace, workflowCount int64, tokens services.WorkspaceTokenBreakdown) gin.H {
-	return gin.H{
-		"name": p.Name, "description": p.Description,
-		"workflowCount":           workflowCount,
-		"totalTokens":             tokens.Total,
-		"workflowTokens":          tokens.Workflow,
-		"unknownModelDisplayName": p.UnknownModelDisplayName,
-		"createdAt":               p.CreatedAt, "updatedAt": p.UpdatedAt,
-	}
-}
-
 func graphDTO(g models.Graph) gin.H {
 	return gin.H{
 		"nodes": graphNodesDTO(g, false), "edges": g.Edges, "variables": g.Variables, "language": g.Language,
@@ -131,7 +123,7 @@ func graphDTO(g models.Graph) gin.H {
 
 // artifactMetaDTO shapes one artifact's metadata for list/run/inbox responses
 // (content is loaded on demand via GET /api/artifacts/:id/content).
-func artifactMetaDTO(a models.Artifact) gin.H {
+func artifactMetaDTO(a api.Artifact) gin.H {
 	rev := a.Revision
 	if rev < 1 {
 		rev = 1
@@ -178,16 +170,17 @@ func reactConversationDTO(conv models.ReactConversation) gin.H {
 // putReactModelChoice copies this visit's chat selection onto a conversation
 // DTO. An unset visit omits the fields so the client keeps the primary model.
 func putReactModelChoice(out gin.H, conv models.ReactConversation) {
-	notice := strings.TrimSpace(string(conv.ModelNotice))
-	if conv.CurrentModelSet || notice != "" {
-		out["currentConfigurationId"] = conv.CurrentConfigurationID
-		out["currentModelId"] = conv.CurrentModelID
-		out["currentModelSet"] = conv.CurrentModelSet
-		out["reasoningEffort"] = conv.CurrentReasoningEffort
-		out["serviceTier"] = conv.CurrentServiceTier
+	choice := inboxhttpapi.ConversationModelChoice(conv)
+	if choice == nil {
+		return
 	}
-	if notice != "" {
-		out["modelNotice"] = notice
+	out["currentConfigurationId"] = choice.ConfigurationID
+	out["currentModelId"] = choice.ModelID
+	out["currentModelSet"] = choice.Set
+	out["reasoningEffort"] = choice.ReasoningEffort
+	out["serviceTier"] = choice.ServiceTier
+	if choice.Notice != "" {
+		out["modelNotice"] = choice.Notice
 	}
 }
 
@@ -330,7 +323,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 
 	// artifacts (metadata only — content via /api/artifacts/:id/content)
 	arts := make([]gin.H, 0)
-	for _, a := range h.Arts.ByRun(r.ID) {
+	for _, a := range h.Arts.ByRun(context.Background(), r.ID) {
 		arts = append(arts, artifactMetaDTO(a))
 	}
 
@@ -346,7 +339,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		"title":      r.Title,
 		"priority":   models.PriorityLabelOf(r.Priority),
 		"tags":       runTagsDTO(r.Tags),
-		"sandboxEnv": services.MaskedSandboxEnv(r.SandboxEnv),
+		"sandboxEnv": workspace.MaskedSandboxEnv(r.SandboxEnv),
 		// The graph snapshot this run executed (pinned at start). The run detail
 		// canvas renders against this rather than the live workflow definition,
 		// so details survive the workflow being edited, re-published, or deleted.
@@ -358,7 +351,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 	if len(r.Repos) > 0 {
 		out["repos"] = r.Repos
 	}
-	if g, ok := h.Runs.PendingGate(r.ID); ok {
+	if g, ok := h.Runs.PendingGateDetail(r.ID); ok {
 		gateDTO := gin.H{
 			"runId": g.RunID, "nodeId": g.NodeID, "iteration": g.Iteration, "workflowId": g.WorkflowID, "workflowName": g.WorkflowName,
 			"title": g.Title, "bodyMd": g.BodyMd, "actions": g.Actions, "form": g.Form,
@@ -416,7 +409,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		}
 	}
 	// Same derivation as the run list summary (ListRuns).
-	out["lastActivityAt"] = services.RunLastActivity(r)
+	out["lastActivityAt"] = runmodule.RunLastActivity(r)
 	if cn, ok := h.runCurrentNodes([]models.Run{r})[r.ID]; ok {
 		k := visitKeyOf(cn.ID, cn.Iteration)
 		cn.Task = h.visitTasks(r, states, map[string]bool{k: true})[k]
@@ -430,7 +423,7 @@ func maskedWorkflowDefaults(d *models.WorkflowDefaults) *models.WorkflowDefaults
 		return nil
 	}
 	cp := *d
-	cp.Variables = services.MaskedWorkspaceVars(d.Variables)
+	cp.Variables = workspace.MaskedWorkspaceVars(d.Variables)
 	return &cp
 }
 

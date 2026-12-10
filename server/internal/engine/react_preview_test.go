@@ -3,8 +3,9 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestSetReactPreviewArtifact(t *testing.T) {
@@ -28,7 +29,7 @@ func TestSetReactPreviewArtifact(t *testing.T) {
 	}
 	pinnedTurns := len(conv.Messages)
 
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	if _, err := arts.Save(run.ID, "clarify", "page.html", "html", "<p>v1</p>"); err != nil {
 		t.Fatal(err)
 	}

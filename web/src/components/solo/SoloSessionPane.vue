@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import WorkspaceChangesEntry from '@/components/changes/WorkspaceChangesEntry.vue'
 import ArtifactFileAttachments from '@/components/chat/ArtifactFileAttachments.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
+import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
+import { sandboxInfoToolbarEntry } from '@/components/sandbox/sandboxInfoToolbar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
@@ -22,6 +23,7 @@ import type { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
 import { appendPreviewPick, readPreviewMessage, type AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import ReviewShell from '@/components/run/ReviewShell.vue'
 import { useChatTailScroll } from '@/lib/chat/chatScroll'
+import { resolveComposerWidgets, type ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ContextCommandNotice from '@/components/chat/ContextCommandNotice.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
@@ -30,7 +32,6 @@ import PendingSendQueuePanel, { type PendingQueueRow } from '@/components/run/Pe
 import SoloStartupCard from './SoloStartupCard.vue'
 import SoloLimitModal from './SoloLimitModal.vue'
 import SoloModelSelect from './SoloModelSelect.vue'
-import SandboxInfoButton from '@/components/sandbox/SandboxInfoButton.vue'
 import type { SandboxAction } from '@/lib/sandbox/sandboxDisplayState'
 import ReferenceChip from './ReferenceChip.vue'
 import { api } from '@/lib/api/api'
@@ -159,6 +160,17 @@ async function showOlder() {
   await chat.loadOlder()
   await nextTick()
   if (el) el.scrollTop = el.scrollHeight - fromBottom
+}
+
+// Distance from the top of a scrolled-up transcript at which the next older
+// page starts loading.
+const OLDER_PAGE_THRESHOLD = 400
+
+function onTranscriptScroll() {
+  onScroll()
+  const el = scroller.value
+  if (!el || followBottom.value || !hasOlder.value || loadingOlder.value) return
+  if (el.scrollTop <= OLDER_PAGE_THRESHOLD) void showOlder()
 }
 
 const confirmClose = ref(false)
@@ -472,6 +484,35 @@ async function setKeepAlive(value: boolean) {
   }
 }
 
+const toolbar = computed<ConversationToolbarContext>(() => ({
+  surface: 'solo',
+  widgets: [sandboxInfoToolbarEntry],
+  workspace: !embedded && repos.value.length ? {
+    target: { kind: 'solo', id: props.sessionId },
+    revision: status.value + ':' + sandboxId.value + ':' + (latestChangeTurn.value || ''),
+  } : undefined,
+  sandboxInfo: session.value ? {
+    session: session.value,
+    busy: busy.value,
+    queued: queued.value.length,
+    paused: sandboxPaused.value,
+    waking: sandboxWaking.value,
+    readonly: !!embedded,
+    pending: pendingSandboxAction.value,
+    keepAliveSaving: keepAliveSaving.value,
+    onAction: onSandboxAction,
+    onKeepAlive: setKeepAlive,
+    onRefresh: () => chat.refreshSession(),
+  } : undefined,
+}))
+
+const composerWidgets = computed(() => resolveComposerWidgets({
+  surface: 'solo',
+  workspace: !embedded && repos.value.length && latestChangeTurn.value ? {
+    target: { kind: 'solo', id: props.sessionId, turnId: latestChangeTurn.value },
+  } : undefined,
+}))
+
 function onLimitFreed() {
   limitOpen.value = false
   if (stopped.value) void doResume()
@@ -534,32 +575,13 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       :scope-key="`solo:${props.sessionId}:${session.artifactRunId || 'pending'}`"
       :run-id="session.artifactRunId || ''"
       :run-name="title"
+      :toolbar="toolbar"
       :chat-only="!!embedded"
       split-drawer
       remember-artifact-panel
       :panel-memory-key="`solo:${props.sessionId}`"
       class="solo-workspace min-h-0 min-w-0 flex-1"
     >
-      <template #actions>
-        <WorkspaceChangesEntry
-          v-if="!embedded && repos.length"
-          :target="{ kind: 'solo', id: props.sessionId }"
-          :revision="status + ':' + sandboxId + ':' + (latestChangeTurn || '')"
-        />
-        <SandboxInfoButton
-          :session="session"
-          :busy="busy"
-          :queued="queued.length"
-          :paused="sandboxPaused"
-          :waking="sandboxWaking"
-          :readonly="!!embedded"
-          :pending="pendingSandboxAction"
-          :keep-alive-saving="keepAliveSaving"
-          @action="onSandboxAction"
-          @keep-alive="setKeepAlive"
-          @refresh="chat.refreshSession()"
-        />
-      </template>
       <template #stage>
         <ReactArtifactStage
           :artifacts="resources?.artifacts || []"
@@ -594,7 +616,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         @navigate="onMessageNavigate"
         @load-earlier="showOlder"
       />
-      <div ref="scroller" class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto" data-testid="solo-transcript" @scroll.passive="onScroll">
+      <div ref="scroller" class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto" data-testid="solo-transcript" @scroll.passive="onTranscriptScroll">
         <div class="chat-pane-column space-y-6">
           <div v-if="hasOlder" class="flex justify-center">
             <AppButton size="sm" variant="ghost" icon="arrow-up" :loading="loadingOlder" data-testid="solo-load-older" @click="showOlder">
@@ -757,10 +779,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
           <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.solo.pausedStage.saving') }}</p>
           <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="solo-model-invalid-notice">{{ t('pages.solo.modelSelect.unavailableSelection') }}</p>
           <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-[12px] text-txt2" role="status" data-testid="solo-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailed') }}</p>
-          <WorkspaceChangesEntry
-            v-if="!embedded && repos.length && latestChangeTurn"
-            :target="{ kind: 'solo', id: props.sessionId, turnId: latestChangeTurn }"
-          />
+          <component :is="widget.component" v-for="widget in composerWidgets" :key="widget.id" v-bind="widget.props" />
           <ChatComposer
             :draft="draft"
             :command-skills="session.skills || []"

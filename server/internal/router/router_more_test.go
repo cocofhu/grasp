@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/shutdown"
 
@@ -42,7 +43,7 @@ func TestDrainMiddleware(t *testing.T) {
 	coord := shutdown.New(30 * time.Second)
 	coord.BeginDraining()
 	h := &handlers.Handlers{Shutdown: coord}
-	r := New(h)
+	r := New(h, config.GetConfig)
 
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/workflows", nil))
@@ -75,7 +76,7 @@ func TestDrainMiddleware(t *testing.T) {
 
 func TestNewLive(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	r := New(&handlers.Handlers{})
+	r := New(&handlers.Handlers{}, config.GetConfig)
 	for _, path := range []string{"/api/live"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -86,7 +87,7 @@ func TestNewLive(t *testing.T) {
 }
 
 func TestWorkspacePagesCannotBeFramed(t *testing.T) {
-	r := New(&handlers.Handlers{})
+	r := New(&handlers.Handlers{}, config.GetConfig)
 	for _, path := range []string{"/", "/dashboard", "/settings/credentials"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -111,7 +112,7 @@ func TestWorkspaceFramingCanBeAllowedForConfiguredOrigins(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
-	r := New(&handlers.Handlers{FrameAncestors: []string{"https://portal.example"}})
+	r := New(&handlers.Handlers{FrameAncestors: []string{"https://portal.example"}}, config.GetConfig)
 	for _, path := range []string{"/", "/dashboard"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -188,7 +189,7 @@ func TestPublicGateMiddlewareHeadersAndPreflight(t *testing.T) {
 
 func TestRetiredGatePathsAre404WithoutWildcardCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	r := New(&handlers.Handlers{})
+	r := New(&handlers.Handlers{}, config.GetConfig)
 	paths := []struct{ method, path string }{
 		{http.MethodGet, "/api/gates"},
 		{http.MethodGet, "/api/gates?wf=wf-1&tag=urgent"},
@@ -220,7 +221,7 @@ func TestRetiredGatePathsAre404WithoutWildcardCORS(t *testing.T) {
 
 func TestPublicGateQueuePreflight(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	r := New(&handlers.Handlers{})
+	r := New(&handlers.Handlers{}, config.GetConfig)
 	for _, path := range []string{
 		"/public/approvals/queue/remove",
 		"/public/approvals/queue/reorder",

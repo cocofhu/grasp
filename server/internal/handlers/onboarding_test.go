@@ -9,10 +9,20 @@ import (
 	"strings"
 	"testing"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/lang"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
+
 	"github.com/cocofhu/grasp/internal/crypto"
+	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/onboarding"
+	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 )
 
 func setSecretsKey(t *testing.T) {
@@ -56,11 +66,11 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("non-default bootstrap: %d %s", w.Code, w.Body.String())
 	}
-	var otherRes services.OnboardingBootstrapResult
+	var otherRes onboardingapi.OnboardingBootstrapResult
 	if err := json.Unmarshal(w.Body.Bytes(), &otherRes); err != nil {
 		t.Fatal(err)
 	}
-	if len(otherRes.AgentIDs) != len(services.OnboardingAgentNames) {
+	if len(otherRes.AgentIDs) != len(agentcatalog.CanonicalOnboardingNames(lang.ZH)) {
 		t.Fatalf("non-default agents: %+v", otherRes)
 	}
 	for _, id := range otherRes.AgentIDs {
@@ -75,11 +85,11 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("bootstrap: %d %s", w.Code, w.Body.String())
 	}
-	var res services.OnboardingBootstrapResult
+	var res onboardingapi.OnboardingBootstrapResult
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.AgentIDs) != len(services.OnboardingAgentNames) || res.WorkflowID == "" || !res.Published {
+	if len(res.AgentIDs) != len(agentcatalog.CanonicalOnboardingNames(lang.ZH)) || res.WorkflowID == "" || !res.Published {
 		t.Fatalf("bad result: %+v", res)
 	}
 
@@ -89,7 +99,7 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("second: %d %s", w.Code, w.Body.String())
 	}
-	var res2 services.OnboardingBootstrapResult
+	var res2 onboardingapi.OnboardingBootstrapResult
 	_ = json.Unmarshal(w.Body.Bytes(), &res2)
 	if res2.WorkflowID != res.WorkflowID {
 		t.Fatalf("workflow id changed")
@@ -99,7 +109,7 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("list wf: %d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), services.OnboardingWorkflowName) {
+	if !strings.Contains(w.Body.String(), onboarding.OnboardingWorkflowName) {
 		t.Fatalf("workflow missing in list: %s", w.Body.String())
 	}
 }
@@ -115,11 +125,11 @@ func TestCreateWorkflowFromBaselineAPI(t *testing.T) {
 		t.Fatalf("bootstrap: %d %s", w.Code, w.Body.String())
 	}
 
-	app, err := hn.h.Onboarding.Projects.Create(services.ProjectInput{Name: "app", RepoURL: "https://github.com/acme/app.git"}, "")
+	app, err := hn.onboardingProjects.Create(projectapi.Input{Name: "app", RepoURL: "https://github.com/acme/app.git"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := hn.h.Onboarding.Projects.Create(services.ProjectInput{Name: "api", RepoURL: "https://github.com/acme/api.git"}, "")
+	api, err := hn.onboardingProjects.Create(projectapi.Input{Name: "api", RepoURL: "https://github.com/acme/api.git"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +145,7 @@ func TestCreateWorkflowFromBaselineAPI(t *testing.T) {
 	if w := hn.do("POST", "/api/workflows/from-baseline", map[string]any{
 		"name":  "　 ",
 		"repos": []map[string]any{{"projectId": app.ID}},
-	}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), services.ErrEmptyWorkflowName.Error()) {
+	}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), workflowapi.ErrEmptyWorkflowName.Error()) {
 		t.Fatalf("empty name: %d %s", w.Code, w.Body.String())
 	}
 
@@ -202,12 +212,12 @@ func TestCreateWorkflowFromBaselineAPI(t *testing.T) {
 		"name":  "Requirements pipeline",
 		"repos": []map[string]any{{"projectId": app.ID}},
 	})
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), services.ErrWorkflowNameExists.Error()) {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), workflowapi.ErrWorkflowNameExists.Error()) {
 		t.Fatalf("duplicate workflow name not rejected: %d %s", w.Code, w.Body.String())
 	}
 
 	w = hn.do("GET", "/api/workflows", nil)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), services.OnboardingWorkflowName) {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), onboarding.OnboardingWorkflowName) {
 		t.Fatalf("default workflow was overwritten: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -216,7 +226,7 @@ func TestBootstrapPutsGitCredentialOnTheRepository(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
 	seedOnboardingModel(t, hn)
-	credential, err := hn.h.Onboarding.Credentials.Create(services.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "GitHub", EnvKey: "GITHUB_TOKEN", Value: "test-github-key"})
+	credential, err := hn.onboardingCredentials.Create(credentialapi.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "GitHub", EnvKey: "GITHUB_TOKEN", Value: "test-github-key"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,11 +240,11 @@ func TestBootstrapPutsGitCredentialOnTheRepository(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("bootstrap: %d %s", w.Code, w.Body)
 	}
-	var result services.OnboardingBootstrapResult
+	var result onboardingapi.OnboardingBootstrapResult
 	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	projects, err := hn.h.Onboarding.Projects.List()
+	projects, err := hn.onboardingProjects.List()
 	if err != nil || len(projects) != 1 || projects[0].CredentialID != credential.ID || projects[0].CommitEmail != "ada@example.com" {
 		t.Fatalf("repository = %+v, %v", projects, err)
 	}
@@ -255,16 +265,16 @@ func TestBootstrapPutsGitCredentialOnTheRepository(t *testing.T) {
 
 func seedOnboardingModel(t *testing.T, hn *harness) {
 	t.Helper()
-	credential, err := hn.h.Onboarding.Credentials.Create(services.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor onboarding", Value: "test-key"})
+	credential, err := hn.onboardingCredentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor onboarding", Value: "test-key"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := models.ModelConfiguration(modelrouting.Configuration{ID: "model-onboarding", Name: "Cursor model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: credential.ID, ModelID: "composer-2.5"}})
+	row := modelconfigtest.Configuration(modelrouting.Configuration{ID: "model-onboarding", Name: "Cursor model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: credential.ID, ModelID: "composer-2.5"}})
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	hn.h.Agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := services.NewModelConnectionService(hn.db).Resolve(backend, *binding)
+	hn.agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
+		_, err := modelconfig.NewConnections(hn.db).Resolve(backend, *binding)
 		return err
 	})
 }

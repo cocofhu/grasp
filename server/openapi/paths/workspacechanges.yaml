@@ -1,0 +1,130 @@
+/runs/{id}/changes:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+  get:
+    operationId: listRunWorkspaceChanges
+    tags: [workspacechanges]
+    summary: List workspace changes for a run
+    security:
+      - {WorkspaceSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesNodeIDQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesIterationQuery'}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerRunMissing'}
+      '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
+/runs/{id}/changes/refresh:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+  post:
+    operationId: refreshRunWorkspaceChanges
+    tags: [workspacechanges]
+    summary: Refresh workspace changes for a run
+    security:
+      - {WorkspaceSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesNodeIDQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesIterationQuery'}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerRunMissing'}
+      '409': {$ref: '#/components/responses/WorkspaceChangesRefreshBlocked'}
+      '503': {$ref: '#/components/responses/WorkspaceChangesRefreshUnavailable'}
+/runs/{id}/changes/{snapshotId}/files/{fileId}:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+    - {$ref: '#/components/parameters/WorkspaceChangesSnapshotID'}
+    - {$ref: '#/components/parameters/WorkspaceChangesFileID'}
+  get:
+    operationId: getRunWorkspaceChangeFile
+    tags: [workspacechanges]
+    summary: Read a snapshot's file change for a run
+    security:
+      - {WorkspaceSession: []}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesFileResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: Missing or inaccessible owner (run_not_found), snapshot, or file (workspace_change_not_found).
+        headers:
+          Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+            example: {code: workspace_change_not_found, message: workspace change not found, error: workspace change not found}
+      '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
+/solo/sessions/{id}/changes:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+  get:
+    operationId: listSoloWorkspaceChanges
+    tags: [workspacechanges]
+    summary: List workspace changes for an owned Solo session
+    security:
+      - {WorkspaceSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerSoloMissing'}
+      '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
+/solo/sessions/{id}/changes/refresh:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+  post:
+    operationId: refreshSoloWorkspaceChanges
+    tags: [workspacechanges]
+    summary: Refresh workspace changes for an owned Solo session
+    security:
+      - {WorkspaceSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
+      - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerSoloMissing'}
+      '409': {$ref: '#/components/responses/WorkspaceChangesRefreshBlocked'}
+      '503': {$ref: '#/components/responses/WorkspaceChangesRefreshUnavailable'}
+/solo/sessions/{id}/changes/{snapshotId}/files/{fileId}:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+    - {$ref: '#/components/parameters/WorkspaceChangesSnapshotID'}
+    - {$ref: '#/components/parameters/WorkspaceChangesFileID'}
+  get:
+    operationId: getSoloWorkspaceChangeFile
+    tags: [workspacechanges]
+    summary: Read a snapshot's file change for an owned Solo session
+    security:
+      - {WorkspaceSession: []}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesFileResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: Missing or inaccessible owner (session_not_found), snapshot, or file (workspace_change_not_found).
+        headers:
+          Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+            example: {code: workspace_change_not_found, message: workspace change not found, error: workspace change not found}
+      '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}

@@ -15,18 +15,19 @@ import (
 )
 
 func TestBoundedImportDoesNotPublishOversizeOrFailedInput(t *testing.T) {
-	s, err := filestore.New(t.TempDir())
+	root := t.TempDir()
+	s, err := filestore.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err = s.PutBounded(context.Background(), strings.NewReader("12345"), filestore.Binary, 4); err == nil {
 		t.Fatal("oversize accepted")
 	}
-	files, err := filepath.Glob(filepath.Join(s.Root, "sha256", "*", "*"))
+	files, err := filepath.Glob(filepath.Join(root, "sha256", "*", "*"))
 	if err != nil || len(files) != 0 {
 		t.Fatalf("published=%v err=%v", files, err)
 	}
-	files, _ = filepath.Glob(filepath.Join(s.Root, "tmp", "*"))
+	files, _ = filepath.Glob(filepath.Join(root, "tmp", "*"))
 	if len(files) != 0 {
 		t.Fatalf("temporary files leaked: %v", files)
 	}
@@ -103,7 +104,7 @@ func TestReferencesSurviveRestartAndCannotBeInjectedByImageInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := f.Name()
+	name := sharedPayloadPath(t, root, ref)
 	_ = f.Close()
 	_ = os.Remove(name)
 	if err := db.Take(&got, "id = ?", "text").Error; err == nil {

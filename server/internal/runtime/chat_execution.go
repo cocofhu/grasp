@@ -4,8 +4,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // executionForEnvironment reads only the already resolved launch environment.
@@ -14,7 +15,7 @@ import (
 func (c *acpProvider) executionForEnvironment(req NodeReq, env map[string]string) *models.ChatExecution {
 	backend := c.backend
 	if envBackend := strings.TrimSpace(env["AGENT_PROVIDER"]); envBackend != "" {
-		backend = models.AcpBackend(envBackend)
+		backend = clicatalog.Backend(envBackend)
 	}
 	return &models.ChatExecution{
 		AgentName: models.AgentProfile(req.Config), Backend: backend,

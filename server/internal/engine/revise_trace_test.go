@@ -7,10 +7,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -21,23 +34,24 @@ import (
 // RunHistory can be exercised too.
 func setupRecEngine(t *testing.T, g models.Graph, fp *fakeProvider) (*Engine, *gorm.DB, *mcp.Host) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	wf := models.WorkflowDef{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
-	host.SetHistoryProvider(services.NewRunService(db))
+	host.SetHistoryProvider(runmodule.New(db))
 	fp.host = host
 	fp.recordCalls = true
-	eng := New(db, fp, host, arts, 5)
+	eng := New(db, fp, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	cleanupEngineDB(t, eng, db)
 	return eng, db, host
 }

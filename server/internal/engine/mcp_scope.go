@@ -14,6 +14,7 @@ func (e *Engine) runScope(runID string) (string, bool, bool) {
 	switch run.Status {
 	case models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 		return run.McpToken, true, true
+	case models.RunStatusUnknown, models.RunStatusCompleted, models.RunStatusFailed, models.RunStatusCancelled:
 	}
 	return run.McpToken, false, true
 }

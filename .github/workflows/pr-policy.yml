@@ -1,0 +1,63 @@
+name: PR policy
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check PR policy
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_CANDIDATE: ${{ github.sha }}
+        run: |
+          git cat-file -e "${PR_BASE}^{commit}"
+          policy_ref="$PR_BASE"
+          if ! git cat-file -e "${PR_BASE}:.github/pr-policy.json" 2>/dev/null; then
+            # The PR that first brings the policy to a base branch is checked
+            # with its own policy; it changes protected paths, so it needs the label.
+            echo "PR policy bootstraps from the PR head: ${PR_BASE_REF} has no policy yet." | tee -a "$GITHUB_STEP_SUMMARY"
+            policy_ref="$PR_HEAD"
+          fi
+          policy_file="$(mktemp)"
+          trap 'rm -f -- "$policy_file"' EXIT
+          git show "${policy_ref}:.github/scripts/pr_policy.py" > "$policy_file"
+          python3 -I "$policy_file" --event "$GITHUB_EVENT_PATH" --policy-ref "$policy_ref" --candidate "$PR_CANDIDATE"
+
+      - name: Check OpenAPI compatibility (oasdiff)
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_CANDIDATE: ${{ github.sha }}
+          OASDIFF_ARCH_EXCEPTION: ${{ contains(github.event.pull_request.labels.*.name, 'arch-exception') }}
+        run: |
+          oasdiff_ref="$PR_BASE"
+          if ! git cat-file -e "${oasdiff_ref}:.github/scripts/oasdiff.sh" 2>/dev/null; then
+            # Run the new checker when it is first registered on this base branch.
+            oasdiff_ref="$PR_CANDIDATE"
+          fi
+          tools_dir="$(mktemp -d)"
+          trap 'rm -r -- "$tools_dir"' EXIT
+          git show "${oasdiff_ref}:.github/scripts/oasdiff.sh" > "$tools_dir/oasdiff.sh"
+          git show "${oasdiff_ref}:.github/scripts/retry-network.sh" > "$tools_dir/retry-network.sh"
+          if git cat-file -e "${oasdiff_ref}:.github/scripts/oasdiff-connect.py" 2>/dev/null; then
+            git show "${oasdiff_ref}:.github/scripts/oasdiff-connect.py" > "$tools_dir/oasdiff-connect.py"
+          fi
+          bash "$tools_dir/oasdiff.sh" "$PR_BASE" "$PR_CANDIDATE"

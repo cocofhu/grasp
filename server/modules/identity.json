@@ -1,0 +1,29 @@
+{
+  "layer": "domain",
+  "context": "平台通用",
+  "summary": "安装、账户、会话与认证密钥",
+  "paths": [
+    "internal/identity",
+    "internal/identity/api",
+    "internal/identity/fixtures",
+    "internal/identity/internal/accountname",
+    "internal/identity/internal/authcore",
+    "internal/identity/internal/keys",
+    "internal/identity/internal/store",
+    "internal/identity/schema"
+  ],
+  "routes": [
+    "/api/admin/accounts",
+    "/api/auth",
+    "/api/me/ssh-keys",
+    "/api/workflows/:id/api-keys"
+  ],
+  "tables": [
+    "Account",
+    "Installation",
+    "Session",
+    "UserSSHKey",
+    "WorkflowAPIKey"
+  ],
+  "deps": []
+}

@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
@@ -35,7 +35,7 @@ func (h *Handlers) PublicAppPreviewImage(c *gin.Context) {
 	}
 	id := c.Param("messageId")
 	var images []models.PromptImage
-	if sb.Purpose == models.SandboxPurposeSolo {
+	if sb.Solo {
 		if h.Solo != nil {
 			images = h.Solo.PreviewMessageAttachments(sb.ThreadID, id)
 		}

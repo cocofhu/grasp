@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -13,6 +14,7 @@ import (
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 )
 
 // EnvEntry is one run-scoped sandbox OS environment variable (key/value + secret flag).
@@ -23,46 +25,7 @@ type EnvEntry struct {
 	Secret bool   `json:"secret,omitempty"`
 }
 
-// WorkspaceVariable is a workflow default variable definition (vars.* namespace).
-// Shape aligns with Variable, plus an optional Secret flag for read masking.
-type WorkspaceVariable struct {
-	Name     string       `json:"name"`
-	Type     VariableType `json:"type"` // string | paragraph | number | bool | select
-	Value    any          `json:"value,omitempty"`
-	Desc     string       `json:"desc,omitempty"`
-	Ask      bool         `json:"ask,omitempty"`
-	Required bool         `json:"required,omitempty"`
-	Editable bool         `json:"editable,omitempty"`
-	Options  string       `json:"options,omitempty"`
-	Secret   bool         `json:"secret,omitempty"`
-}
-
-// Credential is a workspace secret managed from the settings UI.
-// ValueEnc is AES-GCM ciphertext and is never serialized to API responses.
-// Hash-based credentials (workflow keys) keep their existing
-// dedicated models; this model is for reusable runtime secrets.
-type Credential struct {
-	ID             string               `gorm:"primaryKey" json:"id"`
-	Purpose        CredentialPurpose    `gorm:"index" json:"purpose,omitempty"`
-	Issuer         string               `json:"issuer,omitempty"`
-	ToolID         string               `json:"toolId,omitempty"`
-	SecretKind     CredentialSecretKind `json:"secretKind,omitempty"`
-	Host           string               `json:"host,omitempty"`
-	SecretRevision uint64               `json:"secretRevision"`
-	Type           CredentialType       `json:"type"` // ai | git | ssh | mcp | custom | workflow
-	Provider       string               `json:"provider,omitempty"`
-	Name           string               `json:"name"`
-	Target         string               `json:"target,omitempty"`
-	EnvKey         string               `gorm:"index" json:"envKey,omitempty"`
-	ValueEnc       string               `json:"-"`
-	KnownHosts     string               `gorm:"type:text" json:"knownHosts,omitempty"` // public OpenSSH known_hosts of an SSH key (purpose=ssh only)
-	BuiltinSlot    string               `json:"-"`
-	Metadata       map[string]any       `gorm:"serializer:json" json:"metadata,omitempty"`
-	Enabled        bool                 `json:"enabled"`
-	RevokedAt      *time.Time           `json:"revokedAt,omitempty"`
-	CreatedAt      time.Time            `json:"createdAt"`
-	UpdatedAt      time.Time            `json:"updatedAt"`
-}
+type WorkspaceVariable = workflowgraph.WorkspaceVariable
 
 // Workspace is a workspace that owns workflows. Credential is the workspace secret store; shared Agent
 // env holds non-secret sandbox env. Run.SandboxEnv is the per-run snapshot for
@@ -79,63 +42,7 @@ type Workspace struct {
 	UpdatedAt               time.Time `json:"updatedAt"`
 }
 
-// WorkflowDef is the editable workflow head. Graph/Name/Description always
-// equal the WorkflowVersion row numbered Version (the latest save).
-type WorkflowDefaults struct {
-	Variables []WorkspaceVariable `json:"variables"`
-	// Repos are the repositories bound to the workflow, in clone order. A run
-	// takes all of them unless the launcher picks a subset.
-	Repos []RepoChoice `json:"repos,omitempty"`
-}
-
-type WorkflowDef struct {
-	Defaults    *WorkflowDefaults `gorm:"serializer:json" json:"defaults,omitempty"`
-	ID          string            `gorm:"primaryKey" json:"id"`
-	Name        string            `gorm:"size:191;uniqueIndex:idx_wf_name" json:"name"`
-	Description string            `json:"description"`
-	// Version is the latest saved WorkflowVersion number.
-	Version int `json:"version"`
-	// PublishedVersion is the version /v1 API runs execute; 0 = never published.
-	PublishedVersion int  `gorm:"default:0" json:"publishedVersion"`
-	NeedsRepo        bool `json:"needsRepo"`
-	// ShowOnHome gates Home cards + Home workflow search.
-	ShowOnHome bool       `json:"showOnHome"`
-	Graph      Graph      `gorm:"serializer:json" json:"-"`
-	CreatedAt  time.Time  `json:"-"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
-	LastRunAt  *time.Time `json:"lastRunAt,omitempty"`
-}
-
-// Workflow status values derived by WorkflowDef.Status.
-const (
-	WorkflowStatusDraft     = "draft"
-	WorkflowStatusPublished = "published"
-)
-
-// Status is published when the latest saved version is the published one.
-func (w WorkflowDef) Status() string {
-	if w.PublishedVersion > 0 && w.PublishedVersion == w.Version {
-		return WorkflowStatusPublished
-	}
-	return WorkflowStatusDraft
-}
-
-// WorkflowVersion is one immutable saved revision of a workflow. Every save
-// with changed content appends Version+1; publishing stamps PublishedAt.
-type WorkflowVersion struct {
-	ID          uint   `gorm:"primaryKey" json:"-"`
-	WorkflowID  string `gorm:"index;uniqueIndex:idx_wf_version" json:"workflowId"`
-	Version     int    `gorm:"uniqueIndex:idx_wf_version" json:"version"`
-	Graph       Graph  `gorm:"serializer:json" json:"-"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	NodeCount   int    `gorm:"default:0" json:"nodeCount"`
-	// Source is save | restore | import.
-	Source       VersionSource `json:"source"`
-	RestoredFrom *int          `json:"restoredFrom,omitempty"`
-	CreatedAt    time.Time     `json:"createdAt"`
-	PublishedAt  *time.Time    `json:"publishedAt,omitempty"`
-}
+type WorkflowDefaults = workflowgraph.WorkflowDefaults
 
 // Run is one workflow execution (FSM instance).
 type Run struct {
@@ -526,6 +433,13 @@ func (c ReactConversation) Turns() []ReactMessage {
 	}
 	return c.Messages
 }
+
+const (
+	// ContextCommandNew starts a new context in the current conversation.
+	ContextCommandNew = "new"
+	// ContextCommandCompact schedules compaction of the current context.
+	ContextCommandCompact = "compact"
+)
 
 // ReactMessage is one turn in a react conversation.
 type ReactMessage struct {
@@ -957,32 +871,10 @@ type SandboxLog struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// Session is a server-side login session bound to an account revision.
-type Session struct {
-	ID             string    `gorm:"size:64;primaryKey" json:"-"` // Digest of the bearer token.
-	Username       string    `gorm:"size:32;not null;index" json:"username"`
-	AccountVersion uint64    `gorm:"not null" json:"-"`
-	ExpiresAt      time.Time `gorm:"not null;index" json:"expiresAt"`
-	CreatedAt      time.Time `json:"createdAt"`
-}
-
-// WorkflowAPIKey is a per-workflow external API credential. Plaintext is shown
-// only once at creation; only KeyHash is persisted (bcrypt). Revoked keys
-// (RevokedAt set) are rejected immediately.
-type WorkflowAPIKey struct {
-	ID         string     `gorm:"primaryKey" json:"id"`
-	WorkflowID string     `gorm:"index" json:"workflowId"`
-	Name       string     `json:"name"`
-	KeyPrefix  string     `json:"keyPrefix"` // masked display suffix (last 4 chars)
-	KeyHash    string     `json:"-"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
-}
-
 // Setting is a single UI-editable platform knob (key/value), forming a DB
 // override layer above the read-only config file. Value is a JSON-encoded
 // scalar so ints/bools/strings share one table. Only a small fixed set of keys
-// is used (platform scheduling params); see services.SettingsService.
+// is used (platform scheduling params); see workspace.SettingsService.
 type Setting struct {
 	Key       string    `gorm:"primaryKey" json:"key"`
 	Value     string    `json:"value"`
@@ -1039,34 +931,25 @@ type PreviewIssue struct {
 	CreatedAt    time.Time          `json:"createdAt"`
 }
 
-// AllModels lists every table for AutoMigrate.
-func AllModels() []any {
-	return []any{
+// AllModels lists all tables in their original migration order.
+func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, projectTables, workflowTables, runReferenceTables, sandboxTables, soloTables []any, liveSession any) []any {
+	return slices.Concat([]any{
 		&Workspace{},
-		&WorkflowDef{}, &WorkflowVersion{}, &Run{}, &StateRun{},
-		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{}, &RunReference{},
-		&Sandbox{}, &SandboxLog{}, &Setting{}, &Installation{}, &Account{}, &Session{}, &WorkflowAPIKey{},
-		&WorkspaceChangeBaseline{}, &WorkspaceChangeSnapshot{}, &WorkspaceChangeContent{}, &WorkspaceChangeGarbage{},
+	}, workflowTables, []any{
+		&Run{}, &StateRun{},
+		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{},
+	}, runReferenceTables, sandboxTables, []any{
+		&Setting{},
+	}, identityTables, workspaceChangeTables, []any{
 		&RunPreviewPort{}, &PreviewIssue{},
 		&AuditEvent{},
-		&Credential{},
-		&ModelConnection{},
-		&ModelConfiguration{},
-		&GateShareLink{},
-		&GateShareVisitorConversation{},
-		&GateShareNonce{},
-		&GateSharePreviewTicket{},
-		&EmbedTicket{},
-		&EmbedSession{},
+	}, credentialTables, modelconfigTables, shareTables, []any{
 		&NotificationRead{},
 		&NotificationBaseline{},
-		&LiveSession{},
-		&TokenUsageEvent{},
-		&TokenUsageReport{},
-		&Project{}, &SoloSession{}, &SoloMessage{},
+		liveSession,
+	}, ledgerTables, projectTables, soloTables, []any{
 		&ChatPendingTurn{},
-		&UserSSHKey{},
-	}
+	}, sshKeyTables)
 }
 
 // WorkspaceID is the primary key of the singleton workspace row.

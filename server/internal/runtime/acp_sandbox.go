@@ -9,11 +9,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
 )
 
@@ -397,7 +398,7 @@ func (c *acpProvider) discardSandbox(ctx context.Context, req NodeReq, sb *sandb
 func (c *acpProvider) openSandbox(ctx context.Context, req NodeReq) (*sandbox.Sandbox, *sandbox.ACPClient, string, error) {
 	if c.shared != nil {
 		if sb, acp, home, handled, err := c.openSharedSandbox(ctx, req); handled {
-			req.workspaceTurn.capture(ctx, sb)
+			req.workspaceTurn.Attach(ctx, sb)
 			return sb, acp, home, err
 		}
 	}
@@ -439,8 +440,8 @@ func (c *acpProvider) openNodeSandbox(ctx context.Context, req NodeReq) (*sandbo
 		removeHome(home)
 		return nil, nil, "", spec, fmt.Errorf("%w: acp not ready: %v", errSandboxSetup, err)
 	}
-	c.opts.WorkspaceChanges.Initialize(ctx, sb, workspaceChangeScope(req, sb.Name))
-	req.workspaceTurn.capture(ctx, sb)
+	c.opts.WorkspaceChanges.For(sb).Initialize(ctx, workspaceChangeScope(req, sb.Name))
+	req.workspaceTurn.Attach(ctx, sb)
 	acp := c.runSession(sb, req).
 		WithBridgeModel(spec.Env["ACP_BRIDGE_MODEL"]).
 		WithExecution(c.executionForEnvironment(req, spec.Env))
@@ -611,7 +612,7 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 
 	layout := c.agentLayout(profile, agentCfg)
 	env["CONFIG_ROOT"] = layout.ConfigRoot
-	if backend == models.AcpBackendCodex {
+	if backend == clicatalog.BackendCodex {
 		env["CODEX_HOME"] = layout.ConfigRoot
 	}
 
@@ -624,7 +625,7 @@ func (c *acpProvider) spec(req NodeReq) (sandbox.Spec, error) {
 		removeHome(home)
 		return sandbox.Spec{}, err
 	}
-	if backend == models.AcpBackendCodex && env[EnvModelConnection] != "" {
+	if backend == clicatalog.BackendCodex && env[EnvModelConnection] != "" {
 		codexConnectionRuns.Store(c.codexHubKey(req), true)
 	}
 	spec := sandbox.Spec{

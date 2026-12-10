@@ -6,7 +6,12 @@ import { useI18n } from 'vue-i18n'
 import { isAbortError } from '@/lib/run/liveLogRehydrate'
 import { useReviewAnnotate } from '@/lib/inbox/reviewAnnotate'
 import type { ReactAnnotation } from '@/lib/shared/types'
-import { isImagePreviewArtifact, resolveArtifactPreviewBranch } from '@/components/run/artifactPreviewBranch'
+import {
+  emptyArtifactPreview,
+  isImagePreviewArtifact,
+  isMediaPreviewKind,
+  resolveArtifactPreview,
+} from '@/lib/run/artifactPreviewRegistry'
 import {
   artifactFingerprint,
   isHistoricalStageArtifact,
@@ -89,6 +94,7 @@ const copying = ref(false)
 const structuredMode = ref<'structured' | 'raw'>('structured')
 let contentLoadGen = 0
 let contentLoadAbort: AbortController | null = null
+let imageLoadAbort: AbortController | null = null
 /** Raw API content only — never store highlighted HTML here. */
 const contentCache = ref<Record<string, string>>({})
 
@@ -145,7 +151,7 @@ const currentChipLabel = computed(() => {
 async function selectVersion(choice: ArtifactVersionChoice) {
   if (!choice.available) return
   const a = props.artifact
-  if (a && !choice.latest && !['video', 'audio', 'pdf', 'file'].includes(versions.resolveVersionedArtifact(a, choice).kind)) {
+  if (a && !choice.latest && !isMediaPreviewKind(versions.resolveVersionedArtifact(a, choice).kind)) {
     try {
       await versions.ensureVersionContent(a.id, choice.revision)
     } catch {
@@ -185,15 +191,17 @@ const jsonState = computed(() => {
 })
 
 /** Reserved structured JSON (any scope). Shared by inline preview and zoom modal. */
-const previewBranch = computed(() => {
+const preview = computed(() => {
   const a = displayArtifact.value
-  if (!a) return { kind: 'empty' as const }
-  return resolveArtifactPreviewBranch({
+  if (!a) return emptyArtifactPreview
+  return resolveArtifactPreview({
     name: a.name,
     kind: a.kind,
     content: activeContent.value,
   })
 })
+const previewBranch = computed(() => preview.value.branch)
+const previewComponent = computed(() => preview.value.component)
 
 const isStructuredPreview = computed(() => previewBranch.value.kind === 'structured')
 
@@ -261,8 +269,14 @@ function revokeImageBlob() {
   }
 }
 
+function abortImageDownload() {
+  imageLoadAbort?.abort()
+  imageLoadAbort = null
+}
+
 function resetImageDownloadState() {
   imageLoadGen++
+  abortImageDownload()
   revokeImageBlob()
   imageSrc.value = null
   imageDownloadError.value = false
@@ -272,6 +286,9 @@ function resetImageDownloadState() {
 async function loadImageDownload(a: Artifact) {
   imageLoadGen++
   const gen = imageLoadGen
+  abortImageDownload()
+  const abort = new AbortController()
+  imageLoadAbort = abort
   revokeImageBlob()
   imageSrc.value = null
   imageDownloadError.value = false
@@ -279,7 +296,7 @@ async function loadImageDownload(a: Artifact) {
   try {
     let blob: Blob
     if (props.shareToken) {
-      const full = await publicGateApi.artifactContent(props.shareToken, a.name)
+      const full = await publicGateApi.artifactContent(props.shareToken, a.name, abort.signal)
       const raw = full.content ?? ''
       const binary = atob(raw.replace(/\s/g, ''))
       const bytes = new Uint8Array(binary.length)
@@ -287,7 +304,7 @@ async function loadImageDownload(a: Artifact) {
       blob = new Blob([bytes], { type: a.kind === 'image' ? 'image/png' : 'application/octet-stream' })
     } else {
       const url = viewingHistorical.value ? api.artifactDownloadUrl(a.id, selectedChoice.value!.revision) : api.artifactDownloadUrl(a.id)
-      const res = await fetch(url, { credentials: 'include' })
+      const res = await fetch(url, { credentials: 'include', signal: abort.signal })
       if (!res.ok) throw new Error(String(res.status))
       blob = await res.blob()
     }
@@ -298,7 +315,10 @@ async function loadImageDownload(a: Artifact) {
   } catch {
     if (gen === imageLoadGen) imageDownloadError.value = true
   } finally {
-    if (gen === imageLoadGen) imageDownloadLoading.value = false
+    if (gen === imageLoadGen) {
+      imageDownloadLoading.value = false
+      imageLoadAbort = null
+    }
   }
 }
 
@@ -313,7 +333,7 @@ function handleImageLoadError() {
 }
 
 async function loadContent(a: Artifact, opts?: { force?: boolean; silent?: boolean }) {
-  if (['video', 'audio', 'pdf', 'file'].includes(a.kind)) { loading.value = false; loadErr.value = ''; return }
+  if (isMediaPreviewKind(a.kind)) { loading.value = false; loadErr.value = ''; return }
   if (!opts?.force && contentCache.value[a.id] !== undefined) return
   if (typeof a.content === 'string') {
     contentCache.value[a.id] = a.content
@@ -494,6 +514,7 @@ onBeforeUnmount(() => {
   contentLoadAbort = null
   contentLoadGen++
   imageLoadGen++
+  abortImageDownload()
   revokeImageBlob()
 })
 
@@ -530,6 +551,7 @@ onBeforeUnmount(() => {
   activeIsHtml,
   jsonState,
   previewBranch,
+  previewComponent,
   isStructuredPreview,
   showStructuredUi,
   showRawJson,

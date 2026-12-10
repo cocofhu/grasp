@@ -203,20 +203,28 @@ RUN npm install -g yarn pnpm typescript ts-node
 # 缺失时桌面照常、只是没有声音。
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 ENV PLAYWRIGHT_VERSION=1.61.1
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      fonts-noto-cjk \
-      fonts-liberation \
-      fonts-noto-color-emoji \
-      fontconfig \
-      xvfb \
-      x11vnc \
-      websockify \
-      socat \
-      pulseaudio \
-      pulseaudio-utils \
-    && npx --yes playwright@${PLAYWRIGHT_VERSION} install --with-deps chromium \
-    && fc-cache -f \
-    && rm -rf /var/lib/apt/lists/* /root/.npm
+# playwright --with-deps 也用 apt 装 Chromium 依赖；安全源替换旧版本包时会短暂 404，
+# 与上面各层一样重试并重新 apt-get update。
+RUN set -eu; \
+    ok=0; \
+    for i in 1 2 3 4 5; do \
+      if apt-get update && apt-get install -y --no-install-recommends \
+        fonts-noto-cjk \
+        fonts-liberation \
+        fonts-noto-color-emoji \
+        fontconfig \
+        xvfb \
+        x11vnc \
+        websockify \
+        socat \
+        pulseaudio \
+        pulseaudio-utils \
+        && npx --yes playwright@${PLAYWRIGHT_VERSION} install --with-deps chromium; then ok=1; break; fi; \
+      echo "browser stack install attempt $i failed; waiting for mirror re-sync..."; sleep 20; \
+    done; \
+    [ "$ok" = 1 ]; \
+    fc-cache -f; \
+    rm -rf /var/lib/apt/lists/* /root/.npm
 
 # Go (阿里云优先；golang.google.cn 会回源 dl.google.com，国内 CI 易超时)
 ENV GO_VERSION=1.26.11
@@ -246,7 +254,12 @@ ENV GOPROXY=https://goproxy.cn,direct
 # 预装 gopls：钉 v0.23.0（要求 Go 1.26，可在镜像 GO_VERSION 上以 GOTOOLCHAIN=local 安装）。
 # v0.24 预发布要求 Go 1.27，不要用。GOTOOLCHAIN=local 禁止自动拉新 toolchain。
 ENV GOTOOLCHAIN=local
-RUN mkdir -p /root/go/bin && go install golang.org/x/tools/gopls@v0.23.0
+RUN set -eu; \
+    if [ "$USE_CN_MIRROR" = "false" ]; then \
+      export GOPROXY='https://proxy.golang.org|direct'; \
+    fi; \
+    mkdir -p /root/go/bin; \
+    go install golang.org/x/tools/gopls@v0.23.0
 ENV PATH=$PATH:/root/go/bin
 
 # Java

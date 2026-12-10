@@ -1,17 +1,20 @@
 package models
 
-// VariableType identifies the declared value type on a workflow or workspace variable.
-//
-//grasp:enum
-type VariableType string
+import (
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	previewtypes "github.com/cocofhu/grasp/internal/preview/types"
+	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
+)
+
+type VariableType = workflowgraph.VariableType
 
 const (
-	VariableTypeUnset     VariableType = ""
-	VariableTypeString    VariableType = "string"
-	VariableTypeParagraph VariableType = "paragraph"
-	VariableTypeNumber    VariableType = "number"
-	VariableTypeBool      VariableType = "bool"
-	VariableTypeSelect    VariableType = "select"
+	VariableTypeUnset     = workflowgraph.VariableTypeUnset
+	VariableTypeString    = workflowgraph.VariableTypeString
+	VariableTypeParagraph = workflowgraph.VariableTypeParagraph
+	VariableTypeNumber    = workflowgraph.VariableTypeNumber
+	VariableTypeBool      = workflowgraph.VariableTypeBool
+	VariableTypeSelect    = workflowgraph.VariableTypeSelect
 )
 
 // RunVariableType records the type of a variable stored for a run. It also
@@ -41,15 +44,12 @@ const (
 	FormFieldTypeURL   FormFieldType = "url"
 )
 
-// Interaction is the Agent mode selected in AgentCapabilities.Interaction.
-//
-//grasp:enum
-type Interaction string
+type Interaction = agentcapabilities.Interaction
 
 const (
-	InteractionUnset   Interaction = ""
-	InteractionAuto    Interaction = "auto"
-	InteractionClarify Interaction = "clarify"
+	InteractionUnset   = agentcapabilities.InteractionUnset
+	InteractionAuto    = agentcapabilities.InteractionAuto
+	InteractionClarify = agentcapabilities.InteractionClarify
 )
 
 // AuditOutcome is the recorded result in AuditEvent.Outcome.
@@ -75,17 +75,6 @@ const (
 	CallerKindExternal CallerKind = "external"
 )
 
-// VersionSource records how a WorkflowVersion was created.
-//
-//grasp:enum
-type VersionSource string
-
-const (
-	VersionSourceSave    VersionSource = "save"
-	VersionSourceRestore VersionSource = "restore"
-	VersionSourceImport  VersionSource = "import"
-)
-
 // HandoffSource identifies the author in UpstreamHandoff.Source.
 //
 //grasp:enum
@@ -97,25 +86,19 @@ const (
 	HandoffSourcePlatform HandoffSource = "platform"
 )
 
-// PreviewIssueStatus is the state of a feedback item in PreviewIssue.Status.
-//
-//grasp:enum
-type PreviewIssueStatus string
+type PreviewIssueStatus = previewtypes.PreviewIssueStatus
 
 const (
-	PreviewIssueStatusOpen     PreviewIssueStatus = "open"
-	PreviewIssueStatusResolved PreviewIssueStatus = "resolved"
+	PreviewIssueStatusOpen     = previewtypes.PreviewIssueStatusOpen
+	PreviewIssueStatusResolved = previewtypes.PreviewIssueStatusResolved
 )
 
-// PreviewPortKind identifies the endpoint registered in RunPreviewPort.Kind.
-//
-//grasp:enum
-type PreviewPortKind string
+type PreviewPortKind = previewtypes.PreviewPortKind
 
 const (
-	PreviewPortKindUnset PreviewPortKind = ""
-	PreviewPortKindPort  PreviewPortKind = "port"
-	PreviewPortKindURL   PreviewPortKind = "url"
+	PreviewPortKindUnset = previewtypes.PreviewPortKindUnset
+	PreviewPortKindPort  = previewtypes.PreviewPortKindPort
+	PreviewPortKindURL   = previewtypes.PreviewPortKindURL
 )
 
 // WorkspaceChangeKind identifies the owner of a change baseline or snapshot.

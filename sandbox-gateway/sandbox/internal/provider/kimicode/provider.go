@@ -27,7 +27,7 @@ type Provider struct{}
 // New returns the Kimi Code ACP provider.
 func New() provider.Provider                        { return &Provider{} }
 func (*Provider) Name() provider.Name               { return provider.KimiCode }
-func (*Provider) Runtime() string                   { return "kimi-code-acp" }
+func (*Provider) Runtime() string                   { return provider.KimiCodeRuntime }
 func (*Provider) DefaultConfigRoot() string         { return ConfigRoot }
 func (*Provider) Transport() provider.TransportKind { return provider.LongLived }
 
@@ -35,24 +35,14 @@ func (*Provider) ListModels(context.Context) ([]provider.Model, error) {
 	if models, selected, err := modelconnection.Catalog(provider.KimiCode, os.Environ()); selected {
 		return models, err
 	}
-	return []provider.Model{
-		{ID: defaultModel, Name: "Kimi K3.1 Pro", IsDefault: true},
-		{ID: "k3.1-pro-highspeed", Name: "Kimi K3.1 Pro Highspeed"},
-		{ID: "k3", Name: "Kimi K3"},
-		{ID: "k3-256k", Name: "Kimi K3 256K"},
-		{ID: "kimi-for-coding", Name: "Kimi K2.8 Preview"},
-		{ID: "kimi-for-coding-highspeed", Name: "Kimi K2.7 Highspeed"},
-		// Saved bindings keep their identity until the user changes them.
-		{ID: "kimi-k3.1-pro", Name: "Kimi K3.1 Pro"},
-		{ID: "kimi-k3.1-pro-highspeed", Name: "Kimi K3.1 Pro Highspeed"},
-		{ID: "kimi-k3", Name: "Kimi K3"},
-	}, nil
+	// Saved bindings keep their identity until the user changes them.
+	return provider.KimiCodeModels(), nil
 }
 
 // AuthEnv copies the workspace credential onto APIKeyEnv. Exporting
 // MOONSHOT_API_KEY alone does not authenticate this CLI.
 func (*Provider) AuthEnv(env []string) []string {
-	for _, key := range []string{APIKeyEnv, "GRASP_KIMI_CODE_API_KEY", "ACP_KIMI_CODE_API_KEY"} {
+	for _, key := range provider.KimiCodeAuthKeys() {
 		if value := envutil.Get(env, key); strings.TrimSpace(value) != "" {
 			env = envutil.Upsert(env, APIKeyEnv, value)
 			break
@@ -139,7 +129,7 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 	}
 	// Kimi reads the selected model from the config written above.
 	panel, err := acp.NewPanel(procCtx, handshakeCtx, acp.PanelSpec{
-		Bin: "kimi", Args: []string{"acp"}, Env: cleanEnv, Cwd: opts.Cwd, FSRoot: opts.FSRoot, MCPServers: opts.McpServers,
+		Bin: provider.KimiCodeBinary, Args: []string{"acp"}, Env: cleanEnv, Cwd: opts.Cwd, FSRoot: opts.FSRoot, MCPServers: opts.McpServers,
 		OnEvent: wrapped, Permissions: acp.PermissionChooser(perm), ResumeSessionID: opts.ResumeSessionID,
 	})
 	if err != nil {

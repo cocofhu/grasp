@@ -9,22 +9,26 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/embed"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gorilla/websocket"
 )
 
 func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
-	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
-	hn.h.Preview.SetAgents(hn.h.Agents)
-	hn.host.SetPreviewStore(hn.h.Preview)
-	hn.host.SetPreviewSandboxOps(hn.h.Preview)
-	if err := hn.h.Agents.Save(services.Agent{Name: "solo-preview-agent", AcpBackend: models.AcpBackendCursor, Capabilities: &models.AgentCapabilities{
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	preview := newPreviewFixture(hn.db, hn.mgr)
+	preview.SetAgentsForTest(hn.h.Agents)
+	hn.h.Preview = preview
+	hn.host.SetPreviewStore(preview)
+	hn.host.SetPreviewSandboxOps(preview)
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "solo-preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
 		Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
 	}}); err != nil {
 		t.Fatal(err)
@@ -51,7 +55,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := hn.h.Preview.ReplacePreview(mcp.PreviewPort{
+	if err := preview.ReplacePreview(mcp.PreviewPort{
 		RunID: runID, NodeID: "solo", Port: 8899, SandboxName: sb.Name, Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true,
 	}); err != nil {
 		t.Fatal(err)
@@ -88,6 +92,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		t.Fatalf("wrong claims: kind=%v run=%v", claims["kind"], claims["runId"])
 	}
 	path := "/embed-api/solo/" + runID
+	requireSoloEmbedArtifacts(t, hn, path, runID, sessionID, token)
 	if w := hn.doEmbed(http.MethodGet, path+"/messages", nil, bearerHeader(token)); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "existing Solo history") {
 		t.Fatalf("history: %d %s", w.Code, w.Body)
 	}
@@ -140,10 +145,31 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 }
 
+func requireSoloEmbedArtifacts(t *testing.T, hn *harness, path, runID, sessionID, token string) {
+	t.Helper()
+	artifactsPath := path + "/artifacts"
+	emptyArtifacts := hn.doEmbed(http.MethodGet, artifactsPath, nil, bearerHeader(token))
+	requireArtifactContract(t, emptyArtifacts, "embed_empty", http.StatusOK)
+	stamp := artifactContractStamp
+	seedArtifactContractRows(t, hn, &models.Artifact{
+		ID: "embedded-note", RunID: runID, NodeID: "solo", SessionID: sessionID, Name: "note.txt", Kind: models.ArtifactKindText, Content: "hidden payload", SizeBytes: 14,
+		CreatedAt: stamp, UpdatedAt: stamp,
+	})
+	artifacts := hn.doEmbed(http.MethodGet, artifactsPath, nil, bearerHeader(token))
+	requireArtifactContract(t, artifacts, "embed_metadata", http.StatusOK)
+	denied := hn.doEmbed(http.MethodGet, "/embed-api/solo/another-run/artifacts", nil, bearerHeader(token))
+	requireArtifactContract(t, denied, "embed_wrong_run", http.StatusUnauthorized)
+	for _, w := range []*httptest.ResponseRecorder{emptyArtifacts, artifacts, denied} {
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("artifact embed cache header: %v", w.Header())
+		}
+	}
+}
+
 func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, hn.h.Sbx, hn.h.Agents, nil)
-	hn.h.Preview = services.NewPreviewService(hn.db, hn.mgr)
+	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 
 	sb := models.Sandbox{
 		Name: "original-sandbox", RunID: "solo-preview-run", ThreadID: "solo-preview-session",
@@ -161,13 +187,13 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	server := httptest.NewServer(hn.r)
 	defer server.Close()
-	ticket, _, err := hn.h.Embed.IssueTicket(embed.Claims{
-		Kind: models.EmbedKindSolo, RunID: sb.RunID, NodeID: "solo", Username: session.UserID, GraspOrigin: server.URL,
+	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
+		Kind: shareapi.EmbedSolo, RunID: sb.RunID, NodeID: "solo", Username: session.UserID, GraspOrigin: server.URL,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, _, err := hn.h.Embed.ExchangeTicket(ticket)
+	_, token, _, err := hn.h.Embed.ExchangeTicket(context.Background(), ticket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +223,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	// A provider pause publishes a status frame while the Solo session stays running.
 	hn.fg.SetStatus(sb.Name, "stopped")
-	hn.h.Sbx.ReleaseVanishedSoloSandboxes(t.Context())
+	hn.sandboxService().ReleaseVanishedSoloSandboxes(t.Context())
 	requireFrame("status")
 
 	replacement := models.Sandbox{
@@ -212,7 +238,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	}
 	hn.fg.SetStatus(sb.Name, "running")
 	hn.fg.SetStatus(replacement.Name, "stopped")
-	hn.h.Sbx.ReleaseVanishedSoloSandboxes(t.Context())
+	hn.sandboxService().ReleaseVanishedSoloSandboxes(t.Context())
 
 	_ = socket.SetReadDeadline(time.Now().Add(3 * time.Second))
 	_, _, err = socket.ReadMessage()

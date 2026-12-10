@@ -9,7 +9,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/shutdown"
 )
 
 // acpTimelineEntry is the platform-side in-memory ACP timeline snapshot for one
@@ -35,6 +36,7 @@ type acpTimelineStore struct {
 	// every is this store's poll cadence. Zero uses defaultTimelineIngestEvery.
 	// Tests set it before startIngest so they do not share a package-level interval.
 	every time.Duration
+	ticks shutdown.Tickers
 }
 
 // defaultTimelineIngestEvery is the event-log poll cadence while a turn is running.
@@ -166,7 +168,7 @@ func eventRails(events []models.AcpEvent) (message, thought string) {
 			if ev.Text != "" {
 				thought = ev.Text
 			}
-		}
+		} //exhaustive:ignore These rails carry only message and thought text.
 	}
 	return message, thought
 }
@@ -220,12 +222,14 @@ func (s *acpTimelineStore) ingestLoop(ctx context.Context, runID, nodeID, host s
 	// Immediate first pull so cold page loads see history without waiting.
 	s.pull(ctx, runID, nodeID, reader)
 
-	ticker := time.NewTicker(every)
+	ticker := s.ticks.NewTicker(every)
 	defer ticker.Stop()
 	wasBusy := false
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-ticker.Done():
 			return
 		case <-ticker.C:
 			now := busy == nil || busy()

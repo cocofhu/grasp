@@ -8,15 +8,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/project"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/gin-gonic/gin"
 )
 
 func TestProjectHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "projects.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "projects.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +27,7 @@ func TestProjectHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	h := &Handlers{Solo: services.NewSoloService(db, nil, nil, services.NewProjectService(db))}
+	h := &Handlers{Solo: solosession.NewSoloService(db, nil, nil, project.New(db, nil, nil))}
 	r := gin.New()
 	r.POST("/api/projects", h.CreateProject)
 	r.PUT("/api/projects/:id", h.UpdateProject)

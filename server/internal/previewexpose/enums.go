@@ -1,19 +1,13 @@
 package previewexpose
 
-// HTTPScheme names the URL schemes allowed for HTTP endpoints.
-//
-//grasp:enum
-type HTTPScheme string
+import "github.com/cocofhu/grasp/internal/previewexpose/origin"
+
+type HTTPScheme = origin.HTTPScheme
 
 const (
-	SchemeHTTP  HTTPScheme = "http"
-	SchemeHTTPS HTTPScheme = "https"
+	SchemeHTTP  = origin.SchemeHTTP
+	SchemeHTTPS = origin.SchemeHTTPS
 )
-
-// Valid reports whether the scheme is HTTP or HTTPS.
-func (s HTTPScheme) Valid() bool {
-	return s == SchemeHTTP || s == SchemeHTTPS
-}
 
 // GatewayTransport identifies how a gateway connection exposes its endpoints.
 //

@@ -1,7 +1,6 @@
 # Shared golangci-lint config for server, sandbox-gateway/gateway, and
 # sandbox-gateway/sandbox. Blocking CI gate.
-# staticcheck stays on SA* and S1*. Production code also runs errcheck and
-# unused. _test.go stays excluded from all of these linters.
+# Staticcheck stays on SA* and S1*. All production lint rules exclude _test.go.
 version: "2"
 
 linters:
@@ -10,11 +9,134 @@ linters:
     - staticcheck
     - errcheck
     - unused
+    - depguard
+    - interfacebloat
+    - exhaustive
+    - forbidigo
+    - contextcheck
   settings:
     staticcheck:
       checks:
         - "SA*"
         - "S1*"
+    interfacebloat:
+      max: 8
+    exhaustive:
+      default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^config\.GetConfig$'
+          pkg: '^github\.com/cocofhu/grasp/internal/config$'
+          msg: Inject the live configuration getter from cmd/server.
+    depguard:
+      rules:
+        foundation-stays-down:
+          list-mode: lax
+          files:
+            - "${config-path}/server/internal/acpchunk/*.go"
+            - "${config-path}/server/internal/agentcapabilities/*.go"
+            - "${config-path}/server/internal/apperr/*.go"
+            - "${config-path}/server/internal/blob/*.go"
+            - "${config-path}/server/internal/clicatalog/*.go"
+            - "${config-path}/server/internal/codexoauth/*.go"
+            - "${config-path}/server/internal/config/*.go"
+            - "${config-path}/server/internal/crypto/*.go"
+            - "${config-path}/server/internal/database/*.go"
+            - "${config-path}/server/internal/envauth/*.go"
+            - "${config-path}/server/internal/filestore/*.go"
+            - "${config-path}/server/internal/lang/*.go"
+            - "${config-path}/server/internal/logging/*.go"
+            - "${config-path}/server/internal/mcp/mermaidvalidate/*.go"
+            - "${config-path}/server/internal/models/*.go"
+            - "${config-path}/server/internal/models/**/*.go"
+            - "${config-path}/server/internal/opencodecatalog/*.go"
+            - "${config-path}/server/internal/previewexpose/*.go"
+            - "${config-path}/server/internal/prompts/*.go"
+            - "${config-path}/server/internal/repository/*.go"
+            - "${config-path}/server/internal/sandboxgw/*.go"
+            - "${config-path}/server/internal/sandboxgw/acp/*.go"
+            - "${config-path}/server/internal/sandboxgw/confighome/*.go"
+            - "${config-path}/server/internal/soloflow/session/enums.go"
+            - "${config-path}/server/internal/shutdown/*.go"
+            - "${config-path}/server/internal/solobackup/*.go"
+            - "${config-path}/server/internal/textutil/*.go"
+            - "${config-path}/server/internal/version/*.go"
+            - "${config-path}/server/internal/workflowgraph/models/*.go"
+          allow:
+            - github.com/cocofhu/grasp/internal/mcp/mermaidvalidate$
+          deny:
+            - pkg: github.com/cocofhu/grasp/internal/auth
+              desc: Platform code cannot depend on the identity module.
+            - pkg: github.com/cocofhu/grasp/internal/browser
+              desc: Platform code cannot depend on the browser entry point.
+            - pkg: github.com/cocofhu/grasp/internal/chatcmd
+              desc: Platform code cannot depend on chat orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/chatsession
+              desc: Platform code cannot depend on chat orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/embed
+              desc: Platform code cannot depend on the share module.
+            - pkg: github.com/cocofhu/grasp/internal/engine
+              desc: Platform code cannot depend on workflow orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/gateshare
+              desc: Platform code cannot depend on the share module.
+            - pkg: github.com/cocofhu/grasp/internal/handlers
+              desc: Platform code cannot depend on HTTP handlers.
+            - pkg: github.com/cocofhu/grasp/internal/handoff
+              desc: Platform code cannot depend on chat orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/mcp
+              desc: Platform code cannot depend on MCP orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/modelconfig
+              desc: Platform code cannot depend on the modelconfig module.
+            - pkg: github.com/cocofhu/grasp/internal/modelrouting
+              desc: Platform code cannot depend on the modelconfig module.
+            - pkg: github.com/cocofhu/grasp/internal/nodereg
+              desc: Platform code cannot depend on workflow orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/pagebridge
+              desc: Platform code cannot depend on page orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/router
+              desc: Platform code cannot depend on HTTP routing.
+            - pkg: github.com/cocofhu/grasp/internal/runtime
+              desc: Platform code cannot depend on Agent orchestration.
+            - pkg: github.com/cocofhu/grasp/internal/services
+              desc: Platform code cannot depend on domain or application services.
+            - pkg: github.com/cocofhu/grasp/internal/sshgateway
+              desc: Platform code cannot depend on the SSH entry point.
+            - pkg: github.com/cocofhu/grasp/internal/tokenledger
+              desc: Platform code cannot depend on the tokenledger module.
+            - pkg: github.com/cocofhu/grasp/internal/workspacechanges
+              desc: Platform code cannot depend on the workspacechanges module.
+        contracts-are-transport-neutral:
+          list-mode: lax
+          files:
+            - "${config-path}/server/internal/*/api/*.go"
+          deny:
+            - pkg: gorm.io/gorm
+              desc: Module contracts use DTOs without database types.
+            - pkg: github.com/gin-gonic/gin
+              desc: Module contracts are independent of HTTP.
+            - pkg: github.com/cocofhu/grasp/internal/models
+              desc: Module contracts use their own DTOs without table types.
   exclusions:
     paths:
       - _test\.go$
+    rules:
+      - path-except: ^server/internal/[^/]+/(api|internal)/
+        linters: [contextcheck]
+      - path-except: ^server/
+        linters: [exhaustive, forbidigo]
+      - path: ^server/cmd/server/
+        linters: [forbidigo]
+      # Existing interfaces across the server, gateway and sandbox.
+      - path: server/internal/browser/types\.go$
+        linters: [interfacebloat]
+        source: ^type Page interface
+      - path: sandbox-gateway/gateway/internal/driver/driver\.go$
+        linters: [interfacebloat]
+        source: ^type Driver interface
+      - path: sandbox-gateway/sandbox/internal/provider/provider\.go$
+        linters: [interfacebloat]
+        source: ^type Session interface
+      - path: sandbox-gateway/sandbox/internal/provider/oneshot/oneshot\.go$
+        linters: [interfacebloat]
+        source: ^type Codec interface

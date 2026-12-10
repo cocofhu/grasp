@@ -9,26 +9,48 @@ import (
 	"sync"
 	"sync/atomic"
 
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	"github.com/cocofhu/grasp/internal/shutdown"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"gorm.io/gorm"
 )
 
+type workflowLaunchCatalog interface {
+	Head(id string) (workflowapi.Definition, error)
+	Version(id string, version int) (workflowapi.Version, error)
+	workflowapi.LastRunRecorder
+}
+
 // Engine orchestrates workflow runs.
 type Engine struct {
-	db       *gorm.DB
-	provider runtime.ExecProvider
-	host     *mcp.Host
-	store    mcp.Store
-	broker   *Broker
+	modelConfigurations modelconfigapi.ConfigurationReader
+	projects            projectapi.Lookup
+	workflows           workflowLaunchCatalog
+	db                  *gorm.DB
+	provider            runtime.ExecProvider
+	host                *mcp.Host
+	store               mcp.Store
+	ledger              ledgerapi.Writer
+	broker              *Broker
 	// sem bounds the number of runs actively executing (in the "running"
 	// state). Its capacity follows the effective max_sandboxes and can be
 	// changed at runtime via SetMaxConcurrent (settings page).
@@ -37,8 +59,11 @@ type Engine struct {
 	// size 1 so signals coalesce and senders never block.
 	wake chan struct{}
 	// stop closes to end the dispatcher goroutine (tests / process shutdown).
-	stop     chan struct{}
-	stopOnce sync.Once
+	stop           chan struct{}
+	lifecycleMu    sync.Mutex
+	started        bool
+	stopped        bool
+	visitorTickers shutdown.Tickers
 
 	// autoRetryMax caps how many times a node that fails with retryable=true
 	// (and has no explicit failure/rollback edge) is auto-retried from the
@@ -99,18 +124,18 @@ type Engine struct {
 
 	// auditRecorder, when set, receives lifecycle events
 	// (run terminal states, gate decisions). Fail-open is the recorder's job.
-	auditRecorder func(rec services.AuditRecord)
+	auditRecorder func(rec auditapi.Record)
 
-	// issues resolves preview-issue lifecycle on gate resume. Optional in tests
-	// (nil falls back to a short-lived IssueService on e.db).
-	issues IssueResolver
+	issues previewapi.GateFeedback
+
+	liveSessions previewapi.Sessions
 
 	// failures aggregates run_error.json for a failed run. Optional in tests
 	// (nil falls back to a short-lived RunService on e.db).
 	failures RunFailureAggregator
 
 	// shareRevoker invalidates unused GateShareLinks when a gate/run ends.
-	shareRevoker ShareLinkRevoker
+	shareRevoker shareapi.Revocations
 
 	// reviewSess holds per parked producer session FIFO + single worker for
 	// node-inline review, gate hot-revise and visitor lanes.
@@ -152,7 +177,7 @@ type Engine struct {
 func (e *Engine) SetBlobStore(store blob.Store) { e.blobs = store }
 
 // ReferencePinner fixes @ reference snapshots when a workflow turn begins and
-// renders them for the prompt. Composition root injects *services.SoloService.
+// renders them for the prompt. The composition root injects the Solo session service.
 type ReferencePinner interface {
 	PinRunReferences(runID, nodeID, userID string, refs []models.MessageReference) []models.MessageReference
 	RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string
@@ -167,24 +192,39 @@ func (e *Engine) SetReferencePinner(p ReferencePinner) { e.refs = p }
 // page control.
 func (e *Engine) SetPageHub(h *pagebridge.Hub) { e.pageHub = h }
 
-// New builds an engine.
-func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int) *Engine {
-	e := &Engine{
-		db: db, provider: provider, host: host, store: store,
-		broker: NewBroker(), sem: newSema(maxRuns),
+// New creates the engine and its scheduling state for Start.
+func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.Store, maxRuns int, ledger ledgerapi.Writer, modelConfigurations modelconfigapi.ConfigurationReader, projects projectapi.Lookup, workflows workflowLaunchCatalog, liveSessions previewapi.Sessions, issues previewapi.GateFeedback) *Engine {
+	return &Engine{
+		db: db, provider: provider, host: host, store: store, ledger: ledger,
+		modelConfigurations: modelConfigurations,
+		projects:            projects,
+		workflows:           workflows,
+		liveSessions:        liveSessions,
+		issues:              issues,
+		broker:              NewBroker(), sem: newSema(maxRuns),
 		wake: make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},
 		execRuns:    map[string]bool{}, execGen: map[string]uint64{},
 		adoptedSandboxes: map[string]bool{},
 		pendingTurns:     chatsession.NewPendingStore(db),
 	}
+}
 
-	if sink, ok := provider.(interface {
+// Start reconciles interrupted Runs before dispatching the queued backlog.
+func (e *Engine) Start() {
+	e.lifecycleMu.Lock()
+	defer e.lifecycleMu.Unlock()
+	if e.started || e.stopped {
+		return
+	}
+	e.started = true
+	e.visitorTickers.Start()
+	if sink, ok := e.provider.(interface {
 		SetEventSink(func(runID, nodeID string, events []models.AcpEvent, busy bool))
 	}); ok {
 		sink.SetEventSink(e.publishAcp)
 	}
-	if sink, ok := provider.(interface {
+	if sink, ok := e.provider.(interface {
 		SetBridgeLiveSink(func(runID, nodeID, lane string))
 	}); ok {
 		sink.SetBridgeLiveSink(e.sandboxBridgeLive)
@@ -196,7 +236,6 @@ func New(db *gorm.DB, provider runtime.ExecProvider, host *mcp.Host, store mcp.S
 	e.reconcileInterrupted()
 
 	go e.dispatch()
-	return e
 }
 
 // attachHost registers the engine as the owner of workflow run namespaces on
@@ -215,16 +254,9 @@ func (e *Engine) SetMaxConcurrent(n int) {
 	e.signalDispatch()
 }
 
-// SkillLookup is the narrow Agent catalog port used by the agent_profile
-// gate. Composition root injects *services.AgentService.
+// SkillLookup reads the saved Agent profiles referenced by workflow nodes.
 type SkillLookup interface {
-	Get(name string) (services.Agent, bool)
-}
-
-// IssueResolver is the narrow preview-issue port used on gate resume.
-// Composition root injects *services.IssueService.
-type IssueResolver interface {
-	MarkResolvedByNode(runID, nodeID string) error
+	Get(name string) (agentapi.Agent, bool)
 }
 
 // SetAgents wires the Agent catalog used by the agent_profile gate.
@@ -236,46 +268,27 @@ func (e *Engine) SetDefaultVarsLookup(fn func(workflowID string) []models.Worksp
 	e.defaultVarsLookup = fn
 }
 
-// ShareLinkRevoker invalidates unused temporary approval links.
-type ShareLinkRevoker interface {
-	RevokeUnusedForRun(runID string)
-	RevokeUnusedForGate(runID, nodeID string, iteration int)
-	RevokeUnusedForNode(runID, nodeID string)
-}
-
 // SetShareRevoker wires GateShareLink invalidation on resume/cancel/finish.
-func (e *Engine) SetShareRevoker(r ShareLinkRevoker) {
+func (e *Engine) SetShareRevoker(r shareapi.Revocations) {
 	e.shareRevoker = r
 }
 
 // SetAuditRecorder wires audit recording for run lifecycle / gate events.
-func (e *Engine) SetAuditRecorder(fn func(rec services.AuditRecord)) {
+func (e *Engine) SetAuditRecorder(fn func(rec auditapi.Record)) {
 	e.auditRecorder = fn
 }
 
-func (e *Engine) recordAudit(rec services.AuditRecord) {
+func (e *Engine) recordAudit(rec auditapi.Record) {
 	if e == nil || e.auditRecorder == nil {
 		return
 	}
 	e.auditRecorder(rec)
 }
 
-// SetIssueService wires the preview-issue service used on gate resume.
-func (e *Engine) SetIssueService(s IssueResolver) {
-	e.issues = s
-}
-
-func (e *Engine) issueService() IssueResolver {
-	if e.issues != nil {
-		return e.issues
-	}
-	return services.NewIssueService(e.db)
-}
-
 // RunFailureAggregator is the narrow failure-report port used when a run ends
 // failed. Composition root injects *services.RunService.
 type RunFailureAggregator interface {
-	AggregateRunFailure(runID string, degradeNote prompts.Key) services.RunFailureInfo
+	AggregateRunFailure(runID string, degradeNote prompts.Key) runmodule.RunFailureInfo
 }
 
 // SetRunFailureAggregator wires the run_error.json aggregation used on finish.
@@ -287,7 +300,7 @@ func (e *Engine) runFailures() RunFailureAggregator {
 	if e.failures != nil {
 		return e.failures
 	}
-	return services.NewRunService(e.db)
+	return runmodule.New(e.db)
 }
 
 // SetAutoRetryMax changes the live cap on how many times a failed node is

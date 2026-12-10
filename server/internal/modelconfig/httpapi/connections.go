@@ -1,0 +1,94 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/gin-gonic/gin"
+)
+
+func (h *handlers) listConnections(c *gin.Context) {
+	items, err := h.Connections.List()
+	if err != nil {
+		h.writeModelConnectionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (h *handlers) getConnection(c *gin.Context) {
+	item, err := h.Connections.Get(c.Param("connectionId"))
+	if err != nil {
+		h.writeModelConnectionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
+func (h *handlers) listConnectionModels(c *gin.Context) {
+	models, err := h.Connections.DiscoverModels(c.Request.Context(), c.Param("connectionId"))
+	if errors.Is(err, modelconfigapi.ErrModelDiscovery) {
+		_ = c.Error(err)
+		h.WriteCodedError(c, apperr.New(http.StatusOK, apperr.ModelDiscoveryFailed, "The models for this connection could not be loaded", nil), gin.H{"models": []modelconfigapi.Model{}})
+		return
+	}
+	if err != nil {
+		h.writeModelConnectionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"models": models})
+}
+
+func (h *handlers) createConnection(c *gin.Context) {
+	var input modelconfigapi.Connection
+	if err := c.ShouldBindJSON(&input); err != nil {
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConnectionRequestInvalid, "invalid model connection request", nil))
+		return
+	}
+	item, err := h.Connections.Create(input)
+	if err != nil {
+		h.writeModelConnectionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, item)
+}
+
+func (h *handlers) updateConnection(c *gin.Context) {
+	var input modelconfigapi.Connection
+	if err := c.ShouldBindJSON(&input); err != nil {
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConnectionRequestInvalid, "invalid model connection request", nil))
+		return
+	}
+	item, err := h.Connections.Update(c.Param("connectionId"), input)
+	if err != nil {
+		h.writeModelConnectionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
+func (h *handlers) deleteConnection(c *gin.Context) {
+	if err := h.Connections.Delete(c.Param("connectionId")); err != nil {
+		h.writeModelConnectionErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": statusOK})
+}
+
+func (h *handlers) toolCapabilities(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"items": modelconfigapi.ToolCapabilities()})
+}
+
+func (h *handlers) writeModelConnectionErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, modelconfigapi.ErrModelConnectionNotFound), errors.Is(err, credentialapi.ErrCredentialNotFound):
+		h.WriteErrorStatus(c, http.StatusNotFound, err)
+	case errors.Is(err, modelconfigapi.ErrModelConnectionInvalid), errors.Is(err, modelconfigapi.ErrModelBindingInvalid):
+		h.WriteErrorStatus(c, http.StatusBadRequest, err)
+	default:
+		h.WriteError(c, apperr.New(http.StatusInternalServerError, apperr.ModelConnectionFailed, "model connection operation failed", nil))
+	}
+}

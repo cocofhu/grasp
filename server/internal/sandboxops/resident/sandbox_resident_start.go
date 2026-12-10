@@ -1,0 +1,130 @@
+package resident
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/prompts"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+
+	"github.com/rs/zerolog/log"
+)
+
+// agentContainerExtra carries the launch knobs of Solo agent containers.
+type agentContainerExtra struct {
+	Repos []models.SessionRepo
+	// Language is the Solo session's frozen Agent language; it selects the
+	// platform rules and skills the sandbox gets.
+	Language lang.Tag
+	// Resident selects Solo ownership callbacks; its idle policy is shared.
+	Resident bool
+	// OnEnv receives the env key provenance once the env is final.
+	OnEnv func(sources map[string]string)
+	// OnFail runs after the row is marked as error.
+	OnFail func(err error)
+	// OnReady runs after the row is marked as running.
+	OnReady func()
+	// Restore fills the workspace once SSH and ACP are ready, before the
+	// chat session opens. A failure destroys the new sandbox.
+	Recovering bool
+	// InitialChatModel selects only the sandbox's first chat. Empty follows the primary model.
+	InitialChatModel           string
+	InitialChatReasoningEffort *string
+	InitialChatServiceTier     *string
+}
+
+func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) {
+	// Cover on-demand image pull + create (same budget as Manager createTimeout / g2.3).
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+
+	records := sandboxrecords.NewRecords(s.db)
+	fail := func(err error) {
+		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("agent sandbox start failed")
+		_ = records.FailStart(id, prompts.StoredFailureText(s.Language(id), err), time.Now())
+		if extra.Resident {
+			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_failed")
+		}
+		if extra.OnFail != nil {
+			extra.OnFail(err)
+		}
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error().Str("name", name).Uint("id", id).Interface("panic", r).
+				Bytes("stack", debug.Stack()).Msg("agent sandbox start panicked")
+			fail(fmt.Errorf("panic during sandbox start: %v", r))
+		}
+	}()
+
+	prepared, err := s.prepareAgentContainer(profile, threadID, runID, sharedToken, name, platformSpecs, agent, extra)
+	if err != nil {
+		fail(err)
+		return
+	}
+	spec, specs, backend := prepared.Spec, prepared.MCP, prepared.Backend
+	home, modelFingerprint := spec.ConfigHome, prepared.ModelFingerprint
+	configRoot, gitCredentials := spec.ConfigRoot, spec.GitCredentials
+
+	var initialize func(context.Context, *sandbox.Sandbox)
+	if extra.Resident {
+		initialize = func(ctx context.Context, handle *sandbox.Sandbox) {
+			s.initializeSoloWorkspaceChanges(ctx, handle, threadID)
+		}
+	}
+	sb, acp, err := s.launcher.CreateResident(ctx, spec, specs, initialize)
+	if err != nil {
+		fail(err)
+		return
+	}
+
+	activeAt := time.Now()
+	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
+	saved, err := records.CompleteStart(id, sb.Name, home, endpoint, modelFingerprint, gitBindingsFingerprint(gitCredentials), activeAt)
+	if err != nil || !saved {
+		acp.Close()
+		sb.Destroy(context.Background())
+		_ = os.RemoveAll(home)
+		if extra.Resident {
+			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_removed")
+			if extra.OnFail != nil {
+				extra.OnFail(fmt.Errorf("sandbox record removed during start"))
+			}
+		}
+		return
+	}
+	s.mu.Lock()
+	s.live[id] = &liveSandbox{
+		sb: sb, acp: acp, home: home,
+		prepared: prepared, soloRouteAgent: &agent,
+		modelBindingFingerprint: modelFingerprint,
+		gitBindingsFingerprint:  gitBindingsFingerprint(gitCredentials),
+	}
+	s.mu.Unlock()
+	s.codex.RegisterApplied(id, sb, prepared.CodexCredentialID, backend, configRoot, prepared.CodexVersion)
+	log.Info().Str("name", sb.Name).Str("profile", profile).Str("thread", threadID).
+		Uint("id", id).Bool("resident", extra.Resident).Msg("agent sandbox opened")
+	if extra.OnReady != nil {
+		extra.OnReady()
+	}
+}
+
+func sanitizeID(s string) string {
+	s = strings.ReplaceAll(s, "/", "-")
+	s = strings.ReplaceAll(s, " ", "")
+	if len(s) > 24 {
+		s = s[:24]
+	}
+	return s
+}

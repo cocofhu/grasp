@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // fakeProvider is a deterministic test double for runtime.ExecProvider used
@@ -61,13 +61,15 @@ type fakeProvider struct {
 	// (finishReact's agent-chat failure). The dialogue must stay open.
 	reactChatErr error
 	// sandboxBusy / sandboxDesynced drive SessionBridgeInspector for confirm-gate tests.
-	sandboxBusy      bool
-	sandboxDesynced  bool
-	sandboxRunningOp string
-	sandboxLastDone  string
-	sandboxWaiting   int
-	abortOK          bool
-	abortCalls       int
+	// sandboxBridgeClient supplies a real bridge for the in-flight echo test.
+	sandboxBridgeClient *sandbox.ACPClient
+	sandboxBusy         bool
+	sandboxDesynced     bool
+	sandboxRunningOp    string
+	sandboxLastDone     string
+	sandboxWaiting      int
+	abortOK             bool
+	abortCalls          int
 	// reactSetupErr, when set, makes ReactOpen fail with a sandbox setup error.
 	reactSetupErr error
 	// reactOpenRouteApplied / reactOpenNotice simulate a sandbox reset that
@@ -843,6 +845,9 @@ func (f *fakeProvider) CancelSessionTurn(runID, nodeID string) {}
 func (f *fakeProvider) SessionBridgeState(runID, nodeID string) (runtime.BridgeStatus, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.sandboxBridgeClient != nil {
+		return runtime.ClientBridgeStatus(f.sandboxBridgeClient)
+	}
 	if !f.sandboxBusy && !f.sandboxDesynced {
 		return runtime.BridgeStatus{}, false
 	}

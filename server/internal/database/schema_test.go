@@ -1,4 +1,4 @@
-package database
+package database_test
 
 import (
 	"os"
@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/identity"
+	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
@@ -14,7 +17,7 @@ import (
 
 func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
 	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "grasp.db")}
-	db, err := Open(cfg)
+	db, err := testSchema.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,14 +27,14 @@ func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
 	if err := db.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := Close(db); err != nil {
+	if err := database.Close(db); err != nil {
 		t.Fatal(err)
 	}
-	db, err = Open(cfg)
+	db, err = testSchema.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = Close(db) }()
+	defer func() { _ = database.Close(db) }()
 	if !db.Migrator().HasColumn(&models.Workspace{}, "description") {
 		t.Fatal("reopen did not restore the additive workspace field")
 	}
@@ -49,18 +52,18 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	var workers sync.WaitGroup
 	for range 2 {
 		workers.Go(func() {
-			db, err := OpenWithFiles(cfg, payloads)
+			db, err := testSchema.OpenWithFiles(cfg, payloads)
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			defer func() { _ = Close(db) }()
-			var installation models.Installation
-			if err := db.Take(&installation, models.InstallationRowID).Error; err != nil {
+			defer func() { _ = database.Close(db) }()
+			identity, err := identity.NewAuth(db, nil).Ports.Installation.InstallationID(t.Context())
+			if err != nil {
 				t.Error(err)
 				return
 			}
-			ids <- installation.Identity
+			ids <- identity
 		})
 	}
 	workers.Wait()
@@ -70,13 +73,12 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	if first == "" || first != second {
 		t.Fatalf("expected the same installation ID, got %q and %q", first, second)
 	}
-	db, err := OpenExisting(cfg)
+	db, err := database.OpenExisting(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = Close(db) }()
-	var installation models.Installation
-	if err := db.Take(&installation, models.InstallationRowID).Error; err != nil || installation.Identity != first {
+	defer func() { _ = database.Close(db) }()
+	if identity, err := identity.NewAuth(db, nil).Ports.Installation.InstallationID(t.Context()); err != nil || identity != first {
 		t.Fatalf("installation did not survive reopening: %v", err)
 	}
 }
@@ -84,7 +86,7 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.DatabaseConfig{Path: filepath.Join(dir, "grasp.db")}
-	db, err := connect(cfg)
+	db, err := database.ConnectForTest(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,45 +96,46 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	if err := db.Exec("INSERT INTO old_table (id) VALUES (7)").Error; err != nil {
 		t.Fatal(err)
 	}
-	_ = Close(db)
+	_ = database.Close(db)
 	root := filepath.Join(dir, "files")
-	if rejected, err := OpenWithFiles(cfg, root); err == nil || rejected != nil {
+	if rejected, err := testSchema.OpenWithFiles(cfg, root); err == nil || rejected != nil {
 		t.Fatal("opened a previous schema")
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatal("payload storage touched before rejection")
 	}
-	db, err = connect(cfg)
+	db, err = database.ConnectForTest(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = Close(db) }()
+	defer func() { _ = database.Close(db) }()
 	var id int
-	if err := db.Raw("SELECT id FROM old_table").Scan(&id).Error; err != nil || id != 7 || db.Migrator().HasTable(&schemaBaseline{}) {
+	if err := db.Raw("SELECT id FROM old_table").Scan(&id).Error; err != nil || id != 7 || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
 		t.Fatal("previous database contents changed")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "previous-data"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Path = filepath.Join(t.TempDir(), "empty.db")
-	if rejected, err := OpenWithFiles(cfg, root, dir); err == nil || rejected != nil {
+	if rejected, err := testSchema.OpenWithFiles(cfg, root, dir); err == nil || rejected != nil {
 		t.Fatal("adopted previous application data")
 	}
 }
 
 func TestPendingBaselineCanResume(t *testing.T) {
-	db, err := connect(config.DatabaseConfig{Path: ":memory:"})
+	db, err := database.ConnectForTest(config.DatabaseConfig{Path: ":memory:"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = Close(db) }()
-	if err := db.Migrator().CreateTable(&schemaBaseline{}, &models.Installation{}); err != nil {
+	defer func() { _ = database.Close(db) }()
+	identityTables, _ := identityschema.Tables()
+	if err := db.Migrator().CreateTable(&database.SchemaBaselineForTest{}, identityTables[0]); err != nil {
 		t.Fatal(err)
 	}
-	if err := withSchemaLock(db, func(tx *gorm.DB) error { return initializeSchema(tx, nil) }); err != nil {
+	if err := database.WithSchemaLockForTest(db, func(tx *gorm.DB) error { return testSchema.InitializeSchemaForTest(tx, nil) }); err != nil {
 		t.Fatal(err)
 	}
-	if ready, err := schemaReady(db); err != nil || !ready {
+	if ready, err := database.SchemaReadyForTest(db); err != nil || !ready {
 		t.Fatalf("baseline did not finish: %v", err)
 	}
 }

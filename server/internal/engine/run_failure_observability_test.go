@@ -6,10 +6,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func researchEarlyFailGraph() models.Graph {
@@ -44,7 +47,7 @@ func TestResearchEarlyFailureChannelsNonEmpty(t *testing.T) {
 	waitNodeStatus(t, db, run.ID, "research", "failed")
 
 	// (a) Aggregated Run-level reason (runDetailDTO / V1GetRun source)
-	rs := services.NewRunService(db)
+	rs := runmodule.New(db)
 	info := rs.AggregateRunFailure(run.ID, "")
 	if info.DisplayReason() == "" {
 		t.Fatal("AggregateRunFailure display reason empty")
@@ -64,7 +67,7 @@ func TestResearchEarlyFailureChannelsNonEmpty(t *testing.T) {
 	}
 
 	// (b) run_error.json product
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	body := waitRunErrorArtifact(t, db, run.ID)
 	var parsed map[string]any
 	if err := json.Unmarshal([]byte(body), &parsed); err != nil {
@@ -98,7 +101,7 @@ func TestResearchEarlyFailureNoSandboxLogBoundary(t *testing.T) {
 	}
 	waitRunStatus(t, db, run.ID, "failed")
 
-	info := services.NewRunService(db).AggregateRunFailure(run.ID, "")
+	info := runmodule.New(db).AggregateRunFailure(run.ID, "")
 	if info.DisplayReason() == "" {
 		t.Fatal("reason empty")
 	}
@@ -135,10 +138,10 @@ func TestSuccessfulRunSkipsRunErrorArtifact(t *testing.T) {
 	}
 	waitRunStatus(t, db, run.ID, "completed")
 
-	if _, ok := services.NewArtifactService(db).Get(run.ID, services.RunErrorArtifactName); ok {
+	if _, ok := artifact.NewLegacyService(db).Get(run.ID, runmodule.RunErrorArtifactName); ok {
 		t.Fatal("completed run must not write run_error.json")
 	}
-	info := services.NewRunService(db).AggregateRunFailure(run.ID, "")
+	info := runmodule.New(db).AggregateRunFailure(run.ID, "")
 	// Aggregate may still invent a fallback if called wrongly; DTO only lifts
 	// on status==failed. Ensure the completed run has no failed StateRun.error.
 	var failed int64
@@ -157,7 +160,7 @@ func TestFailRunEarlyExitPersistsReason(t *testing.T) {
 	eng.failRun(stubID, prompts.RunContextLoadFailed, prompts.Args{"Detail": "simulated"})
 	waitRunStatus(t, db, stubID, "failed")
 
-	info := services.NewRunService(db).AggregateRunFailure(stubID, "")
+	info := runmodule.New(db).AggregateRunFailure(stubID, "")
 	if !strings.Contains(info.DisplayReason(), "加载运行上下文失败: simulated") {
 		t.Fatalf("display=%q", info.DisplayReason())
 	}
@@ -170,7 +173,7 @@ type recordingFailureAggregator struct {
 	calls []string
 }
 
-func (a *recordingFailureAggregator) AggregateRunFailure(runID string, degradeNote prompts.Key) services.RunFailureInfo {
+func (a *recordingFailureAggregator) AggregateRunFailure(runID string, degradeNote prompts.Key) runmodule.RunFailureInfo {
 	a.mu.Lock()
 	a.calls = append(a.calls, runID)
 	a.mu.Unlock()
@@ -183,7 +186,7 @@ func (a *recordingFailureAggregator) AggregateRunFailure(runID string, degradeNo
 // from the aggregator wired at the composition root, not one the engine builds.
 func TestRunErrorArtifactUsesInjectedAggregator(t *testing.T) {
 	eng, db, fp := setupEngineGraphP(t, researchEarlyFailGraph())
-	agg := &recordingFailureAggregator{inner: services.NewRunService(db)}
+	agg := &recordingFailureAggregator{inner: runmodule.New(db)}
 	eng.SetRunFailureAggregator(agg)
 	fp.mu.Lock()
 	fp.failLeft = map[string]int{"research": 1}

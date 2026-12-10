@@ -11,12 +11,14 @@ import commonEn from '@/locales/en/common.json'
 import pagesEn from '@/locales/en/pages.json'
 import { i18n } from '@/lib/shared/i18n'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
+import { featureHttp } from '@/plugins/api'
 import type { AgentPart, ClarifyImage, ClarifyTurn, DialogueOutcome, ReactAnnotation } from '@/lib/shared/types'
 import ClarifyChat from './ClarifyChat.vue'
 import { acceptConfirmFlowDialog } from '@/test/acceptConfirmFlowDialog'
 import { LIVE_CARD_HOST, createLiveStore, type LiveCardHost } from '@/lib/inbox/liveVariants'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { endedTurn, feedDialogue, orphanTurn, queuedTurn, runningTurn, type RowInput } from '@/test/dialogueKit'
+import { withoutReference, withoutWorkspaceChanges } from '@/test/plugins'
 
 enableAutoUnmount(afterEach)
 afterEach(() => {
@@ -155,6 +157,48 @@ function expectConfirmHidden(wrapper: ReturnType<typeof mountChat>) {
 }
 
 describe('ClarifyChat', () => {
+  it.skipIf(withoutWorkspaceChanges)('places the latest completed turn changes in the hot composer and hides them in observe mode', async () => {
+    const list = vi.spyOn(featureHttp, 'request').mockResolvedValue({
+      status: 'ready',
+      canRefresh: false,
+      snapshot: {
+        id: 'snapshot-2',
+        workspace: 'workspace-1',
+        capturedAt: '',
+        repos: [{
+          name: 'Example', directory: 'repo', branch: 'main', baseBranch: 'main', baseSha: 'before', headSha: 'after',
+          added: 1, deleted: 0, fileCount: 1, files: [],
+        }],
+      },
+    })
+    try {
+      const wrapper = mountChat()
+      feed({
+        rows: [
+          { role: 'agent', text: 'Earlier changes', at: '1', turnId: 'earlier' },
+          { role: 'agent', text: 'Latest changes', at: '2', turnId: 'latest' },
+          { role: 'agent', text: 'Still working', at: '3', turnId: 'streaming', streaming: true },
+        ],
+        turns: [endedTurn('earlier', 'ok'), endedTurn('latest', 'ok'), runningTurn('streaming')],
+        busy: true,
+      })
+      await flushPromises()
+      expect(wrapper.find('[data-testid="workspace-turn-changes"]').exists()).toBe(false)
+      expect(list).not.toHaveBeenCalled()
+      await wrapper.setProps({ showWorkspaceChanges: true })
+      await flushPromises()
+      expect(list).toHaveBeenCalledWith(
+        '/runs/run-1/changes?nodeId=react-1&iteration=1&scope=turn&turnId=latest',
+        { signal: expect.any(AbortSignal) },
+      )
+      expect(wrapper.get('[data-testid="clarify-hot-actions"]').find('[data-testid="workspace-turn-changes"]').exists()).toBe(true)
+      await wrapper.setProps({ observe: true })
+      expect(wrapper.find('[data-testid="workspace-turn-changes"]').exists()).toBe(false)
+    } finally {
+      list.mockRestore()
+    }
+  })
+
   beforeEach(() => {
     sessionStorage.clear()
     vi.unstubAllGlobals()
@@ -1249,7 +1293,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it.each((['other-run', 'return-to-a'] as const).flatMap(destination =>
+  it.skipIf(withoutReference).each((['other-run', 'return-to-a'] as const).flatMap(destination =>
     [true, false].map(accepted => ({ destination, accepted }))))('a previous visit sendRequest $accepted cannot change the $destination composer or its pending send', async ({ destination, accepted }) => {
     let finishOld!: (accepted: boolean) => void
     let finishCurrent!: (accepted: boolean) => void
@@ -1507,7 +1551,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it.each([
+  it.skipIf(withoutReference).each([
     { content: 'text', props: { draft: '1' } },
     { content: 'attachment', props: { attachments: [{ data: 'abc', mimeType: 'image/png', name: 'draft.png' }] } },
     { content: 'annotation', props: { annotateEnabled: true, annotations: [{ label: '标题', jsonPath: 'title' }] } },
@@ -1572,7 +1616,7 @@ describe('ClarifyChat', () => {
     wrapper.unmount()
   })
 
-  it.each([
+  it.skipIf(withoutReference).each([
     { accepted: true, result: 'accepted' },
     { accepted: false, result: 'rejected' },
   ])('updates confirm visibility after an $result send without losing a rejected draft', async ({ accepted }) => {

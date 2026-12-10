@@ -12,10 +12,11 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/gorilla/websocket"
 )
@@ -407,7 +408,7 @@ func (r *retiringRegistry) RetireRunSandbox(string) {
 
 // newTestProvider builds a real acpProvider with a fake manager injected.
 func newTestProvider(t *testing.T, host *mcp.Host, opts Options, mgr sandboxManager) (*acpProvider, *countingRegistry) {
-	return newTestProviderBackend(t, host, opts, mgr, models.AcpBackendCursor)
+	return newTestProviderBackend(t, host, opts, mgr, clicatalog.BackendCursor)
 }
 
 const testAgentProfile = "test-agent"
@@ -431,7 +432,7 @@ func reqWithProfile(req NodeReq) NodeReq {
 	return req
 }
 
-func newTestProviderBackend(t *testing.T, host *mcp.Host, opts Options, mgr sandboxManager, backend models.AcpBackend) (*acpProvider, *countingRegistry) {
+func newTestProviderBackend(t *testing.T, host *mcp.Host, opts Options, mgr sandboxManager, backend clicatalog.Backend) (*acpProvider, *countingRegistry) {
 	opts = ensureTestProfiles(t, opts)
 	p := newBaseACPProvider(host, opts, backend).(*acpProvider)
 	p.mgr = mgr

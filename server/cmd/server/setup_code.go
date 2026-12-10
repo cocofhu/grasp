@@ -3,9 +3,9 @@ package main
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/identity"
 )
 
 func printSetupCode(cfg *config.Config) error {
@@ -14,7 +14,7 @@ func printSetupCode(cfg *config.Config) error {
 		return err
 	}
 	defer func() { _ = database.Close(db) }()
-	code, err := auth.NewService(db, nil).IssueSetupCode()
+	code, err := identity.NewAuth(db, nil).Ports.Installation.IssueSetupCode(db.Statement.Context)
 	if err != nil {
 		return err
 	}

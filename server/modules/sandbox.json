@@ -1,0 +1,28 @@
+{
+  "layer": "domain",
+  "context": "沙箱与执行",
+  "summary": "沙箱状态、容量、绑定与日志",
+  "paths": [
+    "internal/sandbox",
+    "internal/sandbox/api",
+    "internal/sandbox/internal/store",
+    "internal/sandbox/record",
+    "internal/sandbox/schema"
+  ],
+  "routes": [
+    "/api/runs/:id/nodes/:nodeId/sandbox",
+    "/api/runs/:id/nodes/:nodeId/sandbox-log",
+    "/api/sandboxes",
+    "/sandbox/:id",
+    "/sandbox-bridge/:id",
+    "/sandbox-inject/:id"
+  ],
+  "tables": [
+    "Sandbox",
+    "SandboxLog"
+  ],
+  "deps": [
+    "modelconfig",
+    "workspacechanges"
+  ]
+}

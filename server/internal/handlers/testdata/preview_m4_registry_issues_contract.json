@@ -1,0 +1,177 @@
+{
+  "issue_bad_json": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "issue_create_no_service": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "preview_feedback_unavailable",
+      "error": "preview feedback unavailable",
+      "message": "preview feedback unavailable"
+    }
+  },
+  "issue_create_trim": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "body": "layout is misaligned",
+      "createdAt": "\u003cpersisted-request-time\u003e",
+      "id": "\u003cpersisted-preview-issue-id\u003e",
+      "nodeId": "node",
+      "port": 3001,
+      "runId": "m4-preview",
+      "selector": ".card",
+      "status": "open",
+      "workflowId": "wf-preview",
+      "workflowName": "Preview fixture"
+    }
+  },
+  "issue_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "issue_delete_no_service": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "preview_feedback_unavailable",
+      "error": "preview feedback unavailable",
+      "message": "preview feedback unavailable"
+    }
+  },
+  "issue_empty": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "feedback_content_required",
+      "error": "body or images required",
+      "message": "body or images required"
+    }
+  },
+  "issue_other_node_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "issue_run_missing": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "body": "note",
+      "createdAt": "\u003cpersisted-request-time\u003e",
+      "id": "\u003cpersisted-preview-issue-id\u003e",
+      "nodeId": "node",
+      "runId": "missing",
+      "status": "open",
+      "workflowId": "",
+      "workflowName": ""
+    }
+  },
+  "issues_after_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "issues": []
+    }
+  },
+  "issues_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "issues": []
+    }
+  },
+  "issues_list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "issues": [
+        {
+          "body": "layout is misaligned",
+          "createdAt": "\u003cpersisted-request-time\u003e",
+          "id": "\u003cpersisted-preview-issue-id\u003e",
+          "nodeId": "node",
+          "port": 3001,
+          "runId": "m4-preview",
+          "selector": ".card",
+          "status": "open",
+          "workflowId": "wf-preview",
+          "workflowName": "Preview fixture"
+        }
+      ]
+    }
+  },
+  "issues_no_service": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "issues": []
+    }
+  },
+  "preview_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "preview": null
+    }
+  },
+  "preview_registered": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "preview": {
+        "healthy": true,
+        "kind": "port",
+        "label": "Initial",
+        "nodeId": "node",
+        "port": 3000,
+        "proxyUrl": "/preview/m4-preview/node/3000/",
+        "registeredAt": "2025-01-02T12:00:00Z",
+        "runId": "m4-preview"
+      }
+    }
+  },
+  "preview_replaced": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "preview": {
+        "healthy": false,
+        "kind": "port",
+        "label": "Replacement",
+        "nodeId": "node",
+        "port": 3001,
+        "proxyUrl": "/preview/m4-preview/node/3001/",
+        "registeredAt": "2025-01-02T12:01:00Z",
+        "runId": "m4-preview"
+      }
+    }
+  }
+}

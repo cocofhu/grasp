@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gorilla/websocket"
 )
@@ -20,7 +20,7 @@ const embedDirectURL = "http://127.0.0.1:18080/"
 
 func seedDirectPreview(t *testing.T, hn *harness, runID, nodeID string) {
 	t.Helper()
-	preview := services.NewPreviewService(hn.db, hn.mgr)
+	preview := newPreviewFixture(hn.db, hn.mgr)
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
@@ -227,7 +227,7 @@ func TestEmbedTicketRecordsBrowserOrigin(t *testing.T) {
 	w := httptest.NewRecorder()
 	hn.r.ServeHTTP(w, req)
 	ticket, _ := parseJSON(t, w)["ticket"].(string)
-	c, ok := hn.h.Embed.PeekTicket(ticket)
+	c, ok := hn.h.Embed.PeekTicket(context.Background(), ticket)
 	if !ok || c.GraspOrigin != "http://localhost:5173" {
 		t.Fatalf("peek ok=%v %+v", ok, c)
 	}

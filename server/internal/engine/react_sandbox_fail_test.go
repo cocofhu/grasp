@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"testing"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
+	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func reactSandboxGraph() models.Graph {
@@ -65,10 +67,11 @@ func TestReactSandboxSetupFailed(t *testing.T) {
 		t.Fatalf("expected no react conversation on sandbox failure, got %d", convCount)
 	}
 
-	rs := services.NewRunService(db)
+	runs := runmodule.New(db)
+	rs := inbox.New(runs, runs)
 	items, _ := rs.PendingInboxItems("", nil, 0, 0)
 	for _, it := range items {
-		if c, ok := it.(services.ClarifyInboxItem); ok && c.RunID == run.ID {
+		if c, ok := it.(inbox.ClarifyInboxItem); ok && c.RunID == run.ID {
 			t.Fatalf("sandbox failure run must not appear in clarify inbox: %+v", c)
 		}
 	}
@@ -98,11 +101,12 @@ func TestReactClarifyGateStillWaitingHuman(t *testing.T) {
 		t.Fatalf("clarify status = %q, want waiting_human", sr.Status)
 	}
 
-	rs := services.NewRunService(db)
+	runs := runmodule.New(db)
+	rs := inbox.New(runs, runs)
 	found := false
 	items, _ := rs.PendingInboxItems("", nil, 0, 0)
 	for _, it := range items {
-		if c, ok := it.(services.ClarifyInboxItem); ok && c.RunID == run.ID {
+		if c, ok := it.(inbox.ClarifyInboxItem); ok && c.RunID == run.ID {
 			found = true
 		}
 	}

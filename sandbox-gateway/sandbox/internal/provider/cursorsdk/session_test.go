@@ -225,7 +225,65 @@ func TestSteerReachesTheRunningTurn(t *testing.T) {
 	if r.err != nil || r.res.StopReason != "end_turn" || !strings.Contains(rec.text("agent_message_chunk"), "steered:go on") {
 		t.Fatalf("res %+v err %v frames %v", r.res, r.err, rec.snapshot())
 	}
-	// The tool the run left open is closed when the turn ends.
+}
+
+// Cursor moves a running tool call to the background when input arrives and
+// the model drops its result, so a steer waits for the call to finish.
+func TestSteerWaitsForTheRunningToolCall(t *testing.T) {
+	s, rec := open(t, installFake(t), provider.OpenOptions{})
+	out := make(chan error, 1)
+	go func() {
+		_, err := s.Prompt(turnCtx(t), "in tool", nil)
+		out <- err
+	}()
+	waitFor(t, func() bool { return len(rec.updates("tool_call")) == 1 })
+	if err := s.Steer("go on"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-out; err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.text("agent_message_chunk"); got != "steered:go on" {
+		t.Fatalf("reply %q", got)
+	}
+	if u := rec.updates("tool_call_update"); len(u) != 1 || u[0]["status"] != "completed" {
+		t.Fatalf("tool %v", u)
+	}
+}
+
+// A run that ends inside a tool call hands back the input that waited for it,
+// and closes the tool it left open.
+func TestSteerDuringAToolTheRunEndsInIsHandedBack(t *testing.T) {
+	s, rec := open(t, installFake(t), provider.OpenOptions{})
+	ctx, cancel := context.WithCancel(context.Background())
+	turn := make(chan error, 1)
+	go func() {
+		_, err := s.Prompt(ctx, "in tool forever", nil)
+		turn <- err
+	}()
+	waitFor(t, func() bool { return len(rec.updates("tool_call")) == 1 })
+	steer := make(chan error, 1)
+	go func() { steer <- s.Steer("go on") }()
+	select {
+	case err := <-steer:
+		t.Fatalf("steer answered while the tool was running: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	cancel()
+	if err := <-turn; !errors.Is(err, context.Canceled) {
+		t.Fatalf("turn: %v", err)
+	}
+	select {
+	case err := <-steer:
+		if !errors.Is(err, provider.ErrSteerDeclined) {
+			t.Fatalf("steer: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("steer still waiting after the run ended")
+	}
+	if strings.Contains(rec.text("agent_message_chunk"), "backgrounded") {
+		t.Fatalf("the steer reached Cursor during the tool call: %v", rec.snapshot())
+	}
 	if u := rec.updates("tool_call_update"); len(u) != 1 || u[0]["toolCallId"] != "c1" || u[0]["status"] != "failed" {
 		t.Fatalf("open tool %v", u)
 	}

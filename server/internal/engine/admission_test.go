@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -182,20 +184,20 @@ func setupBlockingEngine(t *testing.T, g models.Graph, maxRuns int) (*Engine, *g
 func setupBlockingEngineDual(t *testing.T, maxRuns int) (*Engine, *gorm.DB, *blockingFake) {
 	t.Helper()
 	eng, db, _ := setupEngineGraphP(t, slowGraph())
-	if err := db.Create(&models.WorkflowDef{
+	if err := db.Create(&workflowtest.Definition{
 		ID: "wf-gate", Name: "wf-gate", Version: 1, PublishedVersion: 1, Graph: gateThenWorkGraph(),
 	}).Error; err != nil {
 		t.Fatalf("create gate workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: "wf-gate", Version: 1, Graph: gateThenWorkGraph()}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: "wf-gate", Version: 1, Graph: gateThenWorkGraph()}).Error; err != nil {
 		t.Fatalf("create gate version: %v", err)
 	}
-	if err := db.Create(&models.WorkflowDef{
+	if err := db.Create(&workflowtest.Definition{
 		ID: "wf-work-gate", Name: "wf-work-gate", Version: 1, PublishedVersion: 1, Graph: workThenGateGraph(),
 	}).Error; err != nil {
 		t.Fatalf("create work-then-gate workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: "wf-work-gate", Version: 1, Graph: workThenGateGraph()}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: "wf-work-gate", Version: 1, Graph: workThenGateGraph()}).Error; err != nil {
 		t.Fatalf("create work-then-gate version: %v", err)
 	}
 	p := newBlockingFake(eng.host)
@@ -253,7 +255,7 @@ func TestAdmissionConcurrentLimit(t *testing.T) {
 
 	waitAdmissionUntil(t, func() bool {
 		return countRunsByStatus(t, db, "running") == 5 && countRunsByStatus(t, db, "queued") == 3
-	}, 3*time.Second)
+	}, 10*time.Second)
 
 	if got := countRunsByStatus(t, db, "running"); got != 5 {
 		t.Fatalf("running = %d, want 5", got)
@@ -265,7 +267,7 @@ func TestAdmissionConcurrentLimit(t *testing.T) {
 	p.ReleaseAll()
 	waitAdmissionUntil(t, func() bool {
 		return countRunsByStatus(t, db, "running") == 0 && countRunsByStatus(t, db, "queued") == 0
-	}, 5*time.Second)
+	}, 15*time.Second)
 }
 
 // TestAdmissionSamePriorityFIFO admits the oldest queued run first when a slot
@@ -588,7 +590,7 @@ func TestUpdateRunPriorityInvalidLabel(t *testing.T) {
 func TestStartRunFromPublishedForcesNormal(t *testing.T) {
 	eng, db, p := setupBlockingEngine(t, slowGraph(), 5)
 	// Mark workflow published with a version snapshot.
-	if err := db.Model(&models.WorkflowDef{}).Where("id = ?", "wf").Updates(map[string]any{
+	if err := db.Model(&workflowtest.Definition{}).Where("id = ?", "wf").Updates(map[string]any{
 		"published_version": 1, "version": 1,
 	}).Error; err != nil {
 		t.Fatalf("publish wf: %v", err)

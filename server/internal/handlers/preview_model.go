@@ -1,30 +1,38 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
-	"slices"
+
+	"github.com/cocofhu/grasp/internal/visitmodel"
+
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	solorecords "github.com/cocofhu/grasp/internal/solo"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handlers) previewModelAgent(name string) (services.Agent, bool) {
+func (h *Handlers) previewModelAgent(name string) (agentapi.Agent, bool) {
 	if name == "" || h.Agents == nil {
-		return services.Agent{}, false
+		return agentapi.Agent{}, false
 	}
 	agent, found := h.Agents.Get(name)
 	if !found {
-		return services.Agent{}, false
+		return agentapi.Agent{}, false
 	}
 	return h.Agents.Effective(agent), true
 }
 
-func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent, found bool) {
+func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent, found bool) {
 	if !found || h.ModelConfigurations == nil || h.ModelConnections == nil {
 		writeError(c, errModelCatalogUnavailable)
 		return
@@ -35,33 +43,24 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 		return
 	}
 	allowed := make([]modelrouting.Configuration, 0)
-	connections := make(map[string]modelrouting.Connection)
-	connectionModels := make(map[string]map[string]bool)
+	var connections visitmodel.CatalogConnections
 	cli := make(map[string][]clicatalog.Model)
 	efforts := make(map[string]map[string][]string)
 	unavailable := make([]string, 0)
 	cliFailed := false
 	for _, config := range configs {
-		if config.State != models.ModelRoutingStateActive || !modelrouting.HasConfiguration(agent.ModelBinding, config.ID) {
+		if config.State != modelrouting.RoutingActive || !modelrouting.HasConfiguration(agent.ModelBinding, config.ID) {
 			continue
 		}
 		binding := &config.Binding
 		credentialID := binding.CredentialID
 		var original *modelrouting.Connection
-		if binding.Kind == models.ModelBindingConnection {
+		if binding.Kind == modelrouting.BindingConnection {
 			conn, err := h.ModelConnections.Get(binding.ConnectionID)
-			if err == nil && conn.State == models.ModelRoutingStateActive {
+			if err == nil && conn.State == modelrouting.RoutingActive {
 				credentialID = conn.CredentialID
 				original = &conn
-				if connectionModels[conn.ID] == nil {
-					connectionModels[conn.ID] = make(map[string]bool)
-					connections[conn.ID] = modelrouting.Connection{
-						ID: conn.ID, Name: conn.Name, ProviderID: conn.ProviderID, Models: conn.Models, State: conn.State,
-					}
-				}
-				for _, id := range append([]string{binding.ModelID}, binding.AuxiliaryModelIDs...) {
-					connectionModels[conn.ID][id] = true
-				}
+				connections.Include(conn, *binding)
 			}
 		}
 		if h.Credentials != nil {
@@ -71,7 +70,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 			}
 		}
 		site := ""
-		if binding.Kind == models.ModelBindingPlatform {
+		if binding.Kind == modelrouting.BindingPlatform {
 			site = binding.ToolSettings.Site
 		}
 		backend := string(config.Backend)
@@ -81,27 +80,13 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 			cli[key] = models
 			cliFailed = cliFailed || err != nil
 		}
-		efforts[config.ID] = make(map[string][]string)
-		for _, id := range append([]string{binding.ModelID}, binding.AuxiliaryModelIDs...) {
-			options := modelrouting.ReasoningEfforts(backend, id, original)
-			if config.Backend == models.AcpBackendOpenCode {
-				options = modelrouting.SessionEffortChoices(options, binding.ToolSettings.ModelEfforts[id])
-			}
-			efforts[config.ID][id] = options
-		}
+		efforts[config.ID] = visitmodel.CatalogEfforts(config, original)
 		config.Binding.CredentialID = ""
 		config.Binding.ToolSettings = modelrouting.ToolSettings{Site: site}
 		allowed = append(allowed, config)
 	}
-	pickerConnections := make([]modelrouting.Connection, 0, len(connections))
-	for id, conn := range connections {
-		conn.Models = slices.DeleteFunc(slices.Clone(conn.Models), func(model modelrouting.Model) bool {
-			return !connectionModels[id][model.ID]
-		})
-		pickerConnections = append(pickerConnections, conn)
-	}
 	var agentBinding *modelrouting.Binding
-	if binding := agent.ModelBinding; binding != nil && binding.Kind == models.ModelBindingConfiguration {
+	if binding := agent.ModelBinding; binding != nil && binding.Kind == modelrouting.BindingConfiguration {
 		agentBinding = &modelrouting.Binding{
 			Kind: binding.Kind, ConfigurationID: binding.ConfigurationID,
 			ConfigurationIDs: binding.ConfigurationIDs, AllConfigurations: binding.AllConfigurations,
@@ -110,13 +95,13 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent services.Agent
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"agent":          gin.H{"name": agent.Name, "modelBinding": agentBinding},
-		"configurations": allowed, "connections": pickerConnections, "cliModels": cli,
+		"configurations": allowed, "connections": connections.List(), "cliModels": cli,
 		"cliFailed": cliFailed, "efforts": efforts, "unavailableConfigurationIds": unavailable,
 	})
 }
 
 func (h *Handlers) SoloEmbedModelCatalog(c *gin.Context) {
-	row, err := h.Solo.Require(c.Param("id"), c.GetString(soloEmbedUserKey))
+	row, err := h.Solo.SessionRecord(c.Param("id"), c.GetString(soloEmbedUserKey))
 	if err != nil {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return
@@ -125,10 +110,10 @@ func (h *Handlers) SoloEmbedModelCatalog(c *gin.Context) {
 	h.writePreviewModelCatalog(c, agent, found)
 }
 
-func (h *Handlers) ownerEmbedUser(token, runID, nodeID string) (string, bool) {
+func (h *Handlers) ownerEmbedUser(ctx context.Context, token, runID, nodeID string) (string, bool) {
 	if h.Embed != nil {
-		claims, ok := h.Embed.LookupSession(token)
-		if ok && claims.Kind == models.EmbedKindSession && claims.RunID == runID && claims.NodeID == nodeID && claims.Username != "" {
+		claims, ok := h.Embed.LookupSession(ctx, token)
+		if ok && claims.Kind == shareapi.EmbedSession && claims.RunID == runID && claims.NodeID == nodeID && claims.Username != "" {
 			return claims.Username, true
 		}
 	}
@@ -138,7 +123,7 @@ func (h *Handlers) ownerEmbedUser(token, runID, nodeID string) (string, bool) {
 // AuthorizeEmbedNode restricts drawer operations to the owner's exact node.
 func (h *Handlers) AuthorizeEmbedNode(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	user, ok := h.ownerEmbedUser(bearer(c.GetHeader("Authorization")), c.Param("id"), c.Param("nodeId"))
+	user, ok := h.ownerEmbedUser(c.Request.Context(), bearer(c.GetHeader("Authorization")), c.Param("id"), c.Param("nodeId"))
 	if !ok {
 		c.Abort()
 		writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
@@ -164,9 +149,9 @@ func (h *Handlers) PublicAppPreviewModelCatalog(c *gin.Context) {
 		h.writePreviewGuestModelCatalog(c, sb)
 		return
 	}
-	var agent services.Agent
+	var agent agentapi.Agent
 	var found bool
-	if sb.Purpose == models.SandboxPurposeSolo {
+	if sb.Solo {
 		agent, found = h.previewModelAgent(sb.Profile)
 	} else {
 		agent, found = h.visitModelAgent(link.RunID, link.NodeID)
@@ -194,7 +179,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	solo := sb.Purpose == models.SandboxPurposeSolo
+	solo := sb.Solo
 	if !solo {
 		state, active := h.workflowPreviewDialogue(link.RunID, link.NodeID)
 		if !active || state.Iteration != link.Iteration {
@@ -221,7 +206,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 			writePublicServiceError(c, http.StatusInternalServerError, err)
 			return
 		}
-		c.JSON(http.StatusOK, soloPreviewModel(&row.SoloSession, row.ServiceTiers))
+		c.JSON(http.StatusOK, soloPreviewModel(solorecords.PresentSession(&row.SoloSession), row.ServiceTiers))
 		return
 	}
 	agent, found := h.visitModelAgent(link.RunID, link.NodeID)
@@ -229,7 +214,7 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ModelChoiceUnavailable, "model choice unavailable", nil))
 		return
 	}
-	choice, err := services.SetVisitModel(h.Runs.DB(), agent, link.RunID, link.NodeID, link.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
+	choice, err := h.VisitModels.Set(agent, link.RunID, link.NodeID, link.Iteration, body.ConfigurationID, body.ModelID, body.ReasoningEffort, body.ServiceTier)
 	if err != nil {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return
@@ -237,24 +222,24 @@ func (h *Handlers) PublicAppPreviewModel(c *gin.Context) {
 	c.JSON(http.StatusOK, choice)
 }
 
-func (h *Handlers) mainPreviewModel(link *models.GateShareLink, sb models.Sandbox) (services.VisitModelChoice, error) {
-	if sb.Purpose == models.SandboxPurposeSolo {
+func (h *Handlers) mainPreviewModel(link *shareapi.Link, sb sandboxapi.PreviewBinding) (visitmodel.VisitModelChoice, error) {
+	if sb.Solo {
 		if h.Solo == nil {
-			return services.VisitModelChoice{}, errSoloUnavailable
+			return visitmodel.VisitModelChoice{}, errSoloUnavailable
 		}
-		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
+		row, tiers, err := h.Solo.PreviewModelContext(sb.ThreadID, link.CreatedBy)
 		if err != nil {
-			return services.VisitModelChoice{}, err
+			return visitmodel.VisitModelChoice{}, err
 		}
-		return soloPreviewModel(row, h.Solo.ServiceTiers(row)), nil
+		return soloPreviewModel(row, tiers), nil
 	}
-	return services.GetVisitModel(h.Runs.DB(), link.RunID, link.NodeID, link.Iteration)
+	return h.VisitModels.Get(link.RunID, link.NodeID, link.Iteration)
 }
 
-func soloPreviewModel(row *models.SoloSession, tiers []string) services.VisitModelChoice {
-	choice := services.VisitModelChoice{
+func soloPreviewModel(row soloapi.SessionRecord, tiers []string) visitmodel.VisitModelChoice {
+	choice := visitmodel.VisitModelChoice{
 		CurrentConfigurationID: row.CurrentConfigurationID, CurrentModelID: row.CurrentModelID,
-		CurrentModelSet: row.CurrentModelSet, ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier, ServiceTiers: tiers, ModelNotice: row.ModelNotice,
+		CurrentModelSet: row.CurrentModelSet, ReasoningEffort: row.ReasoningEffort, ServiceTier: row.ServiceTier, ServiceTiers: tiers, ModelNotice: row.ModelNotice,
 	}
 	if !row.CurrentModelSet {
 		choice.CurrentConfigurationID = row.InitialConfigurationID

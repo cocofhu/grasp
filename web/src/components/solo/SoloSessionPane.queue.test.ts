@@ -74,6 +74,7 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
 
 import SoloSessionPane from './SoloSessionPane.vue'
 import pages from '@/locales/zh-CN/pages.json'
+import { withoutReference } from '@/test/plugins'
 
 box.queued = ref<SoloQueueItem[]>([])
 box.displayQueued = ref<SoloQueueItem[]>([])
@@ -131,7 +132,7 @@ beforeEach(() => {
 })
 
 describe('SoloSessionPane queue', () => {
-  it('renders the shared queue panel in display order with locked local rows and reference chips', async () => {
+  it.skipIf(withoutReference)('renders the shared queue panel in display order with locked local rows and reference chips', async () => {
     const w = mountPane()
     await flushPromises()
     expect(w.find('[data-testid="solo-queue-panel"]').exists()).toBe(true)
@@ -162,7 +163,7 @@ describe('SoloSessionPane queue', () => {
     expect(box.removeQueued).toHaveBeenCalledWith('qb')
   })
 
-  it('withdraws a queued message into the composer with its text, images, references and picks', async () => {
+  it.skipIf(withoutReference)('withdraws a queued message into the composer with its text, images, references and picks', async () => {
     const pick = { selector: '#headline', label: 'Headline' }
     box.takeQueued.mockResolvedValueOnce({ id: 'qa', text: '修一下 @#3', images: [image], references: [issue], annotations: [pick] })
     const w = mountPane()

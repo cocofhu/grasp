@@ -6,8 +6,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
 // writeProfileInto materializes <root>/<profile>/agent.json so multiple
@@ -36,7 +40,7 @@ func TestNewProviderRegistryBuildsAllBackends(t *testing.T) {
 	if reg.Name() != "registry" {
 		t.Fatalf("Name = %q, want registry", reg.Name())
 	}
-	for _, b := range []models.AcpBackend{models.AcpBackendCursor, models.AcpBackendClaudeCode, models.AcpBackendCodeBuddy, models.AcpBackendTrae, models.AcpBackendOpenCode, models.AcpBackendCodex, models.AcpBackendDeepSeekHarness, models.AcpBackendKimiCode} {
+	for _, b := range []clicatalog.Backend{clicatalog.BackendCursor, clicatalog.BackendClaudeCode, clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendOpenCode, clicatalog.BackendCodex, clicatalog.BackendDeepSeekHarness, clicatalog.BackendKimiCode} {
 		p, ok := reg.providers[b]
 		if !ok || p == nil {
 			t.Fatalf("missing provider for backend %q", b)
@@ -71,15 +75,15 @@ func TestProviderRegistryRouting(t *testing.T) {
 
 	cases := []struct {
 		profile string
-		want    models.AcpBackend
+		want    clicatalog.Backend
 	}{
-		{"cur", models.AcpBackendCursor},
-		{"cc", models.AcpBackendClaudeCode},
-		{"cb", models.AcpBackendCodeBuddy},
-		{"tr", models.AcpBackendTrae},
-		{"cx", models.AcpBackendCodex},
-		{"dsh", models.AcpBackendDeepSeekHarness},
-		{"sub/cc", models.AcpBackendClaudeCode}, // filepath.Base strips traversal → cc
+		{"cur", clicatalog.BackendCursor},
+		{"cc", clicatalog.BackendClaudeCode},
+		{"cb", clicatalog.BackendCodeBuddy},
+		{"tr", clicatalog.BackendTrae},
+		{"cx", clicatalog.BackendCodex},
+		{"dsh", clicatalog.BackendDeepSeekHarness},
+		{"sub/cc", clicatalog.BackendClaudeCode}, // filepath.Base strips traversal → cc
 	}
 	for _, tc := range cases {
 		req := reqFor(tc.profile)
@@ -117,7 +121,7 @@ func TestProviderRegistryNoProfilesRoot(t *testing.T) {
 func TestProviderRegistryProviderForMissingBackend(t *testing.T) {
 	host := mcp.NewHost(newMemStore())
 	reg := NewProviderRegistry(host, Options{InstallationID: testInstallationID})
-	delete(reg.providers, models.AcpBackendTrae)
+	delete(reg.providers, clicatalog.BackendTrae)
 	root := t.TempDir()
 	writeProfileInto(t, root, "tr", `{"inheritModel":false,"acpBackend":"trae"}`)
 	reg.profilesRoot = root
@@ -192,5 +196,22 @@ func TestProviderRegistryReviewProviderForwarding(t *testing.T) {
 	ho := reg.EnsureHandoff(context.Background(), NodeReq{RunID: "r", NodeID: "n"})
 	if ho.Done || ho.Msg != "" || ho.Err != nil {
 		t.Fatalf("EnsureHandoff without a session must be an empty turn, got %+v", ho)
+	}
+}
+
+func TestProviderRegistrySetWorkspaceChangesReachesEveryBackend(t *testing.T) {
+	reg := NewProviderRegistry(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID})
+	bound := workspacechanges.BindCapture(func(*sandbox.Sandbox) changesapi.Capture { return nil })
+	reg.SetWorkspaceChanges(bound)
+	for backend, p := range reg.providers {
+		if p.(*acpProvider).opts.WorkspaceChanges == nil {
+			t.Fatalf("provider %q has no workspace capture after SetWorkspaceChanges", backend)
+		}
+	}
+	reg.SetWorkspaceChanges(nil)
+	for backend, p := range reg.providers {
+		if p.(*acpProvider).opts.WorkspaceChanges != nil {
+			t.Fatalf("provider %q still captures after clearing", backend)
+		}
 	}
 }

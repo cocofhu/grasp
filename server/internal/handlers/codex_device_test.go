@@ -10,7 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+
+	credential "github.com/cocofhu/grasp/internal/credential"
+	device "github.com/cocofhu/grasp/internal/credential/api/device"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 )
 
 func codexTestJWT(claims map[string]any) string {
@@ -66,10 +70,10 @@ func TestCodexDeviceRoutesUnavailable(t *testing.T) {
 func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	api := newDeviceOpenAI(t, &authorized, false)
-	svc := services.NewCodexDeviceFlowService(hn.h.Credentials, api.URL)
+	svc := credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
 	clock := time.Now()
 	svc.SetClock(func() time.Time { return clock })
 	hn.h.CodexDevice = svc
@@ -84,7 +88,7 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "dev-secret") || !strings.Contains(w.Body.String(), api.URL+"/codex/device") {
 		t.Fatalf("start=%d %s", w.Code, w.Body.String())
 	}
-	var start services.CodexDeviceStart
+	var start device.CodexDeviceStart
 	_ = json.Unmarshal(w.Body.Bytes(), &start)
 	poll := "/api/workspace/credentials/codex/device/" + start.SessionID + "/poll"
 	clock = clock.Add(6 * time.Second)
@@ -115,10 +119,10 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 func TestCodexDeviceRoutesNotEnabledAndUpstream(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	api := newDeviceOpenAI(t, &authorized, true)
-	hn.h.CodexDevice = services.NewCodexDeviceFlowService(hn.h.Credentials, api.URL)
+	hn.h.CodexDevice = credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
 	w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": "x"})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"codex_device_not_enabled"`) {
 		t.Fatalf("not enabled=%d %s", w.Code, w.Body.String())
@@ -133,7 +137,7 @@ func TestCodexDeviceRoutesNotEnabledAndUpstream(t *testing.T) {
 func TestCodexLoginPasteValidationIs400(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	for _, value := range []string{"not json", `{"auth_mode":"chatgpt","tokens":{"access_token":"a"}}`} {
 		w := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{"purpose": "tool_auth", "toolId": "codex", "name": "c", "value": value})
 		if w.Code != http.StatusBadRequest {
@@ -147,7 +151,7 @@ func TestCodexDeviceRoutesUpstreamDisconnect(t *testing.T) {
 		t.Run(failure, func(t *testing.T) {
 			setSecretsKey(t)
 			hn := newHarness(t)
-			hn.h.Credentials = services.NewCredentialService(hn.db)
+			hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if failure == "truncated response" {
 					w.Header().Set("Content-Length", "128")
@@ -162,7 +166,7 @@ func TestCodexDeviceRoutesUpstreamDisconnect(t *testing.T) {
 				_ = conn.Close()
 			}))
 			t.Cleanup(api.Close)
-			hn.h.CodexDevice = services.NewCodexDeviceFlowService(hn.h.Credentials, api.URL)
+			hn.h.CodexDevice = credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
 			w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": "ChatGPT"})
 			if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), `"code":"codex_sign_in_upstream_failed"`) {
 				t.Fatalf("%s: upstream=%d %s", failure, w.Code, w.Body.String())

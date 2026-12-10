@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	envTraeCLIToken = "TRAECLI_PERSONAL_ACCESS_TOKEN"
+	envTraeCLIToken = provider.TraePlatformEnv
 	envTraeRegion   = "ACP_TRAE_REGION"
 	envTraeCLIHost  = "TRAECLI_HOST"
 	traeIntlHost    = "https://www.trae.ai"
@@ -21,9 +21,9 @@ const (
 func traeProvider() provider.Provider {
 	return acpx.New(acpx.Spec{
 		AgentName:  provider.Trae,
-		Runtime:    "trae-acp",
-		ConfigRoot: "/root/.trae",
-		Bin:        "traecli",
+		Runtime:    provider.TraeRuntime,
+		ConfigRoot: provider.TraeConfigRoot,
+		Bin:        provider.TraeBinary,
 		ArgsFn:     traeArgs,
 		AuthEnvFn:  traeAuthEnv,
 	})
@@ -40,7 +40,7 @@ func traeArgs(model string) []string {
 // ACP_TRAE_REGION onto TRAECLI_HOST unless the host is set explicitly; the CN
 // default leaves the host unset.
 func traeAuthEnv(env []string) []string {
-	if val := envutil.FirstNonEmpty("ACP_TRAE_API_KEY", "TRAE_API_KEY", envTraeCLIToken); val != "" {
+	if val := envutil.FirstNonEmpty(provider.TraeAuthKeys()...); val != "" {
 		env = envutil.Upsert(env, envTraeCLIToken, val)
 	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(envTraeRegion))) {

@@ -9,9 +9,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
-
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
@@ -25,7 +25,7 @@ func (h *Handlers) PublicGateImage(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.GateShare == nil || h.Eng == nil {
+	if h.ShareApprovals == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -37,12 +37,12 @@ func (h *Handlers) PublicGateImage(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st == models.ShareLinkStateNone {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	if st != models.ShareLinkStateActive {
+	if st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": st})
 		return
 	}
@@ -55,7 +55,7 @@ func (h *Handlers) PublicGateImage(c *gin.Context) {
 	if visitor == "" {
 		visitor = strings.TrimSpace(c.Query("v"))
 	}
-	lane, ok := h.publicLane(token, lookup, visitor)
+	lane, ok := h.publicLane(c.Request.Context(), token, lookup, visitor)
 	if !ok {
 		writePublicError(c, errPublicVisitorRequired, nil)
 		return
@@ -68,7 +68,7 @@ func (h *Handlers) PublicGateImage(c *gin.Context) {
 	h.writePublicPromptImage(c, img)
 }
 
-func (h *Handlers) resolvePublicDialogueImage(lookup *gateshare.LookupResult, lane string, index int) (models.PromptImage, bool) {
+func (h *Handlers) resolvePublicDialogueImage(lookup *shareapi.Lookup, lane string, index int) (models.PromptImage, bool) {
 	if lookup == nil || index < 0 {
 		return models.PromptImage{}, false
 	}

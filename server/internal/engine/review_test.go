@@ -6,11 +6,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -35,22 +46,23 @@ func reviewGraph() models.Graph {
 
 func setupReviewEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/review.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/review.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	g := reviewGraph()
-	wf := models.WorkflowDef{ID: "review-wf", Name: "review-wf", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "review-wf", Name: "review-wf", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }
@@ -339,22 +351,23 @@ func gateReactGraph() models.Graph {
 
 func setupGateReactEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/gate-react.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/gate-react.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	g := gateReactGraph()
-	wf := models.WorkflowDef{ID: "gate-react-wf", Name: "gate-react-wf", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "gate-react-wf", Name: "gate-react-wf", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	artsSvc := services.NewArtifactService(db)
+	artsSvc := artifact.NewLegacyService(db)
 	host := mcp.NewHost(artsSvc)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, artsSvc, 5)
+	eng := New(db, provider, host, artsSvc, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	cleanupEngineDB(t, eng, db)
 	return eng, db, provider
 }
@@ -518,12 +531,12 @@ func TestReviewEnterPreservesUsage(t *testing.T) {
 // assertLedgerTotal checks the token ledger mirrors the StateRun accounting.
 func assertLedgerTotal(t *testing.T, db *gorm.DB, runID, modelKey string, want int64) {
 	t.Helper()
-	var rows []models.TokenUsageEvent
+	var rows []ledgertest.Event
 	q := db.Where("run_id = ?", runID)
 	if modelKey != "" {
 		q = q.Where("model_key = ?", modelKey)
 	}
-	if err := q.Find(&rows).Error; err != nil {
+	if err := ledgertest.FindEvents(q, &rows); err != nil {
 		t.Fatal(err)
 	}
 	var got int64

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/previewexpose/api"
+	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 )
 
 type connFakePreviewOps struct {
@@ -63,7 +65,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 		t.Fatalf("set_preview failed: %s", previewResultText(t, resp))
 	}
 	p1 := activePreviewOrFail(t, h, "r1", "n1")
-	if p1.ExposeStrategy != previewexpose.StrategySubdomain || !previewexpose.ValidKey(p1.ExposeKey) {
+	if p1.ExposeStrategy != previewexpose.StrategySubdomain || !origin.ValidKey(p1.ExposeKey) {
 		t.Fatalf("unexpected expose binding: %+v", p1)
 	}
 	wantURL := "https://" + p1.ExposeKey + ".e2b.other-site.com/"
@@ -84,7 +86,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	// 3. Changing port mints a fresh key and invalidates the old key.
 	callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":8080,"label":"API"}}}`)
 	p3 := activePreviewOrFail(t, h, "r1", "n1")
-	if p3.ExposeKey == p1.ExposeKey || !previewexpose.ValidKey(p3.ExposeKey) {
+	if p3.ExposeKey == p1.ExposeKey || !origin.ValidKey(p3.ExposeKey) {
 		t.Fatalf("expected rotated key on port change, got %q", p3.ExposeKey)
 	}
 	if _, ok := h.PreviewByExposeKey(p1.ExposeKey); ok {
@@ -167,16 +169,16 @@ func TestPreviewExposeLegacyRowsMultiGatewayAndUnknownConnection(t *testing.T) {
 
 	// Rows bound under another strategy stay closed after the connection
 	// switches to direct, until set_preview registers them again.
-	ticket, err := previewexpose.NewKey()
+	ticket, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, stored := range []previewexpose.Binding{{Strategy: previewexpose.StrategyNone}, {Strategy: previewexpose.StrategySubdomain, Key: ticket}} {
-		runID := "r-switched-" + stored.Strategy
+	for i, stored := range []api.Binding{{Strategy: api.None}, {Strategy: api.Subdomain, Key: ticket}} {
+		runID := "r-switched-" + string(stored.Strategy)
 		h.replacePreviewMem(PreviewPort{
 			RunID: runID, NodeID: "n1", Kind: PreviewKindPort, Port: 5174 + i,
 			SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
-			ExposeStrategy: stored.Strategy, ExposeKey: stored.Key,
+			ExposeStrategy: string(stored.Strategy), ExposeKey: stored.Key,
 		})
 		if got := activePreviewOrFail(t, h, runID, "n1"); got.DirectURL != "" {
 			t.Fatalf("%s row exposed after switching to direct: %q", stored.Strategy, got.DirectURL)

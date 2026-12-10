@@ -11,7 +11,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
 	"github.com/rs/zerolog/log"
 )
 
@@ -456,6 +457,7 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 
 			e.finish(runID, models.RunStatusCompleted)
 			log.Info().Str("run_id", runID).Msg("run completed")
+		case models.RunStatusUnknown, models.RunStatusCompleted, models.RunStatusFailed, models.RunStatusCancelled:
 		}
 	}
 }
@@ -463,9 +465,9 @@ func (e *Engine) executeFrom(runID, fromNodeID string, re *reattachInfo) {
 // recordDroppedOutcomeUsage ledgers tokens spent by a node whose late outcome is
 // discarded (cancelled/failed run, lost ownership); StateRun is left untouched.
 func (e *Engine) recordDroppedOutcomeUsage(c *execCtx, node *models.Node, o nodeOutcome, status models.TokenLedgerStatus) {
-	e.recordTokenUsage(tokenledger.Entry{
+	usageinput.RecordWorkflow(e.ledger, ledgerapi.Entry{
 		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
-		NodeID: node.ID, NodeType: string(node.Type), Phase: models.TokenLedgerPhaseProduction,
-		Status: status, Usage: o.usage, ByModel: o.usageByModel,
-	})
+		NodeID: node.ID, NodeType: string(node.Type), Phase: ledgerapi.PhaseProduction,
+		Status: ledgerapi.Status(status),
+	}, o.usage, o.usageByModel)
 }

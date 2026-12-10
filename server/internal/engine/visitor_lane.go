@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,11 +14,13 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/share"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -182,9 +185,8 @@ func (e *Engine) ReorderVisitorQueuedItems(runID, producerID, lane string, itemI
 // VisitorTurns is what a visitor sees: its own transcript once it has spoken,
 // otherwise the node's dialogue so far.
 func (e *Engine) VisitorTurns(linkID, lane, runID, producerID string) []models.ReactMessage {
-	var row models.GateShareVisitorConversation
-	if err := e.db.Where("link_id = ? AND lane = ?", linkID, lane).First(&row).Error; err == nil {
-		return row.Turns()
+	if conversation, err := share.VisitorsFor(e.db).Load(e.db.Statement.Context, linkID, lane); err == nil {
+		return conversation.Turns()
 	}
 	return e.defaultLaneTurns(runID, producerID)
 }
@@ -236,11 +238,10 @@ func (e *Engine) RetireVisitorLanesForTokenHashes(tokenHashes []string) {
 	if none {
 		return
 	}
-	var ids []string
-	if err := e.db.Model(&models.GateShareLink{}).Where("token_hash IN ?", tokenHashes).Pluck("id", &ids).Error; err != nil {
-		return
+	ids, err := share.VisitorsFor(e.db).LinkIDsForTokenHashes(e.db.Statement.Context, tokenHashes)
+	if err == nil {
+		e.RetireVisitorLanesForLink(ids...)
 	}
-	e.RetireVisitorLanesForLink(ids...)
 }
 
 func (e *Engine) retireVisitorLane(st *visitorLaneState) {
@@ -250,13 +251,12 @@ func (e *Engine) retireVisitorLane(st *visitorLaneState) {
 	if vp, ok := e.provider.(runtime.VisitorLaneProvider); ok {
 		vp.RetireVisitorLane(st.runID, st.producerID, st.lane)
 	}
-	logDB(e.db.Model(&models.GateShareVisitorConversation{}).
-		Where("link_id = ? AND lane = ?", st.linkID, st.lane).Update("chat_id", ""),
+	logDBError(share.VisitorsFor(e.db).ClearChatID(e.db.Statement.Context, st.linkID, st.lane),
 		st.runID, "clear retired visitor chat id")
 }
 
 func (e *Engine) sweepVisitorLanesLoop() {
-	t := time.NewTicker(visitorSweepEvery)
+	t := e.visitorTickers.NewTicker(visitorSweepEvery)
 	defer t.Stop()
 	for {
 		select {
@@ -283,17 +283,9 @@ func (e *Engine) sweepVisitorLanes(now time.Time) {
 	if len(states) == 0 {
 		return
 	}
-	ids := make([]string, 0, len(linkIDs))
-	for id := range linkIDs {
-		ids = append(ids, id)
-	}
-	var links []models.GateShareLink
-	if err := e.db.Where("id IN ?", ids).Find(&links).Error; err != nil {
+	open, err := share.VisitorsFor(e.db).OpenLinkIDs(e.db.Statement.Context, slices.Collect(maps.Keys(linkIDs)), now)
+	if err != nil {
 		return
-	}
-	open := map[string]bool{}
-	for _, l := range links {
-		open[l.ID] = l.RevokedAt == nil && l.UsedAt == nil && now.Before(l.ExpiresAt)
 	}
 	for _, st := range states {
 		busy := false
@@ -318,9 +310,9 @@ func (e *Engine) sweepVisitorLanes(now time.Time) {
 	}
 }
 
-func (e *Engine) loadOrSeedVisitorConversation(s *reviewSession) (*models.GateShareVisitorConversation, error) {
-	var row models.GateShareVisitorConversation
-	err := e.db.Where("link_id = ? AND lane = ?", s.linkID, s.lane).First(&row).Error
+func (e *Engine) loadOrSeedVisitorConversation(s *reviewSession) (*shareapi.VisitorConversation[models.ReactMessage], error) {
+	visitors, ctx := share.VisitorsFor(e.db), e.db.Statement.Context
+	row, err := visitors.Load(ctx, s.linkID, s.lane)
 	if err == nil {
 		return &row, nil
 	}
@@ -328,12 +320,12 @@ func (e *Engine) loadOrSeedVisitorConversation(s *reviewSession) (*models.GateSh
 		return nil, err
 	}
 	history := e.defaultLaneTurns(s.runID, s.producerID)
-	row = models.GateShareVisitorConversation{
+	row, err = visitors.Insert(ctx, shareapi.VisitorConversation[models.ReactMessage]{
 		LinkID: s.linkID, Lane: s.lane, RunID: s.runID, NodeID: s.producerID,
 		Messages: append([]models.ReactMessage(nil), history...), HistoryLen: len(history),
 		LastActiveAt: time.Now(),
-	}
-	if err := e.db.Create(&row).Error; err != nil {
+	})
+	if err != nil {
 		return nil, err
 	}
 	return &row, nil
@@ -360,10 +352,11 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	if err != nil {
 		return false, err
 	}
+	visitors := share.VisitorsFor(e.db)
 	if item.Command.ChangesContext() {
 		conv.Messages = appendContextCommand(producer.EffectiveLanguage(), conv.Messages, item)
 		conv.LastActiveAt = time.Now()
-		if err := e.db.WithContext(ctx).Save(conv).Error; err != nil {
+		if err := visitors.Save(ctx, *conv); err != nil {
 			return ctx.Err() != nil, err
 		}
 		e.touchVisitorLane(s.runID, s.producerID, s.lane)
@@ -386,7 +379,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 		TurnID: item.ID, ClientMessageID: item.ClientMessageID,
 	})
 	conv.LastActiveAt = time.Now()
-	logDB(e.db.Save(conv), s.runID, "save visitor human turn")
+	logDBError(visitors.Save(e.db.Statement.Context, *conv), s.runID, "save visitor human turn")
 	e.touchVisitorLane(s.runID, s.producerID, s.lane)
 	e.dialogueChangedLane(s.runID, s.producerID, s.lane, true)
 
@@ -426,7 +419,7 @@ func (e *Engine) executeVisitorTurn(ctx context.Context, s *reviewSession, item 
 	if ci, ok := e.provider.(visitorChatIDs); ok {
 		conv.ChatID = ci.VisitorChatID(s.runID, s.producerID, s.lane)
 	}
-	logDB(e.db.Save(conv), s.runID, "save visitor agent turn")
+	logDBError(visitors.Save(e.db.Statement.Context, *conv), s.runID, "save visitor agent turn")
 	e.touchVisitorLane(s.runID, s.producerID, s.lane)
 	e.dialogueChangedLane(s.runID, s.producerID, s.lane, true)
 

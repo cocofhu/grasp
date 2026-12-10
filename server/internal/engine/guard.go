@@ -267,6 +267,7 @@ func (p *parser) parsePrimary() (any, error) {
 			return p.parseCall(t.val)
 		}
 		return p.resolveRef(t.val)
+	case tOp, tRParen, tComma, tEOF:
 	}
 	return nil, fmt.Errorf("unexpected token %q", t.val)
 }

@@ -1,0 +1,65 @@
+{
+  "GET_non_admin": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "admin_required",
+      "error": "administrator required",
+      "message": "administrator required"
+    }
+  },
+  "GET_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "maintenance_unavailable",
+      "error": "maintenance unavailable",
+      "message": "maintenance unavailable"
+    }
+  },
+  "POST_non_admin": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "admin_required",
+      "error": "administrator required",
+      "message": "administrator required"
+    }
+  },
+  "POST_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "maintenance_unavailable",
+      "error": "maintenance unavailable",
+      "message": "maintenance unavailable"
+    }
+  },
+  "request_blocked": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "maintenance_conflict",
+      "error": "workspace maintenance is blocked",
+      "message": "workspace maintenance is blocked",
+      "status": {
+        "chatThreads": 1,
+        "safeToStop": false
+      }
+    }
+  },
+  "status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "chatThreads": 1,
+      "safeToStop": false
+    }
+  }
+}

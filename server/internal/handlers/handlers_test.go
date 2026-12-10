@@ -9,29 +9,69 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+
+	credential "github.com/cocofhu/grasp/internal/credential"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/internal/visitmodel"
+
+	lang "github.com/cocofhu/grasp/internal/lang"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/nodereg"
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/project"
+
+	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/embed"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/identity"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/inbox"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/onboarding"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
+	"github.com/cocofhu/grasp/internal/run/shareview"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
-	"github.com/cocofhu/grasp/internal/services"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/share"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/shutdown"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
+	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
+	"github.com/cocofhu/grasp/internal/workspace"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -52,14 +92,32 @@ func (fakeProvider) ReactReply(ctx context.Context, req runtime.NodeReq, history
 }
 
 type harness struct {
-	r      http.Handler
-	h      *handlers.Handlers
-	db     *gorm.DB
-	host   *mcp.Host
-	auth   *auth.Service
-	cookie string
-	fg     *sandboxtest.FakeGateway
-	mgr    *sandbox.Manager
+	r                     http.Handler
+	h                     *handlers.Handlers
+	agents                *agentcatalog.Service
+	sharedAgent           *agentcatalog.Shared
+	db                    *gorm.DB
+	payloadRoot           string
+	host                  *mcp.Host
+	artifactStore         mcp.Store
+	cookie                string
+	fg                    *sandboxtest.FakeGateway
+	mgr                   *sandbox.Manager
+	onboardingCredentials *credential.Service
+	onboardingProjects    *project.Service
+}
+
+// The test fixtures are concrete where setup needs operations outside the HTTP port.
+func (h *harness) engine() *engine.Engine { return h.h.Eng.(*engine.Engine) }
+
+func (h *harness) sandboxService() *resident.Service { return h.h.Sbx.(*resident.Service) }
+
+func (h *harness) soloService() *solosession.SoloService { return h.h.Solo.(*solosession.SoloService) }
+
+func (h *harness) credentials() *credential.Service { return h.h.Credentials.(*credential.Service) }
+
+func (h *harness) shutdownCoordinator() *shutdown.Coordinator {
+	return h.h.Shutdown.(*shutdown.Coordinator)
 }
 
 // runToken persists a fresh MCP token on an existing workflow run, the token
@@ -74,15 +132,21 @@ func runToken(t *testing.T, hn *harness, runID string) string {
 	return tok
 }
 
+func newPreviewFixture(db *gorm.DB, mgr *sandbox.Manager) *preview.Service {
+	return previewtest.New(db, mgr, preview.Options{})
+}
+
 func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/h.db")
+	dbDir := t.TempDir()
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(dbDir, "h.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	arts := services.NewArtifactService(db)
-	host := mcp.NewHost(arts)
+	artifactModule := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db))
+	artifactStore := mcp.NewArtifactStore(artifactModule.API())
+	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		Connections: []previewexpose.ConnSpec{{Transport: "direct"}},
 	})
@@ -91,10 +155,10 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 	}
 	host.SetPreviewExposePolicy(exposePolicy)
 	profilesRoot := t.TempDir()
-	skills := services.NewAgentService(profilesRoot)
+	skills := agentcatalogtest.New(profilesRoot)
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	sbx := services.NewSandboxService(db, mgr, skills, host, services.SandboxOptions{
+	sbx := resident.New(db, mgr, skills, host, resident.Options{
 		Max: 2, IdleTTL: time.Minute,
 		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 			if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
@@ -102,77 +166,99 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 			}
 			return modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
 		},
-	})
+	}, ledgertest.Writer(db))
 	var provider runtime.ExecProvider = fakeProvider{}
 	if len(providers) > 0 {
 		provider = providers[0]
 	}
-	eng := engine.New(db, provider, host, arts, 5)
-	auditSvc := services.NewAuditService(db)
-	eng.SetAuditRecorder(func(rec services.AuditRecord) {
-		auditSvc.Record(rec)
+	issues := previewtest.NewIssues(db, nil)
+	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), issues)
+	eng.Start()
+	auditSvc := audit.New(db)
+	eng.SetAuditRecorder(auditSvc.Record)
+	runShareView := shareview.New(db)
+	shareModule := share.New(db, share.RunReaders{
+		Runs: runShareView, Gates: runShareView, Reviews: runShareView,
+	}, func(entry share.AuditEntry) {
+		auditSvc.Record(auditapi.Record{
+			Actor: audit.ActorFromUsername(entry.ActorUsername), CallerKind: string(entry.CallerKind),
+			Action: entry.Action, ResourceType: "gate_share", ResourceID: entry.NodeID,
+			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: string(models.AuditOutcomeOK),
+			Summary: entry.Summary, Payload: entry.Payload,
+		})
 	})
-	gateShareSvc := gateshare.NewService(db, auditSvc)
-	gateShareTickets := gateshare.NewTicketStore(db)
+	gateShareLinks := shareModule.Links()
+	gateShareTickets := shareModule.Tickets()
 	gateShareSessions := gateshare.NewPreviewSessionHub()
-	embedStore := embed.NewStore(db)
-	gateShareSvc.SetEmbedLookup(func(token string) (gateshare.EmbedRef, bool) {
-		c, ok := embedStore.LookupSession(token)
-		if !ok || (c.Kind != models.EmbedKindSession && c.Kind != models.EmbedKindShare) {
-			return gateshare.EmbedRef{}, false
-		}
-		ref := gateshare.EmbedRef{RunID: c.RunID, NodeID: c.NodeID, ExpiresAt: c.ExpiresAt}
-		if c.Kind == models.EmbedKindShare {
-			ref.ShareTokenHash = c.ShareTokenHash
-		}
-		return ref, true
-	})
-	gateShareSvc.SetInvalidationHook(func(tokenHashes []string) {
+	embedStore := shareModule.Embedding()
+	shareModule.SetInvalidationHook(func(tokenHashes []string) {
 		for _, th := range tokenHashes {
-			gateShareTickets.InvalidateByTokenHash(th)
+			gateShareTickets.InvalidateByTokenHash(db.Statement.Context, th)
 		}
-		embedStore.InvalidateShare(tokenHashes...)
+		embedStore.InvalidateShare(db.Statement.Context, tokenHashes...)
 		gateShareSessions.KickMany(tokenHashes)
 		eng.RetireVisitorLanesForTokenHashes(tokenHashes)
 	})
-	eng.SetShareRevoker(gateShareSvc)
+	eng.SetShareRevoker(gateShareLinks.Revocations)
 	t.Cleanup(func() {
 		eng.Close()
 		_ = database.Close(db)
 	})
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
 	config.StoreConfig(&config.Config{})
-	authSvc := auth.NewService(db, config.GetConfig)
-	workspaceSvc := services.NewWorkspaceService(db)
-	wfSvc := services.NewWorkflowService(db)
-	sharedAgent := services.NewSharedAgentService(t.TempDir())
+	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
+	workspaceSvc := workspace.New(db)
+	runSvc := lifecycle.NewRunService(db)
+	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
+	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
+	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)
+	onboardingModels := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
 	h := &handlers.Handlers{
-		WF:                wfSvc,
-		Workspace:         workspaceSvc,
-		Runs:              services.NewRunService(db),
-		Arts:              arts,
-		APIKeys:           services.NewAPIKeyService(db),
-		Agents:            skills,
-		SharedAgent:       sharedAgent,
-		Dash:              services.NewDashboardService(db, workspaceSvc),
-		Sbx:               sbx,
-		Eng:               eng,
-		MCP:               host,
+		WF:              wfSvc,
+		WorkflowEdit:    wfSvc,
+		WorkflowHistory: wfSvc,
+		Workspace:       reporting.NewWorkspaceView(workspaceSvc, workspaceview.New(db)),
+		Reporting:       reporting.New(db),
+		Runs:            runSvc,
+		Inbox:           inbox.New(runSvc, runSvc),
+		VisitModels:     visitmodel.New(db),
+		Arts:            artifactModule.API(),
+		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
+		Agents:          skills,
+		AgentWorkspace:  skills,
+		SharedAgent:     sharedAgent,
+		Dash:            reporting.NewDashboard(db, true),
+		Sbx:             sbx,
+		SandboxGuest:    resident.NewSandboxGuest(sbx),
+		Eng:             eng,
+		MCP:             host,
+		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
+			return sandboxops.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+		},
 		Auth:              authSvc,
-		Issues:            services.NewIssueService(db),
+		Issues:            issues,
 		Audit:             auditSvc,
-		Onboarding:        services.NewOnboardingService(skills, sharedAgent, wfSvc, services.NewCredentialService(db)),
-		GateShare:         gateShareSvc,
-		GateShareNonces:   gateshare.NewNonceStore(db),
+		Onboarding:        onboarding.New(skills, sharedAgent, wfSvc, wfSvc, onboardingModels, onboardingProjects),
+		GateShare:         gateShareLinks.Gate,
+		ReviewShare:       gateShareLinks.Review,
+		ShareApprovals:    gateShareLinks.Approval,
+		AppPreviewShares:  gateShareLinks.AppPreviews,
+		ShareInbox:        gateShareLinks.Inbox,
+		GateShareNonces:   shareModule.Nonces(),
 		GateShareTickets:  gateShareTickets,
 		GateShareSessions: gateShareSessions,
 		GateShareLimiter:  gateshare.NewIPLimiter(),
 		Embed:             embedStore,
 		PreviewExpose:     exposePolicy,
+		Plugins:           plugintest.Host(t, db),
 	}
-	h.Onboarding.Projects = services.NewProjectService(db)
-	h.Onboarding.Projects.SetGitCredentialResolver(h.Onboarding.Credentials.ResolveGitValue)
-	hn := &harness{r: router.New(h), h: h, db: db, host: host, auth: authSvc, fg: fg, mgr: mgr}
+	hn := &harness{
+		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
+		agents: skills, sharedAgent: sharedAgent,
+		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
+		onboardingCredentials: onboardingCredentials, onboardingProjects: onboardingProjects,
+	}
 	hn.cookie = hn.login(t)
 	return hn
 }
@@ -194,6 +280,14 @@ func (hn *harness) login(t *testing.T) string {
 	}
 	t.Fatal("no session cookie")
 	return ""
+}
+
+// useReferences gives users and the router one reference plugin host, as
+// the composition root does.
+func (hn *harness) useReferences(t *testing.T, users ...plugintest.ReferenceUser) {
+	t.Helper()
+	hn.h.Plugins = plugintest.UseReferences(t, hn.db, users...)
+	hn.r = router.New(hn.h, config.GetConfig)
 }
 
 func (hn *harness) do(method, path string, body any) *httptest.ResponseRecorder {
@@ -450,7 +544,7 @@ func TestRunPriorityEndpoints(t *testing.T) {
 	g := models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 	}
-	h.db.Create(&models.WorkflowDef{ID: "wf-pri", Name: "pri", Version: 1, PublishedVersion: 1, Graph: g})
+	h.db.Create(&workflowtest.Definition{ID: "wf-pri", Name: "pri", Version: 1, PublishedVersion: 1, Graph: g})
 	h.db.Create(&models.Run{
 		ID: "rp-q", Status: "queued", Priority: models.PriorityNormal, StartedAt: now, Graph: g,
 	})
@@ -1196,7 +1290,7 @@ func TestListRunsCurrentNodeLabel(t *testing.T) {
 	h := newHarness(t)
 	// Prevent the FIFO dispatcher from admitting the synthetic "queued" run
 	// before we list — otherwise status flips to running and a label appears.
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	graph := models.Graph{Nodes: []models.Node{
 		{ID: "impl", Label: "实现"},
 		{ID: "gate", Label: "方案评审门禁"},
@@ -1499,8 +1593,8 @@ func TestHandlerDBErrorBranches(t *testing.T) {
 func TestAgentErrorBranches(t *testing.T) {
 	h := newHarness(t)
 	// Seed two agents to rename around.
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "keep"})
-	_ = h.h.Agents.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "taken"})
+	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: modelrouting.BackendCursor, Name: "keep"})
+	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: modelrouting.BackendCursor, Name: "taken"})
 
 	// SaveAgent with a malformed body -> 400.
 	if w := h.do("PUT", "/api/agents/keep", "not-json"); w.Code != 400 {
@@ -1818,7 +1912,8 @@ func TestNodeEventsLiveReadFailureReturnsSoftFail(t *testing.T) {
 	h.db.Create(&models.Run{ID: "run-live-fail", Status: "running", StartedAt: time.Now()})
 
 	old := h.h.Eng
-	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.h.Arts, 5)
+	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
+	eng.Start()
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()
@@ -1930,7 +2025,7 @@ func (hn *harness) seedWorkspace(body any) *httptest.ResponseRecorder {
 	if name == "" {
 		name = p.Name
 	}
-	p, err = hn.h.Workspace.Update(&name, &in.Description, nil)
+	p, err = hn.h.Workspace.Update(workspaceapi.WorkspacePatch{Name: &name, Description: &in.Description})
 	if err != nil {
 		w.WriteHeader(400)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})

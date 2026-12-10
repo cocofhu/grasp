@@ -21,10 +21,13 @@ import (
 	"strings"
 	"sync"
 
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
+	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/rs/zerolog/log"
 )
 
@@ -32,23 +35,13 @@ import (
 var ErrUnauthorized = errors.New("mcp: token not bound to run")
 
 // ArtifactInfo is the listing entry returned by list_artifacts.
-type ArtifactInfo struct {
-	Name string `json:"name"`
-	Node string `json:"node"`
-	Size int    `json:"size"`
-	// Note is an optional listing remark. Empty for ordinary products.
-	Note string `json:"note,omitempty"`
-}
+type ArtifactInfo = artifactapi.Info
 
 // ArtifactStamp is the live revision of one run artifact. The product store
 // keeps a single row per name, so a later execution tells its own write from
 // an earlier visit by comparing this revision with the baseline it recorded
 // on entry.
-type ArtifactStamp struct {
-	Name     string
-	Node     string
-	Revision int
-}
+type ArtifactStamp = artifactapi.Stamp
 
 // StampStore is an optional Store capability. When present, a node visit can
 // require a conclusion to be rewritten instead of reusing the previous
@@ -60,18 +53,16 @@ type StampStore interface {
 // Historical feedback-ledger file names. Lists, search, and reads treat these
 // as absent. The names stay recognizable so leftover rows are not shown.
 const (
-	FeedbackIndexArtifactName = "feedback_index.json"
-	FeedbackArtifactPrefix    = "feedback."
+	FeedbackIndexArtifactName = artifactapi.FeedbackIndexArtifactName
+	FeedbackArtifactPrefix    = artifactapi.FeedbackArtifactPrefix
 )
 
 // IsFeedbackArtifactName reports whether name is a historical feedback-ledger file.
 func IsFeedbackArtifactName(name string) bool {
-	name = strings.TrimSpace(name)
-	return name == FeedbackIndexArtifactName || strings.HasPrefix(name, FeedbackArtifactPrefix)
+	return artifactapi.IsFeedbackArtifactName(name)
 }
 
-// Store is the persistence backend the MCP writes through. Implemented by
-// the artifact service so writes land in the platform product store.
+// Store is the persistence backend for MCP artifacts.
 type Store interface {
 	Save(runID, nodeID, name, kind, content string) (id string, err error)
 	Get(runID, name string) (content string, ok bool)
@@ -86,6 +77,7 @@ type ArtifactDeleter interface {
 
 // Host manages per-run scoped endpoints and tokens.
 type Host struct {
+	tools      *toolapi.Registry
 	mu         sync.RWMutex
 	active     map[string]string                    // runID -> currently-executing nodeID
 	activeCaps map[string]*models.AgentCapabilities // runID -> active node's Agent capabilities
@@ -133,7 +125,7 @@ type Host struct {
 	previewMem            map[string]PreviewPort
 	previewBase           string
 	previewProxyHardening bool
-	previewExpose         *previewexpose.Policy
+	previewExpose         previewapi.Selector
 	previewStore          PreviewStore
 	previewOps            PreviewSandboxOps
 	// previewLocks serializes preview replacement per node and sandbox. Switching
@@ -156,6 +148,7 @@ type Host struct {
 	outcomeAllowed map[string]bool
 	toolsListGen   map[string]int
 	toolSessions   map[string]map[string]*toolSession // runID -> MCP session ID -> subscription
+	streamTickers  shutdown.Tickers
 	// outcomeValidator is DefaultThenRPC (see ChainedOutcomeValidator). Nil
 	// means DefaultOutcomeValidator only.
 	outcomeValidator OutcomeValidator
@@ -212,7 +205,7 @@ type ActiveNodeSource func(runID string) (nodeID string, caps *models.AgentCapab
 
 // NewHost builds a host backed by the given store.
 func NewHost(store Store) *Host {
-	return &Host{
+	host := &Host{
 		active:         map[string]string{},
 		activeCaps:     map[string]*models.AgentCapabilities{},
 		activeLang:     map[string]lang.Tag{},
@@ -230,6 +223,8 @@ func NewHost(store Store) *Host {
 			Default: DefaultOutcomeValidator{},
 		},
 	}
+	host.tools = newToolRegistry(host)
+	return host
 }
 
 // SetHistoryProvider wires the read-only run-history source used by the
@@ -653,10 +648,12 @@ func (h *Host) ReadArtifact(runID, token, name string) (string, error) {
 		return "", errors.New("mcp: artifact not found")
 	}
 	if records, ok := h.store.(interface {
-		GetRecord(string, string) (models.Artifact, bool)
+		LookupArtifact(string, string) (artifactapi.Artifact, bool)
 	}); ok {
-		if a, found := records.GetRecord(runID, name); found && (a.Kind == models.ArtifactKindImage || a.Kind == models.ArtifactKindVideo || a.Kind == models.ArtifactKindAudio || a.Kind == models.ArtifactKindPDF || a.Kind == models.ArtifactKindFile) {
-			encoded, err := json.Marshal(models.ArtifactAttachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes})
+		a, found := records.LookupArtifact(runID, name)
+		kind := models.ArtifactKind(a.Kind)
+		if found && (kind == models.ArtifactKindImage || kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindPDF || kind == models.ArtifactKindFile) {
+			encoded, err := json.Marshal(artifactapi.Attachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes})
 			return string(encoded), err
 		}
 	}

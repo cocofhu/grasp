@@ -10,11 +10,24 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
 
@@ -176,7 +189,8 @@ func TestRestartAfterParkedTakeoverThenConfirm(t *testing.T) {
 	}
 	waitRunStatus(t, env.db, run.ID, "waiting_human")
 
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5)
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil, nil), workflow.NewLaunchCatalog(env.db), preview.NewSessions(env.db), previewtest.NewIssues(env.db, nil))
+	eng2.Start()
 	t.Cleanup(eng2.Close)
 	c, err := eng2.loadCtx(run.ID)
 	if err != nil {
@@ -205,9 +219,9 @@ func TestRestartAfterParkedTakeoverThenConfirm(t *testing.T) {
 	}
 }
 
-type fakeSkills map[string]services.Agent
+type fakeSkills map[string]agentapi.Agent
 
-func (f fakeSkills) Get(name string) (services.Agent, bool) { a, ok := f[name]; return a, ok }
+func (f fakeSkills) Get(name string) (agentapi.Agent, bool) { a, ok := f[name]; return a, ok }
 
 // TestRefreshReviewFlagNeverPersistsTakeoverOverlay (S5): refreshing another
 // node's review flag writes only that node into the stored graph; the
@@ -256,15 +270,15 @@ func TestRefreshReviewFlagNeverPersistsTakeoverOverlay(t *testing.T) {
 func TestEffectiveNodeTakeoverReadsAsReview(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverPlainGraph(capsPlain))
 	run := insertRunningVisit(t, env, models.NodeModeManual)
-	n := services.EffectiveNode(env.db, run, "impl")
-	if n == nil || !n.Caps.ReviewEnabled() || !services.IsShareableReviewSession(n) {
+	n := runmodule.EffectiveNode(env.db, run, "impl")
+	if n == nil || !n.Caps.ReviewEnabled() || !sharefacts.IsShareableReviewSession(n) {
 		t.Fatalf("live takeover must read as a shareable review node: %+v", n)
 	}
 	if run.Graph.FindNode("impl").Caps.Review {
 		t.Fatal("accessor must not mutate the graph's caps")
 	}
 	env.db.Model(&models.StateRun{}).Where("run_id = ?", run.ID).Update("status", "completed")
-	if n := services.EffectiveNode(env.db, run, "impl"); n.Caps.ReviewEnabled() {
+	if n := runmodule.EffectiveNode(env.db, run, "impl"); n.Caps.ReviewEnabled() {
 		t.Fatal("a finished manual visit must not read as a live review")
 	}
 }

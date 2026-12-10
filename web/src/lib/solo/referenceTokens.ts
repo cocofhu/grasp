@@ -1,11 +1,12 @@
 import type { MessageReference } from '@/lib/api/apiTypes'
+import { defaultGitHubReference, githubReferenceSource, referenceSource } from './referenceSources'
 
 /** A reference and the `@label` span [start, end) it owns in the text. */
 export type ReferenceToken = { ref: MessageReference; start: number; end: number }
 
 export const MAX_REFERENCES = 5
 
-const GITHUB_URL = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(issues|pull|discussions)\/(\d+)(?:$|[/?#])/i
+const GITHUB_URL = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/([a-z]+)\/(\d+)(?:$|[/?#])/i
 const GITHUB_SHORT = /^([\w.-]+)\/([\w.-]+)#(\d+)$/
 
 /** A pasted GitHub URL or owner/repo#n, normalized to the server's target form. */
@@ -16,21 +17,15 @@ export function parseGitHubReference(text: string): ReferenceInput | null {
   if (!match) return null
   const number = Number(match[url ? 4 : 3])
   if (!Number.isSafeInteger(number) || number < 1) return null
-  const segment = url?.[3]?.toLowerCase()
-  const kind = segment === 'discussions' ? 'github_discussion' : segment === 'pull' ? 'github_pr' : 'github_issue'
-  return { kind, target: `${match[1]}/${match[2]}#${number}` }
+  const source = githubReferenceSource(url?.[3]?.toLowerCase())
+  return source ? { kind: source.kind, target: `${match[1]}/${match[2]}#${number}` } : null
 }
 type ReferenceInput = Pick<MessageReference, 'kind' | 'target' | 'revision'>
 
-/** The part of a reference the server accepts; everything else it resolves itself. */
-export function toReferenceInput({ kind, target, revision }: ReferenceInput): ReferenceInput {
-  return kind === 'artifact' && revision && revision > 0 ? { kind, target, revision } : { kind, target }
-}
+export { toReferenceInput } from '@/lib/api/clients/referenceInput'
 
 export function referenceTargetKey(ref: ReferenceInput): string {
-  if (ref.kind === 'github_discussion') return `discussion:${ref.target.toLowerCase()}`
-  if (ref.kind === 'github_issue' || ref.kind === 'github_pr') return ref.target.toLowerCase()
-  return ref.target
+  return referenceSource(ref.kind)?.key(ref.target) ?? ref.target
 }
 
 /**
@@ -51,9 +46,7 @@ export function parseGitHubReferences(text: string): { ref: ReferenceInput; raw:
 
 /** Chip text: a title or a GitHub target. */
 export function referenceLabel(ref: Pick<MessageReference, 'kind' | 'target' | 'title'>, defaultRepo = ''): string {
-  if (ref.kind === 'solo' || ref.kind === 'artifact') return ref.title.replace(/\s+/g, ' ').trim() || ref.target
-  const [repo, n] = ref.target.split('#')
-  return defaultRepo && repo?.toLowerCase() === defaultRepo.toLowerCase() ? `#${n}` : ref.target
+  return (referenceSource(ref.kind) ?? defaultGitHubReference())?.label(ref, defaultRepo) ?? (ref.title || ref.target)
 }
 
 /**

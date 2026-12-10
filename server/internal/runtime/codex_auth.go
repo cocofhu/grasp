@@ -2,24 +2,21 @@ package runtime
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
 )
 
@@ -29,30 +26,20 @@ const (
 	CodexConfigRoot = "/root/.codex"
 	// CodexAuthFileName is the file Codex CLI reads for a ChatGPT login.
 	CodexAuthFileName = "auth.json"
-	// codexGatewayRepaste is the text older sandbox runtimes write for a
-	// refused login. Recognized only; users see ErrCodexLoginRejected in their
-	// language, which current runtimes write verbatim.
-	codexGatewayRepaste = "Codex 登录已失效或无法刷新，请在工作区凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）"
-	// codexRepasteMark is the phrase older failure records and gateways share.
-	codexRepasteMark = "请重新粘贴登录文件"
 )
 
 var (
-	// ErrCodexLoginFileEmpty rejects a blank paste so the slot stays unconfigured.
-	ErrCodexLoginFileEmpty = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileEmpty, "the Codex login file cannot be empty", nil)
-	// ErrCodexLoginFileAPIKey rejects an API key or an API-key-mode login file.
-	ErrCodexLoginFileAPIKey = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileAPIKey, "Codex platform sign-in takes a ChatGPT login file, not an API key; to use an API key, choose a Responses model connection", nil)
-	// ErrCodexLoginFileInvalid rejects text that is not a ChatGPT auth.json.
-	ErrCodexLoginFileInvalid = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileInvalid, "this is not a valid Codex auth.json", nil)
-	// ErrCodexLoginFileNoRefreshToken rejects a login the platform cannot renew.
-	ErrCodexLoginFileNoRefreshToken = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileNoRefreshToken, "the Codex login file has no refresh_token, so the platform cannot renew it", nil)
+	ErrCodexLoginFileEmpty          = codexoauth.ErrCodexLoginFileEmpty
+	ErrCodexLoginFileAPIKey         = codexoauth.ErrCodexLoginFileAPIKey
+	ErrCodexLoginFileInvalid        = codexoauth.ErrCodexLoginFileInvalid
+	ErrCodexLoginFileNoRefreshToken = codexoauth.ErrCodexLoginFileNoRefreshToken
 	// ErrCodexLoginFileMissing is returned before the CLI starts when the workspace
 	// has no Codex login file.
 	ErrCodexLoginFileMissing = prompts.NewError(prompts.RuntimeCodexLoginMissing, nil)
 	// ErrCodexLoginRejected marks a node attempt whose Codex login was refused
 	// and could not be renewed by the platform. Retrying cannot help until the
 	// user signs in again, so callers must not auto-retry it.
-	ErrCodexLoginRejected = prompts.NewError(prompts.RuntimeCodexLoginRejected, nil)
+	ErrCodexLoginRejected = codexoauth.ErrLoginRejected
 )
 
 // CodexLoginRejected is ErrCodexLoginRejected followed by the failure that
@@ -80,7 +67,7 @@ func asCodexLoginErr(err error) error {
 		return ErrCodexLoginRejected
 	case errors.Is(err, ErrCodexLoginRejected):
 		return err
-	case isCodexRepasteText(err.Error()):
+	case codexoauth.IsRepasteText(err.Error()):
 		return &codexLoginErr{err: err}
 	default:
 		return CodexLoginRejected(err)
@@ -97,78 +84,26 @@ func (c *acpProvider) codexTurnLoginErr(res *sandbox.ChatResult, req ...NodeReq)
 			return nil
 		}
 	}
-	if c.backend != models.AcpBackendCodex {
+	if c.backend != modelrouting.BackendCodex {
 		return nil
 	}
 	fail := chatFailure(res)
 	if fail == "" || !IsCodexAuthRejectionText(fail) {
 		return nil
 	}
-	if isCodexRepasteText(fail) {
+	if codexoauth.IsRepasteText(fail) {
 		return ErrCodexLoginRejected
 	}
 	return CodexLoginRejected(errors.New(fail))
 }
 
-// ValidateCodexLoginFile accepts a ChatGPT login file the platform can renew:
-// a JSON auth.json with a refresh token. Blank content, a raw API key and an
-// API-key-mode file are rejected with their own messages.
-func ValidateCodexLoginFile(raw string) error {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ErrCodexLoginFileEmpty
-	}
-	if strings.HasPrefix(trimmed, "sk-") {
-		return ErrCodexLoginFileAPIKey
-	}
-	if codexAuthModeAPIKey(trimmed) {
-		return ErrCodexLoginFileAPIKey
-	}
-	auth, err := codexoauth.ParseAuthFile(trimmed)
-	if err != nil {
-		return ErrCodexLoginFileInvalid
-	}
-	if strings.TrimSpace(auth.RefreshToken()) == "" {
-		return ErrCodexLoginFileNoRefreshToken
-	}
-	return nil
-}
-
-func codexAuthModeAPIKey(trimmed string) bool {
-	var doc map[string]json.RawMessage
-	if json.Unmarshal([]byte(trimmed), &doc) != nil {
-		return false
-	}
-	mode := codexAuthMode(strings.ToLower(strings.TrimSpace(jsonStringField(doc, "auth_mode"))))
-	switch mode {
-	case codexAuthModeAPIKeyLegacy, codexAuthModeAPIKeySnake, codexAuthModeAPIKeyHyphen:
-		return true
-	}
-	key := strings.TrimSpace(jsonStringField(doc, "OPENAI_API_KEY"))
-	if strings.HasPrefix(key, "sk-") && mode != codexAuthModeChatGPT && mode != codexAuthModeChatGPTAuthTokens {
-		if _, ok := doc["tokens"]; !ok {
-			return true
-		}
-	}
-	return false
-}
-
-func jsonStringField(doc map[string]json.RawMessage, key string) string {
-	raw, ok := doc[key]
-	if !ok {
-		return ""
-	}
-	var s string
-	if json.Unmarshal(raw, &s) != nil {
-		return ""
-	}
-	return s
-}
+// ValidateCodexLoginFile validates a platform-managed Codex login.
+func ValidateCodexLoginFile(raw string) error { return codexoauth.ValidateLoginFile(raw) }
 
 // CodexLoginFileFromEnv returns the credential body when backend is Codex.
 // The caller must read it before mergeAuthEnv strips the key from the sandbox env.
-func CodexLoginFileFromEnv(backend models.AcpBackend, env map[string]string) string {
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodex || env == nil {
+func CodexLoginFileFromEnv(backend modelrouting.Backend, env map[string]string) string {
+	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || env == nil {
 		return ""
 	}
 	return env[envauth.EnvCodexAuthFile]
@@ -186,8 +121,8 @@ func CodexAuthPath(configRoot string) string {
 // InstallCodexLoginFile writes the login file into the host config-home tree
 // so the inject bundle places it at {configRoot}/auth.json. Other backends are
 // a no-op. The body is not logged.
-func InstallCodexLoginFile(backend models.AcpBackend, home, body string) error {
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodex {
+func InstallCodexLoginFile(backend modelrouting.Backend, home, body string) error {
+	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex {
 		return nil
 	}
 	if strings.TrimSpace(body) == "" {
@@ -211,8 +146,8 @@ var codexPrepareTimeout = 45 * time.Second
 // first. It returns the credential and copy version to register with hub, or
 // empty strings when the platform does not manage this login (another backend,
 // a Responses connection, or no login).
-func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend models.AcpBackend, home, body string, env map[string]string) (credentialID, version string, err error) {
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodex || env[EnvModelConnection] != "" || strings.TrimSpace(body) == "" {
+func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend modelrouting.Backend, home, body string, env map[string]string) (credentialID, version string, err error) {
+	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || env[EnvModelConnection] != "" || strings.TrimSpace(body) == "" {
 		return "", "", InstallBoundCodexLoginFile(backend, home, body, env)
 	}
 	credentialID = CodexLoginCredentialID(env)
@@ -230,8 +165,8 @@ func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend mode
 
 // CodexLoginCredentialForBinding is the workspace Codex login a reattached
 // sandbox runs on, or "" when the binding does not use one.
-func CodexLoginCredentialForBinding(backend models.AcpBackend, binding *modelrouting.Binding, resolve ModelBindingResolver) string {
-	if NormalizeBackend(string(backend)) != models.AcpBackendCodex || binding == nil {
+func CodexLoginCredentialForBinding(backend modelrouting.Backend, binding *modelrouting.Binding, resolve ModelBindingResolver) string {
+	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || binding == nil {
 		return ""
 	}
 	env := map[string]string{}
@@ -246,7 +181,7 @@ func CodexLoginCredentialForBinding(backend models.AcpBackend, binding *modelrou
 
 // installCodexLogin installs the node's login copy and registers its sandbox,
 // bound once it exists, for later pushes.
-func (c *acpProvider) installCodexLogin(req NodeReq, backend models.AcpBackend, home, body string, env map[string]string, path string) error {
+func (c *acpProvider) installCodexLogin(req NodeReq, backend modelrouting.Backend, home, body string, env map[string]string, path string) error {
 	credentialID, version, err := InstallCodexLoginCopy(context.Background(), c.opts.CodexLogins, backend, home, body, env)
 	if err != nil || credentialID == "" {
 		return err
@@ -286,75 +221,9 @@ func mergeCodexAuthEnv(out map[string]string, requireAuth bool) (map[string]stri
 	return out, nil
 }
 
-// isCodexRepasteText reports the platform's own refused-login text, in any
-// language, as written now or by older servers and gateways.
-func isCodexRepasteText(text string) bool {
-	if strings.Contains(text, codexGatewayRepaste) || strings.Contains(text, codexRepasteMark) {
-		return true
-	}
-	for _, l := range lang.Supported {
-		if strings.Contains(text, prompts.Message(l, ErrCodexLoginRejected)) {
-			return true
-		}
-	}
-	return false
-}
-
-// IsCodexAuthRejectionText reports a CLI login-failure body: the login was
-// refused or could not be refreshed. It does not match incidental phrases such
-// as "refresh token" or "codex login" in a successful turn.
+// IsCodexAuthRejectionText classifies the error text used by Codex callers.
 func IsCodexAuthRejectionText(text string) bool {
-	s := strings.ToLower(text)
-	if s == "" {
-		return false
-	}
-	if isCodexRepasteText(text) {
-		return true
-	}
-	phrases := []string{
-		"not logged in",
-		"please log in",
-		"please login",
-		"failed to refresh",
-		"could not refresh",
-		"couldn't refresh",
-		"unable to refresh",
-		"invalid_grant",
-		"re-authenticate",
-		"reauthenticate",
-		"authentication required",
-		"authentication failed",
-		"login required",
-		"missing bearer",
-		// Rotation failures reported by codex-cli 0.164 when the refresh
-		// token was used elsewhere, expired, revoked, or (in a platform
-		// sandbox copy) is empty.
-		"refresh_token_reused",
-		"refresh_token_expired",
-		"refresh_token_invalidated",
-		"could not be refreshed",
-		"sign in again",
-		"log in again",
-		"token data is not available",
-		// Other codex-cli 0.164 auth-recovery messages. A sandbox copy (empty
-		// refresh token) that hits a 401 ends with "Failed to refresh token:
-		// 400 Bad Request", matched above.
-		"chatgpt auth is missing",
-		"no more recovery steps available",
-	}
-	for _, p := range phrases {
-		if strings.Contains(s, p) {
-			return true
-		}
-	}
-	// codex-cli 0.160.1 reports a missing or rejected ChatGPT login as
-	// "401 Unauthorized" against api.openai.com, not "please log in"; 0.164
-	// with a null refresh token reports it against chatgpt.com/backend-api.
-	if strings.Contains(s, "401 unauthorized") &&
-		(strings.Contains(s, "api.openai.com") || strings.Contains(s, "chatgpt.com/backend-api")) {
-		return true
-	}
-	return false
+	return codexoauth.IsAuthRejectionText(text)
 }
 
 // codexFailureEvent is a turn that ended in failure. Narration, thoughts, and
@@ -421,7 +290,7 @@ func (c *acpProvider) unregisterCodexLogin(req NodeReq) {
 // read back: the platform alone renews the login.
 func (c *acpProvider) settleCodexLogin(req NodeReq, runErr error, events []models.AcpEvent) error {
 	c.unregisterCodexLogin(req)
-	if _, connection := codexConnectionRuns.LoadAndDelete(c.codexHubKey(req)); connection || c.backend != models.AcpBackendCodex {
+	if _, connection := codexConnectionRuns.LoadAndDelete(c.codexHubKey(req)); connection || c.backend != modelrouting.BackendCodex {
 		return runErr
 	}
 	if runErr != nil && CodexAuthRejected(runErr, events) {

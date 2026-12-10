@@ -1,0 +1,206 @@
+{
+  "codex_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "codex_cancel": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "cancelled"
+    }
+  },
+  "codex_cross_origin": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "codex_disabled": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "enabled": false
+    }
+  },
+  "codex_disabled_start": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "codex_device_login_disabled",
+      "error": "Codex sign-in is not available",
+      "message": "Codex sign-in is not available"
+    }
+  },
+  "codex_enabled": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "enabled": true
+    }
+  },
+  "codex_invalid_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "codex_missing_session": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "device_login_session_not_found",
+      "error": "Codex sign-in session not found",
+      "message": "Codex sign-in session not found"
+    }
+  },
+  "codex_pending": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "expiresIn": 900,
+      "interval": 5,
+      "status": "pending"
+    }
+  },
+  "codex_start": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "expiresIn": 900,
+      "interval": 5,
+      "sessionId": "\u003csession-id\u003e",
+      "userCode": "WXYZ-0000",
+      "verificationUri": "\u003cupstream\u003e/codex/device"
+    }
+  },
+  "github_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "github_cancel": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "cancelled"
+    }
+  },
+  "github_cross_origin": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "github_disabled": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "enabled": false,
+      "host": "https://github.com",
+      "scopes": [
+        "repo",
+        "read:org",
+        "workflow"
+      ]
+    }
+  },
+  "github_disabled_start": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "github_device_login_disabled",
+      "error": "GitHub sign-in is not configured",
+      "message": "GitHub sign-in is not configured"
+    }
+  },
+  "github_enabled": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "enabled": true,
+      "host": "https://github.com",
+      "scopes": [
+        "repo",
+        "read:org",
+        "workflow"
+      ]
+    }
+  },
+  "github_invalid_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "github_missing_session": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "device_login_session_not_found",
+      "error": "GitHub sign-in session not found",
+      "message": "GitHub sign-in session not found"
+    }
+  },
+  "github_pending": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "expiresIn": 900,
+      "interval": 5,
+      "status": "pending"
+    }
+  },
+  "github_start": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "expiresIn": 900,
+      "interval": 5,
+      "sessionId": "\u003csession-id\u003e",
+      "userCode": "ABCD-EFGH",
+      "verificationUri": "https://github.com/login/device"
+    }
+  }
+}

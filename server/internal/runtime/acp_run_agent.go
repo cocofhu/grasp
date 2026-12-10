@@ -12,7 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // RunAgent executes an autonomous agent node end-to-end, transparently
@@ -163,7 +163,7 @@ func (c *acpProvider) runAgentOnce(ctx context.Context, req NodeReq, abortSnap u
 		return NodeResult{}, ErrNodeTakenOver
 	}
 	defer func() {
-		c.opts.WorkspaceChanges.Finish(ctx, sb, workspaceChangeScope(req, sb.Name), "", nil, err != nil)
+		c.opts.WorkspaceChanges.For(sb).Finish(ctx, workspaceChangeScope(req, sb.Name), "", nil, err != nil)
 	}()
 	started := time.Now()
 	defer func() { res.Execution = stampedExecution(acp, started) }()

@@ -1,0 +1,21 @@
+{
+  "layer": "app",
+  "context": "工作流与运行",
+  "summary": "跨模块的删除与清理工作单元",
+  "paths": [
+    "internal/lifecycle"
+  ],
+  "routes": [],
+  "tables": [],
+  "deps": [
+    "artifact",
+    "credential",
+    "modelconfig",
+    "preview",
+    "project",
+    "run",
+    "sandbox",
+    "workflow",
+    "workspacechanges"
+  ]
+}

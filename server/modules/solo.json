@@ -1,0 +1,25 @@
+{
+  "layer": "domain",
+  "context": "Solo 与会话",
+  "summary": "Solo 会话与消息",
+  "paths": [
+    "internal/solo",
+    "internal/solo/api",
+    "internal/solo/internal/store",
+    "internal/solo/schema",
+    "internal/solo/workspaceowner"
+  ],
+  "routes": [
+    "/api/solo/sessions",
+    "/embed-api/solo/:runId"
+  ],
+  "tables": [
+    "SoloMessage",
+    "SoloSession"
+  ],
+  "deps": [
+    "artifact",
+    "sandbox",
+    "tokenledger"
+  ]
+}

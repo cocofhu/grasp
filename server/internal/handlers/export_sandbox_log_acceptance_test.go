@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
 // Acceptance: export helper emits Sandbox (docker) Log section with archived content.
 func TestExportWriteStateRunIncludesSandboxArchive(t *testing.T) {
 	var b strings.Builder
 	used := map[string]bool{}
-	logs := []models.SandboxLog{{
+	logs := []sandboxapi.ArchivedLog{{
 		Name:    "grasp-sb-x",
 		NodeID:  "research",
 		Content: "[boot] ok\n[fatal] fail",

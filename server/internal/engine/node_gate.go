@@ -7,35 +7,30 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	gatenode "github.com/cocofhu/grasp/internal/models/nodereg"
-	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/rs/zerolog/log"
 )
 
-func (e *Engine) execGate(c *execCtx, node *models.Node) nodeOutcome {
-
-	iter := c.iter[node.ID]
+func (e *Engine) lookupGateVisit(c *execCtx, node *models.Node, iteration int) (bool, error) {
 	var gate models.Gate
-	err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", c.run.ID, node.ID, iter).First(&gate).Error
-	if err == nil && gate.Resolved {
-		return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeGateResolved, nil), outputs: map[string]any{"resolved": true}}
+	err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", c.run.ID, node.ID, iteration).First(&gate).Error
+	return gate.Resolved, err
+}
+
+func (e *Engine) createGateVisit(c *execCtx, node *models.Node, iter int) {
+	upNodeID, upIter := e.resolveGateUpstreamPointer(c, node)
+	gate := models.Gate{RunID: c.run.ID, NodeID: node.ID, Iteration: iter, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName,
+		Title:             str(node.Config["title"]),
+		BodyMd:            e.interpolate(c, str(node.Config["body_template"])),
+		Actions:           parseActions(node.Config["actions"]),
+		Form:              parseForm(node.Config["form"]),
+		UpstreamNodeID:    upNodeID,
+		UpstreamIteration: upIter,
+		RequestedAt:       time.Now()}
+	logDB(e.db.Create(&gate), c.run.ID, "create gate")
+	if e.shareRevoker != nil {
+		e.shareRevoker.RevokeUnusedForNode(e.db.Statement.Context, c.run.ID, node.ID)
 	}
-	if err != nil {
-		upNodeID, upIter := e.resolveGateUpstreamPointer(c, node)
-		gate = models.Gate{RunID: c.run.ID, NodeID: node.ID, Iteration: iter, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName,
-			Title:             str(node.Config["title"]),
-			BodyMd:            e.interpolate(c, str(node.Config["body_template"])),
-			Actions:           parseActions(node.Config["actions"]),
-			Form:              parseForm(node.Config["form"]),
-			UpstreamNodeID:    upNodeID,
-			UpstreamIteration: upIter,
-			RequestedAt:       time.Now()}
-		logDB(e.db.Create(&gate), c.run.ID, "create gate")
-		if e.shareRevoker != nil {
-			e.shareRevoker.RevokeUnusedForNode(c.run.ID, node.ID)
-		}
-	}
-	return nodeOutcome{status: models.NodeRunStatusPaused, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeGateWaiting, nil)}
 }
 
 // resolveGateUpstreamPointer picks the main upstream node (page preferred) and

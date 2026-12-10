@@ -3,24 +3,29 @@ package handlers_test
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"gorm.io/gorm"
 )
 
 func enableAdmin(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := db.Model(&models.Account{}).Where("username = ?", "admin").Update("is_admin", true).Error; err != nil {
+	if err := identityfixtures.SetAdministrator(db, "admin"); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func seedAgent(t *testing.T, hn *harness, name string) {
 	t.Helper()
-	if err := hn.h.Agents.Save(services.Agent{
-		AcpBackend: models.AcpBackendCursor,
+	if err := hn.h.Agents.Save(agentapi.Agent{
+		AcpBackend: clicatalog.BackendCursor,
 		Name:       name,
-		Files:      []services.AgentFile{{Path: "AGENTS.md", Content: "# hi"}},
+		Files:      []agentapi.AgentFile{{Path: "AGENTS.md", Content: "# hi"}},
 	}); err != nil {
 		t.Fatalf("save agent: %v", err)
 	}
@@ -55,7 +60,7 @@ func seedArtifactOwner(t *testing.T, db *gorm.DB, runID string) {
 // seedWorkflowForRun ensures a WorkflowDef with wfID exists.
 func seedWorkflowForRun(t *testing.T, db *gorm.DB, wfID string) {
 	t.Helper()
-	wf := models.WorkflowDef{ID: wfID, Name: wfID}
+	wf := workflowtest.Definition{ID: wfID, Name: wfID}
 	if err := db.Where("id = ?", wfID).FirstOrCreate(&wf).Error; err != nil {
 		t.Fatalf("seed workflow %s: %v", wfID, err)
 	}

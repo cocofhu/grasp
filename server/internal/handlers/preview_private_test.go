@@ -8,16 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	t.Helper()
 	hn.host.SetPreviewProxyHardening(true)
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)

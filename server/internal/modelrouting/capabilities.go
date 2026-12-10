@@ -29,44 +29,13 @@ type Capability struct {
 // Capabilities is a conservative allowlist. Documentation, adapter support and
 // verification remain separate facts; a catalog entry is not a live API test.
 func Capabilities() []Capability {
-	all := []string{ProtocolChat, ProtocolResponses, ProtocolAnthropic}
-	capabilities := []Capability{
-		{ToolID: BackendCursor, Modes: []string{string(BindingPlatform)}, Protocols: []string{}, Transport: "sdk", VersionConstraint: "@cursor/sdk 1.4.2", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "reviewed-client", URL: "https://www.npmjs.com/package/@cursor/sdk/v/1.4.2"}}},
-		{ToolID: BackendTrae, Modes: []string{string(BindingPlatform)}, Protocols: []string{}, Transport: "acp", VersionConstraint: "1.x", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://docs.trae.cn/cli_agent-client-protocol"}}},
-		{ToolID: BackendClaudeCode, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: []string{ProtocolAnthropic}, Transport: "stream-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://code.claude.com/docs/en/llm-gateway-connect"}}},
-		{ToolID: BackendCodeBuddy, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: []string{ProtocolChat}, Transport: "stream-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://www.codebuddy.cn/docs/cli/models"}, {Kind: "tool-documentation", URL: "https://www.codebuddy.cn/docs/cli/env-vars"}, {Kind: "reviewed-client", URL: "https://www.npmjs.com/package/@tencent-ai/codebuddy-code/v/2.162.0"}}},
-		{ToolID: BackendOpenCode, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: all, Transport: "exec-json", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://opencode.ai/docs/providers/#opencode-zen"}, {Kind: "tool-documentation", URL: "https://opencode.ai/docs/providers/#custom-provider"}}},
-		{ToolID: BackendCodex, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: []string{ProtocolResponses}, Transport: "app-server", VersionConstraint: "deployed CLI", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://learn.chatgpt.com/docs/config-file/config-advanced"}}},
-		{ToolID: BackendDeepSeekHarness, Modes: []string{string(BindingPlatform), string(BindingConnection)}, Protocols: all, Transport: "acp", VersionConstraint: "0.2.1-rc.2", AdapterState: "existing", Verification: "not-run", RouteProfiles: []string{"deepseek-native"}, Evidence: []Evidence{{Kind: "official-source", URL: "https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/llm/llm-deepseek/src/config.ts"}, {Kind: "official-source", URL: "https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/llm/llm-pi-ai/README.md"}}},
-		{ToolID: BackendKimiCode, Modes: []string{string(BindingPlatform)}, Protocols: []string{}, Transport: "acp", VersionConstraint: "2.4.0", AdapterState: "existing", Verification: "not-run", Evidence: []Evidence{{Kind: "tool-documentation", URL: "https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/config-files"}, {Kind: "tool-documentation", URL: "https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp"}}},
-	}
-	for i := range capabilities {
-		switch capabilities[i].ToolID {
-		case BackendClaudeCode:
-			capabilities[i].VersionConstraint = ">=2.1.257 (connection mode)"
-			capabilities[i].RoleNames = []string{"main", "fast", "subagent", "opus", "sonnet", "haiku"}
-		case BackendCodeBuddy:
-			capabilities[i].RoleNames = []string{"main", "fast", "reasoning", "subagent"}
-		case BackendOpenCode:
-			capabilities[i].VersionConstraint = ">=1.4.1 (platform mode)"
-			capabilities[i].RoleNames = []string{"main", "fast"}
-		case BackendCodex, BackendDeepSeekHarness:
-			capabilities[i].RoleNames = []string{"main"}
-		}
-	}
-	return capabilities
+	return codingToolCapabilities()
 }
 
 // PlatformSites lists the sites a platform credential may target, in the
 // values the runtime site env keys accept. Nil means the tool has one site.
 func PlatformSites(backend string) []string {
-	switch Backend(strings.TrimSpace(backend)) {
-	case BackendCodeBuddy:
-		return []string{"public", "internal", "ioa"}
-	case BackendTrae, BackendKimiCode:
-		return []string{"intl", "cn"}
-	}
-	return nil
+	return codingToolPlatformSites(Backend(strings.TrimSpace(backend)))
 }
 
 func CapabilityFor(backend string) (Capability, bool) {

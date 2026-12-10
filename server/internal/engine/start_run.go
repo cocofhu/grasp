@@ -9,14 +9,18 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/runtime"
+
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -57,8 +61,8 @@ func (e *Engine) StartRunWithFirstMessage(workflowID string, inputs map[string]a
 	if err != nil {
 		return nil, err
 	}
-	var def models.WorkflowDef
-	if err := e.db.First(&def, "id = ?", workflowID).Error; err != nil {
+	def, err := e.workflows.Head(workflowID)
+	if err != nil {
 		return nil, fmt.Errorf("workflow not found: %w", err)
 	}
 	// def.Graph is the latest saved version (def.Version); the run freezes its
@@ -69,17 +73,17 @@ func (e *Engine) StartRunWithFirstMessage(workflowID string, inputs map[string]a
 // publishedSnapshot loads the head and the WorkflowVersion row numbered
 // PublishedVersion. The returned def.Version is that published number so the
 // run pins to the snapshot. The head name is left unchanged.
-func (e *Engine) publishedSnapshot(workflowID string) (models.WorkflowDef, models.WorkflowVersion, error) {
-	var def models.WorkflowDef
-	if err := e.db.First(&def, "id = ?", workflowID).Error; err != nil {
-		return def, models.WorkflowVersion{}, fmt.Errorf("workflow not found: %w", err)
+func (e *Engine) publishedSnapshot(workflowID string) (workflowapi.Definition, workflowapi.Version, error) {
+	def, err := e.workflows.Head(workflowID)
+	if err != nil {
+		return def, workflowapi.Version{}, fmt.Errorf("workflow not found: %w", err)
 	}
 	if def.PublishedVersion == 0 {
-		return def, models.WorkflowVersion{}, apperr.New(http.StatusBadRequest, apperr.WorkflowNotPublished, "workflow not published", nil)
+		return def, workflowapi.Version{}, apperr.New(http.StatusBadRequest, apperr.WorkflowNotPublished, "workflow not published", nil)
 	}
-	var snap models.WorkflowVersion
-	if err := e.db.Where("workflow_id = ? AND version = ?", def.ID, def.PublishedVersion).First(&snap).Error; err != nil {
-		return def, models.WorkflowVersion{}, fmt.Errorf("published version not found: %w", err)
+	snap, err := e.workflows.Version(def.ID, def.PublishedVersion)
+	if err != nil {
+		return def, workflowapi.Version{}, fmt.Errorf("published version not found: %w", err)
 	}
 	def.Version = def.PublishedVersion
 	return def, snap, nil
@@ -127,7 +131,7 @@ func (e *Engine) StartRunFromPublishedWithFirstMessage(workflowID string, inputs
 	return e.startRun(def, snap.Graph, inputs, trigger, pri, tags, env, title, firstMessage, launch)
 }
 
-func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map[string]any, trigger string, priority int, tags []string, env []models.EnvEntry, titleOverride string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
+func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs map[string]any, trigger string, priority int, tags []string, env []models.EnvEntry, titleOverride string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
 
 	if err := graph.Validate(); err != nil {
 		return nil, err
@@ -147,7 +151,7 @@ func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map
 		priority = models.PriorityNormal
 	}
 
-	sandboxEnv, err := services.ValidateRunSandboxEnv(env)
+	sandboxEnv, err := runtime.ValidateRunSandboxEnv(env)
 	if err != nil {
 		return nil, err
 	}
@@ -210,20 +214,7 @@ func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map
 
 	run.McpToken = mcp.NewToken()
 
-	now := time.Now()
-	if err := e.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&run).Error; err != nil {
-			return err
-		}
-
-		for _, rv := range seeded {
-			rv.RunID = runID
-			if err := tx.Create(&rv).Error; err != nil {
-				return err
-			}
-		}
-		return tx.Model(&models.WorkflowDef{}).Where("id = ?", def.ID).Update("last_run_at", now).Error
-	}); err != nil {
+	if err := e.createQueuedRun(context.Background(), &run, seeded, def.ID, time.Now()); err != nil {
 		return nil, err
 	}
 
@@ -236,6 +227,23 @@ func (e *Engine) startRun(def models.WorkflowDef, graph models.Graph, inputs map
 
 	e.signalDispatch()
 	return &run, nil
+}
+
+// createQueuedRun is the Run start unit of work: the run, its variables and the
+// workflow's last run time commit together, in that order.
+func (e *Engine) createQueuedRun(ctx context.Context, run *models.Run, vars []models.RunVariable, workflowID string, now time.Time) error {
+	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(run).Error; err != nil {
+			return err
+		}
+		for _, rv := range vars {
+			rv.RunID = run.ID
+			if err := tx.Create(&rv).Error; err != nil {
+				return err
+			}
+		}
+		return e.workflows.TouchLastRun(database.WithTx(tx.Statement.Context, tx), workflowID, now)
+	})
 }
 
 // UpdateRunPriority sets the admission priority of a non-terminal run.
@@ -390,6 +398,7 @@ func varValueToTitleString(l lang.Tag, val any, typ models.VariableType) string 
 		case float64, int, int64:
 			return fmt.Sprint(val)
 		}
+	case models.VariableTypeUnset, models.VariableTypeString, models.VariableTypeParagraph, models.VariableTypeSelect:
 	}
 	if models.IsCompositeText(val) {
 		ct := models.AsCompositeText(val)
@@ -440,6 +449,7 @@ func coerceVar(v any, t models.VariableType) any {
 		if models.IsCompositeText(v) {
 			return v
 		}
+	case models.VariableTypeUnset, models.VariableTypeParagraph, models.VariableTypeSelect:
 	}
 	return v
 }

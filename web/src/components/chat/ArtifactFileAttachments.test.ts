@@ -7,6 +7,7 @@ import { i18n } from '@/lib/shared/i18n'
 import type { ArtifactAttachment } from '@/lib/shared/types'
 import ArtifactFileAttachments from './ArtifactFileAttachments.vue'
 import FileTypeIcon from './FileTypeIcon.vue'
+import { withoutReference } from '@/test/plugins'
 
 beforeEach(() => { i18n.global.setLocaleMessage('zh-CN', { ...common, ...pages }) })
 
@@ -127,7 +128,7 @@ describe('ArtifactFileAttachments', () => {
     expect(chip(w, 1).attributes('title')).toBe('报告.md')
   })
 
-  it('drags a chip as a reference to the revision it shows', () => {
+  it.skipIf(withoutReference)('drags a chip as a reference to the revision it shows', () => {
     const w = render()
     expect(chip(w, 0).attributes('draggable')).toBe('true')
     expect(chip(w, 0).get('img').attributes('draggable')).toBe('false')

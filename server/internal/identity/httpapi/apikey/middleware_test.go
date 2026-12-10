@@ -1,0 +1,98 @@
+package apikey_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/identity"
+	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
+	"github.com/cocofhu/grasp/internal/workflow/keyowner"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestMiddlewareUnauthorized(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "apikey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
+
+	r := gin.New()
+	r.GET("/v1/ping", apikey.Middleware(svc), func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	})
+
+	cases := []struct {
+		name   string
+		header string
+	}{
+		{"missing", ""},
+		{"basic", "Basic abc"},
+		{"empty bearer", "Bearer "},
+		{"bad key", "Bearer cf_wf_notreal"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/v1/ping", nil)
+			if tc.header != "" {
+				req.Header.Set("Authorization", tc.header)
+			}
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestMiddlewareAndWorkflowID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "apikey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&workflowtest.Definition{ID: "wf-1", Name: "W", Version: 1, PublishedVersion: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check)
+	res, err := svc.Create(context.Background(), "wf-1", "ci")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	r := gin.New()
+	r.GET("/v1/ping", apikey.Middleware(svc), func(c *gin.Context) {
+		wfID, ok := apikey.WorkflowID(c)
+		if !ok {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "no workflow"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"workflow_id": wfID})
+	})
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/ping", nil)
+	req.Header.Set("Authorization", "Bearer "+res.Plaintext)
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "wf-1") {
+		t.Fatalf("body = %s", w.Body.String())
+	}
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	if _, ok := apikey.WorkflowID(c); ok {
+		t.Fatal("WorkflowID should be false without middleware")
+	}
+}

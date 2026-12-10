@@ -178,7 +178,7 @@ func (e *Engine) reviewReply(c *execCtx, node *models.Node, conv *models.ReactCo
 		return r.reopen
 	}
 	if e.shareRevoker != nil {
-		e.shareRevoker.RevokeUnusedForGate(runID, nodeID, conv.Iteration)
+		e.shareRevoker.RevokeUnusedForGate(e.db.Statement.Context, runID, nodeID, conv.Iteration)
 	}
 	e.host.SetActiveReview(runID, false)
 	if r.next != "" {

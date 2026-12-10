@@ -92,7 +92,7 @@ func TestTakeoverEndpointCodes(t *testing.T) {
 // lastActivityAt.
 func TestListRunsLastActivityAndCurrentNode(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	g := takeoverHandlerGraph()
 	base := time.Date(2026, 10, 21, 4, 0, 0, 0, time.UTC)
 	at := func(d time.Duration) *time.Time { v := base.Add(d); return &v }
@@ -176,7 +176,7 @@ func TestListRunsLastActivityAndCurrentNode(t *testing.T) {
 // the takeover conversation's opening turn exposes the auto-phase timeline.
 func TestRunDetailCurrentNode(t *testing.T) {
 	h := newHarness(t)
-	h.h.Eng.Halt()
+	h.engine().Halt()
 	g := takeoverHandlerGraph()
 	now := time.Now()
 	h.db.Create(&models.Run{ID: "d-auto", Status: "running", WorkflowID: "wf", Graph: g, StartedAt: now, LastActivityAt: &now})

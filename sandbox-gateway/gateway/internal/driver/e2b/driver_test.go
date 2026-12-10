@@ -441,9 +441,12 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// lifecycleOptions bounds Create by a generous boot deadline: a whole Create
+// runs under it, and a loaded -race runner can spend seconds before readiness.
+// Tests about the boot deadline expire it themselves (see expiringContext).
 func lifecycleOptions(t *testing.T, f *lifecycleProvider) Options {
 	t.Helper()
-	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", StateDir: t.TempDir(), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Second, Lease: time.Hour, RenewInterval: 10 * time.Minute}
+	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", StateDir: t.TempDir(), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Minute, Lease: time.Hour, RenewInterval: 10 * time.Minute}
 }
 
 func lifecycleSpec(id string) driver.Spec {
@@ -1083,21 +1086,50 @@ func TestDriverHealthRetriesDeadlineAndBootstrapSuccess(t *testing.T) {
 		f := newLifecycleProvider(t)
 		f.ready = false
 		opts := lifecycleOptions(t, f)
-		opts.BootTimeout = 40 * time.Millisecond
+		opts.BootTimeout = time.Minute
 		d := openLifecycleDriver(t, opts)
-		if _, err := d.Create(t.Context(), lifecycleSpec("deadline")); !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("health deadline cause lost: %v", err)
+		// The deadline fires once readiness polling has started, so it cannot
+		// land in provisioning instead.
+		ctx := &expiringContext{Context: t.Context(), done: make(chan struct{})}
+		result := make(chan error, 1)
+		go func() { _, err := d.Create(ctx, lifecycleSpec("deadline")); result <- err }()
+		select {
+		case <-f.healthSeen:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no relay readiness request")
+		}
+		close(ctx.done)
+		select {
+		case err := <-result:
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("health deadline cause lost: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("readiness ignored the boot deadline")
 		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		// A very short boot deadline may expire before the provider accepts the
-		// create request. In that case there is no guest to clean up; when the
-		// request did land, every guest accepted by this test provider must have
-		// been deleted by Create's failure path.
-		if f.deleted != f.created {
+		if f.created == 0 || f.deleted != f.created {
 			t.Fatalf("deadline cleanup mismatch: created=%d deleted=%d", f.created, f.deleted)
 		}
 	})
+}
+
+// expiringContext reports context.DeadlineExceeded once done is closed.
+type expiringContext struct {
+	context.Context
+	done chan struct{}
+}
+
+func (c *expiringContext) Done() <-chan struct{} { return c.done }
+
+func (c *expiringContext) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
 }
 
 func TestDriverDefaultsLockAndPeriodicLeaseRenewal(t *testing.T) {

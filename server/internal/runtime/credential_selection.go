@@ -3,48 +3,40 @@ package runtime
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // SelectedCredentialFunc returns one credential's env key and plaintext.
 // ok is false when the id is unknown, cleared, or has no secret.
-type SelectedCredentialFunc func(credentialID string) (envKey, value string, ok bool)
+type SelectedCredentialFunc = envauth.SelectedCredentialFunc
 
 // GitCredentialValue resolves the selected secret and its allowed host from the
 // same stored row. The host is an authority boundary, not an Agent override.
-type GitCredentialValue struct {
-	EnvKey string `json:"envKey"`
-	Secret string `json:"-"`
-	Host   string `json:"host,omitempty"`
-	// KnownHosts belongs to the same SSH key row; empty means none configured.
-	KnownHosts string `json:"-"`
-	// Login is the GitHub account recorded at sign-in; empty when unknown.
-	Login string `json:"login,omitempty"`
-}
+type GitCredentialValue = envauth.GitCredentialValue
 
 // GitCredentialFunc returns one selected Git/SSH credential with its metadata.
-type GitCredentialFunc func(credentialID string) (GitCredentialValue, bool)
+type GitCredentialFunc = envauth.GitCredentialFunc
 
 // CredentialEnvKeyForBackend is the workspace-credential env key for a coding
 // backend. Every platform credential is bound to its selected coding tool.
 func CredentialEnvKeyForBackend(backend string) string {
-	switch models.AcpBackend(strings.TrimSpace(backend)) {
-	case models.AcpBackendCursor:
+	switch clicatalog.Backend(strings.TrimSpace(backend)) {
+	case clicatalog.BackendCursor:
 		return envauth.EnvCursorAPIKey
-	case models.AcpBackendClaudeCode:
+	case clicatalog.BackendClaudeCode:
 		return envauth.EnvClaudeAPIKey
-	case models.AcpBackendCodeBuddy:
+	case clicatalog.BackendCodeBuddy:
 		return envauth.EnvCodeBuddyAPIKey
-	case models.AcpBackendTrae:
+	case clicatalog.BackendTrae:
 		return envauth.EnvTraeAPIKey
-	case models.AcpBackendCodex:
+	case clicatalog.BackendCodex:
 		return envauth.EnvCodexAuthFile
-	case models.AcpBackendOpenCode:
+	case clicatalog.BackendOpenCode:
 		return envauth.EnvOpenCodeAPIKey
-	case models.AcpBackendDeepSeekHarness:
+	case clicatalog.BackendDeepSeekHarness:
 		return envauth.EnvDeepSeekAPIKey
-	case models.AcpBackendKimiCode:
+	case clicatalog.BackendKimiCode:
 		return envauth.EnvKimiCodeAPIKey
 	default:
 		return ""

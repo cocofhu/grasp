@@ -7,19 +7,22 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
-	preview := services.NewPreviewService(hn.db, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetSoloArtifactPreviewHook(preview.PinSoloArtifact)
 
-	if err := hn.h.Agents.Save(services.Agent{Name: "agent", AcpBackend: models.AcpBackendCursor}); err != nil {
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
 	const runID = "solo-current"

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,7 +32,7 @@ func (h *Handlers) ExportRunLogs(c *gin.Context) {
 	writeTrace(&b, run.Trace)
 
 	states := h.Runs.States(runID)
-	sbxByNode := map[string][]models.SandboxLog{}
+	sbxByNode := map[string][]sandboxapi.ArchivedLog{}
 	for _, l := range h.Sbx.RunSandboxLogs(runID) {
 		sbxByNode[l.NodeID] = append(sbxByNode[l.NodeID], l)
 	}
@@ -118,7 +118,7 @@ func writeTrace(b *strings.Builder, trace []models.TraceEntry) {
 	}
 }
 
-func writeStateRun(b *strings.Builder, s models.StateRun, sbxLogs []models.SandboxLog, usedSbx map[string]bool) {
+func writeStateRun(b *strings.Builder, s models.StateRun, sbxLogs []sandboxapi.ArchivedLog, usedSbx map[string]bool) {
 	b.WriteString(fmt.Sprintf(
 		"\n=== Node %s (%s)  iteration %d  status=%s duration=%ds ===\n",
 		s.NodeID, s.NodeType, s.Iteration, s.Status, s.DurationSec,

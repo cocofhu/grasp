@@ -31,6 +31,12 @@ type cursorParams struct {
 	Limit  int
 }
 
+// parsePage exposes the shared pagination query to module HTTP adapters.
+func parsePage(c *gin.Context) (page, size int, ok bool) {
+	p, ok := parsePagination(c)
+	return p.Page, p.PageSize, ok
+}
+
 // parsePagination reads page/pageSize query params, defaulting to page 1 and
 // defaultPageSize. Returns false and writes a 400 when pageSize exceeds maxPageSize.
 func parsePagination(c *gin.Context) (pageParams, bool) {

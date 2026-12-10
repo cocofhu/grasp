@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
@@ -25,13 +25,13 @@ func (h *Handlers) PublicAppPreviewMainEvents(c *gin.Context) {
 		c.Status(http.StatusUnauthorized)
 		return
 	}
-	claims, _ := h.GateShareTickets.Lookup(protocols[1])
-	link, sb := h.activeAppPreviewTicket(claims)
+	claims, _ := h.GateShareTickets.Lookup(c.Request.Context(), protocols[1])
+	link, sb := h.activeAppPreviewTicket(c.Request.Context(), claims)
 	if link == nil || link.PreviewChatMode != models.PreviewChatMain {
 		c.Status(http.StatusUnauthorized)
 		return
 	}
-	if (sb.Purpose == models.SandboxPurposeSolo && h.Solo == nil) || (sb.Purpose != models.SandboxPurposeSolo && h.Eng == nil) {
+	if (sb.Solo && h.Solo == nil) || (!sb.Solo && h.Eng == nil) {
 		writePreviewMainError(c, errPreviewMainServiceUnavailable)
 		return
 	}
@@ -67,7 +67,7 @@ func (h *Handlers) PublicAppPreviewMainEvents(c *gin.Context) {
 	if h.GateShareSessions != nil {
 		defer h.GateShareSessions.Register(link.TokenHash, conn)()
 	}
-	if active, _ := h.activeAppPreviewTicket(claims); active == nil {
+	if active, _ := h.activeAppPreviewTicket(ctx, claims); active == nil {
 		return
 	}
 	conn.SetReadLimit(1024)

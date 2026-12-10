@@ -1,0 +1,63 @@
+import { featureHttp, type ApiSchemas, type ConversationWorkspaceTarget } from '@/plugins/api'
+
+export type WorkspaceChangesTarget = ConversationWorkspaceTarget
+
+export type WorkspaceChangedPath = ApiSchemas['schemas']['WorkspaceChangedPath']
+
+export type WorkspaceChangedRepository = {
+  name: string
+  directory: string
+  branch: string
+  baseBranch: string
+  baseSha: string
+  headSha: string
+  unavailable?: boolean
+  added: number
+  deleted: number
+  fileCount: number
+  files: WorkspaceChangedPath[]
+}
+
+export type WorkspaceChangeSnapshot = {
+  id: string
+  workspace: string
+  nodeId?: string
+  turnId?: string
+  interrupted?: boolean
+  capturedAt: string
+  repos: WorkspaceChangedRepository[]
+}
+
+export type WorkspaceChangesView = {
+  status: 'ready' | 'unavailable' | 'pending' | 'no_repositories'
+  canRefresh: boolean
+  snapshot?: WorkspaceChangeSnapshot
+  workspaces?: { id: string; nodeId?: string; capturedAt: string }[]
+}
+
+export type WorkspaceChangeFile = ApiSchemas['schemas']['WorkspaceChangeFile']
+
+function base({ kind, id }: WorkspaceChangesTarget) {
+  return (kind === 'solo' ? '/solo/sessions/' : '/runs/') + encodeURIComponent(id) + '/changes'
+}
+
+function suffix(target: WorkspaceChangesTarget, workspace?: string) {
+  const params = new URLSearchParams()
+  if (target.nodeId) params.set('nodeId', target.nodeId)
+  if (target.iteration) params.set('iteration', String(target.iteration))
+  if (target.turnId) {
+    params.set('scope', 'turn')
+    params.set('turnId', target.turnId)
+  }
+  if (workspace) params.set('workspace', workspace)
+  return '?' + params.toString()
+}
+
+export const workspaceChangesClient = {
+  list: (target: WorkspaceChangesTarget, workspace?: string, signal?: AbortSignal) =>
+    featureHttp.request<WorkspaceChangesView>(base(target) + suffix(target, workspace), { signal }),
+  refresh: (target: WorkspaceChangesTarget, workspace?: string, signal?: AbortSignal) =>
+    featureHttp.request<WorkspaceChangesView>(base(target) + '/refresh' + suffix(target, workspace), { method: 'POST', signal }),
+  file: (target: WorkspaceChangesTarget, snapshot: string, file: string, signal?: AbortSignal) =>
+    featureHttp.request<WorkspaceChangeFile>(base(target) + '/' + encodeURIComponent(snapshot) + '/files/' + encodeURIComponent(file), { signal }),
+}

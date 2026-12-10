@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -26,7 +28,7 @@ type LiveReport struct {
 // LiveUpdater records Live variant progress reported by the agent.
 type LiveUpdater interface {
 	LiveEnabled(runID, nodeID string) bool
-	ApplyLiveReport(runID, nodeID string, r LiveReport) (*models.LiveSession, error)
+	ApplyLiveReport(runID, nodeID string, r LiveReport) (*previewapi.Session, error)
 }
 
 // SetLiveUpdater wires the live_update tool.
@@ -117,7 +119,7 @@ func parseLiveReport(args map[string]any) (LiveReport, error) {
 	return r, nil
 }
 
-func formatLiveReportResult(l lang.Tag, s *models.LiveSession) string {
+func formatLiveReportResult(l lang.Tag, s *previewapi.Session) string {
 	if s == nil {
 		return "ok"
 	}
@@ -138,40 +140,6 @@ func formatLiveReportResult(l lang.Tag, s *models.LiveSession) string {
 		b.WriteString(prompts.Text(l, prompts.McpLiveReady, nil))
 	case models.LiveStateAccepted, models.LiveStateDiscarded:
 		b.WriteString(prompts.Text(l, prompts.McpLiveEnded, nil))
-	}
+	} //exhaustive:ignore Only states with dedicated report text add a suffix.
 	return b.String()
-}
-
-func liveTools(l lang.Tag) []map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
-	return []map[string]any{{
-		"name":        liveUpdateTool,
-		"description": d(prompts.ToolSpecLiveUpdate),
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"session_id": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateSessionID)},
-				"state": map[string]any{"type": "string", "enum": []string{
-					string(models.LiveStateRefining), string(models.LiveStateAccepting), string(models.LiveStateReady), string(models.LiveStateFailed),
-					string(models.LiveStateAccepted), string(models.LiveStateDiscarded), string(models.LiveStateDone),
-				}},
-				"file":    map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateFile)},
-				"variant": map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariant)},
-				"variants": map[string]any{
-					"type":        "array",
-					"description": d(prompts.ToolSpecLiveUpdateVariants),
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"n":     map[string]any{"type": "integer", "description": d(prompts.ToolSpecLiveUpdateVariantsItemN)},
-							"label": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateVariantsItemLabel)},
-						},
-						"required": []string{"n"},
-					},
-				},
-				"error": map[string]any{"type": "string", "description": d(prompts.ToolSpecLiveUpdateError)},
-			},
-			"required": []string{"session_id", "state"},
-		},
-	}}
 }

@@ -4,7 +4,7 @@ package authtest
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/identity/fixtures"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -15,7 +15,7 @@ func SeedAccount(t testing.TB, db *gorm.DB, username, password string, admin boo
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.Account{Username: username, PasswordHash: string(hash), IsAdmin: admin}).Error; err != nil {
+	if err := fixtures.CreateAccount(db, username, string(hash), admin); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
@@ -246,15 +247,6 @@ func (h *Host) hideNodeComplete(runID string) bool {
 	return !h.OutcomeAllowed(runID)
 }
 
-func workflowOnlyTool(name string) bool {
-	switch name {
-	case string(toolNameNodeComplete), string(toolNameListRunHistory), string(toolNameGetHistoryDetail), liveUpdateTool:
-		return true
-	default:
-		return isPageTool(name)
-	}
-}
-
 // listedTools returns the MCP tools/list payload: only the tools the active
 // Agent may call, and no node_complete before a clarify dialogue is confirmed.
 func (h *Host) listedTools(runID string) []map[string]any {
@@ -263,37 +255,37 @@ func (h *Host) listedTools(runID string) []map[string]any {
 	hideOutcome := h.hideNodeComplete(runID)
 	l := h.ActiveLanguage(runID)
 	var out []map[string]any
-	for _, t := range artifactTools(l) {
-		name, _ := t["name"].(string)
-		if (solo && workflowOnlyTool(name)) || (name == string(toolNameNodeComplete) && hideOutcome) || !toolListed(caps, name) {
+	for _, tool := range h.tools.Group(toolapi.Base) {
+		name := string(tool.Name)
+		if (solo && tool.WorkflowOnly) || (name == string(toolNameNodeComplete) && hideOutcome) || !toolListed(caps, name) {
 			continue
 		}
-		out = append(out, t)
+		out = append(out, tool.Describe(l))
 	}
 	h.mu.RLock()
 	hasConversationHistory := h.conversationHistory != nil
 	hasFiles := h.artifactFiles != nil
 	h.mu.RUnlock()
 	if hasFiles {
-		out = append(out, fileTools(l)...)
+		out = append(out, h.tools.DescribeGroup(toolapi.Files, l)...)
 	}
 	if hasConversationHistory {
 		node := h.ActiveNode(runID)
 		if solo && node == models.SoloNodeID {
-			out = append(out, conversationHistoryTool(l))
+			out = append(out, h.tools.Describe(toolapi.ToolName(toolNameGetHistory), l))
 		}
 		// Listed for every Solo run and workflow node: CLIs rarely refetch
 		// tools/list, and the first @ may arrive turns after the CLI started.
 		// Workflow reads are limited to references pinned on the same run.
 		if h.referenceReader() != nil && node != "" && node != syntheticScopeNodeMCP {
-			out = append(out, referenceTool(l))
+			out = append(out, h.tools.Describe(toolapi.ToolName(toolNameReadReference), l))
 		}
 	}
 	if !solo && h.pageToolsListed(runID) {
-		out = append(out, pageTools(l)...)
+		out = append(out, h.tools.DescribeGroup(toolapi.Pages, l)...)
 	}
 	if !solo && h.liveToolListed(runID) {
-		out = append(out, liveTools(l)...)
+		out = append(out, h.tools.DescribeGroup(toolapi.Live, l)...)
 	}
 	return out
 }

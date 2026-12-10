@@ -17,8 +17,8 @@ import (
 	"backend/internal/provider/modelconnection"
 )
 
-const configRoot = "/root/.dsh"
-const defaultModel = "deepseek-flash"
+const configRoot = provider.DeepSeekHarnessConfigRoot
+const defaultModel = provider.DeepSeekHarnessDefaultModel
 const officialProvider = "deepseek-official"
 
 // ACP's shipped initial model can lag the live API catalog. Select a known
@@ -62,7 +62,7 @@ type Provider struct{}
 
 func New() provider.Provider                        { return &Provider{} }
 func (*Provider) Name() provider.Name               { return provider.DeepSeekHarness }
-func (*Provider) Runtime() string                   { return "dsh-acp" }
+func (*Provider) Runtime() string                   { return provider.DeepSeekHarnessRuntime }
 func (*Provider) DefaultConfigRoot() string         { return configRoot }
 func (*Provider) Transport() provider.TransportKind { return provider.LongLived }
 
@@ -70,16 +70,13 @@ func (*Provider) ListModels(context.Context) ([]provider.Model, error) {
 	if models, selected, err := modelconnection.Catalog(provider.DeepSeekHarness, os.Environ()); selected {
 		return models, err
 	}
-	return []provider.Model{
-		{ID: defaultModel, Name: "DeepSeek Flash", IsDefault: true},
-		{ID: "deepseek-v4-pro", Name: "DeepSeek Pro"},
-	}, nil
+	return provider.DeepSeekHarnessModels(), nil
 }
 
 func (*Provider) AuthEnv(env []string) []string {
-	for _, key := range []string{"DEEPSEEK_API_KEY", "GRASP_DEEPSEEK_API_KEY", "ACP_DEEPSEEK_API_KEY", "ACP_DEEPSEEK_HARNESS_API_KEY"} {
+	for _, key := range provider.DeepSeekHarnessAuthKeys() {
 		if value := envutil.Get(env, key); value != "" {
-			env = envutil.Upsert(env, "DEEPSEEK_API_KEY", value)
+			env = envutil.Upsert(env, provider.DeepSeekHarnessPlatformEnv, value)
 			break
 		}
 	}
@@ -123,7 +120,7 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 		return nil, fmt.Errorf("dsh startup overlay: %w", err)
 	}
 	panel, err := acp.NewPanel(procCtx, handshakeCtx, acp.PanelSpec{
-		Bin: "dsh", Args: []string{"--profile", "acp", "--patch", patchPath}, Env: prepared.Env,
+		Bin: provider.DeepSeekHarnessBinary, Args: []string{"--profile", "acp", "--patch", patchPath}, Env: prepared.Env,
 		Cwd: opts.Cwd, FSRoot: opts.FSRoot, MCPServers: mcp,
 		OnEvent: onEvent, Permissions: acp.PermissionChooser(perm), ResumeSessionID: opts.ResumeSessionID,
 	})

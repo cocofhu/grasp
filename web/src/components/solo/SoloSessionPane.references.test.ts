@@ -72,6 +72,7 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
 
 import SoloSessionPane from './SoloSessionPane.vue'
 import pages from '@/locales/zh-CN/pages.json'
+import { withoutReference } from '@/test/plugins'
 
 box.turns = ref<SoloTurn[]>([])
 box.queued = ref<unknown[]>([])
@@ -125,7 +126,7 @@ beforeEach(() => {
 })
 
 describe('SoloSessionPane @ references', () => {
-  it('opens the picker on @, picks with the keyboard and sends the reference', async () => {
+  it.skipIf(withoutReference)('opens the picker on @, picks with the keyboard and sends the reference', async () => {
     const w = mountPane()
     await type(w, '看看 @登')
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
@@ -159,7 +160,7 @@ describe('SoloSessionPane @ references', () => {
     expect(box.send).toHaveBeenCalledWith('a @b', [], [], [])
   })
 
-  it('turns a pasted GitHub URL into a short #n token and drops it on edit', async () => {
+  it.skipIf(withoutReference)('turns a pasted GitHub URL into a short #n token and drops it on edit', async () => {
     const w = mountPane()
     const ta = w.find('textarea')
     const el = ta.element as HTMLTextAreaElement
@@ -179,7 +180,7 @@ describe('SoloSessionPane @ references', () => {
     expect(w.find('[data-testid="solo-composer-references"]').exists()).toBe(false)
   })
 
-  it('turns several pasted links into tokens and keeps those past the limit as text', async () => {
+  it.skipIf(withoutReference)('turns several pasted links into tokens and keeps those past the limit as text', async () => {
     const w = mountPane()
     const el = w.find('textarea').element as HTMLTextAreaElement
     el.setSelectionRange(0, 0)
@@ -193,7 +194,7 @@ describe('SoloSessionPane @ references', () => {
     expect(w.findAll('[data-testid="solo-reference-chip"]').map((c) => c.text())).toEqual(['#184', '#132', '#135', '#136', '#137'].map((n) => expect.stringContaining(n)))
   })
 
-  it('sends a pasted Discussion and a selected artifact together', async () => {
+  it.skipIf(withoutReference)('sends a pasted Discussion and a selected artifact together', async () => {
     const defaultSearch = box.search.getMockImplementation()!
     box.search.mockImplementation(async (id, params) => params.lane === 'artifact'
       ? { lane: 'artifact', items: [{ kind: 'artifact', target: 'art-design', title: 'design.md', fileKind: 'markdown' }], total: 1 }
@@ -215,7 +216,7 @@ describe('SoloSessionPane @ references', () => {
     ], [])
   })
 
-  it('opens the picker from the + menu, and chips can be removed', async () => {
+  it.skipIf(withoutReference)('opens the picker from the + menu, and chips can be removed', async () => {
     const w = mountPane()
     await w.find('[data-testid="solo-plus"]').trigger('click')
     await w.find('[data-testid="solo-plus-github"]').trigger('click')
@@ -237,7 +238,7 @@ describe('SoloSessionPane @ references', () => {
     expect(w.find('[data-testid="solo-composer-references"]').exists()).toBe(false)
   })
 
-  it('renders reference chips on history turns and queued rows', async () => {
+  it.skipIf(withoutReference)('renders reference chips on history turns and queued rows', async () => {
     box.turns!.value = [{
       id: 'u1', role: 'user', text: '看看 @登录重构 和 @design.md', streaming: false, steps: [], plan: [],
       references: [{ id: 'ref-1', kind: 'solo', target: 's2', title: '登录重构', messages: 4 }, { id: 'ref-2', kind: 'github_pr', target: 'acme/web#9', title: 'Fix', state: 'open' },

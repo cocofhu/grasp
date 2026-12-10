@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,9 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
-	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/share/sharetest"
 )
 
 func seedHumanGate(t *testing.T, h *harness, runID, nodeID string, actions []models.GateAction) {
@@ -24,7 +28,7 @@ func seedHumanGate(t *testing.T, h *harness, runID, nodeID string, actions []mod
 			{ID: "revise", Label: "驳回", RequireForm: true},
 		}
 	}
-	h.db.Create(&models.WorkflowDef{
+	h.db.Create(&workflowtest.Definition{
 		ID: "wf-" + runID, Name: "share-" + runID,
 		Version: 1, PublishedVersion: 1,
 	})
@@ -48,8 +52,8 @@ func seedHumanGate(t *testing.T, h *harness, runID, nodeID string, actions []mod
 	h.db.Create(&models.StateRun{
 		RunID: runID, NodeID: nodeID, Iteration: 1, Status: "waiting_human",
 	})
-	h.h.Arts.Save(runID, "visual", "page.html", "html", `<html><body><a href="/api/blobs/abc">x</a><p>ok</p></body></html>`)
-	h.h.Arts.Save(runID, "visual", "clarified_requirement.json", "json", `{"title":"外部一次审批","goals":["g1"],"runId":"should-hide"}`)
+	h.h.Arts.Save(context.Background(), runID, "visual", "page.html", "html", `<html><body><a href="/api/blobs/abc">x</a><p>ok</p></body></html>`)
+	h.h.Arts.Save(context.Background(), runID, "visual", "clarified_requirement.json", "json", `{"title":"外部一次审批","goals":["g1"],"runId":"should-hide"}`)
 }
 
 func parseJSON(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
@@ -592,7 +596,7 @@ func TestGateShareExpiredPreviewDecideAndRecreate(t *testing.T) {
 	token := strings.TrimPrefix(url[strings.Index(url, "#t="):], "#t=")
 
 	past := time.Now().Add(-time.Hour)
-	if err := h.db.Model(&models.GateShareLink{}).Where("run_id = ?", "run-share-exp").Update("expires_at", past).Error; err != nil {
+	if err := sharetest.Links(h.db).Where("run_id = ?", "run-share-exp").Update("expires_at", past).Error; err != nil {
 		t.Fatalf("backdate expires: %v", err)
 	}
 
@@ -671,7 +675,7 @@ func TestGateSharePreviewDoesNotLeakOtherNodeArtifacts(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
 	runID, nodeID := "run-share-leak", "hg-leak"
-	h.db.Create(&models.WorkflowDef{
+	h.db.Create(&workflowtest.Definition{
 		ID: "wf-" + runID, Name: "share-" + runID,
 		Version: 1, PublishedVersion: 1,
 	})
@@ -694,8 +698,8 @@ func TestGateSharePreviewDoesNotLeakOtherNodeArtifacts(t *testing.T) {
 		Form:        []models.GateField{{Key: "comment", Label: "意见"}},
 		RequestedAt: now,
 	})
-	h.h.Arts.Save(runID, "research", "research.json", "json", `{"title":"LEAK-RESEARCH-TITLE","goals":["secret-goal-xyz"]}`)
-	h.h.Arts.Save(runID, "research", "page.html", "html", `<html><body>LEAK-OTHER-NODE-HTML</body></html>`)
+	h.h.Arts.Save(context.Background(), runID, "research", "research.json", "json", `{"title":"LEAK-RESEARCH-TITLE","goals":["secret-goal-xyz"]}`)
+	h.h.Arts.Save(context.Background(), runID, "research", "page.html", "html", `<html><body>LEAK-OTHER-NODE-HTML</body></html>`)
 
 	created := parseJSON(t, h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/"+nodeID+"/share-link", map[string]any{"permissionPreset": "full", "ttlTier": "24h"}))
 	url, _ := created["url"].(string)
@@ -953,7 +957,7 @@ func TestPublicGatePreviewOmitsUpstreamDocAndSupportsOnDemandUpstream(t *testing
 func countShareNonces(t *testing.T, h *harness) int64 {
 	t.Helper()
 	var n int64
-	if err := h.db.Model(&models.GateShareNonce{}).Count(&n).Error; err != nil {
+	if err := sharetest.Nonces(h.db).Count(&n).Error; err != nil {
 		t.Fatalf("count nonces: %v", err)
 	}
 	return n
@@ -1046,9 +1050,9 @@ func TestGateSharePermissionPresetReactOnlyDecideDenied(t *testing.T) {
 		t.Fatalf("decide body: %s", dec.Body.String())
 	}
 
-	var link models.GateShareLink
-	if err := h.db.Where("run_id = ? AND node_id = ?", "run-share-preset", "hg-preset").
-		Order("created_at desc").First(&link).Error; err != nil {
+	var link sharetest.Link
+	if err := sharetest.FirstLink(h.db.Where("run_id = ? AND node_id = ?", "run-share-preset", "hg-preset").
+		Order("created_at desc"), &link); err != nil {
 		t.Fatalf("load link: %v", err)
 	}
 	if link.UsedAt != nil {

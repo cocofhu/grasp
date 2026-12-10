@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // IsDeniedRunSandboxEnvKey reports keys that must not appear in a StartRun

@@ -1,0 +1,37 @@
+name: weekly-code-health
+
+on:
+  schedule:
+    - cron: "19 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.11"
+          cache-dependency-path: server/go.sum
+      - name: Build the weekly report
+        run: |
+          set -euo pipefail
+          report_dir="$RUNNER_TEMP/code-health"
+          mkdir -p "$report_dir"
+          .github/scripts/weekly-quality-tool.sh jscpd --reporters json --output "$report_dir" web/src
+          .github/scripts/weekly-quality-tool.sh dupl -plumbing server sandbox-gateway/gateway sandbox-gateway/sandbox > "$report_dir/dupl.txt"
+          python3 .github/scripts/code_health.py \
+            --jscpd "$report_dir/jscpd-report.json" --dupl "$report_dir/dupl.txt" \
+            | tee "$report_dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: weekly-code-health
+          path: ${{ runner.temp }}/code-health

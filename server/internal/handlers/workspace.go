@@ -1,24 +1,23 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/gin-gonic/gin"
 )
 
-var errCredentialUnavailable = apperr.New(http.StatusNotFound, apperr.CredentialUnavailable, "credentials unavailable", nil)
+var errWorkspaceUnavailable = apperr.New(http.StatusInternalServerError, apperr.WorkspaceUnavailable, "workspace unavailable", nil)
 
-type workspaceUpdateBody struct {
-	Name                    *string `json:"name"`
-	Description             *string `json:"description"`
-	UnknownModelDisplayName *string `json:"unknownModelDisplayName"`
-}
+var errCredentialUnavailable = apperr.New(http.StatusNotFound, apperr.CredentialUnavailable, "credentials unavailable", nil)
 
 func (h *Handlers) GetWorkspace(c *gin.Context) {
 	if h.Workspace == nil {
@@ -46,12 +45,12 @@ func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 		writeError(c, errWorkspaceUnavailable)
 		return
 	}
-	var b workspaceUpdateBody
+	var b workspaceapi.WorkspacePatch
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	p, err := h.Workspace.Update(b.Name, b.Description, b.UnknownModelDisplayName)
+	p, err := h.Workspace.Update(b)
 	if err != nil {
 		writeWorkspaceErr(c, err)
 		return
@@ -67,11 +66,11 @@ func (h *Handlers) UpdateWorkspace(c *gin.Context) {
 		changed = append(changed, "unknownModelDisplayName")
 	}
 	payload := map[string]any{"changed": changed, "name": p.Name}
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor:        h.auditActorFromContext(c),
 		Action:       models.AuditActionWorkspaceConfig,
 		ResourceType: "workspace",
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "update workspace config",
 		Payload:      payload,
 	})
@@ -89,22 +88,22 @@ func (h *Handlers) ListCredentials(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	rows = append(rows, h.credentialAdapters()...)
+	rows = append(rows, h.credentialAdapters(c.Request.Context())...)
 	c.JSON(http.StatusOK, gin.H{"items": rows})
 }
 
 // credentialAdapters exposes credentials that already have a dedicated
 // encrypted/hash-backed service. The adapter only returns metadata and a
 // masked prefix; it never copies plaintext into Credential storage.
-func (h *Handlers) credentialAdapters() []services.CredentialView {
-	out := make([]services.CredentialView, 0)
+func (h *Handlers) credentialAdapters(ctx context.Context) []credentialapi.CredentialView {
+	out := make([]credentialapi.CredentialView, 0)
 	if h.APIKeys != nil && h.WF != nil {
 		for _, wf := range h.WF.List() {
-			for _, key := range h.APIKeys.List(wf.ID) {
-				out = append(out, services.CredentialView{
+			for _, key := range h.APIKeys.List(ctx, wf.ID) {
+				out = append(out, credentialapi.CredentialView{
 					ID: "workflow:" + key.ID, Type: string(models.CredentialTypeWorkflow),
 					Name: key.Name, Target: wf.ID, TargetType: "workflow", TargetID: wf.ID,
-					Masked: key.KeyPrefix, Source: string(services.CredentialViewSourceWorkflow), Configured: true, Enabled: key.RevokedAt == nil,
+					Masked: key.KeyPrefix, Source: string(credentialapi.CredentialViewSourceWorkflow), Configured: true, Enabled: key.RevokedAt == nil,
 					RevokedAt: key.RevokedAt, CreatedAt: key.CreatedAt,
 				})
 			}
@@ -118,7 +117,7 @@ func (h *Handlers) CreateCredential(c *gin.Context) {
 		writeError(c, errCredentialUnavailable)
 		return
 	}
-	var b services.CredentialInput
+	var b credentialapi.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -128,7 +127,7 @@ func (h *Handlers) CreateCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: v.ID, Outcome: models.AuditOutcomeOK, Summary: "create credential", Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name}})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: "create credential", Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name}})
 	c.JSON(http.StatusOK, v)
 }
 
@@ -137,7 +136,7 @@ func (h *Handlers) UpdateCredential(c *gin.Context) {
 		writeError(c, errCredentialUnavailable)
 		return
 	}
-	var b services.CredentialInput
+	var b credentialapi.CredentialInput
 	if err := c.ShouldBindJSON(&b); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -147,7 +146,7 @@ func (h *Handlers) UpdateCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: v.ID, Outcome: models.AuditOutcomeOK, Summary: "update credential", Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "cleared": b.Clear}})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: "update credential", Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "cleared": b.Clear}})
 	c.JSON(http.StatusOK, v)
 }
 
@@ -161,7 +160,7 @@ func (h *Handlers) RevokeCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "revoke credential"})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(models.AuditOutcomeOK), Summary: "revoke credential"})
 	c.JSON(http.StatusOK, gin.H{"status": apiStatusRevoked})
 }
 
@@ -179,7 +178,7 @@ func (h *Handlers) ClearCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "clear credential"})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(models.AuditOutcomeOK), Summary: "clear credential"})
 	c.JSON(http.StatusOK, gin.H{"status": apiStatusCleared})
 }
 
@@ -201,7 +200,7 @@ func (h *Handlers) RemoveCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: models.AuditOutcomeOK, Summary: "remove credential"})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(models.AuditOutcomeOK), Summary: "remove credential"})
 	c.JSON(http.StatusOK, gin.H{"status": credentialRemoved})
 }
 
@@ -215,16 +214,16 @@ func writeSecretsKeyErr(c *gin.Context, err error) {
 
 func writeCredentialErr(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, services.ErrCredentialAliasTaken):
+	case errors.Is(err, credentialapi.ErrCredentialAliasTaken):
 		alias := ""
-		var taken *services.CredentialAliasTakenError
+		var taken *credentialapi.CredentialAliasTakenError
 		if errors.As(err, &taken) {
 			alias = taken.Alias
 		}
 		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.AliasTaken, err.Error(), map[string]any{"alias": alias}))
-	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, services.ErrCredentialPurpose), errors.Is(err, services.ErrCredentialKnownHosts), errors.Is(err, services.ErrCredentialType), errors.Is(err, services.ErrCredentialName), errors.Is(err, services.ErrCredentialTarget), errors.Is(err, services.ErrCredentialEnvKey):
+	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, credentialapi.ErrCredentialPurpose), errors.Is(err, credentialapi.ErrCredentialKnownHosts), errors.Is(err, credentialapi.ErrCredentialType), errors.Is(err, credentialapi.ErrCredentialName), errors.Is(err, credentialapi.ErrCredentialTarget), errors.Is(err, credentialapi.ErrCredentialEnvKey):
 		writeErrorStatus(c, http.StatusBadRequest, err)
-	case errors.Is(err, services.ErrCredentialNotFound):
+	case errors.Is(err, credentialapi.ErrCredentialNotFound):
 		writeErrorStatus(c, http.StatusNotFound, err)
 	case isSecretsKeyErr(err):
 		writeSecretsKeyErr(c, err)
@@ -235,8 +234,16 @@ func writeCredentialErr(c *gin.Context, err error) {
 
 func writeWorkspaceErr(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
-	if errors.Is(err, services.ErrWorkspaceMissing) {
+	if errors.Is(err, workspaceapi.ErrWorkspaceMissing) {
 		status = http.StatusNotFound
 	}
 	writeErrorStatus(c, status, err)
+}
+
+func workspaceDTO(p workspaceapi.Profile, workflowCount int64, tokens workspaceapi.TokenBreakdown) workspaceapi.Details {
+	return workspaceapi.Details{
+		Name: p.Name, Description: p.Description, UnknownModelDisplayName: p.UnknownModelDisplayName,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		WorkflowCount: workflowCount, TotalTokens: tokens.Total, WorkflowTokens: tokens.Workflow,
+	}
 }

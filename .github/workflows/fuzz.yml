@@ -1,0 +1,71 @@
+name: fuzz
+
+on:
+  schedule:
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+  # A short run on PRs that touch a fuzzed package; the nightly run goes deeper.
+  pull_request:
+    paths:
+      - "server/internal/blob/**"
+      - "server/internal/filestore/**"
+      - "server/internal/textutil/**"
+      - "server/internal/agentcatalog/**"
+      - "server/go.mod"
+      - "server/go.sum"
+      - ".github/workflows/fuzz.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: internal/blob
+            target: FuzzParseRef
+          - package: internal/blob
+            target: FuzzBlobMediaType
+          - package: internal/filestore
+            target: FuzzParseFileRef
+          - package: internal/filestore
+            target: FuzzValidArchiveID
+          - package: internal/textutil
+            target: FuzzRedactSecrets
+          - package: internal/agentcatalog/internal/app
+            target: FuzzAgentImportZIP
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.26.11"
+          cache-dependency-path: server/go.sum
+      - name: Run Go fuzz target
+        id: run-fuzz
+        env:
+          FUZZ_PACKAGE: ${{ matrix.package }}
+          FUZZ_TARGET: ${{ matrix.target }}
+          FUZZ_TIME: ${{ github.event_name == 'pull_request' && '45s' || '5m' }}
+        run: go test "./$FUZZ_PACKAGE" -run '^$' -fuzz "^$FUZZ_TARGET$" -fuzztime "$FUZZ_TIME" -parallel 1 -timeout 10m
+      - name: Upload failing Go inputs
+        if: failure() && steps.run-fuzz.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: server/${{ matrix.package }}/testdata/fuzz/${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 14

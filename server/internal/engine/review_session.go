@@ -16,8 +16,8 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/run/visitselection"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -869,6 +869,7 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 	req.WorkspaceChangeTurnID = item.ID
 	req.WorkspaceChangeIteration = conv.Iteration
 	e.prepareVisitModel(ctx, &req, &conv, s.runID, s.producerID)
+	choiceAtPrompt := visitselection.Fields(&conv)
 	force := item.Force
 	var t runtime.ReactTurn
 	if err := e.prepareLiveTurn(ctx, node.EffectiveLanguage(), s.runID, s.producerID, item); err != nil {
@@ -911,10 +912,11 @@ func (e *Engine) executeClarifyTurn(ctx context.Context, s *reviewSession, item 
 		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
-	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
+	agentMsg.Files = e.deliveredTurnFiles(s.runID, s.producerID, item.ID)
 	agentMsg.Outcome = models.ReplyOutcomeOf(agentMsg)
 	conv.Messages = append(conv.Messages, agentMsg)
 	e.rememberTurnRoute(&conv, &req, t)
+	visitselection.New(e.db).KeepNewer(&conv, choiceAtPrompt)
 
 	if interrupted {
 		logDB(e.db.Save(&conv), s.runID, "save clarify agent turn (interrupted)")
@@ -1031,6 +1033,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 	req.WorkspaceChangeTurnID = item.ID
 	req.WorkspaceChangeIteration = conv.Iteration
 	e.prepareVisitModel(ctx, &req, &conv, s.runID, s.producerID)
+	choiceAtPrompt := visitselection.Fields(&conv)
 	e.host.SetActiveReview(s.runID, true)
 
 	// Publish react so UIs that refetch on turn_begin see the human bubble.
@@ -1071,10 +1074,11 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 		agentMsg.FailureKind = models.ReplyFailureInterrupted
 	}
 	sealReplyOutcome(&agentMsg, t.Err)
-	agentMsg.Files = services.ArtifactTurnFiles(e.db, s.runID, s.producerID, item.ID)
+	agentMsg.Files = e.deliveredTurnFiles(s.runID, s.producerID, item.ID)
 	agentMsg.Outcome = models.ReplyOutcomeOf(agentMsg)
 	conv.Messages = append(conv.Messages, agentMsg)
 	e.rememberTurnRoute(&conv, &req, t)
+	visitselection.New(e.db).KeepNewer(&conv, choiceAtPrompt)
 	logDB(e.db.Save(&conv), s.runID, "save review agent turn")
 
 	e.flushMcpCalls(s.runID, s.producerID)
@@ -1177,6 +1181,7 @@ func (e *Engine) clarifyVisitLive(runID, nodeID string, iteration int) bool {
 	switch e.runStatus(runID) {
 	case models.RunStatusCancelled, models.RunStatusFailed, models.RunStatusCompleted, models.RunStatusUnknown:
 		return false
+	case models.RunStatusQueued, models.RunStatusRunning, models.RunStatusWaitingHuman:
 	}
 	var sr models.StateRun
 	if err := e.db.Select("status").Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration).

@@ -27,7 +27,7 @@ func chatSubscriptionWSPair(t *testing.T, ch <-chan chatsession.Event, write fun
 		if write == nil {
 			write = conn.WriteJSON
 		}
-		pumpChatSubscription(conn, ch, write, nil)
+		pumpChatSubscription(conn, ch, write, nil, nil)
 	}))
 	t.Cleanup(srv.Close)
 

@@ -3,7 +3,7 @@
 **This file is the short, hard contribution / change-code rules for this
 repository.** It is for humans and coding agents working on Grasp.
 
-It is **not** `server/internal/services/team_embed/*/workspace/AGENTS.md` or
+It is **not** `server/internal/agentcatalog/internal/app/team_embed/*/workspace/AGENTS.md` or
 its English twin `team_embed/*/workspace.en/AGENTS.md` (platform role-pack
 mission and delivery contracts). Do not mix them; nested role-pack files must not replace
 these repo rules.
@@ -18,6 +18,9 @@ setup and layout.
 | Need | File |
 |------|------|
 | Commands, gates, pitfalls, do-not-touch | This file |
+| Module map, layers and allowed dependencies | [`server/modules/`](server/modules/) (one `<name>.json` per module) and [`server/architecture.json`](server/architecture.json) (layers, units of work, seams) |
+| Where new behavior goes | [Module guide](docs/content/guide/modules.md), section “新行为放哪里” |
+| Add a feature-level plugin | [Built-in plugin layout and build selection](docs/dev/feature-plugins.md) |
 | Which document to edit, and when to log | [`docs/agent/README.md`](docs/agent/README.md) |
 | Internal development log | [`docs/dev/devlog/`](docs/dev/devlog/README.md) |
 | Environment and full contribution flow | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
@@ -53,7 +56,8 @@ add a separate `Unreleased` bullet in `CHANGELOG.md`.
 
 Always-on branch-protection job: `.github/workflows/ci.yml` (`gate`). It runs
 the brand-text assert, pinned `actionlint` v1.7.12, error-level `shellcheck`,
-and offline CI-tool download / docs-publish transport regressions. It does
+architecture documentation and Go comment checks, and offline CI-tool download
+and docs-publish transport regressions. It does
 **not** run module lint, module tests or coverage. Module suites are path-filtered.
 
 ---
@@ -61,6 +65,9 @@ and offline CI-tool download / docs-publish transport regressions. It does
 ## Change path → local commands
 
 Copy from CI. Cross-tree changes: run each matching suite. `ROOT` = repo root.
+`./scripts/check.sh` runs the matching local commands below for the paths the
+branch changed and reports skipped checks; it does not replace the CI-only
+suites (databases, coverage, `-race`, Playwright, Agent E2E).
 
 ### Every pull request → `ci` (`gate`)
 
@@ -71,6 +78,10 @@ python3 .github/scripts/test-ci-tool-downloads.py  # offline retries / cache / f
 ./.github/scripts/actionlint.sh          # actionlint v1.7.12, all .github/workflows
 ./.github/scripts/shellcheck-error.sh    # shellcheck v0.11.0, --severity=error
 python3 .github/scripts/test-publish-pages.py  # local Git; no deploy key or network
+python3 .github/scripts/test-pr-policy.py  # local Git fixtures for PR policy
+python3 .github/scripts/test-arch-metrics.py  # local Git fixtures for milestone metrics
+python3 .github/scripts/test-oasdiff.py  # local Git fixtures for OpenAPI compatibility
+(cd server && go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1)
 ```
 
 `shellcheck-error.sh` covers repo-root `*.sh`, `server/scripts`, `scripts`,
@@ -96,6 +107,25 @@ go test ./...
 go test ./internal/runtime/ -count=1 -run 'TestRunAgent|TestReact'
 ```
 
+The schema snapshot uses a fresh SQLite database and disposable MySQL and
+PostgreSQL test databases. From `server/`, run the first two commands to start
+the test services. Run the snapshot once both services are ready.
+
+```bash
+docker run --rm -d --name grasp-test-mysql -p 127.0.0.1:33306:3306 \
+  -e MYSQL_ROOT_PASSWORD=grasp-test -e MYSQL_ROOT_HOST=% mysql:8.4
+docker run --rm -d --name grasp-test-postgres -p 127.0.0.1:35432:5432 \
+  -e POSTGRES_USER=grasp_test -e POSTGRES_PASSWORD=grasp-test postgres:16
+TEST_MYSQL_DSN='root:grasp-test@tcp(127.0.0.1:33306)/' \
+  TEST_POSTGRES_DSN='postgres://grasp_test:grasp-test@127.0.0.1:35432/grasp_test?sslmode=disable' \
+  go test ./internal/database -run TestSchemaSnapshot -count=1 -v
+docker stop grasp-test-mysql grasp-test-postgres
+```
+
+The MySQL test user needs permission to create and drop databases. Use dedicated
+test services for both DSNs. Update the golden files with `-update` only for an
+intentional schema change.
+
 ### `web/**` → `ci-web`
 
 Working directory: `web/` (Node 24).
@@ -103,6 +133,7 @@ Working directory: `web/` (Node 24).
 ```bash
 cd web
 npm ci --no-audit --no-fund
+npm run check:openapi
 npm run lint
 npx vue-tsc --noEmit
 npm test -- --coverage
@@ -359,6 +390,42 @@ not a substitute for these gates.
    `enumguard` reject them. After adding a code run `go run ./cmd/gen-errcodes`
    and add both `errors.json` entries. Errors the server renders into stored
    records use `prompts.NewError` instead (see `docs/dev/agent-i18n.md`).
+10. **Module boundaries in server code** — `server/modules/<name>.json` assigns every
+    server file and table to one module, gives each module a layer
+    (platform < domain < app < entry < root) and lists the modules it may use.
+    `internal/archguard` fails when code uses a higher layer or an undeclared
+    module, touches another module's table, or grows a package past 6,000
+    non-test lines. Fix the dependency instead of adding an allowlist entry; an
+    entry must say why it stays and which issue removes it. Put new code in the
+    module that owns its tables, and register a new package or table in
+    `server/modules/<name>.json` in the same PR. See "Where new behavior goes" in
+    `docs/content/guide/modules.md`. A module api package exports at most 40 names.
+    Call another module through its `api` package. Existing imports of other
+    modules' implementation packages are legacy; do not add new ones.
+    Swappable capabilities are seams (definition, provider, consumer) with a compile-time registry and contract tests; see SEAM.md in each definition package.
+    A transaction may span modules only inside an app-layer unit of work registered in `server/architecture.json`; module stores reach the database through `database.Handle.For(ctx)`.
+    `Handle.Connection()` returns the raw handle outside the caller's
+    transaction and is not for new code. These boundaries are checked by
+    guards, not by the compiler, and `api` types are not yet tested to
+    round-trip through JSON.
+11. **Engineering gates** — Refactors must not change behavior: JSON snapshots,
+    the database schema snapshot and test assertions stay the same, and `move:`
+    commits contain only renames and import changes. Never add the
+    `arch-exception` or `schema-change` label, raise an allowlist entry or a cap,
+    or weaken a guard or lint rule; a     maintainer decides those. `pr-policy`
+    fails when rule files, allowlists or the schema snapshot change without the
+    maintainer's label. In `server/modules/<name>.json`, new `paths`, `routes` and
+    `tables` entries of an existing module pass; any other manifest change
+    (`server/architecture.json`: layers, units of work, seams; a new or removed module, a module's layer or
+    deps, a moved or removed entry) needs the label.
+12. **Documentation and comment language** — Write `MODULE.md`, `SEAM.md`,
+    and Go comments in English. Follow the existing i18n rules for user-facing
+    text. Use the [module template](docs/dev/module-template.md) and
+    [seam template](docs/dev/seam-template.md). Refresh a module's owned tables
+    and allowed dependencies from `server/modules/<name>.json` with
+    `go test ./internal/docguard -run '^TestModuleDocumentation$' -args -update-module-docs`
+    from `server/`. Keep relative links resolvable and remove comment
+    exceptions as the original comments are translated.
 
 ---
 
@@ -368,4 +435,4 @@ not a substitute for these gates.
 2. `.github/workflows` and publish/image contracts unless the task explicitly requires it.
 3. Orphan `coverage-badges` branch payload.
 4. Direct push to protected `main`.
-5. Treat or rewrite `server/internal/services/team_embed/*/workspace*/AGENTS.md` as repo contribution rules.
+5. Treat or rewrite `server/internal/agentcatalog/internal/app/team_embed/*/workspace*/AGENTS.md` as repo contribution rules.

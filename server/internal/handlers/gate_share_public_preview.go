@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
-
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
@@ -34,7 +34,7 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketTicket) {
 		return
 	}
-	if h.GateShare == nil || h.GateShareTickets == nil {
+	if h.ShareApprovals == nil || h.GateShareTickets == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewTicketUnavailable, "Preview tickets are unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -52,26 +52,26 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	purpose := models.PreviewTicketPurpose(strings.TrimSpace(body.Purpose))
-	if purpose == models.PreviewPurposeUnset {
-		purpose = models.PreviewPurposeVNC
+	purpose := shareapi.PreviewPurpose(strings.TrimSpace(body.Purpose))
+	if purpose == shareapi.PurposeUnset {
+		purpose = shareapi.PurposeVNC
 	}
 	// The remote desktop is the node's sandbox screen and needs no port; the
 	// API proxy serves one registered port.
-	if body.Port == 0 && purpose != models.PreviewPurposeVNC {
+	if body.Port == 0 && purpose != shareapi.PurposeVNC {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st == models.ShareLinkStateNone {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	if st != models.ShareLinkStateActive {
+	if st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": st})
 		return
 	}
-	if lookup.Kind != models.ShareLinkKindReview || lookup.Node == nil || !lookup.Node.Caps.CanPreview() {
+	if lookup.Kind != shareapi.KindReview || lookup.Node == nil || !lookup.Node.Caps.CanPreview() {
 		writePublicError(c, apperr.New(http.StatusForbidden, apperr.SharePreviewUnsupported, "this share link does not support the remote preview", nil), nil)
 		return
 	}
@@ -83,21 +83,19 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 		}
 		purpose = publicTicketPurpose(*preview, purpose)
 	}
-	ticket, exp, err := h.GateShareTickets.Issue(
-		lookup.Link.TokenHash, lookup.Link.RunID, lookup.Link.NodeID, body.Port, purpose,
-	)
+	ticket, exp, err := h.GateShareTickets.Issue(c.Request.Context(), lookup.Link.TokenHash, lookup.Link.RunID, lookup.Link.NodeID, body.Port, purpose)
 	if err != nil {
 		writeLegacyError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.PreviewTicketFailed, "The preview ticket could not be issued", nil), "unavailable", nil)
 		return
 	}
 	out := gin.H{
-		"status":    models.ShareLinkStateActive,
+		"status":    shareapi.StateActive,
 		"ticket":    ticket,
 		"expiresAt": exp,
 		"port":      body.Port,
 		"mode":      purpose,
 	}
-	if purpose == models.PreviewPurposeVNC {
+	if purpose == shareapi.PurposeVNC {
 		out["wsPath"] = "/public/approvals/preview-vnc/ws"
 	} else {
 		out["iframePath"] = fmt.Sprintf("/public/approvals/preview-api/%s/", ticket)
@@ -108,34 +106,34 @@ func (h *Handlers) PublicPreviewTicket(c *gin.Context) {
 // publicTicketPurpose picks the ticket purpose for a registered port. External
 // URLs only have the API proxy and plain ports only noVNC; IP-direct ports
 // offer both, so the requested purpose wins.
-func publicTicketPurpose(p gateshare.PublicPreview, requested models.PreviewTicketPurpose) models.PreviewTicketPurpose {
+func publicTicketPurpose(p gateshare.PublicPreview, requested shareapi.PreviewPurpose) shareapi.PreviewPurpose {
 	if p.Kind == models.PreviewPortKindURL {
-		return models.PreviewPurposeAPI
+		return shareapi.PurposeAPI
 	}
 	if strings.TrimSpace(p.DirectURL) == "" {
-		return models.PreviewPurposeVNC
+		return shareapi.PurposeVNC
 	}
-	if requested == models.PreviewPurposeAPI {
-		return models.PreviewPurposeAPI
+	if requested == shareapi.PurposeAPI {
+		return shareapi.PurposeAPI
 	}
-	return models.PreviewPurposeVNC
+	return shareapi.PurposeVNC
 }
 
 // PublicPreviewVNC lets a share-ticket holder watch the node's sandbox
 // desktop, the same screen signed-in viewers see (no Session).
 func (h *Handlers) PublicPreviewVNC(c *gin.Context) {
 	applyPublicSecurityHeaders(c)
-	if h.GateShare == nil || h.GateShareTickets == nil || h.Browser == nil || h.Preview == nil {
+	if h.ShareApprovals == nil || h.GateShareTickets == nil || h.Browser == nil || h.Preview == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.DesktopPreviewUnavailable, "vnc preview disabled", nil))
 		return
 	}
 	ticket := strings.TrimSpace(c.Query("ticket"))
-	claims, ok := h.GateShareTickets.Lookup(ticket)
-	if !ok || claims.Purpose != models.PreviewPurposeVNC {
+	claims, ok := h.GateShareTickets.Lookup(c.Request.Context(), ticket)
+	if !ok || claims.Purpose != shareapi.PurposeVNC {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.PreviewTicketInvalid, "invalid ticket", nil))
 		return
 	}
-	if !h.publicTicketLinkActive(claims.TokenHash) {
+	if !h.publicTicketLinkActive(c.Request.Context(), claims.TokenHash) {
 		writeError(c, apperr.New(http.StatusForbidden, apperr.ShareLinkInactive, "share link inactive", nil))
 		return
 	}
@@ -173,6 +171,7 @@ func publicVncMsgAllowed(m vncClientMsg) bool {
 	switch m.Type {
 	case previewClientMessageClipboard, previewClientMessageClipboardWatch, previewClientMessageClipboardReset, previewClientMessageClipboardCheck:
 		return false
+	case previewClientMessageNavigate, previewClientMessageInspect:
 	}
 	if m.Type != previewClientMessageNavigate || (m.Action != previewNavigateActionGoto && m.Action != previewNavigateActionOpen && m.URL == "") {
 		return true
@@ -192,25 +191,25 @@ func publicVncMsgAllowed(m vncClientMsg) bool {
 // Must remain embeddable in same-origin public-page iframes (no DENY / frame-ancestors none).
 func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 	applyPublicPreviewAPIHeaders(c)
-	if h.GateShare == nil || h.GateShareTickets == nil || h.MCP == nil || h.Preview == nil {
+	if h.ShareApprovals == nil || h.GateShareTickets == nil || h.MCP == nil || h.Preview == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewUnavailable, "preview unavailable", nil))
 		return
 	}
 	ticket := strings.TrimSpace(c.Param("ticket"))
-	claims, ok := h.GateShareTickets.Lookup(ticket)
-	if !ok || claims.Purpose != models.PreviewPurposeAPI {
+	claims, ok := h.GateShareTickets.Lookup(c.Request.Context(), ticket)
+	if !ok || claims.Purpose != shareapi.PurposeAPI {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.PreviewTicketInvalid, "invalid ticket", nil))
 		return
 	}
-	link := h.activePreviewLink(claims.TokenHash)
+	link := h.activePreviewLink(c.Request.Context(), claims.TokenHash)
 	if link == nil {
 		writeError(c, apperr.New(http.StatusForbidden, apperr.ShareLinkInactive, "share link inactive", nil))
 		return
 	}
-	sharedApp := link.Kind == models.ShareLinkKindAppPreview
+	sharedApp := link.Kind == shareapi.KindAppPreview
 	opaqueOrigin := c.GetHeader("Origin") == opaqueOriginNull
 	if sharedApp {
-		if active, _ := h.activeAppPreviewTicket(claims); active == nil {
+		if active, _ := h.activeAppPreviewTicket(c.Request.Context(), claims); active == nil {
 			writeError(c, apperr.New(http.StatusGone, apperr.ShareLinkInactive, "share link inactive", nil))
 			return
 		}
@@ -308,16 +307,18 @@ func (h *Handlers) PublicPreviewAPIProxy(c *gin.Context) {
 	servePreviewUpstream(c, proxy, target, prefix, private)
 }
 
-func (h *Handlers) watchSharedAppProxy(ctx context.Context, stop context.CancelFunc, claims *gateshare.PreviewTicketClaims) {
+func (h *Handlers) watchSharedAppProxy(ctx context.Context, stop context.CancelFunc, claims *shareapi.PreviewTicket) {
 	defer stop()
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := h.tickers.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-ticker.Done():
+			return
 		case <-ticker.C:
-			if link, _ := h.activeAppPreviewTicket(claims); link == nil {
+			if link, _ := h.activeAppPreviewTicket(ctx, claims); link == nil {
 				return
 			}
 		}
@@ -348,15 +349,15 @@ func (h *Handlers) publicAppPreview(runID, nodeID string) *gateshare.PublicPrevi
 	return out
 }
 
-func (h *Handlers) publicTicketLinkActive(tokenHash string) bool {
-	return h.activePreviewLink(tokenHash) != nil
+func (h *Handlers) publicTicketLinkActive(ctx context.Context, tokenHash string) bool {
+	return h.activePreviewLink(ctx, tokenHash) != nil
 }
 
-func (h *Handlers) activePreviewLink(tokenHash string) *models.GateShareLink {
-	if h.GateShare == nil || strings.TrimSpace(tokenHash) == "" {
+func (h *Handlers) activePreviewLink(ctx context.Context, tokenHash string) *shareapi.Link {
+	if h.ShareApprovals == nil || strings.TrimSpace(tokenHash) == "" {
 		return nil
 	}
-	link, err := h.GateShare.LoadLinkByTokenHash(tokenHash)
+	link, err := h.ShareApprovals.LoadLinkByTokenHash(ctx, tokenHash)
 	if err != nil || link == nil || link.UsedAt != nil || link.RevokedAt != nil || !time.Now().Before(link.ExpiresAt) {
 		return nil
 	}
@@ -369,14 +370,16 @@ func (h *Handlers) watchPublicPreviewLink(
 	closeFn func() error,
 	done <-chan struct{},
 ) {
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := h.tickers.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-done:
 			return
+		case <-ticker.Done():
+			return
 		case <-ticker.C:
-			if h.publicTicketLinkActive(tokenHash) {
+			if h.publicTicketLinkActive(context.Background(), tokenHash) {
 				continue
 			}
 			if writeJSON != nil {

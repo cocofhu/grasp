@@ -17,6 +17,7 @@ import {
   spliceTokens,
   type ReferenceToken,
 } from './referenceTokens'
+import { referenceFeatureEnabled, referenceSource } from './referenceSources'
 import type { ReferenceTab } from './useReferenceSearch'
 
 /** What the composer needs from a mounted ReferencePicker. */
@@ -50,7 +51,7 @@ export function useReferenceComposer(opts: {
   const refs = computed(() => tokens.value.map((token) => token.ref))
   const targets = computed(() => refs.value.map(referenceTargetKey))
   const full = computed(() => tokens.value.length >= MAX_REFERENCES)
-  const enabled = () => opts.enabled?.value !== false
+  const enabled = () => referenceFeatureEnabled() && opts.enabled?.value !== false
 
   watch(input, (next) => {
     tokens.value = applyEdit(tokens.value, tracked, next)
@@ -186,7 +187,7 @@ export function useReferenceComposer(opts: {
       const { text, tokens: kept } = spliceTokens(input.value, tokens.value, start, end, copied.text)
       let next = kept
       for (const token of copied.tokens) {
-        const ok = (allowDiscussion || token.ref.kind !== 'github_discussion') && (!accept || accept(token.ref))
+        const ok = (allowDiscussion || referenceSource(token.ref.kind)?.lane !== 'discussion') && (!accept || accept(token.ref))
         if (!ok || next.length >= MAX_REFERENCES || taken(token.ref, next)) continue
         next = [...next, { ...token, start: token.start + start, end: token.end + start }]
       }
@@ -195,7 +196,7 @@ export function useReferenceComposer(opts: {
     }
     const parsed = parseGitHubReferences(e.clipboardData?.getData('text/plain') || '')
     if (!parsed || full.value) return
-    if (!allowDiscussion && parsed.some(({ ref }) => ref.kind === 'github_discussion')) return
+    if (!allowDiscussion && parsed.some(({ ref }) => referenceSource(ref.kind)?.lane === 'discussion')) return
     e.preventDefault()
     let { text, tokens: next } = spliceTokens(input.value, tokens.value, start, end, '')
     let caret = start

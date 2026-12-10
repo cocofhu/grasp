@@ -2,16 +2,15 @@ package handlers
 
 import (
 	"errors"
-	"mime"
 	"net/http"
-	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
+	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -28,10 +27,6 @@ func artifactRevisionQuery(c *gin.Context) (int, bool) {
 	}
 	return rev, true
 }
-
-// ArtifactRaw serves browser media with native Range/HEAD support. Only safe
-// preview types are inline; active documents use the existing isolated preview.
-func (h *Handlers) ArtifactRaw(c *gin.Context) { h.serveArtifactFile(c, false) }
 
 func (h *Handlers) serveArtifactFile(c *gin.Context, download bool) {
 	rev, ok := artifactRevisionQuery(c)
@@ -60,7 +55,7 @@ func (h *Handlers) MCPReferenceArtifact(c *gin.Context) {
 }
 
 func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, download bool) {
-	file, err := h.Arts.OpenFile(c.Request.Context(), id, rev)
+	file, err := h.Arts.OpenFile(c.Request.Context(), api.FileRef{ID: id, Revision: rev})
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeLegacyError(c, errArtifactRecordNotFound, "artifact_not_found", nil)
@@ -70,31 +65,22 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 		return
 	}
 	defer func() { _ = file.Reader.Close() }()
-	serveOpenedArtifact(c, file, download)
+	transport.ServeOpenedArtifact(c, file, download)
 }
 
-func serveOpenedArtifact(c *gin.Context, file services.ArtifactFile, download bool) {
-	disposition := "inline"
-	media := file.MimeType
-	if download && file.Artifact.MimeType == "" && file.Artifact.Kind != models.ArtifactKindImage {
-		media = "application/octet-stream"
+// ArtifactRouteConfig reuses the same application dependencies and HTTP writers as the other entry points.
+func (h *Handlers) ArtifactRouteConfig() transport.Config {
+	return transport.Config{
+		Artifacts: func() api.Service { return h.Arts },
+		Run:       func(id string) (models.Run, bool) { return h.Runs.Get(id) },
+		Save: func(runID, name, content, ifMatch, actor string) (*engine.RunArtifactSaveResult, error) {
+			return h.Eng.SaveRunArtifact(runID, name, content, ifMatch, actor)
+		},
+		Actor: h.auditActorFromContext, ServeFile: h.serveArtifactFile,
+		Page:     parsePage,
+		Envelope: paginatedResponse, Attachment: contentDispositionAttachment,
+		WriteError: writeError, WriteErrorStatus: writeErrorStatus,
+		WriteCodedError: writeCodedError, WritePublicError: writePublicError,
+		ArtifactNotFound: errArtifactRecordNotFound, RunNotFound: errRunNotFound,
 	}
-	safeInline := media == "image/png" || media == "image/jpeg" || media == "image/webp" || media == "image/gif" || media == "application/pdf" || strings.HasPrefix(media, "video/") || strings.HasPrefix(media, "audio/") || media == "text/plain"
-	if download || !safeInline {
-		disposition = "attachment"
-	}
-	name := filepath.Base(strings.ReplaceAll(file.Artifact.Name, "\\", "/"))
-	c.Header("Content-Type", media)
-	c.Header("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
-	c.Header("X-Content-Type-Options", "nosniff")
-	if media == "application/pdf" && !download {
-		c.Header("Content-Security-Policy", "default-src 'none'; object-src 'self'; frame-ancestors 'self'")
-	} else {
-		c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
-	}
-	c.Header("Cache-Control", "private, no-cache")
-	if file.SHA256 != "" {
-		c.Header("ETag", "\""+file.SHA256+"\"")
-	}
-	http.ServeContent(c.Writer, c.Request, name, file.Artifact.UpdatedAt, file.Reader)
 }

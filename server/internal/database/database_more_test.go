@@ -1,4 +1,4 @@
-package database
+package database_test
 
 import (
 	"os"
@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -16,7 +17,7 @@ func TestOpenSQLiteTestBadParent(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenSQLiteTest(filepath.Join(blocker, "nested.db")); err == nil {
+	if _, err := testSchema.OpenSQLiteTest(filepath.Join(blocker, "nested.db")); err == nil {
 		t.Fatal("expected mkdir failure when parent is a file")
 	}
 }
@@ -24,7 +25,7 @@ func TestOpenSQLiteTestBadParent(t *testing.T) {
 func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "grasp.db")
-	db, err := OpenSQLite(path)
+	db, err := testSchema.OpenSQLite(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,9 +34,9 @@ func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 	}
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := 0; i < 5; i++ {
-		backupSQLite(db, path, base.Add(time.Duration(i)*time.Second))
+		database.BackupSQLiteForTest(db, path, base.Add(time.Duration(i)*time.Second))
 	}
-	_ = closeGorm(db)
+	_ = database.CloseGormForTest(db)
 
 	matches, _ := filepath.Glob(filepath.Join(dir, "backup", "grasp-*.db"))
 	if len(matches) != 3 {
@@ -50,7 +51,7 @@ func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 			t.Fatalf("backup permissions for %s: %v", path, err)
 		}
 	}
-	restored, err := OpenSQLite(matches[2])
+	restored, err := testSchema.OpenSQLite(matches[2])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 }
 
 func TestEnsureWorkspaceSeedsSingletonIdempotently(t *testing.T) {
-	db, err := OpenSQLite(filepath.Join(t.TempDir(), "default.db"))
+	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "default.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func TestEnsureWorkspaceSeedsSingletonIdempotently(t *testing.T) {
 		Update("name", "Renamed").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureWorkspace(db); err != nil {
+	if err := database.EnsureWorkspaceForTest(db); err != nil {
 		t.Fatal(err)
 	}
 	var ws []models.Workspace

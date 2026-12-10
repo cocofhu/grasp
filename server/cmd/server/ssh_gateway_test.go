@@ -5,19 +5,22 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/identity"
 )
 
 func TestStartSSHGateway(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "g.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "g.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer database.Close(db)
-	keys := services.NewSSHKeyService(db, config.GetConfig)
-	sbx := &services.SandboxService{}
+	keys := identity.NewSSHKeys(db, config.GetConfig)
+	sbx := &resident.Service{}
 
 	srv, info, err := startSSHGateway(config.SSHGatewayConfig{}, keys, sbx)
 	if srv != nil || info != nil || err != nil {

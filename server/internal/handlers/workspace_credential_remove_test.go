@@ -7,17 +7,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
-	connections := services.NewModelConnectionService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	connections := modelconfig.NewConnections(hn.db)
 
 	created := postCredential(t, hn, map[string]any{"purpose": "model_api", "issuer": "deepseek", "name": "1", "value": "synthetic-model-key"})
 	connection, err := connections.Create(modelrouting.Connection{
@@ -28,7 +31,7 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configurations := services.NewModelConfigurationService(hn.db)
+	configurations := modelconfig.NewConfigurations(hn.db)
 	configuration, err := configurations.Create(modelrouting.Configuration{
 		Name: "Team model", Backend: "opencode",
 		Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "deepseek-chat"},
@@ -63,7 +66,7 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	if err == nil || resolved.Secret != "" {
 		t.Fatalf("configuration did not fail closed: %+v %v", resolved, err)
 	}
-	var stored models.Credential
+	var stored credentialtest.Record
 	if err := hn.db.First(&stored, "id = ?", created.ID).Error; err == nil {
 		t.Fatal("removed account row remained")
 	}
@@ -72,9 +75,9 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 func TestRemoveCredentialHTTPDeletesToolAuthAndKeepsPlatformConfigurationClosed(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
-	connections := services.NewModelConnectionService(hn.db)
-	configurations := services.NewModelConfigurationService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
+	connections := modelconfig.NewConnections(hn.db)
+	configurations := modelconfig.NewConfigurations(hn.db)
 
 	empty := postCredential(t, hn, map[string]any{"purpose": "tool_auth", "toolId": "opencode", "name": "123123", "value": "temporary-test-key"})
 	if cleared := hn.do(http.MethodDelete, "/api/workspace/credentials/"+empty.ID, nil); cleared.Code != http.StatusOK {
@@ -118,7 +121,7 @@ func TestRemoveCredentialHTTPDeletesToolAuthAndKeepsPlatformConfigurationClosed(
 func TestRemoveCredentialHTTPDeletesGitAndBindingFailsClosed(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	credentials := services.NewCredentialService(hn.db)
+	credentials := lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	hn.h.Credentials = credentials
 
 	git := postCredential(t, hn, map[string]any{"purpose": "git", "provider": "github", "name": "GitHub", "value": "ghp-synthetic"})
@@ -153,13 +156,13 @@ func assertCredentialNotListed(t *testing.T, hn *harness, id string) {
 	}
 }
 
-func postCredential(t *testing.T, hn *harness, body map[string]any) services.CredentialView {
+func postCredential(t *testing.T, hn *harness, body map[string]any) credentialapi.CredentialView {
 	t.Helper()
 	response := hn.do(http.MethodPost, "/api/workspace/credentials", body)
 	if response.Code != http.StatusOK {
 		t.Fatalf("create credential %d %s", response.Code, response.Body.String())
 	}
-	var created services.CredentialView
+	var created credentialapi.CredentialView
 	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}

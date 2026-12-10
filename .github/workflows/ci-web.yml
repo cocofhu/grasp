@@ -2,10 +2,10 @@ name: ci-web
 
 on:
   push:
-    branches: [main]
-    paths: ["web/**", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
+    branches: [main, "release/modules"]
+    paths: ["web/**", "plugins/**/web/**", "plugins/**/plugin.yaml", "plugins*.yaml", "server/openapi/**", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
   pull_request:
-    paths: ["web/**", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
+    paths: ["web/**", "plugins/**/web/**", "plugins/**/plugin.yaml", "plugins*.yaml", "server/openapi/**", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
 
 permissions:
   contents: read
@@ -32,6 +32,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - run: npm run check:openapi
       - run: npm run lint
       - run: npx vue-tsc --noEmit
       - run: npm test -- --coverage
@@ -76,7 +77,7 @@ jobs:
   # Critical-path Playwright subset (mock vite.e2e harness; no real backend).
   # Parallel with `web`. Minimal permissions (no coverage-badge write).
   # Merge blocking: require `web`, `web-e2e`, and `web-gate` on protected branches
-  # when this workflow runs (path-filtered; non-web PRs do not trigger ci-web).
+  # when this workflow runs for web or OpenAPI changes.
   web-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30

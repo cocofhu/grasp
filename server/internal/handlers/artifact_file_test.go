@@ -10,16 +10,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/preview"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	h := newHarness(t)
-	arts := services.NewArtifactService(h.db)
-	delivery := services.NewArtifactDeliveryService(h.db, arts, nil)
+	arts := artifact.NewWithFileSave(h.db, 0, sandboxops.NewArtifactFileSave(h.db)).Legacy()
+	var source *preview.Service
+	delivery := artifact.NewLegacyDelivery(h.db, arts, source.OpenArtifactSource, sandboxops.NewFileDelivery(h.db))
 	body := []byte("%PDF-1.7\noriginal report bytes\n")
 	delivery.OpenSource = func(_ context.Context, runID, nodeID, path string) (io.ReadCloser, string, error) {
 		if runID != "solo-files" || nodeID != "solo" || path != "output/report.pdf" {
@@ -27,8 +30,8 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		}
 		return io.NopCloser(bytes.NewReader(body)), "session-files", nil
 	}
-	delivery.CurrentTurn = func(string, string) (services.ArtifactTurn, error) {
-		return services.ArtifactTurn{SessionID: "session-files", TurnID: "user-1", SandboxID: 4}, nil
+	delivery.CurrentTurn = func(string, string) (artifact.Turn, error) {
+		return artifact.Turn{SessionID: "session-files", TurnID: "user-1", SandboxID: 4}, nil
 	}
 	h.host.SetArtifactFiles(delivery)
 	token := mcptest.Grant(h.host, "solo-files")

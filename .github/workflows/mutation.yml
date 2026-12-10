@@ -1,0 +1,49 @@
+name: weekly-mutation
+
+on:
+  schedule:
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server-mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.11"
+          cache-dependency-path: server/go.sum
+      - name: Report surviving Go mutants
+        working-directory: server
+        run: |
+          set -euo pipefail
+          report_dir="$RUNNER_TEMP/mutation-report"
+          mkdir -p "$report_dir"
+          status=0
+          # Thresholds sit about five points below the 2026-12 baseline
+          # (efficacy 75.7%, mutant coverage 73.2%); gremlins exits non-zero below them.
+          ../.github/scripts/weekly-quality-tool.sh gremlins unleash \
+            --output-statuses lc --output "$report_dir/gremlins.json" \
+            --threshold-efficacy 70 --threshold-mcover 65 \
+            ./internal/filestore ./internal/filestore/local ./internal/blob ./internal/apperr \
+            ./internal/credential/internal/app ./internal/share/internal/links ./internal/workspacechanges \
+            2>&1 | tee "$report_dir/gremlins.log" || status=$?
+          {
+            printf '# Weekly Go mutation testing\n\n'
+            printf 'Packages: filestore, filestore/local, blob, apperr, credential/internal/app, share/internal/links and workspacechanges.\n\n'
+            printf 'Thresholds: test efficacy 70%%, mutant coverage 65%%.\n\n'
+            printf '```text\n'
+            cat "$report_dir/gremlins.log"
+            printf '\n```\n'
+          } | tee "$report_dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: weekly-mutation
+          path: ${{ runner.temp }}/mutation-report

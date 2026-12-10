@@ -7,8 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/handlers/internal/previewrouting"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,28 +22,16 @@ func (h *Handlers) PreviewExposeRouter(platform http.Handler) http.Handler {
 	previews := gin.New()
 	previews.Use(gin.Recovery())
 	previews.NoRoute(func(c *gin.Context) {
-		inb, key, _ := h.matchPreviewHost(c.Request.Host)
+		inb, key, _ := previewrouting.MatchHost(c.Request.Context(), h.PreviewExpose, c.Request.Host)
 		h.serveExposedPreview(c, inb, key)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, _, claimed := h.matchPreviewHost(r.Host); claimed {
+		if _, _, claimed := previewrouting.MatchHost(r.Context(), h.PreviewExpose, r.Host); claimed {
 			previews.ServeHTTP(w, r)
 			return
 		}
 		platform.ServeHTTP(w, r)
 	})
-}
-
-// matchPreviewHost returns the inbound that claims authority and its key.
-// A retired ticket host is claimed with no inbound and an empty key; the
-// platform's own host is never claimed this way.
-func (h *Handlers) matchPreviewHost(authority string) (previewexpose.Inbound, string, bool) {
-	for _, inb := range h.PreviewExpose.Inbounds() {
-		if key, claimed := inb.MatchHost(authority); claimed {
-			return inb, key, true
-		}
-	}
-	return nil, "", h.PreviewExpose.RetiredTicketHost(authority)
 }
 
 // exposedSecurityHeaders are set once on every claimed-host response and
@@ -53,7 +42,7 @@ var exposedSecurityHeaders = [...][2]string{
 	{"X-Content-Type-Options", "nosniff"},
 }
 
-func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexpose.Inbound, key string) {
+func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewapi.Inbound, key string) {
 	for _, kv := range exposedSecurityHeaders {
 		c.Header(kv[0], kv[1])
 	}
@@ -71,16 +60,18 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexpose.Inbound
 	// Ownership verification: the registration's owning connection must currently
 	// resolve to the exact Inbound instance that claimed this Host.
 	connID, known := h.Preview.PreviewConnection(reg.SandboxName)
-	exp := h.PreviewExpose.For(connID, known)
-	expInb, isInbound := exp.(previewexpose.Inbound)
+	ctx := c.Request.Context()
+	exp := h.PreviewExpose.For(ctx, connID, known)
+	expInb, isInbound := exp.(previewapi.Inbound)
 	if !isInbound || expInb != inb || reg.ExposeStrategy != exp.Name() {
 		c.String(http.StatusNotFound, "preview not found")
 		return
 	}
 
 	publicOrigin := strings.TrimRight(exp.URL(
-		previewexpose.Target{Upstream: reg.Host},
-		previewexpose.Binding{Strategy: reg.ExposeStrategy, Key: reg.ExposeKey},
+		ctx,
+		previewapi.Target{Upstream: reg.Host},
+		previewapi.Binding{Strategy: previewapi.Name(reg.ExposeStrategy), Key: reg.ExposeKey},
 	), "/")
 	if publicOrigin == "" {
 		c.String(http.StatusNotFound, "preview not found")

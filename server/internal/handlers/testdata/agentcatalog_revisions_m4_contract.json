@@ -1,0 +1,314 @@
+{
+  "create": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Before\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "inheritModel": false,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "headers": {
+            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+          },
+          "name": "grasp-tool",
+          "url": "${GRASP_ARTIFACT_URL}"
+        }
+      ],
+      "name": "reviewer"
+    }
+  },
+  "diff_edit": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "diff": "diff --git a/AGENTS.md b/AGENTS.md\nindex 559bf40a4d0d78b979c95e84d7f3bea788427b55..90703bd35d325843e80791165922190022793217 100644\n--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-Before\n+After",
+      "sha": "\u003cedit-sha\u003e"
+    }
+  },
+  "diff_missing_agent": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent not found",
+      "message": "agent not found",
+      "params": {
+        "agent": "reviewer"
+      }
+    }
+  },
+  "diff_missing_revision": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "vcs_revision_not_found",
+      "error": "revision not found",
+      "message": "revision not found"
+    }
+  },
+  "list_after_rejected_save": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "revisions": []
+    }
+  },
+  "list_after_restore": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "revisions": [
+        {
+          "author": "admin",
+          "changes": [
+            {
+              "op": "restore",
+              "path": "\u003cbaseline-sha\u003e"
+            }
+          ],
+          "createdAt": "\u003cgit-commit-time\u003e",
+          "parentSha": "\u003cedit-sha\u003e",
+          "reason": "revert instructions",
+          "sha": "\u003crestored-sha\u003e",
+          "source": "restore"
+        },
+        {
+          "author": "admin",
+          "changes": [
+            {
+              "op": "write",
+              "path": "AGENTS.md"
+            }
+          ],
+          "createdAt": "\u003cgit-commit-time\u003e",
+          "parentSha": "\u003cbaseline-sha\u003e",
+          "reason": "edit instructions",
+          "sha": "\u003cedit-sha\u003e",
+          "source": "studio"
+        },
+        {
+          "author": "system",
+          "changes": [
+            {
+              "op": "baseline",
+              "path": "."
+            }
+          ],
+          "createdAt": "\u003cgit-commit-time\u003e",
+          "reason": "",
+          "sha": "\u003cbaseline-sha\u003e",
+          "source": "system"
+        }
+      ]
+    }
+  },
+  "list_after_save": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "revisions": [
+        {
+          "author": "admin",
+          "changes": [
+            {
+              "op": "write",
+              "path": "AGENTS.md"
+            }
+          ],
+          "createdAt": "\u003cgit-commit-time\u003e",
+          "parentSha": "\u003cbaseline-sha\u003e",
+          "reason": "edit instructions",
+          "sha": "\u003cedit-sha\u003e",
+          "source": "studio"
+        },
+        {
+          "author": "system",
+          "changes": [
+            {
+              "op": "baseline",
+              "path": "."
+            }
+          ],
+          "createdAt": "\u003cgit-commit-time\u003e",
+          "reason": "",
+          "sha": "\u003cbaseline-sha\u003e",
+          "source": "system"
+        }
+      ]
+    }
+  },
+  "list_missing_agent": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent not found",
+      "message": "agent not found",
+      "params": {
+        "agent": "reviewer"
+      }
+    }
+  },
+  "list_without_sidecar": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "revisions": []
+    }
+  },
+  "read_after_rejected_save": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Before\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "inheritModel": false,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "headers": {
+            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+          },
+          "name": "grasp-tool",
+          "url": "${GRASP_ARTIFACT_URL}"
+        }
+      ],
+      "name": "reviewer"
+    }
+  },
+  "read_restored": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Before\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "inheritModel": false,
+      "language": "en",
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": null,
+      "name": "reviewer"
+    }
+  },
+  "reject_bad_save": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_language_invalid",
+      "error": "unsupported language \"fr\" (expected zh-CN or en)",
+      "message": "unsupported language \"fr\" (expected zh-CN or en)",
+      "params": {
+        "language": "fr"
+      }
+    }
+  },
+  "restore": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agent": {
+        "acpBackend": "opencode",
+        "env": {},
+        "files": [
+          {
+            "content": "Before\n",
+            "path": "AGENTS.md"
+          }
+        ],
+        "inheritModel": false,
+        "language": "en",
+        "layout": {
+          "configRoot": "/root/.config/opencode",
+          "workspaceDir": "/root/workspace"
+        },
+        "mcp": null,
+        "name": "reviewer"
+      },
+      "sha": "\u003crestored-sha\u003e",
+      "status": "restored"
+    }
+  },
+  "restore_bad_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "restore_missing_agent": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "error": "agent not found",
+      "message": "agent not found",
+      "params": {
+        "agent": "reviewer"
+      }
+    }
+  },
+  "restore_missing_revision": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "vcs_revision_not_found",
+      "error": "revision not found",
+      "message": "revision not found"
+    }
+  },
+  "save": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "language": "en",
+      "status": "saved"
+    }
+  }
+}

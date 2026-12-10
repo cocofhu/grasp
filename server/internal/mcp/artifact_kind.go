@@ -3,64 +3,19 @@ package mcp
 import (
 	"strings"
 
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// reservedArtifactExpectedKind maps platform contract / reserved artifact names
-// to the only kind write_artifact may store for them.
-var reservedArtifactExpectedKind = map[string]string{
-	"page.html":                      "html",
-	PlanArtifactName:                 "json",
-	ClarifiedRequirementArtifactName: "json",
-	ResearchArtifactName:             "json",
-	RootCauseArtifactName:            "json",
-	TestResultArtifactName:           "json",
-	ReviewArtifactName:               "json",
-	ImplementationResultArtifactName: "json",
-	MergeRequestArtifactName:         "json",
-	PreflightArtifactName:            "json",
-	NodeOutcomeArtifactName:          "json",
-}
-
-// ExpectedKindForReservedName returns the expected kind for a platform
-// reserved/contract artifact name, or false when name is not reserved.
+// ExpectedKindForReservedName returns the artifact contract's required kind.
 func ExpectedKindForReservedName(name string) (string, bool) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return "", false
-	}
-	if kind, ok := reservedArtifactExpectedKind[name]; ok {
-		return kind, true
-	}
-	return "", false
+	return artifactapi.ExpectedKindForReservedName(name)
 }
 
-// InferWriteArtifactKind picks a text (or image) kind from the file extension.
-// Unknown / missing extensions default to markdown to preserve the historical
-// empty-kind behavior for freeform names.
+// InferWriteArtifactKind picks a kind using the artifact contract.
 func InferWriteArtifactKind(name string) string {
-	n := strings.ToLower(strings.TrimSpace(name))
-	switch {
-	case strings.HasSuffix(n, ".json"):
-		return "json"
-	case strings.HasSuffix(n, ".yaml"), strings.HasSuffix(n, ".yml"):
-		return "yaml"
-	case strings.HasSuffix(n, ".html"), strings.HasSuffix(n, ".htm"):
-		return "html"
-	case strings.HasSuffix(n, ".md"), strings.HasSuffix(n, ".markdown"):
-		return "markdown"
-	case strings.HasSuffix(n, ".txt"):
-		return "text"
-	case strings.HasSuffix(n, ".png"),
-		strings.HasSuffix(n, ".jpg"),
-		strings.HasSuffix(n, ".jpeg"),
-		strings.HasSuffix(n, ".webp"),
-		strings.HasSuffix(n, ".gif"):
-		return "image"
-	default:
-		return "markdown"
-	}
+	return artifactapi.InferWriteArtifactKind(name)
 }
 
 // ResolveWriteArtifactKind normalizes kind for write_artifact before Save:

@@ -3,8 +3,11 @@ package engine
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project/projecttest"
 )
 
 func TestStartRunSnapshotsBoundRepos(t *testing.T) {
@@ -13,17 +16,17 @@ func TestStartRunSnapshotsBoundRepos(t *testing.T) {
 		Edges: []models.Edge{{ID: "e1", Source: "in", Target: "out"}},
 	}
 	eng, db := setupEngineGraph(t, g)
-	for _, p := range []models.Project{
+	for _, p := range []projecttest.Row{
 		{ID: "p-web", Name: "web", RepoURL: "https://github.com/team/web.git", DefaultBranch: "main", RepoDirName: "web"},
 		{ID: "p-api", Name: "api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
 		{ID: "p-other", Name: "other", RepoURL: "https://github.com/team/other.git"},
 	} {
-		if err := db.Create(&p).Error; err != nil {
+		if err := projecttest.Create(db, &p); err != nil {
 			t.Fatal(err)
 		}
 	}
 	defaults := &models.WorkflowDefaults{Repos: []models.RepoChoice{{ProjectID: "p-web"}, {ProjectID: "p-api", Branch: "develop"}}}
-	if err := db.Model(&models.WorkflowDef{ID: "wf"}).Select("Defaults").Updates(&models.WorkflowDef{Defaults: defaults}).Error; err != nil {
+	if err := db.Model(&workflowtest.Definition{ID: "wf"}).Select("Defaults").Updates(&workflowtest.Definition{Defaults: defaults}).Error; err != nil {
 		t.Fatal(err)
 	}
 	start := func(picked *[]models.RepoChoice) (*models.Run, error) {
@@ -67,7 +70,7 @@ func TestStartRunSnapshotsBoundRepos(t *testing.T) {
 	if _, err := start(&[]models.RepoChoice{{ProjectID: "p-other"}}); !hasCode(err, apperr.RunRepoUnbound) {
 		t.Fatalf("unbound repository accepted: %v", err)
 	}
-	if err := db.Delete(&models.Project{}, "id = ?", "p-web").Error; err != nil {
+	if err := projecttest.Delete(db, "p-web"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := start(nil); !hasCode(err, apperr.RunRepoDeleted) {

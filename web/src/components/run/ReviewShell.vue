@@ -6,6 +6,7 @@ import ConfirmFlowOverlay from '@/components/run/ConfirmFlowOverlay.vue'
 import { provideConfirmFlowCeremony } from '@/lib/inbox/confirmFlowCeremony'
 import { ensureConversationDrawer, readArtifactPanelOpen, readRememberedPanelMode, writeArtifactPanelOpen } from '@/lib/chat/conversationDrawer'
 import { provideConversationArtifacts } from '@/lib/chat/conversationArtifacts'
+import type { ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import { isLoopbackUrl, stageLinksFor } from '@/lib/run/stageLinks'
 
 const props = withDefaults(defineProps<{
@@ -24,6 +25,7 @@ const props = withDefaults(defineProps<{
   panelMemoryKey?: string
   /** Passed through to the conversation toolbar. Omit to keep 「对话」. */
   runName?: string
+  toolbar?: ConversationToolbarContext
 }>(), { scopeKey: 'review-conversation', hostConfirmFlow: true, chatOnly: false, splitDrawer: false, rememberArtifactPanel: false })
 
 const { t } = useI18n()
@@ -135,6 +137,7 @@ defineExpose({
       :retain-open="rememberArtifactPanel && !chatOnly"
       :title="t('pages.runDetail.tabs.artifacts')"
       :run-name="runName"
+      :toolbar="toolbar"
       :scope-key="scopeKey"
       :panel-enabled="!chatOnly"
       :show-toolbar="!chatOnly"

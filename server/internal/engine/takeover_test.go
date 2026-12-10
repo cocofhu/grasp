@@ -8,13 +8,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -59,28 +70,37 @@ type takeoverEnv struct {
 	db       *gorm.DB
 	provider *fakeProvider
 	host     *mcp.Host
-	arts     *services.ArtifactService
+	arts     *artifact.LegacyService
 }
 
 func setupTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/takeover.db")
+	env := newTakeoverEngine(t, g)
+	env.eng.Start()
+	return env
+}
+
+// newTakeoverEngine does not start the dispatcher, so a run queued on it waits
+// until the test calls Start.
+func newTakeoverEngine(t *testing.T, g models.Graph) takeoverEnv {
+	t.Helper()
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/takeover.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	wf := models.WorkflowDef{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host,
 		runHold:    map[string]chan struct{}{"impl": make(chan struct{})},
 		runStarted: make(chan string, 4)}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
 	cleanupEngineDB(t, eng, db)
 	t.Cleanup(func() { provider.releaseHold("impl") })
 	return takeoverEnv{eng: eng, db: db, provider: provider, host: host, arts: arts}
@@ -524,7 +544,8 @@ func TestRestartParksTakenOverVisitManual(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverPlainGraph(capsPlain))
 	run := insertRunningVisit(t, env, "manual")
 
-	eng2 := New(env.db, env.provider, env.host, env.arts, 5)
+	eng2 := New(env.db, env.provider, env.host, env.arts, 5, ledgertest.Writer(env.db), modelconfig.NewConfigurations(env.db), project.New(env.db, nil, nil), workflow.NewLaunchCatalog(env.db), preview.NewSessions(env.db), previewtest.NewIssues(env.db, nil))
+	eng2.Start()
 	t.Cleanup(eng2.Close)
 
 	sr := latestVisit(t, env.db, run.ID, "impl")

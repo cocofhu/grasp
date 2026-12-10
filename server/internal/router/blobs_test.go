@@ -7,16 +7,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/auth"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/identity"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 )
 
 func TestBlobRangesRequireExistingLogin(t *testing.T) {
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/auth.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/auth.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +28,7 @@ func TestBlobRangesRequireExistingLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := New(&handlers.Handlers{Auth: auth.NewService(db, func() *config.Config { return cfg }), Blobs: store})
+	r := New(&handlers.Handlers{Auth: auth.NewHTTP(identity.NewAuth(db, func() *config.Config { return cfg }).Ports), Blobs: store}, config.GetConfig)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		req := httptest.NewRequest(method, "/api/blobs/"+ref.ID(), nil)
 		req.Header.Set("Range", "bytes=0-2")

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { nextTick, ref, watch } from 'vue'
 import { MAX_REFERENCES, REFERENCE_CLIPBOARD_TYPE } from './referenceTokens'
 import { useReferenceComposer } from './useReferenceComposer'
+import { withoutReference } from '@/test/plugins'
 
 function setup(text = '', enabled = true) {
   const input = ref(text)
@@ -28,7 +29,7 @@ const paste = (text: string) => clipEvent('paste', clipboard({ 'text/plain': tex
 const keydown = (key: string, init: KeyboardEventInit = {}) => new KeyboardEvent('keydown', { key, cancelable: true, ...init })
 
 describe('useReferenceComposer.insert', () => {
-  it('puts the reference at the caret', () => {
+  it.skipIf(withoutReference)('puts the reference at the caret', () => {
     const { input, el, mention } = setup('看看 这个')
     el.setSelectionRange(3, 3)
     expect(mention.insert({ kind: 'artifact', target: 'a1', title: 'design.md', revision: 2 })).toBe('ok')
@@ -36,7 +37,7 @@ describe('useReferenceComposer.insert', () => {
     expect(mention.tokens.value).toEqual([{ ref: { kind: 'artifact', target: 'a1', title: 'design.md', revision: 2 }, start: 3, end: 13 }])
   })
 
-  it('never lands inside another token', () => {
+  it.skipIf(withoutReference)('never lands inside another token', () => {
     const { input, el, mention } = setup('x')
     el.setSelectionRange(0, 0)
     mention.insert({ kind: 'github_pr', target: 'acme/web#12', title: '' })
@@ -46,7 +47,7 @@ describe('useReferenceComposer.insert', () => {
     expect(mention.tokens.value.map((t) => [t.start, t.end])).toEqual([[0, 4], [5, 8]])
   })
 
-  it('reports why a reference was not added', () => {
+  it.skipIf(withoutReference)('reports why a reference was not added', () => {
     expect(setup('', false).mention.insert({ kind: 'solo', target: 's1', title: 'a' })).toBe('off')
     const { mention } = setup()
     expect(mention.insert({ kind: 'github_pr', target: 'Acme/Web#1', title: '' })).toBe('ok')
@@ -57,7 +58,7 @@ describe('useReferenceComposer.insert', () => {
 })
 
 describe('useReferenceComposer.pick', () => {
-  it('replaces the typed @query in place and puts the caret after it', async () => {
+  it.skipIf(withoutReference)('replaces the typed @query in place and puts the caret after it', async () => {
     const { input, el, mention } = setup('看 @14 下')
     el.setSelectionRange(5, 5)
     mention.updateTrigger()
@@ -72,7 +73,7 @@ describe('useReferenceComposer.pick', () => {
 })
 
 describe('useReferenceComposer tokens', () => {
-  it('shifts tokens with edits around them and drops one whose text is edited', () => {
+  it.skipIf(withoutReference)('shifts tokens with edits around them and drops one whose text is edited', () => {
     const { input, mention } = setup('@#1 x')
     mention.load('@#1 x', [{ kind: 'github_issue', target: 'acme/web#1', title: '' }])
     input.value = 'ab @#1 x'
@@ -83,7 +84,7 @@ describe('useReferenceComposer tokens', () => {
     }).then(() => expect(mention.tokens.value).toEqual([]))
   })
 
-  it('turns pasted links into tokens and keeps those past the limit as text', () => {
+  it.skipIf(withoutReference)('turns pasted links into tokens and keeps those past the limit as text', () => {
     const { input, el, mention } = setup('a b')
     for (let i = 1; i < MAX_REFERENCES; i++) {
       el.setSelectionRange(0, 0)
@@ -97,7 +98,7 @@ describe('useReferenceComposer tokens', () => {
     expect(input.value.endsWith('a @#1 acme/web#2b')).toBe(true)
   })
 
-  it('removes a whole token on Backspace after it or Delete before it', () => {
+  it.skipIf(withoutReference)('removes a whole token on Backspace after it or Delete before it', () => {
     const { input, el, mention } = setup('hi')
     el.setSelectionRange(2, 2)
     mention.insert({ kind: 'solo', target: 's1', title: 'a' })
@@ -116,7 +117,7 @@ describe('useReferenceComposer tokens', () => {
     expect(mention.refs.value).toEqual([])
   })
 
-  it('steps the caret over a token with plain arrows', () => {
+  it.skipIf(withoutReference)('steps the caret over a token with plain arrows', () => {
     const { el, mention } = setup()
     mention.load('看 @#12 下', [{ kind: 'github_issue', target: 'acme/web#12', title: '' }])
     el.setSelectionRange(6, 6)
@@ -127,7 +128,7 @@ describe('useReferenceComposer tokens', () => {
     expect(mention.onKeydown(keydown('ArrowRight', { shiftKey: true }))).toBe(false)
   })
 
-  it('snaps a caret or selection off token interiors', () => {
+  it.skipIf(withoutReference)('snaps a caret or selection off token interiors', () => {
     const { el, mention } = setup()
     mention.load('看 @#12 下', [{ kind: 'github_issue', target: 'acme/web#12', title: '' }])
     el.focus()
@@ -142,7 +143,7 @@ describe('useReferenceComposer tokens', () => {
     expect([el.selectionStart, el.selectionEnd]).toEqual([0, 6])
   })
 
-  it('copies and pastes text with its references in place', async () => {
+  it.skipIf(withoutReference)('copies and pastes text with its references in place', async () => {
     const issue = { kind: 'github_issue' as const, target: 'acme/web#12', title: 'Bug' }
     const a = setup()
     a.mention.load('看 @#12 下', [issue])
@@ -165,7 +166,7 @@ describe('useReferenceComposer tokens', () => {
     expect(b.el.selectionStart).toBe(9)
   })
 
-  it('cuts a selection with its references and leaves plain copies to the browser', () => {
+  it.skipIf(withoutReference)('cuts a selection with its references and leaves plain copies to the browser', () => {
     const { input, el, mention } = setup()
     mention.load('a @#12 b', [{ kind: 'github_issue', target: 'acme/web#12', title: '' }])
     el.setSelectionRange(0, 1)
@@ -181,7 +182,7 @@ describe('useReferenceComposer tokens', () => {
     expect(clip.store['text/plain']).toBe('@#12 ')
   })
 
-  it('pastes references the composer refuses, or already has, as plain text', () => {
+  it.skipIf(withoutReference)('pastes references the composer refuses, or already has, as plain text', () => {
     const issue = { kind: 'github_issue' as const, target: 'acme/web#12', title: '' }
     const clip = clipboard({ 'text/plain': '@#12', [REFERENCE_CLIPBOARD_TYPE]: JSON.stringify({ text: '@#12', tokens: [{ ref: issue, start: 0, end: 4 }] }) })
     const { input, mention } = setup()

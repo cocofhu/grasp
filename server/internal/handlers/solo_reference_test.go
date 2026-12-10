@@ -6,13 +6,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestSoloReferenceEndpoints(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, services.NewProjectService(hn.db))
+	solo := solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	hn.useReferences(t, solo)
+	hn.h.Solo = solo
 	for _, row := range []models.SoloSession{
 		{ID: "cur", UserID: "admin", Title: "当前", Status: models.SoloStatusRunning},
 		{ID: "old", UserID: "admin", Title: "登录重构", Status: models.SoloStatusClosed},

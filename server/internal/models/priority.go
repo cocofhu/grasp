@@ -49,10 +49,18 @@ func ValidPriorityInt(p int) bool {
 	return p == PriorityLow || p == PriorityNormal || p == PriorityHigh
 }
 
+// gormDialectMySQL is the GORM dialector name of MySQL.
+const gormDialectMySQL = "mysql"
+
 // BeforeCreate ensures Priority defaults to normal when unset (Go zero value).
+// A queued run has no start time yet. MySQL's default strict mode rejects the
+// zero DATETIME, so MySQL stores NULL instead; it reads back as the zero time.
 func (r *Run) BeforeCreate(tx *gorm.DB) error {
 	if r.Priority == 0 {
 		r.Priority = PriorityNormal
+	}
+	if r.StartedAt.IsZero() && tx.Dialector.Name() == gormDialectMySQL {
+		tx.Statement.Omits = append(tx.Statement.Omits, "StartedAt")
 	}
 	return nil
 }

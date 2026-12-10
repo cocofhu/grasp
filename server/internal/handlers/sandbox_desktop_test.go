@@ -10,12 +10,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
+	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/sandbox/sandboxtest"
-	"github.com/cocofhu/grasp/internal/services"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -33,20 +43,20 @@ type desktopFixture struct {
 func newDesktopFixture(t *testing.T) *desktopFixture {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/desktop.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/desktop.db")
 	if err != nil {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	agents := services.NewAgentService(t.TempDir())
-	sbx := services.NewSandboxService(db, mgr, agents, mcp.NewHost(services.NewArtifactService(db)), services.SandboxOptions{Max: 2, IdleTTL: time.Minute})
+	agents := agentcatalogtest.New(t.TempDir())
+	sbx := resident.New(db, mgr, agents, mcp.NewHost(artifact.NewLegacyService(db)), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}
-	f.h = &Handlers{Sbx: sbx, Agents: agents, Solo: services.NewSoloService(db, nil, agents, nil)}
+	f.h = &Handlers{Sbx: sbx, Agents: agents, Solo: solosession.NewSoloService(db, nil, agents, nil)}
 	f.r = gin.New()
 	f.r.Use(func(c *gin.Context) {
 		if u := c.GetHeader("X-Test-User"); u != "" {
-			c.Set("auth_session", &models.Session{Username: u})
+			c.Set("auth_session", &identityapi.Session{Username: u})
 		}
 	})
 	f.r.GET("/api/mcp-presets", f.h.ListMCPPresets)
@@ -119,7 +129,7 @@ func TestListMCPPresets(t *testing.T) {
 	f := newDesktopFixture(t)
 	w := f.do(http.MethodGet, "/api/mcp-presets", "", "")
 	var out struct {
-		Presets []services.MCPPreset `json:"presets"`
+		Presets []agentapi.MCPPreset `json:"presets"`
 	}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Presets) != 4 {
 		t.Fatalf("presets %d %s", w.Code, w.Body.String())
@@ -213,7 +223,7 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: session.ID})
-	row, err := f.h.Sbx.Get(id)
+	row, err := f.h.Sbx.ConnectionRecord(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +256,7 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 	if _, err := opts.clipboardState(t.Context(), sandbox.DesktopClipboardState{}); err == nil {
 		t.Fatal("clipboard state must reject after the Solo session is removed")
 	}
-	if f.h.desktopClipboardOptions(&models.Sandbox{Purpose: models.SandboxPurposeSolo}, "alice").setClipboard != nil {
+	if f.h.desktopClipboardOptions(&sandboxapi.ConnectionRecord{Solo: true}, "alice").setClipboard != nil {
 		t.Fatal("Solo sandbox without a session received a clipboard writer")
 	}
 }

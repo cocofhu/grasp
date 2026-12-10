@@ -7,10 +7,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 var errReviseBoom = errors.New("revise boom")
@@ -18,7 +29,7 @@ var errReviseBoom = errors.New("revise boom")
 // TestReviewReplySyncsOutputsAndBodyMd: reviewReply(!force) after writing page.html
 // must refresh StateRun.outputs.page and pending gate BodyMd to match the live store.
 func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/visual-review-sync.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/visual-review-sync.db")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -39,14 +50,14 @@ func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
 			{ID: "e2", Source: "page", Target: "output"},
 		},
 	}
-	wf := models.WorkflowDef{ID: "vr-sync", Name: "vr-sync", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "vr-sync", Name: "vr-sync", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatal(err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{
 		host: host,
@@ -54,7 +65,8 @@ func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
 			"page": {"<!doctype html><html><body><h1>v2</h1></body></html>"},
 		},
 	}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	cleanupEngineDB(t, eng, db)
 
 	run, err := eng.StartRun("vr-sync", nil, "test")
@@ -341,7 +353,7 @@ func TestStructuredRenderForArtifactCoversKnownNames(t *testing.T) {
 // outputs when the turn skipped writing a new product. Failure is surfaced as
 // Interrupted=true + turn_done{interrupted:true} so UI never shows Done/已完成.
 func TestReviewReplyFailureDoesNotSyncOutputs(t *testing.T) {
-	db, err := database.OpenSQLiteTest(t.TempDir() + "/review-fail.db")
+	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/review-fail.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,13 +369,14 @@ func TestReviewReplyFailureDoesNotSyncOutputs(t *testing.T) {
 			{ID: "e2", Source: "page", Target: "output"},
 		},
 	}
-	wf := models.WorkflowDef{ID: "vr-fail", Name: "vr-fail", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "vr-fail", Name: "vr-fail", Version: 1, PublishedVersion: 1, Graph: g}
 	db.Create(&wf)
-	db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g})
-	arts := services.NewArtifactService(db)
+	db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g})
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host, reviseErr: errReviseBoom, reviseSkipWrite: true}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	cleanupEngineDB(t, eng, db)
 
 	run, err := eng.StartRun("vr-fail", nil, "test")

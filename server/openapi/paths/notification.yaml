@@ -1,0 +1,60 @@
+/notifications:
+  get:
+    operationId: listNotifications
+    tags: [notification]
+    summary: List terminal-run notifications for the signed-in account
+    description: First access establishes the account baseline. Counts describe the full inbox independently of the selected filter and page.
+    security: [{WorkspaceSession: []}]
+    parameters:
+      - name: filter
+        in: query
+        description: Matching is case-insensitive and ignores surrounding whitespace. Empty or unrecognized filters use all.
+        schema: {type: string, enum: [all, unread, read], default: all}
+      - name: page
+        in: query
+        description: One-based page. Missing, invalid or nonpositive values use the default.
+        schema: {type: integer, minimum: 1, default: 1}
+      - name: pageSize
+        in: query
+        description: Page size. Missing, invalid or nonpositive values use the default.
+        schema: {type: integer, minimum: 1, default: 20}
+    responses:
+      '200':
+        description: A page of completed and failed runs with account-specific read state.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NotificationPage'}
+      '401': {$ref: '#/components/responses/NotificationFailure'}
+      '403': {$ref: '#/components/responses/NotificationFailure'}
+      '500': {$ref: '#/components/responses/NotificationFailure'}
+      '503': {$ref: '#/components/responses/NotificationUnavailable'}
+/notifications/read:
+  post:
+    operationId: markNotificationRead
+    tags: [notification]
+    summary: Mark one run as read for the signed-in account
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/MarkNotificationReadInput'}
+    responses:
+      '200': {$ref: '#/components/responses/NotificationMarkSuccess'}
+      '400': {$ref: '#/components/responses/NotificationFailure'}
+      '401': {$ref: '#/components/responses/NotificationFailure'}
+      '403': {$ref: '#/components/responses/NotificationFailure'}
+      '500': {$ref: '#/components/responses/NotificationFailure'}
+      '503': {$ref: '#/components/responses/NotificationUnavailable'}
+/notifications/read-all:
+  post:
+    operationId: markAllNotificationsRead
+    tags: [notification]
+    summary: Mark all unread terminal runs as read for the signed-in account
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200': {$ref: '#/components/responses/NotificationMarkSuccess'}
+      '401': {$ref: '#/components/responses/NotificationFailure'}
+      '403': {$ref: '#/components/responses/NotificationFailure'}
+      '500': {$ref: '#/components/responses/NotificationFailure'}
+      '503': {$ref: '#/components/responses/NotificationUnavailable'}

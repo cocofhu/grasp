@@ -7,6 +7,7 @@ import common from '@/locales/zh-CN/common.json'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome } from '@/lib/solo/referenceDrag'
 import AttachmentDropZone from './AttachmentDropZone.vue'
+import { withoutReference } from '@/test/plugins'
 
 function mountZone(disabled = false, extra: { noFiles?: boolean; acceptReference?: (ref: MessageReference) => ReferenceDropOutcome } = {}) {
   return mount(AttachmentDropZone, {
@@ -89,7 +90,7 @@ describe('AttachmentDropZone', () => {
     const payload = JSON.stringify({ kind: 'solo', target: 's1', title: '登录' })
     const refData = (raw = payload) => ({ types: [REFERENCE_DRAG_TYPE, 'text/plain'], dropEffect: 'none', getData: (type: string) => (type === REFERENCE_DRAG_TYPE ? raw : '') }) as unknown as DataTransfer
 
-    it('shows the reference hint and hands the dropped reference over', async () => {
+    it.skipIf(withoutReference)('shows the reference hint and hands the dropped reference over', async () => {
       const seen: MessageReference[] = []
       const w = mountZone(false, { acceptReference: (ref) => (seen.push(ref), 'ok') })
       const data = refData()
@@ -105,7 +106,7 @@ describe('AttachmentDropZone', () => {
       w.unmount()
     })
 
-    it('explains a refused or malformed reference', async () => {
+    it.skipIf(withoutReference)('explains a refused or malformed reference', async () => {
       const w = mountZone(false, { acceptReference: () => 'full' })
       await drag(w.element, 'drop', refData())
       expect(w.get('[data-testid="attachment-drop-notice"]').text()).toContain('5')
@@ -121,7 +122,7 @@ describe('AttachmentDropZone', () => {
       w.unmount()
     })
 
-    it('refuses files but still takes references when files are off', async () => {
+    it.skipIf(withoutReference)('refuses files but still takes references when files are off', async () => {
       const seen: MessageReference[] = []
       const w = mountZone(false, { noFiles: true, acceptReference: (ref) => (seen.push(ref), 'ok') })
       const files = { types: ['Files'], files: [new File(['a'], 'a.txt')], dropEffect: 'copy' } as unknown as DataTransfer

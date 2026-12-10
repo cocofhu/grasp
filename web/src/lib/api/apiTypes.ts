@@ -12,9 +12,15 @@ import type {
   ReactQuestion,
   TokenUsage,
   TokenUsageByModel,
-  TokenAccountingStatus,
 } from '../shared/types'
 import type { BackendId } from '../shared/regionPolicy'
+import type { components } from './generated/openapi'
+
+export type ArtifactTreeWorkflow = components['schemas']['ArtifactTreeWorkflow']
+export type ArtifactTree = components['schemas']['ArtifactTree']
+export type TokenAccountingStatus = components['schemas']['TokenAccountingStatus']
+export type TokenUsageEventRow = components['schemas']['TokenUsageEventRow']
+export type TokenUsageEventsPage = components['schemas']['TokenUsageEventsPage']
 
 export interface PaginatedResponse<T> {
   items: T[]
@@ -110,16 +116,7 @@ export interface MCPServer {
   env?: Record<string, string>
 }
 
-/** GET /api/sandboxes/:id/desktop — desktop image shell and control state. */
-export interface DesktopStatus {
-  mode: 'desktop' | 'browser'
-  shellReady: boolean
-  agentActive: boolean
-  holder: 'agent' | 'user'
-  expiresAt?: string
-  fallbackReason?: string
-  apps: string[]
-}
+export type DesktopStatus = components['schemas']['SandboxDesktopStatus']
 
 /** Built-in MCP template (GET /api/mcp-presets); the server is the only definition. */
 export interface MCPPreset {
@@ -185,49 +182,36 @@ export interface AgentTemplate {
   capabilities?: AgentCapabilities
 }
 
-export type ModelProtocol = 'openai-chat-completions' | 'openai-responses' | 'anthropic-messages'
+type ModelConnectionContract = components['schemas']['ModelconfigConnection']
+type ModelConfigurationContract = components['schemas']['ModelconfigConfiguration']
+type ModelCatalogEntry = components['schemas']['ModelconfigCatalogModel']
+type ToolCapabilityContract = components['schemas']['ModelconfigToolCapability']
+
+export type ModelProtocol = ModelConnectionContract['protocol']
 export type ModelRoles = Partial<Record<'main' | 'fast' | 'reasoning' | 'subagent' | 'opus' | 'sonnet' | 'haiku', string>>
 export type ModelEfforts = Record<string, string>
 export type ConcreteModelBinding =
   | { kind: 'platform'; credentialId: string; modelId?: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts; site?: string } }
   | { kind: 'connection'; connectionId: string; modelId: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts } }
 export type ModelBinding = { kind: 'configuration'; configurationId: string; configurationIds?: string[]; allConfigurations?: boolean }
-export interface ModelConfiguration {
-  id: string
-  name: string
-  backend: string
+export interface ModelConfiguration extends Pick<ModelConfigurationContract, 'id' | 'name' | 'backend' | 'state' | 'revision'> {
   binding: ConcreteModelBinding
-  state: 'active' | 'disabled'
-  revision: number
-  createdAt?: string
-  updatedAt?: string
+  createdAt?: ModelConfigurationContract['createdAt']
+  updatedAt?: ModelConfigurationContract['updatedAt']
 }
 export type ModelConfigurationBody = Pick<ModelConfiguration, 'name' | 'backend' | 'binding'> & { state?: ModelConfiguration['state'] }
-export interface ModelConnection {
-  id: string
-  name: string
-  providerId: string
-  protocol: ModelProtocol
-  baseUrl: string
-  credentialId: string
-  auth: { scheme: 'bearer' | 'x-api-key' | 'custom-header'; headerName?: string }
-  service?: { region?: string; product?: string }
-  models: { id: string; name?: string; source: 'manual' | 'discovered'; capabilities?: { toolCalls?: boolean; vision?: boolean; reasoning?: boolean }; input?: ('text' | 'image')[]; contextWindow?: number; maxTokens?: number; reasoningEfforts?: string[] }[]
-  modelServiceTiers?: Record<string, string[]>
-  state: 'active' | 'disabled'
-  revision: number
+export interface ModelConnection extends Pick<ModelConnectionContract, 'id' | 'name' | 'providerId' | 'protocol' | 'baseUrl' | 'credentialId' | 'modelServiceTiers' | 'state' | 'revision'> {
+  auth: { scheme: ModelConnectionContract['auth']['scheme'] | 'custom-header'; headerName?: string }
+  service?: ModelConnectionContract['service']
+  models: (Omit<ModelCatalogEntry, 'capabilities'> & Partial<Pick<ModelCatalogEntry, 'capabilities'>>)[]
   discovery?: { checkedAt: string; status: 'ok' | 'unavailable' | 'failed' }
 }
 export type ModelConnectionBody = Omit<ModelConnection, 'id' | 'revision' | 'discovery' | 'modelServiceTiers'>
-export interface ToolCapability {
-  toolId: string
+export interface ToolCapability extends Pick<ToolCapabilityContract, 'toolId' | 'modes' | 'roleNames' | 'routeProfiles'> {
   versionConstraint?: string
   transport?: string
-  modes: ('platform' | 'connection')[]
   protocols?: ModelProtocol[]
-  roleNames?: string[]
   requiredRoles?: string[]
-  routeProfiles?: string[]
   adapterState: 'existing' | 'planned' | 'unsupported'
   verification?: string
   evidence?: { url: string; scope?: string; checkedAt?: string; kind?: string }[]
@@ -315,79 +299,34 @@ export interface CredentialsResponse {
   items: CredentialItem[]
 }
 
-export interface CredentialPutBody {
+type WorkspaceCredentialInput = components['schemas']['WorkspaceCredentialInput']
+
+export interface CredentialPutBody extends WorkspaceCredentialInput {
   purpose?: CredentialItem['purpose']
-  issuer?: string
-  toolId?: string
   secretKind?: CredentialItem['secretKind']
-  type?: string
-  name?: string
-  target?: string
-  targetType?: string
-  targetId?: string
-  provider?: string
-  /** Git hosting origin; HTTPS is assumed when no scheme is supplied. */
-  host?: string
-  envKey?: string
-  /** Empty values keep an existing secret; clear/delete removes it. */
-  value?: string
-  /** SSH keys only. Omitted keeps the stored text; an empty string clears it. */
-  knownHosts?: string
   metadata?: Record<string, unknown>
   enabled?: boolean
-  clear?: boolean
+  knownHosts?: string
 }
 
-export interface GitHubDeviceLoginStatus {
-  enabled: boolean
-  host?: string
-  scopes?: string[]
-}
+export type DeviceLoginStartBody = components['schemas']['WorkspaceDeviceLoginInput']
 
-export interface GitHubDeviceLoginSession {
-  sessionId: string
-  userCode: string
-  verificationUri: string
-  expiresIn: number
-  interval: number
-}
+type GitHubDeviceStatusResponse = components['schemas']['GitHubDeviceLoginStatus']
+export type GitHubDeviceLoginStatus = Pick<GitHubDeviceStatusResponse, 'enabled'>
+  & Partial<Pick<GitHubDeviceStatusResponse, 'host' | 'scopes'>>
 
-export interface GitHubDeviceLoginPoll {
-  status: 'pending' | 'authorized' | 'denied' | 'expired' | 'error'
-  interval?: number
-  expiresIn?: number
+export type GitHubDeviceLoginSession = components['schemas']['WorkspaceDeviceLoginSession']
+export type GitHubDeviceLoginPoll = Omit<components['schemas']['GitHubDeviceLoginPoll'], 'credential'> & {
   credential?: CredentialItem
-  githubLogin?: string
-  scopes?: string[]
-  scopeWarning?: boolean
-  /** Error code, e.g. alias_taken, credential_unavailable, device_flow_disabled. */
-  error?: string
-  alias?: string
-  updated?: boolean
 }
 
-export interface CodexDeviceLoginStatus {
-  enabled: boolean
-}
-
-export interface CodexDeviceLoginSession {
-  sessionId: string
-  userCode: string
-  verificationUri: string
-  expiresIn: number
-  interval: number
-}
-
-export interface CodexDeviceLoginPoll {
-  status: 'pending' | 'success' | 'denied' | 'expired' | 'not_enabled' | 'error'
-  interval?: number
-  expiresIn?: number
+export type CodexDeviceLoginStatus = components['schemas']['CodexDeviceLoginStatus']
+export type CodexDeviceLoginSession = components['schemas']['WorkspaceDeviceLoginSession']
+type CodexDevicePollResponse = components['schemas']['CodexDeviceLoginPoll']
+export type CodexDeviceLoginPoll = Omit<CodexDevicePollResponse, 'credential' | 'status'> & {
+  // The client also handles the legacy not_enabled terminal state.
+  status: CodexDevicePollResponse['status'] | 'not_enabled'
   credential?: CredentialItem
-  email?: string
-  /** Error code, e.g. alias_taken, credential_unavailable, exchange_failed. */
-  error?: string
-  alias?: string
-  updated?: boolean
 }
 
 /** Result of POST /workspace/agents/import. */
@@ -430,38 +369,17 @@ export interface TeamBootstrapRequest {
   env?: Record<string, string>
 }
 
-export interface SandboxCapacity {
-  used: number
-  limit: number
-}
-
-export interface SandboxView {
-  id: number
-  name: string
-  profile: string
-  purpose: string
-  status: string
-  error?: string
-  repoUrl?: string
-  runId?: string
-  workflowId?: string
-  workflowName?: string
-  nodeId?: string
-  /** Earliest idle-reclamation deadline; active work postpones it. */
-  destroyAt?: string
-  createdAt: string
-  updatedAt: string
-  containerStatus: string
-  busy: boolean
-  connected: boolean
-  hasCodeServer: boolean
-  hasAcp: boolean
-  /** Same secret as container ACP_BRIDGE_PASSWORD for direct host:port login. */
-  password?: string
-  /** Gateway host:port map; only present on getSandbox (GetView), not list. */
-  endpoints?: Record<string, string>
-  endpointTransport?: 'gateway'
-}
+export type SandboxCapacity = components['schemas']['SandboxCapacity']
+export type SandboxView = components['schemas']['SandboxView']
+export type SandboxLogView = components['schemas']['SandboxLogView']
+export type RunNodeSandboxResult = components['schemas']['RunNodeSandboxResult']
+export type RunKeepAliveResult = components['schemas']['RunKeepAliveResult']
+export type RunPriorityResult = components['schemas']['RunPriorityResult']
+export type RunTagsResult = components['schemas']['RunTagsResult']
+export type RunTitleResult = components['schemas']['RunTitleResult']
+export type SandboxDestroyResult = components['schemas']['SandboxDestroyResult']
+export type SandboxStopResult = components['schemas']['SandboxStopResult']
+export type SandboxCleanupResult = components['schemas']['SandboxCleanupResult']
 
 /** GET /stats/platform-status — StatusMetrics snapshot (shell chrome). */
 export interface PlatformStatusMetrics {
@@ -477,22 +395,12 @@ export interface PlatformStatusMetrics {
 }
 
 /** A setting's configured value, source, and editability. */
-export interface SettingItem {
-  key: string
-  value: number
-  min: number
-  // max is the ceiling, absent when the knob has none.
-  max?: number
-  source: 'env' | 'db' | 'config'
-  locked: boolean
+export type SettingItem = components['schemas']['WorkspaceSettingItem'] & {
   /** Optional reason supplied for a locked sandbox memory setting. */
   lockReason?: 'template' | 'unavailable'
 }
 
-export interface BrandSettings {
-  product_name: string
-  home_subtitle: string
-}
+export type BrandSettings = components['schemas']['WorkspaceBrandSettings']
 
 export type HealthResponse = {
   status: string
@@ -521,18 +429,8 @@ export interface Account {
   disabled: boolean
 }
 
-/** One inbox row from GET /api/notifications. Unread is computed on the server. */
-export interface NotificationListItem {
-  runId: string
-  status: 'completed' | 'failed' | string
-  title: string
-  titleNeutral: boolean
-  workflowName: string
-  startedAt: string
-  finishedApprox: string
-  unread: boolean
-  beforeBaseline: boolean
-}
+/** One inbox row from GET /api/notifications. Older servers may return additional statuses. */
+export type NotificationListItem = Omit<components['schemas']['NotificationItem'], 'status'> & { status: string }
 
 export type CliModelTag = 'vision' | 'reasoning' | 'fast'
 
@@ -561,15 +459,8 @@ export interface CliModelsResponse {
   error?: string
 }
 
-export interface NotificationListResponse {
-  items: NotificationListItem[]
-  page?: number
-  pageSize?: number
-  total?: number
-  allCount?: number
-  unreadCount?: number
-  readCount?: number
-}
+type NotificationPage = components['schemas']['NotificationPage']
+export type NotificationListResponse = Partial<Omit<NotificationPage, 'items'>> & { items: NotificationListItem[] }
 
 /** A registered Git repository with its own access credential and commit author. */
 export interface Project {
@@ -637,14 +528,7 @@ export interface SSHGatewayInfo {
   hasKey?: boolean
 }
 
-export interface UserSSHKey {
-  id: number
-  name: string
-  publicKey: string
-  fingerprint: string
-  createdAt: string
-  lastUsedAt?: string
-}
+export type UserSSHKey = components['schemas']['IdentitySSHKey']
 
 /** One repository frozen into a Solo session at launch. */
 export interface SessionRepo {
@@ -782,50 +666,11 @@ export interface MessageReference extends ReferenceInput {
   error?: string
 }
 
-export interface SoloReferenceCandidate {
-  kind: 'solo'
-  target: string
-  title: string
-  status: string
-  lastActiveAt?: string
-}
-
-export interface GitHubReferenceCandidate {
-  kind: 'github_issue' | 'github_pr' | 'github_discussion'
-  target: string
-  title: string
-  state: string
-  url: string
-  comments: number
-  updatedAt: string
-  repo: string
-  number: number
-}
-
-export interface ArtifactReferenceCandidate {
-  kind: 'artifact'
-  target: string
-  title: string
-  fileKind: Artifact['kind']
-  source?: string
-}
-
-export type ReferenceSearchLane = 'solo' | 'github' | 'discussion' | 'artifact'
-
-export interface ReferenceSearchResult<T> {
-  lane: ReferenceSearchLane
-  items: T[]
-  total?: number
-  nextPage?: number
-  incomplete?: boolean
-  source?: string
-  hint?: string
-  rateLimit?: { remaining: number; resetAt: string }
-  /** GitHub only: matches per kind for the repos, state and query, whatever kind was asked. */
-  counts?: { issue?: number; pr?: number }
-  /** code, message and params read like an API error; reason is the GitHub failure. */
-  error?: { code: string; message: string; params?: Record<string, unknown>; reason: string; retryAfterMs?: number }
-}
+export type SoloReferenceCandidate = components['schemas']['SoloReferenceCandidate']
+export type GitHubReferenceCandidate = components['schemas']['GitHubReferenceCandidate']
+export type ArtifactReferenceCandidate = components['schemas']['ArtifactReferenceCandidate']
+export type ReferenceSearchLane = components['schemas']['ReferenceSearchLane']
+export type ReferenceSearchResult<T> = Omit<components['schemas']['ReferenceSearchResult'], 'items'> & { items: T[] }
 
 /**
  * How a steered queue item was handled: joined the running turn; runs next

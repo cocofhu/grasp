@@ -98,7 +98,7 @@ func (h *Handlers) RunEvents(c *gin.Context) {
 		defer h.PageBridge.Watch(runID, owner, w.write)()
 	}
 
-	ping := time.NewTicker(eventPingPeriod)
+	ping := h.tickers.NewTicker(eventPingPeriod)
 	defer ping.Stop()
 
 	// Reader pump: detect disconnect + handle review control frames.
@@ -119,6 +119,8 @@ func (h *Handlers) RunEvents(c *gin.Context) {
 
 	for {
 		select {
+		case <-ping.Done():
+			return
 		case <-readDone:
 			return
 		case msg, open := <-ch:

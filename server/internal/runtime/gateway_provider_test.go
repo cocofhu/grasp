@@ -6,10 +6,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestWorkflowSandboxCarriesInstallationID(t *testing.T) {
@@ -23,7 +23,7 @@ func TestWorkflowSandboxCarriesInstallationID(t *testing.T) {
 	}))
 	defer server.Close()
 	const installation = "workflow-installation"
-	provider := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{InstallationID: installation, GatewayURL: server.URL}, models.AcpBackendCursor).(*acpProvider)
+	provider := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{InstallationID: installation, GatewayURL: server.URL}, clicatalog.BackendCursor).(*acpProvider)
 	_, err := provider.mgr.Create(t.Context(), sandbox.Spec{Env: map[string]string{sandbox.BridgePasswordEnv: "fixture-secret"}})
 	if err == nil {
 		t.Fatal("fixture gateway did not stop provisioning")

@@ -10,12 +10,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/embed"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/run/sharefacts"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 
+	"github.com/cocofhu/grasp/internal/share"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -76,7 +77,7 @@ func (h *Handlers) embedTargetReady(runID, nodeID string) *apperr.Error {
 		return apperr.New(http.StatusConflict, apperr.RunEnded, "run finished", nil)
 	}
 	n := h.Runs.EffectiveNode(run, nodeID)
-	if n == nil || !models.PreviewCapableNode(n.Caps) || !services.IsShareableReviewSession(n) {
+	if n == nil || !models.PreviewCapableNode(n.Caps) || !sharefacts.IsShareableReviewSession(n) {
 		return apperr.New(http.StatusBadRequest, apperr.NodePreviewChatUnsupported, "node has no preview chat", nil)
 	}
 	if h.directPreviewOrigin(runID, nodeID) == "" {
@@ -102,8 +103,8 @@ func (h *Handlers) CreateEmbedTicket(c *gin.Context) {
 		writeError(c, errAuthenticationRequired)
 		return
 	}
-	h.issueEmbedTicket(c, embed.Claims{
-		Kind:        models.EmbedKindSession,
+	h.issueEmbedTicket(c, shareapi.EmbedClaims{
+		Kind:        shareapi.EmbedSession,
 		RunID:       runID,
 		NodeID:      nodeID,
 		Username:    user,
@@ -111,8 +112,8 @@ func (h *Handlers) CreateEmbedTicket(c *gin.Context) {
 	})
 }
 
-func (h *Handlers) issueEmbedTicket(c *gin.Context, claims embed.Claims) {
-	ticket, exp, err := h.Embed.IssueTicket(claims)
+func (h *Handlers) issueEmbedTicket(c *gin.Context, claims shareapi.EmbedClaims) {
+	ticket, exp, err := h.Embed.IssueTicket(c.Request.Context(), claims)
 	if err != nil {
 		writeError(c, errEmbedTicketFailed)
 		return
@@ -127,7 +128,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketTicket) {
 		return
 	}
-	if h.GateShare == nil || h.Embed == nil {
+	if h.ShareApprovals == nil || h.Embed == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.EmbedUnavailable, "The embedded preview service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -141,16 +142,16 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st == models.ShareLinkStateNone {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	if st != models.ShareLinkStateActive {
+	if st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": st})
 		return
 	}
-	if lookup.Kind != models.ShareLinkKindReview || lookup.Node == nil || !models.PreviewCapableNode(lookup.Node.Caps) {
+	if lookup.Kind != shareapi.KindReview || lookup.Node == nil || !models.PreviewCapableNode(lookup.Node.Caps) {
 		writePublicError(c, apperr.New(http.StatusForbidden, apperr.ShareChatUnsupported, "this share link does not support preview page chat", nil), nil)
 		return
 	}
@@ -167,8 +168,8 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		writeError(c, errDirectPreviewUnavailable)
 		return
 	}
-	ticket, exp, err := h.Embed.IssueTicket(embed.Claims{
-		Kind:           models.EmbedKindShare,
+	ticket, exp, err := h.Embed.IssueTicket(c.Request.Context(), shareapi.EmbedClaims{
+		Kind:           shareapi.EmbedShare,
 		RunID:          runID,
 		NodeID:         nodeID,
 		ShareTokenHash: lookup.Link.TokenHash,
@@ -180,7 +181,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"status":    models.ShareLinkStateActive,
+		"status":    shareapi.StateActive,
 		"ticket":    ticket,
 		"runId":     runID,
 		"nodeId":    nodeID,
@@ -219,8 +220,8 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	claims, token, exp, err := h.Embed.ExchangeTicket(body.Ticket)
-	if errors.Is(err, embed.ErrTicketSpent) {
+	claims, token, exp, err := h.Embed.ExchangeTicket(c.Request.Context(), body.Ticket)
+	if errors.Is(err, share.ErrEmbedTicketSpent) {
 		writeLegacyError(c, apperr.New(http.StatusUnauthorized, apperr.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil), "invalid_ticket", nil)
 		return
 	}
@@ -307,7 +308,7 @@ func (h *Handlers) writeEmbedTicketOrigin(c *gin.Context, runID, nodeID string) 
 		writeError(c, errEmbedUnavailable)
 		return
 	}
-	claims, ok := h.Embed.PeekTicket(c.Query("ticket"))
+	claims, ok := h.Embed.PeekTicket(c.Request.Context(), c.Query("ticket"))
 	if !ok || claims.RunID != runID {
 		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
 		return

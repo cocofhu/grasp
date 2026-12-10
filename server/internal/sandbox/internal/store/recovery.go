@@ -1,0 +1,118 @@
+package store
+
+import (
+	"errors"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+)
+
+func (s *Records) SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoint) error {
+	return s.connection().Model(&models.Sandbox{ID: id}).Select("recovery_points").Updates(&models.Sandbox{RecoveryPoints: points}).Error
+}
+
+func (s *Records) BeginSave(id uint, kind models.SandboxRecoveryKind) error {
+	result := s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ? AND cleanup_pending = ?", id, models.SandboxStatusRunning, false).
+		Updates(map[string]any{
+			"status": models.SandboxStatusSaving, "recovery_kind": kind,
+			"recovery_phase": models.SandboxRecoveryPhaseArchiving, "error": "",
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return errors.New("sandbox changed before it could be saved")
+	}
+	return nil
+}
+
+func (s *Records) MarkReleasing(id uint) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).
+		Update("recovery_phase", models.SandboxRecoveryPhaseReleasing).Error
+}
+
+func (s *Records) StopAfterSave(id uint, kind models.SandboxRecoveryKind, at time.Time) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).Updates(map[string]any{
+		"status": models.SandboxStatusStopped, "recovery_kind": kind, "recovery_phase": "", "error": "", "updated_at": at,
+	}).Error
+}
+
+func (s *Records) StopAfterRelease(id uint) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND recovery_phase = ?", id, models.SandboxRecoveryPhaseReleasing).
+		Updates(map[string]any{"status": models.SandboxStatusStopped, "recovery_phase": "", "error": ""}).Error
+}
+
+func (s *Records) RecordReclaimFailure(id uint, phase models.SandboxRecoveryPhase, status, message string) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND recovery_phase = ? AND cleanup_pending = ?", id, phase, false).
+		Updates(map[string]any{"status": status, "error": message}).Error
+}
+
+func (s *Records) ResumeGuestAfterInterruptedSave(id uint) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).
+		Updates(map[string]any{"status": models.SandboxStatusRunning, "error": ""}).Error
+}
+
+func (s *Records) RecordResumeFailure(id uint, status, message string) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"status": status, "error": message}).Error
+}
+
+func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
+		"status": models.SandboxStatusRunning, "error": "", "last_active_at": at, "model_active_at": at,
+		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
+		"model_binding_fingerprint": modelFingerprint, "git_bindings_fingerprint": gitFingerprint,
+	}).Error
+}
+
+func (s *Records) AgentLanguageScope(id uint) (sandboxapi.AgentLanguageScope, error) {
+	var row models.Sandbox
+	err := s.connection().Select("id", "purpose", "run_id", "node_id", "thread_id").First(&row, id).Error
+	return sandboxapi.AgentLanguageScope{
+		Solo: row.Purpose == models.SandboxPurposeSolo, ThreadID: row.ThreadID, RunID: row.RunID, NodeID: row.NodeID,
+	}, err
+}
+
+func (s *Records) RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error) {
+	var rows []models.Sandbox
+	if err := s.connection().Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	candidates := make([]sandboxrecord.RecoveryCandidate, len(rows))
+	for i, row := range rows {
+		candidates[i] = sandboxrecord.RecoveryCandidate{
+			ID: row.ID, Name: row.Name, RunID: row.RunID, NodeID: row.NodeID, ThreadID: row.ThreadID,
+			Purpose: row.Purpose, Status: row.Status, Phase: row.RecoveryPhase,
+			CleanupPending: row.CleanupPending, HasRecoveryPoints: len(row.RecoveryPoints) != 0,
+		}
+	}
+	return candidates, nil
+}
+
+func (s *Records) MarkCleanupPending(id uint) (bool, error) {
+	result := s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("cleanup_pending", true)
+	return result.RowsAffected != 0, result.Error
+}
+
+func (s *Records) ReconcileRecovery(id uint, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, previous).Updates(map[string]any{
+		"status": status, "recovery_kind": kind, "recovery_phase": "", "error": message,
+	}).Error
+}
+
+func (s *Records) FailStart(id uint, message string, at time.Time) error {
+	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
+		"status": models.SandboxStatusError, "error": message, "cleanup_pending": true, "updated_at": at,
+	}).Error
+}
+
+func (s *Records) CompleteStart(id uint, name, home string, endpoint sandboxapi.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) (bool, error) {
+	result := s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
+		"model_binding_fingerprint": modelFingerprint, "git_bindings_fingerprint": gitFingerprint,
+		"status": models.SandboxStatusRunning, "name": name, "host": endpoint.Host, "acp_port": endpoint.ACPPort,
+		"code_server_port": endpoint.CodeServerPort, "error": "", "home_dir": home,
+		"last_active_at": at, "model_active_at": at, "updated_at": at,
+	})
+	return result.RowsAffected != 0, result.Error
+}

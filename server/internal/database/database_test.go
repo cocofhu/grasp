@@ -1,4 +1,4 @@
-package database
+package database_test
 
 import (
 	"path/filepath"
@@ -6,16 +6,21 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 )
 
+var testSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+
 func TestOpenFileInitializesSchema(t *testing.T) {
-	db, err := OpenSQLite(filepath.Join(t.TempDir(), "x.db"))
+	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "x.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	// Every model table should be migrated.
-	for _, m := range models.AllModels() {
+	for _, m := range serverschema.Tables() {
 		if !db.Migrator().HasTable(m) {
 			t.Errorf("table missing for %T", m)
 		}
@@ -26,19 +31,19 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.DatabaseConfig{Driver: "sqlite", Path: filepath.Join(dir, "grasp.db")}
 	root := filepath.Join(dir, "persistent", "payloads")
-	db, err := OpenWithFiles(cfg, root)
+	db, err := testSchema.OpenWithFiles(cfg, root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Create(&models.Artifact{ID: "restart", Kind: "markdown", Content: "persistent report"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	_ = Close(db)
-	db, err = OpenWithFiles(cfg, root)
+	_ = database.Close(db)
+	db, err = testSchema.OpenWithFiles(cfg, root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = Close(db) })
+	t.Cleanup(func() { _ = database.Close(db) })
 	var artifact models.Artifact
 	if err = db.First(&artifact, "id = ?", "restart").Error; err != nil || artifact.Content != "persistent report" {
 		t.Fatalf("reopen=%+v err=%v", artifact, err)
@@ -46,11 +51,11 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 }
 
 func TestOpenSQLiteTestClonesSchema(t *testing.T) {
-	db, err := OpenSQLiteTest(filepath.Join(t.TempDir(), "clone.db"))
+	db, err := testSchema.OpenSQLiteTest(filepath.Join(t.TempDir(), "clone.db"))
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
-	for _, m := range models.AllModels() {
+	for _, m := range serverschema.Tables() {
 		if !db.Migrator().HasTable(m) {
 			t.Errorf("table missing for %T", m)
 		}
@@ -61,55 +66,55 @@ func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 }
 
 func TestOpenMemory(t *testing.T) {
-	db, err := OpenSQLite(":memory:")
+	db, err := testSchema.OpenSQLite(":memory:")
 	if err != nil {
 		t.Fatalf("open memory: %v", err)
 	}
-	if !db.Migrator().HasTable(&models.WorkflowDef{}) {
+	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
 		t.Fatal("workflow table missing in memory db")
 	}
 }
 
 func TestOpenWithExistingQueryAndBadPath(t *testing.T) {
 	// A dsn that already carries query params skips the default-append branch.
-	db, err := OpenSQLite(":memory:?cache=shared&_foreign_keys=on")
+	db, err := testSchema.OpenSQLite(":memory:?cache=shared&_foreign_keys=on")
 	if err != nil {
 		t.Fatalf("open with query: %v", err)
 	}
-	if !db.Migrator().HasTable(&models.WorkflowDef{}) {
+	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
 		t.Fatal("migrate failed for dsn with query")
 	}
 	// An unwritable path surfaces an open error rather than panicking.
-	if _, err := OpenSQLite("/nonexistent-root-dir-xyz/nested/db.sqlite"); err == nil {
+	if _, err := testSchema.OpenSQLite("/nonexistent-root-dir-xyz/nested/db.sqlite"); err == nil {
 		t.Error("expected open error for unwritable path")
 	}
 }
 
 func TestOpenMySQLEmptyDSN(t *testing.T) {
-	if _, err := Open(config.DatabaseConfig{Driver: "mysql", DSN: ""}); err == nil {
+	if _, err := testSchema.Open(config.DatabaseConfig{Driver: "mysql", DSN: ""}); err == nil {
 		t.Fatal("expected error for empty mysql DSN")
 	}
-	if _, err := Open(config.DatabaseConfig{Driver: "mysql", DSN: "   "}); err == nil {
+	if _, err := testSchema.Open(config.DatabaseConfig{Driver: "mysql", DSN: "   "}); err == nil {
 		t.Fatal("expected error for whitespace mysql DSN")
 	}
-	if _, err := Open(config.DatabaseConfig{Driver: "mysql", DSN: "user:pass@tcp(127.0.0.1:1)/db?timeout=1s"}); err == nil {
+	if _, err := testSchema.Open(config.DatabaseConfig{Driver: "mysql", DSN: "user:pass@tcp(127.0.0.1:1)/db?timeout=1s"}); err == nil {
 		t.Fatal("unreachable mysql should fail open")
 	}
 }
 
 func TestOpenSQLiteDriver(t *testing.T) {
-	db, err := Open(config.DatabaseConfig{Driver: "sqlite", Path: ":memory:"})
+	db, err := testSchema.Open(config.DatabaseConfig{Driver: "sqlite", Path: ":memory:"})
 	if err != nil {
 		t.Fatalf("open sqlite via Open: %v", err)
 	}
-	if !db.Migrator().HasTable(&models.WorkflowDef{}) {
+	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
 		t.Fatal("workflow table missing")
 	}
 }
 
 func TestOpenPostgresRejectsInvalidDSN(t *testing.T) {
 	for _, dsn := range []string{" ", "postgresql://user:test-password@db:invalid/grasp"} {
-		db, err := Open(config.DatabaseConfig{Driver: "postgres", DSN: dsn})
+		db, err := testSchema.Open(config.DatabaseConfig{Driver: "postgres", DSN: dsn})
 		if db != nil || err == nil || !strings.Contains(err.Error(), "database.dsn") || strings.Contains(err.Error(), "test-password") {
 			t.Fatalf("invalid PostgreSQL connection: db=%v err=%v", db, err)
 		}
@@ -117,7 +122,7 @@ func TestOpenPostgresRejectsInvalidDSN(t *testing.T) {
 }
 
 func TestOpenRejectsUnknownDriver(t *testing.T) {
-	db, err := Open(config.DatabaseConfig{Driver: "invalid", Path: ":memory:"})
+	db, err := testSchema.Open(config.DatabaseConfig{Driver: "invalid", Path: ":memory:"})
 	if db != nil || err == nil || !strings.Contains(err.Error(), "unsupported database.driver") {
 		t.Fatalf("invalid driver: db=%v err=%v", db, err)
 	}

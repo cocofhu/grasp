@@ -102,6 +102,7 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
 import SoloSessionPane from './SoloSessionPane.vue'
 import pages from '@/locales/zh-CN/pages.json'
 import { resetCliCatalog } from '@/lib/agent/cliCatalog'
+import { withoutWorkspaceChanges } from '@/test/plugins'
 
 const turns = (box.turns = ref<SoloTurn[]>([]))
 const sessionState = (box.session = ref<NonNullable<typeof box.session>['value']>({
@@ -156,6 +157,37 @@ function turn(id: string, role: SoloTurn['role'], text: string): SoloTurn {
 }
 
 describe('SoloSessionPane', () => {
+  it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox, resource, and artifact controls in toolbar order', async () => {
+    const previous = sessionState.value
+    sessionState.value = {
+      ...previous,
+      repos: [{ position: 0, projectId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
+    }
+    const wrapper = mountPane(pages, { ReviewShell: false })
+    const toolbarIds = () => wrapper.get('.conversation-toolbar').findAll('button[data-testid]')
+      .map(button => button.attributes('data-testid'))
+      .filter(id => id !== 'conversation-mobile-nav')
+    try {
+      await flushPromises()
+      expect(toolbarIds()).toEqual([
+        'workspace-changes',
+        'sandbox-info-toggle',
+        'conversation-resource-toggle',
+        'conversation-panel-toggle',
+      ])
+      sessionState.value = { ...sessionState.value, repos: [] }
+      await flushPromises()
+      expect(toolbarIds()).toEqual([
+        'sandbox-info-toggle',
+        'conversation-resource-toggle',
+        'conversation-panel-toggle',
+      ])
+    } finally {
+      wrapper.unmount()
+      sessionState.value = previous
+    }
+  })
+
   it('loads older history from the top of the transcript', async () => {
     box.loadOlder.mockClear()
     const wrapper = mountPane(pages)
@@ -168,6 +200,37 @@ describe('SoloSessionPane', () => {
       expect(button.text()).toBe('加载更早消息')
       await button.trigger('click')
       await flushPromises()
+      expect(box.loadOlder).toHaveBeenCalledTimes(1)
+    } finally {
+      hasOlder.value = false
+      wrapper.unmount()
+    }
+  })
+
+  it('loads older history as the reader scrolls near the top', async () => {
+    box.loadOlder.mockClear()
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      const transcript = wrapper.get('[data-testid="solo-transcript"]')
+      const el = transcript.element as HTMLElement
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 5000 })
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 600 })
+      const scrollTo = async (top: number) => {
+        el.scrollTop = top
+        await transcript.trigger('scroll')
+        await flushPromises()
+      }
+      hasOlder.value = true
+      await flushPromises()
+      await scrollTo(4400)
+      await scrollTo(2000)
+      expect(box.loadOlder).not.toHaveBeenCalled()
+      await scrollTo(300)
+      expect(box.loadOlder).toHaveBeenCalledTimes(1)
+      hasOlder.value = false
+      await flushPromises()
+      await scrollTo(100)
       expect(box.loadOlder).toHaveBeenCalledTimes(1)
     } finally {
       hasOlder.value = false

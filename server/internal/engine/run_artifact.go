@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -146,7 +147,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 	if !ok {
 		return nil, errArtifactNotFound(name)
 	}
-	if gatenode.IsNonTextPrimary(name, cur.Kind) || gatenode.IsReadonlyArtifactKind(cur.Kind) {
+	if gatenode.IsNonTextPrimary(name, models.ArtifactKind(cur.Kind)) || gatenode.IsReadonlyArtifactKind(models.ArtifactKind(cur.Kind)) {
 		return nil, &ArtifactEditError{Err: errArtifactReadonly(name)}
 	}
 
@@ -167,7 +168,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 	if norm.Content == cur.Content {
 		return &RunArtifactSaveResult{
 			GateArtifactSaveResult: GateArtifactSaveResult{
-				ID: cur.ID, Name: cur.Name, Kind: cur.Kind, SizeBytes: cur.SizeBytes,
+				ID: cur.ID, Name: cur.Name, Kind: models.ArtifactKind(cur.Kind), SizeBytes: cur.SizeBytes,
 				UpdatedAt: cur.UpdatedAt, ETag: curETag, NodeID: cur.NodeID, Content: cur.Content,
 			},
 			Revision: liveRevision(cur),
@@ -175,7 +176,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 	}
 
 	writer := cur.NodeID
-	if _, err := e.store.Save(runID, writer, norm.Name, string(cur.Kind), norm.Content); err != nil {
+	if _, err := e.store.Save(runID, writer, norm.Name, cur.Kind, norm.Content); err != nil {
 		return nil, err
 	}
 	saved, ok := e.artifactMeta(runID, name)
@@ -205,7 +206,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 		Str("actor", actorName).Msg("human run artifact saved")
 	return &RunArtifactSaveResult{
 		GateArtifactSaveResult: GateArtifactSaveResult{
-			ID: saved.ID, Name: saved.Name, Kind: saved.Kind, SizeBytes: saved.SizeBytes,
+			ID: saved.ID, Name: saved.Name, Kind: models.ArtifactKind(saved.Kind), SizeBytes: saved.SizeBytes,
 			UpdatedAt: updatedAt, ETag: ArtifactETag(saved.Content, saved.SizeBytes, saved.UpdatedAt),
 			NodeID: saved.NodeID, Content: saved.Content,
 		},
@@ -214,7 +215,7 @@ func (e *Engine) SaveRunArtifact(runID, name, content, ifMatch, actor string) (*
 	}, nil
 }
 
-func liveRevision(a models.Artifact) int {
+func liveRevision(a api.Artifact) int {
 	if a.Revision < 1 {
 		return 1
 	}

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/textutil"
 )
 
@@ -91,19 +91,18 @@ func parseGoMapBranches(s string) map[string]string {
 // branch resolves from vars.branches[name] (downstream continuity) over the
 // branch picked at launch.
 func resolveRepos(req NodeReq) []sandbox.RepoSpec {
-	repos, _ := CloneRepos(req.Repos, parseBranchesVar(req.Vars["branches"]), nil)
+	repos, _ := CloneReposWithProjectAuth(req.Repos, parseBranchesVar(req.Vars["branches"]), nil)
 	return repos
 }
 
 func (c *acpProvider) repoGit(req NodeReq) ([]sandbox.RepoSpec, []RepoCredential) {
-	return CloneRepos(req.Repos, parseBranchesVar(req.Vars["branches"]), c.opts.Project)
+	return CloneReposWithProjectAuth(req.Repos, parseBranchesVar(req.Vars["branches"]), c.opts.Project)
 }
 
-// CloneRepos turns frozen repositories into the clone list, in order, skipping
-// unusable and repeated directories. branches overrides a checkout branch by
-// directory. project, when set, adds each repository's current commit author
-// and credential; a repository deleted since the snapshot keeps neither.
-func CloneRepos(repos []models.SessionRepo, branches map[string]string, project func(id string) (*models.Project, bool)) ([]sandbox.RepoSpec, []RepoCredential) {
+// CloneReposWithProjectAuth turns frozen repositories into the ordered clone
+// list. A branch override is keyed by directory. The optional project lookup
+// adds the current commit author and credential for each repository.
+func CloneReposWithProjectAuth(repos []models.SessionRepo, branches map[string]string, project func(string) (name, email, credentialID string, ok bool)) ([]sandbox.RepoSpec, []RepoCredential) {
 	seen := map[string]bool{}
 	var specs []sandbox.RepoSpec
 	var creds []RepoCredential
@@ -122,9 +121,9 @@ func CloneRepos(repos []models.SessionRepo, branches map[string]string, project 
 			spec.Branch = b
 		}
 		if project != nil {
-			if p, ok := project(r.ProjectID); ok && p != nil {
-				spec.AuthorName, spec.AuthorEmail = p.CommitName, p.CommitEmail
-				if id := strings.TrimSpace(p.CredentialID); id != "" {
+			if author, email, credentialID, ok := project(r.ProjectID); ok {
+				spec.AuthorName, spec.AuthorEmail = author, email
+				if id := strings.TrimSpace(credentialID); id != "" {
 					creds = append(creds, RepoCredential{Repo: name, URL: repoURL, CredentialID: id})
 				}
 			}

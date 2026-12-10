@@ -6,9 +6,9 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -51,13 +51,13 @@ func (h *Handlers) TakeoverNode(c *gin.Context) {
 		return
 	}
 	if res.Status == engine.TakeoverStatusTakenOver {
-		h.recordAudit(services.AuditRecord{
+		h.recordAudit(auditapi.Record{
 			Actor:        actor,
 			Action:       models.AuditActionNodeTakeover,
 			ResourceType: "run",
 			ResourceID:   runID,
 			RunID:        runID,
-			Outcome:      models.AuditOutcomeOK,
+			Outcome:      string(models.AuditOutcomeOK),
 			Summary:      "take over auto node " + nodeID,
 			Payload:      map[string]any{"runId": runID, "nodeId": nodeID, "iteration": res.Iteration},
 		})

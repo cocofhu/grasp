@@ -6,10 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/preview"
 	"gorm.io/gorm"
 )
 
@@ -32,19 +37,21 @@ func reattachGraph() models.Graph {
 // reconciliation result can be inspected before anything re-admits runs.
 func bareEngine(t *testing.T) (*Engine, *gorm.DB) {
 	t.Helper()
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "t.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		_ = database.Close(db)
 	})
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	e := &Engine{
 		db: db, provider: &fakeProvider{host: host}, host: host, store: arts,
 		broker: NewBroker(), sem: newSema(1),
-		wake: make(chan struct{}, 1), stop: make(chan struct{}),
+		liveSessions: preview.NewSessions(db),
+		issues:       previewtest.NewIssues(db, nil),
+		wake:         make(chan struct{}, 1), stop: make(chan struct{}),
 		resumeLocks: map[string]*sync.Mutex{},
 		execRuns:    map[string]bool{}, execGen: map[string]uint64{},
 		adoptedSandboxes: map[string]bool{},

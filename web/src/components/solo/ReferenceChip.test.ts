@@ -6,6 +6,7 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import ReferenceChip from './ReferenceChip.vue'
+import { withoutReference } from '@/test/plugins'
 
 function render(reference: MessageReference, removable = false) {
   return mount(ReferenceChip, {
@@ -24,14 +25,14 @@ function dragStart(el: Element) {
 }
 
 describe('ReferenceChip drag', () => {
-  it('drags a sent artifact chip with the revision the server pinned', () => {
+  it.skipIf(withoutReference)('drags a sent artifact chip with the revision the server pinned', () => {
     const w = render({ kind: 'artifact', target: 'a1', title: 'design.md', anchor: '2', id: 'ref-1' })
     expect(w.attributes('draggable')).toBe('true')
     expect(w.attributes('title')).toContain('2')
     expect(dragStart(w.element)).toEqual({ kind: 'artifact', target: 'a1', title: 'design.md', revision: 2 })
   })
 
-  it('shows a picked revision and drags sessions without one', () => {
+  it.skipIf(withoutReference)('shows a picked revision and drags sessions without one', () => {
     expect(render({ kind: 'artifact', target: 'a1', title: 'design.md', revision: 3 }).attributes('title')).toContain('3')
     expect(dragStart(render({ kind: 'solo', target: 's1', title: '登录', anchor: 'm9' }).element)).toEqual({ kind: 'solo', target: 's1', title: '登录' })
   })
@@ -45,7 +46,7 @@ describe('ReferenceChip drag', () => {
 })
 
 describe('ReferenceChip denied reason', () => {
-  it('translates a stored denial code and keeps an older stored message', () => {
+  it.skipIf(withoutReference)('translates a stored denial code and keeps an older stored message', () => {
     const denied = (error: string) => render({ kind: 'github_issue', target: 'acme/web#3', title: 'Bug', access: 'denied', error }).attributes('title')
     expect(denied('forbidden')).toBe('无权访问：GitHub 拒绝访问：凭据没有该仓库的读权限')
     expect(denied('GitHub 凭据无效或已过期')).toBe('无权访问：GitHub 凭据无效或已过期')

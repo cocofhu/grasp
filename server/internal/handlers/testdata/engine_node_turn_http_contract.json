@@ -1,0 +1,120 @@
+{
+  "clarify_cancel": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "clarify_reply_accepted": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "accepted",
+      "waiting": 0
+    }
+  },
+  "empty_gate_reply": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "reply_content_required",
+      "error": "text, images, or annotations required",
+      "message": "text, images, or annotations required"
+    }
+  },
+  "ended_visit": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "autoRetryOnResume": false,
+      "clientMessageId": "5c9d1e7a-2f4b-4a6c-8e3d-1b7f9a2c6e54",
+      "code": "clarify_visit_ended",
+      "dropped": {
+        "attachments": [
+          {
+            "data": "QUJD",
+            "mimeType": "image/png",
+            "name": "sample.png"
+          }
+        ],
+        "text": "Keep this for the next turn"
+      },
+      "error": "the run has ended, so this message was not sent",
+      "message": "the run has ended, so this message was not sent"
+    }
+  },
+  "gate_cancel": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "producerNodeId": "producer",
+      "status": "ok"
+    }
+  },
+  "gate_reply_accepted": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "producerNodeId": "producer",
+      "status": "accepted",
+      "waiting": 0
+    }
+  },
+  "gate_without_upstream": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "review_session_unavailable",
+      "error": "upstream review session is unavailable",
+      "message": "upstream review session is unavailable"
+    }
+  },
+  "invalid_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "invalid_client_message": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "client_message_id_invalid",
+      "error": "clientMessageId must be a UUID",
+      "message": "clientMessageId must be a UUID"
+    }
+  },
+  "retry_with_force": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "retry_force_conflict",
+      "error": "retryLast cannot be combined with force",
+      "message": "retryLast cannot be combined with force"
+    }
+  },
+  "retry_with_references": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "reference_not_supported",
+      "error": "references cannot be combined with live or retryLast",
+      "message": "references cannot be combined with live or retryLast"
+    }
+  }
+}

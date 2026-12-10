@@ -1,20 +1,20 @@
 package engine
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
-	"gorm.io/gorm"
+	"github.com/cocofhu/grasp/internal/project"
 )
 
 // snapshotRunRepos freezes the repositories a run clones. A nil picked list
 // takes every repository bound to the workflow on its default branch; an
 // explicit list (including an empty one) may only pick bound repositories.
-func (e *Engine) snapshotRunRepos(def models.WorkflowDef, picked *[]models.RepoChoice) ([]models.SessionRepo, error) {
+func (e *Engine) snapshotRunRepos(def workflowapi.Definition, picked *[]models.RepoChoice) ([]models.SessionRepo, error) {
 	var bound []models.RepoChoice
 	if def.Defaults != nil {
 		bound = def.Defaults.Repos
@@ -44,16 +44,16 @@ func (e *Engine) snapshotRunRepos(def models.WorkflowDef, picked *[]models.RepoC
 	}
 	out := make([]models.SessionRepo, 0, len(choices))
 	for i, c := range choices {
-		var p models.Project
-		if err := e.db.First(&p, "id = ?", strings.TrimSpace(c.ProjectID)).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, apperr.New(http.StatusBadRequest, apperr.RunRepoDeleted, "repository "+c.ProjectID+" bound to the workflow was deleted", map[string]any{"repo": c.ProjectID})
-			}
+		p, found, err := e.projects.Lookup(strings.TrimSpace(c.ProjectID))
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, services.SessionRepoFromProject(&p, c.Branch, i))
+		if !found {
+			return nil, apperr.New(http.StatusBadRequest, apperr.RunRepoDeleted, "repository "+c.ProjectID+" bound to the workflow was deleted", map[string]any{"repo": c.ProjectID})
+		}
+		out = append(out, project.FromProject(&p, c.Branch, i))
 	}
-	if err := services.ValidateSessionRepos(out); err != nil {
+	if err := project.ValidateSessionRepos(out); err != nil {
 		return nil, err
 	}
 	return out, nil

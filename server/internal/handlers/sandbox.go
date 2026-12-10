@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/models"
 	"html"
 	"io"
 	"net"
@@ -16,10 +15,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/services"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -54,7 +55,7 @@ func (h *Handlers) SandboxLog(c *gin.Context) {
 		writeSandboxLogErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"content": content, "live": live, "found": true})
+	c.JSON(http.StatusOK, sandboxapi.LogView{Content: content, Live: live, Found: true})
 }
 
 // RunNodeSandbox returns the sandbox for a workflow run's node.
@@ -67,8 +68,8 @@ func (h *Handlers) RunNodeSandbox(c *gin.Context) {
 	nodeID := c.Param("nodeId")
 	v, err := h.Sbx.SandboxViewForRunNode(c.Request.Context(), runID, nodeID)
 	if err != nil {
-		if errors.Is(err, services.ErrSandboxAbsent) {
-			c.JSON(http.StatusOK, gin.H{"found": false})
+		if errors.Is(err, sandboxapi.ErrSandboxAbsent) {
+			c.JSON(http.StatusOK, sandboxapi.RunNodeAbsent{})
 			return
 		}
 		writeError(c, err)
@@ -89,7 +90,7 @@ func (h *Handlers) NodeSandboxLog(c *gin.Context) {
 		writeSandboxLogErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"content": content, "live": live, "found": true})
+	c.JSON(http.StatusOK, sandboxapi.LogView{Content: content, Live: live, Found: true})
 }
 
 // writeSandboxLogErr distinguishes "no log source" from control-plane read
@@ -97,7 +98,7 @@ func (h *Handlers) NodeSandboxLog(c *gin.Context) {
 // treating a logs read error as a global API outage.
 func writeSandboxLogErr(c *gin.Context, err error) {
 	if isSandboxLogNoSource(err) {
-		c.JSON(http.StatusOK, gin.H{"content": "", "live": false, "found": false})
+		c.JSON(http.StatusOK, sandboxapi.LogView{})
 		return
 	}
 	_ = c.Error(err)
@@ -127,7 +128,7 @@ func (h *Handlers) GetSandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusNotFound, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, v.PublicView())
 }
 
 // SandboxCapacity reports the same global admission count used by create and resume.
@@ -161,7 +162,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": models.SandboxStatusStopped})
+	c.JSON(http.StatusOK, sandboxapi.StopResult{Status: string(models.SandboxStatusStopped)})
 }
 
 // DestroySandbox removes runtime resources and all recovery points.
@@ -181,7 +182,7 @@ func (h *Handlers) DestroySandbox(c *gin.Context) {
 // CleanupSandboxes saves and releases idle sandboxes across every purpose.
 func (h *Handlers) CleanupSandboxes(c *gin.Context) {
 	destroyed, skipped := h.Sbx.CleanupIdle(c.Request.Context())
-	c.JSON(http.StatusOK, gin.H{"destroyed": destroyed, "skipped": skipped})
+	c.JSON(http.StatusOK, sandboxapi.CleanupResult{Destroyed: destroyed, Skipped: skipped})
 }
 
 // SandboxTerminal bridges a browser xterm to an interactive shell inside the
@@ -250,6 +251,7 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 				_, _ = io.WriteString(term, m.Data)
 			case terminalClientMessageResize:
 				_ = term.Resize(m.Rows, m.Cols)
+			case terminalClientMessageUnset:
 			}
 			continue
 		}
@@ -271,7 +273,7 @@ func (h *Handlers) SandboxProxy(c *gin.Context) {
 		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	row, err := h.Sbx.Get(id)
+	row, err := h.Sbx.ConnectionRecord(id)
 	if err != nil || row.CodeServerPort == 0 {
 		c.String(http.StatusNotFound, "no code-server for this sandbox")
 		return
@@ -297,7 +299,7 @@ func (h *Handlers) SandboxACPProxy(c *gin.Context) {
 		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	row, err := h.Sbx.Get(id)
+	row, err := h.Sbx.ConnectionRecord(id)
 	if err != nil || row.ACPPort == 0 {
 		c.String(http.StatusNotFound, "no ACP bridge for this sandbox")
 		return

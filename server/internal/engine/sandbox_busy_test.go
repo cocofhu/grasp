@@ -5,21 +5,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"gorm.io/gorm"
 )
-
-// inflightEchoProvider sends the confirm gate through a real ACPClient.
-// The fake that started the run still serves every other provider method.
-type inflightEchoProvider struct {
-	*fakeProvider
-	acp *sandbox.ACPClient
-}
-
-func (p *inflightEchoProvider) SessionBridgeState(runID, nodeID string) (runtime.BridgeStatus, bool) {
-	return runtime.ClientBridgeStatus(p.acp)
-}
 
 func TestEnsureSandboxIdleRejectsBusyConfirm(t *testing.T) {
 	eng, db, provider := setupEngineGraphP(t, reactOnlyGraph())
@@ -156,7 +144,9 @@ func TestEnsureSandboxIdleRejectsInFlightAfterCompletedEcho(t *testing.T) {
 	if raw.Busy || raw.RunningOpID != "" || raw.Desynced {
 		t.Fatalf("plan g1.1: lastDone echo should look idle before the in-flight overlay: %+v", raw)
 	}
-	eng.provider = &inflightEchoProvider{fakeProvider: provider, acp: acp}
+	provider.mu.Lock()
+	provider.sandboxBridgeClient = acp
+	provider.mu.Unlock()
 
 	err = eng.ReactConfirmAs("", run.ID, "clarify", "确认并流转", nil, nil, false)
 	if !errors.Is(err, ErrSandboxBusy) {

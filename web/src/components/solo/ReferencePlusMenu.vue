@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { inject } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import type { ReferenceTab } from '@/lib/solo/useReferenceSearch'
+import { visibleReferenceSources } from '@/lib/solo/referenceSources'
 import { EMBED_PAGE_PICK_KEY } from '@/lib/inbox/embedChat'
 
 /** Composer attachments, references and the host preview's element picker. */
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   open: boolean
   allowWorkspace?: boolean
   allowReferences?: boolean
@@ -18,6 +19,9 @@ withDefaults(defineProps<{
 const emit = defineEmits<{ (e: 'upload'): void; (e: 'reference', tab: ReferenceTab): void; (e: 'pick'): void }>()
 const { t } = useI18n()
 const pickPageElement = inject(EMBED_PAGE_PICK_KEY, null)
+const sources = computed(() => props.allowReferences
+  ? visibleReferenceSources(props.allowWorkspace).flatMap((source) => source.menu ? [{ tab: source.tab, ...source.menu }] : [])
+  : [])
 
 function pick() {
   emit('pick')
@@ -40,17 +44,8 @@ function pick() {
       <button type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-upload`" @click="emit('upload')">
         <Icon name="paperclip" :size="14" />{{ t('pages.solo.reference.menu.upload') }}
       </button>
-      <button v-if="allowReferences && allowWorkspace" type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-session`" @click="emit('reference', 'solo')">
-        <Icon name="chat" :size="14" />{{ t('pages.solo.reference.menu.session') }}
-      </button>
-      <button v-if="allowReferences" type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-github`" @click="emit('reference', 'issue')">
-        <Icon name="branch" :size="14" />{{ t('pages.solo.reference.menu.github') }}
-      </button>
-      <button v-if="allowReferences && allowWorkspace" type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-discussion`" @click="emit('reference', 'discussion')">
-        <Icon name="pending-chat" :size="14" />{{ t('pages.solo.reference.menu.discussion') }}
-      </button>
-      <button v-if="allowReferences && allowWorkspace" type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-artifact`" @click="emit('reference', 'artifact')">
-        <Icon name="artifact" :size="14" />{{ t('pages.solo.reference.menu.artifact') }}
+      <button v-for="source in sources" :key="source.tab" type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-${source.label}`" @click="emit('reference', source.tab)">
+        <Icon :name="source.icon" :size="14" />{{ t(`pages.solo.reference.menu.${source.label}`) }}
       </button>
     </div>
   </Transition>

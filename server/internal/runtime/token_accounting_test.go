@@ -5,14 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestRunAgentAccountingIncludesTransportRetryAndReprompt(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "accounting.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "accounting.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestRunAgentAccountingIncludesTransportRetryAndReprompt(t *testing.T) {
 		}
 	})
 	p.opts.RecordUsage = func(req NodeReq, result *sandbox.ChatResult, err error) {
-		tokenledger.Record(db, tokenledger.Entry{
+		ledgertest.Record(db, ledgertest.Entry{
 			ID: result.OpID, Source: models.TokenLedgerSourceWorkflow,
 			RunID: req.RunID, NodeID: req.NodeID, NodeType: req.NodeType,
 			Status: result.UsageStatus(err), Partial: result.StopReason == "",
@@ -40,9 +40,9 @@ func TestRunAgentAccountingIncludesTransportRetryAndReprompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The engine's aggregate fallback must not insert the same live usage again.
-	tokenledger.Record(db, tokenledger.Entry{Source: models.TokenLedgerSourceWorkflow, Usage: result.Usage, ByModel: result.UsageByModel})
-	var reports []models.TokenUsageReport
-	if err := db.Find(&reports).Error; err != nil {
+	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceWorkflow, Usage: result.Usage, ByModel: result.UsageByModel})
+	var reports []ledgertest.Report
+	if err := ledgertest.FindReports(db, &reports); err != nil {
 		t.Fatal(err)
 	}
 	var total, unavailable int64

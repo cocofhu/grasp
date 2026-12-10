@@ -1,4 +1,5 @@
 import { readErrorBody, responseError } from '@/lib/api/apiErrors'
+import type { components } from '@/lib/api/generated/openapi'
 import { acceptLanguage } from '@/lib/shared/i18n'
 import { isLoopbackHostname, publicShareErrorText } from '@/lib/inbox/gateShareLink'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
@@ -38,12 +39,7 @@ export const EMBED_CMD_MESSAGE = 'grasp-embed:cmd'
 export const EMBED_CMD_RESULT_MESSAGE = 'grasp-embed:cmd-result'
 export const PAGE_CONTROL_CAP = 'page-control'
 
-export type EmbedTicket = {
-  ticket: string
-  runId: string
-  nodeId: string
-  expiresAt: string
-}
+export type EmbedTicket = components['schemas']['EmbedTicket']
 
 export type EmbedSession = {
   token: string

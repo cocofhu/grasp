@@ -17,11 +17,13 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 const (
 	serverModule = "github.com/cocofhu/grasp"
-	nodeTypeID   = serverModule + "/internal/models.NodeType"
+	nodeTypeID   = serverModule + "/internal/workflowgraph/models.NodeType"
 	errorCodeID  = serverModule + "/internal/apperr.Code"
 )
 
@@ -47,7 +49,7 @@ type finding struct {
 
 func TestNoEnumLiterals(t *testing.T) {
 	root := serverRoot(t)
-	pkgs := load(t, root, "./...")
+	pkgs := loadServerPackages(t, root)
 	guard := newGuard(t, pkgs)
 	data, err := os.ReadFile("allowlist.json")
 	if err != nil {
@@ -95,7 +97,7 @@ func (f finding) canAllow() bool {
 func TestGuardSample(t *testing.T) {
 	root := serverRoot(t)
 	const fixture = "./internal/enumguard/testdata/sample"
-	pkgs := load(t, root, "./internal/models", "./internal/apperr", fixture)
+	pkgs := load(t, root, "./internal/models", "./internal/workflowgraph/models", "./internal/apperr", fixture)
 	guard := newGuard(t, pkgs)
 	for _, pkg := range pkgs {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {
@@ -135,6 +137,20 @@ func serverRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+func loadServerPackages(t *testing.T, root string) []*packages.Package {
+	t.Helper()
+	dirs, err := buildmanifest.ServerPluginDirs(filepath.Dir(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	patterns := []string{"./..."}
+	for _, dir := range dirs {
+		name := filepath.Base(filepath.Dir(dir))
+		patterns = append(patterns, serverModule+"/plugins/"+name+"/...")
+	}
+	return load(t, root, patterns...)
 }
 
 func load(t *testing.T, root string, patterns ...string) []*packages.Package {
@@ -427,7 +443,7 @@ func namedTypeID(t types.Type) string {
 
 func checkBindings(path string) bool {
 	switch strings.TrimPrefix(path, serverModule+"/internal/") {
-	case "engine", "services", "gateshare", "handlers", "models", "nodereg":
+	case "engine", "services", "gateshare", "handlers", "models", "nodereg", "workflowgraph/models", "workflow/api", "workflow/internal/app", "workflow/internal/store":
 		return true
 	}
 	return path == serverModule+"/internal/enumguard/testdata/sample"

@@ -522,6 +522,30 @@ describe('ConversationWorkspace split modes', () => {
     return { wrapper, state }
   }
 
+  it('preserves the mounted stage across mode changes and returns focus to the opener', async () => {
+    const { wrapper: w } = mountSplit()
+    resizeObserver([{ contentRect: { width: 600 } } as ResizeObserverEntry], {} as ResizeObserver)
+    await flushPromises()
+    const stage = w.get('input').element
+    const resource = w.get<HTMLButtonElement>('[data-testid="conversation-resource-toggle"]')
+    const artifact = w.get('[data-testid="conversation-panel-toggle"]')
+    resource.element.focus()
+    await resource.trigger('click')
+    await flushPromises()
+    const dialog = w.get('[role="dialog"]')
+    expect(document.activeElement).toBe(w.get('[data-testid="conversation-panel-close"]').element)
+    expect(w.get('input').element).toBe(stage)
+    await artifact.trigger('click')
+    await flushPromises()
+    expect(dialog.attributes('data-drawer-mode')).toBe('artifacts')
+    expect(w.get('input').element).toBe(stage)
+    await dialog.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(dialog.isVisible()).toBe(false)
+    expect(document.activeElement).toBe(resource.element)
+    expect(w.get('input').element).toBe(stage)
+  })
+
   it('toggles one shared drawer from two icon buttons and restores neither after a new conversation', async () => {
     const { wrapper: w, state } = mountSplit()
     const resource = w.get('[data-testid="conversation-resource-toggle"]')

@@ -1,0 +1,150 @@
+/stats/token:
+  get:
+    operationId: getGlobalTokenStats
+    tags: [reporting]
+    summary: Read workspace-wide token analytics
+    security:
+      - {WorkspaceSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/TokenStatsWindowQuery'}
+      - {$ref: '#/components/parameters/TokenStatsFromQuery'}
+      - {$ref: '#/components/parameters/TokenStatsToQuery'}
+      - {$ref: '#/components/parameters/TokenStatsGranularityQuery'}
+      - {$ref: '#/components/parameters/TokenStatsTimezoneQuery'}
+      - {$ref: '#/components/parameters/TokenStatsOffsetQuery'}
+      - {$ref: '#/components/parameters/TokenStatsSourceQuery'}
+      - {$ref: '#/components/parameters/TokenStatsStatusQuery'}
+      - {$ref: '#/components/parameters/TokenStatsPhaseQuery'}
+      - {$ref: '#/components/parameters/TokenStatsModelKeyQuery'}
+      - {$ref: '#/components/parameters/TokenStatsWorkflowIDQuery'}
+      - {$ref: '#/components/parameters/TokenStatsNodeTypeQuery'}
+      - {$ref: '#/components/parameters/TokenStatsRunIDQuery'}
+    responses:
+      '200':
+        description: Token rollups, ranked dimensions, estimated cost, and receipt completeness for the selected window.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GlobalTokenStats'}
+      '400': {$ref: '#/components/responses/TokenStatsInvalidQuery'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+      '503': {$ref: '#/components/responses/TokenStatsAggregationTimeout'}
+/stats/token/events:
+  get:
+    operationId: listTokenUsageEvents
+    tags: [reporting]
+    summary: Page through metered ledger events
+    security:
+      - {WorkspaceSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/TokenStatsWindowQuery'}
+      - {$ref: '#/components/parameters/TokenStatsFromQuery'}
+      - {$ref: '#/components/parameters/TokenStatsToQuery'}
+      - {$ref: '#/components/parameters/TokenStatsGranularityQuery'}
+      - {$ref: '#/components/parameters/TokenStatsTimezoneQuery'}
+      - {$ref: '#/components/parameters/TokenStatsOffsetQuery'}
+      - {$ref: '#/components/parameters/TokenStatsSourceQuery'}
+      - {$ref: '#/components/parameters/TokenStatsStatusQuery'}
+      - {$ref: '#/components/parameters/TokenStatsPhaseQuery'}
+      - {$ref: '#/components/parameters/TokenStatsModelKeyQuery'}
+      - {$ref: '#/components/parameters/TokenStatsWorkflowIDQuery'}
+      - {$ref: '#/components/parameters/TokenStatsNodeTypeQuery'}
+      - {$ref: '#/components/parameters/TokenStatsRunIDQuery'}
+      - name: page
+        in: query
+        description: Invalid or nonpositive pages resolve to 1.
+        schema: {type: integer, default: 1}
+      - name: pageSize
+        in: query
+        description: Invalid or nonpositive sizes resolve to 50. Values above 200 are capped at 200.
+        schema: {type: integer, default: 50}
+      - name: sort
+        in: query
+        description: Sort by total or cost descending. Otherwise sort by recording time, then ID, both descending.
+        schema: {type: string, default: time}
+    responses:
+      '200':
+        description: Positive-usage events for the selected filters. An empty page has an empty items array.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TokenUsageEventsPage'}
+      '400': {$ref: '#/components/responses/TokenStatsInvalidQuery'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+      '503': {$ref: '#/components/responses/TokenStatsAggregationTimeout'}
+/stats/token/pricing:
+  get:
+    operationId: getTokenPricing
+    tags: [reporting]
+    summary: Read the model token price table
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Stored pricing, or USD with an empty model map when the table has no stored value.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TokenPricingTable'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+  put:
+    operationId: replaceTokenPricing
+    tags: [reporting]
+    summary: Replace the model token price table
+    description: A workspace administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TokenPricingTableInput'}
+    responses:
+      '200':
+        description: Persisted pricing and its update timestamp.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TokenPricingTable'}
+      '400':
+        description: Malformed JSON (invalid_request_body) or invalid currency or price values (token_pricing_invalid).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403':
+        description: An administrator session is required (admin_required), or the session request was cross-origin (cross_origin_session_request).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+/stats/platform-status:
+  get:
+    operationId: getPlatformStatus
+    tags: [reporting]
+    summary: Read workspace execution counts and token totals
+    security:
+      - {WorkspaceSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/TokenStatsTimezoneQuery'}
+      - {$ref: '#/components/parameters/TokenStatsOffsetQuery'}
+    responses:
+      '200':
+        description: As-of timestamp, timezone, execution counts, cumulative and current-day totals, and receipt completeness.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformStatusMetrics'}
+      '400':
+        description: Invalid UTC offset (utc_offset_invalid) or timezone (stats_timezone_invalid).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+            example: {code: utc_offset_invalid, message: invalid utcOffsetMinutes, error: invalid utcOffsetMinutes}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '500':
+        description: The dashboard is unavailable (dashboard_unavailable), or a storage query failed.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}

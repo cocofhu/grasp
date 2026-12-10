@@ -1,0 +1,136 @@
+{
+  "embed_run_unauthorized": {
+    "code": "embed_session_invalid",
+    "error": "invalid_session",
+    "message": "The embedded session has expired or is invalid. Reopen the preview"
+  },
+  "embed_session_unauthorized": {
+    "code": "embed_session_invalid",
+    "error": "invalid_session",
+    "message": "The embedded session has expired or is invalid. Reopen the preview"
+  },
+  "empty_artifacts": {
+    "items": [],
+    "lane": "artifact",
+    "source": "search",
+    "total": 0
+  },
+  "github_discussion_search": {
+    "hint": "discussion_credential",
+    "items": [],
+    "lane": "discussion",
+    "source": "none"
+  },
+  "github_issue_search": {
+    "counts": {
+      "issue": 0,
+      "pr": 0
+    },
+    "items": [],
+    "lane": "github",
+    "source": "search",
+    "total": 0
+  },
+  "github_pull_search": {
+    "counts": {
+      "issue": 0,
+      "pr": 0
+    },
+    "items": [],
+    "lane": "github",
+    "source": "search",
+    "total": 0
+  },
+  "launch_search": {
+    "items": [
+      {
+        "kind": "solo",
+        "status": "closed",
+        "target": "mine",
+        "title": "登录重构"
+      }
+    ],
+    "lane": "solo",
+    "source": "search"
+  },
+  "launch_unknown_project": {
+    "code": "project_not_found",
+    "error": "repository not found",
+    "message": "repository not found"
+  },
+  "other_users_session": {
+    "code": "session_not_found",
+    "error": "solo session not found",
+    "message": "solo session not found"
+  },
+  "public_preview_csrf": {
+    "code": "csrf",
+    "error": "csrf",
+    "message": "request failed the security check"
+  },
+  "public_preview_no_share": {
+    "code": "share_link_inactive",
+    "error": "share link inactive",
+    "message": "share link inactive"
+  },
+  "run_node_missing": {
+    "code": "node_not_found",
+    "error": "node not found",
+    "message": "node not found"
+  },
+  "run_search": {
+    "items": [
+      {
+        "kind": "solo",
+        "status": "closed",
+        "target": "mine",
+        "title": "登录重构"
+      }
+    ],
+    "lane": "solo",
+    "source": "search"
+  },
+  "session_page": {
+    "items": [],
+    "lane": "solo",
+    "source": "search"
+  },
+  "session_search": {
+    "items": [
+      {
+        "kind": "solo",
+        "status": "closed",
+        "target": "mine",
+        "title": "登录重构"
+      }
+    ],
+    "lane": "solo",
+    "source": "search"
+  },
+  "unknown_lane": {
+    "code": "reference_lane_invalid",
+    "error": "unsupported reference search lane \"unknown\"",
+    "message": "unsupported reference search lane \"unknown\"",
+    "params": {
+      "lane": "unknown"
+    }
+  },
+  "workflow_search": {
+    "items": [
+      {
+        "kind": "solo",
+        "status": "closed",
+        "target": "mine",
+        "title": "登录重构"
+      }
+    ],
+    "lane": "solo",
+    "source": "search"
+  },
+  "workflow_search_no_repository": {
+    "hint": "no_repo",
+    "items": [],
+    "lane": "github",
+    "source": "none"
+  }
+}

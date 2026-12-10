@@ -5,10 +5,12 @@ import type {
   AuditStats,
 } from '../../shared/types'
 import { origin, req } from '../httpCore'
+import type { operations } from '../generated/openapi'
 import type {
   PaginatedResponse,
   CredentialItem,
   CredentialPutBody,
+  DeviceLoginStartBody,
   CredentialsResponse,
   CodexDeviceLoginPoll,
   CodexDeviceLoginSession,
@@ -23,6 +25,10 @@ import type {
   ModelConfiguration,
   ModelConfigurationBody,
 } from '../apiTypes'
+import type { components } from '../generated/openapi'
+
+type CredentialStatusResponse<Operation extends 'cancelGitHubDeviceLogin' | 'cancelCodexDeviceLogin' | 'removeWorkspaceCredentialAccount'> =
+  operations[Operation]['responses'][200]['content']['application/json']
 
 export const workspaceClient = {
   listModelConfigurations: () => req<{ items: ModelConfiguration[] }>('/workspace/model-configurations'),
@@ -30,11 +36,11 @@ export const workspaceClient = {
   updateModelConfiguration: (id: string, body: Partial<ModelConfigurationBody>) => req<ModelConfiguration>(`/workspace/model-configurations/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteModelConfiguration: (id: string) => req<{ status: string }>(`/workspace/model-configurations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   listModelConnections: () => req<{ items: ModelConnection[] }>('/workspace/model-connections'),
-  listModelConnectionModels: (id: string) => req<{ models: ModelConnection['models']; error?: string }>(`/workspace/model-connections/${encodeURIComponent(id)}/models`),
+  listModelConnectionModels: (id: string) => req<operations['discoverConnectionModels']['responses'][200]['content']['application/json']>(`/workspace/model-connections/${encodeURIComponent(id)}/models`),
   createModelConnection: (body: ModelConnectionBody) => req<ModelConnection>('/workspace/model-connections', { method: 'POST', body: JSON.stringify(body) }),
   updateModelConnection: (id: string, body: Partial<ModelConnectionBody>) => req<ModelConnection>(`/workspace/model-connections/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   listToolCapabilities: () => req<{ items: ToolCapability[] }>('/workspace/tool-capabilities'),
-  updateWorkspace: (body: Partial<Workspace>) =>
+  updateWorkspace: (body: components['schemas']['WorkspaceDetailsUpdate']) =>
     req<Workspace>('/workspace', { method: 'PATCH', body: JSON.stringify(body) }),
   getWorkspace: (opts?: { signal?: AbortSignal }) =>
     req<Workspace>('/workspace', opts?.signal ? { signal: opts.signal } : undefined),
@@ -65,7 +71,7 @@ export const workspaceClient = {
   /** "Sign in with GitHub" (OAuth device flow); the device code and token stay on the server. */
   getGitHubDeviceLogin: () =>
     req<GitHubDeviceLoginStatus>(`/workspace/credentials/github/device`),
-  startGitHubDeviceLogin: (body: { name?: string; credentialId?: string }) =>
+  startGitHubDeviceLogin: (body: DeviceLoginStartBody) =>
     req<GitHubDeviceLoginSession>(
       `/workspace/credentials/github/device`,
       { method: 'POST', body: JSON.stringify(body) },
@@ -76,14 +82,14 @@ export const workspaceClient = {
       { method: 'POST' },
     ),
   cancelGitHubDeviceLogin: (sessionId: string) =>
-    req<{ status: string }>(
+    req<CredentialStatusResponse<'cancelGitHubDeviceLogin'>>(
       `/workspace/credentials/github/device/${encodeURIComponent(sessionId)}`,
       { method: 'DELETE' },
     ),
   /** Codex ChatGPT device-code sign-in; the device auth ID and tokens stay on the server. */
   getCodexDeviceLogin: () =>
     req<CodexDeviceLoginStatus>(`/workspace/credentials/codex/device`),
-  startCodexDeviceLogin: (body: { name?: string; credentialId?: string }) =>
+  startCodexDeviceLogin: (body: DeviceLoginStartBody) =>
     req<CodexDeviceLoginSession>(
       `/workspace/credentials/codex/device`,
       { method: 'POST', body: JSON.stringify(body) },
@@ -94,13 +100,13 @@ export const workspaceClient = {
       { method: 'POST' },
     ),
   cancelCodexDeviceLogin: (sessionId: string) =>
-    req<{ status: string }>(
+    req<CredentialStatusResponse<'cancelCodexDeviceLogin'>>(
       `/workspace/credentials/codex/device/${encodeURIComponent(sessionId)}`,
       { method: 'DELETE' },
     ),
   /** Removes a workspace-owned API account. DELETE without this suffix only clears the secret. */
   removeCredential: (credentialId: string) =>
-    req<{ status: string }>(
+    req<CredentialStatusResponse<'removeWorkspaceCredentialAccount'>>(
       `/workspace/credentials/${encodeURIComponent(credentialId)}/account`,
       { method: 'DELETE' },
     ),

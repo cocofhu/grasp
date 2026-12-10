@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
-	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/config"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/services"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gorilla/websocket"
 )
 
@@ -36,14 +37,14 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	if err != nil {
 		t.Fatalf("NewPolicy: %v", err)
 	}
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.h.PreviewExpose = pol
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
 	hn.host.SetPreviewExposePolicy(pol)
 	hn.host.SetPreviewProxyHardening(true)
-	hn.r = router.New(hn.h)
+	hn.r = router.New(hn.h, config.GetConfig)
 
 	row := models.Sandbox{Name: "e2b-sb-1", RunID: "run-sub", NodeID: "app", Purpose: "run", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
@@ -55,7 +56,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 		"5173":  "127.0.0.1:1",
 	})
 
-	key, err := previewexpose.NewKey()
+	key, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,11 +326,11 @@ func TestPublicApprovalTicketWithSubdomainDirectURL(t *testing.T) {
 // must keep serving platform routes; only other ticket-shaped hosts 404.
 func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 	hn := newHarness(t)
-	platformKey, err := previewexpose.NewKey()
+	platformKey, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherKey, err := previewexpose.NewKey()
+	otherKey, err := origin.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +343,7 @@ func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 		t.Fatalf("NewPolicy: %v", err)
 	}
 	hn.h.PreviewExpose = pol
-	hn.r = router.New(hn.h)
+	hn.r = router.New(hn.h, config.GetConfig)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	req.Host = platformHost

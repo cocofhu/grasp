@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/browser"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
@@ -431,7 +432,7 @@ func TestPublicTicketPurpose(t *testing.T) {
 		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "api", models.PreviewPurposeAPI},
 	}
 	for i, c := range cases {
-		if got := publicTicketPurpose(c.port, c.requested); got != c.want {
+		if got := publicTicketPurpose(c.port, shareapi.PreviewPurpose(c.requested)); models.PreviewTicketPurpose(got) != c.want {
 			t.Errorf("case %d: got %q, want %q", i, got, c.want)
 		}
 	}

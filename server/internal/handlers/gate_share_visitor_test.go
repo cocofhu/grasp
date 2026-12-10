@@ -10,11 +10,21 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/gateshare"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/runtime"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
+	"github.com/cocofhu/grasp/internal/share/sharetest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 const headerShareVisitor = "X-Gate-Share-Visitor"
@@ -67,7 +77,8 @@ func newLaneShare(t *testing.T) (*harness, *laneProvider, string) {
 	runID, nodeID := "run-lanes", "design"
 	seedInboxReview(t, h, runID, nodeID, true)
 	provider := &laneProvider{}
-	eng := engine.New(h.db, provider, h.host, h.h.Arts, 5)
+	eng := engine.New(h.db, provider, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
+	eng.Start()
 	eng.SetBlobStore(blob.NewMemory())
 	h.h.Eng = eng
 	t.Cleanup(eng.Close)
@@ -225,8 +236,8 @@ func TestPublicShareDecideRetiresVisitorChats(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	var link models.GateShareLink
-	if err := h.db.Where("run_id = ? AND node_id = ?", "run-lanes", "design").Order("created_at desc").First(&link).Error; err != nil {
+	var link sharetest.Link
+	if err := sharetest.FirstLink(h.db.Where("run_id = ? AND node_id = ?", "run-lanes", "design").Order("created_at desc"), &link); err != nil {
 		t.Fatal(err)
 	}
 	if link.UsedAt == nil || link.UsedLane != gateshare.VisitorLane(link.ID, a) {

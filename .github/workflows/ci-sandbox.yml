@@ -15,6 +15,8 @@ on:
       - "scripts/build-sandbox-runtime.sh"
       - "server/Dockerfile"
       - ".github/workflows/ci-sandbox.yml"
+      - ".github/scripts/trivy-image.sh"
+      - ".github/trivy-sandbox-ignore.yaml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
       - ".golangci.yml"
@@ -25,6 +27,8 @@ on:
       - "scripts/build-sandbox-runtime.sh"
       - "server/Dockerfile"
       - ".github/workflows/ci-sandbox.yml"
+      - ".github/scripts/trivy-image.sh"
+      - ".github/trivy-sandbox-ignore.yaml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
       - ".golangci.yml"
@@ -225,7 +229,7 @@ jobs:
             BASE_IMAGE=ubuntu:22.04
             USE_CN_MIRROR=false
           cache-from: type=gha,scope=sandbox-cli-tools
-          cache-to: type=gha,mode=max,scope=sandbox-cli-tools
+          cache-to: type=gha,mode=max,scope=sandbox-cli-tools,ignore-error=true
       - name: Verify glab and gh
         run: |
           docker run --rm --entrypoint bash universal-sandbox-cli-tools:ci -lc \
@@ -252,6 +256,7 @@ jobs:
           df -h /
       - uses: docker/setup-buildx-action@v4
       - name: Build final sandbox image
+        id: sandbox-image
         uses: docker/build-push-action@v7
         with:
           context: ./sandbox-gateway/sandbox
@@ -264,7 +269,7 @@ jobs:
             BASE_IMAGE=ubuntu:22.04
             USE_CN_MIRROR=false
           cache-from: type=gha,scope=sandbox-image
-          cache-to: type=gha,mode=max,scope=sandbox-image
+          cache-to: type=gha,mode=max,scope=sandbox-image,ignore-error=true
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -278,3 +283,13 @@ jobs:
           CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
           TRAECLI_PERSONAL_ACCESS_TOKEN: ${{ secrets.TRAECLI_PERSONAL_ACCESS_TOKEN }}
         run: ./sandbox-gateway/scripts/test-agent-connect.sh universal-sandbox:ci
+      - name: Scan the built sandbox image
+        id: trivy
+        if: ${{ !cancelled() && steps.sandbox-image.outcome == 'success' }}
+        run: ./.github/scripts/trivy-image.sh sandbox "$RUNNER_TEMP/trivy-sandbox.json"
+      - name: Upload the sandbox image scan
+        if: ${{ !cancelled() && steps.trivy.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-sandbox
+          path: ${{ runner.temp }}/trivy-sandbox.json

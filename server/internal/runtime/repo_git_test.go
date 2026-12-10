@@ -8,7 +8,8 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func repoGitTestValue(id string) (GitCredentialValue, bool) {
@@ -100,11 +101,17 @@ func TestGitCredentialHostConstrainsRepositoryURL(t *testing.T) {
 }
 
 func TestCloneReposAddsProjectAuthorAndCredential(t *testing.T) {
-	projects := map[string]*models.Project{
+	projects := map[string]*projectapi.Project{
 		"p1": {ID: "p1", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"},
 		"p2": {ID: "p2"},
 	}
-	lookup := func(id string) (*models.Project, bool) { p, ok := projects[id]; return p, ok }
+	lookup := func(id string) (name, email, credentialID string, ok bool) {
+		p, ok := projects[id]
+		if !ok {
+			return "", "", "", false
+		}
+		return p.CommitName, p.CommitEmail, p.CredentialID, true
+	}
 	repos := []models.SessionRepo{
 		{ProjectID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web", Branch: "main"},
 		{ProjectID: "p2", RepoURL: "https://github.com/team/api.git"},
@@ -112,7 +119,7 @@ func TestCloneReposAddsProjectAuthorAndCredential(t *testing.T) {
 		{ProjectID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 		{ProjectID: "bad", RepoURL: "https://github.com/team/x.git", RepoDirName: "../x"},
 	}
-	specs, creds := CloneRepos(repos, map[string]string{"api": "feature"}, lookup)
+	specs, creds := CloneReposWithProjectAuth(repos, map[string]string{"api": "feature"}, lookup)
 	if len(specs) != 3 || specs[0].Name != "web" || specs[0].Branch != "main" || specs[1].Name != "api" || specs[1].Branch != "feature" || specs[2].Name != "old" {
 		t.Fatalf("specs = %+v", specs)
 	}
@@ -122,17 +129,19 @@ func TestCloneReposAddsProjectAuthorAndCredential(t *testing.T) {
 	if len(creds) != 1 || creds[0] != (RepoCredential{Repo: "web", URL: "https://github.com/team/web.git", CredentialID: "gh"}) {
 		t.Fatalf("creds = %+v", creds)
 	}
-	if specs, creds := CloneRepos(repos, nil, nil); len(specs) != 3 || creds != nil || specs[0].AuthorName != "" {
+	if specs, creds := CloneReposWithProjectAuth(repos, nil, nil); len(specs) != 3 || creds != nil || specs[0].AuthorName != "" {
 		t.Fatalf("without lookup = %+v %+v", specs, creds)
 	}
 }
 
 func TestWorkflowSpecUsesRepositoryCredentials(t *testing.T) {
 	root := writeAgent(t, "dev", `{"acpBackend":"cursor","credentialBindings":{"GITLAB_TOKEN":"gl"},"env":{"GITLAB_URL":"https://unselected","GIT_REPOS":"stale|https://x/y"}}`)
-	project := &models.Project{ID: "p1", CredentialID: "gl", CommitName: "Bot", CommitEmail: "bot@example.com"}
+	project := &projectapi.Project{ID: "p1", CredentialID: "gl", CommitName: "Bot", CommitEmail: "bot@example.com"}
 	p := newACPProvider(mcp.NewHost(newMemStore()), Options{
 		ProfilesRoot: root, GitCredential: repoGitTestValue, ModelBinding: testModelBinding,
-		Project: func(id string) (*models.Project, bool) { return project, id == "p1" },
+		Project: func(id string) (name, email, credentialID string, ok bool) {
+			return project.CommitName, project.CommitEmail, project.CredentialID, id == "p1"
+		},
 	}).(*acpProvider)
 	req := NodeReq{RunID: "git-run", NodeID: "n", Token: "token", Config: map[string]any{"agent_profile": "dev"},
 		Repos: []models.SessionRepo{{ProjectID: "p1", RepoURL: "https://gitlab.com/team/repo.git", RepoDirName: "repo"}}}
@@ -158,9 +167,11 @@ func TestWorkflowSpecUsesRepositoryCredentials(t *testing.T) {
 
 func TestSharedWorkflowReprimesWhenRepositoryCredentialChanges(t *testing.T) {
 	h := newSharedHarness(t, nil)
-	project := &models.Project{ID: "p1", CredentialID: "gh"}
+	project := &projectapi.Project{ID: "p1", CredentialID: "gh"}
 	h.p.opts.GitCredential = repoGitTestValue
-	h.p.opts.Project = func(id string) (*models.Project, bool) { return project, id == "p1" }
+	h.p.opts.Project = func(id string) (name, email, credentialID string, ok bool) {
+		return project.CommitName, project.CommitEmail, project.CredentialID, id == "p1"
+	}
 	repos := []models.SessionRepo{{ProjectID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
 	req := h.req("first")
 	req.Repos = repos

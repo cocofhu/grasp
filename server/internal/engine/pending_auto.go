@@ -3,9 +3,10 @@ package engine
 import (
 	"strings"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 // certainAutoSuccessor is the one automatic agent a positive confirm enters
@@ -108,7 +109,7 @@ func (e *Engine) notePendingAuto(c *execCtx, from *models.Node) {
 	if c.run.Checkpoints == nil {
 		c.run.Checkpoints = map[string]map[string]any{}
 	}
-	c.run.Checkpoints[services.PendingAutoCheckpoint] = map[string]any{
+	c.run.Checkpoints[runmodule.PendingAutoCheckpoint] = map[string]any{
 		"node":  next,
 		"from":  from.ID,
 		"visit": sr.ID,
@@ -122,10 +123,10 @@ func (e *Engine) clearPendingAuto(c *execCtx) {
 	if c == nil || c.run == nil || c.run.Checkpoints == nil {
 		return
 	}
-	if _, ok := c.run.Checkpoints[services.PendingAutoCheckpoint]; !ok {
+	if _, ok := c.run.Checkpoints[runmodule.PendingAutoCheckpoint]; !ok {
 		return
 	}
-	delete(c.run.Checkpoints, services.PendingAutoCheckpoint)
+	delete(c.run.Checkpoints, runmodule.PendingAutoCheckpoint)
 	e.saveRunCheckpoints(c.run)
 }
 
@@ -135,7 +136,7 @@ func (e *Engine) keepPendingAutoOnly(c *execCtx, next string) {
 	if c == nil || c.run == nil || c.run.Checkpoints == nil {
 		return
 	}
-	cp := c.run.Checkpoints[services.PendingAutoCheckpoint]
+	cp := c.run.Checkpoints[runmodule.PendingAutoCheckpoint]
 	if cp == nil {
 		return
 	}

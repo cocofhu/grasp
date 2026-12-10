@@ -141,6 +141,7 @@ const inspectToggleLabel = computed(() =>
 )
 const instanceId = createInstanceId()
 let resizeTimeout: ReturnType<typeof setTimeout> | undefined
+let heightSettleTimeout: number | undefined
 let pendingResizeHeight: number | null = null
 let resizeRafId: number | null = null
 
@@ -239,7 +240,9 @@ function applyMeasuredHeight(measured: number) {
     isFirstHeightConvergence.value &&
     next > INLINE_FALLBACK_HEIGHT + RESIZE_HEIGHT_EPSILON
   ) {
-    window.setTimeout(() => {
+    clearHeightSettleTimeout()
+    heightSettleTimeout = window.setTimeout(() => {
+      heightSettleTimeout = undefined
       heightStable.value = true
       isFirstHeightConvergence.value = false
     }, 180)
@@ -345,6 +348,13 @@ function clearResizeTimeout() {
   if (resizeTimeout !== undefined) {
     clearTimeout(resizeTimeout)
     resizeTimeout = undefined
+  }
+}
+
+function clearHeightSettleTimeout() {
+  if (heightSettleTimeout !== undefined) {
+    window.clearTimeout(heightSettleTimeout)
+    heightSettleTimeout = undefined
   }
 }
 
@@ -467,7 +477,10 @@ async function reloadSizedDocument() {
   }
   reloading = true
   const gen = ++reloadGen
-  holdBlank.value = true
+  // Blank only when the frame already holds this srcdoc. A different value
+  // navigates by itself; blanking first adds a second navigation, and WebKit
+  // can drop the new document after it, leaving the frame empty.
+  holdBlank.value = iframeRef.value?.getAttribute('srcdoc') === frameSrcdoc.value
   try {
     await nextTick()
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -605,6 +618,7 @@ onBeforeUnmount(() => {
   boxObserver?.disconnect()
   boxObserver = null
   clearResizeTimeout()
+  clearHeightSettleTimeout()
   if (resizeRafId != null) cancelAnimationFrame(resizeRafId)
 })
 

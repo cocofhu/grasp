@@ -1,0 +1,37 @@
+# Chat sessions
+
+## Context
+
+Solo and sessions.
+
+## Responsibilities
+
+Coordinate pending chat turns, steering, cancellation, and reconnectable event streams.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `ChatPendingTurn`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+The session, pending queue, and stream types expose the current turn state to workflow and Solo callers.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+None.
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
+
+## In-process state
+
+Per-session workers and replay buffers use the existing queue and stream locks.
+
+## Tests
+
+Run `go test ./internal/chatsession/...` from `server/`.

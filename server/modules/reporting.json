@@ -1,0 +1,19 @@
+{
+  "layer": "app",
+  "context": "查询与引导",
+  "summary": "看板、平台状态与 Token 用量查询",
+  "paths": [
+    "internal/reporting"
+  ],
+  "routes": [
+    "/api/stats"
+  ],
+  "tables": [],
+  "deps": [
+    "run",
+    "solo",
+    "tokenledger",
+    "workflow",
+    "workspace"
+  ]
+}

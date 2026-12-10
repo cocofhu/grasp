@@ -6,13 +6,19 @@ import (
 	"net/http"
 	"testing"
 
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/reporting"
+	"github.com/cocofhu/grasp/internal/run/runtest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 func TestListSoloSessionsReportsWorkspaceWideUsage(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	for _, row := range []models.Sandbox{
 		{Name: "own-usage", Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: "own-usage"},
 		{Name: "other-usage", Purpose: models.SandboxPurposeSolo, Status: "running", ThreadID: "other-usage"},
@@ -48,7 +54,7 @@ func TestListSoloSessionsReportsWorkspaceWideUsage(t *testing.T) {
 
 func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	for _, row := range []models.SoloSession{
 		{ID: "task", UserID: "admin", Status: models.SoloStatusRunning},
 		{ID: "empty-task", UserID: "admin", Status: models.SoloStatusStarting},
@@ -59,15 +65,15 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	reports := []models.TokenUsageReport{
+	reports := []ledgertest.Report{
 		{ID: "first", Source: models.TokenLedgerSourceSolo, ThreadID: "task", Reported: true},
 		{ID: "second", Source: models.TokenLedgerSourceSolo, ThreadID: "task", Reported: true, Partial: true},
 		{ID: "zero", Source: models.TokenLedgerSourceSolo, ThreadID: "zero-task", Reported: true},
 	}
-	if err := hn.db.Create(&reports).Error; err != nil {
+	if err := ledgertest.CreateReports(hn.db, reports); err != nil {
 		t.Fatal(err)
 	}
-	events := []models.TokenUsageEvent{
+	events := []ledgertest.Event{
 		{
 			ReportID: "first", Source: models.TokenLedgerSourceSolo, ThreadID: "task",
 			SandboxID: 1, ModelKey: "first-model", InputTokens: 500_000, OutputTokens: 250_000,
@@ -82,7 +88,7 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 		{Source: models.TokenLedgerSourceSolo, ThreadID: "other-task", ModelKey: "first-model", InputTokens: 999_999},
 		{Source: models.TokenLedgerSourceWorkflow, ThreadID: "task", ModelKey: "first-model", InputTokens: 777_777},
 	}
-	if err := hn.db.Create(&events).Error; err != nil {
+	if err := ledgertest.CreateEvents(hn.db, events); err != nil {
 		t.Fatal(err)
 	}
 	runs := []models.Run{
@@ -90,13 +96,13 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 		{ID: "legacy-run", WorkflowID: "legacy-wf", Title: "Legacy sandbox run", Status: "completed"},
 		{ID: "unlinked-run", WorkflowID: "wf", WorkflowName: "Release checks", Title: "Another task", Status: "running"},
 	}
-	if err := hn.db.Create(&models.WorkflowDef{ID: "legacy-wf", Name: "Legacy checks"}).Error; err != nil {
+	if err := hn.db.Create(&workflowtest.Definition{ID: "legacy-wf", Name: "Legacy checks"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := hn.db.Create(&runs).Error; err != nil {
 		t.Fatal(err)
 	}
-	refs := []models.RunReference{
+	refs := []runtest.Reference{
 		{ID: "ref-1", RunID: "linked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "task"},
 		{ID: "ref-2", RunID: "linked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "task"},
 		{ID: "ref-3", RunID: "unlinked-run", UserID: "admin", Kind: models.ReferenceKindSolo, Target: "other-task"},
@@ -107,10 +113,10 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	getInfo := func(id string) services.SoloTaskInfo {
+	getInfo := func(id string) reporting.SoloTaskInfo {
 		t.Helper()
 		res := hn.do(http.MethodGet, "/api/solo/sessions/"+id+"/task-info", nil)
-		var info services.SoloTaskInfo
+		var info reporting.SoloTaskInfo
 		if err := json.Unmarshal(res.Body.Bytes(), &info); err != nil || res.Code != http.StatusOK {
 			t.Fatalf("task info: %d %s (%v)", res.Code, res.Body.String(), err)
 		}
@@ -119,9 +125,9 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 	if unpriced := getInfo("task").Usage; unpriced.Cost != nil || unpriced.UnpricedTotal != 1_637_345 {
 		t.Fatalf("usage without model prices = %+v", unpriced)
 	}
-	if _, err := services.SaveTokenPricing(hn.db, services.TokenPricing{
-		Currency: services.TokenPricingCurrencyCNY,
-		Models: map[string]services.TokenModelPrice{
+	if _, err := reporting.SaveTokenPricing(hn.db, reporting.TokenPricing{
+		Currency: reporting.TokenPricingCurrencyCNY,
+		Models: map[string]reporting.TokenModelPrice{
 			"first-model": {Input: 2, Output: 8, CacheRead: 4, CacheWrite: 6},
 			"First-model": {Input: 4},
 		},
@@ -139,11 +145,11 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 		usage.ByModel[models.TokenUsageModelUnknown].InputTokens != 12_345 {
 		t.Fatalf("usage by model = %+v", usage.ByModel)
 	}
-	if usage.Cost == nil || *usage.Cost != 7 || usage.Currency != services.TokenPricingCurrencyCNY || usage.UnpricedTotal != 12_345 {
+	if usage.Cost == nil || *usage.Cost != 7 || usage.Currency != reporting.TokenPricingCurrencyCNY || usage.UnpricedTotal != 12_345 {
 		t.Fatalf("priced usage = %+v", usage)
 	}
 	alias := "First-model"
-	if _, err := services.NewWorkspaceService(hn.db).Update(nil, nil, &alias); err != nil {
+	if _, err := hn.h.Workspace.Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: &alias}); err != nil {
 		t.Fatal(err)
 	}
 	withAlias := getInfo("task").Usage
@@ -151,8 +157,8 @@ func TestSoloTaskInfoReportsOwnedUsageAndLinkedWorkflowRuns(t *testing.T) {
 		withAlias.ByModel[models.TokenUsageModelUnknown].Total() != 12_345 {
 		t.Fatalf("usage with a configured default model = %+v", withAlias)
 	}
-	if len(info.WorkflowRuns) != 2 || info.WorkflowRuns[0] != (services.SoloTaskRun{ID: "linked-run", WorkflowName: "Release checks"}) ||
-		info.WorkflowRuns[1] != (services.SoloTaskRun{ID: "legacy-run", WorkflowName: "Legacy checks"}) {
+	if len(info.WorkflowRuns) != 2 || info.WorkflowRuns[0] != (reporting.SoloTaskRun{ID: "linked-run", WorkflowName: "Release checks"}) ||
+		info.WorkflowRuns[1] != (reporting.SoloTaskRun{ID: "legacy-run", WorkflowName: "Legacy checks"}) {
 		t.Fatalf("workflow runs = %+v", info.WorkflowRuns)
 	}
 	if empty := getInfo("empty-task"); empty.Usage.Reported || empty.Usage.Total != 0 || empty.Usage.Cost != nil || len(empty.WorkflowRuns) != 0 {

@@ -8,6 +8,11 @@ Before contributing, read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and
 
 ## Development setup
 
+- Before opening a pull request: `./scripts/check.sh` runs the local CI checks
+  for the trees your branch changed (`--all` for every check, `--full` for the
+  full test suites, `--base REF` to compare with another branch). Missing tools
+  show as `SKIP` with an install hint. MySQL/PostgreSQL, coverage, `-race`,
+  Playwright and Agent E2E still run only in CI.
 - Backend: `cd server && go test ./...`
 - Web: `cd web && npm ci && npm test && npx vue-tsc --noEmit`
 - Web critical e2e (same subset as CI `web-e2e`): see [Critical-path Playwright e2e](#critical-path-playwright-e2e)
@@ -157,9 +162,11 @@ organization-only URLs to public examples.
 ## Repository layout
 
 ```
-approving/
+grasp/
 ├── server/                 Go backend (FSM + sandbox client + artifact MCP)
 ├── web/                    Vue3 + Vue Flow UI
+├── plugins/                Built-in feature plugins (server + web), selected by plugins.yaml
+├── codingtools/            One description per coding tool; generated into server, web and sandbox manifests
 ├── sandbox-gateway/        Vendored gateway + universal sandbox image
 ├── docs/                   Project site (static HTML) + help (Markdown)
 ├── docker-compose.yml      Dev/source stack (./start.sh dev)
@@ -341,6 +348,68 @@ cold start is `n/a` / lightgrey.
 Because those workflows are path-filtered, a module badge stays at its last
 successful percent until that module’s paths change again — expected lag, not a
 badge outage. There is no coverage SaaS.
+
+## Contributing under the module architecture
+
+The server is a modular monolith. One manifest per module in
+[`server/modules/`](server/modules/) assigns every server Go file, table and HTTP route prefix to one module, puts
+each module in a layer (platform < domain < app < entry < root) and lists the
+modules it may use; [`server/architecture.json`](server/architecture.json)
+holds the layers, units of work and seams. [`server/internal/archguard`](server/internal/archguard)
+and the other guards check these rules in CI. The full rules are item 10 to 12
+of the known pitfalls in [`AGENTS.md`](AGENTS.md).
+
+Before you open a server pull request:
+
+- **Find the owning module.** Look up the package or table in
+  `server/modules/` and read the module's `MODULE.md`. Put new code in the
+  module that owns its tables. The
+  [“Where new behavior goes”](docs/content/en/guide/modules.md#where-new-behavior-goes)
+  table lists where common additions belong, such as a coding tool, a node
+  type, a built-in tool, an @ reference source or a feature plugin.
+- **Call other modules through their `api` package.** Some existing code still
+  imports implementation packages of other modules. Do not copy that pattern.
+- **Register what you add.** A new package, table or route prefix goes into
+  the module's `server/modules/<name>.json` in the same pull request. A new or changed HTTP route
+  also updates the module's `server/openapi/paths/<module>.yaml` (shared schemas
+  live in `server/openapi/components.yaml`); then run `npm run gen:openapi` in `web/`
+  to refresh the generated types.
+- **When a guard fails, fix the dependency.** Do not add an allowlist entry,
+  raise a cap or weaken a rule. If you think an exception is needed, explain
+  why in the pull request. Only a maintainer adds the `arch-exception` label
+  (rule files, allowlists, guards) or the `schema-change` label (database
+  schema snapshot).
+- **Keep moves separate from changes.** A commit whose subject starts with
+  `move:` may only rename files and adjust imports. `pr-policy` checks this.
+- **Write in English** in Go comments, `MODULE.md` and `SEAM.md`. User-facing
+  text goes through the existing catalogs (`web/src/locales`,
+  `server/internal/prompts`).
+- **Add a development log entry** as described in
+  [`docs/dev/devlog/README.md`](docs/dev/devlog/README.md). Edit
+  `CHANGELOG.md` only for user-visible changes.
+- **Resolving conflicts in shared files.** Each module has its own manifest,
+  so pull requests that touch different modules no longer conflict there.
+  The OpenAPI sources are split the same way (`server/openapi/paths/<module>.yaml`),
+  and the generated types in `web/src/lib/api/generated/` have one file per
+  module. When a rebase conflicts in a module manifest or an OpenAPI source,
+  keep both sides' entries, then run the architecture guards. Never resolve
+  the generated types by hand: resolve the source, then run
+  `npm run gen:openapi` in `web/`.
+
+Pull requests from forks:
+
+- `pr-policy` fails when a protected path in
+  [`.github/pr-policy.json`](.github/pr-policy.json) changes without the
+  maintainer's label. In `server/modules/<name>.json`, adding `paths`, `routes` or
+  `tables` entries to an existing module needs no label once #1652 is merged;
+  any other manifest change (dependencies, a new or removed module, a moved
+  entry, or anything in `server/architecture.json`: layers, units of work,
+  seams) does.
+- Workflows on fork pull requests run without repository secrets. The Agent
+  connection test in `ci-sandbox` then skips the handshakes that need vendor
+  credentials and only checks that those clients load. If you change an Agent
+  adapter or the sandbox image, say so in the pull request so a maintainer can
+  re-run the check with credentials.
 
 ## Changes and pull requests
 

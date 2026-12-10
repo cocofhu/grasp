@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
@@ -233,7 +236,7 @@ func (e *Engine) finish(runID string, status models.RunStatus) bool {
 	}
 	if status == models.RunStatusCompleted || status == models.RunStatusFailed || status == models.RunStatusCancelled {
 		if e.shareRevoker != nil {
-			e.shareRevoker.RevokeUnusedForRun(runID)
+			e.shareRevoker.RevokeUnusedForRun(e.db.Statement.Context, runID)
 		}
 
 		if ab, ok := e.provider.(runtime.RunAborter); ok {
@@ -256,15 +259,15 @@ func (e *Engine) finish(runID string, status models.RunStatus) bool {
 			action = models.AuditActionRunFailed
 		case models.RunStatusCancelled:
 			action = models.AuditActionRunCancelled
-		}
-		e.recordAudit(services.AuditRecord{
-			Actor:        services.SystemActor(),
-			CallerKind:   models.CallerKindSystem,
+		} //exhaustive:ignore Only failures and cancellations replace the completion audit action.
+		e.recordAudit(auditapi.Record{
+			Actor:        audit.SystemActor(),
+			CallerKind:   string(models.CallerKindSystem),
 			Action:       action,
 			ResourceType: "run",
 			ResourceID:   runID,
 			RunID:        runID,
-			Outcome:      models.AuditOutcomeOK,
+			Outcome:      string(models.AuditOutcomeOK),
 			Summary:      "run " + string(status),
 			Payload:      map[string]any{"status": status, "trigger": "engine", "runId": runID},
 		})
@@ -289,13 +292,13 @@ func (e *Engine) persistRunErrorArtifact(runID string) {
 		}
 	}
 	info := e.runFailures().AggregateRunFailure(runID, degrade)
-	body, err := services.MarshalRunErrorJSON(info)
+	body, err := runmodule.MarshalRunErrorJSON(info)
 	if err != nil {
 		log.Warn().Str("run_id", runID).Err(err).Msg("marshal run_error.json failed")
 		return
 	}
 	nodeID := info.FailedNode
-	if _, err := e.store.Save(runID, nodeID, services.RunErrorArtifactName, "json", body); err != nil {
+	if _, err := e.store.Save(runID, nodeID, runmodule.RunErrorArtifactName, "json", body); err != nil {
 		log.Warn().Str("run_id", runID).Err(err).Msg("save run_error.json failed")
 	}
 }
@@ -307,8 +310,14 @@ func (e *Engine) persistRunErrorArtifact(runID string) {
 // flow is intentionally unchanged — these writes are recovery-friendly (a
 // resume reloads from the DB) and aborting mid-transition would be worse.
 func logDB(res *gorm.DB, runID, op string) {
-	if res != nil && res.Error != nil {
-		log.Error().Str("run_id", runID).Str("op", op).Err(res.Error).Msg("engine db write failed")
+	if res != nil {
+		logDBError(res.Error, runID, op)
+	}
+}
+
+func logDBError(err error, runID, op string) {
+	if err != nil {
+		log.Error().Str("run_id", runID).Str("op", op).Err(err).Msg("engine db write failed")
 	}
 }
 

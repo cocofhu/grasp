@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -32,16 +33,18 @@ func (f *testFileTools) SendExisting(_ context.Context, run, node, _ string, _ i
 
 type fileMetadataStore struct {
 	memStore
-	row models.Artifact
+	row artifactapi.Artifact
 }
 
-func (s *fileMetadataStore) GetByID(id string) (models.Artifact, bool) { return s.row, id == s.row.ID }
-func (s *fileMetadataStore) GetRecord(run, name string) (models.Artifact, bool) {
+func (s *fileMetadataStore) LookupArtifactByID(id string) (artifactapi.Artifact, bool) {
+	return s.row, id == s.row.ID
+}
+func (s *fileMetadataStore) LookupArtifact(run, name string) (artifactapi.Artifact, bool) {
 	return s.row, run == s.row.RunID && name == s.row.Name
 }
 
 func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
-	store := &fileMetadataStore{row: models.Artifact{ID: "file-1", RunID: "solo-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
+	store := &fileMetadataStore{row: artifactapi.Artifact{ID: "file-1", RunID: "solo-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
 	h := NewHost(store)
 	token := grantScope(h, "solo-files")
 	h.SetActiveNode("solo-files", "solo", nil, "")

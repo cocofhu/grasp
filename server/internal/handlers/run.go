@@ -6,10 +6,14 @@ import (
 	"net/http"
 	"strings"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -43,9 +47,9 @@ type startRunBody struct {
 // firstMessageBody is the opening message as a client sends it: references
 // are bare picks that the server validates and resolves.
 type firstMessageBody struct {
-	Text       string                    `json:"text"`
-	Images     []models.PromptImage      `json:"images,omitempty"`
-	References []services.ReferenceInput `json:"references,omitempty"`
+	Text       string                  `json:"text"`
+	Images     []models.PromptImage    `json:"images,omitempty"`
+	References []refapi.ReferenceInput `json:"references,omitempty"`
 }
 
 // firstMessage validates the opening message's @ picks against the workflow
@@ -137,15 +141,15 @@ func (h *Handlers) StartRun(c *gin.Context) {
 			"runId":      run.ID,
 		}
 		if len(run.SandboxEnv) > 0 {
-			payload["env"] = services.MaskSandboxEnvForAudit(run.SandboxEnv)
+			payload["env"] = audit.MaskSandboxEnvForAudit(run.SandboxEnv)
 		}
-		h.recordAudit(services.AuditRecord{
+		h.recordAudit(auditapi.Record{
 			Actor:        h.auditActorFromContext(c),
 			Action:       models.AuditActionRunStart,
 			ResourceType: "run",
 			ResourceID:   run.ID,
 			RunID:        run.ID,
-			Outcome:      models.AuditOutcomeOK,
+			Outcome:      string(models.AuditOutcomeOK),
 			Summary:      "start run",
 			Payload:      payload,
 		})
@@ -219,12 +223,12 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 	for _, r := range runs {
 		cn, ok := current[r.ID]
 		item := runSummaryDTO(r, cn.Name)
-		item["lastActivityAt"] = services.RunLastActivity(r)
+		item["lastActivityAt"] = runmodule.RunLastActivity(r)
 		if ok {
 			item["currentNode"] = cn
 		}
-		if exempt[r.ID] {
-			item["idleReclaimExempt"] = true
+		if value, known := exempt[r.ID]; known {
+			item["idleReclaimExempt"] = value
 		}
 		items = append(items, item)
 	}
@@ -270,13 +274,13 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor:        actor,
 		Action:       models.AuditActionRunCancel,
 		ResourceType: "run",
 		ResourceID:   runID,
 		RunID:        runID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "cancel run",
 		Payload:      map[string]any{"workflowId": run.WorkflowID, "runId": runID},
 	})
@@ -290,9 +294,9 @@ func (h *Handlers) CancelRun(c *gin.Context) {
 func (h *Handlers) DeleteRun(c *gin.Context) {
 	if err := h.Runs.Delete(c.Param("id")); err != nil {
 		switch {
-		case errors.Is(err, services.ErrRunNotFound):
+		case errors.Is(err, runmodule.ErrRunNotFound):
 			writeError(c, errRunNotFound)
-		case errors.Is(err, services.ErrRunNotDeletable):
+		case errors.Is(err, runmodule.ErrRunNotDeletable):
 			writeErrorStatus(c, http.StatusConflict, err)
 		default:
 			writeError(c, err)
@@ -408,10 +412,6 @@ func (h *Handlers) RunVariables(c *gin.Context) {
 	c.JSON(http.StatusOK, h.Runs.Variables(c.Param("id")))
 }
 
-func (h *Handlers) RunArtifacts(c *gin.Context) {
-	c.JSON(http.StatusOK, h.Arts.ByRun(c.Param("id")))
-}
-
 // writeNodeEventsLiveReadErr returns HTTP 200 with an explicit unavailable marker
 // so browsers do not log Failed to load resource for expected transient bridge
 // failures while a live sandbox is registered. Callers distinguish this from
@@ -491,7 +491,7 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 // busy while its manual session (review / takeover / clarify) has a turn
 // running in the bridge; the UI offers Stop for busy. Auto (running) and
 // stopping states are never busy.
-func deriveCurrentNodeState(cn services.CurrentNode, sessionBusy func() bool) services.CurrentNode {
+func deriveCurrentNodeState(cn runmodule.CurrentNode, sessionBusy func() bool) runmodule.CurrentNode {
 	if cn.Mode == models.NodeModeManual && cn.State == models.NodeStateWaitingHuman && sessionBusy() {
 		cn.State = models.NodeStateBusy
 	}
@@ -499,9 +499,9 @@ func deriveCurrentNodeState(cn services.CurrentNode, sessionBusy func() bool) se
 }
 
 // runCurrentNodes is the single currentNode derivation shared by the run
-// list (runSummary) and the run detail: services.CurrentNodes plus the
+// list (runSummary) and the run detail: CurrentNodes plus the
 // engine-only busy upgrade of a manual session with a running turn.
-func (h *Handlers) runCurrentNodes(runs []models.Run) map[string]services.CurrentNode {
+func (h *Handlers) runCurrentNodes(runs []models.Run) map[string]runmodule.CurrentNode {
 	out := h.Runs.CurrentNodes(runs)
 	for id, cn := range out {
 		runID := id

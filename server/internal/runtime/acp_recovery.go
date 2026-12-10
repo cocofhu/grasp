@@ -7,7 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // SandboxRecoveryPreparer regenerates configuration from persisted execution
@@ -82,7 +82,7 @@ func (c *acpProvider) restoreReactEnvironment(ctx context.Context, req NodeReq, 
 	if err := sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second); err != nil {
 		return nil, true, err
 	}
-	req.workspaceTurn.capture(ctx, sb)
+	req.workspaceTurn.Attach(ctx, sb)
 	routeEnv := readSandboxRouteEnv(ctx, sb)
 	acp := c.runSession(sb, req).
 		WithBridgeModel(routeEnv[EnvACPBridgeModel]).WithExecution(c.executionForEnvironment(req, routeEnv))

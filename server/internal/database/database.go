@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -25,20 +26,35 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+// Schema opens databases with the table set assembled by the caller. Its
+// SQLite test template is shared by callers using the same Schema.
+type Schema struct {
+	tables             []any
+	afterWorkspace     func(*gorm.DB) error
+	sqliteTemplateOnce sync.Once
+	sqliteTemplate     []byte
+	sqliteTemplateErr  error
+}
+
+// NewSchema captures tables in migration order and the seed after the workspace.
+func NewSchema(tables []any, afterWorkspace func(*gorm.DB) error) *Schema {
+	return &Schema{tables: slices.Clone(tables), afterWorkspace: afterWorkspace}
+}
+
 // Open opens the configured database and file store.
-func Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
-	return openDatabase(cfg, "")
+func (s *Schema) Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
+	return s.openDatabase(cfg, "")
 }
 
 // OpenWithFiles validates application directories before adopting an empty database.
-func OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
+func (s *Schema) OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, fmt.Errorf("file storage root is required")
 	}
-	return openDatabase(cfg, root, freshDirs...)
+	return s.openDatabase(cfg, root, freshDirs...)
 }
 
-func openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
+func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
 	var backupPath string
 	if cfg.Driver == config.DatabaseDriverUnset || cfg.Driver == config.DatabaseDriverSQLite {
 		if info, err := os.Stat(cfg.Path); err == nil && info.Size() > 0 {
@@ -63,7 +79,7 @@ func openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (
 	}
 	if err == nil {
 		err = withSchemaLock(db, func(tx *gorm.DB) error {
-			return initializeSchema(tx, append(freshDirs, root))
+			return s.initializeSchema(tx, append(freshDirs, root))
 		})
 	}
 	if err == nil {
@@ -120,8 +136,8 @@ func Close(db *gorm.DB) error {
 }
 
 // OpenSQLite opens a SQLite database and its sibling payload directory.
-func OpenSQLite(path string) (*gorm.DB, error) {
-	return Open(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path})
+func (s *Schema) OpenSQLite(path string) (*gorm.DB, error) {
+	return s.Open(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path})
 }
 
 const sqliteBackupKeep = 3
@@ -170,26 +186,20 @@ func pruneSQLiteBackups(dir string, keep int) {
 	}
 }
 
-var (
-	sqliteTemplateOnce sync.Once
-	sqliteTemplate     []byte
-	sqliteTemplateErr  error
-)
-
-// OpenSQLiteTest opens a migrated SQLite DB at path by cloning a process-wide
-// schema template. Call Close before cleaning up its storage directory. Unit
+// OpenSQLiteTest opens a migrated SQLite DB at path by cloning this Schema's
+// cached template. Call Close before cleaning up its storage directory. Unit
 // tests that open a fresh DB per case should prefer this
 // over OpenSQLite: AutoMigrate of the full model set is multi-second on cold
 // disks and routinely pushes engine/handlers packages near the default 10m
 // go-test timeout when every case pays that cost.
-func OpenSQLiteTest(path string) (*gorm.DB, error) {
-	if err := ensureSQLiteTemplate(); err != nil {
+func (s *Schema) OpenSQLiteTest(path string) (*gorm.DB, error) {
+	if err := s.ensureSQLiteTemplate(); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(path, sqliteTemplate, 0o644); err != nil {
+	if err := os.WriteFile(path, s.sqliteTemplate, 0o644); err != nil {
 		return nil, err
 	}
 	db, err := connect(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path})
@@ -203,11 +213,11 @@ func OpenSQLiteTest(path string) (*gorm.DB, error) {
 	return db, nil
 }
 
-func ensureSQLiteTemplate() error {
-	sqliteTemplateOnce.Do(func() {
+func (s *Schema) ensureSQLiteTemplate() error {
+	s.sqliteTemplateOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "grasp-schema-*")
 		if err != nil {
-			sqliteTemplateErr = err
+			s.sqliteTemplateErr = err
 			return
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
@@ -216,21 +226,21 @@ func ensureSQLiteTemplate() error {
 		// file (no -wal/-shm) and a byte-for-byte copy is a complete DB.
 		db, err := connect(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path + "?_journal_mode=DELETE&_busy_timeout=5000&_foreign_keys=on"})
 		if err != nil {
-			sqliteTemplateErr = err
+			s.sqliteTemplateErr = err
 			return
 		}
-		if err := initializeSchema(db, nil); err != nil {
-			sqliteTemplateErr = err
+		if err := s.initializeSchema(db, nil); err != nil {
+			s.sqliteTemplateErr = err
 			_ = closeGorm(db)
 			return
 		}
 		if err := closeGorm(db); err != nil {
-			sqliteTemplateErr = err
+			s.sqliteTemplateErr = err
 			return
 		}
-		sqliteTemplate, sqliteTemplateErr = os.ReadFile(path)
+		s.sqliteTemplate, s.sqliteTemplateErr = os.ReadFile(path)
 	})
-	return sqliteTemplateErr
+	return s.sqliteTemplateErr
 }
 
 func closeGorm(db *gorm.DB) error {

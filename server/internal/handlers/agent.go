@@ -7,10 +7,13 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
@@ -35,20 +38,20 @@ type agentBody struct {
 	TemplateID         string                    `json:"templateId"`
 	AcpBackend         string                    `json:"acpBackend"`
 	Language           string                    `json:"language,omitempty"`
-	Files              []services.AgentFile      `json:"files"`
-	MCP                []services.MCPServer      `json:"mcp"`
+	Files              []agentapi.AgentFile      `json:"files"`
+	MCP                []agentapi.MCPServer      `json:"mcp"`
 	Env                map[string]string         `json:"env"`
-	Layout             services.AgentLayout      `json:"layout"`
+	Layout             agentapi.AgentLayout      `json:"layout"`
 	Capabilities       *models.AgentCapabilities `json:"capabilities"`
-	Icon               *services.AgentIcon       `json:"icon,omitempty"`
+	Icon               *agentapi.AgentIcon       `json:"icon,omitempty"`
 	Reason             string                    `json:"reason,omitempty"`
 }
 
 func (b *agentBody) UnmarshalJSON(data []byte) error {
-	if err := services.RejectEmojiIdentity(data); err != nil {
+	if err := agentcatalog.RejectEmojiIdentity(data); err != nil {
 		return err
 	}
-	if err := services.RejectUnknownIconFields(data); err != nil {
+	if err := agentcatalog.RejectUnknownIconFields(data); err != nil {
 		return err
 	}
 	type plain agentBody
@@ -56,17 +59,17 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &next); err != nil {
 		return err
 	}
-	if err := services.ValidateAgentIcon(next.Icon); err != nil {
+	if err := agentcatalog.ValidateAgentIcon(next.Icon); err != nil {
 		return err
 	}
 	*b = agentBody(next)
 	return nil
 }
 
-func (b agentBody) toAgent(name string) services.Agent {
-	return services.Agent{
+func (b agentBody) toAgent(name string) agentapi.Agent {
+	return agentapi.Agent{
 		InheritModel: b.InheritModel,
-		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: models.AcpBackend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
+		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: modelrouting.Backend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
 		Files: b.Files, MCP: b.MCP, Env: b.Env, Layout: b.Layout, Capabilities: b.Capabilities,
 		Icon: b.Icon,
 	}
@@ -74,7 +77,7 @@ func (b agentBody) toAgent(name string) services.Agent {
 
 // agentSaveStatus maps Agent save errors to HTTP status.
 func agentSaveStatus(err error) int {
-	if errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
+	if errors.Is(err, agentcatalog.ErrInvalidAcpBackend) || errors.Is(err, agentcatalog.ErrInvalidAgent) {
 		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError
@@ -88,7 +91,7 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	name, err := services.NormalizeAndValidateAgentName(b.Name)
+	name, err := agentcatalog.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
@@ -100,14 +103,14 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 	agent := b.toAgent(name)
 	templateID := strings.TrimSpace(b.TemplateID)
 	if templateID != "" {
-		if err := services.ApplyCreateTemplate(templateID, &agent); err != nil {
+		if err := agentcatalog.ApplyCreateTemplate(templateID, &agent); err != nil {
 			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
 	}
 
 	if len(agent.MCP) == 0 {
-		agent.MCP = services.DefaultPlatformMCP()
+		agent.MCP = agentcatalog.DefaultPlatformMCP()
 	}
 	if err := h.Agents.Save(agent); err != nil {
 		writeErrorStatus(c, agentSaveStatus(err), err)
@@ -125,11 +128,11 @@ func (h *Handlers) SaveAgent(c *gin.Context) {
 	}
 	name := c.Param("name")
 	agent := b.toAgent(name)
-	if err := services.RejectSecretEnvKeys(agent.Env); err != nil {
+	if err := envauth.RejectSecretEnvKeys(agent.Env); err != nil {
 		writeError(c, err)
 		return
 	}
-	if _, err := h.Agents.SaveAgentWithVcs(agent, sessionUsername(c), strings.TrimSpace(b.Reason), true); err != nil {
+	if _, err := h.AgentWorkspace.SaveAgentWithVcs(agent, sessionUsername(c), strings.TrimSpace(b.Reason), true); err != nil {
 		writeErrorStatus(c, agentSaveStatus(err), err)
 		return
 	}
@@ -138,8 +141,8 @@ func (h *Handlers) SaveAgent(c *gin.Context) {
 
 func (h *Handlers) DeleteAgent(c *gin.Context) {
 	name := c.Param("name")
-	if services.IsProtectedOnboardingAgentName(name) {
-		writeError(c, services.ErrProtectedOnboardingAgent)
+	if agentcatalog.IsProtectedOnboardingAgentName(name) {
+		writeError(c, agentcatalog.ErrProtectedOnboardingAgent)
 		return
 	}
 	if err := h.Agents.Delete(name); err != nil {
@@ -152,7 +155,7 @@ func (h *Handlers) DeleteAgent(c *gin.Context) {
 // renameAgentResp is the RenameAgent success payload: agent fields plus the
 // count of WorkflowDef rows whose Def and/or Version graphs were rewritten.
 type renameAgentResp struct {
-	services.Agent
+	agentapi.Agent
 	UpdatedWorkflowCount int `json:"updatedWorkflowCount"`
 }
 
@@ -166,17 +169,17 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	if services.IsProtectedOnboardingAgentName(old) || services.IsProtectedOnboardingAgentName(b.Name) {
-		writeError(c, services.ErrProtectedOnboardingAgent)
+	if agentcatalog.IsProtectedOnboardingAgentName(old) || agentcatalog.IsProtectedOnboardingAgentName(b.Name) {
+		writeError(c, agentcatalog.ErrProtectedOnboardingAgent)
 		return
 	}
-	name, err := services.NormalizeAndValidateAgentName(b.Name)
+	name, err := agentcatalog.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	if services.IsProtectedOnboardingAgentName(name) {
-		writeError(c, services.ErrProtectedOnboardingAgent)
+	if agentcatalog.IsProtectedOnboardingAgentName(name) {
+		writeError(c, agentcatalog.ErrProtectedOnboardingAgent)
 		return
 	}
 	if !h.Agents.Exists(old) {
@@ -193,7 +196,7 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 	}
 	updatedWorkflowCount := 0
 	if h.WF != nil && name != old {
-		n, err := h.WF.RenameAgentProfileRefs(old, name)
+		n, err := h.WorkflowEdit.RenameAgentProfileRefs(old, name)
 		if err != nil {
 
 			if rbErr := h.Agents.Rename(name, old); rbErr != nil {
@@ -215,7 +218,7 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 // ExportAgent streams a ZIP export of one agent (on-disk state only).
 func (h *Handlers) ExportAgent(c *gin.Context) {
 	name := c.Param("name")
-	raw, err := h.Agents.ExportZIP(name)
+	raw, err := h.AgentWorkspace.ExportZIP(name)
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
 			writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
@@ -241,13 +244,13 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.AgentTargetNameRequired, "targetName is required", nil))
 		return
 	}
-	mode := services.ImportZIPMode(strings.TrimSpace(c.PostForm("mode")))
+	mode := agentapi.ImportZIPMode(strings.TrimSpace(c.PostForm("mode")))
 	if mode == "" {
-		mode = services.ImportZIPCreate
+		mode = agentapi.ImportZIPCreate
 	}
 
-	if mode == services.ImportZIPCreate {
-		normalized, err := services.NormalizeAndValidateAgentName(targetName)
+	if mode == agentapi.ImportZIPCreate {
+		normalized, err := agentcatalog.NormalizeAndValidateAgentName(targetName)
 		if err != nil {
 			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
@@ -267,7 +270,7 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 		return
 	}
 
-	agent, err := h.Agents.ImportZIP(raw, targetName, mode)
+	agent, err := h.AgentWorkspace.ImportZIP(raw, targetName, mode)
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return

@@ -1,0 +1,106 @@
+{
+  "private_live_all": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "enabled": false,
+      "sessions": [
+        {
+          "createdAt": "2025-01-02T12:01:00Z",
+          "mode": "replace",
+          "nodeId": "review",
+          "prompt": "second",
+          "runId": "m4-preview-live",
+          "sid": "m4-live-newer",
+          "state": "discarded",
+          "updatedAt": "2025-01-02T12:01:00Z"
+        },
+        {
+          "createdAt": "2025-01-02T12:00:00Z",
+          "mode": "replace",
+          "nodeId": "review",
+          "prompt": "first",
+          "runId": "m4-preview-live",
+          "sid": "m4-live-older",
+          "state": "ready",
+          "updatedAt": "2025-01-02T12:00:00Z"
+        }
+      ]
+    }
+  },
+  "private_live_missing": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "enabled": false,
+      "sessions": []
+    }
+  },
+  "public_live_bad_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid_body",
+      "message": "invalid request body"
+    }
+  },
+  "public_live_csrf": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "csrf",
+      "error": "csrf",
+      "message": "request failed the security check"
+    }
+  },
+  "public_live_discard_disabled_with_existing": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "live_disabled",
+      "error": "live_disabled",
+      "message": "Live variants are not enabled for this node"
+    }
+  },
+  "public_live_full": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "enabled": false,
+      "sessions": [
+        {
+          "createdAt": "2025-01-02T12:01:00Z",
+          "mode": "replace",
+          "prompt": "second",
+          "sid": "m4-live-newer",
+          "state": "discarded",
+          "updatedAt": "2025-01-02T12:01:00Z"
+        },
+        {
+          "createdAt": "2025-01-02T12:00:00Z",
+          "mode": "replace",
+          "prompt": "first",
+          "sid": "m4-live-older",
+          "state": "ready",
+          "updatedAt": "2025-01-02T12:00:00Z"
+        }
+      ],
+      "status": "active"
+    }
+  },
+  "public_live_invalid": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "status": "invalid"
+    }
+  }
+}

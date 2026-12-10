@@ -1,7 +1,11 @@
 import { req } from '../httpCore'
 import type { NotificationListResponse } from '../apiTypes'
+import type { components, operations } from '../generated/openapi'
 
-export type NotificationReadFilter = 'all' | 'unread' | 'read'
+export type NotificationReadFilter = NonNullable<operations['listNotifications']['parameters']['query']>['filter'] & string
+
+type MarkNotificationReadInput = components['schemas']['MarkNotificationReadInput']
+type NotificationMarkResult = components['schemas']['NotificationMarkResult']
 
 export const notificationsClient = {
   listNotifications: (opts?: {
@@ -21,12 +25,12 @@ export const notificationsClient = {
     )
   },
   markNotificationRead: (runId: string) =>
-    req<{ status: string }>('/notifications/read', {
+    req<NotificationMarkResult>('/notifications/read', {
       method: 'POST',
-      body: JSON.stringify({ runId }),
+      body: JSON.stringify({ runId } satisfies MarkNotificationReadInput),
     }),
   markAllNotificationsRead: () =>
-    req<{ status: string }>('/notifications/read-all', {
+    req<NotificationMarkResult>('/notifications/read-all', {
       method: 'POST',
     }),
 }

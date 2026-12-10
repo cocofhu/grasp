@@ -66,41 +66,9 @@ const (
 	desktopHolderAgent desktopHolder = "agent"
 )
 
-// auditExportFormat selects the output representation for an audit export.
-//
-//grasp:enum
-type auditExportFormat string
-
-const (
-	auditExportFormatJSON auditExportFormat = "json"
-	auditExportFormatText auditExportFormat = "text"
-	auditExportFormatTxt  auditExportFormat = "txt"
-)
-
-// auditTimeWindow selects a preset for the audit list time filter.
-//
-//grasp:enum
-type auditTimeWindow string
-
-const (
-	auditTimeWindow24h auditTimeWindow = "24h"
-	auditTimeWindow7d  auditTimeWindow = "7d"
-	auditTimeWindow30d auditTimeWindow = "30d"
-	auditTimeWindowAll auditTimeWindow = "all"
-)
-
 const (
 	// soloClientMessage identifies messages handled on a Solo chat socket.
 	soloClientMessageCancel = "cancel"
-
-	// artifactGrouping selects grouped artifact results from the list endpoint.
-	artifactGroupingRun = "run"
-
-	// workspaceChangeQueryScope limits a workspace changes request to a single turn.
-	workspaceChangeQueryScopeTurn = "turn"
-
-	// artifactDirectoryFallback identifies an empty artifact directory name after sanitization.
-	artifactDirectoryFallbackFolder = "folder"
 
 	// deletionResult is the acknowledgment returned by a resource deletion endpoint.
 	deletionResultDeleted = "deleted"

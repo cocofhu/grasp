@@ -1,5 +1,5 @@
 import { responseError } from '../apiErrors'
-import { toReferenceInput } from '@/lib/solo/referenceTokens'
+import { toReferenceInput } from './referenceInput'
 import type {
   Run,
   Artifact,
@@ -10,6 +10,7 @@ import type {
   NodeTakeoverResult,
 } from '../../shared/types'
 import type { DialogueState } from '../../chat/dialogueState'
+import type { components, operations } from '../generated/openapi'
 import type { InboxContextResponse, InboxLeftPending } from '../../inbox/inboxContext'
 import type { RunChainResponse } from '../../inbox/runConversationChain'
 import type { EmbedTicket } from '../../inbox/embedChat'
@@ -24,23 +25,24 @@ import type {
   PreviewPort,
   ReferenceInput,
   RepoChoice,
+  RunKeepAliveResult,
+  RunNodeSandboxResult,
+  RunPriorityResult,
+  RunTagsResult,
+  RunTitleResult,
+  SandboxLogView,
   SandboxView,
-  SteerOutcome,
 } from '../apiTypes'
 
-export type VisitModelChoice = {
-  runId?: string
-  nodeId?: string
-  iteration?: number
-  currentConfigurationId?: string
-  currentModelId?: string
-  currentModelSet?: boolean
-  reasoningEffort?: string
-  serviceTier?: string
-  serviceTiers?: string[]
-  modelNotice?: string
-  backend?: string
-}
+export type VisitModelChoice = Partial<components['schemas']['ShareAppModelChoice']>
+type VisitModelInput = components['schemas']['VisitModelInput']
+type PreviewIssueInput = operations['createRunNodePreviewIssue']['requestBody']['content']['application/json']
+type PreviewIssueDeleteResult = operations['deleteRunNodePreviewIssue']['responses'][200]['content']['application/json']
+type RunNodeLiveSessions = operations['listRunNodeLiveSessions']['responses'][200]['content']['application/json']
+type NodeQueueItemInput = components['schemas']['NodeQueueItemInput']
+type NodeQueueReorderInput = components['schemas']['NodeQueueReorderInput']
+type NodeQueueResult = components['schemas']['NodeQueueResult']
+type NodeQueueSteerResult = components['schemas']['NodeQueueSteerResult']
 
 type SharePermissionPreset = NonNullable<GateShareInboxStatus['permissionPreset']>
 type ShareLinkResult = {
@@ -137,7 +139,7 @@ export const runsClient = {
       opts?.signal ? { signal: opts.signal } : undefined,
     ),
   listRunTags: () =>
-    req<{ tags: string[] }>(`/workspace/run-tags`),
+    req<RunTagsResult>(`/workspace/run-tags`),
   startRun: (
     workflowId: string,
     inputs: Record<string, any>,
@@ -161,7 +163,7 @@ export const runsClient = {
       repos?: RepoChoice[]
     },
   ) =>
-    req<{ id: string; status: string; priority?: string }>(`/workflows/${workflowId}/runs`, {
+    req<RunPriorityResult>(`/workflows/${workflowId}/runs`, {
       method: 'POST',
       body: JSON.stringify({
         inputs,
@@ -178,18 +180,18 @@ export const runsClient = {
       ...(opts?.signal ? { signal: opts.signal } : {}),
     }),
   updateRunPriority: (id: string, priority: string) =>
-    req<{ id: string; status: string; priority: string }>(`/runs/${id}/priority`, {
+    req<RunPriorityResult>(`/runs/${id}/priority`, {
       method: 'PATCH',
       body: JSON.stringify({ priority }),
     }),
   updateRunTitle: (id: string, title: string) =>
-    req<{ id: string; title: string }>(`/runs/${id}/title`, {
+    req<RunTitleResult>(`/runs/${id}/title`, {
       method: 'PATCH',
       body: JSON.stringify({ title }),
     }),
   /** Turns automatic idle reclaim off (true) or back on for the run's sandboxes. */
   setRunKeepAlive: (id: string, keepAlive: boolean) =>
-    req<{ id: string; keepAlive: boolean }>(`/runs/${id}/keep-alive`, {
+    req<RunKeepAliveResult>(`/runs/${id}/keep-alive`, {
       method: 'PUT',
       body: JSON.stringify({ keepAlive }),
     }),
@@ -334,7 +336,7 @@ export const runsClient = {
         ...(body.modelId === undefined ? {} : { modelId: body.modelId }),
         ...(body.reasoningEffort === undefined ? {} : { reasoningEffort: body.reasoningEffort }),
         ...(body.serviceTier === undefined ? {} : { serviceTier: body.serviceTier }),
-      }),
+      } satisfies VisitModelInput),
     }),
   reactReply: (
     runId: string,
@@ -367,24 +369,24 @@ export const runsClient = {
     req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/cancel`, { method: 'POST' }),
   /** Remove one waiting queue item by server id. */
   reactQueueRemove: (runId: string, nodeId: string, itemId: string) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/queue/remove`, {
+    req<NodeQueueResult>(`/runs/${runId}/nodes/${nodeId}/queue/remove`, {
       method: 'POST',
-      body: JSON.stringify({ itemId }),
+      body: JSON.stringify({ itemId } satisfies NodeQueueItemInput),
     }),
   /**
    * Handle one waiting item now; works for node and gate queues alike. joined:
    * the running turn took it; next: that turn was interrupted and it runs next.
    */
   reactQueueSteer: (runId: string, nodeId: string, itemId: string) =>
-    req<{ status: string; steer: SteerOutcome }>(`/runs/${runId}/nodes/${nodeId}/queue/steer`, {
+    req<NodeQueueSteerResult>(`/runs/${runId}/nodes/${nodeId}/queue/steer`, {
       method: 'POST',
-      body: JSON.stringify({ itemId }),
+      body: JSON.stringify({ itemId } satisfies NodeQueueItemInput),
     }),
   /** Reorder waiting queue items (authoritative ids). */
   reactQueueReorder: (runId: string, nodeId: string, itemIds: string[]) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/queue/reorder`, {
+    req<NodeQueueResult>(`/runs/${runId}/nodes/${nodeId}/queue/reorder`, {
       method: 'POST',
-      body: JSON.stringify({ itemIds }),
+      body: JSON.stringify({ itemIds } satisfies NodeQueueReorderInput),
     }),
   // Approval-gate ReAct reject: send annotations/text/images to the gate's
   // upstream producer's still-alive session for an in-place edit; the gate stays
@@ -411,14 +413,14 @@ export const runsClient = {
       { method: 'POST' },
     ),
   gateReactQueueRemove: (runId: string, nodeId: string, itemId: string) =>
-    req<{ status: string; producerNodeId?: string }>(
+    req<NodeQueueResult>(
       `/runs/${runId}/nodes/${nodeId}/queue/remove`,
-      { method: 'POST', body: JSON.stringify({ itemId }) },
+      { method: 'POST', body: JSON.stringify({ itemId } satisfies NodeQueueItemInput) },
     ),
   gateReactQueueReorder: (runId: string, nodeId: string, itemIds: string[]) =>
-    req<{ status: string; producerNodeId?: string }>(
+    req<NodeQueueResult>(
       `/runs/${runId}/nodes/${nodeId}/queue/reorder`,
-      { method: 'POST', body: JSON.stringify({ itemIds }) },
+      { method: 'POST', body: JSON.stringify({ itemIds } satisfies NodeQueueReorderInput) },
     ),
 
   exportRunLogsUrl: (id: string) => `${origin()}/api/runs/${id}/logs/export`,
@@ -451,7 +453,7 @@ export const runsClient = {
   // `error` is set when the control plane should have logs but the read failed
   // (distinct from found=false = no log source).
   nodeSandboxLog: (runId: string, nodeId: string, opts?: { signal?: AbortSignal }) =>
-    req<{ content: string; live: boolean; found: boolean; error?: string }>(
+    req<SandboxLogView>(
       `/runs/${runId}/nodes/${nodeId}/sandbox-log`,
       opts?.signal ? { signal: opts.signal } : undefined,
     ),
@@ -463,7 +465,7 @@ export const runsClient = {
     if (!res.ok) {
       throw await responseError(res, `${res.status} /runs/${runId}/nodes/${nodeId}/sandbox`)
     }
-    const body = await res.json()
+    const body: RunNodeSandboxResult = await res.json()
     apiState.checked = true
     apiState.online = true
     // found:false is confirmed absence. Never turn that into a sandbox with no id.
@@ -489,15 +491,15 @@ export const runsClient = {
   ) =>
     req<PreviewIssue>(`/runs/${runId}/nodes/${nodeId}/preview-issues`, {
       method: 'POST',
-      body: JSON.stringify({ body, selector, port, images }),
+      body: JSON.stringify({ body, selector, port, images } satisfies PreviewIssueInput),
     }),
   deletePreviewIssue: (runId: string, nodeId: string, issueId: string) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/preview-issues/${issueId}`, {
+    req<PreviewIssueDeleteResult>(`/runs/${runId}/nodes/${nodeId}/preview-issues/${issueId}`, {
       method: 'DELETE',
     }),
   /** Node Live variant sessions (newest first); raw sessions, parse with parseLiveSession. */
   liveSessions: (runId: string, nodeId: string) =>
-    req<{ enabled?: boolean; sessions?: unknown[] }>(`/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/live-sessions`),
+    req<RunNodeLiveSessions>(`/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/live-sessions`),
   /** One-shot ticket for the direct-preview chat drawer (see lib/inbox/embedChat). */
   embedTicket: (runId: string, nodeId: string) =>
     req<EmbedTicket>(`/runs/${runId}/nodes/${nodeId}/embed-ticket`, { method: 'POST' }),

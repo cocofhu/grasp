@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 
@@ -50,7 +49,7 @@ func TestClarifyFirstMessageDeliveredOnPark(t *testing.T) {
 
 func TestPostgresClarifyFirstMessageDeliveredOnPark(t *testing.T) {
 	cfg := config.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
-	db, err := database.OpenWithFiles(cfg, filepath.Join(t.TempDir(), "payloads"))
+	db, err := databasetest.OpenWithFiles(cfg, filepath.Join(t.TempDir(), "payloads"))
 	if err != nil {
 		t.Fatal(err)
 	}

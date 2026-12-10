@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 type countingRPC struct {
@@ -329,7 +330,7 @@ func TestMissingOutcomeErrBranches(t *testing.T) {
 
 func TestAggregateRunFailureDegradeNote(t *testing.T) {
 	_, db := setupEngine(t)
-	s := services.NewRunService(db)
+	s := runmodule.New(db)
 	db.Create(&models.Run{ID: "rf-degrade", Status: "failed"})
 	db.Create(&models.StateRun{RunID: "rf-degrade", NodeID: "research", Status: "failed", Error: "boom"})
 	info := s.AggregateRunFailure("rf-degrade", prompts.RunFailureLogEmpty)

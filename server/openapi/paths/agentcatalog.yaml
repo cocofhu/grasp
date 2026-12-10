@@ -1,0 +1,419 @@
+/agents:
+  get:
+    operationId: listAgents
+    tags: [agentcatalog]
+    summary: List saved Agents in name order
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Agent definitions, including an empty array for an empty catalog.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/AgentCatalogAgent'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+  post:
+    operationId: createAgent
+    tags: [agentcatalog]
+    summary: Create an Agent from a definition or built-in role template
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AgentCatalogCreateInput'}
+    responses:
+      '201':
+        description: The stored Agent definition.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentCatalogAgent'}
+      '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '409': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+/agents/{name}:
+  parameters:
+    - $ref: '#/components/parameters/AgentCatalogName'
+  get:
+    operationId: getAgent
+    tags: [agentcatalog]
+    summary: Read a saved Agent
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: The saved definition with the effective default layout paths.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentCatalogAgent'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+  put:
+    operationId: saveAgent
+    tags: [agentcatalog]
+    summary: Replace an Agent definition and record workspace changes
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AgentCatalogSaveInput'}
+    responses:
+      '200':
+        description: The save result and submitted language.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentCatalogSaveResult'}
+      '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+  delete:
+    operationId: deleteAgent
+    tags: [agentcatalog]
+    summary: Delete an Agent and its workspace
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: The deletion is complete. A missing Agent also returns this result.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [deleted]}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '409': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+/agents/{name}/rename:
+  parameters:
+    - $ref: '#/components/parameters/AgentCatalogName'
+  post:
+    operationId: renameAgent
+    tags: [agentcatalog]
+    summary: Rename an Agent and update saved workflow references
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              name: {type: string}
+    responses:
+      '200':
+        description: The renamed Agent with the number of workflows updated.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/AgentCatalogAgent'}
+                - type: object
+                  required: [updatedWorkflowCount]
+                  properties:
+                    updatedWorkflowCount: {type: integer}
+      '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '409': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+/agents/{name}/workspace/revisions:
+  parameters:
+    - $ref: '#/components/parameters/AgentCatalogName'
+  get:
+    operationId: listAgentWorkspaceRevisions
+    tags: [agentcatalog]
+    summary: List up to 100 workspace revisions, newest first
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: An empty array is returned when history has yet to be recorded.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revisions]
+              properties:
+                revisions:
+                  type: array
+                  items: {$ref: '#/components/schemas/AgentCatalogRevision'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+
+/agents/{name}/workspace/revisions/{sha}/diff:
+  parameters:
+    - $ref: '#/components/parameters/AgentCatalogName'
+    - $ref: '#/components/parameters/AgentCatalogRevisionSHA'
+  get:
+    operationId: getAgentWorkspaceRevisionDiff
+    tags: [agentcatalog]
+    summary: Read the unified diff for a workspace revision
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: The requested revision and its unified diff.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sha, diff]
+              properties:
+                sha: {type: string}
+                diff: {type: string}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+
+/agents/{name}/workspace/revisions/{sha}/restore:
+  parameters:
+    - $ref: '#/components/parameters/AgentCatalogName'
+    - $ref: '#/components/parameters/AgentCatalogRevisionSHA'
+  post:
+    operationId: restoreAgentWorkspaceRevision
+    tags: [agentcatalog]
+    summary: Restore workspace files and record a new revision
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            nullable: true
+            properties:
+              reason: {type: string}
+    responses:
+      '200':
+        description: The new revision and the Agent after the restore.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, sha, agent]
+              properties:
+                status: {type: string, enum: [restored]}
+                sha: {type: string}
+                agent: {$ref: '#/components/schemas/AgentCatalogAgent'}
+      '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+/agent-teams/templates:
+  get:
+    operationId: listAgentTeamTemplates
+    tags: [agentcatalog]
+    summary: List built-in Agent role templates in workflow order
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Agent templates and their declared capabilities.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items: {$ref: '#/components/schemas/AgentCatalogRoleTemplate'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+
+/mcp-presets:
+  get:
+    operationId: listMCPPresets
+    tags: [agentcatalog]
+    summary: List the built-in MCP presets
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: MCP presets with their desktop requirements.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [presets]
+              properties:
+                presets:
+                  type: array
+                  items: {$ref: '#/components/schemas/AgentCatalogMCPPreset'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+
+/workspace/shared-agent-config:
+  get:
+    operationId: getSharedAgent
+    tags: [agentcatalog]
+    summary: Read the shared workspace Agent defaults
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Shared defaults, including empty defaults before the first save.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentCatalogSharedSettings'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '404': {$ref: '#/components/responses/AgentCatalogFailure'}
+  put:
+    operationId: putSharedAgent
+    tags: [agentcatalog]
+    summary: Replace the shared workspace Agent defaults
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AgentCatalogSharedInput'}
+    responses:
+      '200':
+        description: The saved shared defaults.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentCatalogSharedSettings'}
+      '400': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '503': {$ref: '#/components/responses/AgentCatalogDraining'}
+
+/workspace/agents/export:
+  get:
+    operationId: exportWorkspaceAgents
+    tags: [agentcatalog]
+    summary: Export every workspace Agent as one ZIP
+    description: |
+      Downloads a workspace package (`workspace.json` with
+      `kind: workspace-agents`, `schemaVersion: 1` + `agents/{name}/`)
+      containing every Agent. Filename is `<workspace name>-agents.zip`.
+    responses:
+      '200':
+        description: ZIP attachment
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+      '400':
+        description: Package too large
+      '401':
+        description: Unauthenticated
+
+/workspace/agents/import:
+  post:
+    operationId: importWorkspaceAgents
+    tags: [agentcatalog]
+    summary: Import a workspace Agent package (atomic)
+    description: |
+      Multipart import of a `workspace-agents` ZIP (max 64MiB). `mode` is
+      `rename` (default, name conflicts get a new name) or `overwrite`.
+      Single-agent ZIPs are rejected. Failures roll back the whole import.
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file:
+                type: string
+                format: binary
+              mode:
+                type: string
+                enum: [rename, overwrite]
+    responses:
+      '200':
+        description: Import result
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                created:
+                  type: array
+                  items: { type: string }
+                overwritten:
+                  type: array
+                  items: { type: string }
+                renamed:
+                  type: object
+                  additionalProperties: { type: string }
+      '400':
+        description: Invalid package, single-agent ZIP, oversize, or validation
+      '401':
+        description: Unauthenticated
+
+/agents/{name}/export:
+  get:
+    operationId: exportAgent
+    tags: [agentcatalog]
+    summary: Export one Agent as a ZIP
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: ZIP attachment
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+      '401':
+        description: Unauthenticated
+      '404':
+        description: Agent not found
+
+/agents/import:
+  post:
+    operationId: importAgent
+    tags: [agentcatalog]
+    summary: Import a single-agent ZIP
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file, targetName]
+            properties:
+              file:
+                type: string
+                format: binary
+              targetName:
+                type: string
+              mode:
+                type: string
+                enum: [create, overwrite]
+    responses:
+      '200':
+        description: Imported agent
+      '400':
+        description: Invalid ZIP, name, or agent.json without a valid acpBackend
+      '401':
+        description: Unauthenticated

@@ -7,9 +7,18 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 type inflightProvider struct{ fakeProvider }
@@ -35,7 +44,8 @@ func (inflightProvider) RecentTurns(runID string) map[string][]models.AcpEvent {
 func TestRunLlmTranscriptOrdersByStartAndReturnsFullPrompts(t *testing.T) {
 	h := newHarness(t)
 	old := h.h.Eng
-	eng := engine.New(h.db, inflightProvider{}, h.host, h.h.Arts, 5)
+	eng := engine.New(h.db, inflightProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
+	eng.Start()
 	h.h.Eng = eng
 	t.Cleanup(func() {
 		eng.Close()

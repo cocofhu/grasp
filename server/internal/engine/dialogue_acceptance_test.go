@@ -7,8 +7,17 @@ import (
 	"testing"
 	"time"
 
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
 
@@ -198,7 +207,8 @@ func TestDialogueAcceptanceFlipReconnectRestart(t *testing.T) {
 	beforeRestart := view.st
 
 	// Restart: a new process on the same database, and the tab reconnects.
-	eng2 := New(db, provider, eng.host, eng.store, 5)
+	eng2 := New(db, provider, eng.host, eng.store, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng2.Start()
 	t.Cleanup(eng2.Close)
 	if err := eng2.InitDialogueEpoch(); err != nil {
 		t.Fatal(err)
@@ -251,7 +261,8 @@ func TestDialogueAcceptanceRestartMidTurn(t *testing.T) {
 	eng.publishAcp(run.ID, "clarify", msgEvents("一半"), true)
 	before := connectDialogues(t, eng, run.ID, "clarify")
 
-	eng2 := New(db, provider, eng.host, eng.store, 5)
+	eng2 := New(db, provider, eng.host, eng.store, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng2.Start()
 	t.Cleanup(eng2.Close)
 	if err := eng2.InitDialogueEpoch(); err != nil {
 		t.Fatal(err)

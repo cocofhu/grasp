@@ -6,6 +6,7 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { Artifact } from '@/lib/shared/types'
 import ArtifactList from './ArtifactList.vue'
+import { withoutReference } from '@/test/plugins'
 
 const packRunArtifacts = vi.fn()
 const downloadZip = vi.fn()
@@ -250,7 +251,7 @@ describe('ArtifactList', () => {
     wrapper.unmount()
   })
 
-  it('drags a row as a reference to its current revision', () => {
+  it.skipIf(withoutReference)('drags a row as a reference to its current revision', () => {
     const wrapper = mountList({ artifacts: [{ ...artifact('plan.json', 'a2'), revision: 4 }] })
     const row = wrapper.get('[data-testid="artifact-list-row"]')
     expect(row.attributes('draggable')).toBe('true')

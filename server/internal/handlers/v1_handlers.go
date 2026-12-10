@@ -6,9 +6,11 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/auth/apikey"
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	"github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,61 +19,32 @@ var errAPIKeyRequired = apperr.New(http.StatusUnauthorized, apperr.APIKeyRequire
 
 // --- API Key management (/api/*, session auth) ------------------------------
 
-type createAPIKeyBody struct {
-	Name string `json:"name"`
+func (h *Handlers) identityKeyHandlers() httpapi.KeyHandlers {
+	return httpapi.KeyHandlers{
+		WorkflowKeys: h.APIKeys,
+		SSHKeys:      h.SSHKeys,
+		WorkflowExists: func(id string) bool {
+			_, found := h.WF.Get(id)
+			return found
+		},
+		Username:           h.notificationUsername,
+		WriteError:         writeError,
+		WriteErrorStatus:   writeErrorStatus,
+		MissingWorkflow:    errWorkflowNotFound,
+		InvalidRequestBody: errInvalidRequestBody,
+	}
 }
 
 func (h *Handlers) ListAPIKeys(c *gin.Context) {
-	wfID := c.Param("id")
-	if _, ok := h.WF.Get(wfID); !ok {
-		writeError(c, errWorkflowNotFound)
-		return
-	}
-	keys := h.APIKeys.List(wfID)
-	out := make([]gin.H, 0, len(keys))
-	for _, k := range keys {
-		out = append(out, apiKeyDTO(k))
-	}
-	c.JSON(http.StatusOK, out)
+	h.identityKeyHandlers().ListAPIKeys(c)
 }
 
 func (h *Handlers) CreateAPIKey(c *gin.Context) {
-	wfID := c.Param("id")
-	if _, ok := h.WF.Get(wfID); !ok {
-		writeError(c, errWorkflowNotFound)
-		return
-	}
-	var b createAPIKeyBody
-	if err := c.ShouldBindJSON(&b); err != nil {
-		writeError(c, errInvalidRequestBody)
-		return
-	}
-	res, err := h.APIKeys.Create(wfID, b.Name)
-	if err != nil {
-		if errors.Is(err, services.ErrWorkflowNotFound) {
-			writeError(c, errWorkflowNotFound)
-			return
-		}
-		writeErrorStatus(c, http.StatusBadRequest, err)
-		return
-	}
-	c.JSON(http.StatusCreated, gin.H{
-		"id":         res.Key.ID,
-		"name":       res.Key.Name,
-		"key":        res.Plaintext,
-		"key_prefix": res.Key.KeyPrefix,
-		"created_at": res.Key.CreatedAt,
-	})
+	h.identityKeyHandlers().CreateAPIKey(c)
 }
 
 func (h *Handlers) RevokeAPIKey(c *gin.Context) {
-	wfID := c.Param("id")
-	keyID := c.Param("keyId")
-	if !h.APIKeys.Revoke(wfID, keyID) {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.APIKeyNotFound, "The API key was not found", nil))
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusRevoked})
+	h.identityKeyHandlers().RevokeAPIKey(c)
 }
 
 // --- /v1 external API (Bearer API Key auth) --------------------------------
@@ -122,16 +95,16 @@ func (h *Handlers) V1StartRun(c *gin.Context) {
 				"runId":      run.ID,
 			}
 			if len(run.SandboxEnv) > 0 {
-				payload["env"] = services.MaskSandboxEnvForAudit(run.SandboxEnv)
+				payload["env"] = audit.MaskSandboxEnvForAudit(run.SandboxEnv)
 			}
-			h.recordAudit(services.AuditRecord{
-				Actor:        services.SystemActor(), // V1 API Key path has no Session
-				CallerKind:   models.CallerKindAPIKey,
+			h.recordAudit(auditapi.Record{
+				Actor:        audit.SystemActor(), // V1 API Key path has no Session
+				CallerKind:   string(models.CallerKindAPIKey),
 				Action:       models.AuditActionRunStart,
 				ResourceType: "run",
 				ResourceID:   run.ID,
 				RunID:        run.ID,
-				Outcome:      models.AuditOutcomeOK,
+				Outcome:      string(models.AuditOutcomeOK),
 				Summary:      "start run (v1 api)",
 				Payload:      payload,
 			})
@@ -173,7 +146,7 @@ func (h *Handlers) V1RunArtifacts(c *gin.Context) {
 		writeError(c, errRunNotFound)
 		return
 	}
-	arts := h.Arts.ByRun(runID)
+	arts := h.Arts.ByRun(c.Request.Context(), runID)
 	out := make([]gin.H, 0, len(arts))
 	for _, a := range arts {
 		out = append(out, v1ArtifactDTO(a))
@@ -187,7 +160,7 @@ func (h *Handlers) V1DownloadArtifact(c *gin.Context) {
 		writeError(c, errAPIKeyRequired)
 		return
 	}
-	a, ok := h.Arts.GetByID(c.Param("id"))
+	a, ok := h.Arts.GetByID(c.Request.Context(), c.Param("id"))
 	if !ok || a.WorkflowID != wfID {
 		writeError(c, errArtifactRecordNotFound)
 		return
@@ -211,14 +184,14 @@ func (h *Handlers) V1CancelRun(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	h.recordAudit(services.AuditRecord{
-		Actor:        services.SystemActor(), // V1 API Key path has no Session
-		CallerKind:   models.CallerKindAPIKey,
+	h.recordAudit(auditapi.Record{
+		Actor:        audit.SystemActor(), // V1 API Key path has no Session
+		CallerKind:   string(models.CallerKindAPIKey),
 		Action:       models.AuditActionRunCancel,
 		ResourceType: "run",
 		ResourceID:   runID,
 		RunID:        runID,
-		Outcome:      models.AuditOutcomeOK,
+		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "cancel run (v1 api)",
 		Payload:      map[string]any{"workflowId": run.WorkflowID, "source": "v1_api", "runId": runID},
 	})

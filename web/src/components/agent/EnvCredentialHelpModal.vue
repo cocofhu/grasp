@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
-import { BACKEND_AUTH_KEYS } from '@/lib/agent/backendAuthGuide'
+import { BACKEND_AUTH_KEYS, backendAuthNoteKey } from '@/lib/agent/backendAuthGuide'
 import type { BackendId } from '@/lib/shared/regionPolicy'
 
 export type EnvCredentialHelpSection = 'inject' | 'git' | 'acp'
@@ -137,7 +137,7 @@ function onChip(id: EnvCredentialHelpSection) {
       </p>
       <p class="mb-2 font-mono text-[12px] text-accent-2">{{ authKeysLabel }}</p>
       <p class="m-0 text-[13px] leading-[1.7] text-txt2">
-        {{ t(`pages.agentStudio.env.authNotes.${authBackend}`) }} — {{ t('pages.agentStudio.env.backendAuthMasked') }}
+        {{ t(backendAuthNoteKey(authBackend)) }} — {{ t('pages.agentStudio.env.backendAuthMasked') }}
       </p>
     </section>
 

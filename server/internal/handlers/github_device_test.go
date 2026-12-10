@@ -10,7 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+
+	credential "github.com/cocofhu/grasp/internal/credential"
+	device "github.com/cocofhu/grasp/internal/credential/api/device"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 )
 
 func newDeviceGitHub(t *testing.T, authorized *atomic.Bool) *httptest.Server {
@@ -37,12 +41,12 @@ func newDeviceGitHub(t *testing.T, authorized *atomic.Bool) *httptest.Server {
 
 func TestGitHubDeviceRoutesDisabled(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	w := hn.do(http.MethodGet, "/api/workspace/credentials/github/device", nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"enabled":false`) {
 		t.Fatalf("status=%d %s", w.Code, w.Body.String())
 	}
-	hn.h.GitHubDevice = services.NewGitHubDeviceFlowService(hn.h.Credentials, func() string { return "" })
+	hn.h.GitHubDevice = credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "" })
 	for _, req := range []struct{ method, path string }{
 		{http.MethodPost, "/api/workspace/credentials/github/device"},
 		{http.MethodPost, "/api/workspace/credentials/github/device/ghd-x/poll"},
@@ -57,10 +61,10 @@ func TestGitHubDeviceRoutesDisabled(t *testing.T) {
 func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	gh := newDeviceGitHub(t, &authorized)
-	svc := services.NewGitHubDeviceFlowService(hn.h.Credentials, func() string { return "cid" })
+	svc := credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "cid" })
 	svc.SetBaseURLs(gh.URL, gh.URL)
 	hn.h.GitHubDevice = svc
 
@@ -78,7 +82,7 @@ func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "dc-secret") {
 		t.Fatalf("start=%d %s", w.Code, w.Body.String())
 	}
-	var start services.GitHubDeviceStart
+	var start device.GitHubDeviceStart
 	_ = json.Unmarshal(w.Body.Bytes(), &start)
 	if start.UserCode != "ABCD-EFGH" || start.SessionID == "" {
 		t.Fatalf("start=%+v", start)
@@ -112,18 +116,18 @@ func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 func TestGitHubDeviceRoutesSavesCredentialWithoutLeakingToken(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	var authorized atomic.Bool
 	authorized.Store(true)
 	gh := newDeviceGitHub(t, &authorized)
-	svc := services.NewGitHubDeviceFlowService(hn.h.Credentials, func() string { return "cid" })
+	svc := credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "cid" })
 	svc.SetBaseURLs(gh.URL, gh.URL)
 	now := time.Now()
 	svc.SetClock(func() time.Time { return now })
 	hn.h.GitHubDevice = svc
 
 	w := hn.do(http.MethodPost, "/api/workspace/credentials/github/device", map[string]any{"name": "Device"})
-	var start services.GitHubDeviceStart
+	var start device.GitHubDeviceStart
 	_ = json.Unmarshal(w.Body.Bytes(), &start)
 	if start.Interval != 5 {
 		t.Fatalf("interval below the 5s minimum: %+v", start)

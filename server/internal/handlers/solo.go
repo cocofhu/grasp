@@ -10,10 +10,16 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/auth"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/plugin"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
+	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -69,8 +75,7 @@ func (h *Handlers) GetProject(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	active, _ := h.Solo.Projects().ActiveSessions(p.ID)
-	c.JSON(http.StatusOK, gin.H{"project": p, "activeSessions": len(active)})
+	c.JSON(http.StatusOK, gin.H{"project": p, "activeSessions": h.Solo.ActiveProjectSessionCount(p.ID)})
 }
 
 // CreateProject handles POST /api/projects.
@@ -79,7 +84,7 @@ func (h *Handlers) CreateProject(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in services.ProjectInput
+	var in projectapi.Input
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -98,7 +103,7 @@ func (h *Handlers) UpdateProject(c *gin.Context) {
 	if _, ok := h.soloReady(c); !ok {
 		return
 	}
-	var in services.ProjectInput
+	var in projectapi.Input
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -127,9 +132,9 @@ func (h *Handlers) DeleteProject(c *gin.Context) {
 }
 
 func (h *Handlers) recordProjectAudit(c *gin.Context, id, summary, name string) {
-	h.recordAudit(services.AuditRecord{
+	h.recordAudit(auditapi.Record{
 		Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig,
-		ResourceType: "project", ResourceID: id, Outcome: models.AuditOutcomeOK,
+		ResourceType: "project", ResourceID: id, Outcome: string(models.AuditOutcomeOK),
 		Summary: summary, Payload: map[string]any{"name": name},
 	})
 }
@@ -150,7 +155,7 @@ func (h *Handlers) ListSoloSessions(c *gin.Context) {
 		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"sessions": rows, "maxSandboxes": capacity.Limit, "usedSandboxes": capacity.Used})
+	c.JSON(http.StatusOK, gin.H{"sessions": soloflowhttp.Sessions(rows), "maxSandboxes": capacity.Limit, "usedSandboxes": capacity.Used})
 }
 
 // CreateSoloSession handles POST /api/solo/sessions.
@@ -159,7 +164,7 @@ func (h *Handlers) CreateSoloSession(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in services.SoloCreateInput
+	var in solosession.SoloCreateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -169,7 +174,7 @@ func (h *Handlers) CreateSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // GetSoloSession handles GET /api/solo/sessions/:id.
@@ -183,7 +188,7 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 func (h *Handlers) GetSoloTaskInfo(c *gin.Context) {
@@ -206,24 +211,24 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sb, err := h.Solo.ResourceSandbox(c.Param("id"), user)
+	sb, err := h.Solo.SandboxResources(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	artifacts := h.Arts.BySession(c.Param("id"))
+	artifacts := h.Arts.BySession(c.Request.Context(), c.Param("id"))
 	var preview *mcp.PreviewPort
 	if sb.RunID != "" {
 		seen := make(map[string]bool, len(artifacts))
 		for _, a := range artifacts {
 			seen[a.ID] = true
 		}
-		for _, a := range h.Arts.ByRun(sb.RunID) {
+		for _, a := range h.Arts.ByRun(c.Request.Context(), sb.RunID) {
 			if !seen[a.ID] {
 				artifacts = append(artifacts, a)
 			}
 		}
-		if sb.Status == models.SandboxStatusRunning {
+		if sb.Running {
 			preview = h.activePreview(sb.RunID, "solo")
 		}
 	}
@@ -243,7 +248,7 @@ func (h *Handlers) PatchSoloSession(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	row, err := h.Solo.Rename(c.Param("id"), user, body.Title)
+	row, err := h.Solo.RenameSession(c.Param("id"), user, body.Title)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -279,7 +284,7 @@ func (h *Handlers) SetSoloKeepAlive(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // SetSoloSessionModel handles POST /api/solo/sessions/:id/model.
@@ -305,7 +310,7 @@ func (h *Handlers) SetSoloSessionModel(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // DeleteSoloSession handles DELETE /api/solo/sessions/:id.
@@ -332,7 +337,7 @@ func (h *Handlers) CloseSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // StopSoloSession handles POST /api/solo/sessions/:id/stop.
@@ -346,7 +351,7 @@ func (h *Handlers) StopSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // WakeSoloSession handles POST /api/solo/sessions/:id/wake.
@@ -360,7 +365,7 @@ func (h *Handlers) WakeSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // ResumeSoloSession handles POST /api/solo/sessions/:id/resume.
@@ -387,7 +392,7 @@ func (h *Handlers) ResumeSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // RestartSoloSession handles POST /api/solo/sessions/:id/restart.
@@ -401,7 +406,7 @@ func (h *Handlers) RestartSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, v)
+	c.JSON(http.StatusOK, soloflowhttp.Session(v))
 }
 
 // ListSoloMessages handles GET /api/solo/sessions/:id/messages.
@@ -422,10 +427,10 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 			writeError(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, page)
+		c.JSON(http.StatusOK, soloflowhttp.MessagePage(page))
 		return
 	}
-	rows, err := h.Solo.Messages(c.Param("id"), user)
+	rows, err := h.Solo.Transcript(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -447,48 +452,55 @@ func (h *Handlers) GetSoloEnv(c *gin.Context) {
 	c.JSON(http.StatusOK, rows)
 }
 
-// SearchSoloReferences handles GET /api/solo/sessions/:id/references/search.
-// One lane per request so a slow GitHub query never delays session results.
-func (h *Handlers) SearchSoloReferences(c *gin.Context) {
+// SoloReferenceScope resolves the scope of a session's @ picker, on the /api
+// route and its embed twin, for the plugin handler that serves the search.
+func (h *Handlers) SoloReferenceScope(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
+		c.Abort()
 		return
 	}
-	res, err := h.Solo.SearchReferences(c.Request.Context(), c.Param("id"), user, referenceQuery(c))
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, res)
+	scope, err := h.Solo.SessionReferenceScope(c.Param("id"), user)
+	useReferenceScope(c, scope, err, writeError)
 }
 
-// SearchLaunchReferences handles GET /api/solo/references/search for the
-// launch composer: agent and projects (comma separated ids) stand in for the
-// session that does not exist yet.
-func (h *Handlers) SearchLaunchReferences(c *gin.Context) {
+// LaunchReferenceScope resolves the scope of the launch composer: agent and
+// projects (comma separated ids) stand in for the session not created yet.
+func (h *Handlers) LaunchReferenceScope(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
+		c.Abort()
 		return
 	}
 	var projects []string
 	if raw := c.Query("projects"); raw != "" {
 		projects = strings.Split(raw, ",")
 	}
-	res, err := h.Solo.SearchLaunchReferences(c.Request.Context(), user, c.Query("agent"), projects, referenceQuery(c))
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, res)
+	scope, err := h.Solo.LaunchReferenceScope(user, c.Query("agent"), projects)
+	useReferenceScope(c, scope, err, writeError)
 }
 
-func referenceQuery(c *gin.Context) services.ReferenceSearchQuery {
-	page, _ := strconv.Atoi(c.Query("page"))
-	q := services.ReferenceSearchQuery{Lane: models.ReferenceSearchLane(c.Query("lane")), Query: c.Query("q"), State: c.Query("state"), Page: page}
-	if kind := c.Query("kind"); kind != "" {
-		q.Kinds = []string{kind}
+// useReferenceScope ends the request with err, or passes scope to the plugin
+// handler that serves the rest of it; fail writes errors in either case.
+func useReferenceScope(c *gin.Context, scope refapi.Scope, err error, fail func(*gin.Context, error)) {
+	if err != nil {
+		fail(c, err)
+		c.Abort()
+		return
 	}
-	return q
+	c.Request = c.Request.WithContext(plugin.WithClaim(c.Request.Context(), plugin.Claim[refapi.Scope]{
+		Value: scope,
+		Fail:  func(err error) { fail(c, err) },
+	}))
+}
+
+type soloTurnRequest struct {
+	Text        string                   `json:"text"`
+	Images      []models.PromptImage     `json:"images"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	References  []refapi.ReferenceInput  `json:"references"`
+	// Steer handles the turn now instead of in queue order.
+	Steer bool `json:"steer"`
 }
 
 // StartSoloTurn handles POST /api/solo/sessions/:id/turns.
@@ -497,14 +509,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var body struct {
-		Text        string                    `json:"text"`
-		Images      []models.PromptImage      `json:"images"`
-		Annotations []models.ReactAnnotation  `json:"annotations"`
-		References  []services.ReferenceInput `json:"references"`
-		// Steer handles the turn now instead of in queue order.
-		Steer bool `json:"steer"`
-	}
+	var body soloTurnRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -515,7 +520,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 			writeErrorStatus(c, http.StatusConflict, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"steer": outcome})
+		c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
 		return
 	}
 	waiting, err := h.Solo.SendWithReferences(c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
@@ -523,7 +528,7 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"waiting": waiting})
+	c.JSON(http.StatusOK, soloflowapi.TurnWaiting{Waiting: waiting})
 }
 
 // CancelSoloTurn handles POST /api/solo/sessions/:id/turns/cancel.
@@ -536,7 +541,7 @@ func (h *Handlers) CancelSoloTurn(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	c.JSON(http.StatusOK, soloflowapi.QueueAcknowledged{OK: true})
 }
 
 // RemoveSoloQueued handles DELETE /api/solo/sessions/:id/queue/:turnId.
@@ -549,7 +554,7 @@ func (h *Handlers) RemoveSoloQueued(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	c.JSON(http.StatusOK, soloflowapi.QueueAcknowledged{OK: true})
 }
 
 // SteerSoloQueued handles POST /api/solo/sessions/:id/queue/:turnId/steer:
@@ -565,7 +570,7 @@ func (h *Handlers) SteerSoloQueued(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"steer": outcome})
+	c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
 }
 
 // ReorderSoloQueue handles PUT /api/solo/sessions/:id/queue.
@@ -574,9 +579,7 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var body struct {
-		IDs []string `json:"ids"`
-	}
+	var body soloflowapi.QueueOrder
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -585,7 +588,7 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	c.JSON(http.StatusOK, soloflowapi.QueueAcknowledged{OK: true})
 }
 
 // Heartbeat so a half-open Solo socket (peer gone, TCP still open) is closed
@@ -649,7 +652,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 	writeDone := make(chan struct{})
 	go func() {
 		defer close(writeDone)
-		ping := time.NewTicker(soloPingPeriod)
+		ping := h.tickers.NewTicker(soloPingPeriod)
 		defer ping.Stop()
 		pumpChatSubscription(conn, ch, func(v any) error {
 			if sandboxID != 0 {
@@ -659,7 +662,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 				}
 			}
 			return writeChatJSON(conn, v)
-		}, ping.C)
+		}, ping.C, ping.Done())
 	}()
 
 	for {

@@ -14,10 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -150,7 +151,7 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort, requ
 				cancel()
 				// Restoration can exceed the short upstream health-probe budget.
 				if err := h.Sbx.EnsureRunningByName(c.Request.Context(), sandboxName); err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, services.ErrSoloSandboxGone) {
+					if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
 						c.String(http.StatusGone, "sandbox recycled")
 						return "", false
 					}

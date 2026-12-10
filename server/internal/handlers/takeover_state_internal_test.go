@@ -3,7 +3,7 @@ package handlers
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/services"
+	runmodule "github.com/cocofhu/grasp/internal/run"
 )
 
 // TestDeriveCurrentNodeStateBusy: busy only for a parked manual node whose
@@ -12,14 +12,14 @@ func TestDeriveCurrentNodeStateBusy(t *testing.T) {
 	busy := func() bool { return true }
 	idle := func() bool { return false }
 	cases := []struct {
-		in   services.CurrentNode
+		in   runmodule.CurrentNode
 		fn   func() bool
 		want string
 	}{
-		{services.CurrentNode{Mode: "manual", State: "waiting_human"}, busy, "busy"},
-		{services.CurrentNode{Mode: "manual", State: "waiting_human"}, idle, "waiting_human"},
-		{services.CurrentNode{Mode: "manual", State: "stopping"}, busy, "stopping"},
-		{services.CurrentNode{Mode: "auto", State: "running"}, busy, "running"},
+		{runmodule.CurrentNode{Mode: "manual", State: "waiting_human"}, busy, "busy"},
+		{runmodule.CurrentNode{Mode: "manual", State: "waiting_human"}, idle, "waiting_human"},
+		{runmodule.CurrentNode{Mode: "manual", State: "stopping"}, busy, "stopping"},
+		{runmodule.CurrentNode{Mode: "auto", State: "running"}, busy, "running"},
 	}
 	for _, tc := range cases {
 		if got := deriveCurrentNodeState(tc.in, tc.fn).State; string(got) != tc.want {

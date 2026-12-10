@@ -464,7 +464,7 @@ func (c *Config) SandboxCreateTimeout() time.Duration {
 }
 
 // appConfig holds the current configuration atomically for concurrent-safe
-// reload (ConfigMap / fsnotify). All reads go through GetConfig().
+// reload (ConfigMap / fsnotify). The composition root reads it through GetConfig.
 var appConfig atomic.Pointer[Config]
 
 // GetConfig returns the current configuration snapshot. Safe for concurrent use.
@@ -926,7 +926,7 @@ func RewriteMisconfiguredMCPAdvertise(raw string) string {
 // slash). Prefer this at sandbox-injection time so config reloads take effect
 // without relying on a frozen Options snapshot.
 func EffectiveMCPAdvertise() string {
-	cfg := GetConfig()
+	cfg := appConfig.Load()
 	if cfg == nil {
 		return ""
 	}

@@ -1,4 +1,5 @@
-import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo } from '../api/apiTypes'
+import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo, TokenAccountingStatus } from '../api/apiTypes'
+import type { components } from '../api/generated/openapi'
 import type { ContextCommand } from '../chat/chatCommands'
 
 export type AgentLanguage = 'zh-CN' | 'en'
@@ -116,74 +117,23 @@ export interface WorkspaceVariable {
   secret?: boolean
 }
 
-export interface Workspace {
-  name: string
-  description: string
-  workflowCount?: number
-  /**
-   * Sum of all token ledger usage (workflows, Solo and usage of retired features).
-   * null/undefined = no reported usage (UI "—"); 0 = reported usage totaling zero.
-   */
-  totalTokens?: number | null
-  /** Workflow-only portion of totalTokens (null = no reported workflow usage). */
-  workflowTokens?: number | null
-  /**
-   * Optional display alias for the 「未知/未分桶」token bucket.
-   * Empty/omitted → show the default label. Does not change persisted keys.
-   */
-  unknownModelDisplayName?: string
-  createdAt?: string
-  updatedAt?: string
-}
+type WorkspaceWireDetails = components['schemas']['WorkspaceDetails']
+export type Workspace = Pick<WorkspaceWireDetails, 'name' | 'description'>
+  & Partial<Omit<WorkspaceWireDetails, 'name' | 'description'>>
 
-/** One append-only audit event (masked payload). */
-export interface AuditEvent {
-  id: string
-  occurredAt: string
-  actor: string
-  unattributable: boolean
-  /** Product attribution class: member | apikey | system | external */
-  callerKind?: string
-  action: string
-  resourceType: string
-  resourceId: string
-  resource?: string
-  runId?: string
-  nodeId?: string
-  outcome: string
-  summary: string
-  payload?: Record<string, unknown>
-}
+type AuditWireEvent = components['schemas']['AuditEvent']
+type OptionalAuditFields = 'callerKind' | 'resource' | 'runId' | 'nodeId'
 
-export interface AuditFacetRun {
-  runId: string
-  label: string
-  failed: boolean
-  mcp: boolean
-}
+/** Masked audit event, including older responses with omitted fields. */
+export type AuditEvent = Omit<AuditWireEvent, OptionalAuditFields | 'payload'>
+  & Partial<Pick<AuditWireEvent, OptionalAuditFields>>
+  & { payload?: NonNullable<AuditWireEvent['payload']> }
 
-export interface AuditFacetNode {
-  nodeId: string
-  label: string
-}
-
-export interface AuditFacetResource {
-  resourceType: string
-  resourceId: string
-  resource: string
-}
-
-export interface AuditFacets {
-  runs: AuditFacetRun[]
-  nodes: AuditFacetNode[]
-  resources: AuditFacetResource[]
-}
-
-export interface AuditStats {
-  total: number
-  mcp: number
-  fail: number
-}
+export type AuditFacetRun = components['schemas']['AuditFacetRun']
+export type AuditFacetNode = components['schemas']['AuditFacetNode']
+export type AuditFacetResource = components['schemas']['AuditFacetResource']
+export type AuditFacets = components['schemas']['AuditFacets']
+export type AuditStats = components['schemas']['AuditStats']
 
 /** Preset time windows for token usage analytics. */
 export type TokenStatsWindow = '24h' | '7d' | '30d' | '90d' | 'all'
@@ -330,11 +280,7 @@ export interface GlobalTokenStatsFilterOption {
 
 export type TokenLedgerSource = 'workflow' | 'solo'
 
-export interface TokenAccountingStatus {
-  incomplete: boolean
-  incompleteTurns: number
-  pendingReports: number
-}
+export type { TokenAccountingStatus, TokenUsageEventRow, TokenUsageEventsPage } from '../api/apiTypes'
 export type TokenLedgerStatus = 'ok' | 'failed' | 'cancelled'
 
 export interface GlobalTokenStats {
@@ -367,38 +313,6 @@ export interface GlobalTokenStats {
     workflows?: GlobalTokenStatsFilterOption[]
     nodeTypes?: GlobalTokenStatsFilterOption[]
   }
-}
-
-/** One ledger row from GET /stats/token/events. */
-export interface TokenUsageEventRow {
-  id: number
-  at: string
-  source: TokenLedgerSource | string
-  phase?: string
-  status: TokenLedgerStatus | string
-  workflowId?: string
-  workflowName?: string
-  runId?: string
-  runTitle?: string
-  nodeId?: string
-  nodeType?: string
-  threadId?: string
-  modelKey: string
-  total: number
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number
-  cacheWriteTokens: number
-  cost: number
-  priced: boolean
-}
-
-export interface TokenUsageEventsPage {
-  total: number
-  page: number
-  pageSize: number
-  currency: string
-  items: TokenUsageEventRow[]
 }
 
 /** Per-1M-token unit prices for one model key. */
@@ -686,20 +600,7 @@ export interface RunArtifactSaveResult {
   changed: boolean
 }
 
-/** One workflow bucket in GET /api/artifacts/tree. */
-export interface ArtifactTreeWorkflow {
-  workflowId: string
-  workflowName: string
-  count: number
-}
-
-/** GET /api/artifacts/tree payload. */
-export interface ArtifactTree {
-  count: number
-  /** Workflow-less artifacts (Agent sessions). */
-  sessionCount: number
-  workflows: ArtifactTreeWorkflow[]
-}
+export type { ArtifactTree, ArtifactTreeWorkflow } from '../api/apiTypes'
 
 export interface ClarifyImage {
   /** Composer-only: never send while a local file is still being read. */

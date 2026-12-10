@@ -4,10 +4,11 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -15,24 +16,24 @@ import (
 type sharedAgentBody struct {
 	AcpBackend   string                `json:"acpBackend"`
 	ModelBinding *modelrouting.Binding `json:"modelBinding"`
-	Files        []services.AgentFile  `json:"files"`
-	MCP          []services.MCPServer  `json:"mcp"`
+	Files        []agentapi.AgentFile  `json:"files"`
+	MCP          []agentapi.MCPServer  `json:"mcp"`
 	Env          map[string]string     `json:"env"`
-	Layout       services.AgentLayout  `json:"layout"`
+	Layout       agentapi.AgentLayout  `json:"layout"`
 }
 
-func sharedAgentDTO(cfg services.SharedAgentConfig) gin.H {
+func sharedAgentDTO(cfg agentapi.SharedAgentConfig) gin.H {
 	env := cfg.Env
 	if env == nil {
 		env = map[string]string{}
 	}
 	files := cfg.Files
 	if files == nil {
-		files = []services.AgentFile{}
+		files = []agentapi.AgentFile{}
 	}
 	mcp := cfg.MCP
 	if mcp == nil {
-		mcp = []services.MCPServer{}
+		mcp = []agentapi.MCPServer{}
 	}
 	dto := gin.H{
 		"acpBackend": cfg.AcpBackend, "modelBinding": cfg.ModelBinding,
@@ -64,8 +65,8 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	cfg := services.SharedAgentConfig{
-		AcpBackend: models.AcpBackend(b.AcpBackend), ModelBinding: b.ModelBinding,
+	cfg := agentapi.SharedAgentConfig{
+		AcpBackend: modelrouting.Backend(b.AcpBackend), ModelBinding: b.ModelBinding,
 		Files:  b.Files,
 		MCP:    b.MCP,
 		Env:    b.Env,
@@ -76,7 +77,7 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 	}
 	if err := h.SharedAgent.Save(cfg); err != nil {
 		status := http.StatusInternalServerError
-		if errors.Is(err, services.ErrInvalidAcpBackend) || errors.Is(err, services.ErrInvalidAgent) {
+		if errors.Is(err, agentcatalog.ErrInvalidAcpBackend) || errors.Is(err, agentcatalog.ErrInvalidAgent) {
 			status = http.StatusBadRequest
 		}
 		writeErrorStatus(c, status, err)

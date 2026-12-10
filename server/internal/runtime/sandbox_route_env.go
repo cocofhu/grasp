@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // readRouteEnvScript prints the bridge's route variables. Exec sessions (E2B,

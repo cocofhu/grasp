@@ -8,9 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 // closeNotifyRecorder wraps httptest.ResponseRecorder so httputil.ReverseProxy
@@ -42,7 +41,7 @@ func TestPreviewProxySuccess(t *testing.T) {
 	}))
 	t.Cleanup(up.Close)
 
-	preview := services.NewPreviewService(hn.db, nil) // no manager → skip health
+	preview := newPreviewFixture(hn.db, nil) // no manager → skip health
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	_ = preview.ReplacePreview(mcp.PreviewPort{
@@ -109,7 +108,7 @@ func TestPreviewProxyUsesRegisteredInjectorPort(t *testing.T) {
 	}))
 	defer up.Close()
 
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.fg.RequirePublishedPort = true
@@ -135,7 +134,7 @@ func TestPreviewProxyUsesRegisteredInjectorPort(t *testing.T) {
 
 func TestPreviewProxyNotRegistered(t *testing.T) {
 	hn := newHarness(t)
-	preview := services.NewPreviewService(hn.db, nil)
+	preview := newPreviewFixture(hn.db, nil)
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 

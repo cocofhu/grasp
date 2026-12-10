@@ -2,15 +2,12 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 	"github.com/cocofhu/grasp/internal/version"
 	"github.com/gin-gonic/gin"
 )
@@ -48,16 +45,26 @@ func bearer(h string) string {
 	return strings.TrimSpace(h)
 }
 
+type serverProbeResponse struct {
+	Status                models.ServerProbeStatus `json:"status"`
+	Ready                 *bool                    `json:"ready,omitempty"`
+	VNCPreview            *bool                    `json:"vnc_preview,omitempty"`
+	Commit                string                   `json:"commit,omitempty"`
+	Message               string                   `json:"message,omitempty"`
+	GraceRemainingSeconds *int                     `json:"grace_remaining_seconds,omitempty"`
+}
+
 // Health is the readiness probe. During shutdown it returns 503 with grace info;
 // an unreadable database also returns 503 so the pod is taken out of service.
 func (h *Handlers) Health(c *gin.Context) {
+	ready := false
+	response := serverProbeResponse{Ready: &ready}
 	if h.Shutdown != nil && h.Shutdown.IsDraining() {
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			"status":                  "shutting_down",
-			"ready":                   false,
-			"message":                 "server is shutting down and not accepting new requests",
-			"grace_remaining_seconds": h.Shutdown.GraceRemainingSeconds(),
-		})
+		grace := h.Shutdown.GraceRemainingSeconds()
+		response.Status = models.ServerProbeStatusShuttingDown
+		response.Message = "server is shutting down and not accepting new requests"
+		response.GraceRemainingSeconds = &grace
+		c.JSON(http.StatusServiceUnavailable, response)
 		return
 	}
 	if h.Runs != nil {
@@ -66,70 +73,21 @@ func (h *Handlers) Health(c *gin.Context) {
 		cancel()
 		if err != nil {
 			_ = c.Error(err)
-			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"status":  "db_error",
-				"ready":   false,
-				"message": "database unavailable: " + err.Error(),
-			})
+			response.Status = models.ServerProbeStatusDatabaseError
+			response.Message = "database unavailable: " + err.Error()
+			c.JSON(http.StatusServiceUnavailable, response)
 			return
 		}
 	}
-	body := gin.H{"status": apiStatusOK, "ready": true, "vnc_preview": h.Browser != nil}
-	if sha := version.ShortSHA(); sha != "" {
-		body["commit"] = sha
-	}
-	c.JSON(http.StatusOK, body)
+	ready = true
+	vncPreview := h.Browser != nil
+	response.Status = models.ServerProbeStatusReady
+	response.VNCPreview = &vncPreview
+	response.Commit = version.ShortSHA()
+	c.JSON(http.StatusOK, response)
 }
 
 // Live is the liveness probe: always 200 while the process is up.
 func (h *Handlers) Live(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "alive"})
-}
-
-// PlatformStatus returns the shell StatusMetrics (Auth-protected via /api group).
-// Query: timezone=IANA (preferred), utcOffsetMinutes=int (fallback, east of UTC positive).
-func (h *Handlers) PlatformStatus(c *gin.Context) {
-	if h.Dash == nil {
-		writeError(c, apperr.New(http.StatusInternalServerError, apperr.DashboardUnavailable, "dashboard unavailable", nil))
-		return
-	}
-	q := services.PlatformStatusQuery{
-		Timezone: c.Query("timezone"),
-	}
-	if raw := strings.TrimSpace(c.Query("utcOffsetMinutes")); raw != "" {
-		mins, err := strconv.Atoi(raw)
-		if err != nil {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil))
-			return
-		}
-		q.UTCOffsetMinutes = &mins
-	}
-	st, err := h.Dash.PlatformStatus(c.Request.Context(), q)
-	if err != nil {
-		if errors.Is(err, services.ErrInvalidTokenStatsTimezone) {
-			writeErrorStatus(c, http.StatusBadRequest, err)
-			return
-		}
-		writeError(c, err)
-		return
-	}
-	st.RunningCount += h.workingWaitingRunCount()
-	c.JSON(http.StatusOK, st)
-}
-
-// workingWaitingRunCount counts waiting_human runs whose current node is not
-// actually waiting: a manual session with a turn running (busy), or a
-// successor visit that already started before the run status caught up. The
-// board and sidebar list these as executing, so the status bar counts them too.
-func (h *Handlers) workingWaitingRunCount() int64 {
-	if h.Runs == nil {
-		return 0
-	}
-	var n int64
-	for _, cn := range h.runCurrentNodes(h.Runs.List([]models.RunStatus{models.RunStatusWaitingHuman}, "")) {
-		if cn.State != models.NodeStateWaitingHuman {
-			n++
-		}
-	}
-	return n
+	c.JSON(http.StatusOK, serverProbeResponse{Status: models.ServerProbeStatusAlive})
 }

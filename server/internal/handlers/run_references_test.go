@@ -11,9 +11,17 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
+
+	"github.com/cocofhu/grasp/internal/history"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/project/projecttest"
 )
 
 type githubQueries struct {
@@ -33,7 +41,8 @@ func (g *githubQueries) last() string {
 func referenceHarness(t *testing.T) (*harness, *githubQueries) {
 	t.Helper()
 	hn := newHarness(t)
-	solo := services.NewSoloService(hn.db, nil, hn.h.Agents, services.NewProjectService(hn.db))
+	solo := solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	hn.useReferences(t, solo)
 	gh := &githubQueries{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("q"); q != "" {
@@ -67,6 +76,7 @@ func errorCode(t *testing.T, body []byte) string {
 }
 
 func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn, _ := referenceHarness(t)
 	for _, id := range []string{"source", "destination", "unrelated"} {
 		if err := hn.db.Create(&models.Run{ID: id, Status: "running", Title: id}).Error; err != nil {
@@ -83,7 +93,7 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 		!strings.Contains(list.Body.String(), `"total":1`) || strings.Contains(list.Body.String(), "first version") {
 		t.Fatalf("artifact picker: %d %s", list.Code, list.Body)
 	}
-	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, services.ReferenceScope("admin", "", nil), []services.ReferenceInput{
+	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, solosession.ReferenceScope("admin", "", nil), []solosession.ReferenceInput{
 		{Kind: string(models.ReferenceKindArtifact), Target: file.ID},
 	})
 	if err != nil || len(refs) != 1 || refs[0].Anchor != "1" {
@@ -92,8 +102,10 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 	if _, err := hn.h.Arts.SaveFile(ctx, "source", "writer", "design.md", "", strings.NewReader("second version")); err != nil {
 		t.Fatal(err)
 	}
-	refs = hn.h.Solo.PinRunReferences("destination", "reader", "admin", refs)
-	hn.host.SetConversationHistoryProvider(services.NewConversationHistoryService(hn.db, nil))
+	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
+	conversations := history.New(hn.db, nil)
+	hn.useReferences(t, conversations)
+	hn.host.SetConversationHistoryProvider(conversations)
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	base := "/mcp/runs/destination"
 	read := hn.doPublic(http.MethodPost, base, map[string]any{
@@ -108,19 +120,34 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 	if download.Code != http.StatusOK || download.Body.String() != "first version" {
 		t.Fatalf("download: %d %s", download.Code, download.Body)
 	}
+	byteRange := hn.doPublic(http.MethodGet, base+"/references/"+refs[0].ID, nil, map[string]string{
+		"Authorization": auth["Authorization"], "Range": "bytes=0-4",
+	})
+	if byteRange.Code != http.StatusPartialContent || byteRange.Body.String() != "first" ||
+		byteRange.Header().Get("Content-Range") != "bytes 0-4/13" ||
+		byteRange.Header().Get("Content-Disposition") != "attachment; filename=design.md" ||
+		byteRange.Header().Get("Content-Type") != "text/markdown" ||
+		byteRange.Header().Get("ETag") == "" || byteRange.Header().Get("ETag") != download.Header().Get("ETag") {
+		t.Fatalf("reference range: %d %s %v", byteRange.Code, byteRange.Body, byteRange.Header())
+	}
 	if res := hn.doPublic(http.MethodGet, base+"/references/"+file.ID, nil, auth); res.Code != http.StatusNotFound {
 		t.Fatalf("raw artifact ID accepted: %d", res.Code)
 	}
 	if res := hn.doPublic(http.MethodGet, base+"/references/"+refs[0].ID, nil, nil); res.Code != http.StatusUnauthorized {
 		t.Fatalf("missing token accepted: %d", res.Code)
+	} else {
+		requireArtifactContract(t, res, "mcp_missing_token", http.StatusUnauthorized)
 	}
 	otherAuth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "unrelated")}
 	if res := hn.doPublic(http.MethodGet, "/mcp/runs/unrelated/references/"+refs[0].ID, nil, otherAuth); res.Code != http.StatusNotFound {
 		t.Fatalf("unrelated run resolved the reference: %d", res.Code)
+	} else {
+		requireArtifactContract(t, res, "file_missing_revision", http.StatusNotFound)
 	}
 }
 
 func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn, _ := referenceHarness(t)
 	for _, id := range []string{"source", "destination"} {
 		if err := hn.db.Create(&models.Run{ID: id, Status: "running", Title: id}).Error; err != nil {
@@ -136,12 +163,12 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 		}
 		fileID = file.ID
 	}
-	scope := services.ReferenceScope("admin", "", nil)
+	scope := solosession.ReferenceScope("admin", "", nil)
 	for _, tc := range []struct {
 		revision int
 		anchor   string
 	}{{0, "3"}, {3, "3"}, {1, "1"}} {
-		refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
+		refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []solosession.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
 		if err != nil || len(refs) != 1 || refs[0].Anchor != tc.anchor {
 			t.Fatalf("revision %d: %+v %v", tc.revision, refs, err)
 		}
@@ -150,19 +177,21 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 		revision int
 		code     apperr.Code
 	}{{9, "reference_revision_not_found"}, {-1, "reference_revision_invalid"}} {
-		_, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
-		var se *services.SoloError
+		_, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []solosession.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: tc.revision}})
+		var se *solosession.SoloError
 		if !errors.As(err, &se) || se.Code != tc.code {
 			t.Fatalf("revision %d: %v", tc.revision, err)
 		}
 	}
 
-	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []services.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: 1}})
+	refs, err := hn.h.Solo.PrepareScopedReferences(ctx, scope, []solosession.ReferenceInput{{Kind: string(models.ReferenceKindArtifact), Target: fileID, Revision: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	refs = hn.h.Solo.PinRunReferences("destination", "reader", "admin", refs)
-	hn.host.SetConversationHistoryProvider(services.NewConversationHistoryService(hn.db, nil))
+	refs = hn.soloService().PinRunReferences("destination", "reader", "admin", refs)
+	conversations := history.New(hn.db, nil)
+	hn.useReferences(t, conversations)
+	hn.host.SetConversationHistoryProvider(conversations)
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	read := hn.doPublic(http.MethodPost, "/mcp/runs/destination", map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -174,13 +203,16 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 }
 
 func TestWorkflowReferenceSearchAndLaunch(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn, gh := referenceHarness(t)
-	hn.db.Create(&models.Project{ID: "p-web", Name: "web", RepoURL: "https://github.com/acme/web.git"})
-	hn.db.Create(&models.WorkflowDef{ID: "wf-ref", Name: "ref", Version: 1, PublishedVersion: 1, Defaults: &models.WorkflowDefaults{Repos: []models.RepoChoice{{ProjectID: "p-web"}}}, Graph: models.Graph{
+	if err := projecttest.Create(hn.db, &projecttest.Row{ID: "p-web", Name: "web", RepoURL: "https://github.com/acme/web.git"}); err != nil {
+		t.Fatal(err)
+	}
+	hn.db.Create(&workflowtest.Definition{ID: "wf-ref", Name: "ref", Version: 1, PublishedVersion: 1, Defaults: &models.WorkflowDefaults{Repos: []models.RepoChoice{{ProjectID: "p-web"}}}, Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 		Edges: []models.Edge{{ID: "e1", Source: "in", Target: "out"}},
 	}})
-	hn.db.Create(&models.WorkflowDef{ID: "wf-bare", Name: "bare", Version: 1, PublishedVersion: 1})
+	hn.db.Create(&workflowtest.Definition{ID: "wf-bare", Name: "bare", Version: 1, PublishedVersion: 1})
 
 	res := hn.do(http.MethodGet, "/api/workflows/wf-ref/references/search?lane=solo", nil)
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"target":"mine"`) || strings.Contains(res.Body.String(), `"target":"bobs"`) {
@@ -234,6 +266,7 @@ func TestWorkflowReferenceSearchAndLaunch(t *testing.T) {
 }
 
 func TestRunNodeReferenceSearchAndReply(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	hn, gh := referenceHarness(t)
 	runID := "run-refs"
 	seedDialogueRun(hn, runID)

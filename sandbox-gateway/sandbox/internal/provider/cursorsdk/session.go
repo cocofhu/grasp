@@ -35,6 +35,8 @@ type session struct {
 	turn      *activeTurn
 	cumUsage  map[string]provider.TokenUsage
 	openTools map[string]bool
+	// toolsIdle is closed while no tool call is open.
+	toolsIdle chan struct{}
 	// lost is input of a run stopped before Cursor saved it: the next turn
 	// sends it again, since the conversation does not have it.
 	lost []string
@@ -83,8 +85,29 @@ func newSession(opts provider.OpenOptions, env []string, onEvent func(json.RawMe
 	if fsRoot == "" {
 		fsRoot = opts.Cwd
 	}
+	idle := make(chan struct{})
+	close(idle)
 	return &session{proc: proc, opts: opts, env: env, onEventFrame: onEvent, model: model, cwd: opts.Cwd, fsRoot: fsRoot,
-		cumUsage: map[string]provider.TokenUsage{}, openTools: map[string]bool{}}
+		cumUsage: map[string]provider.TokenUsage{}, openTools: map[string]bool{}, toolsIdle: idle}
+}
+
+// openToolLocked records a started tool call. Requires s.mu.
+func (s *session) openToolLocked(id string) {
+	if len(s.openTools) == 0 {
+		s.toolsIdle = make(chan struct{})
+	}
+	s.openTools[id] = true
+}
+
+// closeToolLocked records a finished tool call. Requires s.mu.
+func (s *session) closeToolLocked(id string) {
+	if !s.openTools[id] {
+		return
+	}
+	delete(s.openTools, id)
+	if len(s.openTools) == 0 {
+		close(s.toolsIdle)
+	}
 }
 
 // open creates the agent, or resumes the one opts names.
@@ -235,15 +258,21 @@ var steerSettle = 10 * time.Second
 
 // Steer sends text into the running run. Cursor either takes it into the
 // run, queues it as a follow-up run the turn then includes, or hands it back.
-// Cursor delivers it at the run's next step, which can wait out a long tool
-// call, and hands back what the run ends without; so the run, not a timer,
-// bounds the wait.
+// Input that arrives during a tool call makes Cursor move the call to the
+// background, and the model then gives up on its result; so the input waits
+// for the open tool calls to finish, and a run that ends first hands it back.
+// The run, not a timer, bounds the wait.
 func (s *session) Steer(text string) error {
 	s.mu.Lock()
-	t := s.turn
+	t, idle := s.turn, s.toolsIdle
 	s.mu.Unlock()
 	if t == nil {
 		return provider.ErrNoActiveTurn
+	}
+	select {
+	case <-idle:
+	case <-t.done:
+		return provider.ErrSteerDeclined
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -360,7 +389,9 @@ func (s *session) endTurn() {
 	for id := range s.openTools {
 		open = append(open, id)
 	}
-	clear(s.openTools)
+	for _, id := range open {
+		s.closeToolLocked(id)
+	}
 	s.mu.Unlock()
 	sort.Strings(open)
 	for _, id := range open {

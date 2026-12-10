@@ -2,7 +2,6 @@ package engine
 
 import (
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"strings"
 
@@ -35,17 +34,6 @@ func parseOutputSourceRef(tmpl string) outputSourceRef {
 		return outputSourceRef{kind: outputSourceKindArtifact, artifact: m[1], raw: t}
 	}
 	return outputSourceRef{kind: outputSourceKindUnknown, raw: t}
-}
-
-func resolveOutputResults(cfg map[string]any) []string {
-	raw, _ := cfg["results"].([]any)
-	var out []string
-	for _, item := range raw {
-		if s := strings.TrimSpace(fmt.Sprint(item)); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 func (e *Engine) nodeLatestStatus(c *execCtx, nodeID string) models.NodeRunStatus {
@@ -248,21 +236,4 @@ func isKnownStructuredArtifact(name string) bool {
 	m := nodereg.BuildManifest()
 	_, ok := m.ArtifactToOutputJSON[name]
 	return ok
-}
-
-func (e *Engine) execOutput(c *execCtx, node *models.Node) nodeOutcome {
-	templates := resolveOutputResults(node.Config)
-	cards := make([]map[string]any, 0, len(templates))
-	for _, tmpl := range templates {
-		card, include := e.buildOutputCard(c, len(cards)+1, tmpl)
-		if !include {
-			continue
-		}
-		cards = append(cards, card)
-	}
-	outputs := map[string]any{
-		"outputCards": cards,
-		"results":     templates,
-	}
-	return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.OutputComplete, nil), outputs: outputs}
 }

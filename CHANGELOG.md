@@ -4,6 +4,22 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。
+
+- 修复不选 `@ 引用` 插件的构建（如 `plugins.minimal.yaml`）中，首页、Solo、运行对话、审阅与预览分享的输入框不显示、无法发送消息的问题。
+
+- Plugin API：`internal/plugin` 新增 `Host.Handle`、`Host.Routes`、`Route` 与 `PluginRoutePrefix`，插件可以认领所实现模块的现有核心路由，或在 `/api/plugins/<名称>/` 下新增路由；新增 `Claim`、`WithClaim`、`ClaimFrom`，核心用它们把鉴权后解析出的值交给插件处理器。`@ 引用` 的 7 条候选搜索路由改由内置插件处理，默认构建的路径、中间件、响应和错误不变；未选中引用插件的构建不再注册这些路由（此前返回 400 `reference_scope_unavailable`，现在为 404）。均为新增，既有插件无需迁移。
+
+- Plugin API：新增核心能力槽 `internal/solo/api` 的 `References`（`ReferenceIndex`）与 `ReferenceHistory`（`ReferenceReader`），使用它们的插件需在 `coreModules` 中声明 `solo`；`internal/conversationwire` 新增 `SoloCandidate`。`internal/reference/api` 的 `Bindings.Solo` 与 `MergeBindings` 标为废弃，`Bind` 不再读取传入的 `Bindings`（传空值即可）：五类引用来源都改为读取核心能力槽，内置插件已迁移，废弃标识符将在后续小版本删除。插件现在在核心服务创建之后、引擎开始调度之前加载。
+
+- Solo 会话首次进入只加载最近约 10 轮消息，向上滚动接近顶部时自动加载更早的消息，轮次很多的会话打开更快。
+
+- 修复 Solo 使用 Cursor 时，在命令运行中「立即引导」会让 Cursor 把这条命令移到后台、Agent 不再等它的结果就提前收尾的问题。引导消息现在等当前工具调用结束后再送达；回合在此之前结束时，这条消息作为下一轮运行。沙箱运行时更新后生效。
+
+- Plugin API：新增核心能力槽 `internal/codehosting/api` 的 `GitHubReferenceCapability`（类型 `GitHubReferenceAccess`），使用它的插件需在 `coreModules` 中声明 `platform`；`internal/conversationwire` 新增 `ReferenceHintError` 与 `ReferenceAccessOK`、`ReferenceAccessDenied`、`ReferenceAccessUnchecked`。`internal/reference/api` 的 `Bindings.Issue`、`Bindings.Pull`、`Bindings.Discussion` 标为废弃：GitHub 引用改由插件读取上述能力槽实现，内置插件已迁移，这三个字段将在后续小版本删除。
+
+- Plugin API：前端 `web/src/plugins/api` 新增 `FeatureRegistry.registerConversationWidget`（对话工具栏与输入框上方的组件）、`ConversationWidget` 等上下文类型，以及 `featureHttp`、`renderMarkdown`、`codeHighlighter`、`ApiSchemas`；`features()` 增加 `toolbarWidgets` 与 `composerWidgets`。服务端新增核心能力槽 `internal/workspacechanges/api` 的 `Feature`。均为新增，既有插件无需迁移。工作区改动成为内置插件 `workspace-changes`，默认构建行为不变；未选中该插件的构建不记录工作区改动，也不显示入口。
+
 - 修复 Solo 长时间运行的回合在重新打开页面后丢失后半段过程、最终回复和中途补发消息的问题。此前已经被截断的回复，重新打开后会补全最终回复的文字。回合进行中打开或重连页面时，也能看到完整过程。
 
 - Solo 会话打开时只加载最近的消息，较长的会话打开和重连更快。在会话顶部或对话定位栏可以加载更早的消息。

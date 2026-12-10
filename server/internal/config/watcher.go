@@ -40,7 +40,7 @@ func (s *reloadScheduler) trigger() {
 		s.debounce.Stop()
 	}
 	s.debounce = time.AfterFunc(1*time.Second, func() {
-		old := GetConfig()
+		old := appConfig.Load()
 		newCfg, err := Reload(s.path)
 		if err != nil {
 			log.Warn().Err(err).Msg("config: reload failed (keeping old config)")

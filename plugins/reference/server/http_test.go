@@ -1,0 +1,79 @@
+package reference
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/internal/reference/api"
+)
+
+func TestSearchRoutesServeTheResolvedScope(t *testing.T) {
+	var seen struct {
+		scope api.Scope
+		query api.SearchQuery
+	}
+	failure := errors.New("search failed")
+	solo := api.Actions{SearchPage: func(_ context.Context, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
+		seen.scope, seen.query = scope, q
+		if q.Query == "fail" {
+			return conversationwire.SearchResult{}, failure
+		}
+		return conversationwire.SearchResult{}, nil
+	}}
+	m := newModule(sourceActions{Solo: solo})
+	host, err := plugin.Load(routeFixture{m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, r := range host.Routes() {
+		if r.Method != http.MethodGet || r.New() {
+			t.Fatalf("route %+v", r)
+		}
+		paths = append(paths, r.Path)
+	}
+	if !slices.Equal(paths, searchRoutes) {
+		t.Fatalf("routes = %v", paths)
+	}
+
+	var failed error
+	request := func(target string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		r = r.WithContext(plugin.WithClaim(r.Context(), plugin.Claim[api.Scope]{
+			Value: api.Scope{UserID: "alice"},
+			Fail:  func(err error) { failed = err },
+		}))
+		w := httptest.NewRecorder()
+		m.serveSearch(w, r)
+		return w
+	}
+	w := request("/?lane=solo&q=login&state=open&kind=github_pr&page=2")
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+		t.Fatalf("search: %d %s", w.Code, w.Header().Get("Content-Type"))
+	}
+	want := api.SearchQuery{Lane: api.SoloLane, Query: "login", State: "open", Kinds: []string{"github_pr"}, Page: 2}
+	if seen.scope.UserID != "alice" || seen.query.Query != want.Query || seen.query.State != want.State ||
+		seen.query.Page != want.Page || !slices.Equal(seen.query.Kinds, want.Kinds) || seen.query.Lane != want.Lane {
+		t.Fatalf("search saw %+v", seen)
+	}
+	if request("/?lane=solo&q=fail"); !errors.Is(failed, failure) {
+		t.Fatalf("failure = %v", failed)
+	}
+
+	w = httptest.NewRecorder()
+	m.serveSearch(w, httptest.NewRequest(http.MethodGet, "/?lane=solo", nil))
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("unresolved scope: %d", w.Code)
+	}
+}
+
+type routeFixture struct{ m *module }
+
+func (routeFixture) Name() string                    { return "reference" }
+func (f routeFixture) Register(h *plugin.Host) error { return f.m.handleSearch(h) }

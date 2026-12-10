@@ -6,8 +6,10 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/inbox"
+	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -36,18 +38,18 @@ func (h *Handlers) RunInboxContext(c *gin.Context) {
 		return
 	}
 
-	kind, ok := h.Runs.InboxContextKind(runID, nodeID, iteration)
+	kind, ok := h.Inbox.InboxContextKind(runID, nodeID, iteration)
 	if !ok {
 		writeInboxLeftPending(c)
 		return
 	}
 
 	switch kind {
-	case services.InboxKindGate:
+	case inbox.InboxKindGate:
 		h.inboxContextGate(c, runID, nodeID, iteration)
-	case services.InboxKindClarify:
+	case inbox.InboxKindClarify:
 		h.inboxContextClarify(c, runID, nodeID, iteration)
-	case services.InboxKindClarifyStarting:
+	case inbox.InboxKindClarifyStarting:
 		h.inboxContextStarting(c, run, nodeID, iteration)
 	default:
 		writeInboxLeftPending(c)
@@ -58,7 +60,7 @@ func (h *Handlers) RunInboxContext(c *gin.Context) {
 // pending:false so the browser does not log a failed fetch. The run missing
 // and bad query params stay 404 and 400.
 func writeInboxLeftPending(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"pending": false})
+	c.JSON(http.StatusOK, inboxhttpapi.LeftPending{})
 }
 
 func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, iteration int) {
@@ -67,44 +69,37 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 		writeError(c, errRunNotFound)
 		return
 	}
-	arts := h.Arts.ByRun(runID)
-	artsDTO := make([]gin.H, 0, len(arts))
-	for _, a := range arts {
-		artsDTO = append(artsDTO, artifactMetaDTO(a))
-	}
-
+	arts := h.Arts.ByRun(c.Request.Context(), runID)
 	gateNode := run.Graph.FindNode(gateNodeID)
-	upstreamIDs := services.GateUpstreamNodeIDs(gateNode)
-	slimExecs := h.Runs.SlimNodeExecutions(runID, upstreamIDs)
+	upstreamIDs := inbox.GateUpstreamNodeIDs(gateNode)
+	slimExecs := h.Inbox.SlimNodeExecutions(runID, upstreamIDs)
 
-	out := gin.H{
-		"type":           "gate",
-		"nodes":          graphNodesDTO(run.Graph, true),
-		"edges":          graphEdgesDTO(run.Graph),
-		"artifacts":      artsDTO,
-		"nodeExecutions": slimExecs,
-		"nodeRuns":       h.Runs.NodeStatuses(runID),
+	out := inboxhttpapi.GateContext{
+		Type: models.InboxItemTypeGate,
+		NodeContext: inboxhttpapi.NodeContext{
+			Nodes: graphNodesDTO(run.Graph, true), Edges: graphEdgesDTO(run.Graph),
+			Artifacts: inboxArtifactsDTO(arts), NodeExecutions: slimExecs,
+			NodeRuns: h.Inbox.NodeStatuses(runID),
+		},
 	}
 	// Gate DTO subset + reactSessions for Inbox hard-refresh seed-then-live
 	// (parity with runDetailDTO / clarify inbox-context).
-	if g, ok := h.Runs.PendingGate(runID); ok && g.NodeID == gateNodeID {
-		gateDTO := gin.H{
-			"runId": g.RunID, "nodeId": g.NodeID, "iteration": g.Iteration,
-			"workflowId": g.WorkflowID, "workflowName": g.WorkflowName,
-			"title": g.Title, "bodyMd": g.BodyMd, "actions": g.Actions, "form": g.Form,
-			"upstreamNodeId": g.UpstreamNodeID, "upstreamIteration": g.UpstreamIteration,
-			"requestedAt": g.RequestedAt,
+	if g, ok := h.Runs.PendingGateDetail(runID); ok && g.NodeID == gateNodeID {
+		out.Gate = &inboxhttpapi.Gate{
+			RunID: g.RunID, NodeID: g.NodeID, Iteration: g.Iteration,
+			WorkflowID: g.WorkflowID, WorkflowName: g.WorkflowName,
+			Title: g.Title, BodyMd: g.BodyMd, Actions: g.Actions, Form: g.Form,
+			UpstreamNodeID: g.UpstreamNodeID, UpstreamIteration: g.UpstreamIteration,
+			RequestedAt: g.RequestedAt,
 		}
 		if h.Eng != nil {
 			if pid, alive := h.Eng.GateReactInfo(runID, g.NodeID); pid != "" {
-				gateDTO["reactUpstreamNodeId"] = pid
-				gateDTO["reactSessionAlive"] = alive
+				out.Gate.GateReviewSession = &inboxhttpapi.GateReviewSession{ReactUpstreamNodeID: pid, ReactSessionAlive: alive}
 			}
 		}
-		out["gate"] = gateDTO
 	}
 	if h.Eng != nil {
-		projectReviewSessionsDTO(out, h.Eng, runID)
+		out.ReviewSessions = reviewSessionsPayload(h.Eng, runID)
 	}
 	c.JSON(http.StatusOK, out)
 }
@@ -113,78 +108,65 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 // same shape as a normal clarify context but with an empty transcript and
 // starting=true, so the inbox detail pane can render the boot loader.
 func (h *Handlers) inboxContextStarting(c *gin.Context, run models.Run, nodeID string, iteration int) {
-	clarify := gin.H{
-		"nodeId":    nodeID,
-		"iteration": iteration,
-		"turns":     []models.ReactMessage{},
-		"done":      false,
-		"label":     services.ClarifyLabel(run.Graph, nodeID),
-		"starting":  true,
+	clarify := inboxhttpapi.Clarify{
+		NodeID: nodeID, Iteration: iteration, Turns: []models.ReactMessage{},
+		Label: inbox.ClarifyLabel(run.Graph, nodeID), Starting: true,
 	}
 	// The launcher's opening message waits for the agent; the inbox shows it as queued.
-	if m := run.FirstMessage; m != nil && strings.TrimSpace(m.Text) != "" {
-		clarify["firstMessage"] = strings.TrimSpace(m.Text)
+	if m := run.FirstMessage; m != nil {
+		clarify.FirstMessage = strings.TrimSpace(m.Text)
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"type":           "clarify",
-		"status":         run.Status,
-		"nodes":          graphNodesDTO(run.Graph, true),
-		"edges":          graphEdgesDTO(run.Graph),
-		"artifacts":      []gin.H{},
-		"nodeExecutions": map[string][]map[string]any{},
-		"nodeRuns":       h.Runs.NodeStatuses(run.ID),
-		"clarify":        clarify,
+	c.JSON(http.StatusOK, inboxhttpapi.ClarifyContext{
+		Type: models.InboxItemTypeClarify, Status: run.Status, Clarify: clarify,
+		NodeContext: inboxhttpapi.NodeContext{
+			Nodes: graphNodesDTO(run.Graph, true), Edges: graphEdgesDTO(run.Graph),
+			Artifacts: []gin.H{}, NodeExecutions: map[string][]map[string]any{},
+			NodeRuns: h.Inbox.NodeStatuses(run.ID),
+		},
 	})
 }
 
 func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, iteration int) {
-	conv, run, ok := h.Runs.ClarifyContext(runID, nodeID, iteration)
+	conv, run, ok := h.Runs.InboxClarifyContext(runID, nodeID, iteration)
 	if !ok {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.DialogueNotFound, "The conversation for this node and visit was not found", nil))
 		return
 	}
-	arts := h.Arts.ByRun(runID)
-	artsDTO := make([]gin.H, 0, len(arts))
-	for _, a := range arts {
-		artsDTO = append(artsDTO, artifactMetaDTO(a))
-	}
-
+	arts := h.Arts.ByRun(c.Request.Context(), runID)
 	clarifyNode := run.Graph.FindNode(nodeID)
-	slimIDs := services.ClarifySlimNodeIDs(clarifyNode, nodeID, arts)
-	slimExecs := h.Runs.SlimNodeExecutions(runID, slimIDs)
+	slimIDs := inbox.ClarifySlimNodeIDs(clarifyNode, nodeID, arts)
+	slimExecs := h.Inbox.SlimNodeExecutions(runID, slimIDs)
 
-	clarify := gin.H{
-		"nodeId":    conv.NodeID,
-		"iteration": conv.Iteration,
-		"turns":     models.WithReplyOutcomes(conv.Turns()),
-		"done":      conv.Done,
-		"label":     services.ClarifyLabel(run.Graph, conv.NodeID),
-	}
-	if name := strings.TrimSpace(conv.PreviewArtifact); name != "" {
-		clarify["previewArtifact"] = name
+	clarify := inboxhttpapi.Clarify{
+		NodeID: conv.NodeID, Iteration: conv.Iteration, Turns: models.WithReplyOutcomes(conv.Turns()),
+		Done: conv.Done, Label: inbox.ClarifyLabel(run.Graph, conv.NodeID),
+		PreviewArtifact: strings.TrimSpace(conv.PreviewArtifact), Takeover: conv.Takeover,
+		ModelChoice: inboxhttpapi.ConversationModelChoice(conv),
 	}
 	if conv.Takeover {
 		// Same fields as clarifyByNode[nodeId] on the run detail.
-		clarify["takeover"] = true
 		k := visitKeyOf(conv.NodeID, conv.Iteration)
-		if t := h.visitTasks(run, h.Runs.TaskStates(runID), map[string]bool{k: true})[k]; t != "" {
-			clarify["task"] = t
-		}
+		clarify.Task = h.visitTasks(run, h.Runs.TaskStates(runID), map[string]bool{k: true})[k]
 	}
-	putReactModelChoice(clarify, conv)
-	out := gin.H{
-		"type":           "clarify",
-		"status":         run.Status,
-		"nodes":          graphNodesDTO(run.Graph, true),
-		"edges":          graphEdgesDTO(run.Graph),
-		"artifacts":      artsDTO,
-		"nodeExecutions": slimExecs,
-		"nodeRuns":       h.Runs.NodeStatuses(runID),
-		"clarify":        clarify,
+	out := inboxhttpapi.ClarifyContext{
+		Type: models.InboxItemTypeClarify, Status: run.Status, Clarify: clarify,
+		NodeContext: inboxhttpapi.NodeContext{
+			Nodes: graphNodesDTO(run.Graph, true), Edges: graphEdgesDTO(run.Graph),
+			Artifacts: inboxArtifactsDTO(arts), NodeExecutions: slimExecs,
+			NodeRuns: h.Inbox.NodeStatuses(runID),
+		},
 	}
 	// Authoritative busy/queue for GatesInbox refresh-resume (parity with runDetailDTO).
 	if h.Eng != nil {
-		projectReviewSessionsDTO(out, h.Eng, runID)
+		out.ReviewSessions = reviewSessionsPayload(h.Eng, runID)
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+func inboxArtifactsDTO(artifacts []artifactapi.Artifact) []gin.H {
+	out := make([]gin.H, 0, len(artifacts))
+	for _, artifact := range artifacts {
+		out = append(out, artifactMetaDTO(artifact))
+	}
+	return out
 }

@@ -4,24 +4,26 @@ import (
 	"context"
 	"net/http"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handlers) appPreviewReferenceScope(link *models.GateShareLink, sb models.Sandbox) (*models.SoloSession, bool) {
+func (h *Handlers) appPreviewReferenceScope(link *shareapi.Link, sb sandboxapi.PreviewBinding) (refapi.Scope, bool) {
 	if h.Solo == nil {
-		return nil, false
+		return refapi.Scope{}, false
 	}
-	if sb.Purpose == models.SandboxPurposeSolo {
-		row, err := h.Solo.Require(sb.ThreadID, link.CreatedBy)
+	if sb.Solo {
+		row, err := h.Solo.SessionRecord(sb.ThreadID, link.CreatedBy)
 		if err != nil {
-			return nil, false
+			return refapi.Scope{}, false
 		}
-		row.AgentName = "" // Anonymous lookups use public GitHub access.
-		return row, true
+		return refapi.Scope{SessionID: row.ID, UserID: row.UserID, Repos: row.Repos}, true
 	}
 	scope, ok := h.runReferenceScope("", link.RunID, link.NodeID)
 	if ok {
@@ -30,29 +32,30 @@ func (h *Handlers) appPreviewReferenceScope(link *models.GateShareLink, sb model
 	return scope, ok
 }
 
-func (h *Handlers) PublicAppPreviewReferences(c *gin.Context) {
+// PublicAppPreviewReferenceScope resolves the scope of a preview share's @
+// picker, which searches the public GitHub lane only.
+func (h *Handlers) PublicAppPreviewReferenceScope(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
+		c.Abort()
 		return
 	}
 	link, sb := h.publicAppShare(c)
 	if link == nil {
+		c.Abort()
 		return
 	}
-	q := referenceQuery(c)
 	scope, ok := h.appPreviewReferenceScope(link, sb)
-	if !ok || q.Lane != models.ReferenceSearchLaneGitHub {
+	if !ok || models.ReferenceSearchLane(c.Query("lane")) != models.ReferenceSearchLaneGitHub {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ReferenceScopeUnavailable, "reference scope unavailable", nil))
+		c.Abort()
 		return
 	}
-	res, err := h.Solo.SearchScopedReferences(c.Request.Context(), scope, q)
-	if err != nil {
+	useReferenceScope(c, scope, nil, func(c *gin.Context, err error) {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
-		return
-	}
-	c.JSON(http.StatusOK, res)
+	})
 }
 
-func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *models.GateShareLink, sb models.Sandbox, inputs []services.ReferenceInput) ([]models.MessageReference, error) {
+func (h *Handlers) prepareAppPreviewReferences(ctx context.Context, link *shareapi.Link, sb sandboxapi.PreviewBinding, inputs []refapi.ReferenceInput) ([]models.MessageReference, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}

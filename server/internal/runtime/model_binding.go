@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 type sandboxModelConnection struct {
@@ -31,18 +30,13 @@ type sandboxConfiguredModel struct {
 }
 
 const (
-	EnvACPBridgeModel    = "ACP_BRIDGE_MODEL"
-	EnvModelConnection   = "GRASP_MODEL_CONNECTION"
-	EnvModelAPIKey       = "GRASP_MODEL_API_KEY"
-	EnvModelCredentialID = "GRASP_MODEL_CREDENTIAL_ID"
-	// EnvModelConfigurationID freezes the selected group alongside the launch
-	// environment, so parked workflow sessions retain their original identity.
-	EnvModelConfigurationID = "GRASP_MODEL_CONFIGURATION_ID"
-	// EnvConfiguredModels is the ordered allow-list for interactive switching.
-	// Index 0 is the primary model and may be empty when the tool should choose.
-	EnvConfiguredModels = "GRASP_CONFIGURED_MODELS"
-	// EnvInitialChatModel pins only the first sandbox chat. Empty follows the primary.
-	EnvInitialChatModel = "GRASP_INITIAL_CHAT_MODEL"
+	EnvACPBridgeModel       = envauth.EnvACPBridgeModel
+	EnvModelConnection      = envauth.EnvModelConnection
+	EnvModelAPIKey          = envauth.EnvModelAPIKey
+	EnvModelCredentialID    = envauth.EnvModelCredentialID
+	EnvModelConfigurationID = envauth.EnvModelConfigurationID
+	EnvConfiguredModels     = envauth.EnvConfiguredModels
+	EnvInitialChatModel     = envauth.EnvInitialChatModel
 )
 
 // ModelBindingResolver resolves only selected, active references. The secret is
@@ -79,7 +73,7 @@ func ApplyModelBinding(env map[string]string, backend string, binding *modelrout
 		}
 		env[key] = resolved.Secret
 		env[EnvACPBridgeModel] = resolved.Binding.ModelID
-		if backend == string(models.AcpBackendOpenCode) {
+		if backend == string(modelrouting.BackendOpenCode) {
 			env["GRASP_OPENCODE_PROVIDER"] = "opencode"
 		}
 		applyConfigurationSite(env, backend, resolved.Binding.ToolSettings.Site)
@@ -89,7 +83,7 @@ func ApplyModelBinding(env map[string]string, backend string, binding *modelrout
 		}
 		c := resolved.Connection
 		var modelServiceTiers map[string][]string
-		if strings.TrimSpace(backend) == string(models.AcpBackendCodex) {
+		if strings.TrimSpace(backend) == string(modelrouting.BackendCodex) {
 			modelServiceTiers = modelrouting.ConnectionModelServiceTiers(*c)
 		}
 		config := sandboxModelConnection{
@@ -129,21 +123,24 @@ func applyConfigurationSite(env map[string]string, backend, site string) {
 		return
 	}
 	switch NormalizeBackend(backend) {
-	case models.AcpBackendCodeBuddy:
+	case modelrouting.BackendCodeBuddy:
 		// Staging runs on the public site; a manual staging Agent keeps it.
 		if site == string(codeBuddyRegionPublic) && strings.EqualFold(strings.TrimSpace(env[EnvCodeBuddyRegion]), string(codeBuddyRegionStaging)) {
 			return
 		}
 		env[EnvCodeBuddyRegion] = site
-	case models.AcpBackendTrae:
+	case modelrouting.BackendTrae:
 		env[EnvTraeRegion] = site
-	case models.AcpBackendKimiCode:
+	case modelrouting.BackendKimiCode:
 		env[EnvKimiCodeRegion] = site
+	case modelrouting.BackendUnset, modelrouting.BackendCursor, modelrouting.BackendClaudeCode,
+		modelrouting.BackendOpenCode, modelrouting.BackendCodex, modelrouting.BackendDeepSeekHarness:
+		// These tools have no configuration site override.
 	}
 }
 
 func primaryOpenCodeEffort(backend string, resolved modelrouting.Resolved) string {
-	if backend != string(models.AcpBackendOpenCode) {
+	if backend != string(modelrouting.BackendOpenCode) {
 		return ""
 	}
 	id := strings.TrimSpace(resolved.Binding.ModelID)
@@ -162,7 +159,7 @@ func configuredModelsJSON(resolved modelrouting.Resolved) (string, error) {
 	modelItem := func(id string) sandboxConfiguredModel {
 		id = strings.TrimSpace(id)
 		efforts := modelrouting.ReasoningEfforts(string(resolved.Backend), id, resolved.Connection)
-		if resolved.Backend == models.AcpBackendOpenCode {
+		if resolved.Backend == modelrouting.BackendOpenCode {
 			efforts = modelrouting.SessionEffortChoices(efforts, resolved.Binding.ToolSettings.ModelEfforts[id])
 		}
 		value := sandboxConfiguredModel{ID: id, Vendor: vendor, ReasoningEfforts: efforts, ServiceTiers: modelrouting.ServiceTiers(string(resolved.Backend), id, resolved.Connection)}
@@ -190,37 +187,16 @@ func configuredModelsJSON(resolved modelrouting.Resolved) (string, error) {
 	return string(data), nil
 }
 
-// ClearModelRoutingEnv removes only coding authentication and derived model
-// routing. It deliberately leaves repository, SSH, MCP and run coordinates.
-func ClearModelRoutingEnv(env map[string]string) {
-	for _, key := range ModelRoutingEnvKeys() {
-		delete(env, key)
-	}
-}
+// ClearModelRoutingEnv removes coding authentication and model routing values.
+func ClearModelRoutingEnv(env map[string]string) { envauth.ClearModelRoutingEnv(env) }
 
 // ModelRoutingEnvKeys lists tool authentication and model-derived variables.
-// Re-prime callers also clear these after a platform restart, when no previous
-// in-memory Spec remains to enumerate the old tool's injected credentials.
-func ModelRoutingEnvKeys() []string {
-	return []string{
-		envauth.EnvCursorAPIKey, envauth.EnvClaudeAPIKey, envauth.EnvCodeBuddyAPIKey,
-		envauth.EnvTraeAPIKey, envauth.EnvOpenCodeAPIKey, envauth.EnvCodexAuthFile, envauth.EnvDeepSeekAPIKey, envauth.EnvKimiCodeAPIKey,
-		"CURSOR_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CODEBUDDY_API_KEY",
-		"TRAECLI_PERSONAL_ACCESS_TOKEN", "OPENCODE_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "DEEPSEEK_API_KEY",
-		"ACP_CURSOR_API_KEY", "ACP_CLAUDE_API_KEY", "ACP_CODEBUDDY_API_KEY", "ACP_CODEX_API_KEY", "ACP_DEEPSEEK_API_KEY", "ACP_DEEPSEEK_HARNESS_API_KEY",
-		"KIMI_CODE_API_KEY", "ACP_KIMI_CODE_API_KEY",
-		EnvModelConnection, EnvModelAPIKey, EnvModelCredentialID, EnvModelConfigurationID, EnvACPBridgeModel, EnvConfiguredModels, EnvInitialChatModel, EnvACPBridgeServiceTier, "GRASP_OPENCODE_PROVIDER", "GRASP_OPENCODE_BASE_URL", "GRASP_OPENCODE_MODEL_VISION",
-		"ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
-		"ANTHROPIC_DEFAULT_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-		"CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_CCR",
-		"OPENAI_BASE_URL", "CODEBUDDY_BASE_URL", "CODEBUDDY_MODEL", "CODEBUDDY_SMALL_FAST_MODEL", "CODEBUDDY_BIG_SLOW_MODEL", "CODEBUDDY_CODE_SUBAGENT_MODEL", "CODEBUDDY_SUBAGENT_MODEL",
-	}
-}
+func ModelRoutingEnvKeys() []string { return envauth.ModelRoutingEnvKeys() }
 
 // PrepareBoundAuth keeps the existing platform login contract and delegates
 // explicit model connections to the in-sandbox adapter, which supports their
 // protocol-specific authentication without pretending they are platform keys.
-func PrepareBoundAuth(backend models.AcpBackend, env map[string]string, workDir string, sharedWorkDir ...string) (map[string]string, error) {
+func PrepareBoundAuth(backend modelrouting.Backend, env map[string]string, workDir string, sharedWorkDir ...string) (map[string]string, error) {
 	if env[EnvModelConnection] != "" {
 		if strings.TrimSpace(env[EnvModelAPIKey]) == "" {
 			return nil, fmt.Errorf("model connection credential is unavailable")
@@ -232,7 +208,7 @@ func PrepareBoundAuth(backend models.AcpBackend, env map[string]string, workDir 
 
 // InstallBoundCodexLoginFile installs platform login material only when that
 // source was selected. A Responses connection authenticates with its own key.
-func InstallBoundCodexLoginFile(backend models.AcpBackend, home, body string, env map[string]string) error {
+func InstallBoundCodexLoginFile(backend modelrouting.Backend, home, body string, env map[string]string) error {
 	if env[EnvModelConnection] != "" {
 		return nil
 	}

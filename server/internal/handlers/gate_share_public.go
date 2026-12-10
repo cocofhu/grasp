@@ -12,12 +12,12 @@ import (
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/gateshare"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/services"
-
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
@@ -36,11 +36,11 @@ type publicDecideBody struct {
 }
 
 type publicReplyBody struct {
-	Token       string                    `json:"token"`
-	Text        string                    `json:"text"`
-	Annotations []models.ReactAnnotation  `json:"annotations"`
-	Images      []models.PromptImage      `json:"images"`
-	References  []services.ReferenceInput `json:"references"`
+	Token       string                   `json:"token"`
+	Text        string                   `json:"text"`
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	Images      []models.PromptImage     `json:"images"`
+	References  []refapi.ReferenceInput  `json:"references"`
 	// Live is a Live variant request from the preview page; LiveCtx rides on
 	// a plain message while a Live session is open.
 	Live    *models.LiveEvent `json:"live"`
@@ -63,7 +63,7 @@ type publicQueueBody struct {
 // publicQueueRequest is one authorized edit of a share link's waiting queue.
 type publicQueueRequest struct {
 	publicQueueBody
-	lookup        *gateshare.LookupResult
+	lookup        *shareapi.Lookup
 	runID, nodeID string
 	lane          string
 }
@@ -84,7 +84,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.GateShare == nil || h.Eng == nil {
+	if h.ShareApprovals == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -93,8 +93,8 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st == models.ShareLinkStateNone {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
@@ -103,14 +103,14 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 	nonce := ""
 	if gateshare.WantPreviewNonce(silentPoll, issueNonce) {
 		var err error
-		nonce, err = h.GateShareNonces.Issue(lookup.Link.TokenHash)
+		nonce, err = h.GateShareNonces.Issue(c.Request.Context(), lookup.Link.TokenHash)
 		if err != nil {
 			writeLegacyError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.ShareNonceFailed, "The approval form could not be opened. Reload the page and try again", nil), "unavailable", nil)
 			return
 		}
 	}
 	kind := publicShareKind(lookup)
-	if st != models.ShareLinkStateActive {
+	if st != shareapi.StateActive {
 		out := gin.H{"status": st, "kind": kind}
 		if nonce != "" {
 			out["nonce"] = nonce
@@ -128,7 +128,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 		Structured: strings.TrimSpace(c.GetHeader(gateshare.HeaderKnownStructuredHash)),
 		Turns:      strings.TrimSpace(c.GetHeader(gateshare.HeaderKnownTurnsHash)),
 	}
-	if kind == models.ShareLinkKindReview {
+	if kind == shareapi.KindReview {
 		visual, structName, structContent := h.publicReviewArtifacts(lookup)
 		extras := h.publicReviewExtras(lookup, lane, visual, structName)
 		dto := gateshare.BuildReviewPreviewDTO(st, lookup, visual, structName, structContent, nonce, extras)
@@ -150,7 +150,7 @@ func (h *Handlers) PublicGateUpstream(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.GateShare == nil || h.Eng == nil {
+	if h.ShareApprovals == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -159,18 +159,18 @@ func (h *Handlers) PublicGateUpstream(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st == models.ShareLinkStateNone {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	if st != models.ShareLinkStateActive {
+	if st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": st})
 		return
 	}
 	kind := publicShareKind(lookup)
 	var structName string
-	if kind == models.ShareLinkKindReview {
+	if kind == shareapi.KindReview {
 		_, structName, _ = h.publicReviewArtifacts(lookup)
 	} else {
 		_, structName, _ = h.publicGateArtifacts(lookup)
@@ -178,10 +178,10 @@ func (h *Handlers) PublicGateUpstream(c *gin.Context) {
 	upName, upContent := h.publicUpstreamArtifact(lookup.Link.RunID, structName)
 	up := gateshare.SanitizeUpstream(upName, upContent)
 	if up == nil {
-		c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateActive, "upstream": nil})
+		c.JSON(http.StatusOK, gin.H{"status": shareapi.StateActive, "upstream": nil})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateActive, "upstream": up})
+	c.JSON(http.StatusOK, gin.H{"status": shareapi.StateActive, "upstream": up})
 }
 
 func (h *Handlers) PublicGateReply(c *gin.Context) {
@@ -189,7 +189,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.GateShare == nil || h.Eng == nil {
+	if h.ShareApprovals == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -211,8 +211,8 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return
 	}
@@ -224,11 +224,11 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	if !ok {
 		return
 	}
-	owner := h.publicTurnOwner(token, lane)
+	owner := h.publicTurnOwner(c.Request.Context(), token, lane)
 	kind := publicShareKind(lookup)
 	var refs []models.MessageReference
 	if len(body.References) > 0 {
-		user, allowed := h.ownerEmbedUser(token, lookup.Link.RunID, lookup.Link.NodeID)
+		user, allowed := h.ownerEmbedUser(c.Request.Context(), token, lookup.Link.RunID, lookup.Link.NodeID)
 		if !allowed || body.Live != nil {
 			writeLegacyError(c, apperr.New(http.StatusForbidden, apperr.ShareReferencesDenied, "This link does not allow references in this reply", nil), "reference_scope_unavailable", nil)
 			return
@@ -244,7 +244,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 			writePublicError(c, errPublicLiveDenied, nil)
 			return
 		}
-		if kind != models.ShareLinkKindReview {
+		if kind != shareapi.KindReview {
 			writePublicError(c, apperr.New(http.StatusBadRequest, apperr.LiveUnsupported, "this link does not support Live variants", nil), nil)
 			return
 		}
@@ -253,7 +253,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 			h.writePublicReactErr(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": models.ShareLinkKindReview, "live": publicLiveSession(sess)})
+		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": shareapi.KindReview, "live": publicLiveSession(sess)})
 		return
 	}
 	text := strings.TrimSpace(body.Text)
@@ -268,29 +268,29 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 		h.publicVisitorReply(c, lookup, lane, owner, text, body)
 		return
 	}
-	if kind == models.ShareLinkKindReview {
+	if kind == shareapi.KindReview {
 		allowLive := gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionLive)
 		if err := h.Eng.ReactReplyLiveCtxWithPermissionIDAs(owner, lookup.Link.RunID, lookup.Link.NodeID, body.ClientMessageID, text, body.Images, body.Annotations, body.LiveCtx, allowLive, refs...); err != nil {
 			h.writePublicReactErr(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": models.ShareLinkKindReview})
+		c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": shareapi.KindReview})
 		return
 	}
 	if err := h.Eng.GateReactReviseIDAs(owner, lookup.Link.RunID, lookup.Link.NodeID, body.ClientMessageID, text, body.Images, body.Annotations, refs...); err != nil {
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": models.ShareLinkKindHumanGate})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusAccepted, "kind": shareapi.KindHumanGate})
 }
 
-func (h *Handlers) publicVisitorReply(c *gin.Context, lookup *gateshare.LookupResult, lane, owner, text string, body publicReplyBody) {
+func (h *Handlers) publicVisitorReply(c *gin.Context, lookup *shareapi.Lookup, lane, owner, text string, body publicReplyBody) {
 	kind := publicShareKind(lookup)
 	t := engine.VisitorTarget{
 		LinkID: lookup.Link.ID, RunID: lookup.Link.RunID, Lane: lane, Owner: owner,
 		ProducerID: lookup.Link.NodeID, Source: string(models.ReviewTurnSourceNode), ClientMessageID: body.ClientMessageID,
 	}
-	if kind != models.ShareLinkKindReview {
+	if kind != shareapi.KindReview {
 		producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
 		if producerID == "" || !alive {
 			writePublicError(c, errPublicSessionCold, gin.H{"status": "cold"})
@@ -313,7 +313,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.GateShare == nil || h.Eng == nil {
+	if h.ShareApprovals == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -331,8 +331,8 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return
 	}
@@ -358,7 +358,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": kind})
 		return
 	}
-	if kind == models.ShareLinkKindReview {
+	if kind == shareapi.KindReview {
 		var err error
 		if lookup.Node != nil && lookup.Node.Caps.Clarify() {
 			err = h.Eng.CancelClarifyTurn(lookup.Link.RunID, lookup.Link.NodeID)
@@ -369,7 +369,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 			h.writePublicReactErr(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": models.ShareLinkKindReview})
+		c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": shareapi.KindReview})
 		return
 	}
 	producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
@@ -381,12 +381,12 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 		h.writePublicReactErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": models.ShareLinkKindHumanGate})
+	c.JSON(http.StatusOK, gin.H{"status": apiStatusOK, "kind": shareapi.KindHumanGate})
 }
 
-func (h *Handlers) publicShareQueueTarget(lookup *gateshare.LookupResult) (runID, nodeID string, err error) {
+func (h *Handlers) publicShareQueueTarget(lookup *shareapi.Lookup) (runID, nodeID string, err error) {
 	kind := publicShareKind(lookup)
-	if kind == models.ShareLinkKindReview {
+	if kind == shareapi.KindReview {
 		return lookup.Link.RunID, lookup.Link.NodeID, nil
 	}
 	producerID, alive := h.Eng.GateReactInfo(lookup.Link.RunID, lookup.Link.NodeID)
@@ -404,7 +404,7 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied *apperr.Error, 
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return req, false
 	}
-	if h.GateShare == nil || h.Eng == nil {
+	if h.ShareApprovals == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return req, false
 	}
@@ -421,8 +421,8 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied *apperr.Error, 
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return req, false
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return req, false
 	}
@@ -509,7 +509,7 @@ func (h *Handlers) writePublicReactErr(c *gin.Context, err error) {
 		return
 	}
 	if errors.Is(err, engine.ErrReactAlreadyDone) {
-		writePublicError(c, apperr.New(http.StatusOK, apperr.AlreadyDone, "session has already ended", nil), gin.H{"status": models.ShareLinkStateUsed})
+		writePublicError(c, apperr.New(http.StatusOK, apperr.AlreadyDone, "session has already ended", nil), gin.H{"status": shareapi.StateUsed})
 		return
 	}
 	writePublicOperationError(c, err, errPublicReactFailed, string(apperr.ReactFailed))
@@ -520,7 +520,7 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketDecide) {
 		return
 	}
-	if h.GateShare == nil || h.Eng == nil || h.GateShareNonces == nil {
+	if h.ShareApprovals == nil || h.Eng == nil || h.GateShareNonces == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -538,24 +538,24 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
 	if err != nil || lookup == nil {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	if st != models.ShareLinkStateActive && st != models.ShareLinkStateUsed {
+	if st != shareapi.StateActive && st != shareapi.StateUsed {
 		c.JSON(http.StatusOK, gin.H{"status": st})
 		return
 	}
 	// Enforce link preset before nonce CAS / ConsumeCAS so react_only cannot
 	// burn the one-shot token or advance the gate via direct decide.
-	if st == models.ShareLinkStateActive && !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionDecide) {
+	if st == shareapi.StateActive && !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionDecide) {
 		writePublicError(c, apperr.New(http.StatusForbidden, apperr.ShareDecisionDenied, "this link only allows ReAct replies", nil), nil)
 		return
 	}
 	kind := publicShareKind(lookup)
 	comment, name := "", ""
-	if kind != models.ShareLinkKindReview && st == models.ShareLinkStateActive {
+	if kind != shareapi.KindReview && st == shareapi.StateActive {
 		var ok bool
 		comment, ok = gateshare.ClampComment(body.Comment)
 		if !ok {
@@ -572,24 +572,24 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 			return
 		}
 	}
-	if !h.GateShareNonces.Consume(lookup.Link.TokenHash, strings.TrimSpace(body.Nonce)) {
+	if !h.GateShareNonces.Consume(c.Request.Context(), lookup.Link.TokenHash, strings.TrimSpace(body.Nonce)) {
 		writePublicError(c, errPublicNonce, nil)
 		return
 	}
-	lane, _ := h.publicLane(token, lookup, c.GetHeader(headerShareVisitor))
-	if kind == models.ShareLinkKindReview {
+	lane, _ := h.publicLane(c.Request.Context(), token, lookup, c.GetHeader(headerShareVisitor))
+	if kind == shareapi.KindReview {
 		h.publicReviewDecide(c, lookup, token, lane, strings.TrimSpace(body.Action), body.AbortRunning)
 		return
 	}
 	action := strings.TrimSpace(body.Action)
-	res, err := h.Eng.ResumeGateExternal(h.GateShare, token, action, comment, name)
+	res, err := h.Eng.ResumeGateExternal(h.ShareApprovals, token, action, comment, name)
 	if err != nil {
 		if errors.Is(err, gateshare.ErrAuditRequired) || errors.Is(err, gateshare.ErrCommentRequired) || errors.Is(err, gateshare.ErrNameRequired) {
 			writePublicError(c, errPublicAuditMissing, nil)
 			return
 		}
 		if errors.Is(err, gateshare.ErrActionConflict) && res != nil {
-			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": models.ShareLinkStateUsed, "action": res.Action})
+			writeLegacyError(c, apperr.New(http.StatusConflict, apperr.ShareDecisionConflict, "This link has already been used for a different decision", nil), "conflict", gin.H{"status": shareapi.StateUsed, "action": res.Action})
 			return
 		}
 		if errors.Is(err, gateshare.ErrNotActive) && res != nil {
@@ -609,11 +609,10 @@ func (h *Handlers) PublicGateDecide(c *gin.Context) {
 	}
 	if res.Link != nil {
 		if !res.AlreadyProcessed {
-			h.GateShare.RecordUsedLane(res.Link.ID, lane)
+			h.ShareApprovals.RecordUsedLane(c.Request.Context(), res.Link.ID, lane)
 			go h.Eng.RetireVisitorLanesForLink(res.Link.ID)
 		}
-		h.GateShare.RecordUseAudit(
-			res.Link.RunID, res.Link.NodeID, res.Action, name,
+		h.ShareApprovals.RecordUseAudit(c.Request.Context(), res.Link.RunID, res.Link.NodeID, res.Action, name,
 			gateshare.MaskIP(c.ClientIP()), gateshare.SummarizeUA(c.Request.UserAgent()),
 			res.Link.CreatedAt, res.Link.ExpiresAt, res.Link.RevokedAt, res.Link.UsedAt,
 		)
@@ -637,27 +636,27 @@ func (h *Handlers) PublicGateApprovalPage(c *gin.Context) {
 	c.Data(http.StatusOK, "text/html; charset=utf-8", b)
 }
 
-func publicShareStatus(state models.ShareLinkState) string {
-	if state == models.ShareLinkStateUnset {
+func publicShareStatus(state shareapi.LinkState) string {
+	if state == shareapi.StateUnset {
 		return "invalid"
 	}
 	return string(state)
 }
 
-func publicShareKind(lookup *gateshare.LookupResult) models.ShareLinkKind {
+func publicShareKind(lookup *shareapi.Lookup) shareapi.LinkKind {
 	if lookup == nil {
-		return models.ShareLinkKindHumanGate
+		return shareapi.KindHumanGate
 	}
-	if models.ShareLinkKind(strings.TrimSpace(string(lookup.Kind))) == models.ShareLinkKindReview {
-		return models.ShareLinkKindReview
+	if shareapi.LinkKind(strings.TrimSpace(string(lookup.Kind))) == shareapi.KindReview {
+		return shareapi.KindReview
 	}
-	if models.ShareLinkKind(strings.TrimSpace(string(lookup.Link.Kind))) == models.ShareLinkKindReview {
-		return models.ShareLinkKindReview
+	if shareapi.LinkKind(strings.TrimSpace(string(lookup.Link.Kind))) == shareapi.KindReview {
+		return shareapi.KindReview
 	}
-	return models.ShareLinkKindHumanGate
+	return shareapi.KindHumanGate
 }
 
-func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupResult, token, lane, action string, abortRunning bool) {
+func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *shareapi.Lookup, token, lane, action string, abortRunning bool) {
 	if action == "" {
 		action = "confirm"
 	}
@@ -665,7 +664,7 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 		writePublicError(c, errPublicUnsupportedAction, nil)
 		return
 	}
-	res, err := h.Eng.ResumeReviewExternalOpts(h.GateShare, token, action, abortRunning)
+	res, err := h.Eng.ResumeReviewExternalOpts(h.ShareApprovals, token, action, abortRunning)
 	if err != nil {
 		if errors.Is(err, engine.ErrSandboxBusy) {
 			writeReactReplyError(c, err)
@@ -700,23 +699,22 @@ func (h *Handlers) publicReviewDecide(c *gin.Context, lookup *gateshare.LookupRe
 	}
 	if res.Link != nil {
 		if !res.AlreadyProcessed {
-			h.GateShare.RecordUsedLane(res.Link.ID, lane)
+			h.ShareApprovals.RecordUsedLane(c.Request.Context(), res.Link.ID, lane)
 			go h.Eng.RetireVisitorLanesForLink(res.Link.ID)
 		}
-		h.GateShare.RecordUseAudit(
-			res.Link.RunID, res.Link.NodeID, res.Action, "",
+		h.ShareApprovals.RecordUseAudit(c.Request.Context(), res.Link.RunID, res.Link.NodeID, res.Action, "",
 			gateshare.MaskIP(c.ClientIP()), gateshare.SummarizeUA(c.Request.UserAgent()),
 			res.Link.CreatedAt, res.Link.ExpiresAt, res.Link.RevokedAt, res.Link.UsedAt,
 		)
 	}
-	out := gin.H{"status": res.Status, "action": res.Action, "kind": models.ShareLinkKindReview}
+	out := gin.H{"status": res.Status, "action": res.Action, "kind": shareapi.KindReview}
 	if res.AlreadyProcessed {
 		out["alreadyProcessed"] = true
 	}
 	c.JSON(http.StatusOK, out)
 }
 
-func (h *Handlers) publicReviewArtifacts(lookup *gateshare.LookupResult) (visualHTML, structName, structContent string) {
+func (h *Handlers) publicReviewArtifacts(lookup *shareapi.Lookup) (visualHTML, structName, structContent string) {
 	if lookup == nil || h.Arts == nil || lookup.Node == nil {
 		return "", "", ""
 	}
@@ -725,7 +723,7 @@ func (h *Handlers) publicReviewArtifacts(lookup *gateshare.LookupResult) (visual
 		if name == "" {
 			continue
 		}
-		a, ok := h.Arts.GetRecord(lookup.Link.RunID, name)
+		a, ok := h.Arts.GetRecord(context.Background(), lookup.Link.RunID, name)
 		if !ok || a.PrivateFile {
 			continue
 		}
@@ -737,7 +735,7 @@ func (h *Handlers) publicReviewArtifacts(lookup *gateshare.LookupResult) (visual
 	return "", "", ""
 }
 
-func (h *Handlers) publicReviewExtras(lookup *gateshare.LookupResult, lane, visualHTML, structName string) gateshare.PreviewExtras {
+func (h *Handlers) publicReviewExtras(lookup *shareapi.Lookup, lane, visualHTML, structName string) gateshare.PreviewExtras {
 	ex := gateshare.PreviewExtras{}
 	if lookup == nil {
 		return ex
@@ -766,7 +764,7 @@ func (h *Handlers) publicReviewExtras(lookup *gateshare.LookupResult, lane, visu
 	return ex
 }
 
-func (h *Handlers) publicGateExtras(lookup *gateshare.LookupResult, lane, visualHTML, structName string) gateshare.PreviewExtras {
+func (h *Handlers) publicGateExtras(lookup *shareapi.Lookup, lane, visualHTML, structName string) gateshare.PreviewExtras {
 	ex := gateshare.PreviewExtras{}
 	if lookup == nil {
 		return ex
@@ -798,7 +796,7 @@ func (h *Handlers) publicGateExtras(lookup *gateshare.LookupResult, lane, visual
 	return ex
 }
 
-func (h *Handlers) publicGateProducerID(lookup *gateshare.LookupResult) string {
+func (h *Handlers) publicGateProducerID(lookup *shareapi.Lookup) string {
 	if lookup == nil || lookup.Node == nil {
 		return ""
 	}
@@ -809,11 +807,11 @@ func (h *Handlers) publicGateProducerID(lookup *gateshare.LookupResult) string {
 	return ""
 }
 
-func (h *Handlers) publicDialogueProducerID(lookup *gateshare.LookupResult) string {
+func (h *Handlers) publicDialogueProducerID(lookup *shareapi.Lookup) string {
 	if lookup == nil {
 		return ""
 	}
-	if publicShareKind(lookup) == models.ShareLinkKindReview {
+	if publicShareKind(lookup) == shareapi.KindReview {
 		return strings.TrimSpace(lookup.Link.NodeID)
 	}
 	if h.Eng != nil {
@@ -839,12 +837,7 @@ func (h *Handlers) publicConversation(runID, nodeID string) *models.ReactConvers
 	if h.Runs == nil || strings.TrimSpace(runID) == "" || strings.TrimSpace(nodeID) == "" {
 		return nil
 	}
-	var conv models.ReactConversation
-	if err := h.Runs.DB().Where("run_id = ? AND node_id = ?", runID, nodeID).
-		Order("iteration desc, id desc").First(&conv).Error; err != nil {
-		return nil
-	}
-	return &conv
+	return h.Runs.LatestNodeConversation(runID, nodeID)
 }
 
 func (h *Handlers) publicUpstreamArtifact(runID, primaryName string) (name, content string) {
@@ -855,14 +848,14 @@ func (h *Handlers) publicUpstreamArtifact(runID, primaryName string) (name, cont
 	if strings.EqualFold(strings.TrimSpace(primaryName), upstreamName) {
 		return "", ""
 	}
-	a, ok := h.Arts.GetRecord(runID, upstreamName)
+	a, ok := h.Arts.GetRecord(context.Background(), runID, upstreamName)
 	if !ok || a.PrivateFile || strings.TrimSpace(a.Content) == "" {
 		return "", ""
 	}
 	return upstreamName, a.Content
 }
 
-func (h *Handlers) publicGateArtifacts(lookup *gateshare.LookupResult) (visualHTML, structName, structContent string) {
+func (h *Handlers) publicGateArtifacts(lookup *shareapi.Lookup) (visualHTML, structName, structContent string) {
 	if lookup == nil || h.Arts == nil || h.Eng == nil {
 		return "", "", ""
 	}
@@ -874,7 +867,7 @@ func (h *Handlers) publicGateArtifacts(lookup *gateshare.LookupResult) (visualHT
 		return "", "", ""
 	}
 	for _, it := range items {
-		a, ok := h.Arts.GetRecord(lookup.Link.RunID, it.Name)
+		a, ok := h.Arts.GetRecord(context.Background(), lookup.Link.RunID, it.Name)
 		if !ok || a.PrivateFile {
 			continue
 		}

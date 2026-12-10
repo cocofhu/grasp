@@ -1,7 +1,6 @@
 package database
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,10 +8,8 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 type schemaBaseline struct {
@@ -30,7 +27,7 @@ func schemaReady(db *gorm.DB) (bool, error) {
 	return count == 1, err
 }
 
-func initializeSchema(db *gorm.DB, freshDirs []string) error {
+func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
 	ready, err := schemaReady(db)
 	if err != nil {
 		return err
@@ -56,7 +53,7 @@ func initializeSchema(db *gorm.DB, freshDirs []string) error {
 	}
 	// MySQL may leave a partially created schema if its connection dies during
 	// DDL. The baseline table is created first and sealed only after all seeds.
-	if err := db.AutoMigrate(models.AllModels()...); err != nil {
+	if err := db.AutoMigrate(s.tables...); err != nil {
 		return fmt.Errorf("apply Grasp schema: %w", err)
 	}
 	if ready {
@@ -65,8 +62,7 @@ func initializeSchema(db *gorm.DB, freshDirs []string) error {
 	if err := ensureWorkspace(db); err != nil {
 		return err
 	}
-	state := models.Installation{ID: models.InstallationRowID, Identity: strings.ToLower(rand.Text())}
-	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&state).Error; err != nil {
+	if err := s.afterWorkspace(db); err != nil {
 		return err
 	}
 	return db.Create(baseline).Error

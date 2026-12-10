@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -76,7 +77,7 @@ func TestArtifactContentReturnsETag(t *testing.T) {
 	hn := newHarness(t)
 	seedArtifactOwner(t, hn.db, "run-et")
 	content := `{"summary":"x"}`
-	if _, err := hn.h.Arts.Save("run-et", "node", mcp.ResearchArtifactName, "json", content); err != nil {
+	if _, err := hn.h.Arts.Save(context.Background(), "run-et", "node", mcp.ResearchArtifactName, "json", content); err != nil {
 		t.Fatal(err)
 	}
 	var art models.Artifact
@@ -98,10 +99,10 @@ func TestArtifactContentReturnsETag(t *testing.T) {
 func TestArtifactVersionListAndContent(t *testing.T) {
 	hn := newHarness(t)
 	seedArtifactOwner(t, hn.db, "run-ver")
-	if _, err := hn.h.Arts.Save("run-ver", "node", mcp.ResearchArtifactName, "json", `{"v":1}`); err != nil {
+	if _, err := hn.h.Arts.Save(context.Background(), "run-ver", "node", mcp.ResearchArtifactName, "json", `{"v":1}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.h.Arts.Save("run-ver", "node", mcp.ResearchArtifactName, "json", `{"v":2}`); err != nil {
+	if _, err := hn.h.Arts.Save(context.Background(), "run-ver", "node", mcp.ResearchArtifactName, "json", `{"v":2}`); err != nil {
 		t.Fatal(err)
 	}
 	var art models.Artifact

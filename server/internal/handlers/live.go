@@ -5,9 +5,11 @@ import (
 	"net/http"
 	"strings"
 
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/gateshare"
-	"github.com/cocofhu/grasp/internal/models"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,14 +23,14 @@ func (h *Handlers) LiveSessions(c *gin.Context) {
 func liveSessionsBody(h *Handlers, runID, nodeID string) gin.H {
 	sessions := h.Eng.LiveSessions(runID, nodeID, false)
 	if sessions == nil {
-		sessions = []models.LiveSession{}
+		sessions = []previewapi.Session{}
 	}
 	return gin.H{"enabled": h.Eng.LiveEnabled(runID, nodeID), "sessions": sessions}
 }
 
 // publicLiveSession strips run ids and owners from a session for share-link
 // and drawer viewers (same fields as the public live frame).
-func publicLiveSession(s *models.LiveSession) map[string]any {
+func publicLiveSession(s *previewapi.Session) map[string]any {
 	if s == nil {
 		return nil
 	}
@@ -51,13 +53,13 @@ func publicLiveSessionsBody(h *Handlers, runID, nodeID string) gin.H {
 			out = append(out, m)
 		}
 	}
-	return gin.H{"status": models.ShareLinkStateActive, "enabled": h.Eng.LiveEnabled(runID, nodeID), "sessions": out}
+	return gin.H{"status": shareapi.StateActive, "enabled": h.Eng.LiveEnabled(runID, nodeID), "sessions": out}
 }
 
 // publicLiveLookup resolves an active review share/embed credential with
 // reply permission, writing the error response itself when it fails.
-func (h *Handlers) publicLiveLookup(c *gin.Context, token string) (*gateshare.LookupResult, bool) {
-	if h.GateShare == nil || h.Eng == nil {
+func (h *Handlers) publicLiveLookup(c *gin.Context, token string) (*shareapi.Lookup, bool) {
+	if h.ShareApprovals == nil || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.LiveUnavailable, "Live variants are unavailable", nil), "unavailable", nil)
 		return nil, false
 	}
@@ -66,13 +68,13 @@ func (h *Handlers) publicLiveLookup(c *gin.Context, token string) (*gateshare.Lo
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return nil, false
 	}
-	lookup, st, err := h.GateShare.LookupByToken(token)
-	if err != nil || lookup == nil || st != models.ShareLinkStateActive {
+	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	if err != nil || lookup == nil || st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return nil, false
 	}
-	if publicShareKind(lookup) != models.ShareLinkKindReview {
-		c.JSON(http.StatusOK, gin.H{"status": models.ShareLinkStateActive, "enabled": false, "sessions": []models.LiveSession{}})
+	if publicShareKind(lookup) != shareapi.KindReview {
+		c.JSON(http.StatusOK, gin.H{"status": shareapi.StateActive, "enabled": false, "sessions": []previewapi.Session{}})
 		return nil, false
 	}
 	return lookup, true
@@ -118,7 +120,7 @@ func (h *Handlers) PublicLiveDiscardAll(c *gin.Context) {
 	if !ok {
 		return
 	}
-	n, err := h.Eng.DiscardAllLiveAs(h.publicTurnOwner(body.Token, lane), lookup.Link.RunID, lookup.Link.NodeID)
+	n, err := h.Eng.DiscardAllLiveAs(h.publicTurnOwner(c.Request.Context(), body.Token, lane), lookup.Link.RunID, lookup.Link.NodeID)
 	if err != nil {
 		h.writePublicReactErr(c, err)
 		return

@@ -4,12 +4,16 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
+	"github.com/cocofhu/grasp/internal/tokenledger/internal/store"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
-func sumRows(rows []models.TokenUsageEvent) int64 {
+func sumRows(rows []store.TokenUsageEvent) int64 {
 	var n int64
 	for _, r := range rows {
 		n += r.Total()
@@ -18,7 +22,7 @@ func sumRows(rows []models.TokenUsageEvent) int64 {
 }
 
 func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
-	rows := tokenledger.Rows(tokenledger.Entry{
+	rows := app.Rows(ledgertest.Entry{
 		Source: models.TokenLedgerSourceWorkflow,
 		Usage:  &models.TokenUsage{InputTokens: 100, OutputTokens: 40},
 		ByModel: models.TokenUsageByModel{
@@ -42,21 +46,21 @@ func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
 }
 
 func TestRowsLegacyFlatUsageAndExplicitZero(t *testing.T) {
-	rows := tokenledger.Rows(tokenledger.Entry{Usage: &models.TokenUsage{InputTokens: 5}})
+	rows := app.Rows(ledgertest.Entry{Usage: &models.TokenUsage{InputTokens: 5}})
 	if len(rows) != 1 || rows[0].ModelKey != models.TokenUsageModelUnknown || rows[0].Total() != 5 {
 		t.Fatalf("legacy rows=%+v", rows)
 	}
-	zero := tokenledger.Rows(tokenledger.Entry{Usage: &models.TokenUsage{}})
+	zero := app.Rows(ledgertest.Entry{Usage: &models.TokenUsage{}})
 	if len(zero) != 1 || zero[0].Total() != 0 {
 		t.Fatalf("explicit zero should keep one marker row, got %+v", zero)
 	}
-	if got := tokenledger.Rows(tokenledger.Entry{}); len(got) != 0 {
+	if got := app.Rows(ledgertest.Entry{}); len(got) != 0 {
 		t.Fatalf("nil usage should produce no rows, got %+v", got)
 	}
 }
 
 func TestRecordResolvesRunWorkflowAndWorkspace(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_record.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_record.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,15 +70,15 @@ func TestRecordResolvesRunWorkflowAndWorkspace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(&models.WorkflowDef{ID: "wf1", Name: "main", Version: 1})
+	must(&workflowtest.Definition{ID: "wf1", Name: "main", Version: 1})
 	must(&models.Run{ID: "r1", WorkflowID: "wf1", WorkflowName: "main", Title: "Run One", Status: "running"})
 
-	tokenledger.Record(db, tokenledger.Entry{
+	ledgertest.Record(db, ledgertest.Entry{
 		Source: models.TokenLedgerSourceWorkflow, RunID: "r1", NodeID: "n1", NodeType: "agent",
 		Status: models.TokenLedgerStatusFailed,
 		Usage:  &models.TokenUsage{InputTokens: 10, OutputTokens: 2},
 	})
-	var rows []models.TokenUsageEvent
+	var rows []store.TokenUsageEvent
 	if err := db.Find(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -91,13 +95,13 @@ func TestRecordResolvesRunWorkflowAndWorkspace(t *testing.T) {
 }
 
 func TestRecordThreadEvent(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_thread.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_thread.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokenledger.Record(db, tokenledger.Entry{Source: models.TokenLedgerSourceSolo, ThreadID: "th1",
+	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceSolo, ThreadID: "th1",
 		Status: models.TokenLedgerStatusCancelled, Usage: &models.TokenUsage{OutputTokens: 9}})
-	var r models.TokenUsageEvent
+	var r store.TokenUsageEvent
 	if err := db.First(&r).Error; err != nil {
 		t.Fatal(err)
 	}

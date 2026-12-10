@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -41,7 +42,7 @@ func TestSaveGateArtifactHTTP(t *testing.T) {
 		UpstreamNodeID: "research", UpstreamIteration: 1,
 		Actions: []models.GateAction{{ID: "approve", Label: "批准"}},
 	})
-	if _, err := h.h.Arts.Save(runID, "research", mcp.ResearchArtifactName, "json", researchJSON); err != nil {
+	if _, err := h.h.Arts.Save(context.Background(), runID, "research", mcp.ResearchArtifactName, "json", researchJSON); err != nil {
 		t.Fatal(err)
 	}
 
@@ -57,6 +58,7 @@ func TestSaveGateArtifactHTTP(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &listBody); err != nil || len(listBody.Items) != 1 {
 		t.Fatalf("list body: %s err=%v", list.Body.String(), err)
 	}
+	requireArtifactContract(t, list, "gate_primary", http.StatusOK)
 
 	updated := `{"summary":"http-edited","findings":[{"title":"f1","detail":"d2"}]}`
 	w := h.do(http.MethodPut, "/api/runs/"+runID+"/nodes/gate/artifacts/research.json", map[string]any{
@@ -76,13 +78,14 @@ func TestSaveGateArtifactHTTP(t *testing.T) {
 	if saved.Content == "" || !strings.Contains(saved.Content, "http-edited") {
 		t.Fatalf("save response missing normalized content: %s", w.Body.String())
 	}
-	content, ok := h.h.Arts.Get(runID, mcp.ResearchArtifactName)
+	content, ok := h.h.Arts.Get(context.Background(), runID, mcp.ResearchArtifactName)
 	if !ok || content == "" || content == researchJSON {
 		t.Fatalf("artifact not updated: ok=%v", ok)
 	}
 	if content != saved.Content {
 		t.Fatalf("response content != store: resp=%q store=%q", saved.Content, content)
 	}
+	requireArtifactWriteContract(t, h, w, "gate_write", runID, mcp.ResearchArtifactName)
 
 	// Non-primary rejected
 	bad := h.do(http.MethodPut, "/api/runs/"+runID+"/nodes/gate/artifacts/secret.md", map[string]any{
@@ -91,6 +94,7 @@ func TestSaveGateArtifactHTTP(t *testing.T) {
 	if bad.Code != 400 {
 		t.Fatalf("non-primary want 400, got %d", bad.Code)
 	}
+	requireArtifactContract(t, bad, "gate_non_primary", http.StatusBadRequest)
 }
 
 func TestSaveAnnotationArtifactHTTP(t *testing.T) {
@@ -144,10 +148,11 @@ func TestSaveAnnotationArtifactHTTP(t *testing.T) {
 	if !strings.Contains(saved.Content, "仅改标中区域") || !strings.Contains(saved.Content, "h1.title") {
 		t.Fatalf("content=%s", saved.Content)
 	}
-	content, ok := h.h.Arts.Get(runID, "preview_annotations.json")
+	content, ok := h.h.Arts.Get(context.Background(), runID, "preview_annotations.json")
 	if !ok || content == "" {
 		t.Fatal("artifact missing in store")
 	}
+	requireArtifactWriteContract(t, h, w, "annotations_write", runID, "preview_annotations.json")
 
 	// Empty annotations clears delivery (f4 dirty invalidate).
 	cleared := h.do(http.MethodPut, "/api/runs/"+runID+"/nodes/gate/annotation-artifact", map[string]any{
@@ -166,4 +171,5 @@ func TestSaveAnnotationArtifactHTTP(t *testing.T) {
 	if !clearBody.Cleared || !strings.Contains(clearBody.Content, `"status": "cleared"`) {
 		t.Fatalf("clear body=%+v", clearBody)
 	}
+	requireArtifactWriteContract(t, h, cleared, "annotations_clear", runID, "preview_annotations.json")
 }

@@ -1,12 +1,13 @@
 package engine
 
 import (
-	"fmt"
-	"strings"
+	"context"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
+	nodeapi "github.com/cocofhu/grasp/internal/nodereg/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 
@@ -65,26 +66,54 @@ func (e *Engine) executeNode(c *execCtx, node *models.Node) nodeOutcome {
 		return nodeOutcome{status: models.NodeRunStatusFailed, err: msg, outputMd: msg}
 	}
 
-	spec, ok := nodereg.Get(node.Type)
+	provider, ok := nodereg.Lookup(node.Type)
 	if !ok {
 		return execFailed(c, node, prompts.NodeUnknownType, prompts.Args{"Type": node.Type})
 	}
-	switch spec.Exec {
-	case nodereg.ExecInput:
-		return e.execInput(c, node)
-	case nodereg.ExecOutput:
-		return e.execOutput(c, node)
-	case nodereg.ExecSetVar:
-		return e.execSetVar(c, node)
-	case nodereg.ExecBranch:
-		return e.execBranch(c, node)
-	case nodereg.ExecAgent:
-		return e.execAgent(c, node)
-	case nodereg.ExecHumanGate:
-		return e.execGate(c, node)
-	default:
+	if provider.Execute == nil {
 		return execFailed(c, node, prompts.NodeNoExecutor, prompts.Args{"Type": node.Type})
 	}
+	return e.executeRegisteredNode(context.Background(), c, node, provider)
+}
+
+func (e *Engine) executeRegisteredNode(ctx context.Context, c *execCtx, node *models.Node, provider nodeapi.Provider) nodeOutcome {
+	var outcome nodeOutcome
+	var gateIteration int
+	provider.Execute(ctx, nodeapi.Visit{
+		Language: func(context.Context) lang.Tag { return c.graph.LanguageOf(node) },
+		Config:   node.Config,
+		Vars:     c.vars,
+		Complete: func(_ context.Context, result nodeapi.Result) {
+			status := models.NodeRunStatusCompleted
+			if result.Paused {
+				status = models.NodeRunStatusPaused
+			}
+			outcome = nodeOutcome{status: status, outputMd: result.Markdown, outputs: result.Outputs, handle: result.Outlet}
+		},
+		Evaluate: func(_ context.Context, expr string) (any, error) {
+			return evalExpr(expr, e.evalContext(c, nil))
+		},
+		Assign: func(_ context.Context, name string, value any) {
+			c.setVar(name, value)
+			e.persistVar(c.run.ID, name, value)
+		},
+		Guards: func(context.Context) func(string) bool {
+			eval := e.evalContext(c, nil)
+			return func(expr string) bool { return guardPasses(expr, eval) }
+		},
+		OutputCard: func(_ context.Context, index int, template string) (map[string]any, bool) {
+			return e.buildOutputCard(c, index, template)
+		},
+		Gate: nodeapi.GateVisit{
+			Lookup: func(context.Context) (bool, error) {
+				gateIteration = c.iter[node.ID]
+				return e.lookupGateVisit(c, node, gateIteration)
+			},
+			Create: func(context.Context) { e.createGateVisit(c, node, gateIteration) },
+		},
+		Agent: e.agentNodeVisit(c, node, &outcome),
+	})
+	return outcome
 }
 
 // execFailed is the outcome of a node that could not run at all.
@@ -92,63 +121,4 @@ func execFailed(c *execCtx, node *models.Node, reason prompts.Key, args prompts.
 	l := c.graph.LanguageOf(node)
 	msg := prompts.Text(l, reason, args)
 	return nodeOutcome{status: models.NodeRunStatusFailed, err: msg, outputMd: prompts.Text(l, prompts.NodeExecFailed, prompts.Args{"Error": msg})}
-}
-
-func (e *Engine) execInput(c *execCtx, node *models.Node) nodeOutcome {
-	out := map[string]any{"validated": true}
-	for k, v := range c.vars {
-		out[k] = v
-	}
-	return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeInputValidated, nil), outputs: out}
-}
-
-func (e *Engine) execSetVar(c *execCtx, node *models.Node) nodeOutcome {
-	assignments, _ := node.Config["assignments"].([]any)
-	for _, a := range assignments {
-		m, ok := a.(map[string]any)
-		if !ok {
-			continue
-		}
-		name, _ := m["var"].(string)
-		expr, _ := m["expr"].(string)
-		if name == "" {
-			continue
-		}
-		v, err := evalExpr(expr, e.evalContext(c, nil))
-		if err != nil {
-			v = expr
-		}
-		c.setVar(name, v)
-		e.persistVar(c.run.ID, name, v)
-	}
-	snap := map[string]any{}
-	for k, v := range c.vars {
-		snap[k] = v
-	}
-	return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeVarsAssigned, prompts.Args{"Vars": fmt.Sprint(snap)}), outputs: map[string]any{"vars": snap}}
-}
-
-// branchElse is the handle a branch leaves through when no case matches.
-const branchElse = "else"
-
-// execBranch picks the first case whose when-guard passes and leaves through
-// the edge whose sourceHandle is that case's id ("else" when none match).
-func (e *Engine) execBranch(c *execCtx, node *models.Node) nodeOutcome {
-	cases, _ := node.Config["cases"].([]any)
-	ec := e.evalContext(c, nil)
-	for i, ci := range cases {
-		m, ok := ci.(map[string]any)
-		if !ok {
-			continue
-		}
-		id := strings.TrimSpace(str(m["id"]))
-		when, _ := m["when"].(string)
-		if id != "" && guardPasses(when, ec) {
-			return nodeOutcome{status: models.NodeRunStatusCompleted,
-				outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchMatched, prompts.Args{"N": i + 1, "Case": id}),
-				outputs:  map[string]any{"matched": id}, handle: id}
-		}
-	}
-	return nodeOutcome{status: models.NodeRunStatusCompleted, outputMd: prompts.Text(c.graph.LanguageOf(node), prompts.NodeBranchElse, nil),
-		outputs: map[string]any{"matched": branchElse}, handle: branchElse}
 }

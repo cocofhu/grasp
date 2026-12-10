@@ -51,7 +51,7 @@ export type ClarifyFollowProcess = {
 
 <script setup lang="ts">
 import SlashCommandMenu from '@/components/chat/SlashCommandMenu.vue'
-import WorkspaceChangesEntry from '@/components/changes/WorkspaceChangesEntry.vue'
+import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
 import AttachmentDropZone from '@/components/chat/AttachmentDropZone.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
 import ChatAttachmentDetails from '@/components/chat/ChatAttachmentDetails.vue'
@@ -84,6 +84,7 @@ import LiveVariantCard from './LiveVariantCard.vue'
 import PendingSendQueuePanel from './PendingSendQueuePanel.vue'
 import ChatMessageRail from '@/components/chat/ChatMessageRail.vue'
 import { lastMessageText } from '@/lib/chat/messagePreview'
+import type { ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import { createClarifyChatAnchors, priorRailItems, revealRailTarget } from './clarifyChatAnchors'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { choiceEchoRows } from '@/lib/inbox/clarifyDemo'
@@ -564,6 +565,14 @@ const confirmBusy = computed(() => validating.value || props.handoff?.phase === 
 const latestChangeTurn = computed(() => displayTurns.value.filter(turn => turn.role === 'agent' && !turn.streaming && !!turn.turnId).at(-1)?.turnId)
 /** Existing observe bar: run-live observe, or this chat following an auto node. */
 const observeComposer = computed(() => !!props.observe || props.followTail?.kind === 'auto')
+const turnToolbar = computed<ConversationToolbarContext>(() => ({
+  surface: 'clarify',
+  workspace: props.showWorkspaceChanges && latestChangeTurn.value && !observeComposer.value ? {
+    target: {
+      kind: 'run', id: props.runId, nodeId: props.nodeId, iteration: props.iteration || 1, turnId: latestChangeTurn.value,
+    },
+  } : undefined,
+}))
 const showModelSelect = computed(() => visitModelSelectVisible({
   modelSwitch: props.modelSwitch,
   observe: props.observe,
@@ -1465,10 +1474,7 @@ function humanLiveCardLoading(live: NonNullable<ClarifyTurn['live']>, i: number)
     </div>
     <!-- Hot path: shrink-0 so confirm-flow stays inside fixed-height sidebar (plan g1.1). -->
     <AttachmentDropZone v-else class="shrink-0 border-t border-line p-3" data-testid="clarify-hot-actions" :disabled="composerInputLocked" :accept-reference="dropReference" @files="addFiles">
-      <WorkspaceChangesEntry
-        v-if="showWorkspaceChanges && latestChangeTurn && !observeComposer"
-        :target="{ kind: 'run', id: runId, nodeId, iteration: iteration || 1, turnId: latestChangeTurn }"
-      />
+      <ConversationToolbarWidgets :context="turnToolbar" />
       <!-- pending-send queue panel: clarify + review -->
       <PendingSendQueuePanel
         :items="queued"

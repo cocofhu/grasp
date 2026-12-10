@@ -6,11 +6,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -20,7 +31,7 @@ import (
 func setupEngineGraphP(t *testing.T, g models.Graph) (*Engine, *gorm.DB, *fakeProvider) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := database.OpenSQLiteTest(dbPath)
+	db, err := databasetest.OpenSQLiteTest(dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -30,17 +41,18 @@ func setupEngineGraphP(t *testing.T, g models.Graph) (*Engine, *gorm.DB, *fakePr
 
 func setupEngineGraphWithDB(t *testing.T, db *gorm.DB, g models.Graph) (*Engine, *fakeProvider) {
 	t.Helper()
-	wf := models.WorkflowDef{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	p := &fakeProvider{host: host}
-	eng := New(db, p, host, arts, 5)
+	eng := New(db, p, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, p
@@ -361,10 +373,10 @@ func TestPlanAndImplementNodes(t *testing.T) {
 	run, _ := eng.StartRun("wf", nil, "test")
 	waitRunStatus(t, db, run.ID, "completed")
 
-	if _, ok := services.NewArtifactService(db).Get(run.ID, mcp.PlanArtifactName); !ok {
+	if _, ok := artifact.NewLegacyService(db).Get(run.ID, mcp.PlanArtifactName); !ok {
 		t.Error("plan.json not written by plan node")
 	}
-	if _, ok := services.NewArtifactService(db).Get(run.ID, mcp.ImplementationResultArtifactName); !ok {
+	if _, ok := artifact.NewLegacyService(db).Get(run.ID, mcp.ImplementationResultArtifactName); !ok {
 		t.Error("implementation_result.json not written by implement node")
 	}
 	for _, name := range []string{"plan.md", "implementation_result.md"} {

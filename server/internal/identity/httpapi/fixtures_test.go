@@ -1,0 +1,22 @@
+package httpapi
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/identity/api"
+	auth "github.com/cocofhu/grasp/internal/identity/internal/authcore"
+	"gorm.io/gorm"
+)
+
+func freshHTTPPorts(t *testing.T) (api.Auth, *gorm.DB) {
+	t.Helper()
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "auth.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	return auth.NewService(db, nil).Ports(), db
+}

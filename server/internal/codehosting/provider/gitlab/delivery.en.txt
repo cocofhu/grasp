@@ -1,0 +1,1 @@
+   - GitLab (the remote is gitlab.com or the `GITLAB_URL` host): first `glab mr list --source-branch <source> --target-branch <target> --state opened` for an existing one, and reuse it on a hit; otherwise `glab mr create --source-branch <source> --target-branch <target> --fill --yes`

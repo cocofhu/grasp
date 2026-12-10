@@ -7,12 +7,16 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // TestFakeBridge is a scripted bridge.mjs. The sent text selects the run:
 // "hang" calls a tool and waits for a steer or a cancel (cancelled before
-// Cursor saved the run), "fail" ends with an error, anything else echoes the
-// text and finishes. A steer containing "decline" is handed back; one
+// Cursor saved the run), "in tool" does so with the tool still running until
+// it finishes shortly after, "in tool forever" with the tool never finishing,
+// "fail" ends with an error, anything else echoes the text and finishes. A
+// steer that arrives while a tool runs moves the tool to the background, as
+// Cursor does, and says so in the reply. A steer containing "decline" is handed back; one
 // containing "wait" stays unanswered until the run ends and is then handed
 // back, as Cursor does with input a run ends without; one containing "silent"
 // is never answered. The slow-start cases hold the send response until cancel
@@ -37,6 +41,7 @@ type fakeBridge struct {
 	out      sync.Mutex
 	mu       sync.Mutex
 	running  bool
+	toolOpen bool
 	starting map[string]any
 	waiting  []map[string]any
 }
@@ -60,7 +65,7 @@ func (f *fakeBridge) delta(u map[string]any) { f.emit(map[string]any{"type": "de
 
 func (f *fakeBridge) end(v map[string]any) {
 	f.mu.Lock()
-	f.running = false
+	f.running, f.toolOpen = false, false
 	waiting := f.waiting
 	f.waiting = nil
 	f.mu.Unlock()
@@ -69,6 +74,27 @@ func (f *fakeBridge) end(v map[string]any) {
 	for _, cmd := range waiting {
 		f.reply(cmd, map[string]any{"outcome": "revert_to_followup"})
 	}
+}
+
+var fakeShell = map[string]any{"type": "shell", "args": map[string]any{"command": "sleep 60"}}
+
+func (f *fakeBridge) startTool() {
+	f.mu.Lock()
+	f.toolOpen = true
+	f.mu.Unlock()
+	f.delta(map[string]any{"type": "tool-call-started", "callId": "c1", "toolCall": fakeShell})
+}
+
+// finishTool completes the open tool call and reports whether one was open.
+func (f *fakeBridge) finishTool() bool {
+	f.mu.Lock()
+	open := f.toolOpen
+	f.toolOpen = false
+	f.mu.Unlock()
+	if open {
+		f.delta(map[string]any{"type": "tool-call-completed", "callId": "c1", "toolCall": fakeShell})
+	}
+	return open
 }
 
 var fakeUsage = map[string]any{"inputTokens": 100, "outputTokens": 10, "cacheReadTokens": 60, "cacheWriteTokens": 15}
@@ -106,7 +132,16 @@ func (f *fakeBridge) handle(cmd map[string]any) {
 		switch {
 		case strings.HasSuffix(text, "hang"):
 			f.delta(map[string]any{"type": "model-call-completed", "usage": map[string]any{"inputTokens": 50, "outputTokens": 5, "cacheReadTokens": 20}})
-			f.delta(map[string]any{"type": "tool-call-started", "callId": "c1", "toolCall": map[string]any{"type": "shell", "args": map[string]any{"command": "sleep 60"}}})
+			f.startTool()
+			f.finishTool()
+		case strings.HasSuffix(text, "in tool"):
+			f.startTool()
+			go func() {
+				time.Sleep(200 * time.Millisecond)
+				f.finishTool()
+			}()
+		case strings.HasSuffix(text, "in tool forever"):
+			f.startTool()
 		case strings.HasSuffix(text, "fail"):
 			f.end(map[string]any{"status": "error", "error": "boom"})
 		default:
@@ -135,6 +170,9 @@ func (f *fakeBridge) handle(cmd map[string]any) {
 			f.reply(cmd, map[string]any{"outcome": "revert_to_followup"})
 		default:
 			f.reply(cmd, map[string]any{"outcome": "complete_delivered"})
+			if f.finishTool() {
+				f.delta(map[string]any{"type": "text-delta", "text": "backgrounded "})
+			}
 			f.delta(map[string]any{"type": "text-delta", "text": "steered:" + text})
 			f.end(map[string]any{"status": "finished", "usage": fakeUsage})
 		}

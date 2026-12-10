@@ -7,20 +7,31 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/history"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-type persistenceAgents map[string]services.Agent
+type persistenceAgents map[string]agentapi.Agent
 
-func (a persistenceAgents) Get(name string) (services.Agent, bool) {
+func (a persistenceAgents) Get(name string) (agentapi.Agent, bool) {
 	agent, ok := a[name]
 	return agent, ok
 }
@@ -61,12 +72,12 @@ func TestSoloHistoryMCPRestoresScopeAndRevokesOldSandbox(t *testing.T) {
 	if err := db.Create(&models.SoloMessage{ID: "foreign-source", SessionID: "other-user-thread", Role: "user", Content: "other user's private task"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	preview := services.NewPreviewService(db, nil)
-	preview.SetAgents(agents)
-	host := mcp.NewHost(services.NewArtifactService(db))
-	host.AddScopeSource(services.SandboxScopes(db, agents))
-	wireArtifactMCPPersistence(host, db, services.NewRunService(db), preview)
-	host.SetConversationHistoryProvider(services.NewConversationHistoryService(db, func(runID string) (models.Sandbox, bool) {
+	preview := previewtest.New(db, nil, preview.Options{})
+	preview.SetAgentsForTest(agents)
+	host := mcp.NewHost(artifact.NewLegacyService(db))
+	host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
+	wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
+	host.SetConversationHistoryProvider(history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, _, ok := preview.SoloMCPBinding(runID)
 		return row, ok
 	}))
@@ -126,7 +137,7 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 			case "missing agent":
 				delete(agents, "Solo")
 			case "no capabilities":
-				agents["Solo"] = services.Agent{Name: "Solo"}
+				agents["Solo"] = agentapi.Agent{Name: "Solo"}
 			}
 			if err := db.Create(&session).Error; err != nil {
 				t.Fatal(err)
@@ -136,12 +147,12 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			preview := services.NewPreviewService(db, nil)
-			preview.SetAgents(agents)
+			preview := previewtest.New(db, nil, preview.Options{})
+			preview.SetAgentsForTest(agents)
 			// A fresh host has no in-memory state for the namespace.
-			host := mcp.NewHost(services.NewArtifactService(db))
-			host.AddScopeSource(services.SandboxScopes(db, agents))
-			wireArtifactMCPPersistence(host, db, services.NewRunService(db), preview)
+			host := mcp.NewHost(artifact.NewLegacyService(db))
+			host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
+			wireArtifactMCPPersistence(host, db, runmodule.New(db), preview)
 			token := sb.Token
 			if scenario == "wrong token" {
 				token = "unrelated-token"
@@ -213,8 +224,8 @@ func TestArtifactMCPPersistenceResolvesWorkflowNode(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			host := mcp.NewHost(services.NewArtifactService(db))
-			wireArtifactMCPPersistence(host, db, services.NewRunService(db), services.NewPreviewService(db, nil))
+			host := mcp.NewHost(artifact.NewLegacyService(db))
+			wireArtifactMCPPersistence(host, db, runmodule.New(db), previewtest.New(db, nil, preview.Options{}))
 			if got := host.ActiveLanguage(run.ID); got != wantLanguage {
 				t.Fatalf("restored workflow language = %q, want %q", got, wantLanguage)
 			}

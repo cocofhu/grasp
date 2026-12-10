@@ -6,19 +6,23 @@ import (
 	"slices"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
 )
 
 func TestSoloTierOnlyEndpointPreservesModelAndReasoning(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = services.NewSoloService(hn.db, nil, hn.h.Agents, services.NewProjectService(hn.db))
-	configuration := models.ModelConfiguration{ID: "fast-codex", Name: "Fast model", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"custom"}}}
+	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	configuration := modelconfigtest.Configuration{ID: "fast-codex", Name: "Fast model", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"custom"}}}
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Agents.Save(services.Agent{Name: "Solo", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "Solo", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	row := models.SoloSession{ID: "solo-fast", UserID: "admin", AgentName: "Solo", Status: models.SoloStatusRunning, CurrentConfigurationID: configuration.ID, CurrentModelSet: true, CurrentReasoningEffort: "high"}
@@ -38,7 +42,7 @@ func TestSoloTierOnlyEndpointPreservesModelAndReasoning(t *testing.T) {
 		if response.Code != http.StatusOK {
 			t.Fatalf("settings %v: %d %s", tc.body, response.Code, response.Body)
 		}
-		var view services.SoloSessionView
+		var view solosession.SoloSessionView
 		if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil {
 			t.Fatal(err)
 		}

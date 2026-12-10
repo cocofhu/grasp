@@ -8,8 +8,12 @@ import (
 	"sync"
 	"time"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,23 +44,22 @@ type previewMainSnapshot struct {
 }
 
 func newPreviewMainSnapshot(history *previewMainHistory) (*previewMainSnapshot, error) {
-	snapshot := &previewMainSnapshot{history: history, rows: make([]json.RawMessage, len(history.Rows))}
+	rows := make([]json.RawMessage, len(history.Rows))
 	for i, row := range history.Rows {
 		encoded, err := json.Marshal(row)
 		if err != nil {
 			return nil, err
 		}
-		snapshot.rows[i] = encoded
+		rows[i] = encoded
 	}
-	var err error
-	snapshot.queue, err = json.Marshal(history.Queue)
+	queue, err := json.Marshal(history.Queue)
 	if err != nil {
 		return nil, err
 	}
-	return snapshot, nil
+	return &previewMainSnapshot{history: history, rows: rows, queue: queue}, nil
 }
 
-func (s *previewMainSnapshot) withLive(live *models.SoloMessage, busy bool) (*previewMainSnapshot, error) {
+func (s *previewMainSnapshot) withLive(live *solosession.SoloPreviewMessage, busy bool) (*previewMainSnapshot, error) {
 	if live == nil {
 		if s.history.Busy == busy {
 			return s, nil
@@ -134,7 +137,7 @@ func (s *previewMainSnapshot) frameAfter(previous *previewMainSnapshot) gin.H {
 // One source subscription and one coalescing loop serve every viewer of a
 // conversation and share link. The last viewer owns cleanup; no transcript or
 // subscription survives after it disconnects.
-func (h *Handlers) subscribePreviewMain(link *models.GateShareLink, sb models.Sandbox) (<-chan previewMainUpdate, func()) {
+func (h *Handlers) subscribePreviewMain(link *shareapi.Link, sb sandboxapi.PreviewBinding) (<-chan previewMainUpdate, func()) {
 	key := previewMainStreamKey{link.RunID, link.NodeID, link.CreatedBy, sb.ID, link.Iteration}
 	h.previewMainMu.Lock()
 	if h.previewMainStreams == nil {
@@ -188,23 +191,12 @@ func (h *Handlers) publishPreviewMain(stream *previewMainStream, update previewM
 	}
 }
 
-func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStreamKey, stream *previewMainStream, link models.GateShareLink, sb models.Sandbox) {
-	defer func() {
-		h.previewMainMu.Lock()
-		stream.finished = true
-		for subscriber := range stream.subscribers {
-			close(subscriber)
-		}
-		if h.previewMainStreams[key] == stream {
-			delete(h.previewMainStreams, key)
-		}
-		h.previewMainMu.Unlock()
-		stream.cancel()
-	}()
+func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStreamKey, stream *previewMainStream, link shareapi.Link, sb sandboxapi.PreviewBinding) {
+	defer h.finishPreviewMainStream(key, stream)
 	var soloEvents <-chan chatsession.Event
 	var workflowEvents <-chan []byte
 	var unsubscribe func()
-	if sb.Purpose == models.SandboxPurposeSolo {
+	if sb.Solo {
 		var err error
 		soloEvents, unsubscribe, err = h.Solo.Subscribe(sb.ThreadID, link.CreatedBy, -1)
 		if err != nil {
@@ -228,12 +220,14 @@ func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStre
 		return
 	}
 	h.publishPreviewMain(stream, previewMainUpdate{snapshot: current})
-	tick := time.NewTicker(125 * time.Millisecond)
+	tick := h.tickers.NewTicker(125 * time.Millisecond)
 	defer tick.Stop()
 	dirty, reload := false, false
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-tick.Done():
 			return
 		case event, open := <-soloEvents:
 			if !open {
@@ -254,13 +248,7 @@ func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStre
 			if !dirty {
 				continue
 			}
-			var next *previewMainSnapshot
-			if reload {
-				next, err = load()
-			} else {
-				live, busy := h.Solo.PreviewLiveReply(sb.ThreadID)
-				next, err = current.withLive(live, busy)
-			}
+			next, err := h.refreshPreviewMainSnapshot(current, load, sb.ThreadID, reload)
 			if err != nil {
 				h.publishPreviewMain(stream, previewMainUpdate{err: err})
 				return
@@ -272,4 +260,25 @@ func (h *Handlers) runPreviewMainStream(ctx context.Context, key previewMainStre
 			dirty, reload = false, false
 		}
 	}
+}
+
+func (h *Handlers) finishPreviewMainStream(key previewMainStreamKey, stream *previewMainStream) {
+	h.previewMainMu.Lock()
+	stream.finished = true
+	for subscriber := range stream.subscribers {
+		close(subscriber)
+	}
+	if h.previewMainStreams[key] == stream {
+		delete(h.previewMainStreams, key)
+	}
+	h.previewMainMu.Unlock()
+	stream.cancel()
+}
+
+func (h *Handlers) refreshPreviewMainSnapshot(current *previewMainSnapshot, load func() (*previewMainSnapshot, error), threadID string, reload bool) (*previewMainSnapshot, error) {
+	if reload {
+		return load()
+	}
+	live, busy := h.Solo.PreviewLiveReply(threadID)
+	return current.withLive(live, busy)
 }

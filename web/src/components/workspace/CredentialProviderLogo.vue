@@ -1,20 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
-import claudeLogo from '@/assets/provider-logos/claude.svg'
-import codebuddyLogo from '@/assets/provider-logos/codebuddy.svg'
-import codexLogo from '@/assets/provider-logos/codex.svg'
-import cursorLogo from '@/assets/provider-logos/cursor.svg'
-import traeLogo from '@/assets/provider-logos/trae.svg'
-import opencodeLogo from '@/assets/provider-logos/opencode.svg'
 import githubLogo from '@/assets/provider-logos/github.svg'
 import gitlabLogo from '@/assets/provider-logos/gitlab.svg'
 import openaiLogo from '@/assets/provider-logos/openai.svg'
-import deepseekLogo from '@/assets/provider-logos/deepseek.svg'
 import openrouterLogo from '@/assets/provider-logos/openrouter.svg'
 import xaiLogo from '@/assets/provider-logos/xai.svg'
 import moonshotLogo from '@/assets/provider-logos/moonshot.svg'
-import kimiLogo from '@/assets/provider-logos/kimi.svg'
 import kimiDarkLogo from '@/assets/provider-logos/kimi-dark.svg'
 import qwenLogo from '@/assets/provider-logos/qwen.svg'
 import doubaoLogo from '@/assets/provider-logos/doubao.svg'
@@ -25,6 +17,7 @@ import zaiLogo from '@/assets/provider-logos/zai.svg'
 import geminiLogo from '@/assets/provider-logos/gemini.svg'
 import hunyuanLogo from '@/assets/provider-logos/hunyuan.svg'
 import qianfanLogo from '@/assets/provider-logos/qianfan.svg'
+import { codingToolLogo } from '@/lib/shared/codingToolLogos'
 import { renderedTheme } from '@/lib/shared/theme'
 
 const props = withDefaults(
@@ -69,13 +62,7 @@ type LogoKey =
   | 'qianfan'
   | 'neutral'
 
-const logoLabels: Record<LogoKey, string> = {
-  claude: 'Claude Code',
-  codebuddy: 'CodeBuddy',
-  codex: 'Codex',
-  cursor: 'Cursor',
-  trae: 'Trae',
-  opencode: 'OpenCode',
+const logoLabels: Partial<Record<LogoKey, string>> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   openai: 'OpenAI',
@@ -83,7 +70,6 @@ const logoLabels: Record<LogoKey, string> = {
   openrouter: 'OpenRouter',
   xai: 'xAI',
   moonshot: 'Moonshot / Kimi',
-  kimi: 'Kimi Code',
   qwen: 'Qwen',
   doubao: 'Doubao',
   siliconflow: 'SiliconFlow',
@@ -97,20 +83,12 @@ const logoLabels: Record<LogoKey, string> = {
 }
 
 const logoAssets: Partial<Record<LogoKey, string>> = {
-  claude: claudeLogo,
-  codebuddy: codebuddyLogo,
-  codex: codexLogo,
-  cursor: cursorLogo,
-  trae: traeLogo,
-  opencode: opencodeLogo,
   github: githubLogo,
   gitlab: gitlabLogo,
   openai: openaiLogo,
-  deepseek: deepseekLogo,
   openrouter: openrouterLogo,
   xai: xaiLogo,
   moonshot: moonshotLogo,
-  kimi: kimiLogo,
   qwen: qwenLogo,
   doubao: doubaoLogo,
   siliconflow: siliconflowLogo,
@@ -124,7 +102,7 @@ const logoAssets: Partial<Record<LogoKey, string>> = {
 
 // Invert only monochrome marks for contrast. Preserve the original fills and
 // gradients of color provider assets in either theme.
-const monochromeLogos = new Set<LogoKey>([
+const monochromeLogos = new Set<string>([
   'claude',
   'codebuddy',
   'codex',
@@ -145,7 +123,7 @@ function normalize(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
-const logoKey = computed<LogoKey>(() => {
+const logoKey = computed(() => {
   const values = (props.match === 'provider' ? [props.provider] : [props.provider, props.name, props.envKey, props.type]).map(normalize).filter(Boolean)
   if (values.some((value) => value === 'claudecode' || value === 'claude' || value === 'anthropic' || value.includes('claude'))) return 'claude'
   if (values.some((value) => value === 'codebuddy' || value.includes('codebuddy'))) return 'codebuddy'
@@ -170,11 +148,11 @@ const logoKey = computed<LogoKey>(() => {
   if (values.some((value) => value.includes('gemini') || value === 'google' || value === 'googleaistudio')) return 'gemini'
   if (values.some((value) => value.includes('hunyuan') || value === 'tencent')) return 'hunyuan'
   if (values.some((value) => value.includes('qianfan') || value.includes('baidu') || value === 'wenxin')) return 'qianfan'
-  return 'neutral'
+  return codingToolLogo(props.provider)?.key ?? 'neutral'
 })
 
-const label = computed(() => logoLabels[logoKey.value])
-const asset = computed(() => logoKey.value === 'kimi' && renderedTheme.value === 'dark' ? kimiDarkLogo : logoAssets[logoKey.value] ?? '')
+const label = computed(() => logoLabels[logoKey.value as LogoKey] ?? codingToolLogo(logoKey.value)?.label ?? logoLabels.neutral)
+const asset = computed(() => logoKey.value === 'kimi' && renderedTheme.value === 'dark' ? kimiDarkLogo : logoAssets[logoKey.value as LogoKey] ?? codingToolLogo(logoKey.value)?.asset ?? '')
 const imageClasses = computed(() => ({
   'provider-logo-image--invert': monochromeLogos.has(logoKey.value) && renderedTheme.value === 'dark',
 }))

@@ -1,9 +1,9 @@
 package handlers
 
 import (
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
-
+	"github.com/cocofhu/grasp/internal/workspace"
 	"github.com/gin-gonic/gin"
 )
 
@@ -13,7 +13,7 @@ func v1RunDTO(r models.Run, currentNode string, errMsg string) gin.H {
 		"run_id":      r.ID,
 		"status":      r.Status,
 		"trigger":     r.Trigger,
-		"sandbox_env": services.MaskedSandboxEnv(r.SandboxEnv),
+		"sandbox_env": workspace.MaskedSandboxEnv(r.SandboxEnv),
 	}
 	if currentNode != "" {
 		out["current_node"] = currentNode
@@ -30,21 +30,11 @@ func v1StartRunDTO(r models.Run) gin.H {
 }
 
 // v1ArtifactDTO shapes one artifact for external /v1 API.
-func v1ArtifactDTO(a models.Artifact) gin.H {
+func v1ArtifactDTO(a api.Artifact) gin.H {
 	return gin.H{
 		"artifact_id": a.ID,
 		"name":        a.Name,
 		"kind":        a.Kind,
 		"size_bytes":  a.SizeBytes,
-	}
-}
-
-// apiKeyDTO shapes a workflow API key for list responses (masked).
-func apiKeyDTO(k models.WorkflowAPIKey) gin.H {
-	return gin.H{
-		"id":         k.ID,
-		"name":       k.Name,
-		"key_prefix": k.KeyPrefix,
-		"created_at": k.CreatedAt,
 	}
 }

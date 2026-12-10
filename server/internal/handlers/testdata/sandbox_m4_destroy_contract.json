@@ -1,0 +1,30 @@
+{
+  "destroy_again": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_conflict",
+      "error": "Conflict",
+      "message": "Conflict"
+    }
+  },
+  "destroy_success": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "deleted"
+    }
+  },
+  "get_after_destroy": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "resource_not_found",
+      "error": "Not Found",
+      "message": "Not Found"
+    }
+  }
+}

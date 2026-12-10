@@ -6,13 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 )
 
 func TestSSHKeyKnownHostsHTTPContract(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	response := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{
 		"purpose": "ssh", "secretKind": "ssh_known_hosts", "name": "Retired hosts", "value": "host ssh-ed25519 AAAA",
 	})
@@ -25,7 +28,7 @@ func TestSSHKeyKnownHostsHTTPContract(t *testing.T) {
 	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "private-handler-ssh-key") {
 		t.Fatalf("create SSH key status: %d", response.Code)
 	}
-	var view services.CredentialView
+	var view credentialapi.CredentialView
 	if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil || view.KnownHosts != "git.example ssh-ed25519 AAAA" {
 		t.Fatalf("create view = %+v, %v", view, err)
 	}

@@ -47,7 +47,7 @@ func TestValidateCodexLoginFile(t *testing.T) {
 }
 
 func TestPrepareAuthEnvCodexStripsKeyAndRequiresFile(t *testing.T) {
-	_, err := PrepareAuthEnv(models.AcpBackendCodex, map[string]string{"OPENAI_API_KEY": "sk-nope"}, "")
+	_, err := PrepareAuthEnv(modelrouting.BackendCodex, map[string]string{"OPENAI_API_KEY": "sk-nope"}, "")
 	if !errors.Is(err, ErrCodexLoginFileMissing) || !strings.Contains(err.Error(), "缺少 Codex 登录") {
 		t.Fatalf("missing file: %v", err)
 	}
@@ -56,11 +56,11 @@ func TestPrepareAuthEnvCodexStripsKeyAndRequiresFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"env":{"OPENAI_API_KEY":"sk-from-settings"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PrepareAuthEnv(models.AcpBackendCodex, nil, dir); !errors.Is(err, ErrCodexLoginFileMissing) {
+	if _, err := PrepareAuthEnv(modelrouting.BackendCodex, nil, dir); !errors.Is(err, ErrCodexLoginFileMissing) {
 		t.Fatalf("settings.json must not skip the Codex gate: %v", err)
 	}
 
-	out, err := PrepareAuthEnv(models.AcpBackendCodex, map[string]string{
+	out, err := PrepareAuthEnv(modelrouting.BackendCodex, map[string]string{
 		envauth.EnvCodexAuthFile: chatgptLogin,
 		"OPENAI_API_KEY":         "sk-nope",
 		"CODEX_API_KEY":          "sk-2",
@@ -78,14 +78,14 @@ func TestPrepareAuthEnvCodexStripsKeyAndRequiresFile(t *testing.T) {
 
 func TestMergeAuthEnvExistingBackendsUnchanged(t *testing.T) {
 	cases := []struct {
-		backend models.AcpBackend
+		backend modelrouting.Backend
 		credKey string
 		cliKey  string
 	}{
-		{models.AcpBackendCursor, envauth.EnvCursorAPIKey, "CURSOR_API_KEY"},
-		{models.AcpBackendClaudeCode, envauth.EnvClaudeAPIKey, "ANTHROPIC_API_KEY"},
-		{models.AcpBackendCodeBuddy, envauth.EnvCodeBuddyAPIKey, "CODEBUDDY_API_KEY"},
-		{models.AcpBackendTrae, envauth.EnvTraeAPIKey, EnvTraeCLIToken},
+		{modelrouting.BackendCursor, envauth.EnvCursorAPIKey, "CURSOR_API_KEY"},
+		{modelrouting.BackendClaudeCode, envauth.EnvClaudeAPIKey, "ANTHROPIC_API_KEY"},
+		{modelrouting.BackendCodeBuddy, envauth.EnvCodeBuddyAPIKey, "CODEBUDDY_API_KEY"},
+		{modelrouting.BackendTrae, envauth.EnvTraeAPIKey, EnvTraeCLIToken},
 	}
 	for _, tc := range cases {
 		out, err := mergeAuthEnv(tc.backend, map[string]string{tc.credKey: "cred"}, true)
@@ -95,7 +95,7 @@ func TestMergeAuthEnvExistingBackendsUnchanged(t *testing.T) {
 		if out[tc.cliKey] != "cred" {
 			t.Fatalf("%s mapped to %q", tc.backend, out[tc.cliKey])
 		}
-		if _, ok := out["OPENAI_API_KEY"]; ok && tc.backend != models.AcpBackendOpenCode {
+		if _, ok := out["OPENAI_API_KEY"]; ok && tc.backend != modelrouting.BackendOpenCode {
 			t.Fatalf("%s unexpectedly set OPENAI_API_KEY", tc.backend)
 		}
 	}
@@ -184,7 +184,7 @@ func TestCodexSpecInstallsLoginFile(t *testing.T) {
 		InstallationID: testInstallationID,
 		ProfilesRoot:   root,
 		ModelBinding:   testModelBinding,
-	}, models.AcpBackendCodex).(*acpProvider)
+	}, modelrouting.BackendCodex).(*acpProvider)
 	req := NodeReq{
 		RunID: "run-codex-spec", NodeID: "n", WorkflowID: "wf", Token: "tkn",
 		NodeType: "agent", Caps: testPlainCaps,
@@ -227,7 +227,7 @@ func TestCodexSpecInstallsLoginFile(t *testing.T) {
 		ModelBinding: func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
 			return modelrouting.Resolved{}, errors.New("selected model credential is unavailable")
 		},
-	}, models.AcpBackendCodex).(*acpProvider)
+	}, modelrouting.BackendCodex).(*acpProvider)
 	if _, err := missing.spec(req); err == nil || !strings.Contains(err.Error(), "selected model credential") {
 		t.Fatalf("missing file with settings.json: %v", err)
 	}

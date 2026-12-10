@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // ReactOpen launches a sandbox and parks the clarify session without
@@ -156,7 +156,7 @@ func (c *acpProvider) ReactReply(ctx context.Context, req NodeReq, history []mod
 		}
 	}
 
-	req.workspaceTurn.capture(ctx, sess.sb)
+	req.workspaceTurn.Attach(ctx, sess.sb)
 	notice, aligned, lost, aerr := c.alignParkedRoute(ctx, req)
 	if lost {
 		sess = c.rebuildReactSession(ctx, req, sess, history)
@@ -365,7 +365,7 @@ func (c *acpProvider) ReviseInPlace(ctx context.Context, req NodeReq, history []
 		}
 		rehydrated = true
 	}
-	req.workspaceTurn.capture(ctx, sess.sb)
+	req.workspaceTurn.Attach(ctx, sess.sb)
 	notice, aligned, lost, aerr := c.alignParkedRoute(ctx, req)
 	if lost {
 		sess = c.rebuildReactSession(ctx, req, sess, history)

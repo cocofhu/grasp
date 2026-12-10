@@ -1,4 +1,5 @@
 import type { RepoChoice } from '../apiTypes'
+import type { components } from '../generated/openapi'
 import type { Workflow, WorkflowVersion, WorkflowGraph } from '../../shared/types'
 import { req } from '../httpCore'
 
@@ -26,9 +27,9 @@ export const workflowsClient = {
     }),
   publishWorkflow: (id: string) => req<Workflow>(`/workflows/${id}/publish`, { method: 'POST' }),
   listAPIKeys: (workflowId: string) =>
-    req<{ id: string; name: string; key_prefix: string; created_at: string }[]>(`/workflows/${workflowId}/api-keys`),
+    req<components['schemas']['IdentityWorkflowAPIKey'][]>(`/workflows/${workflowId}/api-keys`),
   createAPIKey: (workflowId: string, name: string) =>
-    req<{ id: string; name: string; key: string; key_prefix: string; created_at: string }>(`/workflows/${workflowId}/api-keys`, {
+    req<components['schemas']['IdentityCreatedWorkflowAPIKey']>(`/workflows/${workflowId}/api-keys`, {
       method: 'POST',
       body: JSON.stringify({ name }),
     }),

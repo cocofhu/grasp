@@ -1,0 +1,317 @@
+{
+  "active_detail": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "activeSessions": 2,
+      "project": {
+        "createdAt": "2026-08-01T00:00:00Z",
+        "id": "project-recent",
+        "lastUsedAt": "2026-08-01T02:00:00Z",
+        "name": "Recently used",
+        "repoUrl": "https://example.com/recent.git",
+        "updatedAt": "2026-08-01T00:00:00Z"
+      }
+    }
+  },
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "error": "unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "bad_author": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "commit_email_invalid",
+      "error": "commit email address is invalid",
+      "message": "commit email address is invalid"
+    }
+  },
+  "bad_branch": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "branch_invalid",
+      "error": "branch name must not contain spaces, | or ,",
+      "message": "branch name must not contain spaces, | or ,"
+    }
+  },
+  "bad_directory": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "repo_dir_invalid",
+      "error": "directory name may contain only letters, digits, '.', '_' and '-'",
+      "message": "directory name may contain only letters, digits, '.', '_' and '-'"
+    }
+  },
+  "bad_update_does_not_write": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "commit_name_invalid",
+      "error": "commit author name must be at most 120 characters without \u003c, \u003e or line breaks",
+      "message": "commit author name must be at most 120 characters without \u003c, \u003e or line breaks"
+    }
+  },
+  "bad_url": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "repo_url_invalid",
+      "error": "repository URL must start with https://, ssh:// or git@",
+      "message": "repository URL must start with https://, ssh:// or git@"
+    }
+  },
+  "create": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "commitEmail": "ada@example.com",
+      "commitName": "Ada",
+      "createdAt": "\u003cpersisted-request-time\u003e",
+      "createdBy": "admin",
+      "defaultBranch": "main",
+      "description": "clone only",
+      "id": "\u003ccreated-project-id\u003e",
+      "name": "Sample",
+      "repoDirName": "demo",
+      "repoUrl": "https://example.com/demo.git",
+      "updatedAt": "\u003cpersisted-request-time\u003e"
+    }
+  },
+  "credential_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "credential_unavailable",
+      "error": "credential service is unavailable",
+      "message": "credential service is unavailable"
+    }
+  },
+  "cross_site": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "error": "cross_origin_session_request",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "ok": true
+    }
+  },
+  "deleted_detail": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "project_not_found",
+      "error": "repository not found",
+      "message": "repository not found"
+    }
+  },
+  "detail_after_rollback": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "activeSessions": 2,
+      "project": {
+        "createdAt": "2026-08-01T00:00:00Z",
+        "id": "project-recent",
+        "lastUsedAt": "2026-08-01T02:00:00Z",
+        "name": "Recently used",
+        "repoUrl": "https://example.com/recent.git",
+        "updatedAt": "2026-08-01T00:00:00Z"
+      }
+    }
+  },
+  "duplicate_name": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "name_taken",
+      "error": "a repository with this name already exists",
+      "message": "a repository with this name already exists"
+    }
+  },
+  "empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  },
+  "empty_after_rejected_writes": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  },
+  "failed_delete": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_failed",
+      "error": "Internal Server Error",
+      "message": "Internal Server Error"
+    }
+  },
+  "ignore_activity_read_error": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "activeSessions": 0,
+      "project": {
+        "createdAt": "2026-08-01T00:00:00Z",
+        "id": "project-other",
+        "name": "Updated",
+        "repoUrl": "https://example.com/updated.git",
+        "updatedAt": "2026-08-01T01:00:00Z"
+      }
+    }
+  },
+  "malformed_create": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "missing_delete": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "project_not_found",
+      "error": "repository not found",
+      "message": "repository not found"
+    }
+  },
+  "missing_detail": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "project_not_found",
+      "error": "repository not found",
+      "message": "repository not found"
+    }
+  },
+  "missing_name": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "name_required",
+      "error": "repository name is required",
+      "message": "repository name is required"
+    }
+  },
+  "missing_update_precedes_validation": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "project_not_found",
+      "error": "repository not found",
+      "message": "repository not found"
+    }
+  },
+  "service_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "solo_unavailable",
+      "error": "solo unavailable",
+      "message": "solo unavailable"
+    }
+  },
+  "sorted_projects": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "createdAt": "2026-08-01T00:00:00Z",
+        "id": "project-recent",
+        "lastUsedAt": "2026-08-01T02:00:00Z",
+        "name": "Recently used",
+        "repoUrl": "https://example.com/recent.git",
+        "updatedAt": "2026-08-01T00:00:00Z"
+      },
+      {
+        "createdAt": "2026-08-01T00:00:00Z",
+        "id": "project-other",
+        "name": "Updated",
+        "repoUrl": "https://example.com/updated.git",
+        "updatedAt": "2026-08-01T01:00:00Z"
+      },
+      {
+        "createdAt": "2026-08-01T00:00:00Z",
+        "id": "project-earlier",
+        "name": "Earlier",
+        "repoUrl": "https://example.com/earlier.git",
+        "updatedAt": "2026-08-01T00:00:00Z"
+      }
+    ]
+  },
+  "update": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "createdAt": "\u003cpersisted-request-time\u003e",
+      "createdBy": "admin",
+      "id": "\u003ccreated-project-id\u003e",
+      "name": "Sample",
+      "repoDirName": "other",
+      "repoUrl": "git@example.com:org/other.git",
+      "updatedAt": "\u003cpersisted-request-time\u003e"
+    }
+  },
+  "updated_detail": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "activeSessions": 0,
+      "project": {
+        "createdAt": "\u003cpersisted-request-time\u003e",
+        "createdBy": "admin",
+        "id": "\u003ccreated-project-id\u003e",
+        "name": "Sample",
+        "repoDirName": "other",
+        "repoUrl": "git@example.com:org/other.git",
+        "updatedAt": "\u003cpersisted-request-time\u003e"
+      }
+    }
+  }
+}

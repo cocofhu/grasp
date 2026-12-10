@@ -1,0 +1,337 @@
+{
+  "create": {
+    "env": {
+      "ACP_BRIDGE_MODEL": "fixture-model",
+      "ACP_BRIDGE_PASSWORD": "fixture-password",
+      "AGENT_ONLY": "yes",
+      "AGENT_PROVIDER": "cursor",
+      "CONFIG_ROOT": "/root/fixture-config",
+      "CURSOR_API_KEY": "test-key",
+      "DEMO_MCP_HEADER": "fixture",
+      "FEATURE": "agent",
+      "GIT_REPOS": "docs|https://github.com/example/docs.git|stable",
+      "GIT_REPO_AUTHORS": "[{\"name\":\"docs\",\"userName\":\"Fixture Author\",\"userEmail\":\"author@example.invalid\"}]",
+      "GRASP_CONFIGURED_MODELS": "[{\"id\":\"fixture-model\",\"vendor\":\"cursor\"}]",
+      "GRASP_CURSOR_API_KEY": "test-key",
+      "GRASP_MODEL_CONFIGURATION_ID": "sandbox-fixture",
+      "GRASP_MODEL_CREDENTIAL_ID": "fixture-key",
+      "GRASP_RUN_ID": "run",
+      "GRASP_THREAD_ID": "thread",
+      "PLATFORM_ONLY": "keep",
+      "ROOT_PASSWORD": "fixture-password"
+    },
+    "sources": {
+      "ACP_BRIDGE_MODEL": "credential",
+      "ACP_BRIDGE_PASSWORD": "system",
+      "AGENT_ONLY": "agent",
+      "AGENT_PROVIDER": "system",
+      "CONFIG_ROOT": "system",
+      "CURSOR_API_KEY": "credential",
+      "DEMO_MCP_HEADER": "agent",
+      "FEATURE": "agent",
+      "GIT_REPOS": "system",
+      "GIT_REPO_AUTHORS": "system",
+      "GRASP_CONFIGURED_MODELS": "credential",
+      "GRASP_CURSOR_API_KEY": "credential",
+      "GRASP_MODEL_CONFIGURATION_ID": "credential",
+      "GRASP_MODEL_CREDENTIAL_ID": "credential",
+      "GRASP_RUN_ID": "system",
+      "GRASP_THREAD_ID": "system",
+      "PLATFORM_ONLY": "platform",
+      "ROOT_PASSWORD": "system"
+    },
+    "mcp": [
+      {
+        "Name": "Docs",
+        "URL": "https://docs.example/mcp",
+        "Headers": {
+          "X-Fixture": "fixture"
+        },
+        "Command": "",
+        "Args": null,
+        "Env": null
+      },
+      {
+        "Name": "Local",
+        "URL": "",
+        "Headers": null,
+        "Command": "fixture-command",
+        "Args": [
+          "--first",
+          "yes"
+        ],
+        "Env": {
+          "VALUE": "template-only"
+        }
+      },
+      {
+        "Name": "grasp-tool",
+        "URL": "https://control.example/mcp/runs/fixture",
+        "Headers": null,
+        "Command": "",
+        "Args": null,
+        "Env": null
+      }
+    ],
+    "git": [
+      {
+        "ID": "repo:docs",
+        "Name": "",
+        "Kind": "github_https",
+        "Scope": "https://github.com/example/docs",
+        "Secret": "selected-gh-token",
+        "KnownHosts": "",
+        "Preferred": false,
+        "Login": ""
+      }
+    ],
+    "configRoot": "/root/fixture-config",
+    "workspaceDir": "/root/fixture-workspace",
+    "modelDigest": "f0e51043fa3a2914a3926b4e7ef7939d65cc666bb7e9ddb5792028aeb15ce0d3",
+    "gitDigest": "de544e5daa81d79e9f0765599a941bece5a448eec1c9bc7699538b81715251b8",
+    "language": "en",
+    "configFiles": [
+      {
+        "path": "mcp.json",
+        "mode": "0644",
+        "sha256": "e6e2ddf7a49d5b67af0480ba3433eba5de0eec13e79e9f622a35e96e44332fb6"
+      },
+      {
+        "path": "rules/a.md",
+        "mode": "0644",
+        "sha256": "b2e77fbb5f564e2145071c75ac6a7d56478cf3ef696e5100f53378a7bb185750"
+      },
+      {
+        "path": "rules/base.md",
+        "mode": "0644",
+        "sha256": "6e5da45c3944febc7e43a66e7245e9ee54f757920cb0b70c2152f5bb7697733b"
+      }
+    ]
+  },
+  "recover": {
+    "env": {
+      "ACP_BRIDGE_MODEL": "fixture-model",
+      "ACP_BRIDGE_PASSWORD": "fixture-password",
+      "ACP_BRIDGE_REASONING_EFFORT": "high",
+      "ACP_BRIDGE_SERVICE_TIER": "fast",
+      "AGENT_ONLY": "yes",
+      "AGENT_PROVIDER": "cursor",
+      "CONFIG_ROOT": "/root/fixture-config",
+      "CURSOR_API_KEY": "test-key",
+      "DEMO_MCP_HEADER": "fixture",
+      "FEATURE": "agent",
+      "GIT_REPOS": "",
+      "GRASP_CONFIGURED_MODELS": "[{\"id\":\"fixture-model\",\"vendor\":\"cursor\"}]",
+      "GRASP_CURSOR_API_KEY": "test-key",
+      "GRASP_INITIAL_CHAT_MODEL": "frozen",
+      "GRASP_MODEL_CONFIGURATION_ID": "sandbox-fixture",
+      "GRASP_MODEL_CREDENTIAL_ID": "fixture-key",
+      "GRASP_RUN_ID": "run",
+      "GRASP_THREAD_ID": "thread",
+      "PLATFORM_ONLY": "keep",
+      "ROOT_PASSWORD": "fixture-password"
+    },
+    "sources": {
+      "ACP_BRIDGE_MODEL": "credential",
+      "ACP_BRIDGE_PASSWORD": "system",
+      "ACP_BRIDGE_REASONING_EFFORT": "system",
+      "ACP_BRIDGE_SERVICE_TIER": "system",
+      "AGENT_ONLY": "agent",
+      "AGENT_PROVIDER": "system",
+      "CONFIG_ROOT": "system",
+      "CURSOR_API_KEY": "credential",
+      "DEMO_MCP_HEADER": "agent",
+      "FEATURE": "agent",
+      "GIT_REPOS": "system",
+      "GRASP_CONFIGURED_MODELS": "credential",
+      "GRASP_CURSOR_API_KEY": "credential",
+      "GRASP_INITIAL_CHAT_MODEL": "system",
+      "GRASP_MODEL_CONFIGURATION_ID": "credential",
+      "GRASP_MODEL_CREDENTIAL_ID": "credential",
+      "GRASP_RUN_ID": "system",
+      "GRASP_THREAD_ID": "system",
+      "PLATFORM_ONLY": "platform",
+      "ROOT_PASSWORD": "system"
+    },
+    "mcp": [
+      {
+        "Name": "Docs",
+        "URL": "https://docs.example/mcp",
+        "Headers": {
+          "X-Fixture": "fixture"
+        },
+        "Command": "",
+        "Args": null,
+        "Env": null
+      },
+      {
+        "Name": "Local",
+        "URL": "",
+        "Headers": null,
+        "Command": "fixture-command",
+        "Args": [
+          "--first",
+          "yes"
+        ],
+        "Env": {
+          "VALUE": "template-only"
+        }
+      },
+      {
+        "Name": "grasp-tool",
+        "URL": "https://control.example/mcp/runs/fixture",
+        "Headers": null,
+        "Command": "",
+        "Args": null,
+        "Env": null
+      }
+    ],
+    "git": [
+      {
+        "ID": "repo:docs",
+        "Name": "",
+        "Kind": "github_https",
+        "Scope": "https://github.com/example/docs",
+        "Secret": "selected-gh-token",
+        "KnownHosts": "",
+        "Preferred": false,
+        "Login": ""
+      }
+    ],
+    "configRoot": "/root/fixture-config",
+    "workspaceDir": "/root/fixture-workspace",
+    "modelDigest": "f0e51043fa3a2914a3926b4e7ef7939d65cc666bb7e9ddb5792028aeb15ce0d3",
+    "gitDigest": "de544e5daa81d79e9f0765599a941bece5a448eec1c9bc7699538b81715251b8",
+    "language": "en",
+    "configFiles": [
+      {
+        "path": "mcp.json",
+        "mode": "0644",
+        "sha256": "e6e2ddf7a49d5b67af0480ba3433eba5de0eec13e79e9f622a35e96e44332fb6"
+      },
+      {
+        "path": "rules/a.md",
+        "mode": "0644",
+        "sha256": "b2e77fbb5f564e2145071c75ac6a7d56478cf3ef696e5100f53378a7bb185750"
+      },
+      {
+        "path": "rules/base.md",
+        "mode": "0644",
+        "sha256": "6e5da45c3944febc7e43a66e7245e9ee54f757920cb0b70c2152f5bb7697733b"
+      }
+    ]
+  },
+  "switch": {
+    "env": {
+      "ACP_BRIDGE_MODEL": "fixture-model",
+      "ACP_BRIDGE_PASSWORD": "fixture-password",
+      "ACP_BRIDGE_SERVICE_TIER": "default",
+      "AGENT_ONLY": "yes",
+      "AGENT_PROVIDER": "cursor",
+      "CONFIG_ROOT": "/root/fixture-config",
+      "CURSOR_API_KEY": "test-key",
+      "DEMO_MCP_HEADER": "fixture",
+      "FEATURE": "agent",
+      "GIT_REPOS": "docs|https://github.com/example/docs.git|stable",
+      "GIT_REPO_AUTHORS": "[{\"name\":\"docs\",\"userName\":\"Fixture Author\",\"userEmail\":\"author@example.invalid\"}]",
+      "GRASP_CONFIGURED_MODELS": "[{\"id\":\"fixture-model\",\"vendor\":\"cursor\"}]",
+      "GRASP_CURSOR_API_KEY": "test-key",
+      "GRASP_INITIAL_CHAT_MODEL": "selected",
+      "GRASP_MODEL_CONFIGURATION_ID": "sandbox-fixture",
+      "GRASP_MODEL_CREDENTIAL_ID": "fixture-key",
+      "GRASP_RUN_ID": "run",
+      "GRASP_THREAD_ID": "thread",
+      "PLATFORM_ONLY": "keep",
+      "ROOT_PASSWORD": "fixture-password"
+    },
+    "sources": {
+      "ACP_BRIDGE_MODEL": "credential",
+      "ACP_BRIDGE_PASSWORD": "system",
+      "ACP_BRIDGE_SERVICE_TIER": "system",
+      "AGENT_ONLY": "agent",
+      "AGENT_PROVIDER": "system",
+      "CONFIG_ROOT": "system",
+      "CURSOR_API_KEY": "credential",
+      "DEMO_MCP_HEADER": "agent",
+      "FEATURE": "agent",
+      "GIT_REPOS": "system",
+      "GIT_REPO_AUTHORS": "system",
+      "GRASP_CONFIGURED_MODELS": "credential",
+      "GRASP_CURSOR_API_KEY": "credential",
+      "GRASP_INITIAL_CHAT_MODEL": "system",
+      "GRASP_MODEL_CONFIGURATION_ID": "credential",
+      "GRASP_MODEL_CREDENTIAL_ID": "credential",
+      "GRASP_RUN_ID": "system",
+      "GRASP_THREAD_ID": "system",
+      "PLATFORM_ONLY": "platform",
+      "ROOT_PASSWORD": "system"
+    },
+    "mcp": [
+      {
+        "Name": "Docs",
+        "URL": "https://docs.example/mcp",
+        "Headers": {
+          "X-Fixture": "fixture"
+        },
+        "Command": "",
+        "Args": null,
+        "Env": null
+      },
+      {
+        "Name": "Local",
+        "URL": "",
+        "Headers": null,
+        "Command": "fixture-command",
+        "Args": [
+          "--first",
+          "yes"
+        ],
+        "Env": {
+          "VALUE": "template-only"
+        }
+      },
+      {
+        "Name": "grasp-tool",
+        "URL": "https://control.example/mcp/runs/fixture",
+        "Headers": null,
+        "Command": "",
+        "Args": null,
+        "Env": null
+      }
+    ],
+    "git": [
+      {
+        "ID": "repo:docs",
+        "Name": "",
+        "Kind": "github_https",
+        "Scope": "https://github.com/example/docs",
+        "Secret": "selected-gh-token",
+        "KnownHosts": "",
+        "Preferred": false,
+        "Login": ""
+      }
+    ],
+    "configRoot": "/root/fixture-config",
+    "workspaceDir": "/root/fixture-workspace",
+    "modelDigest": "f0e51043fa3a2914a3926b4e7ef7939d65cc666bb7e9ddb5792028aeb15ce0d3",
+    "gitDigest": "de544e5daa81d79e9f0765599a941bece5a448eec1c9bc7699538b81715251b8",
+    "language": "en",
+    "configFiles": [
+      {
+        "path": "mcp.json",
+        "mode": "0644",
+        "sha256": "e6e2ddf7a49d5b67af0480ba3433eba5de0eec13e79e9f622a35e96e44332fb6"
+      },
+      {
+        "path": "rules/a.md",
+        "mode": "0644",
+        "sha256": "b2e77fbb5f564e2145071c75ac6a7d56478cf3ef696e5100f53378a7bb185750"
+      },
+      {
+        "path": "rules/base.md",
+        "mode": "0644",
+        "sha256": "6e5da45c3944febc7e43a66e7245e9ee54f757920cb0b70c2152f5bb7697733b"
+      }
+    ]
+  }
+}

@@ -11,16 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/services"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestGetNodePreview(t *testing.T) {
 	hn := newHarness(t)
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.host.SetPreviewStore(preview)
 	hn.h.Preview = preview
 
@@ -61,7 +60,7 @@ func TestPreviewProxyUnavailable(t *testing.T) {
 		t.Fatalf("nil preview: %d %s", w.Code, w.Body.String())
 	}
 
-	preview := services.NewPreviewService(hn.db, hn.h.Sbx.Manager())
+	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 

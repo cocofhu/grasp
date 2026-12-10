@@ -5,11 +5,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact"
+
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
+
+	preview "github.com/cocofhu/grasp/internal/preview"
+
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
+	"github.com/cocofhu/grasp/internal/workflow"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
@@ -23,26 +37,27 @@ const waitPollTimeout = 45 * time.Second
 func setupEngine(t *testing.T) (*Engine, *gorm.DB) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := database.OpenSQLiteTest(dbPath)
+	db, err := databasetest.OpenSQLiteTest(dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	// Self-contained: insert the test workflow directly (no seed dependency)
 	// and drive it with a deterministic test-double provider (no Docker).
-	wf := models.WorkflowDef{
+	wf := workflowtest.Definition{
 		ID: "clarify-to-design", Name: "clarify-to-design", Version: 1, PublishedVersion: 1,
 		Graph: testClarifyGraph(),
 	}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: wf.Graph}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: wf.Graph}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
 	provider := &fakeProvider{host: host}
-	eng := New(db, provider, host, arts, 5)
+	eng := New(db, provider, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, db
@@ -105,10 +120,10 @@ func waitRunStatus(t *testing.T, db *gorm.DB, runID, status string) {
 // Run.status can flip to failed a few statements before the artifact lands.
 func waitRunErrorArtifact(t *testing.T, db *gorm.DB, runID string) string {
 	t.Helper()
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	deadline := time.Now().Add(waitPollTimeout)
 	for time.Now().Before(deadline) {
-		if body, ok := arts.Get(runID, services.RunErrorArtifactName); ok && body != "" {
+		if body, ok := arts.Get(runID, runmodule.RunErrorArtifactName); ok && body != "" {
 			return body
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -201,20 +216,21 @@ func TestClarifyToDesignRun(t *testing.T) {
 func setupEngineGraph(t *testing.T, g models.Graph) (*Engine, *gorm.DB) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := database.OpenSQLiteTest(dbPath)
+	db, err := databasetest.OpenSQLiteTest(dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	wf := models.WorkflowDef{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
+	wf := workflowtest.Definition{ID: "wf", Name: "wf", Version: 1, PublishedVersion: 1, Graph: g}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
-	if err := db.Create(&models.WorkflowVersion{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
+	if err := db.Create(&workflowtest.Version{WorkflowID: wf.ID, Version: 1, Graph: g}).Error; err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	arts := services.NewArtifactService(db)
+	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
-	eng := New(db, &fakeProvider{host: host}, host, arts, 5)
+	eng := New(db, &fakeProvider{host: host}, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng.Start()
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
 	return eng, db

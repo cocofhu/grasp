@@ -4,18 +4,23 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestCheckAgentProfile(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "skill-gate.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "skill-gate.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	wf := models.WorkflowDef{ID: "wf-sp", Name: "SP", Graph: models.Graph{}}
+	wf := workflowtest.Definition{ID: "wf-sp", Name: "SP", Graph: models.Graph{}}
 	if err := db.Create(&wf).Error; err != nil {
 		t.Fatalf("wf: %v", err)
 	}
@@ -24,8 +29,8 @@ func TestCheckAgentProfile(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 
-	skills := services.NewAgentService(t.TempDir())
-	if err := skills.Save(services.Agent{AcpBackend: models.AcpBackendCursor, Name: "ok"}); err != nil {
+	skills := agentcatalogtest.New(t.TempDir())
+	if err := skills.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "ok"}); err != nil {
 		t.Fatalf("save ok: %v", err)
 	}
 

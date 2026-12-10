@@ -1,0 +1,28 @@
+{
+  "layer": "app",
+  "context": "Solo 与会话",
+  "summary": "会话、产物与代码的引用搜索",
+  "paths": [
+    "internal/reference/api",
+    "plugins/reference/server",
+    "plugins/reference/server/source/artifact",
+    "plugins/reference/server/source/githubdiscussion",
+    "plugins/reference/server/source/githubissue",
+    "plugins/reference/server/source/githubpr",
+    "plugins/reference/server/source/solo"
+  ],
+  "routes": [
+    "/api/runs/:id/nodes/:nodeId/references/search",
+    "/api/solo/references/search",
+    "/api/solo/sessions/:id/references/search",
+    "/api/workflows/:id/references/search",
+    "/embed-api/runs/:id/nodes/:nodeId/references/search",
+    "/embed-api/solo/:runId/references/search",
+    "/public/approvals/app/references/search"
+  ],
+  "tables": [],
+  "deps": [
+    "artifact",
+    "solo"
+  ]
+}

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -17,7 +19,7 @@ func TestHomeUsesPublishedSnapshotNotDraftHead(t *testing.T) {
 	draft := minimalGraph()
 	draft.Nodes[0].Label = "draft-head"
 
-	wf := models.WorkflowDef{
+	wf := workflowtest.Definition{
 		ID:   "wf-home",
 		Name: "草稿名", Description: "草稿说明",
 		Version: 2, PublishedVersion: 1, ShowOnHome: true,
@@ -26,17 +28,17 @@ func TestHomeUsesPublishedSnapshotNotDraftHead(t *testing.T) {
 	if err := hn.db.Create(&wf).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.WorkflowVersion{
+	if err := hn.db.Create(&workflowtest.Version{
 		WorkflowID: "wf-home", Version: 1, Name: "已发布名", Description: "已发布说明", Graph: published,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.WorkflowVersion{
+	if err := hn.db.Create(&workflowtest.Version{
 		WorkflowID: "wf-home", Version: 2, Name: "草稿名", Description: "草稿说明", Graph: draft,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	never := models.WorkflowDef{
+	never := workflowtest.Definition{
 		ID:   "wf-never",
 		Name: "从未发布", Version: 1, PublishedVersion: 0, ShowOnHome: true,
 		Graph: published,
@@ -103,7 +105,7 @@ func TestHomeUsesPublishedSnapshotNotDraftHead(t *testing.T) {
 		t.Fatalf("never published start: %d %s", rejected.Code, rejected.Body.String())
 	}
 
-	if err := hn.db.Model(&models.WorkflowDef{}).Where("id = ?", "wf-home").Update("published_version", 2).Error; err != nil {
+	if err := hn.db.Model(&workflowtest.Definition{}).Where("id = ?", "wf-home").Update("published_version", 2).Error; err != nil {
 		t.Fatal(err)
 	}
 	next := startAndLoad(t, hn, "/api/workflows/wf-home/runs", map[string]any{

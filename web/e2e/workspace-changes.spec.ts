@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import type { WorkspaceChangedPath, WorkspaceChangeSnapshot } from '../src/lib/api/clients/workspaceChangesClient'
+import type { WorkspaceChangedPath, WorkspaceChangeSnapshot } from '../../plugins/workspace-changes/web/workspaceChangesClient'
 
 test.use({ reducedMotion: 'reduce' })
 

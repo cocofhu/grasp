@@ -6,15 +6,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/services"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 )
 
 func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
-	hn.h.Credentials = services.NewCredentialService(hn.db)
+	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	for _, kind := range []string{"git", "ssh", "mcp", "custom", "ai"} {
 		response := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{"type": kind, "provider": "github", "name": "Old input", "value": "synthetic"})
 		if response.Code != http.StatusBadRequest {
@@ -29,7 +34,7 @@ func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := models.Credential{ID: "old-credential", Type: "ai", Provider: "cursor", Name: "Cursor", EnvKey: "GRASP_CURSOR_API_KEY", ValueEnc: ciphertext, Enabled: true}
+	old := credentialtest.Record{ID: "old-credential", Type: "ai", Provider: "cursor", Name: "Cursor", EnvKey: "GRASP_CURSOR_API_KEY", ValueEnc: ciphertext, Enabled: true}
 	if err := hn.db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -41,15 +46,15 @@ func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testi
 	if response.Code != http.StatusNotFound {
 		t.Fatal("clear accepted an old credential")
 	}
-	var stored models.Credential
+	var stored credentialtest.Record
 	if err := hn.db.First(&stored, "id = ?", old.ID).Error; err != nil || stored.ValueEnc != ciphertext || stored.Purpose != "" {
 		t.Fatal("old encrypted data was changed")
 	}
-	workflow := models.WorkflowDef{ID: "credential-workflow", Name: "Workflow service"}
+	workflow := workflowtest.Definition{ID: "credential-workflow", Name: "Workflow service"}
 	if err := hn.db.Create(&workflow).Error; err != nil {
 		t.Fatal(err)
 	}
-	key, err := hn.h.APIKeys.Create(workflow.ID, "Workflow key")
+	key, err := hn.h.APIKeys.Create(t.Context(), workflow.ID, "Workflow key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +66,7 @@ func TestCredentialHTTPRequiresCurrentDomainAndPreservesServiceAdapters(t *testi
 		t.Fatal("list exposed an old row or a service secret")
 	}
 	var listed struct {
-		Items []services.CredentialView `json:"items"`
+		Items []credentialapi.CredentialView `json:"items"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)

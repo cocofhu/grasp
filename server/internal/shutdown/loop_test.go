@@ -1,0 +1,34 @@
+package shutdown
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+func TestLoopCancelsItsOnlyTask(t *testing.T) {
+	var loop Loop
+	loop.Stop()
+	t.Cleanup(loop.Stop)
+	started, stopped := make(chan struct{}), make(chan struct{})
+	loop.Start(t.Context(), func(ctx context.Context) {
+		close(started)
+		<-ctx.Done()
+		close(stopped)
+	})
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the background task did not start")
+	}
+	duplicate := make(chan struct{})
+	loop.Start(t.Context(), func(context.Context) { close(duplicate) })
+	loop.Stop()
+	select {
+	case <-stopped:
+	case <-duplicate:
+		t.Fatal("a second call started another task")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the background task did not observe cancellation")
+	}
+}

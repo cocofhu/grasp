@@ -1,0 +1,240 @@
+{
+  "browser_append": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "waiting": 2
+    }
+  },
+  "browser_cold_cancel": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "ok": true
+    }
+  },
+  "browser_cold_remove": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "turn_not_found",
+      "error": "queued message not found",
+      "message": "queued message not found"
+    }
+  },
+  "browser_cold_reorder": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "ok": true
+    }
+  },
+  "browser_cold_steer": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "turn_not_found",
+      "error": "queued message not found",
+      "message": "queued message not found"
+    }
+  },
+  "browser_drain": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "server_halting",
+      "error": "the server is shutting down and accepts no new requests",
+      "grace_remaining_seconds": "\u003ctime remaining\u003e",
+      "message": "the server is shutting down and accepts no new requests",
+      "status": "shutting_down"
+    }
+  },
+  "browser_duplicate_reorder": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "queue_order_duplicate",
+      "error": "duplicate item id",
+      "message": "duplicate item id"
+    }
+  },
+  "browser_malformed_reorder": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "browser_missing_owner": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
+    }
+  },
+  "browser_start": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "waiting": 1
+    }
+  },
+  "embed_anonymous_steer": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "error": "invalid_session",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  },
+  "embed_cancel_while_draining": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "ok": true
+    }
+  },
+  "embed_cold_cancel": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "ok": true
+    }
+  },
+  "embed_cold_remove": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "turn_not_found",
+      "error": "queued message not found",
+      "message": "queued message not found"
+    }
+  },
+  "embed_cold_reorder_null": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "ok": true
+    }
+  },
+  "embed_cold_steer": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "turn_not_found",
+      "error": "queued message not found",
+      "message": "queued message not found"
+    }
+  },
+  "embed_malformed_reorder": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "invalid_request_body",
+      "error": "invalid request body",
+      "message": "invalid request body"
+    }
+  },
+  "embed_remove_active": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "queue_item_cannot_remove",
+      "error": "cannot remove active item",
+      "message": "cannot remove active item"
+    }
+  },
+  "embed_remove_pending": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "ok": true
+    }
+  },
+  "embed_removed_turn": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "turn_not_found",
+      "error": "item not found",
+      "message": "item not found"
+    }
+  },
+  "embed_reorder": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "ok": true
+    }
+  },
+  "embed_start": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "waiting": 1
+    }
+  },
+  "embed_steer_active": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "steer": "next"
+    }
+  },
+  "embed_steer_pending": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "steer": "queued"
+    }
+  },
+  "embed_wrong_owner": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "error": "invalid_session",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  },
+  "embed_wrong_run": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "error": "invalid_session",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  }
+}

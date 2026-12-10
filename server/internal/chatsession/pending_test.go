@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 )
 
 type persisted struct {
@@ -129,7 +129,7 @@ type storedItem struct {
 }
 
 func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
-	db, err := database.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

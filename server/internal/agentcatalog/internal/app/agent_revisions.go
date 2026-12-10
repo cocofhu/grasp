@@ -1,0 +1,50 @@
+package app
+
+import "strings"
+
+// ListRevisions reads the Agent's sidecar history in descending commit order.
+func (s *AgentService) ListRevisions(agent string, limit int) ([]VcsCommitMeta, error) {
+	return s.vcs.ListRevisions(agent, limit)
+}
+
+// DiffRevision returns the recorded change in one Agent revision.
+func (s *AgentService) DiffRevision(agent, sha string) (string, error) {
+	return s.vcs.DiffRevision(agent, sha)
+}
+
+// RestoreWorkspaceVcs restores workspace to a revision.
+func (s *AgentService) RestoreWorkspaceVcs(agent, sha, author, reason string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.vcs.RestoreRevision(agent, sha, author, strings.TrimSpace(reason))
+}
+
+// SaveAgentWithVcs saves agent files and records one studio revision for the save.
+func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVcs bool) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Validate before EnsureBaseline, which commits a baseline revision: a
+	// rejected save must not leave anything behind.
+	if _, err := s.prepareSave(a); err != nil {
+		return nil, err
+	}
+	var before []AgentFile
+	if recordVcs && s.vcs != nil {
+		if err := s.vcs.EnsureBaseline(a.Name); err != nil {
+			return nil, err
+		}
+		before = s.readFiles(a.Name)
+	}
+	if err := s.saveUnlocked(a); err != nil {
+		return nil, err
+	}
+	if !recordVcs || s.vcs == nil {
+		return nil, nil
+	}
+	return s.vcs.CommitStudioSave(a.Name, before, a.Files, author, reason)
+}
+
+// isWorkspacePlaceholder reports internal git tracking files hidden from listings.
+func isWorkspacePlaceholder(name string) bool {
+	return name == PlaceholderFileName
+}

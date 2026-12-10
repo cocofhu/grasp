@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandbox"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func (f *fakeProvider) SteerSessionTurn(_ context.Context, _, _, _, text string, _ []models.PromptImage) (sandbox.SteerStatus, error) {

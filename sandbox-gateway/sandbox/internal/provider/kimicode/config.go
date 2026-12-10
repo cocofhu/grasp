@@ -11,20 +11,21 @@ import (
 	"strings"
 
 	"backend/internal/i18n"
+	"backend/internal/provider"
 )
 
 const (
 	// ConfigRoot is the official Kimi Code data directory.
-	ConfigRoot = "/root/.kimi-code"
+	ConfigRoot = provider.KimiCodeConfigRoot
 	// APIKeyEnv is the process variable named by config.toml. The key itself
 	// is never written into that file.
-	APIKeyEnv = "KIMI_CODE_API_KEY"
+	APIKeyEnv = provider.KimiCodePlatformEnv
 	// RegionEnv is the Agent site selection. It is not a secret.
 	RegionEnv = "GRASP_KIMI_CODE_REGION"
 
 	cnBase       = "https://api.kimi.com/coding/v1"
 	intlBase     = "https://api.kimi.ai/coding/v1"
-	defaultModel = "k3.1-pro"
+	defaultModel = provider.KimiCodeDefaultModel
 )
 
 // BaseURL maps a saved site onto the Coding Plan API. Empty means the

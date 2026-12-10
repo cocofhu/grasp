@@ -307,6 +307,35 @@ describe('Live overlay', () => {
     }
   })
 
+  it('keeps keyboard focus on a slider when its params row is rendered again', async () => {
+    document.body.innerHTML =
+      '<div data-grasp-live="sid001" style="display:contents">' +
+      '<section data-grasp-variant="1">one</section>' +
+      `<section data-grasp-variant="2" data-grasp-params='[{"id":"gap","kind":"range","min":16,"max":40,"step":4,"default":24}]' hidden>two</section>` +
+      '</div>'
+    vi.useFakeTimers()
+    try {
+      make()
+      sessions([{ sid: 'sid001', state: 'ready', mode: 'replace', url: 'http://localhost/pricing', variants: [{ n: 1 }, { n: 2 }] }])
+      ;(q('[data-act="next"]') as HTMLButtonElement).click()
+      const slider = q('input[data-param="sid001|2|gap"]') as HTMLInputElement
+      slider.focus()
+      slider.value = '28'
+      slider.dispatchEvent(new Event('input', { bubbles: true }))
+      // The periodic mount check renders the row with the new value.
+      await vi.advanceTimersByTimeAsync(1000)
+      const replaced = q('input[data-param="sid001|2|gap"]') as HTMLInputElement
+      expect(replaced).not.toBe(slider)
+      expect(shadow().activeElement).toBe(replaced)
+      const n = posted.length
+      replaced.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, composed: true }))
+      expect(posted.slice(n)).not.toContainEqual(expect.objectContaining({ op: 'state', current: 1 }))
+      expect(q('[data-sw="sid001"] .count')?.textContent).toBe('2 / 2')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the params row off the switcher when the candidate sits near the viewport bottom', async () => {
     document.body.innerHTML = wrapperHtml()
     const v2 = document.querySelector<HTMLElement>('[data-grasp-variant="2"]')!

@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/services"
 )
 
 func TestAgentHTTPHasNoGitAuthorization(t *testing.T) {
@@ -31,15 +33,15 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	setSecretsKey(t)
 	seedOnboardingModel(t, h)
 	resolve := func(binding *modelrouting.Binding) (string, error) {
-		cfg, err := services.NewModelConfigurationService(h.db).Get(binding.ConfigurationID)
+		cfg, err := modelconfig.NewConfigurations(h.db).Get(binding.ConfigurationID)
 		if err != nil {
 			return "", err
 		}
-		_, err = services.NewModelConnectionService(h.db).Resolve(string(cfg.Backend), *binding)
+		_, err = modelconfig.NewConnections(h.db).Resolve(string(cfg.Backend), *binding)
 		return string(cfg.Backend), err
 	}
-	h.h.SharedAgent.SetModelResolver(resolve)
-	h.h.Agents.SetSharedAgent(h.h.SharedAgent)
+	h.sharedAgent.SetModelResolver(resolve)
+	h.agents.SetSharedAgent(h.sharedAgent)
 	w := h.do("PUT", "/api/workspace/shared-agent-config", map[string]any{"env": map[string]string{"FEATURE": "keep", "ACP_BRIDGE_MODEL": "ignored"}})
 	if w.Code != 200 {
 		t.Fatalf("put = %d %s", w.Code, w.Body.String())
@@ -65,7 +67,7 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("save defaults = %d %s", w.Code, w.Body.String())
 	}
-	var saved services.SharedAgentConfig
+	var saved agentapi.SharedAgentConfig
 	if err := json.Unmarshal(w.Body.Bytes(), &saved); err != nil {
 		t.Fatal(err)
 	}

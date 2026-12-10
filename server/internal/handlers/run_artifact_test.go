@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,7 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/auth"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -57,7 +58,7 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 		StartedAt: now, CreatedAt: now,
 	})
 	h.db.Create(&models.StateRun{RunID: runID, NodeID: "research", NodeType: "agent", Iteration: 1, Status: "failed"})
-	if _, err := h.h.Arts.Save(runID, "research", "notes.md", "markdown", "v1"); err != nil {
+	if _, err := h.h.Arts.Save(context.Background(), runID, "research", "notes.md", "markdown", "v1"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -81,6 +82,9 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 	if w.Code != 200 || !res.Changed || res.Revision != 2 || res.NodeID != "research" || w.Header().Get("ETag") != res.ETag {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
 	}
+	requireArtifactWriteContract(t, h, w, "run_write", runID, "notes.md")
+	unchanged := h.putArtifact(runID, "notes.md", "v2", res.ETag, true)
+	requireArtifactWriteContract(t, h, unchanged, "run_write_unchanged", runID, "notes.md")
 
 	const englishDiagnostic = "The content cannot be empty"
 	for _, tc := range []struct{ language, detail string }{
@@ -109,12 +113,13 @@ func TestSaveRunArtifactHTTP(t *testing.T) {
 	if c := decodeRunArtifact(t, w); w.Code != http.StatusConflict || c.Code != "artifact_conflict" || c.Revision != 2 {
 		t.Fatalf("conflict: %d %s", w.Code, w.Body.String())
 	}
+	requireArtifactContract(t, w, "run_write_conflict", http.StatusConflict)
 
 	w = h.putArtifact(runID, "plan.json", `{"goals":[]}`, "", true)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("missing: %d %s", w.Code, w.Body.String())
 	}
-	if _, err := h.h.Arts.Save(runID, "research", "plan.json", "json", `{"goals":[{"id":"g1","title":"A"}]}`); err != nil {
+	if _, err := h.h.Arts.Save(context.Background(), runID, "research", "plan.json", "json", `{"goals":[{"id":"g1","title":"A"}]}`); err != nil {
 		t.Fatal(err)
 	}
 	w = h.putArtifact(runID, "plan.json", `{"goals":[]}`, "", true)
