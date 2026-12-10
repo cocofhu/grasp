@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 
 	"github.com/gorilla/websocket"
 )
@@ -104,8 +105,20 @@ func TestEmbedSessionFlow(t *testing.T) {
 	seedAppPreviewReview(t, hn, "run-emb", "ap1")
 	seedAppPreviewReview(t, hn, "run-emb-other", "ap1")
 	seedDirectPreview(t, hn, "run-emb", "ap1")
+	fixedShareReviewTimeline(t, hn, "run-emb", "ap1")
+	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
+	if err := hn.db.Create(&models.Artifact{
+		ID: "drawer-plan", RunID: "run-emb", NodeID: "ap1", Name: "plan.md", Kind: models.ArtifactKindMarkdown,
+		Content: "# Plan", SizeBytes: 6, Revision: 1, CreatedAt: stamp, UpdatedAt: stamp,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 
-	ticket := issueSessionTicket(t, hn, "run-emb", "ap1")
+	start := time.Now()
+	w := hn.do(http.MethodPost, "/api/runs/run-emb/nodes/ap1/embed-ticket", nil)
+	issued := shareContractJSON(t, w, http.StatusOK)
+	ticket := normalizeShareContractEmbedTicket(t, hn, issued, "run-emb", "ap1", models.EmbedKindSession, "", start)
+	requireShareContract(t, "signed_in_drawer_ticket", issued)
 
 	// Redemption must come from this origin with the custom header.
 	if w := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": ticket},
@@ -121,27 +134,24 @@ func TestEmbedSessionFlow(t *testing.T) {
 		t.Fatalf("missing origin: %d", w.Code)
 	}
 
-	sess := redeem(t, hn, ticket)
-	token, _ := sess["token"].(string)
-	if !strings.HasPrefix(token, "gse_") || sess["kind"] != string(models.EmbedKindSession) || sess["nodeId"] != "ap1" {
-		t.Fatalf("session: %+v", sess)
-	}
+	token := redeemShareContractTicket(t, hn, ticket, "run-emb", "ap1", models.EmbedKindSession, "", "signed_in_drawer_session")
 	if w := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": ticket}, redeemHeaders()); w.Code != http.StatusUnauthorized {
 		t.Fatalf("replay: %d", w.Code)
 	}
 
 	// The drawer token drives the share-link chat endpoints for this node.
-	prev := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
-	if prev["status"] != string(models.ShareLinkStateActive) || prev["kind"] != string(models.ShareLinkKindReview) {
-		t.Fatalf("preview with drawer token: %+v", prev)
+	claims, ok := hn.h.Embed.LookupSession(context.Background(), token)
+	if !ok || claims.Username != "admin" {
+		t.Fatal("drawer session must preserve the signed-in user")
 	}
-	arts := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/artifacts", nil, map[string]string{headerShareToken: token}))
-	if arts["status"] != string(models.ShareLinkStateActive) {
-		t.Fatalf("artifacts with drawer token: %+v", arts)
-	}
-	if _, ok := arts["artifacts"]; !ok {
-		t.Fatalf("drawer token must list artifacts: %+v", arts)
-	}
+	headers := map[string]string{headerShareToken: token, gateshare.HeaderSilentPoll: "1"}
+	start = time.Now()
+	prev := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/preview", nil, headers, http.StatusOK)
+	normalizeShareContractStatus(t, prev, claims.ExpiresAt, start)
+	normalizeShareReviewDialogue(t, hn, "run-emb", "ap1", prev)
+	requireShareContract(t, "review_active_preview", prev)
+	arts := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/artifacts", nil, headers, http.StatusOK)
+	requireShareContract(t, "signed_in_drawer_artifacts", arts)
 	if w := hn.doEmbed(http.MethodGet, "/api/runs/run-emb", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("api with drawer token: %d", w.Code)
 	}

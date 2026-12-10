@@ -445,6 +445,8 @@ func fakeStructured(schema string) (name, body string) {
 		return mcp.TestResultArtifactName, `{"summary":"tested","passed":1,"failed":0,"skipped":0}`
 	case models.SchemaReview:
 		return mcp.ReviewArtifactName, `{"summary":"reviewed","verdict":"approve"}`
+	case models.SchemaMergeRequest:
+		return mcp.MergeRequestArtifactName, `{"summary":"delivered","items":[{"repo":"app","sourceBranch":"feature/impl","targetBranch":"main","url":"https://example.com/app/pull/1","provider":"github","state":"created"}]}`
 	}
 	return "", ""
 }
