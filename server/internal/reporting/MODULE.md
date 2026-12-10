@@ -11,6 +11,10 @@ price responses. Run and Solo own the activity counts. Workspace owns the
 profile and the price setting. Workflow supplies the current workflow count and
 defaults, and Tokenledger supplies usage and accounting.
 
+[`httpapi`](httpapi/routes.go) serves the platform status and token analytics,
+event and pricing routes. The HTTP layer supplies the admin check for pricing
+writes and the count of busy waiting runs from the active workflow visits.
+
 The dashboard reads running workflows, queued workflows and active Solo
 sessions in that order before it reads usage. Its constructor specifies
 whether the caller needs token totals. The authenticated Solo task endpoint

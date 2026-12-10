@@ -8,6 +8,8 @@ Agents and models.
 
 Credential owns workspace credential validation, encrypted persistence, device authorization sessions, and explicitly selected credentials used at runtime. Database registration uses the original position of `credentials`.
 
+[`httpapi`](httpapi/device_routes.go) serves GitHub and Codex device login. The workspace HTTP layer supplies the signed-in owner, audit attribution and shared credential error mapping. Device services return the masked credential view for a completed poll.
+
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
@@ -17,7 +19,7 @@ Credential owns workspace credential validation, encrypted persistence, device a
 ## Public API
 
 - `api` provides credential inputs and redacted views, projections for model resolution, and Codex renewal records. The runtime resolution port decrypts the selected value internally.
-- `api/device` provides inputs, results, session states, and errors for both device authorization flows.
+- `api/device` provides service interfaces, results, session states, and errors for both device authorization flows.
 - Application orchestration schedules Codex login renewal. Credential supplies the original read and compare-and-swap save operations. Sandbox refresh and notification follow their original order.
 
 ## Allowed dependencies

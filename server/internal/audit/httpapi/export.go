@@ -1,4 +1,4 @@
-package audit
+package httpapi
 
 import (
 	"encoding/json"
@@ -9,8 +9,8 @@ import (
 	"github.com/cocofhu/grasp/internal/audit/api"
 )
 
-// FormatAuditText renders events as human-readable plain text.
-func FormatAuditText(events []api.Event) string {
+// formatAuditText renders events as human-readable plain text.
+func formatAuditText(events []api.Event) string {
 	var b strings.Builder
 	b.WriteString("=== Grasp Audit Export ===\n")
 	b.WriteString(fmt.Sprintf("Exported: %s\n", time.Now().Format(time.RFC3339)))

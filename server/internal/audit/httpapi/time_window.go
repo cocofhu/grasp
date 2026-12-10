@@ -1,4 +1,4 @@
-package audit
+package httpapi
 
 import (
 	"strings"
@@ -17,8 +17,8 @@ const (
 	auditTimeWindowAll auditTimeWindow = "all"
 )
 
-// TimeWindow returns the bounds for an audit time preset.
-func TimeWindow(raw string) (from *time.Time, to *time.Time) {
+// timeWindow returns the bounds for an audit time preset.
+func timeWindow(raw string) (from *time.Time, to *time.Time) {
 	now := time.Now()
 	switch strings.TrimSpace(raw) {
 	case "", string(auditTimeWindow24h):

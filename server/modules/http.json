@@ -9,12 +9,16 @@
     "internal/router",
     "internal/artifact/httpapi",
     "internal/artifact/httpapi/transport",
+    "internal/audit/httpapi",
+    "internal/credential/httpapi",
     "internal/share/httpapi",
     "internal/identity/httpapi",
     "internal/identity/httpapi/apikey",
     "internal/inbox/httpapi",
     "internal/workspacechanges/httpapi",
-    "internal/notification/httpapi"
+    "internal/notification/httpapi",
+    "internal/modelconfig/httpapi",
+    "internal/reporting/httpapi"
   ],
   "routes": [
     "/",

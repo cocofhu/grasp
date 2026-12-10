@@ -4,7 +4,6 @@ import (
 	"context"
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/credential/api/device"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/gin-gonic/gin"
 )
@@ -51,19 +50,4 @@ type Credentials interface {
 	Remove(id string) error
 	Revoke(id string) error
 	Update(id string, in credentialapi.CredentialInput) (credentialapi.CredentialView, error)
-}
-
-// CodexDeviceFlow starts, polls, and cancels a Codex device login.
-type CodexDeviceFlow interface {
-	Cancel(owner string, sessionID string)
-	Poll(ctx context.Context, owner string, sessionID string) (device.CodexDevicePoll, error)
-	Start(ctx context.Context, owner string, name string, credentialID string) (device.CodexDeviceStart, error)
-}
-
-// GitHubDeviceFlow starts, polls, and cancels a GitHub device login.
-type GitHubDeviceFlow interface {
-	Cancel(owner string, sessionID string)
-	Enabled() bool
-	Poll(ctx context.Context, owner string, sessionID string) (device.GitHubDevicePoll, error)
-	Start(ctx context.Context, owner string, name string, credentialID string) (device.GitHubDeviceStart, error)
 }

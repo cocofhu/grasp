@@ -28,6 +28,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/gin-gonic/gin"
@@ -69,18 +70,17 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		return err
 	})
 	h := &handlers.Handlers{
-		Agents:         agents,
-		AgentWorkspace: agents,
-		Credentials:    credentials,
-		Onboarding:     onboarding.New(agents, shared, workflows, workflows, onboarding.NewModelSelection(configurations, connections.Resolve), nil),
+		Agents:              agents,
+		AgentWorkspace:      agents,
+		Credentials:         credentials,
+		ModelConnections:    connections,
+		ModelConfigurations: configurations,
+		Onboarding:          onboarding.New(agents, shared, workflows, workflows, onboarding.NewModelSelection(configurations, connections.Resolve), nil),
 	}
-	connectionHandlers := &handlers.ModelConnectionHandlers{Service: connections}
-	configurationHandlers := &handlers.ModelConfigurationHandlers{Service: configurations}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.POST("/api/workspace/credentials", h.CreateCredential)
-	router.POST("/api/workspace/model-connections", connectionHandlers.Create)
-	router.POST("/api/workspace/model-configurations", configurationHandlers.Create)
+	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())
 	router.POST("/api/workspace/bootstrap-onboarding", h.BootstrapOnboarding)
 	router.GET("/api/agents/:name", h.GetAgent)
 	router.PUT("/api/agents/:name", h.SaveAgent)

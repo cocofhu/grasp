@@ -10,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
 	"github.com/cocofhu/grasp/internal/pagebridge"
-	"github.com/cocofhu/grasp/internal/reporting"
 	sharepresentation "github.com/cocofhu/grasp/internal/share/presentation"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
@@ -19,11 +18,6 @@ import (
 type Browser interface {
 	AudioWebSocketURL(ctx context.Context, sandboxName string, sandboxIP string) (string, error)
 	OpenInSandbox(ctx context.Context, sandboxName string, sandboxIP string, targetURL string) (*browser.Session, error)
-}
-
-// Dashboard reads the platform status summary.
-type Dashboard interface {
-	PlatformStatus(ctx context.Context, q reporting.PlatformStatusQuery) (reporting.PlatformStatusMetrics, error)
 }
 
 // ShareLimiter checks the rate allowance for a public share request.
@@ -63,14 +57,6 @@ type OpenCodeCatalog interface {
 type PageBridge interface {
 	Attach(key pagebridge.Key, send func([]byte) error) *pagebridge.Conn
 	Watch(runID string, owner string, send func([]byte) error) func()
-}
-
-// Reporting reads token usage and manages token pricing.
-type Reporting interface {
-	GlobalTokenStats(ctx context.Context, q reporting.GlobalTokenStatsQuery) (reporting.GlobalTokenStatsResult, error)
-	SaveTokenPricing(p reporting.TokenPricing) (reporting.TokenPricing, error)
-	TokenPricing() reporting.TokenPricing
-	TokenUsageEvents(ctx context.Context, q reporting.TokenUsageEventsQuery) (reporting.TokenUsageEventsResult, error)
 }
 
 // Shutdown reports the HTTP drain state and remaining grace period.
