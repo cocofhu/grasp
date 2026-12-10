@@ -123,9 +123,18 @@ func (s *AgentService) writeAgentToZip(zw *zip.Writer, name, prefix string) erro
 
 // ImportZIP parses a ZIP export and writes the agent to disk.
 func (s *AgentService) ImportZIP(raw []byte, targetName string, mode ImportZIPMode) (Agent, error) {
+	return s.ImportZIPReader(bytes.NewReader(raw), int64(len(raw)), targetName, mode)
+}
+
+// ImportZIPReader validates the complete archive before applying any changes.
+func (s *AgentService) ImportZIPReader(archive io.ReaderAt, size int64, targetName string, mode ImportZIPMode) (Agent, error) {
+	if size > maxAgentZippedBytes {
+		return Agent{}, ErrAgentZIPBudget
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	export, files, err := parseZipAgent(bytes.NewReader(raw), int64(len(raw)), "", 0)
+	budget := &agentZIPBudget{maxEntries: maxAgentZIPEntries, remaining: maxAgentExpandedBytes}
+	export, files, err := parseZipAgent(archive, size, "", 0, budget)
 	if err != nil {
 		return Agent{}, err
 	}
@@ -134,10 +143,13 @@ func (s *AgentService) ImportZIP(raw []byte, targetName string, mode ImportZIPMo
 
 // parseZipAgent reads agent.json + workspace files from a ZIP, optionally under prefix.
 // maxFileBytes > 0 enforces a per-file workspace size cap.
-func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (agentExportJSON, []AgentFile, error) {
+func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int, budget *agentZIPBudget) (agentExportJSON, []AgentFile, error) {
 	zr, err := zip.NewReader(r, size)
 	if err != nil {
 		return agentExportJSON{}, nil, errZIPInvalid(err)
+	}
+	if budget != nil && len(zr.File) > budget.maxEntries {
+		return agentExportJSON{}, nil, ErrAgentZIPBudget
 	}
 	prefix = strings.TrimPrefix(filepath.ToSlash(prefix), "./")
 	if prefix != "" && !strings.HasSuffix(prefix, "/") {
@@ -167,14 +179,9 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (
 			if foundMeta {
 				return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.AgentJSONDuplicate, "the ZIP contains more than one agent.json", nil)
 			}
-			rc, err := f.Open()
+			b, err := readAgentZIPFile(f, name, 0, budget)
 			if err != nil {
-				return agentExportJSON{}, nil, errZIPRead(f.Name, err)
-			}
-			b, err := io.ReadAll(rc)
-			_ = rc.Close()
-			if err != nil {
-				return agentExportJSON{}, nil, errZIPRead(f.Name, err)
+				return agentExportJSON{}, nil, err
 			}
 			if err := json.Unmarshal(b, &export); err != nil {
 				return agentExportJSON{}, nil, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentJSONInvalid, "agent.json is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
@@ -193,17 +200,9 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int) (
 		if rel == "" || strings.Contains(name, "..") || strings.HasPrefix(name, "/") || filepath.IsAbs(name) {
 			return agentExportJSON{}, nil, errZIPPath(f.Name)
 		}
-		rc, err := f.Open()
+		body, err := readAgentZIPFile(f, name, maxFileBytes, budget)
 		if err != nil {
-			return agentExportJSON{}, nil, errZIPRead(f.Name, err)
-		}
-		body, err := io.ReadAll(rc)
-		_ = rc.Close()
-		if err != nil {
-			return agentExportJSON{}, nil, errZIPRead(f.Name, err)
-		}
-		if maxFileBytes > 0 && len(body) > maxFileBytes {
-			return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.WorkspaceFileTooLarge, "workspace file "+name+" exceeds the 1 MiB limit", map[string]any{"file": name})
+			return agentExportJSON{}, nil, err
 		}
 		files = append(files, AgentFile{Path: rel, Content: string(body)})
 	}
