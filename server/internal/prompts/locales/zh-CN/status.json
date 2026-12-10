@@ -16,6 +16,8 @@
   "resume_no_point": "沙箱已不存在，且没有可用的恢复点",
   "resumed": "环境已从最近一次恢复点恢复",
   "route_agent_missing": "Agent \"{{.Agent}}\" 不存在",
+  "route_agent_restore_missing": "上一个 Agent 的配置不可用，请恢复该配置后再切换 Agent。",
+  "route_agent_unavailable": "当前沙箱无法切换 Agent。",
   "route_handoff_save_failed": "保存上下文交接状态失败: {{.Detail}}",
   "route_not_running": "只能切换运行中的 Solo 沙箱",
   "route_save_no_rollback": "保存切换状态失败，原配置已失效；工作区已保留，请重新选择模型重试: {{.Detail}}",
