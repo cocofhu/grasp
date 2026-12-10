@@ -181,6 +181,7 @@ type openSpec struct {
 }
 
 func (b *Bridge) connectOrTest(spec openSpec) (provider.Session, error) {
+	b.pendingRebuild = nil
 	if b.testConnect != nil {
 		return b.testConnect(spec.cwd, spec.fsRoot, spec.mcp, spec.auto)
 	}
@@ -669,14 +670,42 @@ func (b *Bridge) reopenLocked(prev provider.Session, mode restartMode) (provider
 		spec.resumeID, spec.resumeHistory = resumePointer(prev), history
 	}
 	log.Printf("acp: rebuilding the Agent (cwd=%q fsRoot=%q resume=%q)", cwd, fsRoot, spec.resumeID)
+	return b.openReplacementLocked(spec)
+}
+
+func (b *Bridge) openReplacementLocked(spec openSpec) (provider.Session, bool, error) {
 	session, err := b.connectOrTest(spec)
 	if err != nil {
+		if spec.resumeID != "" {
+			b.pendingRebuild = &spec
+		}
 		return nil, false, err
 	}
 	b.mu.Lock()
 	kept := b.sess == session && b.sessHistory
 	b.mu.Unlock()
 	return session, kept, nil
+}
+
+// retryPendingRebuild reopens the same native chat before a new prompt can
+// be queued. The failed prompt has already left the queue.
+func (b *Bridge) retryPendingRebuild() error {
+	b.ensureMu.Lock()
+	defer b.ensureMu.Unlock()
+	if b.pendingRebuild == nil {
+		return nil
+	}
+
+	spec := *b.pendingRebuild
+	session, resumed, err := b.openReplacementLocked(spec)
+	if err != nil {
+		return err
+	}
+	if !resumed {
+		b.lostSession.Store(spec.resumeID)
+	}
+	b.Broadcast(b.ConnectedPayload(session))
+	return nil
 }
 
 // resumePointer is prev's native session when a new process can continue it.
