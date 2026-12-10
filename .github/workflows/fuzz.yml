@@ -4,12 +4,22 @@ on:
   schedule:
     - cron: "23 18 * * *"
   workflow_dispatch:
+  # A short run on PRs that touch a fuzzed package; the nightly run goes deeper.
+  pull_request:
+    paths:
+      - "server/internal/blob/**"
+      - "server/internal/filestore/**"
+      - "server/internal/textutil/**"
+      - "server/internal/agentcatalog/**"
+      - "server/go.mod"
+      - "server/go.sum"
+      - ".github/workflows/fuzz.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: fuzz-${{ github.ref }}
+  group: fuzz-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -49,7 +59,8 @@ jobs:
         env:
           FUZZ_PACKAGE: ${{ matrix.package }}
           FUZZ_TARGET: ${{ matrix.target }}
-        run: go test "./$FUZZ_PACKAGE" -run '^$' -fuzz "^$FUZZ_TARGET$" -fuzztime 5m -parallel 1 -timeout 10m
+          FUZZ_TIME: ${{ github.event_name == 'pull_request' && '45s' || '5m' }}
+        run: go test "./$FUZZ_PACKAGE" -run '^$' -fuzz "^$FUZZ_TARGET$" -fuzztime "$FUZZ_TIME" -parallel 1 -timeout 10m
       - name: Upload failing Go inputs
         if: failure() && steps.run-fuzz.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

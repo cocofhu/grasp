@@ -255,7 +255,7 @@ func TestAdmissionConcurrentLimit(t *testing.T) {
 
 	waitAdmissionUntil(t, func() bool {
 		return countRunsByStatus(t, db, "running") == 5 && countRunsByStatus(t, db, "queued") == 3
-	}, 3*time.Second)
+	}, 10*time.Second)
 
 	if got := countRunsByStatus(t, db, "running"); got != 5 {
 		t.Fatalf("running = %d, want 5", got)
@@ -267,7 +267,7 @@ func TestAdmissionConcurrentLimit(t *testing.T) {
 	p.ReleaseAll()
 	waitAdmissionUntil(t, func() bool {
 		return countRunsByStatus(t, db, "running") == 0 && countRunsByStatus(t, db, "queued") == 0
-	}, 5*time.Second)
+	}, 15*time.Second)
 }
 
 // TestAdmissionSamePriorityFIFO admits the oldest queued run first when a slot

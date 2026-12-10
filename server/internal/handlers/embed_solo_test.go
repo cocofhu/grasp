@@ -92,23 +92,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		t.Fatalf("wrong claims: kind=%v run=%v", claims["kind"], claims["runId"])
 	}
 	path := "/embed-api/solo/" + runID
-	artifactsPath := path + "/artifacts"
-	emptyArtifacts := hn.doEmbed(http.MethodGet, artifactsPath, nil, bearerHeader(token))
-	requireArtifactContract(t, emptyArtifacts, "embed_empty", http.StatusOK)
-	stamp := artifactContractStamp
-	seedArtifactContractRows(t, hn, &models.Artifact{
-		ID: "embedded-note", RunID: runID, NodeID: "solo", SessionID: sessionID, Name: "note.txt", Kind: models.ArtifactKindText, Content: "hidden payload", SizeBytes: 14,
-		CreatedAt: stamp, UpdatedAt: stamp,
-	})
-	artifacts := hn.doEmbed(http.MethodGet, artifactsPath, nil, bearerHeader(token))
-	requireArtifactContract(t, artifacts, "embed_metadata", http.StatusOK)
-	denied := hn.doEmbed(http.MethodGet, "/embed-api/solo/another-run/artifacts", nil, bearerHeader(token))
-	requireArtifactContract(t, denied, "embed_wrong_run", http.StatusUnauthorized)
-	for _, w := range []*httptest.ResponseRecorder{emptyArtifacts, artifacts, denied} {
-		if w.Header().Get("Cache-Control") != "no-store" {
-			t.Fatalf("artifact embed cache header: %v", w.Header())
-		}
-	}
+	requireSoloEmbedArtifacts(t, hn, path, runID, sessionID, token)
 	if w := hn.doEmbed(http.MethodGet, path+"/messages", nil, bearerHeader(token)); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "existing Solo history") {
 		t.Fatalf("history: %d %s", w.Code, w.Body)
 	}
@@ -158,6 +142,27 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 	if w := hn.doEmbed(http.MethodGet, path+"/messages", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("superseded sandbox: %d", w.Code)
+	}
+}
+
+func requireSoloEmbedArtifacts(t *testing.T, hn *harness, path, runID, sessionID, token string) {
+	t.Helper()
+	artifactsPath := path + "/artifacts"
+	emptyArtifacts := hn.doEmbed(http.MethodGet, artifactsPath, nil, bearerHeader(token))
+	requireArtifactContract(t, emptyArtifacts, "embed_empty", http.StatusOK)
+	stamp := artifactContractStamp
+	seedArtifactContractRows(t, hn, &models.Artifact{
+		ID: "embedded-note", RunID: runID, NodeID: "solo", SessionID: sessionID, Name: "note.txt", Kind: models.ArtifactKindText, Content: "hidden payload", SizeBytes: 14,
+		CreatedAt: stamp, UpdatedAt: stamp,
+	})
+	artifacts := hn.doEmbed(http.MethodGet, artifactsPath, nil, bearerHeader(token))
+	requireArtifactContract(t, artifacts, "embed_metadata", http.StatusOK)
+	denied := hn.doEmbed(http.MethodGet, "/embed-api/solo/another-run/artifacts", nil, bearerHeader(token))
+	requireArtifactContract(t, denied, "embed_wrong_run", http.StatusUnauthorized)
+	for _, w := range []*httptest.ResponseRecorder{emptyArtifacts, artifacts, denied} {
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("artifact embed cache header: %v", w.Header())
+		}
 	}
 }
 

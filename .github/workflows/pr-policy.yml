@@ -32,11 +32,9 @@ jobs:
           git cat-file -e "${PR_BASE}^{commit}"
           policy_ref="$PR_BASE"
           if ! git cat-file -e "${PR_BASE}:.github/pr-policy.json" 2>/dev/null; then
-            if [[ "$PR_BASE_REF" != release/modules ]]; then
-              echo 'PR policy activates when its configuration lands on this base branch.' | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            # The initial policy PR establishes the policy on release/modules.
+            # The PR that first brings the policy to a base branch is checked
+            # with its own policy; it changes protected paths, so it needs the label.
+            echo "PR policy bootstraps from the PR head: ${PR_BASE_REF} has no policy yet." | tee -a "$GITHUB_STEP_SUMMARY"
             policy_ref="$PR_HEAD"
           fi
           policy_file="$(mktemp)"

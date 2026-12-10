@@ -25,16 +25,18 @@ jobs:
           report_dir="$RUNNER_TEMP/mutation-report"
           mkdir -p "$report_dir"
           status=0
+          # Thresholds sit about five points below the 2026-12 baseline
+          # (efficacy 75.7%, mutant coverage 73.2%); gremlins exits non-zero below them.
           ../.github/scripts/weekly-quality-tool.sh gremlins unleash \
             --output-statuses lc --output "$report_dir/gremlins.json" \
-            ./internal/filestore ./internal/filestore/local ./internal/blob ./internal/apperr ./internal/archguard \
+            --threshold-efficacy 70 --threshold-mcover 65 \
+            ./internal/filestore ./internal/filestore/local ./internal/blob ./internal/apperr \
+            ./internal/credential/internal/app ./internal/share/internal/links ./internal/workspacechanges \
             2>&1 | tee "$report_dir/gremlins.log" || status=$?
           {
             printf '# Weekly Go mutation testing\n\n'
-            printf 'Packages: filestore, filestore/local, blob, apperr and archguard.\n\n'
-            if [[ -z "$(find ./internal/archguard -type d -name testdata -prune -o -type f -name '*.go' ! -name '*_test.go' -print -quit)" ]]; then
-              printf 'Archguard has zero mutation-eligible Go files. Gremlins excludes Go test files and test fixtures.\n\n'
-            fi
+            printf 'Packages: filestore, filestore/local, blob, apperr, credential/internal/app, share/internal/links and workspacechanges.\n\n'
+            printf 'Thresholds: test efficacy 70%%, mutant coverage 65%%.\n\n'
             printf '```text\n'
             cat "$report_dir/gremlins.log"
             printf '\n```\n'

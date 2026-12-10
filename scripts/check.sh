@@ -154,7 +154,7 @@ if touched '.github/*' '*.sh' 'scripts/*' 'server/scripts/*' 'sandbox-gateway/*'
   run "gate: shellcheck (error)" . ./.github/scripts/shellcheck-error.sh
 fi
 if touched '.github/*'; then
-  for test in test-ci-tool-downloads test-publish-pages test-code-health test-pr-policy test-arch-metrics test-oasdiff; do
+  for test in test-ci-tool-downloads test-publish-pages test-code-health test-pr-policy test-arch-metrics test-oasdiff test-complexity-ratchet test-module-coverage; do
     run "gate: $test.py" . python3 ".github/scripts/$test.py"
   done
 fi
@@ -164,7 +164,7 @@ if touched 'server/*' 'plugins/*/server/*' 'codingtools/*' 'plugins.yaml' 'plugi
   go_module server server
   if have go; then
     if have golangci-lint && [[ -n "$base" ]]; then
-      run "server: complexity of changed code" server golangci-lint run --config "$ROOT/.golangci.new.yml" "--new-from-merge-base=$base" ./...
+      run "server: complexity of changed code" . ./.github/scripts/complexity-ratchet.sh "$base"
     elif ! have golangci-lint; then
       skip "server: complexity of changed code" "needs golangci-lint"
     fi

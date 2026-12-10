@@ -12,6 +12,8 @@
 /server/internal/enumguard/ @cocofhu
 /server/internal/i18nguard/ @cocofhu
 /server/internal/router/route_allowlist.json @cocofhu
+/server/coverage-floors.json @cocofhu
+/server/scripts/cover-check-server.sh @cocofhu
 
 # Database schema snapshots
 /server/internal/database/testdata/schema/ @cocofhu
