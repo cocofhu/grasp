@@ -43,7 +43,7 @@ func NewSchema(tables []any, afterWorkspace func(*gorm.DB) error) *Schema {
 
 // Open opens the configured database and file store.
 func (s *Schema) Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
-	return s.openDatabase(cfg, "")
+	return s.openDatabase(cfg, "", filestore.New)
 }
 
 // OpenWithFiles validates application directories before adopting an empty database.
@@ -51,10 +51,29 @@ func (s *Schema) OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs
 	if strings.TrimSpace(root) == "" {
 		return nil, fmt.Errorf("file storage root is required")
 	}
-	return s.openDatabase(cfg, root, freshDirs...)
+	return s.openDatabase(cfg, root, filestore.New, freshDirs...)
 }
 
-func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
+// OpenWithStorage attaches the configured payload backend to the application database.
+func (s *Schema) OpenWithStorage(cfg config.DatabaseConfig, storage config.StorageConfig, freshDirs ...string) (*gorm.DB, error) {
+	root := filepath.Join(storage.BlobsRoot, "payloads")
+	if storage.Driver != config.StorageS3 {
+		return s.OpenWithFiles(cfg, root, freshDirs...)
+	}
+	store, err := filestore.NewFromConfig(storage)
+	if err != nil {
+		return nil, err
+	}
+	db, err := s.openDatabase(cfg, root, func(string) (*filestore.Store, error) {
+		return store, nil
+	}, freshDirs...)
+	if err != nil {
+		store.Close()
+	}
+	return db, err
+}
+
+func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, openStore func(string) (*filestore.Store, error), freshDirs ...string) (*gorm.DB, error) {
 	var backupPath string
 	if cfg.Driver == config.DatabaseDriverUnset || cfg.Driver == config.DatabaseDriverSQLite {
 		if info, err := os.Stat(cfg.Path); err == nil && info.Size() > 0 {
@@ -83,7 +102,14 @@ func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, freshDirs 
 		})
 	}
 	if err == nil {
-		err = filestore.Attach(db, root)
+		var store *filestore.Store
+		store, err = openStore(root)
+		if err == nil {
+			err = filestore.AttachStore(db, store)
+			if err != nil {
+				store.Close()
+			}
+		}
 	}
 	if err != nil {
 		_ = Close(db)

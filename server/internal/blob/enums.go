@@ -9,4 +9,5 @@ const (
 	storageDriverUnset storageDriver = ""
 	storageDriverLocal storageDriver = "local"
 	storageDriverCOS   storageDriver = "cos"
+	storageDriverS3    storageDriver = "s3"
 )

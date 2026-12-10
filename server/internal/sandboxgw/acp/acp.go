@@ -830,6 +830,7 @@ func (c *ACPClient) readLoop(conn *websocket.Conn, done chan struct{}, stop <-ch
 			}
 			return
 		}
+		message = textutil.RedactPresignedCredentials(message)
 		c.observeBridgeFrame(message)
 		c.readerMu.Lock()
 		readersDone := c.readersDone

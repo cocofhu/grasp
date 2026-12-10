@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 附件、产物和对话负载可使用 S3 兼容对象存储（含 COS），并支持按权限签发直连下载。新增可续跑的校验迁移命令，默认驱动仍为本地。
+
 ## 5.1.0 — 2026-12-10
 
 - 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。

@@ -745,6 +745,15 @@ responses:
     content:
       '*/*':
         schema: { type: string, format: binary }
+  SignedObjectDownload:
+    description: Redirect to a short-lived signed object URL after authorization.
+    headers:
+      Location:
+        schema: { type: string, format: uri }
+      Cache-Control:
+        schema: { type: string, enum: ["private, no-store"] }
+      Referrer-Policy:
+        schema: { type: string, enum: [no-referrer] }
   ArtifactDownloadBytes:
     description: Complete attachment using the stored type when valid, with application/octet-stream as the usual fallback
     headers: *artifactFileHeaders

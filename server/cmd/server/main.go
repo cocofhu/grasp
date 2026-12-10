@@ -123,6 +123,12 @@ func main() {
 		cfgPath = "config.yaml"
 	}
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "storage-migrate" {
+		if err := runStorageMigration(cfgPath, args[1:]); err != nil {
+			log.Fatal().Err(err).Msg("storage migration failed")
+		}
+		return
+	}
 	setupCode := len(args) > 0 && args[0] == "setup-code"
 	if setupCode {
 		args = args[1:]
@@ -144,7 +150,7 @@ func main() {
 	if !cfg.SoloBackup.S3.Enabled() {
 		freshDirs = append(freshDirs, cfg.SoloBackup.LocalDir)
 	}
-	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
+	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithStorage(cfg.Database, cfg.Storage, freshDirs...)
 	if err != nil {
 		log.Fatal().Err(err).Msg("open database failed")
 	}

@@ -14,7 +14,10 @@ import (
 //grasp:enum
 type Name string
 
-const Local Name = "local"
+const (
+	Local Name = "local"
+	S3    Name = "s3"
+)
 
 var ErrClosed = errors.New("file payload store is closed")
 
@@ -49,6 +52,25 @@ type Backend interface {
 	PrepareArchive(ctx context.Context, id string) error
 	RemoveArchive(ctx context.Context, id string) error
 	Close(ctx context.Context)
+}
+
+// DownloadOptions describes the response headers and audience for a signed GET.
+type DownloadOptions struct {
+	ContentType string
+	Disposition string
+	Sandbox     bool
+}
+
+func (o DownloadOptions) Enabled(web, sandbox bool) bool {
+	if o.Sandbox {
+		return sandbox
+	}
+	return web
+}
+
+// Presigner is optional. An empty URL preserves the caller's proxy path.
+type Presigner interface {
+	PresignGet(ctx context.Context, archiveID, digest string, options DownloadOptions) (string, error)
 }
 
 // Provider opens a backend for the existing payload root.

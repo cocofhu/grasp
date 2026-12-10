@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
@@ -45,6 +46,11 @@ type MCP interface {
 	ReleaseRun(runID string, reason string)
 	ResolveArtifactReference(runID string, token string, refID string) (string, int, error)
 	ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID string, token string)
+}
+
+// MCPArtifactDownloads resolves direct run-artifact requests with MCP scope.
+type MCPArtifactDownloads interface {
+	ResolveRunArtifactDownload(runID, token, name string) (artifactapi.Artifact, error)
 }
 
 // OpenCodeCatalog reads the model picker providers and their models.

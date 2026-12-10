@@ -23,6 +23,7 @@ import (
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/mcp/internal/artifactstore"
 	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
@@ -647,13 +648,17 @@ func (h *Host) ReadArtifact(runID, token, name string) (string, error) {
 	if IsFeedbackArtifactName(name) {
 		return "", errors.New("mcp: artifact not found")
 	}
-	if records, ok := h.store.(interface {
-		LookupArtifact(string, string) (artifactapi.Artifact, bool)
-	}); ok {
+	if records, ok := h.store.(artifactstore.Records); ok {
 		a, found := records.LookupArtifact(runID, name)
 		kind := models.ArtifactKind(a.Kind)
 		if found && (kind == models.ArtifactKindImage || kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindPDF || kind == models.ArtifactKindFile) {
-			encoded, err := json.Marshal(artifactapi.Attachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes})
+			encoded, err := json.Marshal(struct {
+				artifactapi.Attachment
+				Download string `json:"download,omitempty"`
+			}{
+				Attachment: artifactapi.Attachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes},
+				Download:   h.artifactDownload(runID, a),
+			})
 			return string(encoded), err
 		}
 	}

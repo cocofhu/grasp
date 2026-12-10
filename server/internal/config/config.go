@@ -94,8 +94,8 @@ type SoloBackupConfig struct {
 	S3   SoloBackupS3 `yaml:"s3"`
 }
 
-// SoloBackupS3 is an S3-compatible bucket (AWS, MinIO, COS, OSS...).
-type SoloBackupS3 struct {
+// S3BucketConfig describes an S3-compatible bucket (AWS, MinIO, COS, OSS).
+type S3BucketConfig struct {
 	// Endpoint is an HTTP(S) origin. Empty uses the AWS endpoint for Region.
 	Endpoint        string `yaml:"endpoint"`
 	Region          string `yaml:"region"`
@@ -107,8 +107,10 @@ type SoloBackupS3 struct {
 	PathStyle bool `yaml:"path_style"`
 }
 
-// Enabled reports whether archives go to S3 instead of the local directory.
-func (s SoloBackupS3) Enabled() bool { return strings.TrimSpace(s.Bucket) != "" }
+type SoloBackupS3 = S3BucketConfig
+
+// Enabled reports whether a bucket was configured.
+func (s S3BucketConfig) Enabled() bool { return strings.TrimSpace(s.Bucket) != "" }
 
 // CodexLoginConfig controls how the platform renews Codex ChatGPT logins. The
 // platform is the only holder of the refresh token; sandboxes get copies
@@ -161,16 +163,6 @@ func (c *Config) GitHubOAuthClientID() string {
 		return ""
 	}
 	return strings.TrimSpace(c.GitHub.OAuthClientID)
-}
-
-// StorageConfig selects how attachment bytes are persisted (DB keeps refs only).
-type StorageConfig struct {
-	// Driver is "local" (default) or "cos" (reserved; not implemented yet).
-	Driver string `yaml:"driver"`
-	// BlobsRoot is the LocalFS directory for blob:{id} objects.
-	BlobsRoot string `yaml:"blobs_root"`
-	// MaxFileBytes limits one Agent file import (default 128 MiB).
-	MaxFileBytes int64 `yaml:"max_file_bytes"`
 }
 
 // SecurityConfig holds cross-cutting secrets. SecretsKey is the master key used
@@ -543,6 +535,9 @@ func parse(path string) (*Config, error) {
 	if err := rejectSandboxSecretEnv(c); err != nil {
 		return nil, err
 	}
+	if err := c.Storage.validate(); err != nil {
+		return nil, err
+	}
 	if err := validateSoloBackup(c.SoloBackup); err != nil {
 		return nil, err
 	}
@@ -729,12 +724,13 @@ func applyEnvOverrides(c *Config) {
 		c.Security.SecretsKey = v
 	}
 	if v := env("GRASP_STORAGE_DRIVER"); v != "" {
-		c.Storage.Driver = v
+		c.Storage.Driver = StorageDriver(v)
 	}
 	if v := env("GRASP_BLOBS_ROOT"); v != "" {
 		c.Storage.BlobsRoot = v
 	}
 	applySoloBackupEnv(c)
+	applyStorageS3Env(&c.Storage.S3)
 	if v := env("GRASP_MAX_FILE_BYTES"); v != "" {
 		c.Storage.MaxFileBytes, _ = strconv.ParseInt(v, 10, 64)
 	}
@@ -808,10 +804,10 @@ func setDefaults(c *Config) {
 	if c.Engine.ProfilesRoot == "" {
 		c.Engine.ProfilesRoot = "data/profiles"
 	}
-	if c.Storage.Driver == "" {
-		c.Storage.Driver = "local"
+	if c.Storage.Driver == StorageUnset {
+		c.Storage.Driver = StorageLocal
 	}
-	c.Storage.Driver = strings.ToLower(strings.TrimSpace(c.Storage.Driver))
+	c.Storage.Driver = StorageDriver(strings.ToLower(strings.TrimSpace(string(c.Storage.Driver))))
 	if c.Storage.BlobsRoot == "" {
 		c.Storage.BlobsRoot = "data/blobs"
 	}

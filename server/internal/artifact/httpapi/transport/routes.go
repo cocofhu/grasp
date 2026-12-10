@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 )
@@ -36,7 +37,15 @@ type Config struct {
 }
 
 // ServeOpenedArtifact writes the same file response for every artifact entry point.
-func ServeOpenedArtifact(c *gin.Context, file api.File, download bool) {
+func ServeOpenedArtifact(c *gin.Context, file api.File, download, allowRedirect bool) {
+	if allowRedirect && (download || filestore.SafeInlineMedia(file.MimeType)) {
+		options := filestore.DownloadOptions(file.Artifact.Name, file.MimeType, !download)
+		if filestore.RedirectDownload(c.Writer, c.Request, func() (string, error) {
+			return filestore.PresignReader(c.Request.Context(), file.Reader, options)
+		}) {
+			return
+		}
+	}
 	disposition := "inline"
 	media := file.MimeType
 	kind := models.ArtifactKind(file.Artifact.Kind)

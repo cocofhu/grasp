@@ -1,7 +1,7 @@
 ---
 title: 数据库、文件存储与备份
 navTitle: 存储与备份
-description: 选择 SQLite、MySQL 或 PostgreSQL，配置附件目录和 S3 工作区备份，规划一致的备份与恢复流程。
+description: 选择 SQLite、MySQL 或 PostgreSQL，配置附件与产物的本地或 S3 存储，以及工作区备份，规划一致的备份与恢复流程。
 section: deploy
 order: 12
 keywords: [数据库, SQLite, MySQL, PostgreSQL, DSN, S3, MinIO, COS, OSS, 备份, solo_backup, blobs_root, secrets_key, 恢复]
@@ -45,15 +45,23 @@ head -c 32 /dev/urandom | base64
 
 ## 附件与产物文件 {#files}
 
-用户附件、产物正文、历史版本与对话负载均以文件形式存储，数据库仅记录引用路径。
+用户附件、产物正文、历史版本与对话负载可存放于本地持久卷或 S3 兼容桶，数据库仅记录引用。
 
 | 配置 | 默认值 | 说明 |
 | --- | --- | --- |
 | `storage.blobs_root` / `GRASP_BLOBS_ROOT` | `data/blobs` | 文件存储根目录，产物与消息负载存放于 `payloads/sha256/` 下 |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728`（128 MiB） | Agent 单次导入文件大小上限，启动时生效 |
-| `storage.driver` / `GRASP_STORAGE_DRIVER` | `local` | 当前仅支持本地文件系统 |
+| `storage.driver` / `GRASP_STORAGE_DRIVER` | `local` | 可选择本地文件系统或 `s3` |
 
-整个目录须挂载在持久卷上。多个 Grasp 实例共用同一数据库时，必须挂载**同一个**共享目录，且底层文件系统须支持原子重命名与 `fsync`，不能使用容器临时存储或各实例独立磁盘。附件目录目前不支持对象存储，S3 仅用于下文的工作区归档。
+本地驱动使用支持原子重命名和 `fsync` 的持久卷。共享数据库的实例应挂载同一目录。选择 `s3` 时，所有实例使用同一个独占桶前缀，并保留其余应用数据所需的本地卷。
+
+### 使用 S3 存储附件和产物 {#file-s3}
+
+先创建私有桶，设置 `storage.s3.bucket`、`region`、`endpoint`、`prefix` 和 `path_style`。配置可通过对应的 `GRASP_STORAGE_S3_*` 环境变量注入。AWS 可留空 `endpoint`。MinIO 通常使用路径式寻址。腾讯云 COS 使用桶完整名称（带 APPID）、对应区域及 `https://cos.<region>.myqcloud.com`，采用虚拟主机寻址。通过 Secret 注入 `GRASP_STORAGE_S3_ACCESS_KEY_ID` 和 `GRASP_STORAGE_S3_SECRET_ACCESS_KEY`。授权桶上的 `s3:ListBucket`，以及该前缀下的 `s3:GetObject`、`s3:PutObject`、`s3:DeleteObject` 和 `s3:AbortMultipartUpload`。
+
+停止所有写入，备份数据库和原文件目录。用原配置和数据卷运行 `grasp-server storage-migrate /path/to/config.yaml`，成功后才将 `storage.driver` 切为 `s3`。中断后用同一命令续跑，已有对象会重新校验 SHA-256。全新部署可加 `--initialize-empty`。回滚前停止写入，并运行 `grasp-server storage-migrate --to-local /path/to/config.yaml` 补齐切换后写入的文件，再使用本地驱动。两端原件都会保留。
+
+可选启用 `storage.s3.signed_downloads`。通过原权限检查后，下载会跳转到默认有效 5 分钟的签名 URL。用 `public_endpoint` 指定浏览器使用的独立 HTTPS 域名，并用 `signed_url_ttl` 调整有效期。HTML、SVG、PDF 的内联预览及文本预览仍由 Grasp 提供。仅在沙箱可以访问该地址时，才启用独立的 `sandbox_direct`。
 
 ## 工作区归档：本地目录或 S3 {#workspace-archives}
 
@@ -111,13 +119,13 @@ GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
 | 备份对象 | 位置 |
 | --- | --- |
 | Grasp 数据库 | SQLite 文件，或 MySQL / PostgreSQL 库 |
-| 附件与产物文件 | 完整的 `storage.blobs_root` 目录 |
+| 附件与产物文件 | 完整的 `storage.blobs_root` 目录，或 `storage.s3` 的桶前缀及对象版本 |
 | 工作区归档 | `solo_backup.local_dir` 目录，或 S3 存储桶 |
 | 凭据加密主密钥 | `GRASP_SECRETS_KEY`，以及非 `production` 模式自动生成的 `secrets.key` |
 | 智能体配置 | `engine.profiles_root`（默认 `data/profiles`） |
 | 网关数据库 | 如 Docker 示例中的 `gateway.db` |
 | 部署配置 | Grasp 与沙箱网关的 YAML、`.env` |
 
-最稳妥的做法是在停写窗口内同步备份数据库与文件目录。执行在线备份时，应先获取数据库一致性快照，再复制文件目录并保留快照时间点前后被引用的全部文件。恢复时数据库与文件目录必须来自同一次完整备份；若历史图片显示 `blob:` 或返回 `404`，通常说明数据库与附件目录的备份版本不一致。发布栈各卷目录对应关系见[快速开始](/guide/quick-start/#backup)。
+在同一停写窗口内同步备份数据库与文件目录或 S3 对象版本。建议对桶启用版本控制，生命周期规则应保留数据库和备份仍引用的对象及版本。执行在线备份时，应先获取数据库一致性快照，再复制文件目录并保留快照时间点前后被引用的全部文件。恢复时数据库与文件目录必须来自同一次完整备份；若历史图片显示 `blob:` 或返回 `404`，通常说明数据库与附件目录的备份版本不一致。发布栈各卷目录对应关系见[快速开始](/guide/quick-start/#backup)。
 
 升级后，旧版数据会在后台自动迁移为文件引用。如需手动确认迁移进度，可在 `server/` 目录下执行 `go run ./cmd/migrate-files -config /path/to/config.yaml`，当输出无失败条目且 `deferred=0` 时表示全部完成。已完成迁移的数据库无法被旧版本直接读取，如需回滚，须同时恢复升级前的数据库与文件目录备份。

@@ -152,6 +152,23 @@ codex_login:
   check_interval: 10m
   auth_base_url: https://auth.openai.com
 
+# 附件、产物及对话负载。切换前先运行 grasp-server storage-migrate。
+storage:
+  driver: local
+  blobs_root: data/blobs
+  max_file_bytes: 134217728
+  # s3:
+  #   bucket: grasp-files
+  #   region: us-east-1
+  #   endpoint: https://objects.example.com
+  #   prefix: grasp/files
+  #   path_style: true
+  #   public_endpoint: https://downloads.example.com
+  #   signed_downloads: false
+  #   sandbox_direct: false
+  #   signed_url_ttl: 5m
+  #   # 密钥通过 GRASP_STORAGE_S3_ACCESS_KEY_ID 和 GRASP_STORAGE_S3_SECRET_ACCESS_KEY 注入。
+
 # 文件备份与 E2B 快照共用保留数量；仅保存/停止时产生，始终恢复最新成功版本。
 solo_backup:
   keep: 1
