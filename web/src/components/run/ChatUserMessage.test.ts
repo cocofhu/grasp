@@ -108,6 +108,13 @@ describe('ChatUserMessage markdown', () => {
     expect(w.text()).toBe('#815 #814 这两个看看')
     w.unmount()
   })
+  it.runIf(withoutReference)('keeps referenced @labels as text without the reference plugin', async () => {
+    const references = [{ kind: 'artifact' as const, target: 'a1', title: 'Design' }]
+    const w = mount(ChatUserMessage, { props: { text: 'Review @Design now', references } })
+    await nextTick()
+    expect(w.get('.chat-prose').text()).toBe('Review @Design now')
+    w.unmount()
+  })
 
   it.each([
     { text: '调整标题', annotations: [{ selector: '#title' }] },

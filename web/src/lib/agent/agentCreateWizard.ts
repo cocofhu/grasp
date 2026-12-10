@@ -86,6 +86,9 @@ function blankAgentCapabilities(): AgentCapabilities {
   return { interaction: 'auto', reads: ['*'] }
 }
 
+/** First coding tool the build ships; custom manifests may leave out any given tool. */
+const INITIAL_BACKEND = (ACP_BACKENDS[0]?.id ?? '') as WizardBackendId
+
 export function freshDraft(language: AgentLanguage = 'zh-CN'): WizardDraft {
   return {
     inheritModel: true,
@@ -93,9 +96,9 @@ export function freshDraft(language: AgentLanguage = 'zh-CN'): WizardDraft {
     name: '',
     description: '',
     templateId: 'blank',
-    acpBackend: 'cursor',
+    acpBackend: INITIAL_BACKEND,
     modelBinding: { kind: 'configuration', configurationId: '' },
-    configRoot: configRootFor('cursor'),
+    configRoot: configRootFor(INITIAL_BACKEND),
     env: [],
     mcp: [],
     rulesEdited: false,
