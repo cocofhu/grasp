@@ -15,12 +15,19 @@ web/src/data/*.generated.json linguist-generated=true
 
 # Registrations written by server/cmd/gen-codingtools and server/cmd/gen-plugins
 server/**/codingtools_gen.go linguist-generated=true
+sandbox-gateway/**/codingtools_gen.go linguist-generated=true
 server/cmd/server/plugins_gen.go linguist-generated=true
 server/internal/plugintest/registry_gen.go linguist-generated=true
 web/src/plugins/registry.generated.ts linguist-generated=true
 
 # Types generated from server/openapi/ (npm run gen:openapi), one file per module
 web/src/lib/api/generated/** linguist-generated=true
+
+# HTTP and launch characterization fixtures, compared byte for byte; a failing
+# test prints the actual fixture to paste back
+server/internal/handlers/testdata/*_contract.json linguist-generated=true
+server/internal/router/testdata/*_contract.json linguist-generated=true
+server/internal/sandboxops/resident/testdata/sandbox_launch_specs.json linguist-generated=true
 
 # Recorded provider transcripts and model lists
 sandbox-gateway/sandbox/internal/provider/*/testdata/** linguist-generated=true
