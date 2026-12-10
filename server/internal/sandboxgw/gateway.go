@@ -398,8 +398,8 @@ func (g *GatewayClient) DiscoverDrivers(ctx context.Context) {
 }
 
 func (g *GatewayClient) rememberDriver(value string) {
-	switch driver := Driver(value); driver {
-	case DriverDocker, DriverKubernetes, DriverE2B:
+	driver := Driver(value)
+	if recoveryKindForDriver(driver) != models.SandboxRecoveryKindUnset {
 		g.observedDriver.Store(&driver)
 	}
 }
