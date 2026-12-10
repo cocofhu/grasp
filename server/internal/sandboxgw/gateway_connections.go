@@ -179,14 +179,17 @@ func (g *GatewayClient) prepareCreate(ctx context.Context, req *GWCreateRequest)
 	return nil
 }
 
+func (g *GatewayClient) creationGateway() *GatewayClient {
+	if g.defaultGateway != "" {
+		return g.gateways[g.defaultGateway]
+	}
+	return g
+}
+
 // Capabilities describes the environment new sandboxes get from the gateway
 // that receives creates. The image is owned and resolved by that gateway.
 func (g *GatewayClient) Capabilities(ctx context.Context) (*GatewayInfo, error) {
-	client := g
-	if g.defaultGateway != "" {
-		client = g.gateways[g.defaultGateway]
-	}
-	return client.capabilities(ctx)
+	return g.creationGateway().capabilities(ctx)
 }
 
 func (g *GatewayClient) capabilities(ctx context.Context) (*GatewayInfo, error) {
@@ -201,6 +204,7 @@ func (g *GatewayClient) capabilities(ctx context.Context) (*GatewayInfo, error) 
 	if err != nil {
 		return nil, err
 	}
+	g.rememberDriver(info.Driver)
 	return &info, nil
 }
 

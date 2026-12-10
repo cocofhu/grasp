@@ -882,6 +882,7 @@ func secretsKeyFallback(cfg *config.Config) string {
 func logSandboxGatewayEnvironment(gw *sandbox.GatewayClient) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	defer gw.DiscoverDrivers(ctx)
 	info, err := gw.Capabilities(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("sandbox gateway capabilities unavailable")

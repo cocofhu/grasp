@@ -227,8 +227,8 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 		if ok {
 			item["currentNode"] = cn
 		}
-		if exempt[r.ID] {
-			item["idleReclaimExempt"] = true
+		if value, known := exempt[r.ID]; known {
+			item["idleReclaimExempt"] = value
 		}
 		items = append(items, item)
 	}

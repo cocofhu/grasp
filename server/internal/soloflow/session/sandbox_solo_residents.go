@@ -29,8 +29,7 @@ type soloResidentLookup interface {
 	Get(uint) (*sandboxrecord.Resident, error)
 	GetView(context.Context, uint) (*sandboxops.SandboxView, error)
 	EffectiveAgent(agentapi.Agent) agentapi.Agent
-	CachedRecoveryKind(*sandboxrecord.Resident) (models.SandboxRecoveryKind, bool)
-	KnownIdleReclaimExempt(*sandboxrecord.Resident) bool
+	RecoveryKindForView(*sandboxrecord.Resident) models.SandboxRecoveryKind
 	ExternalSessions(uint) int
 	WaitReady(context.Context, uint, func(string)) error
 }

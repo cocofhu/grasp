@@ -113,15 +113,24 @@ func (s *Service) idleReclaimExempt(ctx context.Context, row *sandboxrecord.Resi
 	return kind != models.SandboxRecoveryKindSnapshot
 }
 
-// knownIdleReclaimExempt is idleReclaimExempt without a gateway call; an
-// unresolved kind reads as reclaimable.
-func (s *Service) knownIdleReclaimExempt(row *sandboxrecord.Resident) bool {
-	kind, ok := s.cachedRecoveryKind(row)
-	return ok && kind != models.SandboxRecoveryKindSnapshot
+// RecoveryKindForView describes a resident using saved state or gateway metadata.
+// A session without a resident, or a provisioning placeholder, uses the
+// creation gateway.
+func (s *Service) RecoveryKindForView(row *sandboxrecord.Resident) models.SandboxRecoveryKind {
+	if row == nil {
+		return s.mgr.KnownRecoveryKind("")
+	}
+	if kind, ok := s.cachedRecoveryKind(row); ok {
+		return kind
+	}
+	if row.Status == models.SandboxStatusCreating || row.Status == models.SandboxStatusPulling {
+		return s.mgr.KnownRecoveryKind("")
+	}
+	return s.mgr.KnownRecoveryKind(row.Name)
 }
 
-// RunsIdleReclaimExempt reports runs whose every sandbox is known to be
-// exempt from idle reclaim, so keep-alive has nothing to change.
+// RunsIdleReclaimExempt reports true for known file-based sandboxes and false
+// when at least one sandbox supports reclaim. Unresolved runs are omitted.
 func (s *Service) RunsIdleReclaimExempt(runIDs []string) map[string]bool {
 	out := map[string]bool{}
 	if s == nil || len(runIDs) == 0 {
@@ -131,16 +140,26 @@ func (s *Service) RunsIdleReclaimExempt(runIDs []string) map[string]bool {
 	if err != nil {
 		return out
 	}
-	reclaimable := map[string]bool{}
+	kinds := make(map[string]models.SandboxRecoveryKind, len(runIDs))
 	for i := range rows {
-		if s.knownIdleReclaimExempt(&rows[i]) {
-			out[rows[i].RunID] = true
-		} else {
-			reclaimable[rows[i].RunID] = true
+		row := &rows[i]
+		kind := s.RecoveryKindForView(row)
+		previous, seen := kinds[row.RunID]
+		// A snapshot establishes support. Unknown residents leave exemption
+		// unresolved unless another resident already established support.
+		if !seen || previous == models.SandboxRecoveryKindFiles || kind == models.SandboxRecoveryKindSnapshot {
+			kinds[row.RunID] = kind
 		}
 	}
-	for id := range reclaimable {
-		delete(out, id)
+	defaultKind := s.RecoveryKindForView(nil)
+	for _, id := range runIDs {
+		kind, seen := kinds[id]
+		if !seen {
+			kind = defaultKind
+		}
+		if kind != models.SandboxRecoveryKindUnset {
+			out[id] = kind == models.SandboxRecoveryKindFiles
+		}
 	}
 	return out
 }

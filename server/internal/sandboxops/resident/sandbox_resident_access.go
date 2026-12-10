@@ -6,7 +6,6 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
@@ -29,14 +28,6 @@ func (s *Service) AttachResident(ctx context.Context, id uint) (*sandbox.Sandbox
 // RestartSoloAgent restarts the coding session within its current resident.
 func (s *Service) RestartSoloAgent(ctx context.Context, id uint) error {
 	return s.restartSoloAgent(ctx, id)
-}
-
-func (s *Service) CachedRecoveryKind(row *sandboxrecord.Resident) (models.SandboxRecoveryKind, bool) {
-	return s.cachedRecoveryKind(row)
-}
-
-func (s *Service) KnownIdleReclaimExempt(row *sandboxrecord.Resident) bool {
-	return s.knownIdleReclaimExempt(row)
 }
 
 func (s *Service) WorkspaceCaptureBinder() workspacechanges.BindCapture {
