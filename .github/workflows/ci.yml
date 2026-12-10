@@ -56,6 +56,8 @@ jobs:
         run: python3 .github/scripts/test-arch-metrics.py
       - name: OpenAPI compatibility regressions
         run: python3 .github/scripts/test-oasdiff.py
+      - name: Complexity ratchet regressions
+        run: python3 .github/scripts/test-complexity-ratchet.py
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}

@@ -13,6 +13,8 @@ on:
       - ".github/scripts/publish-coverage-badge.sh"
       - ".golangci.yml"
       - ".golangci.new.yml"
+      - ".github/scripts/complexity-ratchet.sh"
+      - ".github/scripts/complexity_ratchet.py"
   pull_request:
     paths:
       - "server/**"
@@ -24,6 +26,8 @@ on:
       - ".github/scripts/publish-coverage-badge.sh"
       - ".golangci.yml"
       - ".golangci.new.yml"
+      - ".github/scripts/complexity-ratchet.sh"
+      - ".github/scripts/complexity_ratchet.py"
 
 permissions:
   contents: read
@@ -84,7 +88,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_BASE_REF: ${{ github.base_ref }}
-        run: golangci-lint run --config "$GITHUB_WORKSPACE/.golangci.new.yml" "--new-from-merge-base=origin/$PR_BASE_REF" ./...
+        run: ../.github/scripts/complexity-ratchet.sh "origin/$PR_BASE_REF"
       - name: golangci-lint (built-in reference plugin)
         uses: golangci/golangci-lint-action@v9
         with:

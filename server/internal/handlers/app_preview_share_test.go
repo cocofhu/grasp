@@ -39,6 +39,32 @@ func (p *heldPreviewProvider) ReactReply(ctx context.Context, _ runtime.NodeReq,
 	return runtime.ReactTurn{Interrupted: true, Msg: "Stopped"}
 }
 
+// requirePublicConnectReserved checks the public approval preview route, which
+// only workflow gates expose.
+func requirePublicConnectReserved(t *testing.T, hn *harness, name, mode, ticket string) {
+	t.Helper()
+	if name != "workflow" {
+		return
+	}
+	reserved := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodConnect, "/public/approvals/preview-api/"+ticket+"/__grasp/example", nil)
+	req.Host = publicHost
+	hn.r.ServeHTTP(reserved, req)
+	if reserved.Code != http.StatusNoContent || reserved.Body.Len() != 0 || reserved.Header().Get("Cache-Control") != "no-store" || reserved.Header().Get("Content-Type") != "" {
+		t.Fatalf("public CONNECT reserved route: %d %v %q", reserved.Code, reserved.Header(), reserved.Body.String())
+	}
+	t.Logf("CONNECT reserved %s: status=%d cache=%q", mode, reserved.Code, reserved.Header().Get("Cache-Control"))
+}
+
+// privateReferenceSearchStatus is how the embed API rejects a Solo reference
+// lookup: the reference plugin validates the lane, and without it the route is absent.
+func privateReferenceSearchStatus() int {
+	if plugintest.Selected("reference") {
+		return http.StatusBadRequest
+	}
+	return http.StatusNotFound
+}
+
 func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 	for _, name := range []string{"solo", "workflow", "clarify"} {
 		solo := name == "solo"
@@ -203,16 +229,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 				session := hn.doEmbed(http.MethodPost, path+"/session", map[string]any{}, header)
 				tokens[mode+"-api"] = parseJSON(t, session)["ticket"].(string)
 
-				if name == "workflow" {
-					reserved := httptest.NewRecorder()
-					req := httptest.NewRequest(http.MethodConnect, "/public/approvals/preview-api/"+tokens[mode+"-api"]+"/__grasp/example", nil)
-					req.Host = publicHost
-					hn.r.ServeHTTP(reserved, req)
-					if reserved.Code != http.StatusNoContent || reserved.Body.Len() != 0 || reserved.Header().Get("Cache-Control") != "no-store" || reserved.Header().Get("Content-Type") != "" {
-						t.Fatalf("public CONNECT reserved route: %d %v %q", reserved.Code, reserved.Header(), reserved.Body.String())
-					}
-					t.Logf("CONNECT reserved %s: status=%d cache=%q", mode, reserved.Code, reserved.Header().Get("Cache-Control"))
-				}
+				requirePublicConnectReserved(t, hn, name, mode, tokens[mode+"-api"])
 				if session.Code != http.StatusOK || parseJSON(t, session)["chatMode"] != mode {
 					t.Fatalf("drawer session: %d %s", session.Code, session.Body)
 				}
@@ -367,11 +384,7 @@ func TestAppPreviewShareModesAndProxyScope(t *testing.T) {
 			if w := hn.doEmbed(http.MethodGet, path+"/images/"+guestID+"/0", nil, headers("isolated-drawer")); w.Code != http.StatusNotFound {
 				t.Fatalf("independent link accessed shared attachment: %d", w.Code)
 			}
-			rejected := http.StatusBadRequest
-			if !plugintest.Selected("reference") {
-				rejected = http.StatusNotFound
-			}
-			if w := hn.doEmbed(http.MethodGet, path+"/references/search?lane=solo", nil, mainHeaders); w.Code != rejected {
+			if w := hn.doEmbed(http.MethodGet, path+"/references/search?lane=solo", nil, mainHeaders); w.Code != privateReferenceSearchStatus() {
 				t.Fatalf("private Solo lookup accepted: %d", w.Code)
 			}
 			if w := hn.doEmbed(http.MethodPost, path+"/main-chat", map[string]any{"images": []models.PromptImage{{Ref: "blob:someone-elses-file"}}}, mainHeaders); w.Code != http.StatusBadRequest {

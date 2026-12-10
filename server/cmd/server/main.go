@@ -162,26 +162,7 @@ func main() {
 	defer func() { _ = sbxGateway.Close() }()
 	gatewayTimers := sbxGateway.ConnectionTimers()
 	gatewayTimers.Start()
-	if cfg.Sandbox.UsesGatewayTransport() {
-		log.Info().Msg("waiting for sandbox gateway transport readiness")
-		ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
-		err := sbxGateway.WaitTransportReady(ctx)
-		cancel()
-		if err != nil {
-			log.Fatal().Err(err).Msg("sandbox gateway transport not ready; startup reconciliation skipped")
-		}
-	} else if cfg.Sandbox.PrivateEndpoints {
-		// E2B restores private endpoints before the gateway starts listening.
-		// Wait before starting the engine: startup reconciliation must never
-		// mistake an unavailable gateway for destroyed provider guests.
-		log.Info().Msg("waiting for private sandbox gateway readiness")
-		ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
-		err := sbxGateway.WaitReady(ctx, "e2b")
-		cancel()
-		if err != nil {
-			log.Fatal().Err(err).Msg("private sandbox gateway not ready; startup reconciliation skipped")
-		}
-	}
+	waitSandboxGatewayReady(cfg, sbxGateway)
 	go logSandboxGatewayEnvironment(sbxGateway)
 
 	// At-rest secret encryption reads its key from the live config (security.
@@ -879,6 +860,32 @@ func secretsKeyFallback(cfg *config.Config) string {
 
 // logSandboxGatewayEnvironment reports the image the gateway owns, since it is
 // no longer part of the Grasp configuration. Failure is informational only.
+func waitSandboxGatewayReady(cfg *config.Config, gw *sandbox.GatewayClient) {
+	if cfg.Sandbox.UsesGatewayTransport() {
+		log.Info().Msg("waiting for sandbox gateway transport readiness")
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
+		err := gw.WaitTransportReady(ctx)
+		cancel()
+		if err != nil {
+			log.Fatal().Err(err).Msg("sandbox gateway transport not ready; startup reconciliation skipped")
+		}
+		return
+	}
+	if !cfg.Sandbox.PrivateEndpoints {
+		return
+	}
+	// E2B restores private endpoints before the gateway starts listening.
+	// Wait before starting the engine: startup reconciliation must never
+	// mistake an unavailable gateway for destroyed provider guests.
+	log.Info().Msg("waiting for private sandbox gateway readiness")
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
+	err := gw.WaitReady(ctx, "e2b")
+	cancel()
+	if err != nil {
+		log.Fatal().Err(err).Msg("private sandbox gateway not ready; startup reconciliation skipped")
+	}
+}
+
 func logSandboxGatewayEnvironment(gw *sandbox.GatewayClient) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
