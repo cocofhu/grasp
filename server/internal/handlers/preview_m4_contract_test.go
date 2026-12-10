@@ -45,19 +45,11 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	contract.request("issues_empty", http.MethodGet, issues, nil, http.StatusOK)
 	contract.request("issue_empty", http.MethodPost, issues, map[string]string{"body": "   "}, http.StatusBadRequest)
 	contract.request("issue_bad_json", http.MethodPost, issues, "invalid object", http.StatusBadRequest)
-	missingStart := time.Now()
-	missing := contract.request("issue_run_missing", http.MethodPost, "/api/runs/missing/nodes/node/preview-issues", map[string]string{"body": "note"}, http.StatusOK).(map[string]any)
-	missingEnd := time.Now()
-	missingID, _ := missing["id"].(string)
-	var missingRow models.PreviewIssue
-	if err := hn.db.First(&missingRow, "id = ?", missingID).Error; err != nil {
-		t.Fatal(err)
+	contract.request("issue_run_missing", http.MethodPost, "/api/runs/missing/nodes/node/preview-issues", map[string]string{"body": "note"}, http.StatusNotFound)
+	var missingCount int64
+	if err := hn.db.Model(&models.PreviewIssue{}).Where("run_id = ?", "missing").Count(&missingCount).Error; err != nil || missingCount != 0 {
+		t.Fatalf("feedback rows for missing run = %d, err = %v", missingCount, err)
 	}
-	if missingID == "" || missingRow.RunID != "missing" || missingRow.WorkflowID != "" {
-		t.Fatalf("feedback row for missing run has id=%q, run=%q, workflow=%q", missingID, missingRow.RunID, missingRow.WorkflowID)
-	}
-	m4HTTPRequestTime(t, missing, "createdAt", missingRow.CreatedAt, missingStart, missingEnd)
-	missing["id"] = "<persisted-preview-issue-id>"
 	before := time.Now()
 	created := contract.request("issue_create_trim", http.MethodPost, issues, map[string]any{
 		"body": "   layout is misaligned   ", "selector": " .card ", "port": 3001,
