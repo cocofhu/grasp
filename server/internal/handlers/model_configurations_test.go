@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/gin-gonic/gin"
 )
@@ -35,14 +36,10 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.ModelConfigurationHandlers{Service: modelconfig.NewConfigurations(db)}
+	h := &handlers.Handlers{ModelConfigurations: modelconfig.NewConfigurations(db)}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.GET("/configurations", h.List)
-	router.POST("/configurations", h.Create)
-	router.GET("/configurations/:configurationId", h.Get)
-	router.PUT("/configurations/:configurationId", h.Update)
-	router.DELETE("/configurations/:configurationId", h.Delete)
+	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())
 	request := func(method, path, body string) *httptest.ResponseRecorder {
 		response := httptest.NewRecorder()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -53,11 +50,11 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 		}
 		return response
 	}
-	if response := request("GET", "/configurations", ""); response.Code != 200 || !strings.Contains(response.Body.String(), `"items":[]`) {
+	if response := request("GET", modelConfigurationPath, ""); response.Code != 200 || !strings.Contains(response.Body.String(), `"items":[]`) {
 		t.Fatalf("empty list: %d %s", response.Code, response.Body)
 	}
 	body := `{"name":"Cursor default","backend":"cursor","binding":{"kind":"platform","credentialId":"` + key.ID + `"}}`
-	response := request("POST", "/configurations", body)
+	response := request("POST", modelConfigurationPath, body)
 	if response.Code != 201 {
 		t.Fatalf("create: %d %s", response.Code, response.Body)
 	}
@@ -65,7 +62,7 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &configuration); err != nil {
 		t.Fatal(err)
 	}
-	path := "/configurations/" + configuration.ID
+	path := modelConfigurationPath + "/" + configuration.ID
 	if configuration.State != "active" || configuration.Revision != 1 || configuration.Binding.CredentialID != key.ID {
 		t.Fatalf("unexpected saved configuration: %+v", configuration)
 	}
@@ -79,7 +76,7 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 		t.Fatalf("changed tool accepted: %d %s", response.Code, response.Body)
 	}
 	for _, method := range []string{"POST", "PUT"} {
-		target := "/configurations"
+		target := modelConfigurationPath
 		if method == "PUT" {
 			target = path
 		}
@@ -92,11 +89,11 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 		`{"name":"Recursive","backend":"cursor","binding":{"kind":"configuration","configurationId":"` + configuration.ID + `"}}`,
 		`{"name":"Missing key","backend":"cursor","binding":{"kind":"platform","credentialId":"missing"}}`,
 	} {
-		if response := request("POST", "/configurations", invalid); response.Code != 400 {
+		if response := request("POST", modelConfigurationPath, invalid); response.Code != 400 {
 			t.Fatalf("invalid configuration accepted: %d %s", response.Code, response.Body)
 		}
 	}
-	if response := request("PUT", "/configurations/missing", body); response.Code != 404 {
+	if response := request("PUT", modelConfigurationPath+"/missing", body); response.Code != 404 {
 		t.Fatalf("update missing: %d %s", response.Code, response.Body)
 	}
 	if err := credentials.Clear(key.ID); err != nil {
@@ -119,7 +116,7 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if response := request("GET", "/configurations", ""); response.Code != 500 || strings.Contains(response.Body.String(), "database") {
+	if response := request("GET", modelConfigurationPath, ""); response.Code != 500 || strings.Contains(response.Body.String(), "database") {
 		t.Fatalf("database error not masked: %d %s", response.Code, response.Body)
 	}
 }

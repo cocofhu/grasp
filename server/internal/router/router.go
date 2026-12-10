@@ -10,11 +10,15 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi"
+	audithttp "github.com/cocofhu/grasp/internal/audit/httpapi"
 	"github.com/cocofhu/grasp/internal/config"
+	credentialhttp "github.com/cocofhu/grasp/internal/credential/httpapi"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/lang"
+	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
+	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	"github.com/cocofhu/grasp/internal/shutdown"
 
 	"github.com/gin-gonic/gin"
@@ -123,11 +127,7 @@ func registerAccountAndPlatformRoutes(api *gin.RouterGroup, h *handlers.Handlers
 
 	api.GET("/health", h.Health)
 	api.GET("/live", h.Live)
-	api.GET("/stats/token", h.GetGlobalTokenStats)
-	api.GET("/stats/token/events", h.ListTokenUsageEvents)
-	api.GET("/stats/token/pricing", h.GetTokenPricing)
-	api.PUT("/stats/token/pricing", h.UpdateTokenPricing)
-	api.GET("/stats/platform-status", h.PlatformStatus)
+	reportinghttp.Register(api, h.ReportingRouteConfig())
 
 	api.GET("/settings", h.GetSettings)
 	api.PUT("/settings", h.UpdateSettings)
@@ -149,42 +149,19 @@ func registerWorkspaceRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.POST("/workspace/maintenance", h.WorkspaceMaintenance)
 	api.GET("/workspace", h.GetWorkspace)
 	api.GET("/workspace/run-tags", h.ListRunTags)
-	api.GET("/workspace/audit", h.ListAudit)
-	api.GET("/workspace/audit/facets", h.ListAuditFacets)
-	api.GET("/workspace/audit/export", h.ExportAudit)
+	audithttp.Register(api, h.AuditRouteConfig())
 	api.PUT("/workspace", h.UpdateWorkspace)
 	api.PATCH("/workspace", h.UpdateWorkspace)
 	api.POST("/workspace/bootstrap-onboarding", h.BootstrapOnboarding)
 	api.GET("/workspace/credentials", h.ListCredentials)
 	api.POST("/workspace/credentials", h.CreateCredential)
-	api.GET("/workspace/credentials/github/device", h.GitHubDeviceStatus)
-	api.POST("/workspace/credentials/github/device", h.StartGitHubDevice)
-	api.POST("/workspace/credentials/github/device/:sessionId/poll", h.PollGitHubDevice)
-	api.DELETE("/workspace/credentials/github/device/:sessionId", h.CancelGitHubDevice)
-	api.GET("/workspace/credentials/codex/device", h.CodexDeviceStatus)
-	api.POST("/workspace/credentials/codex/device", h.StartCodexDevice)
-	api.POST("/workspace/credentials/codex/device/:sessionId/poll", h.PollCodexDevice)
-	api.DELETE("/workspace/credentials/codex/device/:sessionId", h.CancelCodexDevice)
+	credentialhttp.RegisterDeviceRoutes(api, h.CredentialDeviceRouteConfig())
 	api.PUT("/workspace/credentials/:credentialId", h.UpdateCredential)
 	api.PATCH("/workspace/credentials/:credentialId", h.UpdateCredential)
 	api.DELETE("/workspace/credentials/:credentialId", h.ClearCredential)
 	api.DELETE("/workspace/credentials/:credentialId/account", h.RemoveCredential)
 	api.POST("/workspace/credentials/:credentialId/revoke", h.RevokeCredential)
-	modelConnections := &handlers.ModelConnectionHandlers{Service: h.ModelConnections}
-	api.GET("/workspace/model-connections", modelConnections.List)
-	api.POST("/workspace/model-connections", modelConnections.Create)
-	api.GET("/workspace/model-connections/:connectionId", modelConnections.Get)
-	api.GET("/workspace/model-connections/:connectionId/models", modelConnections.Models)
-	api.PUT("/workspace/model-connections/:connectionId", modelConnections.Update)
-	api.PATCH("/workspace/model-connections/:connectionId", modelConnections.Update)
-	api.DELETE("/workspace/model-connections/:connectionId", modelConnections.Delete)
-	modelConfigurations := &handlers.ModelConfigurationHandlers{Service: h.ModelConfigurations}
-	api.GET("/workspace/model-configurations", modelConfigurations.List)
-	api.POST("/workspace/model-configurations", modelConfigurations.Create)
-	api.GET("/workspace/model-configurations/:configurationId", modelConfigurations.Get)
-	api.PUT("/workspace/model-configurations/:configurationId", modelConfigurations.Update)
-	api.DELETE("/workspace/model-configurations/:configurationId", modelConfigurations.Delete)
-	api.GET("/workspace/tool-capabilities", modelConnections.Capabilities)
+	modelconfighttp.Register(api, h.ModelConfigRouteConfig())
 	api.GET("/workspace/agents/export", h.ExportWorkspaceAgents)
 	api.POST("/workspace/agents/import", h.ImportWorkspaceAgents)
 	api.GET("/mcp-presets", h.ListMCPPresets)

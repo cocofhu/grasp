@@ -66,17 +66,6 @@ const (
 	desktopHolderAgent desktopHolder = "agent"
 )
 
-// auditExportFormat selects the output representation for an audit export.
-//
-//grasp:enum
-type auditExportFormat string
-
-const (
-	auditExportFormatJSON auditExportFormat = "json"
-	auditExportFormatText auditExportFormat = "text"
-	auditExportFormatTxt  auditExportFormat = "txt"
-)
-
 const (
 	// soloClientMessage identifies messages handled on a Solo chat socket.
 	soloClientMessageCancel = "cancel"

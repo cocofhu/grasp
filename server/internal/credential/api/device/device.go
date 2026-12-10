@@ -1,11 +1,27 @@
-// Package device defines the GitHub and Codex device authorization responses.
+// Package device defines the GitHub and Codex device authorization contracts.
 package device
 
 import (
+	"context"
 	"errors"
 
 	"github.com/cocofhu/grasp/internal/credential/api"
 )
+
+// GitHubDeviceFlow starts, polls, and cancels a GitHub device login.
+type GitHubDeviceFlow interface {
+	Cancel(owner string, sessionID string)
+	Enabled() bool
+	Poll(ctx context.Context, owner string, sessionID string) (GitHubDevicePoll, error)
+	Start(ctx context.Context, owner string, name string, credentialID string) (GitHubDeviceStart, error)
+}
+
+// CodexDeviceFlow starts, polls, and cancels a Codex device login.
+type CodexDeviceFlow interface {
+	Cancel(owner string, sessionID string)
+	Poll(ctx context.Context, owner string, sessionID string) (CodexDevicePoll, error)
+	Start(ctx context.Context, owner string, name string, credentialID string) (CodexDeviceStart, error)
+}
 
 // GitHubDeviceScopes is the fixed OAuth scope set requested by the device flow.
 const GitHubDeviceScopes = "repo read:org workflow"

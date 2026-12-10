@@ -1,26 +1,26 @@
 package handlers
 
 import (
-	"encoding/json"
-	"fmt"
-	"net/http"
 	"strings"
-	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	audithttp "github.com/cocofhu/grasp/internal/audit/httpapi"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
 
-var errAuditUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.AuditUnavailable, "audit unavailable", nil)
-
-type auditService interface {
-	auditapi.Reader
-	auditapi.Recorder
+// AuditRouteConfig shares workspace access, attribution, and pagination with the audit routes.
+func (h *Handlers) AuditRouteConfig() audithttp.Config {
+	return audithttp.Config{
+		Service:    func() auditapi.Service { return h.Audit },
+		CanView:    h.canViewAudit,
+		Actor:      h.auditActorFromContext,
+		Page:       parsePage,
+		Envelope:   paginatedResponse,
+		WriteError: writeError,
+	}
 }
 
 // auditActorFromContext returns the Session username or system+unattributable.
@@ -59,212 +59,6 @@ func (h *Handlers) canViewAudit(c *gin.Context) bool {
 	}
 	// Equivalent to "can UpdateWorkspace": any authenticated user today.
 	return true
-}
-
-func (h *Handlers) requireAuditAccess(c *gin.Context) bool {
-	if !h.canViewAudit(c) {
-		writeError(c, apperr.New(http.StatusForbidden, apperr.AuditViewDenied, "forbidden: cannot view audit", nil))
-		return false
-	}
-	return true
-}
-
-func (h *Handlers) parseAuditListFilter(c *gin.Context) (auditapi.Filter, bool) {
-	from, to := audit.TimeWindow(c.DefaultQuery("time", "24h"))
-	// Optional explicit from/to override window presets.
-	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
-		t, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFromInvalid, "invalid from (RFC3339)", nil))
-			return auditapi.Filter{}, false
-		}
-		from = &t
-	}
-	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
-		t, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditToInvalid, "invalid to (RFC3339)", nil))
-			return auditapi.Filter{}, false
-		}
-		to = &t
-	}
-	pg, ok := parsePagination(c)
-	if !ok {
-		return auditapi.Filter{}, false
-	}
-	return auditapi.Filter{
-		From:       from,
-		To:         to,
-		Actor:      c.Query("actor"),
-		CallerKind: c.Query("callerKind"),
-		Action:     c.Query("action"),
-		Resource:   c.Query("resource"),
-		RunID:      c.Query("runId"),
-		NodeID:     c.Query("nodeId"),
-		Search:     c.Query("search"),
-		Page:       pg.Page,
-		PageSize:   pg.PageSize,
-	}, true
-}
-
-// parseAuditFacetsFilter parses time (+ optional runId / from / to) for facets.
-// Action-namespace cascade is no longer used.
-func (h *Handlers) parseAuditFacetsFilter(c *gin.Context) (auditapi.Filter, bool) {
-	from, to := audit.TimeWindow(c.DefaultQuery("time", "24h"))
-	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
-		t, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFromInvalid, "invalid from (RFC3339)", nil))
-			return auditapi.Filter{}, false
-		}
-		from = &t
-	}
-	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
-		t, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditToInvalid, "invalid to (RFC3339)", nil))
-			return auditapi.Filter{}, false
-		}
-		to = &t
-	}
-	return auditapi.Filter{
-		From:  from,
-		To:    to,
-		RunID: c.Query("runId"),
-	}, true
-}
-
-// ListAuditFacets returns Run / node / resource options for dual-mode filters.
-// GET /api/workspace/audit/facets
-func (h *Handlers) ListAuditFacets(c *gin.Context) {
-	if h.Audit == nil {
-		writeError(c, errAuditUnavailable)
-		return
-	}
-	if !h.requireAuditAccess(c) {
-		return
-	}
-	f, ok := h.parseAuditFacetsFilter(c)
-	if !ok {
-		return
-	}
-	facets, err := h.Audit.ListFacets(f)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, facets)
-}
-
-// ListAudit returns a paginated audit timeline.
-// GET /api/workspace/audit
-func (h *Handlers) ListAudit(c *gin.Context) {
-	if h.Audit == nil {
-		writeError(c, errAuditUnavailable)
-		return
-	}
-	if !h.requireAuditAccess(c) {
-		return
-	}
-	f, ok := h.parseAuditListFilter(c)
-	if !ok {
-		return
-	}
-	items, total, err := h.Audit.ListPage(f)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	stats, err := h.Audit.CountStats(f)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	resp := paginatedResponse(items, int(total), f.Page, f.PageSize)
-	resp["stats"] = gin.H{
-		"total": stats.Total,
-		"mcp":   stats.MCP,
-		"fail":  stats.Fail,
-	}
-	c.JSON(http.StatusOK, resp)
-}
-
-// ExportAudit exports matching audit events as JSON or plain text and
-// records an audit.export meta-event on success.
-// GET /api/workspace/audit/export?format=json|text
-func (h *Handlers) ExportAudit(c *gin.Context) {
-	if h.Audit == nil {
-		writeError(c, errAuditUnavailable)
-		return
-	}
-	if !h.requireAuditAccess(c) {
-		return
-	}
-	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "json")))
-	if format != string(auditExportFormatJSON) && format != string(auditExportFormatText) && format != string(auditExportFormatTxt) {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.AuditFormatInvalid, "format must be json or text", nil))
-		return
-	}
-	if format == string(auditExportFormatTxt) {
-		format = "text"
-	}
-	f, ok := h.parseAuditListFilter(c)
-	if !ok {
-		return
-	}
-	items, err := h.Audit.ListAllMatching(f, 5000)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-
-	filename := fmt.Sprintf("workspace-audit.%s", map[string]string{"json": "json", "text": "txt"}[format])
-	var body []byte
-	var contentType string
-	if format == string(auditExportFormatJSON) {
-		raw, err := json.MarshalIndent(items, "", "  ")
-		if err != nil {
-			_ = c.Error(err)
-			writeError(c, apperr.New(http.StatusInternalServerError, apperr.AuditExportFailed, "export marshal failed", nil))
-			return
-		}
-		body = raw
-		contentType = "application/json; charset=utf-8"
-	} else {
-		body = []byte(audit.FormatAuditText(items))
-		contentType = "text/plain; charset=utf-8"
-	}
-
-	// Meta-audit only after export bytes are successfully generated.
-	actor := h.auditActorFromContext(c)
-	filterSummary := map[string]any{
-		"time":       c.DefaultQuery("time", "24h"),
-		"actor":      f.Actor,
-		"callerKind": f.CallerKind,
-		"action":     f.Action,
-		"resource":   f.Resource,
-		"runId":      f.RunID,
-		"nodeId":     f.NodeID,
-		"search":     f.Search,
-		"from":       f.From,
-		"to":         f.To,
-	}
-	h.Audit.Record(auditapi.Record{
-		Actor:        actor,
-		Action:       models.AuditActionAuditExport,
-		ResourceType: "audit",
-		ResourceID:   "export",
-		Outcome:      string(models.AuditOutcomeOK),
-		Summary:      fmt.Sprintf("export %s · %d events", format, len(items)),
-		Payload: map[string]any{
-			"format":  format,
-			"filters": filterSummary,
-			"count":   len(items),
-		},
-	})
-
-	c.Header("Content-Disposition", "attachment; filename=\""+filename+"\"")
-	c.Data(http.StatusOK, contentType, body)
 }
 
 // recordAudit is a nil-safe helper for write-path instrumentation.

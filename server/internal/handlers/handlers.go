@@ -9,7 +9,9 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
+	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/inbox"
@@ -19,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugin"
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
+	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
@@ -40,7 +43,7 @@ type Handlers struct {
 	WorkflowEdit        workflowapi.Editor
 	WorkflowHistory     workflowapi.History
 	Workspace           ports.Workspace
-	Reporting           ports.Reporting
+	Reporting           reportinghttp.TokenStats
 	Runs                ports.Runs
 	Inbox               inbox.Reader
 	VisitModels         visitModelAccess
@@ -49,7 +52,7 @@ type Handlers struct {
 	Agents              agentapi.Profiles
 	AgentWorkspace      agentapi.Workspace
 	SharedAgent         agentapi.SharedSettings
-	Dash                ports.Dashboard
+	Dash                reportinghttp.Dashboard
 	Sbx                 ports.Sandbox
 	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader
@@ -65,10 +68,10 @@ type Handlers struct {
 	Shutdown            ports.Shutdown
 	Auth                ports.Authentication
 	Browser             ports.Browser
-	Audit               auditService
+	Audit               auditapi.Service
 	Credentials         ports.Credentials
-	GitHubDevice        ports.GitHubDeviceFlow
-	CodexDevice         ports.CodexDeviceFlow
+	GitHubDevice        deviceapi.GitHubDeviceFlow
+	CodexDevice         deviceapi.CodexDeviceFlow
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding

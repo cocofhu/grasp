@@ -8,6 +8,8 @@ Agents and models.
 
 Modelconfig manages workspace model connections, model configurations, binding resolution, and upstream discovery. `modelrouting` holds shared data types for bindings, protocol validation, capabilities, and the catalog.
 
+[`httpapi`](httpapi/routes.go) serves connection and configuration metadata, connection model discovery, and tool capabilities within the workspace session group. It uses the modelconfig API contracts for request and response data and shares the API error writers with the workspace routes.
+
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->

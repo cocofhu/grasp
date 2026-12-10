@@ -77,10 +77,7 @@ func (h *Handlers) ArtifactRouteConfig() transport.Config {
 			return h.Eng.SaveRunArtifact(runID, name, content, ifMatch, actor)
 		},
 		Actor: h.auditActorFromContext, ServeFile: h.serveArtifactFile,
-		Page: func(c *gin.Context) (int, int, bool) {
-			page, ok := parsePagination(c)
-			return page.Page, page.PageSize, ok
-		},
+		Page:     parsePage,
 		Envelope: paginatedResponse, Attachment: contentDispositionAttachment,
 		WriteError: writeError, WriteErrorStatus: writeErrorStatus,
 		WriteCodedError: writeCodedError, WritePublicError: writePublicError,

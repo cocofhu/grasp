@@ -137,7 +137,7 @@
   "http -> Run": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs as handlers move into module httpapi packages in #1627.",
   "http -> StateRun": "Existing handlers, bindings and payload assembly refer to persisted row types; convert to DTOs as handlers move into module httpapi packages in #1627.",
   "internal/engine": "13795: Legacy workflow and chat orchestration are consolidated here; split it by state machine, node execution, recovery and Live in #1649 (section 4).",
-  "internal/handlers": "14467: Remaining HTTP routes share one package; move module handlers into httpapi packages in #1627.",
+  "internal/handlers": "13743: Shared and cross-domain HTTP routes still occupy one package. Track further reductions in #1649 (section 4).",
   "internal/mcp": "6245: Tool families share one host package; move them behind the mcp-tools seam through #1649 (section 4).",
   "internal/runtime": "9380: Agent execution adapters and routing are collected in one package; split providers through #1649 (section 4).",
   "mcp -> Run": "Legacy MCP tools read workflow context and persisted products; use the owning modules' APIs through #1649 (section 3.5).",

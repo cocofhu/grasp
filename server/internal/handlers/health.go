@@ -2,15 +2,12 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/version"
 	"github.com/gin-gonic/gin"
 )
@@ -93,52 +90,4 @@ func (h *Handlers) Health(c *gin.Context) {
 // Live is the liveness probe: always 200 while the process is up.
 func (h *Handlers) Live(c *gin.Context) {
 	c.JSON(http.StatusOK, serverProbeResponse{Status: models.ServerProbeStatusAlive})
-}
-
-// PlatformStatus returns the shell StatusMetrics (Auth-protected via /api group).
-// Query: timezone=IANA (preferred), utcOffsetMinutes=int (fallback, east of UTC positive).
-func (h *Handlers) PlatformStatus(c *gin.Context) {
-	if h.Dash == nil {
-		writeError(c, apperr.New(http.StatusInternalServerError, apperr.DashboardUnavailable, "dashboard unavailable", nil))
-		return
-	}
-	q := reporting.PlatformStatusQuery{
-		Timezone: c.Query("timezone"),
-	}
-	if raw := strings.TrimSpace(c.Query("utcOffsetMinutes")); raw != "" {
-		mins, err := strconv.Atoi(raw)
-		if err != nil {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil))
-			return
-		}
-		q.UTCOffsetMinutes = &mins
-	}
-	st, err := h.Dash.PlatformStatus(c.Request.Context(), q)
-	if err != nil {
-		if errors.Is(err, reporting.ErrInvalidTokenStatsTimezone) {
-			writeErrorStatus(c, http.StatusBadRequest, err)
-			return
-		}
-		writeError(c, err)
-		return
-	}
-	st.RunningCount += h.workingWaitingRunCount()
-	c.JSON(http.StatusOK, st)
-}
-
-// workingWaitingRunCount counts waiting_human runs whose current node is not
-// actually waiting: a manual session with a turn running (busy), or a
-// successor visit that already started before the run status caught up. The
-// board and sidebar list these as executing, so the status bar counts them too.
-func (h *Handlers) workingWaitingRunCount() int64 {
-	if h.Runs == nil {
-		return 0
-	}
-	var n int64
-	for _, cn := range h.runCurrentNodes(h.Runs.List([]models.RunStatus{models.RunStatusWaitingHuman}, "")) {
-		if cn.State != models.NodeStateWaitingHuman {
-			n++
-		}
-	}
-	return n
 }

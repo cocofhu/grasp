@@ -15,6 +15,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+var errWorkspaceUnavailable = apperr.New(http.StatusInternalServerError, apperr.WorkspaceUnavailable, "workspace unavailable", nil)
+
 var errCredentialUnavailable = apperr.New(http.StatusNotFound, apperr.CredentialUnavailable, "credentials unavailable", nil)
 
 func (h *Handlers) GetWorkspace(c *gin.Context) {

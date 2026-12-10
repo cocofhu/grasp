@@ -1,0 +1,339 @@
+{
+  "empty_token_events": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "currency": "USD",
+      "items": [],
+      "page": 2,
+      "pageSize": 10,
+      "total": 0
+    }
+  },
+  "empty_token_stats": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "accounting": {
+        "incomplete": false,
+        "incompleteTurns": 0,
+        "pendingReports": 0
+      },
+      "bucketWidth": "hour",
+      "composition": {
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "total": 0
+      },
+      "currency": "USD",
+      "empty": true,
+      "filterOptions": {
+        "models": [],
+        "nodeTypes": [],
+        "workflows": []
+      },
+      "kpi": {
+        "avgPerRun": 0,
+        "cacheHitRate": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "cost": 0,
+        "eventCount": 0,
+        "failedTotal": 0,
+        "inputTokens": 0,
+        "modelCount": 0,
+        "outputTokens": 0,
+        "runCount": 0,
+        "soloTotal": 0,
+        "threadCount": 0,
+        "total": 0,
+        "unpricedTotal": 0,
+        "workflowTotal": 0
+      },
+      "modelRanking": [],
+      "modelTrends": [],
+      "nodeTypes": [],
+      "phases": [],
+      "prevTrend": [],
+      "range": {
+        "end": "2026-01-02T23:59:59.999999999Z",
+        "start": "2026-01-02T00:00:00Z"
+      },
+      "sources": [],
+      "statuses": [],
+      "timezone": "UTC",
+      "topRuns": [],
+      "tree": [],
+      "trend": [],
+      "unpricedModels": [],
+      "weekHour": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "window": "custom",
+      "workflows": []
+    }
+  },
+  "events_offset_invalid": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "utc_offset_invalid",
+      "error": "invalid utcOffsetMinutes",
+      "message": "invalid utcOffsetMinutes"
+    }
+  },
+  "platform_offset_invalid": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "utc_offset_invalid",
+      "error": "invalid utcOffsetMinutes",
+      "message": "invalid utcOffsetMinutes"
+    }
+  },
+  "platform_status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "accounting": {
+        "incomplete": false,
+        "incompleteTurns": 0,
+        "pendingReports": 0
+      },
+      "asOf": "\u003crequest-time\u003e",
+      "cumulativeTokens": null,
+      "queuedCount": 0,
+      "runningCount": 0,
+      "timezone": "UTC+480",
+      "todayTokens": null
+    }
+  },
+  "platform_timezone_invalid": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "stats_timezone_invalid",
+      "error": "invalid token-stats timezone",
+      "message": "invalid token-stats timezone"
+    }
+  },
+  "stats_range_invalid": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "stats_range_invalid",
+      "error": "invalid token-stats range",
+      "message": "invalid token-stats range"
+    }
+  },
+  "unavailable_platform": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "dashboard_unavailable",
+      "error": "dashboard unavailable",
+      "message": "dashboard unavailable"
+    }
+  },
+  "unavailable_stats": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "workspace_unavailable",
+      "error": "workspace unavailable",
+      "message": "workspace unavailable"
+    }
+  }
+}

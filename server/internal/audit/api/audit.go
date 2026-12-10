@@ -55,6 +55,12 @@ type Reader interface {
 	ListFacets(Filter) (Facets, error)
 }
 
+// Service supports query and recording for an audit export.
+type Service interface {
+	Reader
+	Recorder
+}
+
 // Filter holds query filters for audit listing/export.
 type Filter struct {
 	From       *time.Time

@@ -1,0 +1,110 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
+	"github.com/cocofhu/grasp/internal/models"
+
+	"github.com/gin-gonic/gin"
+)
+
+type deviceStartBody struct {
+	Name         string `json:"name"`
+	CredentialID string `json:"credentialId"`
+}
+
+func (h *deviceHandlers) githubFlow(c *gin.Context) deviceapi.GitHubDeviceFlow {
+	svc := h.GitHub()
+	if svc == nil || !svc.Enabled() {
+		h.writeGitHubDeviceErr(c, deviceapi.ErrGitHubDeviceFlowDisabled)
+		return nil
+	}
+	return svc
+}
+
+// githubDeviceStatus reports whether "Sign in with GitHub" is available.
+// GET /api/workspace/credentials/github/device
+func (h *deviceHandlers) githubDeviceStatus(c *gin.Context) {
+	svc := h.GitHub()
+	c.JSON(http.StatusOK, gin.H{"enabled": svc != nil && svc.Enabled(), "host": deviceapi.GitHubDeviceHost, "scopes": strings.Fields(deviceapi.GitHubDeviceScopes)})
+}
+
+// startGitHubDevice requests a device code. The device_code never leaves the server.
+// POST /api/workspace/credentials/github/device
+func (h *deviceHandlers) startGitHubDevice(c *gin.Context) {
+	svc := h.githubFlow(c)
+	if svc == nil {
+		return
+	}
+	var b deviceStartBody
+	if err := c.ShouldBindJSON(&b); err != nil {
+		h.WriteError(c, h.InvalidBody)
+		return
+	}
+	out, err := svc.Start(c.Request.Context(), h.Owner(c), b.Name, b.CredentialID)
+	if err != nil {
+		h.writeGitHubDeviceErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// pollGitHubDevice checks the authorization once and saves the credential on success.
+// POST /api/workspace/credentials/github/device/:sessionId/poll
+func (h *deviceHandlers) pollGitHubDevice(c *gin.Context) {
+	svc := h.githubFlow(c)
+	if svc == nil {
+		return
+	}
+	out, err := svc.Poll(c.Request.Context(), h.Owner(c), c.Param("sessionId"))
+	if err != nil {
+		h.writeGitHubDeviceErr(c, err)
+		return
+	}
+	if out.Status == deviceapi.GitHubDeviceAuthorized && out.Credential != nil {
+		v := out.Credential
+		summary, verb := "create credential (github device flow)", "create"
+		if out.Updated {
+			summary, verb = "update credential (github device flow)", "update"
+		}
+		h.RecordAudit(c, auditapi.Record{
+			Action:       models.AuditActionWorkspaceConfig,
+			ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: summary,
+			Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "host": v.Host, "githubLogin": out.GitHubLogin, "scopes": out.Scopes, "authMethod": "device_flow", "operation": verb},
+		})
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// cancelGitHubDevice drops a session; it is idempotent.
+// DELETE /api/workspace/credentials/github/device/:sessionId
+func (h *deviceHandlers) cancelGitHubDevice(c *gin.Context) {
+	svc := h.githubFlow(c)
+	if svc == nil {
+		return
+	}
+	svc.Cancel(h.Owner(c), c.Param("sessionId"))
+	c.JSON(http.StatusOK, gin.H{"status": deviceapi.GitHubDeviceCancelled})
+}
+
+func (h *deviceHandlers) writeGitHubDeviceErr(c *gin.Context, err error) {
+	var apiErr *deviceapi.GitHubAPIError
+	switch {
+	case errors.Is(err, deviceapi.ErrGitHubDeviceFlowDisabled):
+		h.WriteError(c, apperr.Wrap(err, http.StatusNotFound, apperr.GitHubDeviceLoginDisabled, err.Error(), nil))
+	case errors.Is(err, deviceapi.ErrGitHubDeviceSessionNotFound):
+		h.WriteError(c, apperr.Wrap(err, http.StatusNotFound, apperr.DeviceLoginSessionNotFound, err.Error(), nil))
+	case errors.Is(err, deviceapi.ErrGitHubDeviceTarget):
+		h.WriteError(c, apperr.Wrap(err, http.StatusBadRequest, apperr.GitHubDeviceInvalidTarget, err.Error(), nil))
+	case errors.As(err, &apiErr):
+		// Preserve the upstream GitHub OAuth code in the response.
+		h.WriteError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.Code(apiErr.Code), apiErr.Error(), nil))
+	default:
+		h.WriteCredentialError(c, err)
+	}
+}

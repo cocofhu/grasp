@@ -1,0 +1,75 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/gin-gonic/gin"
+)
+
+func (h *handlers) listConfigurations(c *gin.Context) {
+	items, err := h.Configurations.List()
+	if err != nil {
+		h.writeModelConfigurationErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (h *handlers) getConfiguration(c *gin.Context) {
+	item, err := h.Configurations.Get(c.Param("configurationId"))
+	if err != nil {
+		h.writeModelConfigurationErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
+func (h *handlers) createConfiguration(c *gin.Context) {
+	var input modelconfigapi.Configuration
+	if err := c.ShouldBindJSON(&input); err != nil {
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConfigRequestInvalid, "invalid model configuration request", nil))
+		return
+	}
+	item, err := h.Configurations.Create(input)
+	if err != nil {
+		h.writeModelConfigurationErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, item)
+}
+
+func (h *handlers) updateConfiguration(c *gin.Context) {
+	var input modelconfigapi.Configuration
+	if err := c.ShouldBindJSON(&input); err != nil {
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConfigRequestInvalid, "invalid model configuration request", nil))
+		return
+	}
+	item, err := h.Configurations.Update(c.Param("configurationId"), input)
+	if err != nil {
+		h.writeModelConfigurationErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
+func (h *handlers) deleteConfiguration(c *gin.Context) {
+	if err := h.Configurations.Delete(c.Param("configurationId")); err != nil {
+		h.writeModelConfigurationErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": statusOK})
+}
+
+func (h *handlers) writeModelConfigurationErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, modelconfigapi.ErrModelConfigurationNotFound):
+		h.WriteErrorStatus(c, http.StatusNotFound, err)
+	case errors.Is(err, modelconfigapi.ErrModelConfigurationInvalid), errors.Is(err, modelconfigapi.ErrModelBindingInvalid):
+		h.WriteErrorStatus(c, http.StatusBadRequest, err)
+	default:
+		h.WriteError(c, apperr.New(http.StatusInternalServerError, apperr.ModelConfigurationFailed, "model configuration operation failed", nil))
+	}
+}
