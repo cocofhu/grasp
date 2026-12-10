@@ -15,6 +15,7 @@ on:
       - ".golangci.new.yml"
       - ".github/scripts/complexity-ratchet.sh"
       - ".github/scripts/complexity_ratchet.py"
+      - ".github/scripts/module_coverage.py"
   pull_request:
     paths:
       - "server/**"
@@ -28,6 +29,7 @@ on:
       - ".golangci.new.yml"
       - ".github/scripts/complexity-ratchet.sh"
       - ".github/scripts/complexity_ratchet.py"
+      - ".github/scripts/module_coverage.py"
 
 permissions:
   contents: read
@@ -107,7 +109,9 @@ jobs:
         env:
           TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
-        run: go test ./...
+        run: go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
+      - name: Module coverage floors
+        run: python3 ../.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --modules modules --floors coverage-floors.json
       - name: Built-in plugin tests
         working-directory: plugins
         run: |

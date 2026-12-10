@@ -8,9 +8,11 @@ name: ci
 # - `go-hygiene` / `go-race` / `server-image`: cross-module checks.
 # - `ci-required`: single fan-in check. Fails when any job above failed or was
 #   cancelled, then waits for the path-filtered sibling workflows (ci-server,
-#   ci-gateway, ci-sandbox, ci-web, ci-docs, ci-agent-e2e) of the same commit and fails when
-#   any of them did not succeed. Skipped / not triggered = not affected = OK.
-#   Branch protection also requires the separate pr-policy check on release/modules.
+#   ci-gateway, ci-sandbox, ci-web, ci-docs, ci-agent-e2e, e2e-restart,
+#   security, fuzz) of the same commit and fails when any of them did not succeed.
+#   Skipped / not triggered = not affected = OK.
+#   Branch protection also requires the separate pr-policy check, which reruns
+#   on label changes.
 on:
   push:
     branches: [main, release/modules]
@@ -58,6 +60,8 @@ jobs:
         run: python3 .github/scripts/test-oasdiff.py
       - name: Complexity ratchet regressions
         run: python3 .github/scripts/test-complexity-ratchet.py
+      - name: Module coverage regressions
+        run: python3 .github/scripts/test-module-coverage.py
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -130,6 +134,8 @@ jobs:
       matrix:
         include:
           - {name: server, dir: server, key: server}
+          - {name: plugin-reference, dir: plugins/reference/server, key: server}
+          - {name: plugin-workspace-changes, dir: plugins/workspace-changes/server, key: server}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
     defaults:
@@ -187,6 +193,7 @@ jobs:
           - {name: server-core, dir: server, key: server, pkgs: "./internal/engine/... ./internal/sandboxgw/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/soloflow/session/... ./internal/chatsession/..."}
           - {name: server-handlers, dir: server, key: server, pkgs: "./internal/handlers/..."}
           - {name: server-rest, dir: server, key: server, pkgs: "REST"}
+          - {name: plugins, dir: plugins, key: server, pkgs: "PLUGINS", sum: "plugins/*/server/go.sum"}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox, pkgs: "./..."}
     defaults:
@@ -199,7 +206,7 @@ jobs:
         if: needs.changes.outputs[matrix.key] == 'true'
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: ${{ matrix.dir }}/go.sum
+          cache-dependency-path: ${{ matrix.sum || format('{0}/go.sum', matrix.dir) }}
       - name: go test -race
         if: needs.changes.outputs[matrix.key] == 'true'
         env:
@@ -207,6 +214,12 @@ jobs:
           PKGS: ${{ matrix.pkgs }}
         run: |
           set -euo pipefail
+          if [[ "$PKGS" == "PLUGINS" ]]; then
+            for dir in */server; do
+              (cd "$dir" && go test -race -count=1 -timeout 25m ./...)
+            done
+            exit 0
+          fi
           if [[ "$PKGS" == "REST" ]]; then
             PKGS="$(go list ./... | grep -vE '/internal/(engine|sandboxgw|runtime|sandboxops/resident|soloflow/session|handlers|chatsession)(/|$)' | tr '\n' ' ')"
           fi
@@ -335,5 +348,5 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT: ${{ github.event_name }}
-          WORKFLOWS: ci-server,ci-gateway,ci-sandbox,ci-web,ci-docs,ci-agent-e2e
+          WORKFLOWS: ci-server,ci-gateway,ci-sandbox,ci-web,ci-docs,ci-agent-e2e,e2e-restart,security,fuzz
         run: ./.github/scripts/wait-workflows.sh

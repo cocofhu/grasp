@@ -154,7 +154,7 @@ if touched '.github/*' '*.sh' 'scripts/*' 'server/scripts/*' 'sandbox-gateway/*'
   run "gate: shellcheck (error)" . ./.github/scripts/shellcheck-error.sh
 fi
 if touched '.github/*'; then
-  for test in test-ci-tool-downloads test-publish-pages test-code-health test-pr-policy test-arch-metrics test-oasdiff test-complexity-ratchet; do
+  for test in test-ci-tool-downloads test-publish-pages test-code-health test-pr-policy test-arch-metrics test-oasdiff test-complexity-ratchet test-module-coverage; do
     run "gate: $test.py" . python3 ".github/scripts/$test.py"
   done
 fi

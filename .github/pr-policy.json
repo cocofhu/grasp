@@ -7,6 +7,8 @@
     "server/internal/enumguard/**",
     "server/internal/i18nguard/**",
     "server/internal/router/route_allowlist.json",
+    "server/coverage-floors.json",
+    "server/scripts/cover-check-server.sh",
     ".github/workflows/**",
     ".github/scripts/**",
     ".github/pr-policy.json",
