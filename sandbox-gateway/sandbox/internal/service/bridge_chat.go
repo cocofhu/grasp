@@ -467,7 +467,8 @@ func (b *Bridge) canQueuePrompt() bool {
 	return sessionUsable(b.sess) || b.reviving
 }
 
-// ChatWithLimits queues a prompt with an operation ID and per-turn time limits.
+// ChatWithLimits 与 WebSocket 单次 chat 帧共用 oid（与 InMessage.ID 一致）；action 默认 chat，
+// 无 oid 时自动生成。maxDuration>0 时限制本回合总时长，idleTimeout>0 时覆盖本回合的无动作时限。
 func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage, maxDuration, idleTimeout time.Duration) error {
 	t := strings.TrimSpace(text)
 	if t == "" && len(images) == 0 {
