@@ -325,6 +325,10 @@ repository dependencies and the CI workflow are unchanged. For Go tests, check
 job link and the comparison against `main` in the PR. Open or update the issue
 with the same evidence. See the [maintainer decision](https://github.com/cocofhu/grasp/pull/1507#issuecomment-7467220061).
 
+Use `sandboxtest.WaitFor` or the existing event channels to wait for sandbox
+state. In Playwright, use retrying assertions for element, focus, and iframe
+readiness. Measure layout after the assertion succeeds.
+
 ---
 
 ## Before opening a PR

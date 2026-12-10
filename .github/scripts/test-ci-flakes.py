@@ -5,7 +5,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 import unittest
 
-from ci_flakes import inspect, report
+from ci_flakes import inspect, report, rerun_heading
 
 
 def job(name, conclusion):
@@ -43,6 +43,11 @@ class CheckAttempts(unittest.TestCase):
         actions = FakeActions({(1, 2): [job("ci-required", "failure")], (2, 1): [job("gate", "success")]})
         self.assertEqual(inspect(actions, run()), ("failure", None))
         self.assertEqual(inspect(actions, run(id=2, attempt=1)), (None, None))
+
+    def test_pull_request_and_main_reruns_are_reported(self):
+        self.assertEqual(rerun_heading({"event": "pull_request", "head_branch": "topic"}), "Pull request CI rerun")
+        self.assertEqual(rerun_heading({"event": "push", "head_branch": "main"}), "CI rerun on main")
+        self.assertIsNone(rerun_heading({"event": "push", "head_branch": "topic"}))
 
     def test_same_commit_counts_once_and_old_gate_is_skipped(self):
         actions = FakeActions({

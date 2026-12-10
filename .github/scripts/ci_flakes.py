@@ -88,6 +88,15 @@ def report(api, runs, heading):
         print("\nSuspected flakes require confirmation from the failed job log and unchanged test dependencies.")
 
 
+def rerun_heading(run):
+    event = run.get("event")
+    if event == "pull_request":
+        return "Pull request CI rerun"
+    if event == "push" and run.get("head_branch") == "main":
+        return "CI rerun on main"
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", type=int)
@@ -99,9 +108,9 @@ def main():
                   os.environ["GITHUB_REPOSITORY"], os.environ.get("GH_TOKEN", ""))
     if args.run_id:
         run = api.read(f"/runs/{args.run_id}")
-        if run.get("head_branch") != "main" or run.get("event") != "push":
-            return
-        report(api, [run], "CI rerun on main")
+        heading = rerun_heading(run)
+        if heading:
+            report(api, [run], heading)
         return
 
     cutoff = (datetime.now(timezone.utc) - timedelta(days=args.days)).isoformat(timespec="seconds")
