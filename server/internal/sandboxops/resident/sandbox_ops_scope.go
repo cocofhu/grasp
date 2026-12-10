@@ -68,9 +68,8 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 			return models.SoloArtifactRunPrefix + sanitizeID(sessionID) + "-" + randID()
 		},
 		WorkflowToken: runRows.WorkflowMCPToken,
-		Lookup:        sandboxRows.ByName,
 		MCPEndpoint:   func() string { return s.mcpEndpoint }, RepositoryURL: firstRepoURL,
-		Admit:    s.createSandboxRow,
+		Admit:    s.admitSoloOpening,
 		Activate: routes.Activate,
 		Start: func(start soloflow.ResidentStart) {
 			s.startAgentContainer(start.ID, start.Name, start.Profile, start.SessionID, start.RunID, start.Token, start.MCP, start.Agent, agentContainerExtra{
