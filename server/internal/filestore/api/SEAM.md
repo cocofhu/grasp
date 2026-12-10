@@ -12,11 +12,12 @@ workspace archive. Readers support byte ranges. The `platform` module owns the
 | --- | --- | --- |
 | Definition | [`filestore/api`](backend.go) | Backend, provider names, registry, and the closed-store error |
 | Provider | [`filestore/local`](../local/store.go) | Local filesystem, atomic publication, locking, and archive directories |
+| Provider | [`filestore/s3`](../s3/store.go) | S3-compatible bucket, range reads, archive prefixes, and optional signed GET |
 | Consumer | [`filestore`](../store.go) | Validate reference formats and archive scope, then delegate byte operations |
 
-[`filestore/module.go`](../module.go) registers and selects `local` when the
-payload store opens. The database passes the existing payload directory.
-`storage.driver` selects the separate attachment blob store. The Artifact
+[`filestore/module.go`](../module.go) registers both providers. The database
+selects the backend through `storage.driver`. The same setting selects the
+attachment blob store. The Artifact
 module opens authorized payloads for HTTP, MCP and ZIP, and Workspace Changes
 uses the archive namespace for baselines and cleanup. GORM serializers retain
 their existing names and reference encoding.
@@ -28,7 +29,9 @@ ID, digest, and byte count after publication. The local provider resolves it
 after syncing and closing the temporary file and computing its digest. A zero
 limit leaves the input unbounded. `Close` fences new archive mutations and
 prevents in-flight writes from publishing afterward. Committed payloads remain
-readable.
+readable. The S3 provider stages input and computes its digest before upload.
+It publishes after successful object storage completion. Optional signed GET is
+a separate capability used only after the caller authorizes the owning record.
 
 ## Contract tests
 
@@ -37,7 +40,8 @@ counts, digests, random access, namespace isolation, repeated archive removal,
 read failures, size limits, cancellation, and publication after close.
 `TestLocalBackendContract` runs those cases against the filesystem provider.
 `TestRegisteredBackendsRunContract` runs the same cases for every registered
-factory and requires the local provider to be present.
+factory using an in-process S3 endpoint. The opt-in live migration suite runs
+the same contract against a real S3-compatible service.
 
 ## Add a provider
 

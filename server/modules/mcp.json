@@ -4,6 +4,7 @@
   "summary": "内置 MCP 服务与结构化工具协议",
   "paths": [
     "internal/mcp",
+    "internal/mcp/internal/artifactstore",
     "internal/mcp/internal/previewview",
     "internal/mcp/structured",
     "internal/mcp/toolreg/api",

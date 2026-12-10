@@ -16,6 +16,7 @@
     "/api/runs/:id/nodes/:nodeId/primary-artifacts",
     "/embed-api/solo/:runId/artifacts",
     "/mcp/runs/:runId/references/:refId",
+    "/mcp/runs/:runId/artifact",
     "/public/approvals/artifacts",
     "/v1/artifacts/:id/download",
     "/v1/runs/:id/artifacts"

@@ -55,4 +55,4 @@ curl -fsS http://localhost:8899/healthz
 | `.localdata/gateway` | 沙箱网关数据目录。 |
 | 部署配置与原 `GRASP_SECRETS_KEY` | 恢复服务配置并解密数据库中已保存的凭据。 |
 
-沙箱内的工作区文件由独立的[保存与恢复策略](/help/sandbox-lifecycle/)管理。备份应用数据前建议暂停写入或使用一致性快照；如果恢复后附件或图片出现 `blob:` 报错或 404，请先核对数据库与附件目录是否来自同一次备份。如需切换至 MySQL、PostgreSQL 或 S3 对象存储，见[存储与备份](/help/storage/)。
+沙箱内的工作区文件由独立的[保存与恢复策略](/help/sandbox-lifecycle/)管理。备份应用数据前建议暂停写入或使用一致性快照；如果恢复后附件或图片出现 `blob:` 报错或 404，请先核对数据库与附件目录或 S3 对象版本是否来自同一次备份。使用 S3 存放附件或产物时，应把对应桶前缀和对象版本与数据库一起备份。如需切换至 MySQL、PostgreSQL 或 S3 对象存储，见[存储与备份](/help/storage/)。

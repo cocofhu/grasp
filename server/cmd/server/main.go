@@ -116,35 +116,15 @@ func main() {
 	signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(quit)
 
-	// Config: single YAML file (CONFIG_PATH, default "config.yaml"); on K8s
-	// it is typically mounted from a ConfigMap at deploy time.
-	cfgPath := os.Getenv("CONFIG_PATH")
-	if cfgPath == "" {
-		cfgPath = "config.yaml"
-	}
-	args := os.Args[1:]
-	setupCode := len(args) > 0 && args[0] == "setup-code"
-	if setupCode {
-		args = args[1:]
-	}
-	if len(args) > 0 {
-		cfgPath = args[0]
-	}
-	if err := config.Load(cfgPath); err != nil {
-		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
-	}
-	cfg := config.GetConfig()
-	if setupCode {
-		if err := printSetupCode(cfg); err != nil {
-			log.Fatal().Err(err).Msg("issue installation code")
-		}
+	cfg, cfgPath := loadServerConfig(os.Args[1:])
+	if cfg == nil {
 		return
 	}
 	freshDirs := []string{cfg.Storage.BlobsRoot, cfg.Engine.ProfilesRoot, agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot)}
 	if !cfg.SoloBackup.S3.Enabled() {
 		freshDirs = append(freshDirs, cfg.SoloBackup.LocalDir)
 	}
-	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
+	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithStorage(cfg.Database, cfg.Storage, freshDirs...)
 	if err != nil {
 		log.Fatal().Err(err).Msg("open database failed")
 	}

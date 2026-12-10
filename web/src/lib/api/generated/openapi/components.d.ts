@@ -4959,6 +4959,16 @@ export interface components {
                 "*/*": string;
             };
         };
+        /** @description Redirect to a short-lived signed object URL after authorization. */
+        SignedObjectDownload: {
+            headers: {
+                Location?: string;
+                "Cache-Control"?: "private, no-store";
+                "Referrer-Policy"?: "no-referrer";
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
         /** @description Complete attachment using the stored type when valid, with application/octet-stream as the usual fallback */
         ArtifactDownloadBytes: {
             headers: {

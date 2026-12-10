@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
@@ -33,7 +34,7 @@ func (h *Handlers) serveArtifactFile(c *gin.Context, download bool) {
 	if !ok {
 		return
 	}
-	h.serveArtifactVersion(c, c.Param("id"), rev, download)
+	h.serveArtifactVersion(c, c.Param("id"), rev, download, true)
 }
 
 // MCPReferenceArtifact streams the same version exposed by read_reference.
@@ -51,10 +52,31 @@ func (h *Handlers) MCPReferenceArtifact(c *gin.Context) {
 		writeLegacyError(c, errArtifactRecordNotFound, "artifact_not_found", nil)
 		return
 	}
-	h.serveArtifactVersion(c, id, rev, true)
+	h.serveArtifactVersion(c, id, rev, true, false)
 }
 
-func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, download bool) {
+// MCPRunArtifact proxies the same run-scoped file selected by read_artifact.
+func (h *Handlers) MCPRunArtifact(c *gin.Context) {
+	downloads, ok := h.MCP.(ports.MCPArtifactDownloads)
+	if !ok || h.Arts == nil {
+		writePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil), nil)
+		return
+	}
+	artifact, err := downloads.ResolveRunArtifactDownload(c.Param("runId"), bearer(c.GetHeader("Authorization")), c.Query("name"))
+	if errors.Is(err, mcp.ErrUnauthorized) {
+		writeError(c, errAuthenticationRequired)
+		return
+	}
+	if err != nil || artifact.ID != c.Query("id") {
+		writeLegacyError(c, errArtifactRecordNotFound, "artifact_not_found", nil)
+		return
+	}
+	if rev, ok := artifactRevisionQuery(c); ok {
+		h.serveArtifactVersion(c, artifact.ID, rev, true, false)
+	}
+}
+
+func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, download, allowRedirect bool) {
 	file, err := h.Arts.OpenFile(c.Request.Context(), api.FileRef{ID: id, Revision: rev})
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -65,7 +87,7 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 		return
 	}
 	defer func() { _ = file.Reader.Close() }()
-	transport.ServeOpenedArtifact(c, file, download)
+	transport.ServeOpenedArtifact(c, file, download, allowRedirect)
 }
 
 // ArtifactRouteConfig reuses the same application dependencies and HTTP writers as the other entry points.

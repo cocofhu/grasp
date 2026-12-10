@@ -44,9 +44,10 @@
     "filestore": {
       "definition": "internal/filestore/api",
       "providers": [
-        "internal/filestore/local"
+        "internal/filestore/local",
+        "internal/filestore/s3"
       ],
-      "config": ""
+      "config": "storage.driver"
     },
     "mcp-tools": {
       "definition": "internal/mcp/toolreg/api",

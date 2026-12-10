@@ -92,5 +92,5 @@ func (h *Handlers) SoloEmbedAttachment(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.AttachmentNotFound, "attachment not found", nil))
 		return
 	}
-	h.serveBlob(c, id)
+	h.serveBlob(c, id, false)
 }

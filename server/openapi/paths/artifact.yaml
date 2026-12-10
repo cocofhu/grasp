@@ -357,6 +357,7 @@
     responses:
       '200': { $ref: '#/components/responses/ArtifactRawBytes' }
       '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+      '302': { $ref: '#/components/responses/SignedObjectDownload' }
       '304': { $ref: '#/components/responses/ArtifactNotModified' }
       '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
@@ -409,6 +410,7 @@
     responses:
       '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
       '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+      '302': { $ref: '#/components/responses/SignedObjectDownload' }
       '304': { $ref: '#/components/responses/ArtifactNotModified' }
       '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
@@ -656,6 +658,41 @@
               code: embed_session_invalid
               message: The embedded session has expired or is invalid. Reopen the preview
               error: invalid_session
+/mcp/runs/{runId}/artifact:
+  servers:
+    - url: /
+  get:
+    operationId: downloadMcpRunArtifact
+    tags: [artifact]
+    summary: Read an authorized run artifact through the MCP download proxy
+    security:
+      - McpRunBearer: []
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: id
+        in: query
+        required: true
+        schema: { type: string }
+      - name: name
+        in: query
+        required: true
+        schema: { type: string }
+      - $ref: '#/components/parameters/ArtifactRevision'
+      - $ref: '#/components/parameters/ArtifactRange'
+    responses:
+      '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
+      '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+      '304': { $ref: '#/components/responses/ArtifactNotModified' }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+      '412':
+        description: A request precondition failed.
+      '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+      '503': { $ref: '#/components/responses/ArtifactFileUnavailable' }
 /mcp/runs/{runId}/references/{refId}:
   servers:
     - url: /
@@ -890,6 +927,7 @@
             schema: { type: string, format: binary }
           '*/*':
             schema: { type: string, format: binary }
+      '302': { $ref: '#/components/responses/SignedObjectDownload' }
       '304':
         description: Cached representation is current
         headers:

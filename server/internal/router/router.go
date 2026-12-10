@@ -329,6 +329,7 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	r.DELETE("/mcp/runs/:runId", h.MCPRPC)
 	r.GET("/mcp/runs/:runId/embed-origin", h.MCPEmbedOrigin)
 	r.GET("/mcp/runs/:runId/references/:refId", h.MCPReferenceArtifact)
+	r.GET("/mcp/runs/:runId/artifact", h.MCPRunArtifact)
 
 	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
 	// no cf_session, which a cross-site iframe never carries). A ticket is redeemed for

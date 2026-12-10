@@ -45,9 +45,20 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `sandbox.runtime_bundle` | path | `/app/sandbox-runtime/sandbox-runtime.tgz` | Public | Runtime bundle served to sandboxes (built by scripts/build-sandbox-runtime.sh) |
 | `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_SECRETS_KEY` | `security.secrets_key` | string | `Not set` | Sensitive | Master AES key for encrypting credentials at rest (base64 32 bytes); treat as a fixed salt, do not rotate. When unset, non-production modes generate secrets.key next to the SQLite database |
-| `GRASP_STORAGE_DRIVER` | `storage.driver` | enum | `local` | Public | Attachment storage driver: local (cos reserved) |
+| `GRASP_STORAGE_DRIVER` | `storage.driver` | enum | `local` | Public | Attachment and file payload storage driver: local or s3 |
 | `GRASP_MAX_FILE_BYTES` | `storage.max_file_bytes` | int | `134217728` | Public | Maximum bytes per Agent file import |
 | `GRASP_BLOBS_ROOT` | `storage.blobs_root` | path | `data/blobs` | Public | Local attachment blob root directory |
+| `GRASP_STORAGE_S3_ENDPOINT` | `storage.s3.endpoint` | URL | `Not set` | Public | S3-compatible endpoint origin; empty selects AWS in the configured region |
+| `GRASP_STORAGE_S3_REGION` | `storage.s3.region` | string | `us-east-1` | Public | S3 region |
+| `GRASP_STORAGE_S3_BUCKET` | `storage.s3.bucket` | string | `Not set` | Public | Private S3 bucket for attachments and file payloads |
+| `GRASP_STORAGE_S3_PREFIX` | `storage.s3.prefix` | string | `Not set` | Public | Object prefix reserved for this installation |
+| `GRASP_STORAGE_S3_ACCESS_KEY_ID` | `storage.s3.access_key_id` | string | `Not set` | Sensitive | S3 access key ID |
+| `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` | `storage.s3.secret_access_key` | string | `Not set` | Sensitive | S3 secret access key |
+| `GRASP_STORAGE_S3_PATH_STYLE` | `storage.s3.path_style` | boolean | `false` | Public | Use path-style addressing, usually required by MinIO |
+| `GRASP_STORAGE_S3_PUBLIC_ENDPOINT` | `storage.s3.public_endpoint` | URL | `Not set` | Public | S3 origin for browsers and sandboxes; empty uses endpoint |
+| `GRASP_STORAGE_S3_SIGNED_DOWNLOADS` | `storage.s3.signed_downloads` | boolean | `false` | Public | Allow Web and API downloads to redirect to signed URLs |
+| `GRASP_STORAGE_S3_SANDBOX_DIRECT` | `storage.s3.sandbox_direct` | boolean | `false` | Public | Allow sandboxes with access to the bucket to use signed direct downloads |
+| `GRASP_STORAGE_S3_SIGNED_URL_TTL` | `storage.s3.signed_url_ttl` | duration | `5m` | Public | Lifetime for signed downloads (1 second to 1 hour) |
 | `GRASP_SOLO_BACKUP_DIR` | `solo_backup.local_dir` | path | `data/solo-backups` | Public | Directory for reclaimed sandbox workspace archives when S3 is not configured |
 | `GRASP_SOLO_BACKUP_MAX_BYTES` | `solo_backup.max_bytes` | int | `4294967296` | Public | Maximum bytes of one compressed sandbox workspace archive; larger workspaces cannot stop |
 | `GRASP_SOLO_BACKUP_KEEP` | `solo_backup.keep` | int | `1` | Public | Successful restore points kept per sandbox, shared by file archives and E2B snapshots; older points are removed only after a new save succeeds |

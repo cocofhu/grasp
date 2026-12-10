@@ -1,7 +1,7 @@
 ---
 title: Databases, file storage, and backups
 navTitle: Storage and backups
-description: Choose SQLite, MySQL, or PostgreSQL, configure attachment storage and S3 workspace backups, and plan consistent backup and restore procedures.
+description: Choose SQLite, MySQL, or PostgreSQL, configure local or S3-compatible attachment storage and workspace backups, and plan consistent backup and restore procedures.
 section: deploy
 order: 12
 keywords: [database, SQLite, MySQL, PostgreSQL, DSN, S3, MinIO, backup, solo_backup, blobs_root, secrets_key, restore]
@@ -45,15 +45,23 @@ head -c 32 /dev/urandom | base64
 
 ## Attachment and artifact files {#files}
 
-Attachments, artifact bodies, file revisions, and conversation payloads are stored on disk while the database holds references.
+Attachments, artifact bodies, file revisions, and conversation payloads live on a local volume or in an S3-compatible bucket. The database holds references.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `storage.blobs_root` / `GRASP_BLOBS_ROOT` | `data/blobs` | Root storage directory; artifact and message payloads live under `payloads/sha256/` |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728` (128 MiB) | Maximum size for a single agent file import; read at startup |
-| `storage.driver` / `GRASP_STORAGE_DRIVER` | `local` | Only local filesystem storage is currently implemented |
+| `storage.driver` / `GRASP_STORAGE_DRIVER` | `local` | Select the local filesystem or `s3` |
 
-Mount this entire directory on a persistent volume. Multiple Grasp replicas sharing one database must mount the **same** shared directory backed by a filesystem supporting atomic rename and `fsync`; ephemeral container storage or per-instance disks will corrupt references. Attachment storage does not yet support object storage—S3 applies only to workspace archives below.
+Local storage needs a persistent volume supporting atomic rename and `fsync`. Replicas that share a database also share this volume. S3 replicas use the same private bucket prefix and keep a local volume for the remaining application data.
+
+### S3 for attachments and artifacts {#file-s3}
+
+Create a private bucket. Set `storage.s3.bucket`, `region`, `endpoint`, `prefix`, and `path_style` using YAML or the corresponding `GRASP_STORAGE_S3_*` environment variables. Leave `endpoint` blank for AWS. MinIO usually needs path-style addressing. For Tencent Cloud COS, use the full bucket name with its APPID, the bucket region, and `https://cos.<region>.myqcloud.com` with virtual-host addressing. Inject `GRASP_STORAGE_S3_ACCESS_KEY_ID` and `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` through secrets. Grant `s3:ListBucket` on the bucket and `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, and `s3:AbortMultipartUpload` on the prefix.
+
+Pause all writers and take a matching database and local file backup. Run `grasp-server storage-migrate /path/to/config.yaml` with the original configuration and mounted data. Rerun the same command to resume. It verifies the SHA-256 of previously copied objects. Set `storage.driver: s3` after the command succeeds. Use `--initialize-empty` for a fresh deployment. To switch back after writing to S3, pause writers and run `grasp-server storage-migrate --to-local /path/to/config.yaml` before selecting the local driver. Both copies are retained.
+
+If you enable `storage.s3.signed_downloads`, authorized downloads can redirect to a signed URL that expires after five minutes by default. Set `public_endpoint` to a separate HTTPS origin reachable by browsers and adjust the lifetime with `signed_url_ttl`. Grasp continues serving inline HTML, SVG, PDF, and text previews. Enable the separate `sandbox_direct` setting when sandboxes can reach the object store.
 
 ## Workspace archives: local directory or S3 {#workspace-archives}
 
@@ -111,13 +119,13 @@ Restart Grasp after saving configuration. To verify, stop a Solo session on Dock
 | Back up | Location |
 | --- | --- |
 | Grasp database | SQLite file, or MySQL / PostgreSQL database |
-| Attachment and artifact files | Entire `storage.blobs_root` directory |
+| Attachment and artifact files | Entire `storage.blobs_root` directory, or the configured S3 prefix and object versions |
 | Workspace archives | `solo_backup.local_dir`, or the S3 bucket |
 | Credential encryption master key | `GRASP_SECRETS_KEY`, plus the auto-generated `secrets.key` in non-`production` mode |
 | Agent profiles | `engine.profiles_root` (default `data/profiles`) |
 | Gateway database | `gateway.db` in the Docker example |
 | Deployment configuration | Grasp and gateway YAML files and `.env` |
 
-The safest backup procedure pauses writes and snapshots the database and file directory together. For online backups, snapshot the database first, then copy the file directory while retaining every file referenced during the window. Always restore the database and file directory from the same backup set; images rendering as `blob:` or returning `404` indicate mismatched backup timestamps. See [Quick start](/en/guide/quick-start/#backup) for the release stack's directory layout.
+Pause writes and snapshot the database and file directory or bucket prefix together. Enable bucket versioning and retain objects and versions still referenced by the database or a backup. For online backups, snapshot the database first, then copy the file directory while retaining every file referenced during the window. Always restore the database and file directory from the same backup set; images rendering as `blob:` or returning `404` indicate mismatched backup timestamps. See [Quick start](/en/guide/quick-start/#backup) for the release stack's directory layout.
 
 After an upgrade, older inline payloads migrate to file references in the background. To verify completion manually, run `go run ./cmd/migrate-files -config /path/to/config.yaml` inside `server/`; migration is complete only when the summary reports zero failures and `deferred=0`. Older server versions cannot read a migrated database, so rollbacks must restore both the pre-upgrade database and file directory together.

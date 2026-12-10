@@ -110,6 +110,9 @@ func (s *Store) Open(ctx context.Context, ref string) (io.ReadSeekCloser, error)
 	if err != nil {
 		return nil, fmt.Errorf("file unavailable (%s): %w", digest, err)
 	}
+	if signer, ok := s.backend.(api.Presigner); ok {
+		return signedReader{ReadSeekCloser: f, signer: signer, archive: archive, digest: digest}, nil
+	}
 	return f, nil
 }
 

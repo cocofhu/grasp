@@ -110,7 +110,11 @@ func Attach(db *gorm.DB, root string) error {
 	if err != nil {
 		return err
 	}
-	return db.Use(&plugin{store: s})
+	return AttachStore(db, s)
+}
+
+func AttachStore(db *gorm.DB, store *Store) error {
+	return db.Use(&plugin{store: store})
 }
 
 func FromDB(db *gorm.DB) (*Store, error) {

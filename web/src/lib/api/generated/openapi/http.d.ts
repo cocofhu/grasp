@@ -837,7 +837,10 @@ export interface operations {
     };
     getStoredAttachmentBlob: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to 1 to allow a signed attachment download for other media types. */
+                download?: "1";
+            };
             header?: {
                 Range?: components["parameters"]["ArtifactRange"];
                 "If-Range"?: components["parameters"]["ArtifactIfRange"];
@@ -887,6 +890,7 @@ export interface operations {
                     "multipart/byteranges": string;
                 };
             };
+            302: components["responses"]["SignedObjectDownload"];
             /** @description The existing attachment met the If-None-Match precondition. The response body is empty. */
             304: {
                 headers: {

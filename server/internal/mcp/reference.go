@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/mcp/internal/artifactstore"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -88,6 +89,11 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 			return hint.Hint, false
 		}
 		return "read_reference failed: " + h.message(runID, err), true
+	}
+	if store, ok := h.store.(artifactstore.Downloads); page.Artifact != nil && ok {
+		if id, rev, err := h.ResolveArtifactReference(runID, token, ref); err == nil {
+			page.Artifact = store.ReferenceDownload(*page.Artifact, id, rev)
+		}
 	}
 	data, err := json.Marshal(page)
 	if err != nil {

@@ -364,6 +364,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp/runs/{runId}/artifact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an authorized run artifact through the MCP download proxy */
+        get: operations["downloadMcpRunArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mcp/runs/{runId}/references/{refId}": {
         parameters: {
             query?: never;
@@ -824,6 +841,7 @@ export interface operations {
         responses: {
             200: components["responses"]["ArtifactRawBytes"];
             206: components["responses"]["ArtifactDownloadRange"];
+            302: components["responses"]["SignedObjectDownload"];
             304: components["responses"]["ArtifactNotModified"];
             400: components["responses"]["ArtifactBadFileRevision"];
             401: components["responses"]["ArtifactUnauthorized"];
@@ -939,6 +957,7 @@ export interface operations {
         responses: {
             200: components["responses"]["ArtifactDownloadBytes"];
             206: components["responses"]["ArtifactDownloadRange"];
+            302: components["responses"]["SignedObjectDownload"];
             304: components["responses"]["ArtifactNotModified"];
             400: components["responses"]["ArtifactBadFileRevision"];
             401: components["responses"]["ArtifactUnauthorized"];
@@ -1317,6 +1336,41 @@ export interface operations {
             };
         };
     };
+    downloadMcpRunArtifact: {
+        parameters: {
+            query: {
+                id: string;
+                name: string;
+                /** @description Positive revision number. Omission or an empty value selects the current revision. */
+                revision?: components["parameters"]["ArtifactRevision"];
+            };
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+            };
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ArtifactDownloadBytes"];
+            206: components["responses"]["ArtifactDownloadRange"];
+            304: components["responses"]["ArtifactNotModified"];
+            400: components["responses"]["ArtifactBadFileRevision"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            404: components["responses"]["ArtifactFileNotFound"];
+            /** @description A request precondition failed. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            416: components["responses"]["ArtifactInvalidRange"];
+            503: components["responses"]["ArtifactFileUnavailable"];
+        };
+    };
     downloadMcpArtifactReference: {
         parameters: {
             query?: never;
@@ -1592,6 +1646,7 @@ export interface operations {
                     "*/*": string;
                 };
             };
+            302: components["responses"]["SignedObjectDownload"];
             /** @description Cached representation is current */
             304: {
                 headers: {

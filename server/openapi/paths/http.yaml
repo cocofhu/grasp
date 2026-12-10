@@ -206,6 +206,11 @@
     summary: Read a stored attachment
     description: The response media type comes from supported image bytes, the stored media type, or the attachment name. Seekable storage supports single and multipart byte ranges.
     security: [{WorkspaceSession: []}]
+    parameters:
+      - name: download
+        in: query
+        description: Set to 1 to allow a signed attachment download for other media types.
+        schema: {type: string, enum: ["1"]}
     responses:
       '200':
         description: Bytes of the current attachment.
@@ -237,6 +242,7 @@
             schema: {type: string, format: binary}
           multipart/byteranges:
             schema: {type: string, format: binary}
+      '302': { $ref: '#/components/responses/SignedObjectDownload' }
       '304': &storedBlobNotModified
         description: The existing attachment met the If-None-Match precondition. The response body is empty.
         headers: &storedBlobConditionalHeaders
