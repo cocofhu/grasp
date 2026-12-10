@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+## 5.1.0 — 2026-12-10
+
 - 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。
 
 - 修复不选 `@ 引用` 插件的构建（如 `plugins.minimal.yaml`）中，首页、Solo、运行对话、审阅与预览分享的输入框不显示、无法发送消息的问题。

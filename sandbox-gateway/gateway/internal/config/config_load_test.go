@@ -264,7 +264,7 @@ func TestKubernetesDeploymentConfigLoads(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.0.0" || c.Kubernetes.EnableLoadBalancer {
+		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.1.0" || c.Kubernetes.EnableLoadBalancer {
 			t.Fatal("incorrect deployment configuration")
 		}
 		cpu, memory, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)
