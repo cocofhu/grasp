@@ -40,9 +40,9 @@ openssl rand -base64 32    # GRASP_SECRETS_KEY
 Create `$grasp_deploy_dir/production.env`, replace all placeholder values, and lock permissions with `chmod 600`:
 
 ```dotenv
-GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.0.0
-SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.0.0
-SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.0.0
+GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.1.0
+SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.1.0
+SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.1.0
 GRASP_PORT=8080
 GRASP_GATEWAY_PORT=8899
 SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
@@ -78,7 +78,7 @@ grasp_compose=(docker compose --project-name grasp \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
 "${grasp_compose[@]}" pull
-docker pull ghcr.io/cocofhu/universal-sandbox:5.0.0
+docker pull ghcr.io/cocofhu/universal-sandbox:5.1.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health

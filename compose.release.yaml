@@ -2,7 +2,7 @@
 # ./release-smoke.sh (smoke requires immutable @sha256 refs via env).
 services:
   gateway:
-    image: ${SANDBOX_GATEWAY_IMAGE:-ghcr.io/cocofhu/sandbox-gateway:5.0.0}
+    image: ${SANDBOX_GATEWAY_IMAGE:-ghcr.io/cocofhu/sandbox-gateway:5.1.0}
     network_mode: host
     environment:
       SBGW_LISTEN: ":${GRASP_GATEWAY_PORT:-8899}"
@@ -10,7 +10,7 @@ services:
       SBGW_DB_DRIVER: ${SBGW_DB_DRIVER:-}
       SBGW_DB_DSN: ${SBGW_DB_DSN:-}
       SBGW_DRIVER: docker
-      SBGW_DOCKER_IMAGE: ${SANDBOX_IMAGE:-ghcr.io/cocofhu/universal-sandbox:5.0.0}
+      SBGW_DOCKER_IMAGE: ${SANDBOX_IMAGE:-ghcr.io/cocofhu/universal-sandbox:5.1.0}
       # Require Bearer auth on /api/v1/* (healthz stays open).
       SBGW_API_KEYS: ${SBGW_API_KEYS:-grasp-local-demo}
     volumes:
@@ -30,7 +30,7 @@ services:
     restart: unless-stopped
 
   grasp:
-    image: ${GRASP_IMAGE:-ghcr.io/cocofhu/grasp:5.0.0}
+    image: ${GRASP_IMAGE:-ghcr.io/cocofhu/grasp:5.1.0}
     network_mode: host
     environment:
       GRASP_PORT: ${GRASP_PORT:-8080}

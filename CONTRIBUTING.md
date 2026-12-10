@@ -215,9 +215,9 @@ set them Public under GitHub → Packages if anonymous pulls are required.
 
 Default tags used by `./start.sh` (overridable in `.env`):
 
-- `ghcr.io/cocofhu/grasp:5.0.0`
-- `ghcr.io/cocofhu/sandbox-gateway:5.0.0`
-- `ghcr.io/cocofhu/universal-sandbox:5.0.0`
+- `ghcr.io/cocofhu/grasp:5.1.0`
+- `ghcr.io/cocofhu/sandbox-gateway:5.1.0`
+- `ghcr.io/cocofhu/universal-sandbox:5.1.0`
   (one image for every `acpBackend`; `SANDBOX_IMAGE` configures it on the gateway as `SBGW_DOCKER_IMAGE` — used by release-smoke).
 
 ### release-smoke (manual; not a PR required check)
