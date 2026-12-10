@@ -4,7 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
-- 更新服务端和沙箱镜像的 Node.js、Debian 运行依赖与 code-server，移除已修复依赖的 Trivy 例外。
+- 更新服务端和沙箱镜像的 Node.js、Debian 运行依赖与 code-server，将 Trae CLI 升级到 2.x，并清除首次镜像扫描的临时例外。
 
 ## 5.1.0 — 2026-12-10
 

@@ -8,11 +8,14 @@ import (
 )
 
 func TestTraeArgs(t *testing.T) {
-	if got := traeArgs(""); !slices.Equal(got, []string{"acp", "serve", "--model", "auto"}) {
+	if got := traeCommand("", false); !slices.Equal(got, []string{"acp", "serve", "--model", "auto"}) {
 		t.Fatalf("default model args = %q", got)
 	}
-	if got := traeArgs("doubao"); !slices.Equal(got, []string{"acp", "serve", "--model", "doubao"}) {
+	if got := traeCommand("doubao", false); !slices.Equal(got, []string{"acp", "serve", "--model", "doubao"}) {
 		t.Fatalf("selected model args = %q", got)
+	}
+	if got := traeCommand("gpt-5", true); !slices.Equal(got, []string{"-c", `model="gpt-5"`, "acp", "serve"}) {
+		t.Fatalf("selected model args on Trae CLI 2 = %q", got)
 	}
 }
 

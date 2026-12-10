@@ -13,7 +13,14 @@ import {pathToFileURL} from 'node:url'
 
 const provider = process.argv[2]
 const args = process.argv.slice(3)
-let selectedModel = args.includes('--model') ? args[args.indexOf('--model') + 1] : 'gpt-5'
+let selectedModel = traeModelArgs(args)
+
+export function traeModelArgs(args) {
+  const selected = args.indexOf('--model')
+  if (selected !== -1) return args[selected + 1]
+  const override = args.find((arg, i) => args[i - 1] === '-c' && arg.startsWith('model='))
+  return override ? JSON.parse(override.slice('model='.length)) : 'gpt-5'
+}
 let selectedEffort = ''
 let selectedWireModel = ''
 let selectedThinking = true

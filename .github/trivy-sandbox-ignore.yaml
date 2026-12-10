@@ -1,10 +1,1 @@
-# Initial findings from the CI-built sandbox image in PR #1503.
-# Expired entries stop suppressing findings; remove entries as the images are updated.
-vulnerabilities:
-  - id: "GHSA-r277-6w6q-xmqw"
-    purls:
-      - "pkg:golang/github.com/getkin/kin-openapi@v0.133.0"
-    paths:
-      - "root/.local/share/trae-cli/trae-cli"
-    expired_at: 2027-01-07
-    statement: "Existing sandbox image finding from the initial scan (#1490 step 4); update github.com/getkin/kin-openapi to a fixed version (0.144.0)."
+vulnerabilities: []

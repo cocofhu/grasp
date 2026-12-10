@@ -87,27 +87,16 @@ install_codex() {
 }
 
 install_trae() {
-  # TraeCode CLI 1.x（https://docs.trae.cn/cli_get-started-with-trae-cli）。官方 install.sh
-  # 所在的 trae.cn 对海外 IP（GitHub runner）返回 403，这里照它的逻辑直接从 CDN 下载。
-  # 2.0（install_v2.sh）的 `acp serve` 去掉了 backend 依赖的 --model，切换前须先改 backend/trae 的 Argv。
-  local cdn="https://lf-cdn.trae.com.cn/obj/trae-com-cn/trae-cli" ver arch data="/root/.local/share/trae-cli"
-  case "$(uname -m)" in
-    x86_64|amd64) arch=amd64 ;;
-    aarch64|arm64) arch=arm64 ;;
-    *) log "错误：trae 不支持架构 $(uname -m)"; return 1 ;;
-  esac
-  ver="$(curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 60 "$cdn/trae-cli_latest_version.txt" | tr -d '[:space:]')"
-  ver="${ver#v}"
-  [ -n "$ver" ] || { log "错误：未取到 trae-cli 版本号"; return 1; }
-  curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 600 \
-    "$cdn/trae-cli_${ver}_linux_${arch}.tar.gz" -o /tmp/trae-cli.tgz
-  rm -rf "$data" && mkdir -p "$data" /root/.local/bin
-  tar -C "$data" -xzf /tmp/trae-cli.tgz
-  rm -f /tmp/trae-cli.tgz
-  chmod +x "$data/trae-cli"
-  for n in trae-cli traecli trae-agent; do ln -sf "$data/trae-cli" "/root/.local/bin/$n"; done
+  # TRAE CLI 2 uses the vendor's verified release manifest and disables background upgrades.
+  local version=0.221.0 installer
+  installer="$(mktemp /tmp/grasp-trae-install.XXXXXX)"
+  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 120 \
+    https://trae.cn/trae-cli/install_v2.sh -o "$installer"
+  sh "$installer" --release "$version" --no-auto-update
+  rm -f "$installer"
   traecli --version
-  traecli acp serve --help >/dev/null
+  traecli -c 'model="auto"' acp serve --help >/dev/null
+  touch /etc/grasp-trae-acp-v2
 }
 
 # Kimi Code CLI. The official installer accepts KIMI_VERSION; pin it so image
