@@ -17,7 +17,6 @@ import ClarifyChat from './ClarifyChat.vue'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import type { DialogueItem } from '@/lib/chat/dialogueState'
 import { endedTurn, feedDialogue, runningTurn } from '@/test/dialogueKit'
-import { withoutReference } from '@/test/plugins'
 
 afterEach(() => clearDialogues())
 
@@ -122,7 +121,7 @@ async function typeAndSend(wrapper: ReturnType<typeof mountHost>['wrapper'], tex
 }
 
 describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)', () => {
-  it.skipIf(withoutReference)('drops the optimistic row, refills the composer, keeps focus and shows the notice', async () => {
+  it('drops the optimistic row, refills the composer, keeps focus and shows the notice', async () => {
     const { wrapper, draft, chat } = mountHost()
     await typeAndSend(wrapper, '请补充登录页')
     expect(draft.value).toBe('')
@@ -145,7 +144,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(wrapper.findAll('[data-testid="clarify-input"]').length).toBe(1)
   })
 
-  it.skipIf(withoutReference)('never overwrites text typed after sending; puts the old text first and keeps the caret', async () => {
+  it('never overwrites text typed after sending; puts the old text first and keeps the caret', async () => {
     const { wrapper, draft, chat } = mountHost()
     await typeAndSend(wrapper, '第一条')
     const input = wrapper.find('[data-testid="clarify-input"]')
@@ -162,7 +161,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(el.selectionStart).toBe('第一条\n'.length + 4)
   })
 
-  it.skipIf(withoutReference)('restores attachments without duplicating ones already in the composer', async () => {
+  it('restores attachments without duplicating ones already in the composer', async () => {
     const { wrapper, attachments, chat } = mountHost()
     const img: ClarifyImage = { data: 'aGk=', mimeType: 'image/png', name: 'a.png' }
     attachments.value = [img]
@@ -178,7 +177,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(attachments.value.map((a) => a.name)).toEqual(['a.png', 'b.png'])
   })
 
-  it.skipIf(withoutReference)('composer already closed: stashes by run+node and refills it once the run resumes', async () => {
+  it('composer already closed: stashes by run+node and refills it once the run resumes', async () => {
     const { wrapper, chat, isActive, draft } = mountHost()
     await typeAndSend(wrapper, '还在吗')
     isActive.value = false
@@ -201,7 +200,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(sessionStorage.getItem(STASH_KEY)).toBeNull()
   })
 
-  it.skipIf(withoutReference)('composer open: the refill is stashed too, mirrors edits, and clears when emptied', async () => {
+  it('composer open: the refill is stashed too, mirrors edits, and clears when emptied', async () => {
     const { wrapper, chat, draft } = mountHost()
     await typeAndSend(wrapper, '刷新也不能丢')
     chat.value!.restoreUnsentQueued({ text: '刷新也不能丢' }, RESEND)
@@ -216,7 +215,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(sessionStorage.getItem(STASH_KEY)).toBeNull()
   })
 
-  it.skipIf(withoutReference)('autoRetryOnResume: restores nothing, only says it will be sent after resume', async () => {
+  it('autoRetryOnResume: restores nothing, only says it will be sent after resume', async () => {
     const { wrapper, chat, draft } = mountHost()
     await typeAndSend(wrapper, '用户消息')
     chat.value!.restoreUnsentQueued({ text: '' }, AUTO, { autoRetryOnResume: true })
@@ -226,7 +225,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(wrapper.find('[data-testid="clarify-send-notice"]').text()).toBe(AUTO)
   })
 
-  it.skipIf(withoutReference)('dropped turn matching this tab\'s outbox: no error bubble, outbox text back in the composer', async () => {
+  it('dropped turn matching this tab\'s outbox: no error bubble, outbox text back in the composer', async () => {
     const { wrapper, draft } = mountHost()
     await typeAndSend(wrapper, '排在后面的回复')
     const cmid = sentId(wrapper)
@@ -281,7 +280,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(attachments.value).toEqual([{ ref: 'blob:abc', mimeType: 'image/png', name: 'a.png' }])
   })
 
-  it.skipIf(withoutReference)('dropped turn prefers the local image copy over the ref-only server item', async () => {
+  it('dropped turn prefers the local image copy over the ref-only server item', async () => {
     const { wrapper, attachments } = mountHost()
     const local: ClarifyImage = { data: 'aGk=', mimeType: 'image/png', name: 'a.png' }
     attachments.value = [local]
@@ -296,7 +295,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(attachments.value).toEqual([local])
   })
 
-  it.skipIf(withoutReference)('an answered outbox message drops its outbox entry', async () => {
+  it('an answered outbox message drops its outbox entry', async () => {
     const { wrapper } = mountHost()
     await typeAndSend(wrapper, '正常回复')
     const cmid = sentId(wrapper)
@@ -326,7 +325,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(wrapper.find('[data-testid="clarify-send-notice"]').text()).toBe(AUTO)
   })
 
-  it.skipIf(withoutReference)('a draft in progress when the run ends is kept (stash + notice) and returns on resume', async () => {
+  it('a draft in progress when the run ends is kept (stash + notice) and returns on resume', async () => {
     const { wrapper, isActive, draft } = mountHost()
     await wrapper.find('[data-testid="clarify-input"]').setValue('正在打的草稿')
     isActive.value = false
@@ -352,7 +351,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(JSON.parse(sessionStorage.getItem(STASH_KEY)!).text).toBe('刷新前的草稿')
   })
 
-  it.skipIf(withoutReference)('clears the notice on the next send', async () => {
+  it('clears the notice on the next send', async () => {
     const { wrapper, chat } = mountHost()
     await typeAndSend(wrapper, 'x')
     chat.value!.restoreUnsentQueued({ text: 'x' }, RESEND)
@@ -363,7 +362,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     expect(wrapper.find('[data-testid="clarify-send-notice"]').exists()).toBe(false)
   })
 
-  it.skipIf(withoutReference)('B4: nothing that another tab could refill is written to localStorage', async () => {
+  it('B4: nothing that another tab could refill is written to localStorage', async () => {
     const { wrapper, chat, isActive } = mountHost()
     await typeAndSend(wrapper, '只给发送的标签页')
     isActive.value = false
@@ -376,7 +375,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
 
 
 
-  it.skipIf(withoutReference)('B4 + LeaderBot: once sent, a refresh does not bring the text back', async () => {
+  it('B4 + LeaderBot: once sent, a refresh does not bring the text back', async () => {
     const { wrapper, chat } = mountHost()
     await typeAndSend(wrapper, '发出去就不要再回来')
     chat.value!.restoreUnsentQueued({ text: '发出去就不要再回来' }, RESEND)
@@ -438,7 +437,7 @@ describe('ClarifyChat: reply refused because the run ended (clarify_visit_ended)
     }
   })
 
-  it.skipIf(withoutReference)('S19: refusals arriving out of order come back in send order, ahead of new typing', async () => {
+  it('S19: refusals arriving out of order come back in send order, ahead of new typing', async () => {
     const { wrapper, chat, draft } = mountHost()
     await wrapper.find('[data-testid="clarify-input"]').setValue('后来打的')
     await flushPromises()

@@ -298,6 +298,11 @@ jobs:
           fi
           # Cases that need a feature plugin call it.skipIf(withoutReference) or similar from src/test/plugins.ts.
           npm test
+      - name: Smoke-test sign-in, Run, Solo and artifacts without feature plugins
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e:minimal
 
   ci-required:
     name: ci-required

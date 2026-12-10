@@ -87,7 +87,6 @@ import ReactArtifactStage from '@/components/run/ReactArtifactStage.vue'
 import type { VueWrapper } from '@vue/test-utils'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { dialogueFrame, endedTurn, queuedTurn, runningTurn, type DialogueSpec } from '@/test/dialogueKit'
-import { withoutReference } from '@/test/plugins'
 
 /** The share page's dialogue state, as preview and the events socket carry it. */
 function pubDialogue(spec: DialogueSpec) {
@@ -202,7 +201,7 @@ describe('PublicGateApprovalView workbench', () => {
     expect(localStorage.getItem('grasp-locale')).toBe('en')
   })
 
-  it.skipIf(withoutReference)('renders dark three-pane workbench for human_gate without purple chrome', async () => {
+  it('renders dark three-pane workbench for human_gate without purple chrome', async () => {
     window.location.hash = `#t=${'aa'.repeat(32)}`
     mocks.preview.mockResolvedValue({
       status: 'active',
@@ -577,7 +576,7 @@ describe('PublicGateApprovalView workbench', () => {
     expect(w.find('[data-testid="public-gate-cold-hint"]').exists()).toBe(false)
   })
 
-  it.skipIf(withoutReference)('keeps page control reachable when an embedded read-only session ends or preview reload fails', async () => {
+  it('keeps page control reachable when an embedded read-only session ends or preview reload fails', async () => {
     const preview = {
       status: 'active', kind: 'review', nodeType: 'agent', interaction: 'clarify', reactSessionAlive: true,
       permissionPreset: 'react_only', actions: { reply: 'reply' }, turns: [],
@@ -667,7 +666,7 @@ describe('PublicGateApprovalView workbench', () => {
     expect(w.get('[data-testid="public-gate-done"]').text()).toContain('已确认')
   })
 
-  it.skipIf(withoutReference)('reply uses token adapter and does not call decide', async () => {
+  it('reply uses token adapter and does not call decide', async () => {
     window.location.hash = `#t=${'aa'.repeat(32)}`
     mocks.preview.mockResolvedValue({
       status: 'active',
@@ -739,7 +738,7 @@ describe('PublicGateApprovalView workbench', () => {
     expect(w.find('[data-testid="public-gate-done"]').exists()).toBe(false)
   })
 
-  it.skipIf(withoutReference)('silent preview without new turns does not drop optimistic ReAct queue', async () => {
+  it('silent preview without new turns does not drop optimistic ReAct queue', async () => {
     window.location.hash = `#t=${'aa'.repeat(32)}`
     const basePreview = {
       status: 'active',
@@ -912,7 +911,7 @@ describe('PublicGateApprovalView workbench', () => {
     expect(w.find('[data-testid="clarify-stream-caret"]').exists()).toBe(true)
   })
 
-  it.skipIf(withoutReference)('public poll/WS queued items keep annotations badge and refill on edit (plan g1/f4)', async () => {
+  it('public poll/WS queued items keep annotations badge and refill on edit (plan g1/f4)', async () => {
     const queuedAnnotated = () => pubDialogue({
       busy: true,
       rows: [{ role: 'agent', text: '请复审', at: '2026-08-01T00:00:00Z' }],
@@ -1409,7 +1408,7 @@ describe('PublicGateApprovalView workbench', () => {
     setVisibility('visible')
   })
 
-  it.skipIf(withoutReference)('resumes with a silent refresh and keeps draft plus preview (plan g1.2 / g5.2)', async () => {
+  it('resumes with a silent refresh and keeps draft plus preview (plan g1.2 / g5.2)', async () => {
     window.location.hash = `#t=${'aa'.repeat(32)}`
     mocks.preview.mockResolvedValue({
       status: 'active',
@@ -1468,7 +1467,7 @@ describe('PublicGateApprovalView workbench', () => {
     expect(w.get('[data-testid="public-gate-remaining"]').text()).not.toContain('1 分钟')
   })
 
-  it.skipIf(withoutReference)('identical silent polls do not drop visual or the composer draft (plan g3.1 / g3.2)', async () => {
+  it('identical silent polls do not drop visual or the composer draft (plan g3.1 / g3.2)', async () => {
     window.location.hash = `#t=${'aa'.repeat(32)}`
     const base = {
       status: 'active',
@@ -1536,7 +1535,7 @@ describe('PublicGateApprovalView workbench', () => {
     expect(w.get('[data-testid="public-gate-done"]').text()).toContain('已驳回')
   })
 
-  it.skipIf(withoutReference)('silent 429 does not clear draft or leave the workbench (plan g5.2)', async () => {
+  it('silent 429 does not clear draft or leave the workbench (plan g5.2)', async () => {
     window.location.hash = `#t=${'aa'.repeat(32)}`
     mocks.preview.mockResolvedValue({
       status: 'active',
@@ -1638,7 +1637,7 @@ describe('PublicGateApprovalView workbench', () => {
     expect((w.find('[data-testid="clarify-confirm-flow"]').element as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it.skipIf(withoutReference)('plan g4.3: a send the server runs and ends returns confirm; confirm follows local busy', async () => {
+  it('plan g4.3: a send the server runs and ends returns confirm; confirm follows local busy', async () => {
     window.location.hash = `#t=${'ff'.repeat(32)}`
     mocks.reply.mockResolvedValue({ status: 'accepted' })
     mocks.preview.mockResolvedValue({
@@ -1729,7 +1728,7 @@ describe('PublicGateApprovalView chat-only drawer mode', () => {
     expect(w.emitted('events-closed')).toHaveLength(closedBefore + 1)
   })
 
-  it.skipIf(withoutReference)('drives the chat with the embed token and hides stage, chrome and decide', async () => {
+  it('drives the chat with the embed token and hides stage, chrome and decide', async () => {
     window.location.hash = `#t=${'cc'.repeat(32)}`
     mocks.preview.mockResolvedValue({
       status: 'active',
@@ -1876,7 +1875,7 @@ describe('PublicGateApprovalView chat-only drawer mode', () => {
     expect(w.get('[data-testid="public-gate-cold-hint"]').text()).toContain('回到 Grasp')
   })
 
-  it.skipIf(withoutReference)('plan g2: drawer renders inbox choice cards and submits the same envelope', async () => {
+  it('plan g2: drawer renders inbox choice cards and submits the same envelope', async () => {
     mocks.reply.mockResolvedValue({ status: 'accepted' })
     mocks.preview.mockResolvedValue({
       status: 'active',
@@ -1957,7 +1956,7 @@ describe('PublicGateApprovalView chat-only drawer mode', () => {
     )
   })
 
-  it.skipIf(withoutReference)('plan g2: drawer form uses the inbox fill envelope and plain turns stay plain', async () => {
+  it('plan g2: drawer form uses the inbox fill envelope and plain turns stay plain', async () => {
     mocks.reply.mockResolvedValue({ status: 'accepted' })
     mocks.preview.mockResolvedValue({
       status: 'active',
@@ -2058,7 +2057,7 @@ describe('embedded Chat page candidate mode', () => {
     return { wrapper, vm, requestPageContext }
   }
 
-  it.skipIf(withoutReference)('defaults off and normal Chat uses the original request shape', async () => {
+  it('defaults off and normal Chat uses the original request shape', async () => {
     const { wrapper, requestPageContext } = await setup()
     expect(wrapper.get('[data-testid="live-candidate-mode"]').attributes('aria-checked')).toBe('false')
     await wrapper.get('[data-testid="clarify-input"]').setValue('change the heading')
@@ -2069,7 +2068,7 @@ describe('embedded Chat page candidate mode', () => {
     expect(requestPageContext).not.toHaveBeenCalled()
   })
 
-  it.skipIf(withoutReference)('routes slash commands to chat when page candidate mode is enabled', async () => {
+  it('routes slash commands to chat when page candidate mode is enabled', async () => {
     const { wrapper, vm, requestPageContext } = await setup({ sessions: [{ sid: 'active-1', mode: 'replace', state: 'ready', variants: [{ n: 1 }] }] })
     vm.setLiveView('active-1', { current: 1, mode: 'inplace', params: {} })
     await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
@@ -2081,7 +2080,7 @@ describe('embedded Chat page candidate mode', () => {
     expect(requestPageContext).not.toHaveBeenCalled()
   })
 
-  it.skipIf(withoutReference)('generates three page candidates with the current preview URL, attachments and annotations', async () => {
+  it('generates three page candidates with the current preview URL, attachments and annotations', async () => {
     const { wrapper, requestPageContext } = await setup()
     mocks.reply.mockImplementation(async (request) => ({ status: 'accepted', live: { sid: request.live.sid, mode: 'replace', state: 'generating' } }))
     await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
@@ -2103,7 +2102,7 @@ describe('embedded Chat page candidate mode', () => {
     expect((wrapper.get('[data-testid="clarify-input"]').element as HTMLTextAreaElement).value).toBe('')
   })
 
-  it.skipIf(withoutReference)('keeps the displayed candidate and frozen parameter context instead of creating another session', async () => {
+  it('keeps the displayed candidate and frozen parameter context instead of creating another session', async () => {
     const { wrapper, vm, requestPageContext } = await setup({ sessions: [{ sid: 'active-1', mode: 'replace', state: 'ready', variants: [{ n: 1 }, { n: 2 }] }] })
     vm.setLiveView('active-1', { current: 2, mode: 'inplace', params: { gap: '32px' } })
     await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
@@ -2116,7 +2115,7 @@ describe('embedded Chat page candidate mode', () => {
   })
 
   for (const state of ['generating', 'refining', 'accepting', 'discarding']) {
-    it.skipIf(withoutReference)(`retains the draft while an existing ${state} session is busy`, async () => {
+    it(`retains the draft while an existing ${state} session is busy`, async () => {
       const { wrapper } = await setup({ sessions: [{ sid: 'existing', mode: 'replace', state }] })
       await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
       await wrapper.get('[data-testid="clarify-input"]').setValue('new requirement')
@@ -2129,7 +2128,7 @@ describe('embedded Chat page candidate mode', () => {
   }
 
   for (const state of ['ready', 'failed']) {
-    it.skipIf(withoutReference)(`replaces an existing ${state} session when the original is displayed`, async () => {
+    it(`replaces an existing ${state} session when the original is displayed`, async () => {
       const { wrapper, vm } = await setup({ sessions: [{ sid: 'existing', mode: 'replace', state, variants: [{ n: 1 }, { n: 2 }, { n: 3 }] }] })
       vm.setLiveView('existing', { current: 0, mode: 'inplace', original: true })
       mocks.reply.mockImplementation(async (request) => ({ status: 'accepted', live: { sid: request.live.sid, mode: 'replace', state: 'generating' } }))
@@ -2143,7 +2142,7 @@ describe('embedded Chat page candidate mode', () => {
     })
   }
 
-  it.skipIf(withoutReference)('does not mark a first page generate as a replacement', async () => {
+  it('does not mark a first page generate as a replacement', async () => {
     const { wrapper } = await setup({ sessions: [{ sid: 'old', mode: 'replace', state: 'accepted' }] })
     mocks.reply.mockImplementation(async (request) => ({ status: 'accepted', live: { sid: request.live.sid, mode: 'replace', state: 'generating' } }))
     await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
@@ -2153,7 +2152,7 @@ describe('embedded Chat page candidate mode', () => {
     expect(mocks.reply.mock.calls[0][0].live).not.toHaveProperty('replace')
   })
 
-  it.skipIf(withoutReference)('keeps a stable session ID and the draft after an uncertain HTTP failure', async () => {
+  it('keeps a stable session ID and the draft after an uncertain HTTP failure', async () => {
     const { wrapper } = await setup()
     mocks.reply.mockRejectedValueOnce(new Error('connection lost'))
     await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
@@ -2169,7 +2168,7 @@ describe('embedded Chat page candidate mode', () => {
     expect((wrapper.get('[data-testid="clarify-input"]').element as HTMLTextAreaElement).value).toBe('')
   })
 
-  it.skipIf(withoutReference)('retains the draft for a 200 invalid response', async () => {
+  it('retains the draft for a 200 invalid response', async () => {
     const { wrapper } = await setup()
     mocks.reply.mockResolvedValue({ status: 'invalid' })
     await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
@@ -2181,7 +2180,7 @@ describe('embedded Chat page candidate mode', () => {
     expect(wrapper.emitted('live-session')).toBeUndefined()
   })
 
-  it.skipIf(withoutReference)('retains the draft when accepted is missing the required session acknowledgement', async () => {
+  it('retains the draft when accepted is missing the required session acknowledgement', async () => {
     const { wrapper } = await setup()
     mocks.reply.mockResolvedValue({ status: 'accepted' })
     await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
@@ -2199,7 +2198,7 @@ describe('embedded Chat page candidate mode', () => {
     expect(disabled.wrapper.find('[data-testid="live-candidate-mode"]').exists()).toBe(false)
   })
 
-  it.skipIf(withoutReference)('retains overlong requirements and refuses unavailable preview controls', async () => {
+  it('retains overlong requirements and refuses unavailable preview controls', async () => {
     const { wrapper, requestPageContext } = await setup()
     await wrapper.get('[data-testid="live-candidate-mode"]').trigger('click')
     await wrapper.get('[data-testid="clarify-input"]').setValue('长'.repeat(2001))
@@ -2216,7 +2215,7 @@ describe('embedded Chat page candidate mode', () => {
     expect(wrapper.findComponent(ClarifyChat).props('draft')).toBe('keep request')
   })
 
-  it.skipIf(withoutReference)('plan g1.1 g1.2 g2.1 g3.1: gear panel locale row switches preview chat copy and keeps the draft', async () => {
+  it('plan g1.1 g1.2 g2.1 g3.1: gear panel locale row switches preview chat copy and keeps the draft', async () => {
     await setLocale('en')
     mocks.preview.mockResolvedValue({
       status: 'active', kind: 'review', nodeType: 'agent', interaction: 'clarify', reactSessionAlive: true,

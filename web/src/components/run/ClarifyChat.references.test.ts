@@ -62,7 +62,7 @@ async function pickSession(w: VueWrapper<any>, selector: string) {
 }
 
 describe('ClarifyChat @ references', () => {
-  it.skipIf(withoutReference)('opens the preview pick menu without requiring reference access and preserves the draft', async () => {
+  it('opens the preview pick menu without requiring reference access and preserves the draft', async () => {
     const pick = vi.fn()
     const w = mountChat({ referencesEnabled: false, draft: '保留这段草稿' }, pick)
     await w.get('[data-testid="clarify-attach-btn"]').trigger('click')
@@ -183,7 +183,7 @@ describe('ReviewComposer gate @ references', () => {
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
   })
 
-  it.skipIf(withoutReference)('stays plain text when references are disabled', async () => {
+  it('stays plain text when references are disabled', async () => {
     const w = mountGate({ referencesEnabled: false, 'onUpdate:draft': (v: string) => w.setProps({ draft: v }) })
     await type(w, '[data-testid="paragraph-input"]', '@登')
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(false)
