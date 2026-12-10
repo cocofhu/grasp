@@ -317,6 +317,16 @@ not a substitute for these gates.
 
 ---
 
+## Rerunning a failed test
+
+Rerun failed jobs at most twice per PR after checking that the failing test's
+repository dependencies and the CI workflow are unchanged. For Go tests, check
+`go list -deps -test`, `go.mod` and `go.sum`. Record the test name, the failed
+job link and the comparison against `main` in the PR. Open or update the issue
+with the same evidence. See the [maintainer decision](https://github.com/cocofhu/grasp/pull/1507#issuecomment-7467220061).
+
+---
+
 ## Before opening a PR
 
 - [ ] Run the local gates for every tree you touched (cross-tree → run each suite).

@@ -29,13 +29,11 @@ test.describe('Preview Artifact modal (browser)', () => {
     await expect(page.getByTestId('react-artifact-tab-novnc')).toHaveCount(0)
     await expect(page.getByTestId('react-artifact-card-research.json')).toBeVisible()
     await expect(page.getByTestId('react-artifact-card-plan.json')).toBeVisible()
-    await page.waitForTimeout(300)
     await shot('01-stage-grid-no-app-preview.png')
 
     await page.getByTestId('react-artifact-card-research.json').click()
     await expect(page.getByTestId('react-artifact-tab-research.json')).toBeVisible()
     await expect(page.getByTestId('react-artifact-preview-research.json')).toBeVisible()
-    await page.waitForTimeout(200)
     await shot('02-stage-tab-research.png')
 
     await page.getByTestId('react-artifact-tab-close-research.json').click()
@@ -67,7 +65,6 @@ test.describe('Preview Artifact modal (browser)', () => {
     await expect(artifact).toBeEnabled({ timeout: 5_000 })
     await expect(artifact).toHaveText(/Artifact|产物/)
     await expect(drawer).toBeVisible()
-    await page.waitForTimeout(200)
     await shot('04-bar-pick-artifact-chat.png')
 
     await artifact.click()
@@ -75,12 +72,10 @@ test.describe('Preview Artifact modal (browser)', () => {
     await expect(artifact).toHaveAttribute('aria-expanded', 'true')
     const frame = host.locator('[data-role="artifact-modal"] iframe')
     await expect(frame).toBeAttached()
-    const src = await frame.getAttribute('src')
-    expect(src || '').toContain('/embed/runs/run-1/nodes/ap1/artifacts')
+    await expect(frame).toHaveAttribute('src', /\/embed\/runs\/run-1\/nodes\/ap1\/artifacts/)
     // Chat drawer stays open while modal is up.
     await expect(drawer).toBeVisible()
     await expect(chat).toHaveAttribute('aria-expanded', 'true')
-    await page.waitForTimeout(200)
     await shot('05-artifact-modal-open.png')
 
     await host.locator('[data-role="artifact-close"]').click()
