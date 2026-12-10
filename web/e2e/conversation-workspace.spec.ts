@@ -6,6 +6,7 @@ import { routeApi } from './helpers/apiRoute'
 import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
 import { dropTextFile, waveFixture } from './helpers/attachmentFiles'
 import { createDialogueServer } from './helpers/dialogueServer'
+import { withoutReference } from './helpers/plugins'
 
 test('mobile workflow links reopen chat after refresh and preserve drafts when resizing', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
@@ -346,6 +347,7 @@ test('a direct Solo preview streams the reply to a message with a picked element
 })
 
 test('a signed-in workflow preview uses the regular chat model and reference pickers', async ({ page, baseURL }) => {
+  test.skip(withoutReference, 'needs the reference plugin')
   test.setTimeout(45_000)
   const grasp = new URL(baseURL!).origin
   const key = 'entry-model-picker'

@@ -19,7 +19,6 @@ import type { ClarifyTurn } from '@/lib/shared/types'
 import ClarifyChat from './ClarifyChat.vue'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { feedDialogue, runningTurn } from '@/test/dialogueKit'
-import { withoutReference } from '@/test/plugins'
 
 afterEach(() => clearDialogues())
 
@@ -1008,7 +1007,7 @@ describe('ClarifyChat locked composer while following the run (v3)', () => {
     w.unmount()
   })
 
-  it.skipIf(withoutReference)('validating / pending handoff keeps input and attach available; draft does not send', async () => {
+  it('validating / pending handoff keeps input and attach available; draft does not send', async () => {
     const w = mountChat({ handoff: { phase: 'pending', at: '' } })
     await flushPromises()
     const input = w.get('[data-testid="clarify-input"]')
@@ -1034,7 +1033,7 @@ describe('ClarifyChat locked composer while following the run (v3)', () => {
     w.unmount()
   })
 
-  it.skipIf(withoutReference)('after 确认并流转 click, typing stays local until validation fails', async () => {
+  it('after 确认并流转 click, typing stays local until validation fails', async () => {
     const w = mountChat()
     await flushPromises()
     const confirm = w.findAll('button').find((b) => b.text().includes('确认并流转'))
@@ -1070,7 +1069,7 @@ describe('ClarifyChat locked composer while following the run (v3)', () => {
     w.unmount()
   })
 
-  it.skipIf(withoutReference)('keeps the same composer mounted, disabled — never the closed / done footer', async () => {
+  it('keeps the same composer mounted, disabled — never the closed / done footer', async () => {
     const at = new Date().toISOString()
     const w = mountChat({ handoff: { phase: 'done', at }, followTail: { kind: 'ended', status: 'completed', at }, composerLocked: true })
     await flushPromises()
@@ -1112,7 +1111,7 @@ describe('ClarifyChat locked composer while following the run (v3)', () => {
 describe('done session following the run keeps the right bottom', () => {
   const at = '2026-10-22T09:00:00Z'
 
-  it.skipIf(withoutReference)('auto follow with the session already done shows the observe bar, not the done footer', async () => {
+  it('auto follow with the session already done shows the observe bar, not the done footer', async () => {
     const w = mountChat({
       done: true,
       observe: true,
@@ -1134,7 +1133,7 @@ describe('done session following the run keeps the right bottom', () => {
     w.unmount()
   })
 
-  it.skipIf(withoutReference)('Stop on that bar emits takeover once and then shows 正在停止', async () => {
+  it('Stop on that bar emits takeover once and then shows 正在停止', async () => {
     const w = mountChat({
       done: true,
       observe: true,
@@ -1153,7 +1152,7 @@ describe('done session following the run keeps the right bottom', () => {
     w.unmount()
   })
 
-  it.skipIf(withoutReference)('a follow tail that is auto shows the observe bar even before the host passes observe', async () => {
+  it('a follow tail that is auto shows the observe bar even before the host passes observe', async () => {
     const w = mountChat({ done: true, handoff: { phase: 'done', at }, followTail: { kind: 'auto', label: '实现', at } })
     await flushPromises()
     expect(w.get('[data-testid="clarify-input"]').attributes('placeholder')).toBe('自动运行中，停止后可接管对话')
@@ -1162,7 +1161,7 @@ describe('done session following the run keeps the right bottom', () => {
     w.unmount()
   })
 
-  it.skipIf(withoutReference)('a next chat still starting does not show the done footer, then becomes a normal composer when it is ready', async () => {
+  it('a next chat still starting does not show the done footer, then becomes a normal composer when it is ready', async () => {
     const w = mountChat({
       done: true,
       composerLocked: true,

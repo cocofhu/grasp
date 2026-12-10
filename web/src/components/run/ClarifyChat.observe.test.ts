@@ -14,7 +14,6 @@ import ClarifyChat from './ClarifyChat.vue'
 import { LIVE_CARD_HOST, createLiveStore, type LiveCardHost } from '@/lib/inbox/liveVariants'
 import { clearDialogues } from '@/lib/chat/dialogueStore'
 import { feedDialogue, runningTurn } from '@/test/dialogueKit'
-import { withoutReference } from '@/test/plugins'
 
 afterEach(() => clearDialogues())
 
@@ -123,7 +122,7 @@ const takeoverTurns: ClarifyTurn[] = [
 describe('ClarifyChat observe mode (auto node, read-only + Stop)', () => {
   beforeEach(() => sessionStorage.clear())
 
-  it.skipIf(withoutReference)('disables input and attach, shows only Stop, hides confirm and hint', () => {
+  it('disables input and attach, shows only Stop, hides confirm and hint', () => {
     const wrapper = mountChat({ reviewMode: true, observe: true, turns: [{ role: 'agent', text: '正在实现', at: '2026-10-21T00:00:00Z' }] })
     const input = wrapper.get('[data-testid="clarify-input"]')
     expect((input.element as HTMLTextAreaElement).disabled).toBe(true)
@@ -135,7 +134,7 @@ describe('ClarifyChat observe mode (auto node, read-only + Stop)', () => {
     expect(wrapper.find('[data-testid="clarify-send-icon"]').exists()).toBe(false)
   })
 
-  it.skipIf(withoutReference)('Stop emits takeover once; stopping shows a spinner and blocks repeats', async () => {
+  it('Stop emits takeover once; stopping shows a spinner and blocks repeats', async () => {
     const wrapper = mountChat({ reviewMode: true, observe: true })
     await wrapper.get('[data-testid="clarify-observe-stop"]').trigger('click')
     expect(wrapper.emitted('takeover')).toHaveLength(1)
@@ -178,7 +177,7 @@ describe('ClarifyChat observe mode (auto node, read-only + Stop)', () => {
 describe('ClarifyChat takeover turns (re-review after Stop)', () => {
   beforeEach(() => sessionStorage.clear())
 
-  it.skipIf(withoutReference)('renders narration, the divider and the takeover note with an enabled 确认并流转', async () => {
+  it('renders narration, the divider and the takeover note with an enabled 确认并流转', async () => {
     const wrapper = mountChat({ reviewMode: true, turns: takeoverTurns })
     await flushPromises()
     expect(wrapper.text()).toContain('已确认改动范围')
@@ -202,7 +201,7 @@ describe('ClarifyChat takeover turns (re-review after Stop)', () => {
     expect(wrapper.emitted('finish')).toHaveLength(1)
   })
 
-  it.skipIf(withoutReference)('lets the user send a revision on the taken-over node', async () => {
+  it('lets the user send a revision on the taken-over node', async () => {
     const wrapper = mountChat({ reviewMode: true, turns: takeoverTurns })
     await wrapper.get('[data-testid="clarify-input"]').setValue('主按钮文案改成「保存」')
     await wrapper.find('[data-testid="clarify-send-icon"], [data-testid="clarify-send-label"]').trigger('click')

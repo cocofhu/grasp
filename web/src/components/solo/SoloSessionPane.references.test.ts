@@ -148,7 +148,7 @@ describe('SoloSessionPane @ references', () => {
     expect(ta.value).toBe('')
   })
 
-  it.skipIf(withoutReference)('Enter without a highlight sends the typed text; Escape dismisses the picker', async () => {
+  it('Enter without a highlight sends the typed text; Escape dismisses the picker', async () => {
     const w = mountPane()
     await type(w, 'mail me@x')
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(false)

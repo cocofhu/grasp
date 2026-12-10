@@ -13,7 +13,6 @@ import { CONTENT_FIT_PREVIEW_MAX_VH } from '@/lib/shared/htmlPreviewSandbox'
 import { acceptConfirmFlowDialog } from '@/test/acceptConfirmFlowDialog'
 import { resetConversationDrawers } from '@/lib/chat/conversationDrawer'
 import { sidebarRunTitle } from '@/lib/inbox/inboxDisplay'
-import { withoutReference } from '@/test/plugins'
 
 vi.mock('@novnc/novnc/lib/rfb.js', () => ({
   default: class MockRFB {},
@@ -2839,7 +2838,7 @@ describe('GateApproval mobileFillRemaining layout', () => {
     wrapper.unmount()
   })
 
-  it.skipIf(withoutReference)('exposes gate-react queue/Cancel on a plain human_gate ReviewComposer(gate)', async () => {
+  it('exposes gate-react queue/Cancel on a plain human_gate ReviewComposer(gate)', async () => {
     breakpointMocks.isMobile.value = false
     apiMocks.gateReactRevise.mockResolvedValue({ status: 'accepted', waiting: 1 })
     apiMocks.gateReactCancel.mockResolvedValue({})
@@ -2868,7 +2867,7 @@ describe('GateApproval mobileFillRemaining layout', () => {
     wrapper.unmount()
   })
 
-  it.skipIf(withoutReference)('clears gate-react ghost queue on remote queue_state waiting=0 (FR5)', async () => {
+  it('clears gate-react ghost queue on remote queue_state waiting=0 (FR5)', async () => {
     breakpointMocks.isMobile.value = false
     apiMocks.gateReactRevise.mockResolvedValue({ status: 'accepted', waiting: 1 })
     const wrapper = mountApproval({

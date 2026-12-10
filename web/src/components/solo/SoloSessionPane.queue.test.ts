@@ -181,7 +181,7 @@ describe('SoloSessionPane queue', () => {
     expect(box.send).toHaveBeenCalledWith('修一下 @#3', [image], [issue], [pick])
   })
 
-  it.skipIf(withoutReference)('queues an unsent draft before withdrawing the target', async () => {
+  it('queues an unsent draft before withdrawing the target', async () => {
     const w = mountPane()
     await flushPromises()
     await w.find('textarea').setValue('draft first')
@@ -191,7 +191,7 @@ describe('SoloSessionPane queue', () => {
     expect(textarea(w).value).toBe('second')
   })
 
-  it.skipIf(withoutReference)('keeps the draft and skips the withdrawal when the draft fails to send', async () => {
+  it('keeps the draft and skips the withdrawal when the draft fails to send', async () => {
     box.send.mockImplementation(async () => false)
     const w = mountPane()
     await flushPromises()
@@ -202,7 +202,7 @@ describe('SoloSessionPane queue', () => {
     expect(textarea(w).value).toBe('draft first')
   })
 
-  it.skipIf(withoutReference)('leaves the composer untouched when the withdrawal fails', async () => {
+  it('leaves the composer untouched when the withdrawal fails', async () => {
     box.takeQueued.mockImplementation(async () => null)
     const w = mountPane()
     await flushPromises()
