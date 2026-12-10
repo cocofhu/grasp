@@ -52,7 +52,7 @@ type SessionView struct {
 	DefaultReasoningEffort string                               `json:"defaultReasoningEffort,omitempty"`
 	ServiceTiers           []string                             `json:"serviceTiers"`
 	Steerable              bool                                 `json:"steerable,omitempty"`
-	IdleReclaimExempt      bool                                 `json:"idleReclaimExempt,omitempty"`
+	IdleReclaimExempt      *bool                                `json:"idleReclaimExempt,omitempty"`
 	Backend                clicatalog.Backend                   `json:"backend,omitempty"`
 	Model                  string                               `json:"model,omitempty"`
 	Skills                 []string                             `json:"skills,omitempty"`

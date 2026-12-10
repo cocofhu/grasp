@@ -449,12 +449,12 @@ describe('AppSidebarNav', () => {
 
   it('toggles Never auto-reclaim above Stop environment for sessions and runs', async () => {
     const solo = (keepAlive: boolean) => ({
-      id: 'idle', title: 'idle', agentName: 'a', status: 'running', restarts: 0, busy: false, waiting: 0, keepAlive,
+      id: 'idle', title: 'idle', agentName: 'a', status: 'running', restarts: 0, busy: false, waiting: 0, keepAlive, idleReclaimExempt: false,
       createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z',
     })
     apiMocks.listSoloSessions.mockResolvedValue({ sessions: [solo(false)], maxSandboxes: 5 })
     apiMocks.listRuns.mockResolvedValue({ items: [
-      { id: 'R', workflowId: 'wf', workflowName: 'w', title: '工作流 R', status: 'waiting_human', startedAt: 'T0', keepAlive: true },
+      { id: 'R', workflowId: 'wf', workflowName: 'w', title: '工作流 R', status: 'waiting_human', startedAt: 'T0', keepAlive: true, idleReclaimExempt: false },
     ], total: 1 })
     apiMocks.setSoloKeepAlive.mockResolvedValue(solo(true))
     apiMocks.setRunKeepAlive.mockResolvedValueOnce({ id: 'R', keepAlive: false }).mockRejectedValueOnce(new Error('offline'))
@@ -493,13 +493,13 @@ describe('AppSidebarNav', () => {
     wrapper.unmount()
   })
 
-  it('hides Never auto-reclaim for Docker/Kubernetes sessions and runs', async () => {
+  it.each([true, undefined])('hides Never auto-reclaim when idleReclaimExempt is %s', async (idleReclaimExempt) => {
     apiMocks.listSoloSessions.mockResolvedValue({ sessions: [{
-      id: 'box', title: 'box', agentName: 'a', status: 'running', restarts: 0, busy: false, waiting: 0, idleReclaimExempt: true,
+      id: 'box', title: 'box', agentName: 'a', status: 'running', restarts: 0, busy: false, waiting: 0, idleReclaimExempt,
       createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z',
     }], maxSandboxes: 5 })
     apiMocks.listRuns.mockResolvedValue({ items: [
-      { id: 'R', workflowId: 'wf', workflowName: 'w', title: '工作流 R', status: 'waiting_human', startedAt: 'T0', idleReclaimExempt: true },
+      { id: 'R', workflowId: 'wf', workflowName: 'w', title: '工作流 R', status: 'waiting_human', startedAt: 'T0', idleReclaimExempt },
     ], total: 1 })
     const wrapper = mountNav()
     await flushPromises()

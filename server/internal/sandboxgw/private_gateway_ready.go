@@ -55,6 +55,7 @@ func (g *GatewayClient) WaitReady(ctx context.Context, expectedDriver string) er
 			ready := privateGatewayReadyResponse(response, expectedDriver)
 			_ = response.Body.Close()
 			if ready {
+				g.rememberDriver(expectedDriver)
 				return nil
 			}
 		}

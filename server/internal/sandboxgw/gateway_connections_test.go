@@ -263,7 +263,11 @@ func TestCapabilitiesDoNotMaskAuthenticationFailures(t *testing.T) {
 
 func TestCapabilitiesFollowDefaultGatewayForCreates(t *testing.T) {
 	legacy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"version":2,"driver":"docker","defaultImage":"legacy:1"}`))
+		if r.URL.Path != "/healthz" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"driver":"docker"}`))
 	}))
 	t.Cleanup(legacy.Close)
 	named := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -280,5 +284,15 @@ func TestCapabilitiesFollowDefaultGatewayForCreates(t *testing.T) {
 	info, err := g.Capabilities(context.Background())
 	if err != nil || info.DefaultImage != "universal-sandbox:e2b" {
 		t.Fatalf("capabilities = %+v, %v", info, err)
+	}
+	if creation, existing := g.knownDriver(""), g.knownDriver("legacy-sandbox"); creation != DriverE2B || existing != DriverUnset {
+		t.Fatalf("drivers before legacy discovery: new = %q, legacy = %q", creation, existing)
+	}
+	g.DiscoverDrivers(context.Background())
+	if creation, existing := g.knownDriver(""), g.knownDriver("legacy-sandbox"); creation != DriverE2B || existing != DriverDocker {
+		t.Fatalf("drivers after legacy discovery: new = %q, legacy = %q", creation, existing)
+	}
+	if got := g.knownDriver(qualifiedGatewayID("e2b", "named-sandbox")); got != DriverE2B {
+		t.Fatalf("named sandbox driver = %q", got)
 	}
 }

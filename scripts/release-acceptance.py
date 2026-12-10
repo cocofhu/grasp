@@ -572,7 +572,10 @@ def run_upgrade(repo, options, evidence, work):
                     "main": main_creation.get("known_issue", main_creation["status"]),
                     "release": release_creation.get("known_issue", release_creation["status"]),
                 }
-                if (main_creation["status"] != release_creation["status"] or
+                if driver == "mysql" and reference.historical_fallback and release_creation["status"] == 200:
+                    wait_run(running.api, release_creation["body"]["id"], "completed")
+                    result["phases"]["run_creation"]["release_terminal_status"] = "completed"
+                elif (main_creation["status"] != release_creation["status"] or
                         main_creation.get("known_issue") != release_creation.get("known_issue")):
                     raise RuntimeError("the release changes the known Run creation behavior")
             raw = {version: [] for version in refs}
@@ -588,7 +591,7 @@ def run_upgrade(repo, options, evidence, work):
             if failed_browsers:
                 result["error"] = "real-browser probe failed for " + ", ".join(failed_browsers)
             else:
-                result["status"] = "pass_with_known_issue" if main_creation.get("known_issue") == "#1589" else "pass"
+                result["status"] = "pass_with_known_issue" if release_creation.get("known_issue") == "#1589" else "pass"
         except (RuntimeError, OSError, subprocess.CalledProcessError, KeyError, ValueError) as err:
             result["error"] = str(err)
             print(f"{driver}: {err}", flush=True)

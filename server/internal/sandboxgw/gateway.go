@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -33,6 +34,7 @@ type GatewayClient struct {
 	gateways         map[string]*GatewayClient
 	defaultGateway   string
 	bridge           *gatewayBridge
+	observedDriver   atomic.Pointer[Driver]
 	connectionTimers ConnectionTimers
 }
 
@@ -204,10 +206,7 @@ func (g *GatewayClient) doDirect(ctx context.Context, method, path string, body 
 // Create provisions a sandbox and returns the initial record (status usually
 // "creating"; poll WaitRunning for endpoints).
 func (g *GatewayClient) Create(ctx context.Context, req GWCreateRequest) (*GWSandbox, error) {
-	client := g
-	if g.defaultGateway != "" {
-		client = g.gateways[g.defaultGateway]
-	}
+	client := g.creationGateway()
 	if err := client.prepareCreate(ctx, &req); err != nil {
 		return nil, err
 	}
@@ -355,17 +354,60 @@ func (g *GatewayClient) WaitRunning(ctx context.Context, id string, timeout time
 	}
 }
 
-// Driver reports the driver of the gateway connection that owns id.
+// Driver probes the owning gateway. An empty id selects the creation gateway.
 func (g *GatewayClient) Driver(ctx context.Context, id string) (string, error) {
-	client, _, err := g.resolveID(id)
+	client, err := g.driverGateway(id)
 	if err != nil {
 		return "", err
 	}
+	return client.probeDriver(ctx)
+}
+
+func (g *GatewayClient) probeDriver(ctx context.Context) (string, error) {
 	var health struct {
 		Driver string `json:"driver"`
 	}
-	if err := client.doDirect(ctx, http.MethodGet, "/healthz", nil, &health); err != nil {
+	if err := g.doDirect(ctx, http.MethodGet, "/healthz", nil, &health); err != nil {
 		return "", err
 	}
+	g.rememberDriver(health.Driver)
 	return health.Driver, nil
+}
+
+// knownDriver returns the driver already observed for the owning gateway.
+// An empty id refers to the gateway selected for a new sandbox.
+func (g *GatewayClient) knownDriver(id string) Driver {
+	client, err := g.driverGateway(id)
+	if err != nil {
+		return DriverUnset
+	}
+	if driver := client.observedDriver.Load(); driver != nil {
+		return *driver
+	}
+	return DriverUnset
+}
+
+// DiscoverDrivers fills display metadata for connections whose driver was not
+// learned during startup discovery, including legacy gateways.
+func (g *GatewayClient) DiscoverDrivers(ctx context.Context) {
+	for _, client := range g.connections() {
+		if client.baseURL != "" && client.observedDriver.Load() == nil {
+			_, _ = client.probeDriver(ctx)
+		}
+	}
+}
+
+func (g *GatewayClient) rememberDriver(value string) {
+	driver := Driver(value)
+	if recoveryKindForDriver(driver) != models.SandboxRecoveryKindUnset {
+		g.observedDriver.Store(&driver)
+	}
+}
+
+func (g *GatewayClient) driverGateway(id string) (*GatewayClient, error) {
+	if id == "" {
+		return g.creationGateway(), nil
+	}
+	client, _, err := g.resolveID(id)
+	return client, err
 }

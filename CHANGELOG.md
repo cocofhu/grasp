@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。
+
 - 修复不选 `@ 引用` 插件的构建（如 `plugins.minimal.yaml`）中，首页、Solo、运行对话、审阅与预览分享的输入框不显示、无法发送消息的问题。
 
 - Plugin API：`internal/plugin` 新增 `Host.Handle`、`Host.Routes`、`Route` 与 `PluginRoutePrefix`，插件可以认领所实现模块的现有核心路由，或在 `/api/plugins/<名称>/` 下新增路由；新增 `Claim`、`WithClaim`、`ClaimFrom`，核心用它们把鉴权后解析出的值交给插件处理器。`@ 引用` 的 7 条候选搜索路由改由内置插件处理，默认构建的路径、中间件、响应和错误不变；未选中引用插件的构建不再注册这些路由（此前返回 400 `reference_scope_unavailable`，现在为 404）。均为新增，既有插件无需迁移。

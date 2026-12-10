@@ -70,6 +70,7 @@ func (b *gatewayBridge) info(ctx context.Context) (*GatewayInfo, error) {
 		}
 	}
 	b.metadata = &info
+	b.client.rememberDriver(info.Driver)
 	return b.metadata, nil
 }
 

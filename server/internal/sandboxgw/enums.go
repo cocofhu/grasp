@@ -6,6 +6,7 @@ package sandboxgw
 type Driver string
 
 const (
+	DriverUnset      Driver = ""
 	DriverE2B        Driver = "e2b"
 	DriverDocker     Driver = "docker"
 	DriverKubernetes Driver = "kubernetes"

@@ -166,12 +166,28 @@ func (m *Manager) RecoveryKind(ctx context.Context, id string) (models.SandboxRe
 	if err != nil {
 		return models.SandboxRecoveryKindUnset, err
 	}
-	switch Driver(driver) {
+	kind := recoveryKindForDriver(Driver(driver))
+	if kind == models.SandboxRecoveryKindUnset {
+		return kind, fmt.Errorf("unsupported sandbox recovery driver %q", driver)
+	}
+	return kind, nil
+}
+
+// KnownRecoveryKind returns the recovery kind from observed gateway metadata.
+func (m *Manager) KnownRecoveryKind(id string) models.SandboxRecoveryKind {
+	if m == nil || m.gw == nil {
+		return models.SandboxRecoveryKindUnset
+	}
+	return recoveryKindForDriver(m.gw.knownDriver(id))
+}
+
+func recoveryKindForDriver(driver Driver) models.SandboxRecoveryKind {
+	switch driver {
 	case DriverE2B:
-		return models.SandboxRecoveryKindSnapshot, nil
+		return models.SandboxRecoveryKindSnapshot
 	case DriverDocker, DriverKubernetes:
-		return models.SandboxRecoveryKindFiles, nil
+		return models.SandboxRecoveryKindFiles
 	default:
-		return models.SandboxRecoveryKindUnset, fmt.Errorf("unsupported sandbox recovery driver %q", driver)
+		return models.SandboxRecoveryKindUnset
 	}
 }

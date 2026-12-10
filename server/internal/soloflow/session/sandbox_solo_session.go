@@ -26,6 +26,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/soloflow"
@@ -99,9 +100,8 @@ type SoloSessionView struct {
 	DefaultReasoningEffort string   `json:"defaultReasoningEffort,omitempty"`
 	ServiceTiers           []string `json:"serviceTiers"`
 	Steerable              bool     `json:"steerable,omitempty"`
-	// IdleReclaimExempt marks Docker/Kubernetes environments, which idle time
-	// never releases; keep-alive does not apply to them.
-	IdleReclaimExempt bool `json:"idleReclaimExempt,omitempty"`
+	// IdleReclaimExempt is nil until the gateway's reclaim support is known.
+	IdleReclaimExempt *bool `json:"idleReclaimExempt,omitempty"`
 	// Backend and Model describe the Agent CLI for display.
 	Backend    modelrouting.Backend `json:"backend,omitempty"`
 	Model      string               `json:"model,omitempty"`
@@ -322,28 +322,34 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		sn := c.sess.Snapshot()
 		v.Busy, v.Waiting = sn.Busy, sn.Waiting
 	}
-	if row.SandboxID != 0 && s.sbx != nil {
-		v.Steerable = s.sbx.SupportsSteer(row.SandboxID)
-	}
-	if row.SandboxID == 0 || s.sbx == nil {
+	if s.sbx == nil {
 		return v
 	}
-	sb, err := s.sbx.Get(row.SandboxID)
-	if err != nil {
+	var sb *sandboxrecord.Resident
+	if row.SandboxID != 0 {
+		v.Steerable = s.sbx.SupportsSteer(row.SandboxID)
+		var err error
+		sb, err = s.sbx.Get(row.SandboxID)
+		if err != nil {
+			return v
+		}
+	}
+	kind := s.sbx.RecoveryKindForView(sb)
+	if kind != models.SandboxRecoveryKindUnset {
+		exempt := kind == models.SandboxRecoveryKindFiles
+		v.IdleReclaimExempt = &exempt
+	}
+	if sb == nil {
 		return v
 	}
 	v.ArtifactRunID = sb.RunID
 	if point, ok := sb.LatestRecoveryPoint(); ok {
 		v.BackupSize, v.BackupAt = point.Size, &point.CreatedAt
 	}
-	v.IdleReclaimExempt = s.sbx.KnownIdleReclaimExempt(sb)
 	info := &SoloSandboxInfo{
 		ID: sb.ID, Name: sb.Name, Status: sb.Status, Error: sb.Error,
 		HasCodeServer: sb.CodeServerPort > 0, CreatedAt: sb.CreatedAt.Format(time.RFC3339),
-		ModelActiveAt: sb.ModelActiveAt, ExternalSessions: s.sbx.ExternalSessions(sb.ID),
-	}
-	if kind, ok := s.sbx.CachedRecoveryKind(sb); ok {
-		info.RecoveryKind = kind
+		RecoveryKind: kind, ModelActiveAt: sb.ModelActiveAt, ExternalSessions: s.sbx.ExternalSessions(sb.ID),
 	}
 	if live {
 		if gv, err := s.sbx.GetView(ctx, sb.ID); err == nil && gv != nil {
