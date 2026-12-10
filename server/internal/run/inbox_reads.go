@@ -158,7 +158,11 @@ func (s *Service) IsInboxClarificationStarting(runID, nodeID string, iteration i
 		return false
 	}
 	status, found := s.InboxVisitStatus(runID, nodeID, iteration)
-	return found && status == models.NodeRunStatusRunning && run.Graph.FindNode(nodeID).Caps.Clarify()
+	if !found || status != models.NodeRunStatusRunning {
+		return false
+	}
+	node := run.Graph.FindNode(nodeID)
+	return node != nil && node.Caps.Clarify()
 }
 
 // IsInboxClarificationPending reports a non-terminal run with an open dialogue and a waiting visit.
