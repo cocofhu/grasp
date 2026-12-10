@@ -2,12 +2,35 @@
 package sandboxrecovery
 
 import (
+	"context"
 	"errors"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	runapi "github.com/cocofhu/grasp/internal/run/api"
 	"gorm.io/gorm"
 )
+
+func (r *Reader) WorkflowMCPToken(ctx context.Context, runID string) (string, error) {
+	var run models.Run
+	if err := database.NewHandle(r.db).For(ctx).Select("mcp_token").Take(&run, "id = ?", runID).Error; err != nil {
+		return "", err
+	}
+	if run.McpToken == "" {
+		return "", errors.New("workflow run has no MCP binding")
+	}
+	return run.McpToken, nil
+}
+
+func (r *Reader) WorkflowEnvironment(ctx context.Context, runID string) ([]models.EnvEntry, error) {
+	var run models.Run
+	err := database.NewHandle(r.db).For(ctx).Select("sandbox_env").
+		Take(&run, "id = ? AND execution_version = ?", runID, models.RunExecutionSession).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return run.SandboxEnv, err
+}
 
 type Reader struct {
 	db *gorm.DB

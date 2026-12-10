@@ -100,6 +100,11 @@ type Config[T any] struct {
 	OnDropped func([]T)
 	// OnIdle runs after the pump exits with nothing active or pending.
 	OnIdle func()
+	// Accept, Drop and Order persist changes before the queue exposes them.
+	// They run under the state lock and must not call back into Session.
+	Accept func(item T) error
+	Drop   func([]T) error
+	Order  func([]T) error
 	// CancelTurn asks the runtime to stop its turn (e.g. ACP cancel). Cancel
 	// calls it even with no active item, to stop a turn started elsewhere.
 	CancelTurn func()
@@ -238,6 +243,12 @@ func (s *Session[T]) Enqueue(item T, admit Admit[T]) (int, error) {
 		s.mu.Unlock()
 		return 0, s.cfg.Full
 	}
+	if s.cfg.Accept != nil {
+		if err := s.cfg.Accept(item); err != nil {
+			s.mu.Unlock()
+			return 0, err
+		}
+	}
 	s.queue = append(s.queue, item)
 	waiting := len(s.queue)
 	startPump := !s.pumping
@@ -285,6 +296,10 @@ func (s *Session[T]) Remove(id string) error {
 	if id == "" {
 		return ErrItemIDRequired
 	}
+	if s.cfg.Drop != nil {
+		s.transitionMu.Lock()
+		defer s.transitionMu.Unlock()
+	}
 	s.mu.Lock()
 	if s.hasActive && s.cfg.View(s.active).ID == id {
 		s.mu.Unlock()
@@ -294,6 +309,10 @@ func (s *Session[T]) Remove(id string) error {
 	if idx < 0 {
 		s.mu.Unlock()
 		return ErrNotFound
+	}
+	if err := s.dropLocked(s.queue[idx : idx+1]); err != nil {
+		s.mu.Unlock()
+		return err
 	}
 	s.queue = append(s.queue[:idx], s.queue[idx+1:]...)
 	delete(s.steerMarks, id)
@@ -309,6 +328,10 @@ func (s *Session[T]) Remove(id string) error {
 func (s *Session[T]) Reorder(ids []string) error {
 	if len(ids) == 0 {
 		return ErrItemIDsRequired
+	}
+	if s.cfg.Order != nil {
+		s.transitionMu.Lock()
+		defer s.transitionMu.Unlock()
 	}
 	s.mu.Lock()
 	if len(s.queue) != len(ids) {
@@ -335,6 +358,10 @@ func (s *Session[T]) Reorder(ids []string) error {
 		seen[id] = struct{}{}
 		reordered = append(reordered, it)
 	}
+	if err := s.orderLocked(reordered); err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	s.queue = reordered
 	frame := s.queueFrameLocked(s.hasActive)
 	state := s.persistStateLocked()
@@ -347,17 +374,27 @@ func (s *Session[T]) Reorder(ids []string) error {
 // Cancel stops the active turn. With clearQueue the pending items are dropped
 // too; otherwise the pump moves on to the next one.
 func (s *Session[T]) Cancel(clearQueue bool) {
-	s.cancel(clearQueue, "")
+	_, _ = s.cancel(clearQueue, "")
+}
+
+// CancelChecked reports a durable queue error to the owner.
+func (s *Session[T]) CancelChecked(clearQueue bool) error {
+	_, err := s.cancel(clearQueue, "")
+	return err
 }
 
 // CancelActive cancels only the named active turn. The comparison and native
 // cancel share the pump's transition gate, so a stale request cannot affect a
 // later turn or clear its queue. Empty IDs never authorize cancellation.
 func (s *Session[T]) CancelActive(turnID string, clearQueue bool) bool {
-	return turnID != "" && s.cancel(clearQueue, turnID)
+	if turnID == "" {
+		return false
+	}
+	cancelled, _ := s.cancel(clearQueue, turnID)
+	return cancelled
 }
 
-func (s *Session[T]) cancel(clearQueue bool, turnID string) bool {
+func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
 	s.mu.Lock()
 	if s.steerStop != nil && (turnID == "" || s.hasActive && s.cfg.View(s.active).ID == turnID) {
 		s.steerStop()
@@ -368,11 +405,16 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) bool {
 	if turnID != "" && (!s.hasActive || s.cfg.View(s.active).ID != turnID) {
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
-		return false
+		return false, nil
 	}
 	var dropped []T
 	if clearQueue {
 		dropped = s.queue
+		if err := s.dropLocked(dropped); err != nil {
+			s.mu.Unlock()
+			s.transitionMu.Unlock()
+			return false, err
+		}
 		s.queue = nil
 		clear(s.steerMarks)
 	}
@@ -401,7 +443,21 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) bool {
 	}
 	s.transitionMu.Unlock()
 	s.publish(frame)
-	return true
+	return true, nil
+}
+
+func (s *Session[T]) dropLocked(items []T) error {
+	if s.cfg.Drop != nil && len(items) != 0 {
+		return s.cfg.Drop(items)
+	}
+	return nil
+}
+
+func (s *Session[T]) orderLocked(items []T) error {
+	if s.cfg.Order != nil {
+		return s.cfg.Order(items)
+	}
+	return nil
 }
 
 // Snapshot returns the current queue view.

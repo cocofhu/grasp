@@ -20,18 +20,21 @@ import (
 type RestoreTarget struct {
 	Status    models.SoloStatus
 	SandboxID uint
+	Workflow  bool
 }
 
 // RuntimePorts supply the existing chat, stored records and resident access.
 type RuntimePorts[C any] struct {
-	NewChat      func(string) *C
-	QueueOf      func(*C) *chatsession.Session[*Turn]
-	ChatReady    func() bool
-	IngestImages func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
-	LoadSession  func(string) (RestoreTarget, error)
-	SessionIDs   func(uint) []string
-	SandboxState func(uint) (models.SandboxStatus, error)
-	Settle       func(sessionID, turnID string) bool
+	NewChat        func(string) *C
+	QueueOf        func(*C) *chatsession.Session[*Turn]
+	ChatReady      func() bool
+	IngestImages   func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
+	LoadSession    func(string) (RestoreTarget, error)
+	SessionIDs     func(uint) []string
+	SandboxState   func(uint) (models.SandboxStatus, error)
+	Settle         func(sessionID, turnID string) bool
+	Workflow       *chatsession.WorkflowTurns
+	SettleWorkflow func(context.Context, chatsession.WorkflowReceipt) error
 }
 
 // Runtime owns the worker registry and recovery of persisted Solo turns.
@@ -41,18 +44,29 @@ type Runtime[C any] struct {
 	ports   RuntimePorts[C]
 	pending *chatsession.PendingStore
 
-	restoreMu        sync.Mutex
-	deferredRestores map[string]bool
-	restoreEnabled   bool
+	restoreMu          sync.Mutex
+	deferredRestores   map[string]bool
+	restoreEnabled     bool
+	workflowScanFailed bool
 }
 
 // NewRuntime records the previous process's pending queues before new turns can enter.
 func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
+	r.deferredRestores = make(map[string]bool)
 	if _, keys, err := pending.Load(PendingSurface); err == nil {
-		r.deferredRestores = make(map[string]bool, len(keys))
 		for _, id := range keys {
 			r.deferredRestores[id] = true
+		}
+	}
+	if ports.Workflow != nil {
+		if rows, err := ports.Workflow.Unfinished(context.Background()); err == nil {
+			for _, row := range rows {
+				r.deferredRestores[row.SessionID] = true
+			}
+		} else {
+			r.workflowScanFailed = true
+			log.Error().Err(err).Msg("scan workflow queues before admission")
 		}
 	}
 	return r
@@ -111,7 +125,7 @@ func (r *Runtime[C]) Deferred(id string) bool {
 func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	if r.deferredRestores[id] {
+	if r.deferredRestores[id] || (turn.Workflow != nil && r.workflowScanFailed) {
 		return 0, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "workspace and message queue are recovering; retry shortly", nil)
 	}
 	images, err := r.ports.IngestImages(context.Background(), turn.Images)
@@ -121,7 +135,9 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	if !r.ports.ChatReady() {
 		return 0, errors.New("solo chat unavailable")
 	}
-	turn.ID = uuid.NewString()
+	if turn.Workflow == nil {
+		turn.ID = uuid.NewString()
+	}
 	turn.Text = strings.TrimSpace(turn.Text)
 	turn.Images = images
 	return r.ports.QueueOf(r.Acquire(id)).Enqueue(turn, nil)
@@ -145,6 +161,7 @@ func (r *Runtime[C]) RestoreQueuedTurns() {
 		}
 		r.restoreSessionLocked(id, sessions[id])
 	}
+	r.restoreWorkflowQueuesLocked(nil)
 	r.restoreEnabled = true
 }
 
@@ -197,8 +214,17 @@ func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 	if !r.restoreEnabled || len(r.deferredRestores) == 0 {
 		return
 	}
+	targets := make(map[string]bool)
 	for _, id := range r.ports.SessionIDs(sandboxID) {
 		if !r.deferredRestores[id] {
+			continue
+		}
+		target, err := r.ports.LoadSession(id)
+		if err != nil {
+			continue
+		}
+		if target.Workflow {
+			targets[id] = true
 			continue
 		}
 		stored, _, err := r.pending.Load(PendingSurface)
@@ -206,6 +232,7 @@ func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 			r.restoreSessionLocked(id, stored[id])
 		}
 	}
+	r.restoreWorkflowQueuesLocked(targets)
 }
 
 // ClearDeferred drops the saved queue before an ended session can recover it.

@@ -197,8 +197,12 @@ func main() {
 	artifactModule := artifact.NewWithFileSave(db, cfg.Storage.MaxFileBytes, sandboxops.NewArtifactFileSave(db))
 	artifactModule.Start()
 	artifactSvc := artifactModule.Legacy()
-	artifactStore := mcp.NewArtifactStore(artifactModule.API())
+	workflowProducts := &workflowArtifactWriter{
+		Service: artifactModule.API(), active: soloflow.WorkflowArtifactScope(db), sessions: solo.NewRecords(db),
+	}
+	artifactStore := mcp.NewArtifactStore(workflowProducts)
 	host := mcp.NewHost(artifactStore)
+	workflowProducts.host = host
 	host.Start()
 	// Outcome validation chain is DefaultThenRPC (see mcp.ChainedOutcomeValidator).
 	// NewHost installs DefaultOutcomeValidator; wire business RPC later via
@@ -488,6 +492,7 @@ func main() {
 		Max:                  maxSandboxes,
 		SharedAgent:          sharedAgentSvc,
 		CredentialReferences: credentialSvc.ResolveReferences,
+		CredentialKeys:       credentialSvc.CredentialEnvKeys,
 		ModelBinding:         resolveModelBinding,
 		SelectedCredential:   credentialSvc.ResolveSelectedValue,
 		GitCredential:        credentialSvc.ResolveGitValue,
@@ -506,6 +511,8 @@ func main() {
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
 	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
+	soloSvc.SetWorkflowTools(workflowMCP{Host: host})
+	eng.Sessions = workflowSessions{solo: soloSvc, artifacts: artifactSvc}
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Turn capture is bound before the engine dispatches any run.
 	plugins := plugin.NewHost()

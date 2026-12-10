@@ -316,18 +316,19 @@ type RunVariable struct {
 
 // Artifact is a platform-stored run product written via the grasp-tool MCP.
 type Artifact struct {
-	ID           string       `gorm:"primaryKey" json:"id"`
-	RunID        string       `gorm:"index" json:"runId"`
-	NodeID       string       `json:"nodeId"`
-	WorkflowID   string       `gorm:"index" json:"workflowId"`
-	WorkflowName string       `json:"workflowName"`
-	Name         string       `json:"name"`
-	Kind         ArtifactKind `json:"kind"`
-	SizeBytes    int          `json:"sizeBytes"`
-	Content      string       `gorm:"serializer:filetext" json:"-"`
-	MimeType     string       `json:"mimeType,omitempty"`
-	SHA256       string       `json:"sha256,omitempty"`
-	SessionID    string       `gorm:"index;size:191" json:"sessionId,omitempty"`
+	ID             string       `gorm:"primaryKey" json:"id"`
+	RunID          string       `gorm:"index" json:"runId"`
+	NodeID         string       `json:"nodeId"`
+	WorkflowID     string       `gorm:"index" json:"workflowId"`
+	WorkflowName   string       `json:"workflowName"`
+	Name           string       `json:"name"`
+	Kind           ArtifactKind `json:"kind"`
+	SizeBytes      int          `json:"sizeBytes"`
+	Content        string       `gorm:"serializer:filetext" json:"-"`
+	MimeType       string       `json:"mimeType,omitempty"`
+	SHA256         string       `json:"sha256,omitempty"`
+	SessionID      string       `gorm:"index;size:191" json:"sessionId,omitempty"`
+	WorkflowTurnID string       `gorm:"index;size:191" json:"-"`
 	// Imported files are private to authenticated users. Existing run-wide
 	// public shares must never gain arbitrary sandbox files implicitly.
 	PrivateFile bool      `json:"-"`
@@ -345,9 +346,10 @@ type Artifact struct {
 // ArtifactVersion is a superseded Artifact.Content snapshot. One row per
 // same-name overwrite; the live Artifact row is always the highest revision.
 type ArtifactVersion struct {
-	ID         uint   `gorm:"primaryKey" json:"-"`
-	ArtifactID string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
-	RunID      string `gorm:"index" json:"runId"`
+	ID             uint   `gorm:"primaryKey" json:"-"`
+	ArtifactID     string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
+	RunID          string `gorm:"index" json:"runId"`
+	WorkflowTurnID string `gorm:"index;size:191" json:"-"`
 	// NodeID is the node that wrote THIS version, not the one that replaced it.
 	NodeID    string       `json:"nodeId"`
 	Revision  int          `gorm:"index:idx_artver_art_rev,priority:2" json:"revision"`
@@ -962,6 +964,7 @@ func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables,
 		liveSession,
 	}, ledgerTables, projectTables, soloTables, []any{
 		&ChatPendingTurn{},
+		&WorkflowTurn{},
 	}, sshKeyTables)
 }
 

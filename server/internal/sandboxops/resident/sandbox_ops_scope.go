@@ -67,7 +67,9 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		ArtifactRunID: func(sessionID string) string {
 			return models.SoloArtifactRunPrefix + sanitizeID(sessionID) + "-" + randID()
 		},
-		MCPEndpoint: func() string { return s.mcpEndpoint }, RepositoryURL: firstRepoURL,
+		WorkflowToken: runRows.WorkflowMCPToken,
+		Lookup:        sandboxRows.ByName,
+		MCPEndpoint:   func() string { return s.mcpEndpoint }, RepositoryURL: firstRepoURL,
 		Admit:    s.createSandboxRow,
 		Activate: routes.Activate,
 		Start: func(start soloflow.ResidentStart) {
@@ -79,6 +81,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}
 	s.soloResident = soloResidentPorts{
 		records: soloRows, recovery: recovery, align: routes.Align, useAgent: routes.UseAgent, open: open.Open, platformMCP: routes.PlatformMCP, reconcile: recovery.Reconcile,
+		workflowEnv: runRows.WorkflowEnvironment,
 		appliedAgent: func(row *sandboxrecord.Resident, live *liveSandbox, agent agentapi.Agent) (agentapi.Agent, error) {
 			if live != nil {
 				return routes.AppliedAgent(row, live.soloRouteAgent, agent)

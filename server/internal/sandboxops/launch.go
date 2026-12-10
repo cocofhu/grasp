@@ -32,6 +32,7 @@ type LaunchRequest struct {
 	PlatformMCP                                        []sandbox.MCPServerSpec
 	Agent                                              LaunchAgent
 	Repos                                              []models.SessionRepo
+	RunEnv                                             []models.EnvEntry
 	Language                                           lang.Tag
 	Recovering                                         bool
 	InitialChatModel                                   string
@@ -43,6 +44,7 @@ type LaunchRequest struct {
 type Launcher struct {
 	Env                  map[string]string
 	CredentialReferences func() map[string]string
+	CredentialKeys       func() map[string]struct{}
 	SelectedCredential   envauth.SelectedCredentialFunc
 	GitCredential        envauth.GitCredentialFunc
 	Project              func(string) (name, email, credentialID string, ok bool)
@@ -87,6 +89,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 	for k, v := range vars {
 		env[k] = v
 	}
+	p.applyWorkflowEnvironment(env, in.RunEnv)
 	track.mark(env, envauth.EnvSourceSystem)
 	creds := map[string]string{}
 	backend, err := runtime.ParseBackend(string(agent.Backend))
@@ -173,6 +176,25 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 		Spec: spec, MCP: specs, Backend: backend, ModelFingerprint: modelFingerprint,
 		CodexCredentialID: codexCredentialID, CodexVersion: codexVersion,
 	}, nil
+}
+
+func (p Launcher) applyWorkflowEnvironment(dst map[string]string, entries []models.EnvEntry) {
+	if len(entries) == 0 {
+		return
+	}
+	var protected map[string]struct{}
+	if p.CredentialKeys != nil {
+		protected = p.CredentialKeys()
+	}
+	for _, entry := range entries {
+		key := strings.TrimSpace(entry.Key)
+		if _, reserved := protected[key]; reserved {
+			continue
+		}
+		if key != "" && !runtime.IsDeniedRunSandboxEnvKey(key) {
+			dst[key] = entry.Value
+		}
+	}
 }
 
 func applyInitialChatSettings(env map[string]string, in LaunchRequest) {

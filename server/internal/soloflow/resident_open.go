@@ -2,6 +2,8 @@ package soloflow
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -14,6 +16,7 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 )
 
 // ResidentStart tells the shared resident owner how to start an admitted guest.
@@ -38,6 +41,8 @@ type ResidentOpening struct {
 	Select        func(agentapi.Agent, string) (agentapi.Agent, error)
 	Bindings      func(agentapi.Agent, []models.SessionRepo) (string, string, error)
 	ArtifactRunID func(string) string
+	WorkflowToken func(context.Context, string) (string, error)
+	Lookup        func(string) (*sandboxrecord.Resident, error)
 	MCPEndpoint   func() string
 	RepositoryURL func([]models.SessionRepo) string
 	Admit         func(*sandboxrecord.Resident) error
@@ -79,14 +84,35 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 
 	runID := s.ArtifactRunID(sessionID)
 	token := mcp.NewToken()
-	platformSpecs := append([]sandbox.MCPServerSpec{}, PlatformMCP(s.MCPEndpoint(), &sandboxrecord.Resident{RunID: runID, Token: token})...)
 	name := sandbox.NewContainerName()
+	if opts.RunID != "" {
+		runID = opts.RunID
+		key := sha256.Sum256([]byte(fmt.Sprintf("%s:%d", sessionID, opts.Restart)))
+		name = fmt.Sprintf("workflow-%x", key[:12])
+		prior, err := s.workflowResident(name, runID, sessionID)
+		if err != nil || prior != nil {
+			return prior, err
+		}
+		token, err = s.WorkflowToken(ctx, runID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	platformSpecs := append([]sandbox.MCPServerSpec{}, PlatformMCP(s.MCPEndpoint(), &sandboxrecord.Resident{RunID: runID, Token: token})...)
 	row := &sandboxrecord.Resident{
 		ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint,
 		Name: name, Profile: profile, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusCreating,
 		RunID: runID, Token: token, ThreadID: sessionID, RepoURL: s.RepositoryURL(snapshots), Repos: snapshots,
 	}
 	if err := s.Admit(row); err != nil {
+		if opts.RunID != "" {
+			// Another opener may have reserved this name while we were
+			// preparing the launch. Only the reserving caller starts it.
+			prior, lookupErr := s.workflowResident(name, runID, sessionID)
+			if lookupErr != nil || prior != nil {
+				return prior, lookupErr
+			}
+		}
 		return nil, err
 	}
 	s.Activate(runID, agent.Capabilities, opts.Language)
@@ -107,4 +133,18 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 		Int("repos", len(snapshots)).Uint("id", id).Msg("solo sandbox creating")
 	go s.Start(start)
 	return row, nil
+}
+
+func (s ResidentOpening) workflowResident(name, runID, sessionID string) (*sandboxrecord.Resident, error) {
+	prior, err := s.Lookup(name)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if prior.RunID != runID || prior.ThreadID != sessionID || prior.Purpose != models.SandboxPurposeSolo {
+		return nil, errors.New("workflow session resident does not match its reservation")
+	}
+	return prior, nil
 }
