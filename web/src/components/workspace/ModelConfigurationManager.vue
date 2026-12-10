@@ -47,7 +47,8 @@ const saving = ref(false)
 const editingId = ref('')
 const awaitingCredential = ref(false)
 watch(() => open.value || awaitingCredential.value || saving.value, (active) => emit('editing', active))
-const form = reactive({ name: '', backend: 'cursor', kind: 'platform' as 'platform' | 'connection', credentialId: '', connectionId: '', modelId: '', auxiliaryModelIds: [] as string[], state: 'active' as ModelConfiguration['state'], roles: {} as ModelRoles, routeProfile: '', efforts: {} as Record<string, string>, site: '' })
+const initialTool = (): string => ACP_BACKENDS[0]?.id ?? ''
+const form = reactive({ name: '', backend: initialTool(), kind: 'platform' as 'platform' | 'connection', credentialId: '', connectionId: '', modelId: '', auxiliaryModelIds: [] as string[], state: 'active' as ModelConfiguration['state'], roles: {} as ModelRoles, routeProfile: '', efforts: {} as Record<string, string>, site: '' })
 const cliModels = ref<CliCatalogModel[]>([])
 const cliReady = ref(false)
 const savedModelIds = ref<string[]>([])
@@ -292,7 +293,7 @@ function start(row?: ModelConfiguration) {
   imageInputDrafts.clear()
   editingId.value = row?.id || ''
   savedModelIds.value = [row?.binding.modelId || '', ...(row?.binding.auxiliaryModelIds || [])].map((id) => id.trim()).filter(Boolean)
-  Object.assign(form, { name: row?.name || '', backend: row?.backend || 'cursor', kind: row?.binding.kind || 'platform', credentialId: row?.binding.kind === 'platform' ? row.binding.credentialId : '', connectionId: row?.binding.kind === 'connection' ? row.binding.connectionId : '', modelId: row?.binding.modelId || '', auxiliaryModelIds: [...(row?.binding.auxiliaryModelIds || [])], state: row?.state || 'active', roles: { ...row?.binding.toolSettings?.modelRoles }, routeProfile: row?.binding.toolSettings?.routeProfile || '', efforts: { ...(row?.binding.toolSettings?.modelEfforts || {}) }, site: row?.binding.kind === 'platform' ? row.binding.toolSettings?.site || '' : '' })
+  Object.assign(form, { name: row?.name || '', backend: row?.backend || initialTool(), kind: row?.binding.kind || 'platform', credentialId: row?.binding.kind === 'platform' ? row.binding.credentialId : '', connectionId: row?.binding.kind === 'connection' ? row.binding.connectionId : '', modelId: row?.binding.modelId || '', auxiliaryModelIds: [...(row?.binding.auxiliaryModelIds || [])], state: row?.state || 'active', roles: { ...row?.binding.toolSettings?.modelRoles }, routeProfile: row?.binding.toolSettings?.routeProfile || '', efforts: { ...(row?.binding.toolSettings?.modelEfforts || {}) }, site: row?.binding.kind === 'platform' ? row.binding.toolSettings?.site || '' : '' })
   if (!row) resetSource()
   step.value = 1; error.value = ''; open.value = true
 }
@@ -540,7 +541,7 @@ defineExpose({ openForTool, resumeWithCredential, openCreate, openSetup })
         </template>
         <p v-if="error" role="alert" class="break-words text-xs text-err" data-testid="model-configuration-error">{{ error }}</p>
       </div>
-      <template #footer><AppButton variant="ghost" :icon="step > 1 ? undefined : 'close'" :disabled="saving" data-testid="model-configuration-back" @click="step > 1 ? step-- : (open = false)">{{ step > 1 ? c.back : c.cancel }}</AppButton><AppButton v-if="step < 3" variant="primary" icon="arrow-right" :disabled="step === 1 ? !form.name.trim() : !sourceValid" data-testid="model-configuration-next" @click="step++">{{ c.next }}</AppButton><AppButton v-else variant="primary" :loading="saving" :disabled="!valid || saving" data-testid="model-configuration-save" @click="save">{{ c.save }}</AppButton></template>
+      <template #footer><AppButton variant="ghost" :icon="step > 1 ? undefined : 'close'" :disabled="saving" data-testid="model-configuration-back" @click="step > 1 ? step-- : (open = false)">{{ step > 1 ? c.back : c.cancel }}</AppButton><AppButton v-if="step < 3" variant="primary" icon="arrow-right" :disabled="step === 1 ? !form.name.trim() || !form.backend : !sourceValid" data-testid="model-configuration-next" @click="step++">{{ c.next }}</AppButton><AppButton v-else variant="primary" :loading="saving" :disabled="!valid || saving" data-testid="model-configuration-save" @click="save">{{ c.save }}</AppButton></template>
     </CredentialEditorSurface>
   </section>
 </template>
