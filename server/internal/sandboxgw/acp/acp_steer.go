@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -49,6 +51,12 @@ type steerAck struct {
 	Message string      `json:"message"`
 }
 
+type pendingSteer struct {
+	ack         chan steerAck
+	opID        string
+	attachments []models.PromptImage
+}
+
 // SupportsSteer reports whether the connected agent session takes input into
 // a running turn (capabilities.steer of the bridge's connected frame).
 func (c *ACPClient) SupportsSteer() bool { return c.steerable.Load() }
@@ -82,9 +90,9 @@ func (c *ACPClient) Steer(ctx context.Context, text string, images []models.Prom
 	ack := make(chan steerAck, 1)
 	c.steerMu.Lock()
 	if c.steerWaits == nil {
-		c.steerWaits = map[string]chan steerAck{}
+		c.steerWaits = map[string]pendingSteer{}
 	}
-	c.steerWaits[steerID] = ack
+	c.steerWaits[steerID] = pendingSteer{ack: ack, opID: opID, attachments: steerImageMetadata(images)}
 	c.steerMu.Unlock()
 	defer func() {
 		c.steerMu.Lock()
@@ -131,7 +139,7 @@ func (c *ACPClient) observeSteerAck(raw []byte) {
 		return
 	}
 	c.steerMu.Lock()
-	ch := c.steerWaits[a.SteerID]
+	ch := c.steerWaits[a.SteerID].ack
 	c.steerMu.Unlock()
 	if ch != nil {
 		select {
@@ -139,6 +147,73 @@ func (c *ACPClient) observeSteerAck(raw []byte) {
 		default:
 		}
 	}
+}
+
+func steerImageMetadata(images []models.PromptImage) []models.PromptImage {
+	var attachments []models.PromptImage
+	for _, image := range images {
+		if image.History || !strings.HasPrefix(strings.ToLower(image.MimeType), "image/") {
+			continue
+		}
+		if _, err := blob.ParseRef(image.Ref); err != nil {
+			continue
+		}
+		image.Data = ""
+		attachments = append(attachments, image)
+	}
+	return attachments
+}
+
+// recordSteerAttachments adds metadata from the local request to the bridge's
+// delivery event. Bridge-supplied references are discarded before persistence.
+func (c *ACPClient) recordSteerAttachments(raw []byte) []byte {
+	if !bytes.Contains(raw, []byte(`"user_steer"`)) {
+		return raw
+	}
+	f := decodeFrame(raw)
+	if f.ev.Type != bridgeEventUserSteer {
+		return raw
+	}
+	var event map[string]json.RawMessage
+	if json.Unmarshal(f.Data, &event) != nil {
+		return raw
+	}
+	var steerID string
+	_ = json.Unmarshal(event["steerId"], &steerID)
+	c.steerMu.Lock()
+	pending := c.steerWaits[steerID]
+	c.steerMu.Unlock()
+	const attachmentsKey = "steerAttachments"
+	_, supplied := event[attachmentsKey]
+	if pending.opID == "" || pending.opID != firstNonEmpty(f.OpID, f.ev.OpID) || len(pending.attachments) == 0 {
+		if !supplied {
+			return raw
+		}
+		delete(event, attachmentsKey)
+	} else {
+		attachments, err := json.Marshal(pending.attachments)
+		if err != nil {
+			return raw
+		}
+		event[attachmentsKey] = attachments
+	}
+	data, err := json.Marshal(event)
+	if err != nil {
+		return raw
+	}
+	if bytes.Equal(f.Data, raw) {
+		return data
+	}
+	var envelope map[string]json.RawMessage
+	if json.Unmarshal(raw, &envelope) != nil {
+		return raw
+	}
+	envelope["data"] = data
+	payload, err := json.Marshal(envelope)
+	if err != nil {
+		return raw
+	}
+	return payload
 }
 
 // observeConnected records the session capabilities a connected frame

@@ -101,7 +101,8 @@ type ChatResult struct {
 	Timeline []ChatStep `json:"-"`
 	// Steers is every input the turn took mid-flight, in order. Unlike the
 	// Timeline it is never capped or reset at a segment boundary.
-	Steers []string `json:"-"`
+	Steers     []string           `json:"-"`
+	SteerItems []models.SteerItem `json:"-"`
 	// paragraph marks that a tool, thought or steer event arrived since the
 	// last reply text, so the next text starts a new paragraph. A tool update
 	// changes its row in place, so the Timeline alone cannot tell.

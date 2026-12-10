@@ -31,7 +31,8 @@ type ConversationHistoryMessage struct {
 	ToolResults []ConversationHistoryToolResult `json:"tool_results,omitempty"`
 	// Steers are user messages this reply's turn took mid-flight; they have no
 	// message of their own.
-	Steers []string `json:"steers,omitempty"`
+	Steers     []string           `json:"steers,omitempty"`
+	SteerItems []models.SteerItem `json:"steer_items,omitempty"`
 }
 
 type ConversationHistoryToolResult struct {

@@ -328,7 +328,7 @@ func conversationMessage(l lang.Tag, row models.SoloMessage) mcp.ConversationHis
 	}
 	reply := replyOf(l, row.Events)
 	return mcp.ConversationHistoryMessage{ID: row.ID, Role: string(row.Role), Content: soloHistoryContent(l, row), Status: string(row.Status), Files: row.Files,
-		Error: row.Error, Images: images, CreatedAt: row.CreatedAt, ToolResults: conversationTools(reply), Steers: reply.Steers()}
+		Error: row.Error, Images: images, CreatedAt: row.CreatedAt, ToolResults: conversationTools(reply), Steers: reply.Steers(), SteerItems: reply.SteerItems()}
 }
 
 // replyOf folds a reply's persisted frames. A steer the turn joined has no
@@ -464,7 +464,14 @@ func selectHistoryAttachments(rows []models.SoloMessage) []models.PromptImage {
 	seen := make(map[string]struct{})
 	var total int64
 	for _, row := range rows {
-		for _, image := range row.Images {
+		if len(picked) >= maxHistoryAttachments {
+			break
+		}
+		images := slices.Clone(row.Images)
+		for _, steer := range replyOf(lang.EN, row.Events).SteerItems() {
+			images = append(images, steer.Attachments...)
+		}
+		for _, image := range images {
 			ref := strings.TrimSpace(image.Ref)
 			if _, dup := seen[ref]; dup || ref == "" || len(picked) >= maxHistoryAttachments || total+image.SizeBytes > MaxHistoryAttachmentBytes {
 				continue
