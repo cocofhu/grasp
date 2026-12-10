@@ -17,47 +17,7 @@ import (
 )
 
 func TestS3DownloadRedirectsOnlyAfterAuthorization(t *testing.T) {
-	h := newHarness(t)
-	cfg := s3test.Config(t)
-	cfg.SignedDownloads = true
-	attachments, err := blob.NewS3(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.h.Blobs = attachments
-	media, err := attachments.Put(t.Context(), strings.NewReader("sample audio"), blob.Meta{Name: "theme.mp3", MimeType: "audio/mpeg"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	objectClient, err := s3store.New(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := objectClient.MarkStorageReady(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	payloads, err := filestore.NewFromConfig(config.StorageConfig{Driver: config.StorageS3, S3: cfg})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(payloads.Close)
-	const pdf = "%PDF-1.7\nreport"
-	ref, _, err := payloads.Put(t.Context(), strings.NewReader(pdf), filestore.Binary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	arts := s3ArtifactReader{
-		Service: h.h.Arts,
-		open: func(ctx context.Context, _ artifactapi.FileRef) (artifactapi.File, error) {
-			r, err := payloads.Open(ctx, ref)
-			return artifactapi.File{
-				Artifact: artifactapi.Artifact{ID: "pdf", Name: "report.pdf"},
-				Reader:   r,
-				MimeType: "application/pdf",
-			}, err
-		},
-	}
-	h.h.Arts = arts
+	h, media := newS3DownloadHarness(t)
 
 	for _, tc := range []struct {
 		name    string
@@ -72,7 +32,7 @@ func TestS3DownloadRedirectsOnlyAfterAuthorization(t *testing.T) {
 		{"same-origin fetch", "/api/blobs/" + media.ID(), "cors", true, 200, "sample audio"},
 		{"public file", "/api/artifacts/pdf/download", "", false, 401, ""},
 		{"signed PDF download", "/api/artifacts/pdf/download", "", true, 302, ""},
-		{"isolated PDF preview", "/api/artifacts/pdf/raw", "", true, 200, pdf},
+		{"isolated PDF preview", "/api/artifacts/pdf/raw", "", true, 200, s3DownloadPDF},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
@@ -107,6 +67,54 @@ func TestS3DownloadRedirectsOnlyAfterAuthorization(t *testing.T) {
 			}
 		})
 	}
+}
+
+const s3DownloadPDF = "%PDF-1.7\nreport"
+
+func newS3DownloadHarness(t *testing.T) (*harness, blob.Ref) {
+	t.Helper()
+	h := newHarness(t)
+	cfg := s3test.Config(t)
+	cfg.SignedDownloads = true
+	attachments, err := blob.NewS3(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.h.Blobs = attachments
+	media, err := attachments.Put(t.Context(), strings.NewReader("sample audio"), blob.Meta{Name: "theme.mp3", MimeType: "audio/mpeg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	objectClient, err := s3store.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := objectClient.MarkStorageReady(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	payloads, err := filestore.NewFromConfig(config.StorageConfig{Driver: config.StorageS3, S3: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(payloads.Close)
+	ref, _, err := payloads.Put(t.Context(), strings.NewReader(s3DownloadPDF), filestore.Binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	arts := s3ArtifactReader{
+		Service: h.h.Arts,
+		open: func(ctx context.Context, _ artifactapi.FileRef) (artifactapi.File, error) {
+			r, err := payloads.Open(ctx, ref)
+			return artifactapi.File{
+				Artifact: artifactapi.Artifact{ID: "pdf", Name: "report.pdf"},
+				Reader:   r,
+				MimeType: "application/pdf",
+			}, err
+		},
+	}
+	h.h.Arts = arts
+
+	return h, media
 }
 
 type s3ArtifactReader struct {
