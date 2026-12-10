@@ -1,7 +1,8 @@
 # 2026-12-11 Go 静态检查与澄清节点边界
 
 - **日期** 2026-12-11
-- **范围** `server/internal/run`、`server/internal/sandboxgw`、`.golangci.new.yml`、复杂度门禁及其离线用例。
-- **做了什么** 处理澄清访问缺失图节点的情况，删除三个未使用的 ACP 转发方法。按基线比较改动文件的导入分组，报告新增风格、现代化建议及测试错误处理问题。
+- **范围** `server/internal/run`、`server/internal/sandboxgw`、`.golangci.new.yml`、复杂度门禁及其离线用例、`.github/workflows/go-static-report.yml`。
+- **做了什么** 处理澄清访问缺失图节点的情况，删除三个未使用的 ACP 转发方法。按基线比较改动文件的导入分组，报告新增风格、现代化建议及测试错误处理问题。独立的定期作业报告 deadcode 和 run 模块的 NilAway 试验结果。
 - **为什么** IDE 已定位空指针风险。现有增量门禁只解析复杂度诊断，直接启用额外规则会使解析失败。
 - **如何验证** 缺失节点的数据库回归、沙箱客户端测试和门禁离线用例覆盖新旧诊断、重命名及两个工作树的绝对路径。
+- **试跑结果** deadcode 发现一个未使用的底层 ACP 转发入口。NilAway 报告了对 `cur` 的两个索引，现有 `len(cur) >= len(old)` 和前面的非空检查已经保护该访问。
