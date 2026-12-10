@@ -2,7 +2,12 @@ package app
 
 import (
 	"encoding/json"
+	"maps"
+	"regexp"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
@@ -11,12 +16,13 @@ import (
 // MaxAuditPayloadBytes caps serialized payload size while keeping structure.
 const MaxAuditPayloadBytes = 16 * 1024
 
-// sensitiveKeyHints are case-insensitive substrings that mark secret-like keys.
-var sensitiveKeyHints = []string{
-	"password", "passwd", "secret", "token", "apikey", "api_key",
-	"access_key", "private_key", "credential", "authorization", "auth",
-	"sandboxenv", "app_secret", "appsecret",
+var auditTokenUsageKeys = map[string]bool{
+	"input_tokens": true, "output_tokens": true, "max_tokens": true, "total_tokens": true,
+	"cached_tokens": true, "prompt_tokens": true, "completion_tokens": true,
+	"reasoning_tokens": true, "token_count": true,
 }
+
+var sensitiveAuditKey = regexp.MustCompile(`(?:^|_)(?:password|passwd|secret|tokens?|api_?key|access_?key|private_?key|credentials?|authorization|auth|sandbox_?env|appsecret)(?:_|$)`)
 
 // valueScanParentKeys trigger extra string-value heuristics under high-risk parents
 // (gate form / MCP arguments/result / free-text fields).
@@ -42,8 +48,8 @@ func MaskAuditPayload(in map[string]any) map[string]any {
 	truncated := map[string]any{
 		"_truncated": true,
 		"_note":      "payload exceeded size cap; structure summarized",
-		"keys":       mapKeys(out),
-		"preview":    string(raw[:MaxAuditPayloadBytes/4]) + "…",
+		"keys":       slices.Sorted(maps.Keys(out)),
+		"preview":    textutil.TruncateBytes(string(raw), MaxAuditPayloadBytes/4, "…"),
 	}
 	// Large tool arguments should not erase the small display descriptor.
 	if summary, ok := out["mcpSummary"].(map[string]any); ok {
@@ -52,14 +58,6 @@ func MaskAuditPayload(in map[string]any) map[string]any {
 		}
 	}
 	return truncated
-}
-
-func mapKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	return keys
 }
 
 func maskValue(v any, depth int, scanValues bool) any {
@@ -89,23 +87,41 @@ func maskValue(v any, depth int, scanValues bool) any {
 		if scanValues {
 			s = textutil.RedactSecrets(s)
 		}
-		if len(s) > 4000 {
-			return s[:4000] + "…"
-		}
-		return s
+		return textutil.TruncateBytes(s, 4000, "…")
 	default:
 		return v
 	}
 }
 
 func isSensitiveKey(key string) bool {
-	k := strings.ToLower(strings.ReplaceAll(key, "-", "_"))
-	for _, h := range sensitiveKeyHints {
-		if strings.Contains(k, h) {
-			return true
+	normalized := normalizeAuditKey(key)
+	return !auditTokenUsageKeys[normalized] && sensitiveAuditKey.MatchString(normalized)
+}
+
+// normalizeAuditKey splits delimiter-separated and camel-case keys into words.
+// Uppercase acronyms stay together, so APIKey becomes api_key.
+func normalizeAuditKey(key string) string {
+	var words strings.Builder
+	words.Grow(len(key))
+	var previous rune
+	for i, current := range key {
+		if !unicode.IsLetter(current) && !unicode.IsDigit(current) {
+			if previous != 0 {
+				words.WriteByte('_')
+			}
+			previous = 0
+			continue
 		}
+		if unicode.IsUpper(current) && previous != 0 {
+			next, _ := utf8.DecodeRuneInString(key[i+utf8.RuneLen(current):])
+			if unicode.IsLower(previous) || unicode.IsDigit(previous) || (unicode.IsUpper(previous) && unicode.IsLower(next)) {
+				words.WriteByte('_')
+			}
+		}
+		words.WriteRune(unicode.ToLower(current))
+		previous = current
 	}
-	return false
+	return strings.TrimSuffix(words.String(), "_")
 }
 
 // MaskSandboxEnvForAudit returns env entries with secret values replaced.

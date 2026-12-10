@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 审计、MCP 摘要和 Agent 时间线遮蔽更多凭据格式。审计保留 Token 用量和作者字段，中文及 emoji 在摘要边界处完整显示。
+
 ## 5.1.0 — 2026-12-10
 
 - 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。

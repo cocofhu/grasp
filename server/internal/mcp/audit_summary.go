@@ -139,13 +139,14 @@ func whitelistArg(args map[string]any, key string) string {
 }
 
 func auditShortError(args map[string]any, resultText string) string {
-	if s := whitelistArg(args, "error"); s != "" {
-		return clipAuditRunes(textutil.RedactSecrets(firstAuditClause(s)), auditSummaryMaxRunes)
+	reason := whitelistArg(args, "error")
+	if reason == "" {
+		reason = whitelistArg(args, "message")
 	}
-	if s := whitelistArg(args, "message"); s != "" {
-		return clipAuditRunes(textutil.RedactSecrets(firstAuditClause(s)), auditSummaryMaxRunes)
+	if reason == "" {
+		reason = resultText
 	}
-	return clipAuditRunes(textutil.RedactSecrets(firstAuditClause(resultText)), auditSummaryMaxRunes)
+	return clipAuditRunes(firstAuditClause(reason), auditSummaryMaxRunes)
 }
 
 func firstAuditClause(s string) string {
@@ -157,6 +158,7 @@ func firstAuditClause(s string) string {
 	if looksLikeAuditBlob(s) {
 		return ""
 	}
+	s = textutil.RedactSecrets(s)
 	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
 		s = strings.TrimSpace(s[:i])
 	}
