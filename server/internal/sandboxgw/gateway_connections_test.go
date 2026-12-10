@@ -285,7 +285,7 @@ func TestCapabilitiesFollowDefaultGatewayForCreates(t *testing.T) {
 	if err != nil || info.DefaultImage != "universal-sandbox:e2b" {
 		t.Fatalf("capabilities = %+v, %v", info, err)
 	}
-	if creation, existing := g.knownDriver(""), g.knownDriver("legacy-sandbox"); creation != DriverE2B || existing != "" {
+	if creation, existing := g.knownDriver(""), g.knownDriver("legacy-sandbox"); creation != DriverE2B || existing != DriverUnset {
 		t.Fatalf("drivers before legacy discovery: new = %q, legacy = %q", creation, existing)
 	}
 	g.DiscoverDrivers(context.Background())

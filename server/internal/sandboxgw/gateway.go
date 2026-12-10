@@ -379,12 +379,12 @@ func (g *GatewayClient) probeDriver(ctx context.Context) (string, error) {
 func (g *GatewayClient) knownDriver(id string) Driver {
 	client, err := g.driverGateway(id)
 	if err != nil {
-		return ""
+		return DriverUnset
 	}
 	if driver := client.observedDriver.Load(); driver != nil {
 		return *driver
 	}
-	return ""
+	return DriverUnset
 }
 
 // DiscoverDrivers fills display metadata for connections whose driver was not

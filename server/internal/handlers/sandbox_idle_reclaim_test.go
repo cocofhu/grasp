@@ -51,46 +51,51 @@ func TestRunAndSoloIdleReclaimSupportBeforeSweep(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			verify := func(want string, kind models.SandboxRecoveryKind) {
-				t.Helper()
-				type item struct {
-					ID                string
-					IdleReclaimExempt json.RawMessage
-					Sandbox           *struct{ RecoveryKind models.SandboxRecoveryKind }
-				}
-				runResponse := h.do("GET", "/api/runs", nil)
-				soloResponse := h.do("GET", "/api/solo/sessions", nil)
-				if runResponse.Code != http.StatusOK || soloResponse.Code != http.StatusOK {
-					t.Fatalf("list runs: %d %s; list Solo sessions: %d %s",
-						runResponse.Code, runResponse.Body, soloResponse.Code, soloResponse.Body)
-				}
-				var runPage struct{ Items []item }
-				if err := json.Unmarshal(runResponse.Body.Bytes(), &runPage); err != nil {
-					t.Fatal(err)
-				}
-				var solo struct{ Sessions []item }
-				if err := json.Unmarshal(soloResponse.Body.Bytes(), &solo); err != nil {
-					t.Fatal(err)
-				}
-				if len(runPage.Items) != len(runs) || len(solo.Sessions) != len(sessions) {
-					t.Fatalf("list sizes: %d runs, %d Solo sessions", len(runPage.Items), len(solo.Sessions))
-				}
-				for _, row := range append(runPage.Items, solo.Sessions...) {
-					if got := string(row.IdleReclaimExempt); got != want {
-						t.Errorf("%s idle reclaim exemption = %q, want %q", row.ID, got, want)
-					}
-				}
-				for _, row := range solo.Sessions {
-					if row.ID == "active" && (row.Sandbox == nil || row.Sandbox.RecoveryKind != kind) {
-						t.Errorf("Solo sandbox = %+v, want recovery kind %q", row.Sandbox, kind)
-					}
-				}
-			}
-			verify("", models.SandboxRecoveryKindUnset)
+			assertIdleReclaimLists(t, h, "", models.SandboxRecoveryKindUnset)
 			if _, err := h.mgr.RecoveryKind(t.Context(), ""); err != nil {
 				t.Fatal(err)
 			}
-			verify(strconv.FormatBool(tc.exempt), tc.kind)
+			assertIdleReclaimLists(t, h, strconv.FormatBool(tc.exempt), tc.kind)
 		})
+	}
+}
+
+func assertIdleReclaimLists(t *testing.T, h *harness, want string, kind models.SandboxRecoveryKind) {
+	t.Helper()
+	type item struct {
+		ID                string
+		IdleReclaimExempt json.RawMessage
+		Sandbox           *struct{ RecoveryKind models.SandboxRecoveryKind }
+	}
+	type list struct {
+		Items    []item
+		Sessions []item
+	}
+	read := func(path string) list {
+		t.Helper()
+		response := h.do("GET", path, nil)
+		if response.Code != http.StatusOK {
+			t.Fatalf("list %s: %d %s", path, response.Code, response.Body)
+		}
+		var rows list
+		if err := json.Unmarshal(response.Body.Bytes(), &rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	runs := read("/api/runs").Items
+	sessions := read("/api/solo/sessions").Sessions
+	if len(runs) != 3 || len(sessions) != 2 {
+		t.Fatalf("list sizes: %d runs, %d Solo sessions", len(runs), len(sessions))
+	}
+	for _, row := range append(runs, sessions...) {
+		if got := string(row.IdleReclaimExempt); got != want {
+			t.Errorf("%s idle reclaim exemption = %q, want %q", row.ID, got, want)
+		}
+	}
+	for _, row := range sessions {
+		if row.ID == "active" && (row.Sandbox == nil || row.Sandbox.RecoveryKind != kind) {
+			t.Errorf("Solo sandbox = %+v, want recovery kind %q", row.Sandbox, kind)
+		}
 	}
 }
