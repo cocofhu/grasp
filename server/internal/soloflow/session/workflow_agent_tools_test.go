@@ -87,9 +87,12 @@ func TestWorkflowReplyKeepsQuestionsAndFormsForItsNode(t *testing.T) {
 
 type workflowHost struct{ *mcp.Host }
 
-func (h workflowHost) BeginWorkflowTurn(runID, nodeID string, caps *models.AgentCapabilities, language lang.Tag) {
+func (h workflowHost) BeginWorkflowTurn(runID, nodeID string, caps *models.AgentCapabilities, language lang.Tag, allowCompletion bool) {
 	h.SetActiveNode(runID, nodeID, caps, language)
+	h.SetOutcomeAllowed(runID, allowCompletion)
 }
+
+func (h workflowHost) EndWorkflowTurn(runID string) { h.SetOutcomeAllowed(runID, false) }
 
 type workflowAskChat struct {
 	*mcp.Host

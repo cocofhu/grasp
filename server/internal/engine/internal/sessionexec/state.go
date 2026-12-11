@@ -1,0 +1,118 @@
+package sessionexec
+
+import (
+	"strings"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+)
+
+const (
+	maxRollbacks = 3
+	passOutlet   = "pass"
+	failOutlet   = "fail"
+)
+
+func trace(run *models.Run, entry models.TraceEntry, at time.Time) {
+	entry.At = at.Format(time.RFC3339)
+	run.Trace = append(run.Trace, entry)
+	run.LastActivityAt = &at
+}
+
+func advance(run *models.Run, visit *models.StateRun, node *models.Node, outlet, failure string, rollback bool) {
+	now := time.Now()
+	flow := run.SessionFlow
+	complete := failure == ""
+	visit.Status = models.NodeRunStatusCompleted
+	if complete {
+		if flow.Completed == nil {
+			flow.Completed = make(map[string]bool)
+		}
+		flow.Completed[node.ID] = true
+		run.Progress = float64(len(flow.Completed)) / float64(len(run.Graph.Nodes))
+	} else {
+		visit.Status = models.NodeRunStatusFailed
+		visit.Error = failure
+	}
+	if visit.StartedAt != nil {
+		visit.DurationSec = int(now.Sub(*visit.StartedAt).Seconds())
+	}
+	trace(run, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventExit, Detail: failure, Iteration: visit.Iteration}, now)
+	var edge *models.Edge
+	switch {
+	case complete:
+		edge = targetEdge(run.Graph, node.ID, models.EdgeSuccess, outlet)
+	case rollback:
+		edge = rollbackEdge(run, node, outlet, failure, now)
+	}
+	if edge == nil {
+		status := models.RunStatusCompleted
+		if !complete {
+			status = models.RunStatusFailed
+		}
+		endRun(run, status, now)
+		return
+	}
+	trace(run, models.TraceEntry{
+		NodeID: node.ID, Event: models.TraceEventTransition, Kind: edge.KindOrDefault(), To: edge.Target, Iteration: visit.Iteration,
+	}, now)
+	resetVisit(flow, edge.Target)
+}
+
+func rollbackEdge(run *models.Run, node *models.Node, outlet, failure string, now time.Time) *models.Edge {
+	edge := targetEdge(run.Graph, node.ID, models.EdgeRollback, outlet)
+	if edge == nil {
+		return nil
+	}
+	flow := run.SessionFlow
+	key := edge.Source + ":" + edge.Target
+	if flow.Rollbacks[key] >= maxRollbacks {
+		return nil
+	}
+	if flow.Rollbacks == nil {
+		flow.Rollbacks = make(map[string]int)
+	}
+	flow.Rollbacks[key]++
+	run.Attempt++
+	flow.Handoff = strings.TrimSpace(strings.Join([]string{flow.Handoff, failure}, "\n\n"))
+	trace(run, models.TraceEntry{
+		NodeID: node.ID, Event: models.TraceEventRollback, Kind: models.EdgeRollback, To: edge.Target,
+		Detail: prompts.Text(run.Graph.AgreedLanguage(), prompts.SessionFlowRollback, prompts.Args{"Detail": failure}),
+	}, now)
+	return edge
+}
+
+func targetEdge(graph models.Graph, nodeID string, kind models.EdgeKind, outlet string) *models.Edge {
+	var fallback *models.Edge
+	for _, edge := range graph.OutEdges(nodeID) {
+		if edge.KindOrDefault() != kind {
+			continue
+		}
+		if edge.SourceHandle == outlet && outlet != "" {
+			return &edge
+		}
+		if edge.SourceHandle == "" && fallback == nil {
+			fallback = &edge
+		}
+	}
+	return fallback
+}
+
+func resetVisit(flow *models.RunSessionFlow, nodeID string) {
+	flow.VisitID, flow.NodeID = 0, nodeID
+	flow.AgentReady, flow.ReviewReady = false, false
+	flow.Turns, flow.Products = nil, nil
+	flow.Nudges, flow.Retries = 0, 0
+}
+
+func endRun(run *models.Run, status models.RunStatus, now time.Time) {
+	run.Status = status
+	run.LastActivityAt = &now
+	if status == models.RunStatusCompleted {
+		run.Progress = 1
+	}
+	if !run.StartedAt.IsZero() {
+		run.DurationSec = max(0, int(now.Sub(run.StartedAt).Seconds()))
+	}
+}

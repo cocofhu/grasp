@@ -3,6 +3,7 @@ package soloflow
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -23,13 +24,19 @@ const (
 
 // Turn is the persisted payload of one waiting Solo turn.
 type Turn struct {
-	ID            string
-	Text          string
-	Images        []models.PromptImage
-	Annotations   []models.ReactAnnotation  `json:",omitempty"`
-	PreviewShared bool                      `json:",omitempty"`
-	Command       chatcmd.Command           `json:",omitzero"`
-	Workflow      *models.WorkflowTurnScope `json:",omitempty"`
+	ID              string
+	Text            string
+	Images          []models.PromptImage
+	Annotations     []models.ReactAnnotation  `json:",omitempty"`
+	PreviewShared   bool                      `json:",omitempty"`
+	Command         chatcmd.Command           `json:",omitzero"`
+	Workflow        *models.WorkflowTurnScope `json:",omitempty"`
+	Instruction     string                    `json:",omitempty"`
+	WorkflowCaps    *models.AgentCapabilities `json:",omitempty"`
+	WorkflowLang    lang.Tag                  `json:",omitempty"`
+	AllowCompletion bool                      `json:",omitempty"`
+	// RecoveredAt marks a claimed workflow input that must attach without sending.
+	RecoveredAt time.Time `json:"-"`
 	// References were validated at send time; Solo anchors are pinned when
 	// the turn begins.
 	References []models.MessageReference `json:",omitempty"`
@@ -39,7 +46,7 @@ type Turn struct {
 // can take as is. Commands, references and preview picks are rendered and
 // recorded per turn, so they run as a turn of their own.
 func (q *Turn) joinsRunningTurn() bool {
-	return q.Command.Name == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+	return q.Command.Name == "" && q.Instruction == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
 }
 
 // QueueHooks access the live chat and resident used by the original session.

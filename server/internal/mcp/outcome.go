@@ -221,9 +221,33 @@ func (h *Host) SetOutcomeAllowed(runID string, allowed bool) {
 		Msg("clarify outcome tool surface refreshed")
 }
 
+// SetOutcomePermissionSource wires the durable permission for session runs.
+func (h *Host) SetOutcomePermissionSource(source func(runID string) (allowed, owned bool)) {
+	h.mu.Lock()
+	h.outcomeSource = source
+	h.mu.Unlock()
+}
+
 // OutcomeAllowed reports whether the human confirm has opened the outcome tool
 // for this run's clarify dialogue. Defaults to false.
 func (h *Host) OutcomeAllowed(runID string) bool {
+	if allowed, owned := h.receiptOutcomePermission(runID); owned {
+		return allowed
+	}
+	return h.outcomeAllowedInMemory(runID)
+}
+
+func (h *Host) receiptOutcomePermission(runID string) (bool, bool) {
+	h.mu.RLock()
+	source := h.outcomeSource
+	h.mu.RUnlock()
+	if source == nil {
+		return false, false
+	}
+	return source(runID)
+}
+
+func (h *Host) outcomeAllowedInMemory(runID string) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.outcomeAllowed[runID]
@@ -241,10 +265,13 @@ func (h *Host) ToolsListGeneration(runID string) int {
 // hideNodeComplete reports whether tools/list and tools/call must treat
 // node_complete as absent for this run (clarify dialogue before confirm).
 func (h *Host) hideNodeComplete(runID string) bool {
+	if allowed, owned := h.receiptOutcomePermission(runID); owned {
+		return !allowed
+	}
 	if !h.ActiveCaps(runID).Clarify() {
 		return false
 	}
-	return !h.OutcomeAllowed(runID)
+	return !h.outcomeAllowedInMemory(runID)
 }
 
 // listedTools returns the MCP tools/list payload: only the tools the active

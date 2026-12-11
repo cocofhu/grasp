@@ -141,7 +141,10 @@ func (c *ACPClient) observeQueueState(raw []byte) {
 	}
 }
 
-func newTurnOpID() string {
+func turnOpID(ctx context.Context) string {
+	if id := models.WorkflowTurnScopeFromContext(ctx).TurnID; id != "" {
+		return id
+	}
 	return "g-" + uuid.NewString()
 }
 
@@ -180,7 +183,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	release := c.acquireReader()
 	defer release()
 	c.drainEvents()
-	opID := newTurnOpID()
+	opID := turnOpID(ctx)
 	c.turnOpID.Store(opID)
 	defer c.turnOpID.Store("")
 	end := &turnEnd{opID: opID, done: make(chan struct{})}

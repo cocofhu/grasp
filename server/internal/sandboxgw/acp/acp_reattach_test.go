@@ -9,6 +9,23 @@ import (
 	"time"
 )
 
+func TestWorkflowTurnFramesSelectOnlyTheRecordedOperation(t *testing.T) {
+	history := []json.RawMessage{
+		json.RawMessage(`{"type":"prompt_begin","opId":"old"}`),
+		json.RawMessage(`{"type":"prompt_done","stopReason":"end_turn","usage":{"outputTokens":2}}`),
+		json.RawMessage(`{"type":"prompt_begin","opId":"wanted"}`),
+		json.RawMessage(`{"type":"prompt_done","stopReason":"end_turn","usage":{"outputTokens":9}}`),
+		json.RawMessage(`{"type":"prompt_begin","opId":"new"}`),
+	}
+	got := workflowTurnFrames(history, "wanted")
+	if len(got) != 2 || string(got[0]) != string(history[2]) || string(got[1]) != string(history[3]) {
+		t.Fatalf("frames for the original operation: %q", got)
+	}
+	if frames := workflowTurnFrames(history, "missing"); len(frames) != 0 {
+		t.Fatalf("received another operation's frames: %q", frames)
+	}
+}
+
 func rawFrames(t *testing.T, frames ...string) []json.RawMessage {
 	t.Helper()
 	out := make([]json.RawMessage, len(frames))

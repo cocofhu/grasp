@@ -131,6 +131,16 @@ func (s *WorkflowTurns) ActiveScope(ctx context.Context, runID string) (models.W
 	return row.Scope(), true, nil
 }
 
+// ActivePayload loads the running delivery's frozen tool permissions.
+func (s *WorkflowTurns) ActivePayload(ctx context.Context, runID string) ([]byte, error) {
+	var row models.WorkflowTurn
+	err := s.db.For(ctx).Select("payload").Take(&row, "run_id = ? AND status = ?", runID, models.WorkflowTurnRunning).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return row.Payload, err
+}
+
 // Settle keeps the first result. A late completion cannot replace a cancelled
 // delivery and a retry cannot replace the result of the original request.
 func (s *WorkflowTurns) Settle(ctx context.Context, sessionID, id string, status models.WorkflowTurnStatus, outcome models.WorkflowTurnResult) error {

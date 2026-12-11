@@ -4,7 +4,9 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -22,6 +24,10 @@ type SessionSpec struct {
 
 type Turn struct {
 	RunID, NodeID, RequestID string
+	Instruction              string
+	AllowCompletion          bool
+	Capabilities             *agentcapabilities.AgentCapabilities
+	Language                 lang.Tag
 	StateRunID               uint
 	Message                  conversationwire.Input
 	Annotations              []conversationwire.Annotation
@@ -53,6 +59,12 @@ type TurnResult struct {
 }
 
 type Event = chatsession.Event
+type SteerOutcome = chatsession.SteerOutcome
+
+// ErrSessionCapacity indicates that the session is waiting for an available
+// execution environment. The scheduler can retry admission without retrying
+// the Agent visit.
+var ErrSessionCapacity = errors.New("workflow session capacity unavailable")
 
 // Sessions is implemented by the session layer and bound at the server entry
 // point. Open is idempotent by run, including across server restarts.
@@ -67,7 +79,20 @@ type Session interface {
 	Submit(context.Context, Turn) (turnID string, err error)
 	// Result queries persisted delivery state. Events are for progress only.
 	Result(ctx context.Context, turnID string) (*TurnResult, error)
+	ReadArtifact(ctx context.Context, revision ArtifactRevision) (content string, found bool, err error)
 	Events(ctx context.Context, after int) (<-chan Event, func(), error)
 	Cancel(context.Context) error
 	Close(context.Context) error
+}
+
+type ReopenableSession interface {
+	Reopen(context.Context) error
+}
+
+// QueueSession uses the same pending items as the attached Solo conversation.
+type QueueSession interface {
+	RemoveQueued(turnID string) error
+	ReorderQueued(turnIDs []string) error
+	SteerQueued(ctx context.Context, turnID string) (SteerOutcome, error)
+	CancelTurn(ctx context.Context, clearQueue bool) error
 }

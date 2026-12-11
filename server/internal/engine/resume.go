@@ -389,20 +389,20 @@ func (e *Engine) ReactReply(runID, nodeID, humanText string, images []models.Pro
 
 // ReactReplyAs is ReactReply sent by owner (a pagebridge owner id).
 func (e *Engine) ReactReplyAs(owner, runID, nodeID, humanText string, images []models.PromptImage, annotations []models.ReactAnnotation, force bool) error {
-	return e.reactReply(owner, runID, nodeID, humanText, images, annotations, force, false, false, "")
+	return e.routeReactReply(owner, runID, nodeID, humanText, images, annotations, force, false, false, "")
 }
 
 // ReactConfirmAs is ReactReplyAs(force=true). With abortRunning, an agent turn
 // the sandbox is still running outside the platform FIFO (ErrSandboxBusy) is
 // cancelled first instead of failing the confirm.
 func (e *Engine) ReactConfirmAs(owner, runID, nodeID, humanText string, images []models.PromptImage, annotations []models.ReactAnnotation, abortRunning bool, refs ...models.MessageReference) error {
-	return e.reactReply(owner, runID, nodeID, humanText, images, annotations, true, false, abortRunning, "", refs...)
+	return e.routeReactReply(owner, runID, nodeID, humanText, images, annotations, true, false, abortRunning, "", refs...)
 }
 
 // ReactReplyRetryLastAs covers the last human turn, sent by owner, after an
 // empty/failed agent reply without inserting another human row (plan g2.1).
 func (e *Engine) ReactReplyRetryLastAs(owner, runID, nodeID string) error {
-	return e.reactReply(owner, runID, nodeID, "", nil, nil, false, true, false, "")
+	return e.routeReactReply(owner, runID, nodeID, "", nil, nil, false, true, false, "")
 }
 
 func (e *Engine) reactReply(owner, runID, nodeID, humanText string, images []models.PromptImage, annotations []models.ReactAnnotation, force, retryLast, abortRunning bool, clientMessageID string, refs ...models.MessageReference) error {
@@ -682,6 +682,13 @@ func (e *Engine) ResumeFrom(runID, nodeID string) error {
 	if e.IsHalted() {
 		return errServerHalting
 	}
+	if e.isSessionRun(runID) {
+		err := e.sessionDriver().Retry(context.Background(), runID, nodeID)
+		if err == nil {
+			e.signalDispatch()
+		}
+		return err
+	}
 	// Serialize with any other resume of this run so a double click can't spawn
 	// two drivers; the second caller observes the already-running status below.
 	unlock := e.lockResume(runID + ":resume")
@@ -874,6 +881,9 @@ func (e *Engine) Cancel(runID string) error {
 			return fmt.Errorf("run not found")
 		}
 		return fmt.Errorf("load run: %w", err)
+	}
+	if run.ExecutionVersion == models.RunExecutionSession {
+		return e.sessionDriver().Cancel(context.Background(), runID)
 	}
 	switch run.Status {
 	case models.RunStatusCompleted:

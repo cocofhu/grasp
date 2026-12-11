@@ -488,6 +488,7 @@ table "runs"
   column "progress" type="double" nullable=true default=none
   column "repos" type="longtext" nullable=true default=none
   column "sandbox_env" type="longtext" nullable=true default=none
+  column "session_flow" type="longtext" nullable=true default=none
   column "session_id" type="varchar(191)" nullable=true default=none
   column "started_at" type="datetime(3)" nullable=true default=none
   column "status" type="longtext" nullable=true default=none
@@ -749,6 +750,7 @@ table "user_ssh_keys"
 
 table "workflow_api_keys"
   column "created_at" type="datetime(3)" nullable=true default=none
+  column "created_by" type="varchar(32)" nullable=true default=none
   column "id" type="varchar(191)" nullable=false default=none
   column "key_hash" type="longtext" nullable=true default=none
   column "key_prefix" type="longtext" nullable=true default=none

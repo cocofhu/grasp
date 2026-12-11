@@ -26,10 +26,11 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 			}
 			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID, Workflow: row.RunID != nil}, nil
 		},
-		SessionIDs:     s.SessionsUsingSandbox,
-		Settle:         s.SettleInterruptedTurn,
-		Workflow:       s.workflowTurns,
-		SettleWorkflow: s.settleInterruptedWorkflowTurn,
+		SessionIDs:      s.SessionsUsingSandbox,
+		Settle:          s.SettleInterruptedTurn,
+		Workflow:        s.workflowTurns,
+		SettleWorkflow:  s.settleInterruptedWorkflowTurn,
+		RecoverWorkflow: s.canRecoverWorkflowTurn,
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (models.SandboxStatus, error) {

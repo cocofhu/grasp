@@ -62,6 +62,7 @@ Production deployments require explicit admin accounts, a persisted `GRASP_SECRE
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `engine.node_auto_retry_max` / `GRASP_NODE_AUTO_RETRY` | `3` | Automatic retries when a workflow node encounters a retryable failure |
+| `engine.session_runs` / `GRASP_SESSION_RUNS` | `false` | Enable session execution for new runs of workflows with only input, agent and output nodes and success and rollback edges |
 | `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds` (`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`) | `3` / `2` s | Attempt count and base backoff for retryable sandbox faults |
 | `sandbox.env` / `GRASP_SANDBOX_ENV` | empty | Shared environment variables injected into every sandbox (`K=V,K2=V2` in env form); keep secrets in Credentials instead |
 | `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode model catalog URL; point to an internal mirror when egress is restricted |

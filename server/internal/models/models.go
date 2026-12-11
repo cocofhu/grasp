@@ -67,6 +67,8 @@ type Run struct {
 	SessionID string `gorm:"size:191" json:"-"`
 	// ExecutionVersion is chosen at admission and persists across restarts.
 	ExecutionVersion RunExecutionVersion `gorm:"not null;default:0" json:"-"`
+	// SessionFlow is the dispatch cursor and durable turn outbox of a session run.
+	SessionFlow *RunSessionFlow `gorm:"serializer:json" json:"-"`
 	// Priority is the admission weight: high=3, normal=2, low=1 (default 2).
 	// API/frontend expose string labels; claim sorts by Priority DESC then
 	// remaining-human_gate then FIFO (see engine.claimNextQueued). List UI order

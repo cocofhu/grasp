@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/repository"
@@ -19,6 +20,10 @@ type WorkflowOpen struct {
 // across retries of the same logical submission.
 type WorkflowInput struct {
 	RunID, NodeID, RequestID string
+	Instruction              string
+	AllowCompletion          bool
+	Capabilities             *agentcapabilities.AgentCapabilities
+	Language                 lang.Tag
 	StateRunID               uint
 	Message                  conversationwire.Input
 	Annotations              []conversationwire.Annotation

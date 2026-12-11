@@ -23,7 +23,7 @@ type Engine interface {
 type WorkflowCommands interface {
 	Cancel(runID string) error
 	ResumeFrom(runID string, nodeID string) error
-	StartRunFromPublished(workflowID string, inputs map[string]any, trigger string, tags []string, env []models.EnvEntry) (*models.Run, error)
+	StartRunFromPublished(workflowID string, inputs map[string]any, trigger string, tags []string, env []models.EnvEntry, owner ...string) (*models.Run, error)
 	StartRunFromPublishedWithFirstMessage(workflowID string, inputs map[string]any, trigger string, priorityLabel string, tags []string, env []models.EnvEntry, title string, firstMessage *models.CompositeText, launch engine.LaunchChoice) (*models.Run, error)
 	StartRunWithFirstMessage(workflowID string, inputs map[string]any, trigger string, priorityLabel string, tags []string, env []models.EnvEntry, title string, firstMessage *models.CompositeText, launch engine.LaunchChoice) (*models.Run, error)
 	TakeoverNode(runID string, nodeID string, iteration int) (engine.TakeoverResult, error)

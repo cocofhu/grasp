@@ -19,6 +19,23 @@ func WorkflowArtifactScope(db *gorm.DB) func(context.Context, string) (models.Wo
 	return chatsession.NewWorkflowTurns(db).ActiveScope
 }
 
+// WorkflowCompletionPermission resolves the persisted permission of the
+// current delivery, including requests accepted by a different process.
+func WorkflowCompletionPermission(db *gorm.DB) func(context.Context, string) (bool, bool, error) {
+	turns := chatsession.NewWorkflowTurns(db)
+	return func(ctx context.Context, runID string) (allowed, active bool, err error) {
+		payload, err := turns.ActivePayload(ctx, runID)
+		if err != nil || payload == nil {
+			return false, false, err
+		}
+		var q Turn
+		if err := json.Unmarshal(payload, &q); err != nil {
+			return false, true, err
+		}
+		return q.AllowCompletion, true, nil
+	}
+}
+
 func bindWorkflowQueue(sessionID string, turns *chatsession.WorkflowTurns, cfg *chatsession.Config[*Turn]) {
 	cfg.Persist = nil
 	cfg.Accept = func(q *Turn) error {

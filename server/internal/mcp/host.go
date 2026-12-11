@@ -146,6 +146,7 @@ type Host struct {
 	// toolsListGen increments whenever the flag flips; HTTP sessions receive
 	// notifications/tools/list_changed and use the generation to recover on reconnect.
 	outcomeAllowed map[string]bool
+	outcomeSource  func(runID string) (allowed, owned bool)
 	toolsListGen   map[string]int
 	toolSessions   map[string]map[string]*toolSession // runID -> MCP session ID -> subscription
 	streamTickers  shutdown.Tickers

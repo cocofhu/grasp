@@ -253,28 +253,32 @@ func (e *Engine) finish(runID string, status models.RunStatus) bool {
 		}
 		e.host.ReleaseRun(runID, "run_"+string(status))
 
-		action := models.AuditActionRunCompleted
-		switch status {
-		case models.RunStatusFailed:
-			action = models.AuditActionRunFailed
-		case models.RunStatusCancelled:
-			action = models.AuditActionRunCancelled
-		} //exhaustive:ignore Only failures and cancellations replace the completion audit action.
-		e.recordAudit(auditapi.Record{
-			Actor:        audit.SystemActor(),
-			CallerKind:   string(models.CallerKindSystem),
-			Action:       action,
-			ResourceType: "run",
-			ResourceID:   runID,
-			RunID:        runID,
-			Outcome:      string(models.AuditOutcomeOK),
-			Summary:      "run " + string(status),
-			Payload:      map[string]any{"status": status, "trigger": "engine", "runId": runID},
-		})
+		e.recordTerminalAudit(runID, status)
 	}
 	msg, _ := json.Marshal(map[string]any{"type": "status", "runId": runID, "status": status})
 	e.broker.Publish(runID, msg)
 	return true
+}
+
+func (e *Engine) recordTerminalAudit(runID string, status models.RunStatus) {
+	action := models.AuditActionRunCompleted
+	switch status {
+	case models.RunStatusFailed:
+		action = models.AuditActionRunFailed
+	case models.RunStatusCancelled:
+		action = models.AuditActionRunCancelled
+	} //exhaustive:ignore Only failures and cancellations replace the completion audit action.
+	e.recordAudit(auditapi.Record{
+		Actor:        audit.SystemActor(),
+		CallerKind:   string(models.CallerKindSystem),
+		Action:       action,
+		ResourceType: "run",
+		ResourceID:   runID,
+		RunID:        runID,
+		Outcome:      string(models.AuditOutcomeOK),
+		Summary:      "run " + string(status),
+		Payload:      map[string]any{"status": status, "trigger": "engine", "runId": runID},
+	})
 }
 
 // persistRunErrorArtifact writes run_error.json via the artifact store so empty
@@ -290,6 +294,13 @@ func (e *Engine) persistRunErrorArtifact(runID string) {
 		if n, note := a.ArchiveRunSandboxLogs(context.Background(), runID); n == 0 && note != "" {
 			degrade = note
 		}
+	}
+	e.writeRunErrorArtifact(runID, degrade)
+}
+
+func (e *Engine) writeRunErrorArtifact(runID string, degrade prompts.Key) {
+	if e.store == nil {
+		return
 	}
 	info := e.runFailures().AggregateRunFailure(runID, degrade)
 	body, err := runmodule.MarshalRunErrorJSON(info)
