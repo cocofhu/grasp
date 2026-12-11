@@ -56,16 +56,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 	agent := in.Agent
 	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
 	vars := runtime.MergeEnvIntoTemplateVars(nil, agentEnv)
-	mcpVars := vars
-	if p.CredentialReferences != nil {
-		// Credential references are scoped to user-authored MCP templates. Keep
-		// them out of vars so the ordinary sandbox environment never receives
-		// these values as global keys.
-		mcpVars = runtime.MergeEnvIntoTemplateVars(p.CredentialReferences(), vars)
-	}
-	specs := FilterAgentMCP(ResolveAgentMCP(agent.MCP, mcpVars))
-	specs = append(specs, in.PlatformMCP...)
-	specs = dedupeMCPByName(specs)
+	specs := residentMCP(agent.MCP, agent.Env, p.CredentialReferences, in.PlatformMCP)
 
 	track := newEnvTracker()
 	env := map[string]string{}
@@ -116,16 +107,13 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 	track.mark(env, envauth.EnvSourceCredential)
 	runtime.ApplyPreviewEnv(env, agent.Capabilities)
 	track.mark(env, envauth.EnvSourceSystem)
-	home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
-		BaseWorkDirSrc:   sharedWorkDir,
-		WorkDirSrc:       p.WorkDir(in.Profile),
-		Language:         in.Language,
-		IncludeGraspTool: false,
-		MCP:              specs,
-		OpenCode:         backend == modelrouting.BackendOpenCode,
-		Codex:            backend == modelrouting.BackendCodex,
-		DeepSeekHarness:  backend == modelrouting.BackendDeepSeekHarness,
-		Settings:         runtime.CodeBuddySettingsForEnv(backend, env),
+	home, err := buildResidentConfigHome(residentConfigHome{
+		Backend:       backend,
+		WorkDir:       workDir,
+		SharedWorkDir: sharedWorkDir,
+		Language:      in.Language,
+		MCP:           specs,
+		Settings:      runtime.CodeBuddySettingsForEnv(backend, env),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build cursor home: %w", err)

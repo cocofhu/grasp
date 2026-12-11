@@ -1,0 +1,97 @@
+package resident
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/lang"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+)
+
+func TestReconnectRebuildsLaunchConfigHome(t *testing.T) {
+	pinUmask(t)
+	s := newSandboxService(t, newTestDB(t), &dockerState{})
+	shared := agentcatalogtest.NewShared(t.TempDir())
+	if err := shared.Save(agentapi.SharedAgentConfig{Files: []agentapi.AgentFile{{Path: "skills/team/SKILL.md", Content: "team"}}}); err != nil {
+		t.Fatal(err)
+	}
+	s.SetSharedAgent(shared)
+	agent, ok := s.skills.Get("agentA")
+	if !ok {
+		t.Fatal("missing launch fixture agent")
+	}
+	agent.MCP = []agentapi.MCPServer{
+		{Name: "Docs", URL: "https://docs.example/mcp"},
+		{Name: " docs ", URL: "https://duplicate.example/mcp"},
+	}
+	platform := []sandbox.MCPServerSpec{{Name: agentcatalog.GraspToolMCP, URL: "https://control.example/mcp/runs/fixture"}}
+
+	for _, language := range []lang.Tag{lang.ZH, lang.EN} {
+		t.Run(string(language), func(t *testing.T) {
+			prepared, err := s.prepareAgentContainer(agent.Name, "thread", "run", "fixture-password", "fixture-launch", platform, agent, agentContainerExtra{Language: language})
+			if err != nil {
+				t.Fatal(err)
+			}
+			launched := prepared.Spec.ConfigHome
+			t.Cleanup(func() { _ = os.RemoveAll(launched) })
+
+			request := sandboxLaunchAdapter{service: s}.reconnectRequest(residentReconnectTarget{
+				Profile: agent.Name, Agent: agent,
+				PlatformMCP: func() []sandbox.MCPServerSpec { return platform },
+				Language:    func() lang.Tag { return language },
+			})
+			specs := request.ResolvedMCP()
+			if !reflect.DeepEqual(specs, prepared.MCP) {
+				t.Fatalf("reconnect MCP = %+v, launch MCP = %+v", specs, prepared.MCP)
+			}
+			rebuilt, err := request.BuildConfigHome(specs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(rebuilt) })
+
+			want, got := sandboxLaunchFiles(t, launched), sandboxLaunchFiles(t, rebuilt)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("reconnect config home = %+v, launch config home = %+v", got, want)
+			}
+			paths := map[string]bool{}
+			for _, file := range want {
+				paths[file.Path] = true
+			}
+			for _, path := range []string{"rules/grasp-tool.md", "skills/team/SKILL.md"} {
+				if !paths[path] {
+					t.Fatalf("launch config home misses %s: %+v", path, want)
+				}
+			}
+			rule, err := os.ReadFile(filepath.Join(launched, "rules", "grasp-tool.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(rule), "node_complete") {
+				t.Fatal("Solo grasp-tool rule still requires the workflow-only node_complete")
+			}
+		})
+	}
+}
+
+func TestResidentConfigHomeSkipsGraspToolRuleWithoutPlatformMCP(t *testing.T) {
+	s := newSandboxService(t, newTestDB(t), &dockerState{})
+	agent, ok := s.skills.Get("agentA")
+	if !ok {
+		t.Fatal("missing launch fixture agent")
+	}
+	prepared, err := s.prepareAgentContainer(agent.Name, "thread", "run", "fixture-password", "fixture-launch", nil, agent, agentContainerExtra{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(prepared.Spec.ConfigHome) })
+	if _, err := os.Stat(filepath.Join(prepared.Spec.ConfigHome, "rules", "grasp-tool.md")); !os.IsNotExist(err) {
+		t.Fatalf("grasp-tool rule written without the platform MCP: %v", err)
+	}
+}

@@ -105,6 +105,11 @@
         "path": "rules/base.md",
         "mode": "0644",
         "sha256": "6e5da45c3944febc7e43a66e7245e9ee54f757920cb0b70c2152f5bb7697733b"
+      },
+      {
+        "path": "rules/grasp-tool.md",
+        "mode": "0644",
+        "sha256": "2466e417eae66a832c2c464c953d083f9681866c2d746270ab32dafab849f044"
       }
     ]
   },
@@ -218,6 +223,11 @@
         "path": "rules/base.md",
         "mode": "0644",
         "sha256": "6e5da45c3944febc7e43a66e7245e9ee54f757920cb0b70c2152f5bb7697733b"
+      },
+      {
+        "path": "rules/grasp-tool.md",
+        "mode": "0644",
+        "sha256": "2466e417eae66a832c2c464c953d083f9681866c2d746270ab32dafab849f044"
       }
     ]
   },
@@ -331,6 +341,11 @@
         "path": "rules/base.md",
         "mode": "0644",
         "sha256": "6e5da45c3944febc7e43a66e7245e9ee54f757920cb0b70c2152f5bb7697733b"
+      },
+      {
+        "path": "rules/grasp-tool.md",
+        "mode": "0644",
+        "sha256": "2466e417eae66a832c2c464c953d083f9681866c2d746270ab32dafab849f044"
       }
     ]
   }

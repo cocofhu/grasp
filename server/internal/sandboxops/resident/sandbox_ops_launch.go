@@ -79,12 +79,16 @@ func (a sandboxLaunchAdapter) CreateResident(ctx context.Context, spec sandbox.S
 }
 
 func (a sandboxLaunchAdapter) ReconnectResident(ctx context.Context, target residentReconnectTarget) (*sandbox.Sandbox, *sandbox.ACPClient, error) {
+	return sandboxops.ReconnectResident(ctx, a.service.mgr, a.reconnectRequest(target))
+}
+
+func (a sandboxLaunchAdapter) reconnectRequest(target residentReconnectTarget) sandboxops.ReconnectRequest {
 	s := a.service
-	return sandboxops.ReconnectResident(ctx, s.mgr, sandboxops.ReconnectRequest{
+	return sandboxops.ReconnectRequest{
 		ID: target.ID, Name: target.Name, Password: target.Password, Agent: launchAgentInput(target.Agent),
 		NotRunning: target.NotRunning, PlatformMCP: target.PlatformMCP, Language: target.Language,
 		CredentialReferences: s.credentialReferences,
 		WorkDir:              func() string { return s.skills.WorkDir(target.Profile) },
 		SharedWorkDir:        a.sharedWorkDir,
-	})
+	}
 }
