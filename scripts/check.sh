@@ -126,7 +126,7 @@ no_output() {
 go_module() {
   local dir="$1" label="$2"
   if ! have go; then
-    skip "$label: Go checks" "install Go 1.26.11"
+    skip "$label: Go checks" "install Go 1.26.12"
     return
   fi
   run "$label: gofmt" "$dir" no_output gofmt -l .
