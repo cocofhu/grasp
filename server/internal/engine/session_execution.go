@@ -104,13 +104,19 @@ func (e *Engine) executeSessionRun(id string) {
 	if err == nil {
 		return
 	}
-	if !errors.Is(err, context.Canceled) {
+	if errors.Is(err, engineapi.ErrSessionCapacity) {
+		e.deferSessionAdmission(id)
+	} else if !errors.Is(err, context.Canceled) {
 		log.Warn().Err(err).Str("run", id).Msg("workflow session drive deferred")
 		time.Sleep(250 * time.Millisecond)
 	}
-	logDB(e.db.Model(&models.Run{}).
+	res := e.db.Model(&models.Run{}).
 		Where("id = ? AND execution_version = ? AND status = ?", id, models.RunExecutionSession, models.RunStatusRunning).
-		Update("status", models.RunStatusQueued), id, "requeue session execution")
+		Update("status", models.RunStatusQueued)
+	logDB(res, id, "requeue session execution")
+	if res.Error == nil && res.RowsAffected != 0 {
+		e.sessionChanged(models.Run{ID: id, Status: models.RunStatusQueued})
+	}
 }
 
 func (e *Engine) reconcileSessionRuns() {

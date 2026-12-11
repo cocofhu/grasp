@@ -101,6 +101,54 @@ func TestSessionRecoveryAdvancesACommittedResultOnce(t *testing.T) {
 	}
 }
 
+func TestSessionAdmissionRequeuesAfterRestartWhenCapacityIsFull(t *testing.T) {
+	db, run, sessions := sessionRecoveryFixture(t, models.InteractionAuto)
+	run.Graph.FindNode("agent").Config["timeout"] = 1
+	run.Status = models.RunStatusQueued
+	if err := db.Select("Status", "Graph").Updates(run).Error; err != nil {
+		t.Fatal(err)
+	}
+	sessions.openError = api.ErrSessionCapacity
+	restarted := recoveringEngine(db, sessions)
+	restarted.SetAutoRetryMax(0)
+	runNext := func() {
+		t.Helper()
+		if !restarted.sem.TryAcquire() {
+			t.Fatal("the execution slot is still held")
+		}
+		id, from, ok, _ := restarted.claimNextQueued()
+		if !ok || id != run.ID {
+			t.Fatalf("claimed %q, want %q", id, run.ID)
+		}
+		restarted.runAdmitted(id, from)
+	}
+	runNext()
+
+	saved, visit, err := restarted.SessionRecords.Read(t.Context(), run.ID)
+	if err != nil || saved.Status != models.RunStatusQueued || saved.SessionID != "" || visit.ID == 0 || visit.Status != models.NodeRunStatusRunning {
+		t.Fatalf("run waiting for capacity: status=%s session=%q visit=%+v err=%v", saved.Status, saved.SessionID, visit, err)
+	}
+	if saved.SessionFlow.Retries != 0 || len(sessions.deliveries) != 0 {
+		t.Fatal("capacity consumed a retry or started a turn")
+	}
+	if id, _, ok, _ := restarted.claimNextQueued(); ok {
+		t.Fatalf("claimed %q again before the capacity backoff", id)
+	}
+
+	// Capacity waits may outlast the node's own execution deadline.
+	if err := db.Model(&visit).Update("started_at", time.Now().Add(-2*time.Minute)).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Another restart clears the scheduler's backoff while retaining B's visit.
+	sessions.openError = nil
+	restarted = recoveringEngine(db, sessions)
+	runNext()
+	assertRecoveredSessionNodes(t, db, run.ID, models.RunStatusCompleted, []string{"agent", "output"})
+	if len(sessions.opens) != 2 || len(sessions.deliveries) != 1 || sessions.deliveries[0].StateRunID != visit.ID {
+		t.Fatalf("admission restarted the visit or repeated delivery: %+v, %+v", sessions.opens, sessions.deliveries)
+	}
+}
+
 func TestSessionCancellationWinsAgainstALateCompletion(t *testing.T) {
 	db, run, sessions := sessionRecoveryFixture(t, models.InteractionAuto)
 	ready, release := make(chan struct{}), make(chan struct{})

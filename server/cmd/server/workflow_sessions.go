@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 
 	"github.com/cocofhu/grasp/internal/artifact"
@@ -12,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
@@ -28,7 +30,7 @@ var _ engineapi.Sessions = workflowSessions{}
 func (s workflowSessions) Open(ctx context.Context, in engineapi.SessionSpec) (engineapi.Session, error) {
 	id, err := s.solo.OpenWorkflow(ctx, soloapi.WorkflowOpen(in))
 	if err != nil {
-		return nil, err
+		return nil, workflowSessionAdmissionError(err)
 	}
 	return workflowSession{workflowSessions: s, id: id, userID: in.UserID, runID: in.RunID}, nil
 }
@@ -54,7 +56,7 @@ func (s workflowSession) ID() string {
 }
 
 func (s workflowSession) UseAgent(ctx context.Context, agent string) error {
-	return s.solo.UseWorkflowAgent(ctx, s.id, agent)
+	return workflowSessionAdmissionError(s.solo.UseWorkflowAgent(ctx, s.id, agent))
 }
 
 func (s workflowSession) Submit(ctx context.Context, in engineapi.Turn) (string, error) {
@@ -166,6 +168,13 @@ func (s workflowSession) Reopen(ctx context.Context) error {
 	case models.SoloStatusStopped:
 		_, err = s.solo.Resume(ctx, s.id, s.userID)
 	default:
+	}
+	return workflowSessionAdmissionError(err)
+}
+
+func workflowSessionAdmissionError(err error) error {
+	if errors.Is(err, sandboxapi.ErrCapacity) {
+		return engineapi.ErrSessionCapacity
 	}
 	return err
 }

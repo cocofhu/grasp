@@ -25,16 +25,17 @@ type RestoreTarget struct {
 
 // RuntimePorts supply the existing chat, stored records and resident access.
 type RuntimePorts[C any] struct {
-	NewChat        func(string) *C
-	QueueOf        func(*C) *chatsession.Session[*Turn]
-	ChatReady      func() bool
-	IngestImages   func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
-	LoadSession    func(string) (RestoreTarget, error)
-	SessionIDs     func(uint) []string
-	SandboxState   func(uint) (models.SandboxStatus, error)
-	Settle         func(sessionID, turnID string) bool
-	Workflow       *chatsession.WorkflowTurns
-	SettleWorkflow func(context.Context, chatsession.WorkflowReceipt) error
+	NewChat         func(string) *C
+	QueueOf         func(*C) *chatsession.Session[*Turn]
+	ChatReady       func() bool
+	IngestImages    func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
+	LoadSession     func(string) (RestoreTarget, error)
+	SessionIDs      func(uint) []string
+	SandboxState    func(uint) (models.SandboxStatus, error)
+	Settle          func(sessionID, turnID string) bool
+	Workflow        *chatsession.WorkflowTurns
+	SettleWorkflow  func(context.Context, chatsession.WorkflowReceipt) error
+	RecoverWorkflow func(context.Context, chatsession.WorkflowReceipt) (bool, error)
 }
 
 // Runtime owns the worker registry and recovery of persisted Solo turns.

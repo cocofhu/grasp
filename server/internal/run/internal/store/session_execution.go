@@ -89,7 +89,7 @@ func saveSessionVisit(tx *gorm.DB, run *models.Run, visit *models.StateRun) erro
 		return nil
 	}
 	return tx.Model(&models.StateRun{ID: visit.ID}).
-		Select("Status", "OutputMd", "Outputs", "Error", "DurationSec", "Usage", "UsageByModel").
+		Select("Status", "StartedAt", "OutputMd", "Outputs", "Error", "DurationSec", "Usage", "UsageByModel").
 		Updates(visit).Error
 }
 
