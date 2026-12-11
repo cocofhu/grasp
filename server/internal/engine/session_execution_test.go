@@ -8,10 +8,12 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/notification"
 	runmodule "github.com/cocofhu/grasp/internal/run"
 	"gorm.io/gorm"
 )
@@ -133,10 +135,19 @@ func TestSessionDefaultWorkflowRollsBackUsingFreshReviewProducts(t *testing.T) {
 			eng.SessionRunsEnabled = func() bool { return true }
 			write := defaultSessionProducts(eng.store, graph, sessions, tc.failures)
 			sessions.complete = write
+			baseline := models.NotificationBaseline{Username: "alice", EnabledAt: time.Now().Add(-time.Minute)}
+			if err := db.Create(&baseline).Error; err != nil {
+				t.Fatal(err)
+			}
 			run := startAndConfirmSessionWorkflow(t, eng, db)
 			waitRunStatus(t, db, run.ID, string(tc.status))
 			waitAdmissionUntil(t, func() bool { return !eng.isExecuting(run.ID) }, waitPollTimeout)
 			assertSessionWorkflowResult(t, eng, db, run.ID, tc.status, tc.failures, tc.rollbacks)
+			inbox := notification.New(db, runmodule.New(db))
+			page, err := inbox.ListPage("alice", "unread", 1, 10)
+			if err != nil || len(page.Items) != 1 || page.Items[0].RunID != run.ID || page.Items[0].Status != string(tc.status) || !page.Items[0].Unread {
+				t.Fatalf("initiator's terminal notification: %+v, %v", page, err)
+			}
 			sessions.mu.Lock()
 			defer sessions.mu.Unlock()
 			if len(sessions.opens) != 1 || sessions.opens[0].UserID != "alice" || sessions.deliveries[0].Message.Text != "Open the health check task" {

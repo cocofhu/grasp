@@ -333,7 +333,7 @@ type DatabaseConfig struct {
 }
 
 type EngineConfig struct {
-	// SessionRuns opts compatible new workflow runs into the Solo session executor.
+	// SessionRuns selects the Solo session executor for compatible new workflow runs.
 	SessionRuns bool `yaml:"session_runs"`
 	// ProfilesRoot is where skill profiles (rules) are stored.
 	ProfilesRoot string `yaml:"profiles_root"`
@@ -504,7 +504,7 @@ func Reload(path string) (*Config, error) {
 // dev, or before the ConfigMap is mounted). A present-but-malformed
 // file is a hard error.
 func parse(path string) (*Config, error) {
-	c := &Config{}
+	c := &Config{Engine: EngineConfig{SessionRuns: true}}
 	data, err := os.ReadFile(path)
 	switch {
 	case err == nil:

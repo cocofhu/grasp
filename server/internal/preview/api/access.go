@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/internal/sandbox/api/previewbinding"
 )
 
 // Access reads and refreshes registrations for proxies and preview drawers.
@@ -14,6 +14,6 @@ type Access interface {
 	UpdatePreviewHost(runID, nodeID string, port int, host string) error
 	PreviewConnection(sandboxName string) (string, bool)
 	SandboxForRunNode(runID, nodeID string) (string, bool)
-	PreviewSandbox(runID, nodeID string) (sandboxapi.PreviewBinding, bool)
-	SoloPreviewSession(runID, user string) (sandboxapi.PreviewBinding, bool)
+	PreviewSandbox(runID, nodeID string) (previewbinding.Binding, bool)
+	SoloPreviewSession(runID, user string) (previewbinding.Binding, bool)
 }
