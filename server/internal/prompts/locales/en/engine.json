@@ -14,6 +14,7 @@
   "session_cleanup": "The previous session is still closing. Try again once it has closed.",
   "session_confirm": "The user chose Confirm & continue. Finish this step using the conversation and the existing products. Write any missing required products, then call node_complete in this turn. Do not ask further questions.",
   "session_confirming": "The Agent is finishing this step. Wait for it to finish before sending another message.",
+  "session_delete_with_run": "This session is managed by its workflow run.",
   "session_deadline": "This step reached its time limit.",
   "session_handoff": "Handoff from the previous step\n\n{{.Detail}}",
   "session_missing": "This step is still missing {{.Names}}. Complete the missing work and call node_complete with the final result.",

@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 会话执行的工作流在运行详情和实时运行页使用 Solo 对话。发起人可在对话中确认并流转，其他成员可查看对话、节点进度和产物。管理员操作会记入运行审计。
+
 - 会话执行的工作流发起人可通过 SSH 网关连接驻留沙箱。通过 API Key 启动时，沙箱归密钥创建者。成功连接会记入运行审计日志。
 
 - 新增工作流会话执行开关 `GRASP_SESSION_RUNS`。启用后，符合节点与连线要求的新运行通过同一个 Solo 会话执行，服务重启后可从已保存的节点和回合继续。

@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	engineapi "github.com/cocofhu/grasp/internal/engine/api"
@@ -24,6 +26,20 @@ type workflowSessions struct {
 }
 
 var _ engineapi.Sessions = workflowSessions{}
+
+func workflowSessionLink(load func(string) (string, string, error), getRun func(string) (models.Run, bool)) func(string) (models.Run, string, error) {
+	return func(id string) (models.Run, string, error) {
+		runID, owner, err := load(id)
+		if err != nil || runID == "" {
+			return models.Run{}, "", err
+		}
+		run, ok := getRun(runID)
+		if !ok || run.ExecutionVersion != models.RunExecutionSession || run.SessionID != id || run.SessionFlow == nil || run.SessionFlow.Owner != owner {
+			return models.Run{}, "", apperr.New(http.StatusNotFound, apperr.SessionNotFound, "solo session not found", nil)
+		}
+		return run, owner, nil
+	}
+}
 
 func (s workflowSessions) Open(ctx context.Context, in engineapi.SessionSpec) (engineapi.Session, error) {
 	id, err := s.solo.OpenWorkflow(ctx, soloapi.WorkflowOpen(in))
@@ -180,11 +196,11 @@ type workflowArtifactWriter struct {
 }
 
 func (w *workflowArtifactWriter) Save(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
-	scope, active, err := w.active(ctx, runID)
+	scope, err := w.deliveryScope(ctx, runID)
 	if err != nil {
 		return "", err
 	}
-	if active {
+	if scope.TurnID != "" {
 		if name == mcp.NodeOutcomeArtifactName {
 			mark, recorded := w.host.PeekOutcome(runID, scope.NodeID)
 			if !recorded || mcp.OutcomeJSON(mark) != content {
@@ -193,14 +209,46 @@ func (w *workflowArtifactWriter) Save(ctx context.Context, runID, nodeID, name, 
 		}
 		return w.Service.Save(scope.WithContext(ctx), runID, nodeID, name, kind, content)
 	}
+	return w.Service.Save(ctx, runID, nodeID, name, kind, content)
+}
+
+func (w *workflowArtifactWriter) deliveryScope(ctx context.Context, runID string) (models.WorkflowTurnScope, error) {
+	scope, active, err := w.active(ctx, runID)
+	if err != nil || active {
+		return scope, err
+	}
 	session, err := w.sessions.WorkflowSession(ctx, runID)
 	if err != nil {
-		return "", err
+		return scope, err
 	}
 	if session != nil {
-		return "", prompts.NewError(prompts.StatusTurnStopped, nil)
+		return scope, prompts.NewError(prompts.StatusTurnStopped, nil)
 	}
-	return w.Service.Save(ctx, runID, nodeID, name, kind, content)
+	return scope, nil
+}
+
+func (w *workflowArtifactWriter) fileScope(ctx context.Context, runID, nodeID string) (context.Context, error) {
+	scope, err := w.deliveryScope(ctx, runID)
+	if err != nil || scope.TurnID == "" {
+		return ctx, err
+	}
+	if scope.NodeID != nodeID {
+		return ctx, prompts.NewError(prompts.StatusTurnStopped, nil)
+	}
+	return scope.WithContext(ctx), nil
+}
+
+func (w *workflowArtifactWriter) fileTurn(runID, nodeID string, currentSoloTurn func(string, string) (artifact.Turn, error)) (artifact.Turn, bool, error) {
+	scope, err := w.deliveryScope(context.Background(), runID)
+	if err != nil || scope.TurnID == "" {
+		return artifact.Turn{}, err != nil, err
+	}
+	turn, err := currentSoloTurn(runID, models.SoloNodeID)
+	if err == nil && (scope.NodeID != nodeID || turn.TurnID != scope.TurnID) {
+		err = prompts.NewError(prompts.StatusTurnStopped, nil)
+	}
+	turn.StateRunID = scope.StateRunID
+	return turn, true, err
 }
 
 type workflowMCP struct {

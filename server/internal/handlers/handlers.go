@@ -16,6 +16,7 @@ import (
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/inbox"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/models"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/plugin"
@@ -60,6 +61,7 @@ type Handlers struct {
 	Eng                 ports.Engine
 	MCP                 ports.MCP
 	Solo                ports.Solo
+	WorkflowSessionLink func(string) (models.Run, string, error)
 	Preview             registryapi.Access
 	PreviewLanguage     registryapi.SandboxLanguage
 	Issues              registryapi.Feedback

@@ -111,6 +111,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 		return models.Artifact{}, err
 	}
 	_, digest, _ := filestore.Parse(ref)
+	turnID := models.WorkflowTurnScopeFromContext(ctx).TurnID
 	var out models.Artifact
 	err = s.fileSave.SaveFileRevision(ctx, runID, fileRevisionWrite(func(txCtx context.Context, readWorkflow api.FileWorkflowReader) error {
 		tx := s.db.For(txCtx)
@@ -125,7 +126,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 			if previousDigest == "" && filestore.IsRef(existing.PathRef) {
 				_, previousDigest, _ = filestore.Parse(existing.PathRef)
 			}
-			if previousDigest == digest && existing.Kind == kind && existing.WorkflowTurnID == "" {
+			if previousDigest == digest && existing.Kind == kind && existing.WorkflowTurnID == turnID {
 				if err := tx.Model(&existing).UpdateColumns(map[string]any{"private_file": true, "session_id": sessionID}).Error; err != nil {
 					return err
 				}
@@ -153,7 +154,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 			out = models.Artifact{ID: "art-" + uuid.NewString(), RunID: runID, WorkflowID: workflowID, WorkflowName: workflowName, Name: name, Revision: 1, CreatedAt: now}
 		}
 		out.NodeID, out.Kind, out.Content, out.PathRef = nodeID, kind, ref, ref
-		out.WorkflowTurnID = ""
+		out.WorkflowTurnID = turnID
 		out.MimeType, out.SHA256, out.SizeBytes, out.UpdatedAt, out.SessionID = media, digest, int(size), now, sessionID
 		out.PrivateFile = true
 		return tx.WithContext(filestore.WithReferences(ctx)).Save(&out).Error

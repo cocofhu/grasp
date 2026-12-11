@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/handlers/internal/runview"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
@@ -40,7 +41,7 @@ func (h *Handlers) PublicGateArtifacts(c *gin.Context) {
 	}
 	out := gin.H{"status": st, "artifacts": arts}
 	if lookup.Run.Graph.Nodes != nil {
-		out["nodes"] = graphNodesDTO(lookup.Run.Graph, true)
+		out["nodes"] = runview.GraphNodes(lookup.Run.Graph, true)
 	}
 	// The stage draws a read-only workflow for this conversation's node.
 	// Status is the latest execution only — never outputs, events, or tokens.

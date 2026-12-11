@@ -77,6 +77,7 @@ func (h *Handlers) ArtifactRouteConfig() transport.Config {
 			return h.Eng.SaveRunArtifact(runID, name, content, ifMatch, actor)
 		},
 		Actor: h.auditActorFromContext, ServeFile: h.serveArtifactFile,
+		RunWrite: h.WorkflowRunWriteAccess, ArtifactWrite: h.workflowArtifactWriteAccess,
 		Page:     parsePage,
 		Envelope: paginatedResponse, Attachment: contentDispositionAttachment,
 		WriteError: writeError, WriteErrorStatus: writeErrorStatus,

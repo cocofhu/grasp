@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
@@ -244,7 +245,7 @@ func (h *Handlers) GetRun(c *gin.Context) {
 		writeError(c, errRunNotFound)
 		return
 	}
-	c.JSON(http.StatusOK, h.runDetailDTO(run))
+	c.JSON(http.StatusOK, h.runDetailForCaller(c, run))
 }
 
 func (h *Handlers) CancelRun(c *gin.Context) {
@@ -361,7 +362,13 @@ func (h *Handlers) SetRunKeepAlive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Sbx.SetRunKeepAlive(runID, on); err != nil {
+	var err error
+	if access, ok := workflowchat.From(c); ok && access.Run.SessionID != "" {
+		_, err = h.Solo.SetKeepAlive(c.Request.Context(), access.Run.SessionID, access.Owner, on)
+	} else {
+		err = h.Sbx.SetRunKeepAlive(runID, on)
+	}
+	if err != nil {
 		writeError(c, err)
 		return
 	}

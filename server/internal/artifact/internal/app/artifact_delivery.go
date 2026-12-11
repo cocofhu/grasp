@@ -35,6 +35,7 @@ type ArtifactDeliveryService struct {
 	commit      api.DeliveryCommitter
 	Arts        *ArtifactService
 	OpenSource  func(context.Context, string, string, string) (io.ReadCloser, string, error)
+	FileScope   func(context.Context, string, string) (context.Context, error)
 	CurrentTurn func(string, string) (ArtifactTurn, error)
 	Published   func(string, string, ArtifactTurn, models.ArtifactAttachment)
 }
@@ -57,6 +58,13 @@ func (s *ArtifactDeliveryService) Import(ctx context.Context, runID, nodeID, pat
 	}
 	if name == "" {
 		name = filepath.Base(path)
+	}
+	if s.FileScope != nil {
+		scoped, err := s.FileScope(ctx, runID, nodeID)
+		if err != nil {
+			return models.ArtifactAttachment{}, err
+		}
+		ctx = scoped
 	}
 	r, session, err := s.OpenSource(ctx, runID, nodeID, path)
 	if err != nil {

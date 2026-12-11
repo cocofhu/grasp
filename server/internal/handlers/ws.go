@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/pagebridge"
@@ -82,8 +83,10 @@ func (h *Handlers) RunEvents(c *gin.Context) {
 	defer unsub()
 
 	// Send a snapshot of the current run on connect.
+	legacyControls := true
 	if run, ok := h.Runs.Get(runID); ok {
-		if b, err := json.Marshal(gin.H{"type": "snapshot", "run": h.runDetailDTO(run)}); err == nil {
+		legacyControls = run.ExecutionVersion != models.RunExecutionSession
+		if b, err := json.Marshal(gin.H{"type": "snapshot", "run": h.runDetailForCaller(c, run)}); err == nil {
 			_ = w.write(b)
 		}
 	}
@@ -103,18 +106,14 @@ func (h *Handlers) RunEvents(c *gin.Context) {
 
 	// Reader pump: detect disconnect + handle review control frames.
 	readerLanguage := requestLanguage(c)
+	var controls func([]byte)
+	if legacyControls {
+		controls = func(data []byte) { h.handleRunWSControl(readerLanguage, runID, owner, data, w.write) }
+	}
 	readDone := make(chan struct{})
 	go func() {
 		defer close(readDone)
-		for {
-			_, data, err := conn.ReadMessage()
-			if err != nil {
-				_ = conn.Close()
-				return
-			}
-			_ = conn.SetReadDeadline(time.Now().Add(eventPongWait))
-			h.handleRunWSControl(readerLanguage, runID, owner, data, w.write)
-		}
+		workflowchat.ReadRunControls(conn, eventPongWait, controls)
 	}()
 
 	for {

@@ -12,6 +12,7 @@ import (
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/handlers/internal/runview"
 	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/workspace"
@@ -39,47 +40,6 @@ func effectiveRunDuration(r models.Run) int {
 	return r.DurationSec
 }
 
-// graphNodesDTO shapes a graph's nodes for the frontend canvas. Global
-// variables are injected into the input node config so the inspector / output
-// panels render them. Shared by the workflow editor and the run detail view so
-// a run renders against the exact graph snapshot it executed.
-//
-// A run snapshot includes the Agent's effective language, including the
-// default for runs stored before language snapshots were introduced.
-func graphNodesDTO(g models.Graph, runSnapshot bool) []gin.H {
-	nodes := make([]gin.H, 0, len(g.Nodes))
-	for _, n := range g.Nodes {
-		cfg := map[string]any{}
-		for k, v := range n.Config {
-			cfg[k] = v
-		}
-		if n.Type == models.NodeTypeInput && len(g.Variables) > 0 {
-			cfg["variables"] = g.Variables
-		}
-		node := gin.H{
-			"id": n.ID, "type": n.Type, "label": n.Label,
-			"position": n.Position, "config": cfg, "checkpoint": n.Checkpoint,
-		}
-		if n.Caps != nil {
-			node["caps"] = n.Caps
-		}
-		if runSnapshot && n.Type == models.NodeTypeAgent {
-			node["language"] = n.EffectiveLanguage()
-		}
-		nodes = append(nodes, node)
-	}
-	return nodes
-}
-
-// graphEdgesDTO is the run graph's transitions. Nil is an empty list so
-// inbox-context always carries an array, including when the graph has none.
-func graphEdgesDTO(g models.Graph) []models.Edge {
-	if len(g.Edges) == 0 {
-		return []models.Edge{}
-	}
-	return g.Edges
-}
-
 // workflowDTO shapes a workflow for the frontend. nodes/edges stay the latest
 // saved head so the editor is unchanged. When published is the row for
 // wf.PublishedVersion, publishedSnapshot carries that version's name,
@@ -92,32 +52,18 @@ func workflowDTO(wf workflowapi.Definition, published ...*workflowapi.Version) g
 		"needsRepo":  wf.NeedsRepo,
 		"showOnHome": wf.ShowOnHome,
 		"updatedAt":  wf.UpdatedAt, "lastRunAt": wf.LastRunAt,
-		"nodes": graphNodesDTO(wf.Graph, false), "edges": wf.Graph.Edges, "variables": wf.Graph.Variables,
+		"nodes": runview.GraphNodes(wf.Graph, false), "edges": wf.Graph.Edges, "variables": wf.Graph.Variables,
 		"language": wf.Graph.Language,
 	}
-	if snap := publishedSnapshotDTO(wf, published); snap != nil {
+	if snap := runview.PublishedSnapshot(wf, published); snap != nil {
 		out["publishedSnapshot"] = snap
 	}
 	return out
 }
 
-func publishedSnapshotDTO(wf workflowapi.Definition, published []*workflowapi.Version) gin.H {
-	if wf.PublishedVersion <= 0 || len(published) == 0 || published[0] == nil {
-		return nil
-	}
-	snap := published[0]
-	if snap.Version != wf.PublishedVersion {
-		return nil
-	}
-	return gin.H{
-		"version": snap.Version, "name": snap.Name, "description": snap.Description,
-		"nodes": graphNodesDTO(snap.Graph, false), "edges": snap.Graph.Edges, "language": snap.Graph.Language,
-	}
-}
-
 func graphDTO(g models.Graph) gin.H {
 	return gin.H{
-		"nodes": graphNodesDTO(g, false), "edges": g.Edges, "variables": g.Variables, "language": g.Language,
+		"nodes": runview.GraphNodes(g, false), "edges": g.Edges, "variables": g.Variables, "language": g.Language,
 	}
 }
 
@@ -136,19 +82,6 @@ func artifactMetaDTO(a api.Artifact) gin.H {
 	}
 	if !a.UpdatedAt.IsZero() {
 		out["updatedAt"] = a.UpdatedAt
-	}
-	return out
-}
-
-// cloneOutputs copies a node execution's output map, including conclusion
-// JSON snapshots. Nil stays nil so clients can tell "no outputs" from {}.
-func cloneOutputs(outputs map[string]any) map[string]any {
-	if outputs == nil {
-		return nil
-	}
-	out := make(map[string]any, len(outputs))
-	for k, v := range outputs {
-		out[k] = v
 	}
 	return out
 }
@@ -270,50 +203,7 @@ func runSummaryDTO(r models.Run, currentNodeLabel string) gin.H {
 // artifacts, vars, trace, git) in the frontend's Run shape.
 func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 	states := h.Runs.States(r.ID)
-	// nodeRuns holds each node's LATEST execution (canvas status / default view);
-	// nodeExecutions holds the full per-node execution history (oldest→newest)
-	// so the UI can offer a "第 N 次执行" switch and every past run's output,
-	// events, and duration stay traceable after loop-backs / gate revises.
-	nodeRuns := gin.H{}
-	nodeExecutions := map[string][]gin.H{}
-	var git gin.H
-	for _, s := range states {
-		nr := gin.H{
-			"nodeId": s.NodeID, "iteration": s.Iteration, "status": s.Status, "outputMd": s.OutputMd,
-			// Keep each execution's *_json conclusion snapshots. The product
-			// store has one live row per name and no iteration, so the panel
-			// can only show the right visit when this payload still carries
-			// that visit's JSON. Log events stay free of those bodies.
-			"outputs": cloneOutputs(s.Outputs), "varsSnapshot": s.VarsSnapshot, "events": previewPromptEvents(s.Events), "mcpCalls": s.McpCalls, "durationSec": s.DurationSec,
-			"mode": stateRunMode(s),
-		}
-		if s.TakenOverAt != nil {
-			nr["takenOverAt"] = s.TakenOverAt
-		}
-		if len(s.Files) > 0 {
-			nr["files"] = s.Files
-		}
-		// Nullable usage: omit when nil so clients treat missing as "—" (not 0).
-		if s.Usage != nil {
-			nr["usage"] = s.Usage
-		}
-		if s.Execution != nil {
-			nr["execution"] = s.Execution
-		}
-		if s.Error != "" {
-			nr["error"] = s.Error
-		}
-		if s.StartedAt != nil {
-			nr["startedAt"] = *s.StartedAt
-		}
-		nodeRuns[s.NodeID] = nr // states are ordered, so the last row wins = latest
-		nodeExecutions[s.NodeID] = append(nodeExecutions[s.NodeID], nr)
-		if s.Outputs != nil {
-			if sha, ok := s.Outputs["pushed_sha"]; ok {
-				git = gin.H{"pushed": true, "pushedSha": sha, "branch": s.Outputs["branch"], "mrUrl": s.Outputs["mr_url"]}
-			}
-		}
-	}
+	nodeRuns, nodeExecutions, git := runview.Visits(states, previewPromptEvents)
 
 	// vars
 	vars := make([]gin.H, 0)
@@ -343,7 +233,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		// The graph snapshot this run executed (pinned at start). The run detail
 		// canvas renders against this rather than the live workflow definition,
 		// so details survive the workflow being edited, re-published, or deleted.
-		"nodes": graphNodesDTO(r.Graph, true), "edges": r.Graph.Edges,
+		"nodes": runview.GraphNodes(r.Graph, true), "edges": r.Graph.Edges,
 	}
 	if git != nil {
 		out["git"] = git
@@ -425,12 +315,4 @@ func maskedWorkflowDefaults(d *models.WorkflowDefaults) *models.WorkflowDefaults
 	cp := *d
 	cp.Variables = workspace.MaskedWorkspaceVars(d.Variables)
 	return &cp
-}
-
-// stateRunMode is the visit's auto|manual mode ("" on old rows = auto).
-func stateRunMode(s models.StateRun) models.NodeMode {
-	if s.IsManual() {
-		return models.NodeModeManual
-	}
-	return models.NodeModeAuto
 }

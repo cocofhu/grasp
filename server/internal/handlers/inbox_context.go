@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/handlers/internal/runview"
 	"github.com/cocofhu/grasp/internal/inbox"
 	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
@@ -77,7 +78,7 @@ func (h *Handlers) inboxContextGate(c *gin.Context, runID, gateNodeID string, it
 	out := inboxhttpapi.GateContext{
 		Type: models.InboxItemTypeGate,
 		NodeContext: inboxhttpapi.NodeContext{
-			Nodes: graphNodesDTO(run.Graph, true), Edges: graphEdgesDTO(run.Graph),
+			Nodes: runview.GraphNodes(run.Graph, true), Edges: runview.GraphEdges(run.Graph),
 			Artifacts: inboxArtifactsDTO(arts), NodeExecutions: slimExecs,
 			NodeRuns: h.Inbox.NodeStatuses(runID),
 		},
@@ -119,7 +120,7 @@ func (h *Handlers) inboxContextStarting(c *gin.Context, run models.Run, nodeID s
 	c.JSON(http.StatusOK, inboxhttpapi.ClarifyContext{
 		Type: models.InboxItemTypeClarify, Status: run.Status, Clarify: clarify,
 		NodeContext: inboxhttpapi.NodeContext{
-			Nodes: graphNodesDTO(run.Graph, true), Edges: graphEdgesDTO(run.Graph),
+			Nodes: runview.GraphNodes(run.Graph, true), Edges: runview.GraphEdges(run.Graph),
 			Artifacts: []gin.H{}, NodeExecutions: map[string][]map[string]any{},
 			NodeRuns: h.Inbox.NodeStatuses(run.ID),
 		},
@@ -151,7 +152,7 @@ func (h *Handlers) inboxContextClarify(c *gin.Context, runID, nodeID string, ite
 	out := inboxhttpapi.ClarifyContext{
 		Type: models.InboxItemTypeClarify, Status: run.Status, Clarify: clarify,
 		NodeContext: inboxhttpapi.NodeContext{
-			Nodes: graphNodesDTO(run.Graph, true), Edges: graphEdgesDTO(run.Graph),
+			Nodes: runview.GraphNodes(run.Graph, true), Edges: runview.GraphEdges(run.Graph),
 			Artifacts: inboxArtifactsDTO(arts), NodeExecutions: slimExecs,
 			NodeRuns: h.Inbox.NodeStatuses(runID),
 		},

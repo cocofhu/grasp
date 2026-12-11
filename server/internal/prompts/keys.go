@@ -82,6 +82,7 @@ const (
 	SessionFlowResumeAgent      Key = "engine.session_resume_agent"
 	SessionFlowRollback         Key = "engine.session_rollback"
 	SessionFlowVisitChanged     Key = "engine.session_visit_changed"
+	SessionFlowDeleteWithRun    Key = "engine.session_delete_with_run"
 	EnginePageSession           Key = "engine.page_session"
 	EnginePreviewIssueImages    Key = "engine.preview_issue_images"
 	EnginePreviewIssueSelected  Key = "engine.preview_issue_selected"

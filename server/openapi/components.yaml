@@ -6396,6 +6396,19 @@ schemas:
     properties:
       id:
         type: string
+      workflowSession:
+        type: object
+        description: Session execution binding and the signed-in member's permissions. Omitted on legacy runs.
+        required: [canWrite]
+        properties:
+          id:
+            type: string
+            description: Session ID, available after the session is opened.
+          canWrite:
+            type: boolean
+          confirmNodeId:
+            type: string
+            description: Current node that the member may confirm and continue.
       workflowId:
         type: string
       workflowName:
