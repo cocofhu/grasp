@@ -655,6 +655,12 @@ func (e *Engine) transcriptHasChoiceAfterLatestAsk(runID, nodeID string) bool {
 
 // RemoveQueuedItem drops one waiting (not active) item by id and broadcasts queue_state.
 func (e *Engine) RemoveQueuedItem(runID, producerID, itemID string) error {
+	if q, owned, err := e.sessionQueue(context.Background(), runID, producerID); owned {
+		if err != nil {
+			return err
+		}
+		return q.RemoveQueued(itemID)
+	}
 	return e.removeLaneQueuedItem(runID, producerID, "", itemID)
 }
 
@@ -673,6 +679,12 @@ func (e *Engine) removeLaneQueuedItem(runID, producerID, lane, itemID string) er
 // the running turn takes it when the agent supports that, otherwise the turn
 // is interrupted and the item runs next.
 func (e *Engine) SteerQueuedItem(ctx context.Context, runID, producerID, itemID string) (chatsession.SteerOutcome, error) {
+	if q, owned, err := e.sessionQueue(ctx, runID, producerID); owned {
+		if err != nil {
+			return chatsession.SteerOutcomeUnset, err
+		}
+		return q.SteerQueued(ctx, itemID)
+	}
 	return e.steerLaneQueuedItem(ctx, runID, producerID, "", itemID)
 }
 
@@ -691,6 +703,12 @@ func (e *Engine) steerLaneQueuedItem(ctx context.Context, runID, producerID, lan
 
 // ReorderQueuedItems sets the waiting FIFO to itemIDs order (must match exactly).
 func (e *Engine) ReorderQueuedItems(runID, producerID string, itemIDs []string) error {
+	if q, owned, err := e.sessionQueue(context.Background(), runID, producerID); owned {
+		if err != nil {
+			return err
+		}
+		return q.ReorderQueued(itemIDs)
+	}
 	return e.reorderLaneQueuedItems(runID, producerID, "", itemIDs)
 }
 
@@ -730,6 +748,13 @@ func (e *Engine) CancelPreviewShareTurn(runID, nodeID, turnID string) bool {
 // cancelReactSession aborts the active turn. When clearQueue is true (review),
 // pending items are dropped; when false (clarify), they remain and the pump continues.
 func (e *Engine) cancelReactSession(runID, producerID string, clearQueue bool) error {
+	ctx := context.Background()
+	if q, owned, err := e.sessionQueue(ctx, runID, producerID); owned {
+		if err != nil {
+			return err
+		}
+		return q.CancelTurn(ctx, clearQueue)
+	}
 	return e.cancelLaneSession(runID, producerID, "", clearQueue)
 }
 

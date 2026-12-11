@@ -77,39 +77,6 @@ const (
 	outputSourceKindUnknown  outputSourceKind = "unknown"
 )
 
-// guardFunction identifies callable functions in a workflow guard expression.
-//
-//grasp:enum
-type guardFunction string
-
-const (
-	guardFunctionExists   guardFunction = "exists"
-	guardFunctionArtifact guardFunction = "artifact"
-	guardFunctionJSON     guardFunction = "json"
-)
-
-// guardKeyword identifies a boolean or default in the workflow guard grammar.
-//
-//grasp:enum
-type guardKeyword string
-
-const (
-	guardKeywordTrue    guardKeyword = "true"
-	guardKeywordFalse   guardKeyword = "false"
-	guardKeywordDefault guardKeyword = "default"
-)
-
-// guardReferencePart identifies reserved path components in a guard reference.
-//
-//grasp:enum
-type guardReferencePart string
-
-const (
-	guardReferencePartVars    guardReferencePart = "vars"
-	guardReferencePartNodes   guardReferencePart = "nodes"
-	guardReferencePartOutputs guardReferencePart = "outputs"
-)
-
 // guardCertaintyValue distinguishes true, false, and undecidable guard evaluations.
 //
 //grasp:enum

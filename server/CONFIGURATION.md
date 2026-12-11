@@ -24,6 +24,7 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_DB_DSN` | `database.dsn` | string | `Not set` | Sensitive | MySQL or PostgreSQL connection string |
 | `GRASP_PROFILES_ROOT` | `engine.profiles_root` | path | `data/profiles` | Public | Agent profile root |
 | `GRASP_NODE_AUTO_RETRY` | `engine.node_auto_retry_max` | integer | `3` | Public | Node automatic retry limit |
+| `GRASP_SESSION_RUNS` | `engine.session_runs` | boolean | `false` | Public | Use session execution for compatible new runs |
 | `GRASP_SANDBOX_IMAGE` | `sandbox.image` | image | `Not set` | Public | Deprecated and ignored (including sandbox.images.* and GRASP_SANDBOX_IMAGE_*): sandbox-gateway owns the image (docker/kubernetes image or profiles, E2B defaultTemplate or templates); Grasp reads it from GET /api/v1/capabilities |
 | `GRASP_SANDBOX_GATEWAY_URL` | `sandbox.gateway_url` | URL | `http://127.0.0.1:8899` | Public | sandbox-gateway control-plane URL |
 | `GRASP_SANDBOX_GATEWAY_API_KEY` | `sandbox.gateway_api_key` | string | `Not set` | Sensitive | Gateway bearer token |

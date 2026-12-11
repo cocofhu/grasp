@@ -30,7 +30,7 @@ func (s workflowSessions) Open(ctx context.Context, in engineapi.SessionSpec) (e
 	if err != nil {
 		return nil, err
 	}
-	return workflowSession{workflowSessions: s, id: id, userID: in.UserID}, nil
+	return workflowSession{workflowSessions: s, id: id, userID: in.UserID, runID: in.RunID}, nil
 }
 
 func (s workflowSessions) Get(_ context.Context, id string) (engineapi.Session, error) {
@@ -38,15 +38,16 @@ func (s workflowSessions) Get(_ context.Context, id string) (engineapi.Session, 
 	if err != nil {
 		return nil, err
 	}
-	return workflowSession{workflowSessions: s, id: id, userID: row.UserID}, nil
+	return workflowSession{workflowSessions: s, id: id, userID: row.UserID, runID: *row.RunID}, nil
 }
 
 type workflowSession struct {
 	workflowSessions
-	id, userID string
+	id, userID, runID string
 }
 
 var _ engineapi.Session = workflowSession{}
+var _ engineapi.QueueSession = workflowSession{}
 
 func (s workflowSession) ID() string {
 	return s.id
@@ -79,7 +80,13 @@ func (s workflowSession) Result(ctx context.Context, turnID string) (*engineapi.
 	for _, revision := range revisions {
 		result.Artifacts = append(result.Artifacts, engineapi.ArtifactRevision(revision))
 		if revision.Name == mcp.NodeOutcomeArtifactName {
-			result.Completion = s.completion(revision)
+			body, found, err := s.ReadArtifact(ctx, engineapi.ArtifactRevision(revision))
+			if err != nil {
+				return nil, err
+			}
+			if found {
+				result.Completion = json.RawMessage(body)
+			}
 		}
 	}
 	return result, nil
@@ -96,16 +103,19 @@ func workflowTurnReply(result *models.WorkflowTurnResult) *engineapi.TurnReply {
 	}
 }
 
-func (s workflowSession) completion(revision artifactapi.WorkflowRevision) json.RawMessage {
+func (s workflowSession) ReadArtifact(_ context.Context, revision engineapi.ArtifactRevision) (string, bool, error) {
 	live, ok := s.artifacts.GetByID(revision.ArtifactID)
-	if ok && live.Revision == revision.Revision {
-		return json.RawMessage(live.Content)
+	if !ok || live.RunID != s.runID || live.Name != revision.Name {
+		return "", false, nil
+	}
+	if live.Revision == revision.Revision {
+		return live.Content, true, nil
 	}
 	version, ok := s.artifacts.GetVersion(revision.ArtifactID, revision.Revision)
 	if !ok {
-		return nil
+		return "", false, nil
 	}
-	return json.RawMessage(version.Content)
+	return version.Content, true, nil
 }
 
 func (s workflowSession) Events(ctx context.Context, after int) (<-chan engineapi.Event, func(), error) {
@@ -125,8 +135,39 @@ func (s workflowSession) Cancel(ctx context.Context) error {
 	return s.solo.CancelWorkflow(ctx, s.id)
 }
 
+func (s workflowSession) RemoveQueued(turnID string) error {
+	return s.solo.RemoveQueued(s.id, s.userID, turnID)
+}
+
+func (s workflowSession) ReorderQueued(turnIDs []string) error {
+	return s.solo.ReorderQueued(s.id, s.userID, turnIDs)
+}
+
+func (s workflowSession) SteerQueued(ctx context.Context, turnID string) (engineapi.SteerOutcome, error) {
+	return s.solo.SteerQueued(ctx, s.id, s.userID, turnID)
+}
+
+func (s workflowSession) CancelTurn(ctx context.Context, clearQueue bool) error {
+	return s.solo.CancelWorkflowTurn(ctx, s.id, clearQueue)
+}
+
 func (s workflowSession) Close(ctx context.Context) error {
 	return s.solo.CloseWorkflow(ctx, s.id)
+}
+
+func (s workflowSession) Reopen(ctx context.Context) error {
+	row, err := s.solo.RequireWorkflowSession(s.id)
+	if err != nil {
+		return err
+	}
+	switch row.Status {
+	case models.SoloStatusClosed, models.SoloStatusError:
+		_, err = s.solo.Restart(ctx, s.id, s.userID)
+	case models.SoloStatusStopped:
+		_, err = s.solo.Resume(ctx, s.id, s.userID)
+	default:
+	}
+	return err
 }
 
 // workflowArtifactWriter stamps the MCP write using the active receipt. Human
@@ -162,11 +203,28 @@ func (w *workflowArtifactWriter) Save(ctx context.Context, runID, nodeID, name, 
 	return w.Service.Save(ctx, runID, nodeID, name, kind, content)
 }
 
-type workflowMCP struct{ *mcp.Host }
+type workflowMCP struct {
+	*mcp.Host
+	completion func(context.Context, string) (bool, bool, error)
+	sessions   *solo.Records
+}
 
-func (m workflowMCP) BeginWorkflowTurn(runID, nodeID string, caps *models.AgentCapabilities, language lang.Tag) {
+func (m workflowMCP) BeginWorkflowTurn(runID, nodeID string, caps *models.AgentCapabilities, language lang.Tag, allowCompletion bool) {
 	// Reset the in-memory mark before a new delivery without touching the
 	// earlier turn's committed artifact revision.
 	m.TakeOutcome(runID, nodeID)
 	m.SetActiveNode(runID, nodeID, caps, language)
+	m.SetOutcomeAllowed(runID, allowCompletion)
+}
+
+func (m workflowMCP) EndWorkflowTurn(runID string) { m.SetOutcomeAllowed(runID, false) }
+
+func (m workflowMCP) OutcomePermission(runID string) (allowed, owned bool) {
+	ctx := context.Background()
+	allowed, active, err := m.completion(ctx, runID)
+	if err != nil || active {
+		return err == nil && allowed, true
+	}
+	row, err := m.sessions.WorkflowSession(ctx, runID)
+	return false, err != nil || row != nil
 }

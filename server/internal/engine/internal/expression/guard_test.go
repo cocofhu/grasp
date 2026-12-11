@@ -1,4 +1,4 @@
-package engine
+package expression
 
 import "testing"
 
@@ -40,15 +40,15 @@ func TestGuardPasses(t *testing.T) {
 		{"vars.attempt > 9 || action == 'approve'", true},
 	}
 	for _, c := range cases {
-		if got := guardPasses(c.expr, ctx); got != c.want {
-			t.Errorf("guardPasses(%q) = %v, want %v", c.expr, got, c.want)
+		if got := GuardPasses(c.expr, ctx); got != c.want {
+			t.Errorf("GuardPasses(%q) = %v, want %v", c.expr, got, c.want)
 		}
 	}
 }
 
 func TestArithmeticExpr(t *testing.T) {
 	ctx := ctxFixture()
-	v, err := evalExpr("vars.attempt + 1", ctx)
+	v, err := Eval("vars.attempt + 1", ctx)
 	if err != nil {
 		t.Fatalf("eval err: %v", err)
 	}
@@ -78,24 +78,24 @@ func TestGuardExpressionBranches(t *testing.T) {
 		{"vars.attempt <= 2", true},
 	}
 	for _, c := range cases {
-		if got := guardPasses(c.expr, ctx); got != c.want {
-			t.Errorf("guardPasses(%q) = %v, want %v", c.expr, got, c.want)
+		if got := GuardPasses(c.expr, ctx); got != c.want {
+			t.Errorf("GuardPasses(%q) = %v, want %v", c.expr, got, c.want)
 		}
 	}
 }
 
 func TestEvalExprErrors(t *testing.T) {
 	ctx := ctxFixture()
-	if _, err := evalExpr("1 +", ctx); err == nil {
+	if _, err := Eval("1 +", ctx); err == nil {
 		t.Error("expected parse error for dangling operator")
 	}
-	if _, err := evalExpr("unknownfn(1)", ctx); err == nil {
+	if _, err := Eval("unknownfn(1)", ctx); err == nil {
 		t.Error("expected unknown function error")
 	}
-	if _, err := evalExpr("(1", ctx); err == nil {
+	if _, err := Eval("(1", ctx); err == nil {
 		t.Error("expected unbalanced paren error")
 	}
-	if _, err := evalExpr("'a' + 1", ctx); err == nil {
+	if _, err := Eval("'a' + 1", ctx); err == nil {
 		t.Error("expected non-numeric arithmetic error")
 	}
 }
@@ -126,20 +126,20 @@ func TestParseCallEdgeCases(t *testing.T) {
 		{`artifact("missing.json") == ''`, true}, // absent -> ""
 	}
 	for _, c := range cases {
-		if got := guardPasses(c.expr, ctx); got != c.want {
-			t.Errorf("guardPasses(%q) = %v want %v", c.expr, got, c.want)
+		if got := GuardPasses(c.expr, ctx); got != c.want {
+			t.Errorf("GuardPasses(%q) = %v want %v", c.expr, got, c.want)
 		}
 	}
 
 	// Artifact-less context: exists/artifact/json degrade to false/empty/nil.
 	noArt := EvalContext{Vars: map[string]any{}}
-	if guardPasses(`exists("x")`, noArt) {
+	if GuardPasses(`exists("x")`, noArt) {
 		t.Error("exists with nil Artifact should be false")
 	}
-	if guardPasses(`artifact("x") != ''`, noArt) {
+	if GuardPasses(`artifact("x") != ''`, noArt) {
 		t.Error("artifact with nil Artifact should be empty")
 	}
-	if guardPasses(`json("x").a == 1`, noArt) {
+	if GuardPasses(`json("x").a == 1`, noArt) {
 		t.Error("json with nil Artifact should be nil")
 	}
 }

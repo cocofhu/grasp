@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/artifact"
@@ -10,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo"
+	"github.com/cocofhu/grasp/internal/soloflow"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
@@ -40,7 +42,7 @@ func TestWorkflowSessionResultQueriesExactArtifactVersions(t *testing.T) {
 		startReviewReceipt(t, turns, chatsession.WorkflowReceipt{
 			ID: id, SessionID: sessionID, RunID: runID, StateRunID: uint(i + 1), NodeID: "review",
 		})
-		host.BeginWorkflowTurn(runID, "review", nil, "")
+		host.BeginWorkflowTurn(runID, "review", nil, "", false)
 		if i == 0 {
 			if _, err := writer.Save(ctx, runID, "review", "test_result.json", "json", `{"passed":1}`); err != nil {
 				t.Fatal(err)
@@ -59,6 +61,58 @@ func TestWorkflowSessionResultQueriesExactArtifactVersions(t *testing.T) {
 	}
 	if _, err := writer.Save(ctx, runID, "review", "test_result.json", "json", "{}"); err == nil {
 		t.Fatal("a later write without an active receipt was accepted")
+	}
+}
+
+func TestWorkflowCompletionToolFollowsThePersistedConfirmPermission(t *testing.T) {
+	db := persistenceDB(t)
+	if err := db.AutoMigrate(&models.WorkflowTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	runID := "workflow-confirm"
+	const sessionID = "workflow-session"
+	if err := db.Create(&models.SoloSession{ID: sessionID, RunID: &runID, UserID: "alice"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	artifacts := artifact.NewLegacyService(db)
+	receipts := chatsession.NewWorkflowTurns(db)
+	rows := solo.NewRecords(db)
+	writer := &workflowArtifactWriter{Service: artifact.APIOf(artifacts), active: receipts.ActiveScope, sessions: rows}
+	host := mcp.NewHost(mcp.NewArtifactStore(writer))
+	writer.host = host
+	host.AddScopeSource(func(id string) (string, bool, bool) { return "review-token", id == runID, id == runID })
+	tools := workflowMCP{Host: host, completion: soloflow.WorkflowCompletionPermission(db), sessions: rows}
+	host.SetOutcomePermissionSource(tools.OutcomePermission)
+	host.SetActiveNode(runID, "review", &models.AgentCapabilities{Interaction: models.InteractionClarify}, "")
+
+	normal := chatsession.WorkflowReceipt{
+		ID: "clarify-prompt", SessionID: sessionID, RunID: runID, StateRunID: 1, NodeID: "review", Payload: []byte(`{}`),
+	}
+	startReviewReceipt(t, receipts, normal)
+	host.SetOutcomeAllowed(runID, true)
+	assertWorkflowCompletionListed(t, host, runID, false)
+	if err := receipts.Settle(t.Context(), sessionID, normal.ID, models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
+		t.Fatal(err)
+	}
+	confirmation := normal
+	confirmation.ID = "clarify-confirm"
+	confirmation.Payload = []byte(`{"AllowCompletion":true}`)
+	startReviewReceipt(t, receipts, confirmation)
+	host.SetOutcomeAllowed(runID, false)
+	assertWorkflowCompletionListed(t, host, runID, true)
+	finishReviewThroughMCP(t, host, writer, runID)
+	if err := receipts.Settle(t.Context(), sessionID, confirmation.ID, models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
+		t.Fatal(err)
+	}
+	host.SetOutcomeAllowed(runID, true)
+	assertWorkflowCompletionListed(t, host, runID, false)
+}
+
+func assertWorkflowCompletionListed(t *testing.T, host *mcp.Host, runID string, want bool) {
+	t.Helper()
+	status, response := host.ServeRPC(runID, "review-token", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	if got := strings.Contains(string(response), `"name":"node_complete"`); status != 200 || got != want {
+		t.Fatalf("tools/list HTTP %d, node_complete = %t, want %t", status, got, want)
 	}
 }
 

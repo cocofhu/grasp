@@ -113,6 +113,33 @@ func TestWorkflowSessionRestoresDeferredQueueOnceAfterResume(t *testing.T) {
 	}
 }
 
+func TestWorkflowMessageWakesTheIdleResident(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	solo, residents, gateway, db := newSoloFixture(t, port, 3)
+	chat := newGateChat(false)
+	solo.SetChatterForTest(chat)
+	row := openReadyWorkflow(t, solo, "workflow-idle-wake")
+	box, err := residents.Get(row.SandboxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway.SetStatus(box.Name, "stopped")
+	input := workflowMessage(row, "after-idle-pause")
+	turn := submitWorkflowTestTurn(t, solo, row.ID, input)
+	saved := waitForWorkflowStatus(t, solo, row.ID, turn, models.WorkflowTurnSucceeded)
+	if saved.Scope().StateRunID != input.StateRunID || chat.count() != 1 {
+		t.Fatalf("recovered receipt: %+v, deliveries: %d", saved.Scope(), chat.count())
+	}
+	if state := residents.Manager().Status(t.Context(), box.Name); state != "running" {
+		t.Fatalf("original resident did not wake: %s", state)
+	}
+	var count int64
+	if err := db.Model(&models.Sandbox{}).Where("run_id = ?", *row.RunID).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("resident count after wake: %d, %v", count, err)
+	}
+}
+
 func TestWorkflowSessionCancelsDeferredQueueWithoutDeliveringIt(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()

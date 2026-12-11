@@ -37,6 +37,9 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 	if block := s.renderReferenceBlock(l, refs); block != "" {
 		prompt = block + "\n\n" + prompt
 	}
+	if q.Instruction != "" {
+		prompt = q.Instruction + "\n\n" + prompt
+	}
 	in := soloflow.TurnInput{Images: q.Images}
 	if q.Command.Name == chatcmd.Skill {
 		configRoot, err := s.skillConfigRoot(prep)

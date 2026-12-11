@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/gin-gonic/gin"
@@ -81,26 +82,6 @@ func (h *Handlers) firstMessage(c *gin.Context, workflowID string, b *firstMessa
 	return msg, true
 }
 
-func launchChoiceFromBody(b startRunBody) engine.LaunchChoice {
-	if b.LaunchConfigurationID == nil && b.LaunchModelID == nil && b.LaunchReasoningEffort == nil && b.LaunchServiceTier == nil {
-		return engine.LaunchChoice{Repos: b.Repos}
-	}
-	choice := engine.LaunchChoice{Set: true, Repos: b.Repos}
-	if b.LaunchConfigurationID != nil {
-		choice.ConfigurationID = strings.TrimSpace(*b.LaunchConfigurationID)
-	}
-	if b.LaunchModelID != nil {
-		choice.ModelID = strings.TrimSpace(*b.LaunchModelID)
-	}
-	if b.LaunchReasoningEffort != nil {
-		choice.ReasoningEffort = strings.TrimSpace(*b.LaunchReasoningEffort)
-	}
-	if b.LaunchServiceTier != nil {
-		choice.ServiceTier = strings.TrimSpace(*b.LaunchServiceTier)
-	}
-	return choice
-}
-
 func (h *Handlers) StartRun(c *gin.Context) {
 	var b startRunBody
 	if err := c.ShouldBindJSON(&b); err != nil && !errors.Is(err, io.EOF) {
@@ -117,7 +98,11 @@ func (h *Handlers) StartRun(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	launch := launchChoiceFromBody(b)
+	launch := engine.LaunchModelChoice(b.LaunchConfigurationID, b.LaunchModelID, b.LaunchReasoningEffort, b.LaunchServiceTier)
+	launch.Repos = b.Repos
+	if actor, ok := auth.GetSession(c); ok {
+		launch.Owner = actor.Username
+	}
 	firstMessage, ok := h.firstMessage(c, c.Param("id"), b.FirstMessage)
 	if !ok {
 		return

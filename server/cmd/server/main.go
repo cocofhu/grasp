@@ -511,8 +511,12 @@ func main() {
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
 	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
-	soloSvc.SetWorkflowTools(workflowMCP{Host: host})
+	workflowTools := workflowMCP{Host: host, completion: soloflow.WorkflowCompletionPermission(db), sessions: solo.NewRecords(db)}
+	host.SetOutcomePermissionSource(workflowTools.OutcomePermission)
+	soloSvc.SetWorkflowTools(workflowTools)
 	eng.Sessions = workflowSessions{solo: soloSvc, artifacts: artifactSvc}
+	eng.SessionRecords = runmodule.NewSessionExecution(db)
+	eng.SessionRunsEnabled = func() bool { return config.GetConfig().Engine.SessionRuns }
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Turn capture is bound before the engine dispatches any run.
 	plugins := plugin.NewHost()

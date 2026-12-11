@@ -1,4 +1,4 @@
-package engine
+package expression
 
 import (
 	"encoding/json"
@@ -15,15 +15,15 @@ type EvalContext struct {
 	Artifact func(name string) (string, bool)
 }
 
-// guardPasses reports whether a transition guard is satisfied. Empty guards
+// GuardPasses reports whether a transition guard is satisfied. Empty guards
 // and the literal "default" always pass; expressions that cannot be parsed
 // or resolved evaluate to false (fail-closed routing).
-func guardPasses(when string, ctx EvalContext) bool {
+func GuardPasses(when string, ctx EvalContext) bool {
 	w := strings.TrimSpace(when)
-	if w == "" || w == string(guardKeywordDefault) {
+	if w == "" || w == string(KeywordDefault) {
 		return true
 	}
-	v, err := evalExpr(w, ctx)
+	v, err := Eval(w, ctx)
 	if err != nil {
 		return false
 	}
@@ -39,7 +39,7 @@ func truthy(v any) bool {
 	case int:
 		return n != 0
 	case string:
-		return n != "" && n != string(guardKeywordFalse)
+		return n != "" && n != string(KeywordFalse)
 	case nil:
 		return false
 	default:
@@ -57,7 +57,7 @@ func truthy(v any) bool {
 //   unary:= primary
 //   primary := number | string | bool | func | ref | '(' or ')'
 
-func evalExpr(s string, ctx EvalContext) (any, error) {
+func Eval(s string, ctx EvalContext) (any, error) {
 	p := &parser{toks: tokenize(s), ctx: ctx}
 	v, err := p.parseOr()
 	if err != nil {
@@ -338,9 +338,9 @@ func (p *parser) parseCall(name string) (any, error) {
 func (p *parser) resolveRef(ref string) (any, error) {
 	parts := strings.Split(ref, ".")
 	switch parts[0] {
-	case string(guardKeywordTrue):
+	case string(KeywordTrue):
 		return true, nil
-	case string(guardKeywordFalse):
+	case string(KeywordFalse):
 		return false, nil
 	case string(guardReferencePartVars):
 		if len(parts) >= 2 {

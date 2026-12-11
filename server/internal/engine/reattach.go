@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -36,8 +38,10 @@ type reattachInfo struct {
 // Queued runs, unfinished human dialogues, and terminal runs are left as they
 // are. Admission still goes through the existing queue.
 func (e *Engine) reconcileInterrupted() {
+	e.reconcileSessionRuns()
 	var running []models.StateRun
-	if err := e.db.Where("status = ?", models.NodeRunStatusRunning).Order("id asc").Find(&running).Error; err != nil {
+	legacy := e.db.Model(&models.Run{}).Select("id").Where("execution_version = ?", models.RunExecutionLegacy)
+	if err := e.db.Where("status = ? AND run_id IN (?)", models.NodeRunStatusRunning, legacy).Order("id asc").Find(&running).Error; err != nil {
 		log.Error().Err(err).Msg("startup reconciliation: query running node states failed")
 	}
 	handled := map[string]bool{}
@@ -83,7 +87,7 @@ func (e *Engine) reconcileInterrupted() {
 	}
 
 	var runs []models.Run
-	if err := e.db.Where("status = ?", models.RunStatusRunning).Find(&runs).Error; err != nil {
+	if err := e.db.Where("status = ? AND execution_version = ?", models.RunStatusRunning, models.RunExecutionLegacy).Find(&runs).Error; err != nil {
 		log.Error().Err(err).Msg("startup reconciliation: query running runs failed")
 	}
 	for i := range runs {
@@ -100,7 +104,7 @@ func (e *Engine) reconcileInterrupted() {
 	}
 
 	var paused []models.Run
-	if err := e.db.Where("status = ?", models.RunStatusWaitingHuman).Find(&paused).Error; err != nil {
+	if err := e.db.Where("status = ? AND execution_version = ?", models.RunStatusWaitingHuman, models.RunExecutionLegacy).Find(&paused).Error; err != nil {
 		log.Error().Err(err).Msg("startup reconciliation: query waiting runs failed")
 	}
 	for i := range paused {
@@ -281,6 +285,7 @@ func (e *Engine) AdoptedSandboxes() map[string]bool {
 // after the sandbox registry and other provider hooks are wired: the driver
 // retires or discards sandboxes through them.
 func (e *Engine) ResumeInterrupted() {
+	go e.recoverSessionCloses(context.Background())
 	e.reattachMu.Lock()
 	pending := e.pendingReattach
 	e.pendingReattach = nil

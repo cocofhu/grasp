@@ -333,6 +333,8 @@ type DatabaseConfig struct {
 }
 
 type EngineConfig struct {
+	// SessionRuns opts compatible new workflow runs into the Solo session executor.
+	SessionRuns bool `yaml:"session_runs"`
 	// ProfilesRoot is where skill profiles (rules) are stored.
 	ProfilesRoot string `yaml:"profiles_root"`
 	// NodeAutoRetryMax caps how many times a node that fails with a transient /
@@ -662,12 +664,7 @@ func applyEnvOverrides(c *Config) {
 	if v := env("GRASP_DB_DSN"); v != "" {
 		c.Database.DSN = v
 	}
-	if v := env("GRASP_PROFILES_ROOT"); v != "" {
-		c.Engine.ProfilesRoot = v
-	}
-	if v := envInt("GRASP_NODE_AUTO_RETRY"); v != 0 {
-		c.Engine.NodeAutoRetryMax = v
-	}
+	applyEngineEnv(&c.Engine)
 	if v := env("GRASP_SANDBOX_GATEWAY_URL"); v != "" {
 		c.Sandbox.GatewayURL = v
 	}
@@ -1047,6 +1044,18 @@ func validateSoloBackup(b SoloBackupConfig) error {
 		}
 	}
 	return nil
+}
+
+func applyEngineEnv(engine *EngineConfig) {
+	if v := env("GRASP_PROFILES_ROOT"); v != "" {
+		engine.ProfilesRoot = v
+	}
+	if v := env("GRASP_SESSION_RUNS"); v != "" {
+		engine.SessionRuns, _ = strconv.ParseBool(v)
+	}
+	if v := envInt("GRASP_NODE_AUTO_RETRY"); v != 0 {
+		engine.NodeAutoRetryMax = v
+	}
 }
 
 func envInt(key string) int {

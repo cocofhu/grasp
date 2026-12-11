@@ -16,12 +16,34 @@ import (
 // request. Set is false when the caller omitted the model. An empty ModelID is
 // the primary model. Nil Repos takes every repository bound to the workflow.
 type LaunchChoice struct {
+	Owner           string
 	Set             bool
 	ConfigurationID string
 	ModelID         string
 	ReasoningEffort string
 	ServiceTier     string
 	Repos           *[]models.RepoChoice
+}
+
+// LaunchModelChoice preserves whether the caller supplied any model setting.
+func LaunchModelChoice(configuration, model, effort, tier *string) LaunchChoice {
+	var choice LaunchChoice
+	settings := []struct {
+		from *string
+		to   *string
+	}{
+		{configuration, &choice.ConfigurationID},
+		{model, &choice.ModelID},
+		{effort, &choice.ReasoningEffort},
+		{tier, &choice.ServiceTier},
+	}
+	for _, setting := range settings {
+		if setting.from != nil {
+			choice.Set = true
+			*setting.to = strings.TrimSpace(*setting.from)
+		}
+	}
+	return choice
 }
 
 // normalizeLaunchModel checks a launch choice against the first clarify

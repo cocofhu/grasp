@@ -1,15 +1,14 @@
-package mcp
+package structured
 
 import (
 	"encoding/json"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	s "github.com/cocofhu/grasp/internal/mcp/structured"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// PlanCoverageOK checks test_result.json plan_coverage against plan.json leaves.
+// PlanCoverageOK checks test_result.json plan_coverage against the planned leaf IDs.
 //
 // Rules (aligned with clarified plan-fit gate):
 //   - no plan / no leaves → pass (fail-open)
@@ -21,8 +20,7 @@ import (
 //   - unknown or duplicate plan_id → fail
 //
 // Distinguishable reason strings help agents repair on exits.fail → implement.
-func PlanCoverageOK(l lang.Tag, testJSON, planJSON string) (bool, string) {
-	leaves := PlanLeafIDs(planJSON)
+func PlanCoverageOK(l lang.Tag, testJSON string, leaves []string) (bool, string) {
 	if len(leaves) == 0 {
 		return true, ""
 	}
@@ -49,7 +47,7 @@ func PlanCoverageOK(l lang.Tag, testJSON, planJSON string) (bool, string) {
 	caseStatus := make(map[string]string, len(doc.Cases))
 	for _, c := range doc.Cases {
 		if name := strings.TrimSpace(c.Name); name != "" {
-			caseStatus[name] = s.NormTestStatus(c.Status)
+			caseStatus[name] = NormTestStatus(c.Status)
 		}
 	}
 	leafSet := make(map[string]struct{}, len(leaves))
@@ -106,7 +104,7 @@ func coverageCasesProblem(l lang.Tag, id string, refs []string, caseStatus map[s
 		if !ok {
 			return prompts.Text(l, prompts.MarkdownCoverageCaseMissing, prompts.Args{"ID": id, "Case": name})
 		}
-		if st != string(s.TestResultStatusPassed) {
+		if st != string(TestResultStatusPassed) {
 			return prompts.Text(l, prompts.MarkdownCoverageCaseFailed, prompts.Args{"ID": id, "Case": name, "Status": st})
 		}
 	}

@@ -3,6 +3,8 @@ package engine
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/engine/internal/expression"
+
 	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -79,9 +81,9 @@ func certainSuccessTarget(g models.Graph, from, handle string) (string, bool) {
 
 func guardCertainty(when string) string {
 	switch strings.TrimSpace(when) {
-	case "", string(guardKeywordDefault), string(guardKeywordTrue):
+	case "", string(expression.KeywordDefault), string(expression.KeywordTrue):
 		return string(guardCertaintyValuePass)
-	case string(guardKeywordFalse):
+	case string(expression.KeywordFalse):
 		return string(guardCertaintyValueFail)
 	default:
 		return string(guardCertaintyValueUnknown)

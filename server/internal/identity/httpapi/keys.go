@@ -62,7 +62,11 @@ func (h KeyHandlers) CreateAPIKey(c *gin.Context) {
 		h.WriteError(c, h.InvalidRequestBody)
 		return
 	}
-	result, err := h.WorkflowKeys.Create(c.Request.Context(), workflowID, body.Name)
+	var creator string
+	if h.Username != nil {
+		creator, _ = h.Username(c)
+	}
+	result, err := h.WorkflowKeys.Create(c.Request.Context(), workflowID, body.Name, creator)
 	if err != nil {
 		if errors.Is(err, keyowner.ErrNotFound) {
 			h.WriteError(c, h.MissingWorkflow)

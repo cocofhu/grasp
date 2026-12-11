@@ -33,6 +33,9 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 				err = saveErr
 			}
 		}
+		if s.workflowTools != nil && q.AllowCompletion {
+			s.workflowTools.EndWorkflowTurn(q.Workflow.RunID)
+		}
 	}()
 	if rowErr := c.activateWorkflowTools(q); rowErr != nil {
 		result.Error = prompts.StoredFailureText(language, rowErr)
@@ -65,11 +68,18 @@ func (c *soloChat) activateWorkflowTools(q *soloTurn) error {
 		return errors.New("workflow session does not own this turn")
 	}
 	if s.workflowTools != nil {
-		agent, ok := s.agents.Get(row.AgentName)
-		if !ok {
-			return agentNotFound(row.AgentName)
+		caps, language := q.WorkflowCaps, q.WorkflowLang
+		if language == "" {
+			language = row.Language()
 		}
-		s.workflowTools.BeginWorkflowTurn(q.Workflow.RunID, q.Workflow.NodeID, agent.Capabilities, row.Language())
+		if caps == nil {
+			agent, ok := s.agents.Get(row.AgentName)
+			if !ok {
+				return agentNotFound(row.AgentName)
+			}
+			caps = agent.Capabilities
+		}
+		s.workflowTools.BeginWorkflowTurn(q.Workflow.RunID, q.Workflow.NodeID, caps, language, q.AllowCompletion)
 	}
 	return nil
 }

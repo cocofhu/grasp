@@ -291,6 +291,15 @@ func (e *Engine) resumeAdmitted(runID, fromNodeID string) bool {
 // execute drives the FSM loop from the given node id. The caller must already
 // hold a concurrency slot (see runAdmitted / resumeAdmitted).
 func (e *Engine) execute(runID, fromNodeID string) {
+	version, err := e.executionVersion(runID)
+	if err != nil {
+		e.requeueRun(runID, fromNodeID)
+		return
+	}
+	if version == models.RunExecutionSession {
+		e.executeSessionRun(runID)
+		return
+	}
 	e.executeFrom(runID, fromNodeID, nil)
 }
 

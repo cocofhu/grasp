@@ -18,7 +18,8 @@ import (
 )
 
 type WorkflowTools interface {
-	BeginWorkflowTurn(string, string, *models.AgentCapabilities, lang.Tag)
+	BeginWorkflowTurn(string, string, *models.AgentCapabilities, lang.Tag, bool)
+	EndWorkflowTurn(string)
 	TakePendingQuestions(string, string) []models.ReactQuestion
 	TakePendingForms(string, string) []models.ReactForm
 }
@@ -137,7 +138,10 @@ func (s *SoloService) SubmitWorkflow(ctx context.Context, id string, in flowapi.
 	}
 	q := &soloTurn{
 		ID: turnID, Text: in.Message.Text, Images: in.Message.Images,
-		References: in.Message.References, Annotations: in.Annotations,
+		Instruction:  in.Instruction,
+		WorkflowCaps: in.Capabilities, WorkflowLang: in.Language,
+		AllowCompletion: in.AllowCompletion,
+		References:      in.Message.References, Annotations: in.Annotations,
 		Workflow: &models.WorkflowTurnScope{RunID: in.RunID, StateRunID: in.StateRunID, NodeID: in.NodeID, TurnID: turnID},
 	}
 	if _, err := s.sendSoloTurn(row, q, nil); err != nil {
@@ -213,6 +217,20 @@ func (s *SoloService) CancelWorkflow(ctx context.Context, id string) error {
 	unlock := s.lockWorkflowSession(*row.RunID)
 	defer unlock()
 	return s.cancelWorkflowSession(ctx, id)
+}
+
+// CancelWorkflowTurn keeps the rest of the workflow queue when requested.
+func (s *SoloService) CancelWorkflowTurn(ctx context.Context, id string, clearQueue bool) error {
+	if clearQueue {
+		return s.CancelWorkflow(ctx, id)
+	}
+	if _, err := s.RequireWorkflowSession(id); err != nil {
+		return err
+	}
+	if queue := s.findQueue(id); queue != nil {
+		return queue.CancelChecked(false)
+	}
+	return nil
 }
 
 func (s *SoloService) cancelWorkflowSession(ctx context.Context, id string) error {

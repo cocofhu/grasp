@@ -44,6 +44,8 @@ type workflowLaunchCatalog interface {
 // Engine orchestrates workflow runs.
 type Engine struct {
 	Sessions            workflowapiport.Sessions
+	SessionRecords      SessionRunRecords
+	SessionRunsEnabled  func() bool
 	modelConfigurations modelconfigapi.ConfigurationReader
 	projects            projectapi.Lookup
 	workflows           workflowLaunchCatalog

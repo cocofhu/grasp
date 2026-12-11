@@ -93,7 +93,7 @@ func (e *Engine) publishedSnapshot(workflowID string) (workflowapi.Definition, w
 // def.PublishedVersion. Empty trigger defaults to api; explicit values must be
 // whitelist codes (manual|api). Used exclusively by /v1 external API.
 // Priority is always normal (non-UI paths cannot set priority this period).
-func (e *Engine) StartRunFromPublished(workflowID string, inputs map[string]any, trigger string, tags []string, env []models.EnvEntry) (*models.Run, error) {
+func (e *Engine) StartRunFromPublished(workflowID string, inputs map[string]any, trigger string, tags []string, env []models.EnvEntry, owner ...string) (*models.Run, error) {
 	if e.IsHalted() {
 		return nil, errServerHalting
 	}
@@ -105,7 +105,11 @@ func (e *Engine) StartRunFromPublished(workflowID string, inputs map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	return e.startRun(def, snap.Graph, inputs, resolved, models.PriorityNormal, tags, env, "", nil, LaunchChoice{})
+	var launch LaunchChoice
+	if len(owner) != 0 {
+		launch.Owner = owner[0]
+	}
+	return e.startRun(def, snap.Graph, inputs, resolved, models.PriorityNormal, tags, env, "", nil, launch)
 }
 
 // StartRunFromPublishedWithFirstMessage runs the same published snapshot as
@@ -213,6 +217,7 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 	}
 
 	run.McpToken = mcp.NewToken()
+	e.chooseSessionExecution(&run, launch.Owner)
 
 	if err := e.createQueuedRun(context.Background(), &run, seeded, def.ID, time.Now()); err != nil {
 		return nil, err

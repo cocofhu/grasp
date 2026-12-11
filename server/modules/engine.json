@@ -4,7 +4,9 @@
   "summary": "工作流状态机与人工对话编排",
   "paths": [
     "internal/engine",
-    "internal/engine/api"
+    "internal/engine/api",
+    "internal/engine/internal/expression",
+    "internal/engine/internal/sessionexec"
   ],
   "routes": [
     "/api/runs/:id/nodes/:nodeId/cancel",

@@ -103,7 +103,7 @@ func TestWorkflowQueueCancelAndCloseKeepStableReceipts(t *testing.T) {
 	waitFor(t, "active Agent prompt", gate.started)
 	input := workflowMessage(row, "cancel-pending")
 	queued := submitWorkflowTestTurn(t, solo, row.ID, input)
-	if err := solo.CancelWorkflow(t.Context(), row.ID); err != nil {
+	if err := solo.CancelWorkflowTurn(t.Context(), row.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowStatus(t, solo, row.ID, active, models.WorkflowTurnStopped)
@@ -123,6 +123,28 @@ func TestWorkflowQueueCancelAndCloseKeepStableReceipts(t *testing.T) {
 	var coded *apperr.Error
 	if !errors.As(err, &coded) || coded.Code != apperr.SessionClosed {
 		t.Fatalf("new input after close: %v", err)
+	}
+}
+
+func TestWorkflowStoppingTheActiveTurnKeepsPendingInputs(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	solo, _, _, _ := newSoloFixture(t, port, 3)
+	chat := newGateChat(true)
+	t.Cleanup(chat.release)
+	solo.SetChatterForTest(chat)
+	row := openReadyWorkflow(t, solo, "workflow-stop-active")
+
+	active := submitWorkflowTestTurn(t, solo, row.ID, workflowMessage(row, "active"))
+	waitFor(t, "active Agent prompt", chat.started)
+	waiting := submitWorkflowTestTurn(t, solo, row.ID, workflowMessage(row, "waiting"))
+	if err := solo.CancelWorkflowTurn(t.Context(), row.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	waitForWorkflowStatus(t, solo, row.ID, active, models.WorkflowTurnStopped)
+	waitForWorkflowStatus(t, solo, row.ID, waiting, models.WorkflowTurnSucceeded)
+	if prompts := chat.snapshot(); len(prompts) != 2 || prompts[1] != "waiting" {
+		t.Fatalf("pending input was lost after stopping the active turn: %q", prompts)
 	}
 }
 

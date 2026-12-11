@@ -358,7 +358,7 @@ func (e *Engine) reactReplyLiveCtx(owner, runID, nodeID, clientMessageID, text s
 		}
 	}
 	if sess == nil && allowLive {
-		return e.reactReply(owner, runID, nodeID, text, images, annotations, false, false, false, clientMessageID, refs...)
+		return e.routeReactReply(owner, runID, nodeID, text, images, annotations, false, false, false, clientMessageID, refs...)
 	}
 	if strings.TrimSpace(text) == "" && len(images) == 0 && len(annotations) == 0 && len(refs) == 0 {
 		return errEmptyReply
