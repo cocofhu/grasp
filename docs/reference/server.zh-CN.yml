@@ -56,5 +56,5 @@ GRASP_SSH_GATEWAY_PUBLIC_PORT: "用户连接 SSH 网关的端口（经端口映�
 GRASP_SSH_GATEWAY_HOST_KEY_PATH: "网关主机私钥路径，首次启动自动生成；须存放于持久卷并跨副本共享，避免客户端出现主机密钥变更告警"
 GRASP_SSH_GATEWAY_MAX_CONNS: "SSH 网关全局同时连接数上限"
 GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX: "单个沙箱同时 SSH 连接数上限"
-GRASP_SSH_GATEWAY_ADMINS_ONLY: "仅允许管理员通过 SSH 网关连接；关闭时 Solo 会话所有者可接入本人沙箱，工作流等其他沙箱仍仅限管理员"
+GRASP_SSH_GATEWAY_ADMINS_ONLY: "开启后仅管理员可通过 SSH 网关连接。关闭时，个人 Solo 和会话执行的工作流运行发起人可连接自己的沙箱"
 GRASP_CODEX_LOGIN_AUTH_BASE_URL: "OpenAI 认证服务地址，用于 Codex 登录续期与设备码登录；请求遵循 HTTPS_PROXY"

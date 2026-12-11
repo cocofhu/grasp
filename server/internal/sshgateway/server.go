@@ -78,6 +78,8 @@ type Options struct {
 	TouchInterval      time.Duration
 	// RefuseLinger is how long a refused client may take to disconnect.
 	RefuseLinger time.Duration
+	// Connected runs once after an authorized connection reaches its sandbox.
+	Connected func(Identity, uint)
 }
 
 func (o *Options) defaults() {
@@ -517,7 +519,7 @@ func (s *Server) handle(nc net.Conn) {
 	}
 	defer release()
 	defer func() { _ = upstream.Close() }()
-	s.sbx.TouchActivity(c.sandbox)
+	s.connected(c)
 	started := time.Now()
 	logger.Info().Msg("ssh gateway: connected")
 
@@ -548,6 +550,13 @@ func (s *Server) handle(nc net.Conn) {
 		reason = "client disconnected"
 	}
 	logger.Info().Dur("duration", time.Since(started)).Str("reason", reason).Msg("ssh gateway: disconnected")
+}
+
+func (s *Server) connected(c *gatewayConn) {
+	s.sbx.TouchActivity(c.sandbox)
+	if s.opts.Connected != nil {
+		s.opts.Connected(c.identity, c.sandbox)
+	}
 }
 
 func (s *Server) touchLoop(id uint, done <-chan struct{}) {
