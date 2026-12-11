@@ -44,6 +44,14 @@ type Workspace struct {
 
 type WorkflowDefaults = workflowgraph.WorkflowDefaults
 
+// RunExecutionVersion selects the executor that owns an individual run.
+type RunExecutionVersion uint8
+
+const (
+	RunExecutionLegacy  RunExecutionVersion = 0
+	RunExecutionSession RunExecutionVersion = 1
+)
+
 // Run is one workflow execution (FSM instance).
 type Run struct {
 	ID              string         `gorm:"primaryKey" json:"id"`
@@ -54,6 +62,11 @@ type Run struct {
 	Trigger         string         `json:"trigger"`
 	Inputs          map[string]any `gorm:"serializer:filejson" json:"inputs"`
 	Tags            []string       `gorm:"serializer:json" json:"tags"`
+	// SessionID is the primary session used by the session executor. Legacy
+	// runs have no session association.
+	SessionID string `gorm:"size:191" json:"-"`
+	// ExecutionVersion is chosen at admission and persists across restarts.
+	ExecutionVersion RunExecutionVersion `gorm:"not null;default:0" json:"-"`
 	// Priority is the admission weight: high=3, normal=2, low=1 (default 2).
 	// API/frontend expose string labels; claim sorts by Priority DESC then
 	// remaining-human_gate then FIFO (see engine.claimNextQueued). List UI order

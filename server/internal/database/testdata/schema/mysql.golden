@@ -466,6 +466,7 @@ table "runs"
   column "checkpoints" type="longtext" nullable=true default=none
   column "created_at" type="datetime(3)" nullable=true default=none
   column "duration_sec" type="bigint" nullable=true default=none
+  column "execution_version" type="tinyint unsigned" nullable=false default="0"
   column "first_message" type="longtext" nullable=true default=none
   column "first_message_delivered_at" type="datetime(3)" nullable=true default=none
   column "graph" type="longtext" nullable=true default=none
@@ -483,6 +484,7 @@ table "runs"
   column "progress" type="double" nullable=true default=none
   column "repos" type="longtext" nullable=true default=none
   column "sandbox_env" type="longtext" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=true default=none
   column "started_at" type="datetime(3)" nullable=true default=none
   column "status" type="longtext" nullable=true default=none
   column "tags" type="longtext" nullable=true default=none
@@ -625,6 +627,7 @@ table "solo_sessions"
   column "repos" type="longtext" nullable=true default=none
   column "restarts" type="bigint" nullable=true default=none
   column "resume_context_pending" type="tinyint(1)" nullable=true default=none
+  column "run_id" type="varchar(191)" nullable=true default=none
   column "sandbox_id" type="bigint unsigned" nullable=true default=none
   column "session_context_pending" type="tinyint(1)" nullable=true default=none
   column "status" type="varchar(191)" nullable=true default=none
@@ -634,6 +637,7 @@ table "solo_sessions"
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_solo_sessions_agent_name" ("agent_name") unique=false
+  index "idx_solo_sessions_run_id" ("run_id") unique=true
   index "idx_solo_sessions_sandbox_id" ("sandbox_id") unique=false
   index "idx_solo_sessions_status" ("status") unique=false
   index "idx_solo_sessions_user_id" ("user_id") unique=false

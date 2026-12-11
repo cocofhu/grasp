@@ -453,6 +453,7 @@ table "runs"
   column "checkpoints" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
   column "duration_sec" type="INTEGER" nullable=true default=none
+  column "execution_version" type="INTEGER" nullable=false default="0"
   column "first_message" type="TEXT" nullable=true default=none
   column "first_message_delivered_at" type="datetime" nullable=true default=none
   column "graph" type="TEXT" nullable=true default=none
@@ -470,6 +471,7 @@ table "runs"
   column "progress" type="REAL" nullable=true default=none
   column "repos" type="TEXT" nullable=true default=none
   column "sandbox_env" type="TEXT" nullable=true default=none
+  column "session_id" type="TEXT" nullable=true default=none
   column "started_at" type="datetime" nullable=true default=none
   column "status" type="TEXT" nullable=true default=none
   column "tags" type="TEXT" nullable=true default=none
@@ -610,6 +612,7 @@ table "solo_sessions"
   column "repos" type="TEXT" nullable=true default=none
   column "restarts" type="INTEGER" nullable=true default=none
   column "resume_context_pending" type="numeric" nullable=true default=none
+  column "run_id" type="TEXT" nullable=true default=none
   column "sandbox_id" type="INTEGER" nullable=true default=none
   column "session_context_pending" type="numeric" nullable=true default=none
   column "status" type="TEXT" nullable=true default=none
@@ -618,6 +621,7 @@ table "solo_sessions"
   column "user_id" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_solo_sessions_agent_name" ("agent_name") unique=false
+  index "idx_solo_sessions_run_id" ("run_id") unique=true
   index "idx_solo_sessions_sandbox_id" ("sandbox_id") unique=false
   index "idx_solo_sessions_status" ("status") unique=false
   index "idx_solo_sessions_user_id" ("user_id") unique=false
