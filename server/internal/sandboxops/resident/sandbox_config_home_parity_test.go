@@ -34,49 +34,61 @@ func TestReconnectRebuildsLaunchConfigHome(t *testing.T) {
 
 	for _, language := range []lang.Tag{lang.ZH, lang.EN} {
 		t.Run(string(language), func(t *testing.T) {
-			prepared, err := s.prepareAgentContainer(agent.Name, "thread", "run", "fixture-password", "fixture-launch", platform, agent, agentContainerExtra{Language: language})
-			if err != nil {
-				t.Fatal(err)
-			}
-			launched := prepared.Spec.ConfigHome
-			t.Cleanup(func() { _ = os.RemoveAll(launched) })
-
-			request := sandboxLaunchAdapter{service: s}.reconnectRequest(residentReconnectTarget{
-				Profile: agent.Name, Agent: agent,
-				PlatformMCP: func() []sandbox.MCPServerSpec { return platform },
-				Language:    func() lang.Tag { return language },
-			})
-			specs := request.ResolvedMCP()
-			if !reflect.DeepEqual(specs, prepared.MCP) {
-				t.Fatalf("reconnect MCP = %+v, launch MCP = %+v", specs, prepared.MCP)
-			}
-			rebuilt, err := request.BuildConfigHome(specs)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(rebuilt) })
-
+			launched, rebuilt := launchAndReconnectConfigHomes(t, s, agent, platform, language)
 			want, got := sandboxLaunchFiles(t, launched), sandboxLaunchFiles(t, rebuilt)
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("reconnect config home = %+v, launch config home = %+v", got, want)
 			}
-			paths := map[string]bool{}
-			for _, file := range want {
-				paths[file.Path] = true
-			}
-			for _, path := range []string{"rules/grasp-tool.md", "skills/team/SKILL.md"} {
-				if !paths[path] {
-					t.Fatalf("launch config home misses %s: %+v", path, want)
-				}
-			}
-			rule, err := os.ReadFile(filepath.Join(launched, "rules", "grasp-tool.md"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Contains(string(rule), "node_complete") {
-				t.Fatal("Solo grasp-tool rule still requires the workflow-only node_complete")
-			}
+			assertSoloConfigHome(t, launched, want)
 		})
+	}
+}
+
+// launchAndReconnectConfigHomes builds the config home through the launch
+// path and through the reconnect path for the same Agent.
+func launchAndReconnectConfigHomes(t *testing.T, s *Service, agent agentapi.Agent, platform []sandbox.MCPServerSpec, language lang.Tag) (launched, rebuilt string) {
+	t.Helper()
+	prepared, err := s.prepareAgentContainer(agent.Name, "thread", "run", "fixture-password", "fixture-launch", platform, agent, agentContainerExtra{Language: language})
+	if err != nil {
+		t.Fatal(err)
+	}
+	launched = prepared.Spec.ConfigHome
+	t.Cleanup(func() { _ = os.RemoveAll(launched) })
+
+	request := sandboxLaunchAdapter{service: s}.reconnectRequest(residentReconnectTarget{
+		Profile: agent.Name, Agent: agent,
+		PlatformMCP: func() []sandbox.MCPServerSpec { return platform },
+		Language:    func() lang.Tag { return language },
+	})
+	specs := request.ResolvedMCP()
+	if !reflect.DeepEqual(specs, prepared.MCP) {
+		t.Fatalf("reconnect MCP = %+v, launch MCP = %+v", specs, prepared.MCP)
+	}
+	rebuilt, err = request.BuildConfigHome(specs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(rebuilt) })
+	return launched, rebuilt
+}
+
+func assertSoloConfigHome(t *testing.T, home string, files []launchSnapshotFile) {
+	t.Helper()
+	paths := map[string]bool{}
+	for _, file := range files {
+		paths[file.Path] = true
+	}
+	for _, path := range []string{"rules/grasp-tool.md", "skills/team/SKILL.md"} {
+		if !paths[path] {
+			t.Fatalf("launch config home misses %s: %+v", path, files)
+		}
+	}
+	rule, err := os.ReadFile(filepath.Join(home, "rules", "grasp-tool.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rule), "node_complete") {
+		t.Fatal("Solo grasp-tool rule still requires the workflow-only node_complete")
 	}
 }
 
