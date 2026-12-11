@@ -27,6 +27,7 @@ type sessionExecutionFixture struct {
 	artifacts  map[string]string
 	complete   func(api.Turn, *api.TurnResult) error
 	resultHook func(context.Context, *api.TurnResult) error
+	openError  error
 	loseAck    bool
 	closed     int
 }
@@ -41,6 +42,9 @@ func (f *sessionExecutionFixture) Open(_ context.Context, spec api.SessionSpec) 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.opens = append(f.opens, spec)
+	if f.openError != nil {
+		return nil, f.openError
+	}
 	return f, nil
 }
 

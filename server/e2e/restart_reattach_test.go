@@ -97,8 +97,13 @@ func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
 	t.Logf("using %s model %s", model.provider, model.id)
 	s.onboard(model)
 	wfID := s.createWorkflow(fixtureURL != "")
-	// A single slot keeps the second run queued across the restart.
-	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 1}, nil)
+	// A single resident keeps the second run queued across the restart.
+	settings := map[string]any{"max_sandboxes": 1}
+	if !legacy {
+		// Capacity is independent of the Agent's transport retry budget.
+		settings["node_auto_retry_max"] = 0
+	}
+	s.mustDo(http.MethodPut, "/api/settings", settings, nil)
 
 	runA := s.startRun(wfID, marker)
 	runB := s.startRun(wfID, marker+"-B")
@@ -155,13 +160,24 @@ func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
 		t.Fatalf("original side effect should occur once, got %q (%v)", out, err)
 	}
 
-	// The run queued across the restart is admitted once a slot opens. A's
-	// finished sandbox still holds its slot until idle reclaim, so raise the
-	// limit. B's own model round-trip proves nothing more about the restart.
+	// A has released its execution slot, but its resident still counts against
+	// the sandbox limit. Wait for B to reach that limit before allowing it in.
+	if !legacy {
+		s.waitForCapacityQueue(runB)
+	}
 	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 2}, nil)
-	s.waitSandboxRunning(runB, 6*time.Minute)
-	if st := s.runStatus(runB); st != "running" {
-		t.Fatalf("run B status = %q after A finished, want running", st)
+	secondSandbox := s.waitSandboxRunning(runB, 6*time.Minute)
+	b := s.run(runB)
+	if b.Status != "running" {
+		t.Fatalf("run B status = %q after A finished, want running", b.Status)
+	}
+	if !legacy {
+		if got := s.runSandboxes(runB); len(got) != 1 || got[0] != secondSandbox || secondSandbox == sbName {
+			t.Fatalf("run B sandboxes = %v, want only %s for B", got, secondSandbox)
+		}
+		if n := len(b.NodeExecutions["work"]); n != 1 {
+			t.Fatalf("run B entered the work node %d times, want one", n)
+		}
 	}
 	s.mustDo(http.MethodPost, "/api/runs/"+runB+"/cancel", nil, nil)
 }
@@ -548,6 +564,24 @@ func (s *stack) run(id string) runDetail {
 }
 
 func (s *stack) runStatus(id string) string { return s.run(id).Status }
+
+func (s *stack) waitForCapacityQueue(runID string) {
+	s.t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		run := s.run(runID)
+		switch run.Status {
+		case "queued":
+			if len(run.NodeExecutions["work"]) == 1 && len(s.runSandboxes(runID)) == 0 {
+				return
+			}
+		case "failed", "completed", "cancelled":
+			s.t.Fatalf("run %s became %s while all sandbox slots were occupied: %s", runID, run.Status, run.NodeRuns["work"])
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	s.t.Fatalf("run %s did not return to the queue after reaching sandbox capacity", runID)
+}
 
 func (s *stack) waitRunDone(id string, timeout time.Duration) runDetail {
 	s.t.Helper()
