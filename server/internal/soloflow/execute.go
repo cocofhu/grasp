@@ -48,7 +48,7 @@ type ExecutionSteps[P any] struct {
 	BuildInput        func(*Turn, []models.MessageReference, P) TurnInput
 	BeginChanges      func(context.Context, P, string) func(bool)
 	RunAgent          func(context.Context, P, TurnInput) TurnOutput
-	SaveResult        func(string, time.Time, P, TurnInput, TurnOutput)
+	SaveResult        func(string, time.Time, P, TurnInput, TurnOutput) error
 }
 
 // ExecuteTurn runs the original sequence on the worker context.
@@ -79,7 +79,9 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	}
 	out := steps.RunAgent(ctx, prep, in)
 	finishChanges(out.Err != nil || ctx.Err() != nil)
-	steps.SaveResult(q.ID, started, prep, in, out)
+	if saveErr := steps.SaveResult(q.ID, started, prep, in, out); saveErr != nil {
+		return ctx.Err() != nil, saveErr
+	}
 	if out.Err != nil {
 		return ctx.Err() != nil, out.Err
 	}

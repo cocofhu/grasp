@@ -18,6 +18,7 @@ import (
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	workflowapiport "github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
@@ -42,6 +43,7 @@ type workflowLaunchCatalog interface {
 
 // Engine orchestrates workflow runs.
 type Engine struct {
+	Sessions            workflowapiport.Sessions
 	modelConfigurations modelconfigapi.ConfigurationReader
 	projects            projectapi.Lookup
 	workflows           workflowLaunchCatalog
@@ -55,10 +57,8 @@ type Engine struct {
 	// state). Its capacity follows the effective max_sandboxes and can be
 	// changed at runtime via SetMaxConcurrent (settings page).
 	sem *sema
-	// wake signals the dispatcher to (re)drain the queued-run backlog. Buffered
-	// size 1 so signals coalesce and senders never block.
-	wake chan struct{}
-	// stop closes to end the dispatcher goroutine (tests / process shutdown).
+	// wake coalesces signals to drain the queued-run backlog.
+	wake           chan struct{}
 	stop           chan struct{}
 	lifecycleMu    sync.Mutex
 	started        bool

@@ -1,0 +1,206 @@
+package session
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	flowapi "github.com/cocofhu/grasp/internal/soloflow/api"
+)
+
+func TestWorkflowSessionCanRetryAdmissionWithTheSameOwner(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	solo, _, _, db := newSoloFixture(t, port, 1)
+	occupied := models.Sandbox{Name: "occupied", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
+	if err := db.Create(&occupied).Error; err != nil {
+		t.Fatal(err)
+	}
+	run := models.Run{ID: "workflow-limited", McpToken: "token-limited", Status: models.RunStatusRunning}
+	if err := db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	spec := flowapi.WorkflowOpen{RunID: run.ID, UserID: "alice", AgentName: "agentA"}
+	var limit sandboxops.ErrSandboxLimit
+	if _, err := solo.OpenWorkflow(t.Context(), spec); !errors.As(err, &limit) {
+		t.Fatalf("expected capacity rejection: %v", err)
+	}
+	reserved, err := solo.WorkflowSession(t.Context(), run.ID)
+	if err != nil || reserved == nil || reserved.SandboxID != 0 {
+		t.Fatalf("session after capacity rejection: %+v, %v", reserved, err)
+	}
+	if err := db.Delete(&occupied).Error; err != nil {
+		t.Fatal(err)
+	}
+	otherOwner := spec
+	otherOwner.UserID = "bob"
+	if _, err := solo.OpenWorkflow(t.Context(), otherOwner); err == nil {
+		t.Fatal("another user claimed the reserved session")
+	}
+	id, err := solo.OpenWorkflow(t.Context(), spec)
+	if err != nil || id != reserved.ID {
+		t.Fatalf("admission retry: %q, %v, want %q", id, err, reserved.ID)
+	}
+	waitFor(t, "workflow resident ready after retry", func() bool {
+		row, err := solo.Load(id)
+		return err == nil && row.Status == models.SoloStatusRunning
+	})
+}
+
+func TestWorkflowSessionReattachesResidentAfterLostBinding(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	old, _, _, db := newSoloFixture(t, port, 3)
+	row := openReadyWorkflow(t, old, "workflow-lost-binding")
+	// The resident made it to readiness, but the process died before recording its ID.
+	if err := db.Model(&models.SoloSession{ID: row.ID}).Updates(map[string]any{
+		"sandbox_id": 0, "status": models.SoloStatusStarting,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
+	id, err := restarted.OpenWorkflow(t.Context(), flowapi.WorkflowOpen{
+		RunID: *row.RunID, UserID: row.UserID, AgentName: row.AgentName,
+	})
+	if err != nil || id != row.ID {
+		t.Fatalf("reopen lost binding: %q, %v", id, err)
+	}
+	rebound, err := restarted.Load(id)
+	if err != nil || rebound.SandboxID != row.SandboxID || rebound.Status != models.SoloStatusRunning {
+		t.Fatalf("rebound session: %+v, %v", rebound, err)
+	}
+	var count int64
+	if err := db.Model(&models.Sandbox{}).Where("run_id = ?", *row.RunID).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("workflow resident count = %d, %v", count, err)
+	}
+}
+
+func TestWorkflowSessionRestoresDeferredQueueOnceAfterResume(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	old, _, _, db := newSoloFixture(t, port, 3)
+	row := openReadyWorkflow(t, old, "workflow-stopped")
+	old.CompleteStop(row.ID)
+	acceptWorkflowReceipt(t, old, row, "waiting-for-resume")
+
+	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
+	gate := newGateChat(false)
+	restarted.SetChatterForTest(gate)
+	restarted.RestoreQueuedTurns()
+	if !restarted.runtime.Deferred(row.ID) || restarted.lookup(row.ID) != nil {
+		t.Fatal("the stopped session started delivering its saved queue")
+	}
+	waitForWorkflowStatus(t, restarted, row.ID, "waiting-for-resume", models.WorkflowTurnQueued)
+
+	// The resident owner signals readiness after restoring a stopped workspace.
+	if marked, err := restarted.MarkSoloStarting(row.ID, time.Now()); err != nil || !marked {
+		t.Fatalf("mark resuming: %t, %v", marked, err)
+	}
+	restarted.onSandboxRecovered(row.SandboxID)
+	waitForWorkflowStatus(t, restarted, row.ID, "waiting-for-resume", models.WorkflowTurnSucceeded)
+	restarted.onSandboxRecovered(row.SandboxID)
+	restarted.RestoreQueuedTurns()
+	if restarted.runtime.Deferred(row.ID) {
+		t.Fatal("the resumed queue is still blocked by a deferred restore")
+	}
+	if got := gate.snapshot(); len(got) != 1 || got[0] != "waiting-for-resume" {
+		t.Fatalf("delivered inputs: %q", got)
+	}
+}
+
+func TestWorkflowSessionCancelsDeferredQueueWithoutDeliveringIt(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	old, _, _, db := newSoloFixture(t, port, 3)
+	row := openReadyWorkflow(t, old, "workflow-cancel-stopped")
+	old.CompleteStop(row.ID)
+	acceptWorkflowReceipt(t, old, row, "pending-at-cancel")
+
+	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
+	gate := newGateChat(false)
+	restarted.SetChatterForTest(gate)
+	restarted.RestoreQueuedTurns()
+	if err := restarted.CancelWorkflow(t.Context(), row.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitForWorkflowStatus(t, restarted, row.ID, "pending-at-cancel", models.WorkflowTurnStopped)
+	restarted.RestoreQueuedTurns()
+	if restarted.runtime.Deferred(row.ID) || restarted.lookup(row.ID) != nil || gate.count() != 0 {
+		t.Fatal("cancelled saved input entered the live queue")
+	}
+}
+
+func TestWorkflowSessionDoesNotReplayClaimedOrMisScopedInputs(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	old, _, _, db := newSoloFixture(t, port, 3)
+	row := openReadyWorkflow(t, old, "workflow-stored-failure")
+	turnID := "failed-before-restart"
+	acceptWorkflowReceipt(t, old, row, turnID)
+	misScoped := "payload-from-another-visit"
+	acceptWorkflowReceipt(t, old, row, misScoped)
+	if err := db.Model(&models.WorkflowTurn{ID: misScoped}).Update("state_run_id", 2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if started, err := old.workflowTurns.Start(t.Context(), row.ID, turnID); err != nil || !started {
+		t.Fatalf("claim Agent input: %t, %v", started, err)
+	}
+	reply := models.SoloMessage{
+		ID: "reply:" + turnID, SessionID: row.ID, TurnID: turnID, Role: models.SoloMessageRoleAssistant,
+		Content: "partial output", Status: models.SoloMessageStatusFailed, Error: "Agent connection closed",
+	}
+	if err := db.Create(&reply).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
+	gate := newGateChat(false)
+	restarted.SetChatterForTest(gate)
+	restarted.RestoreQueuedTurns()
+	recovered := waitForWorkflowStatus(t, restarted, row.ID, turnID, models.WorkflowTurnFailed)
+	if recovered.Result == nil || recovered.Result.Text != reply.Content || recovered.Result.Error != reply.Error {
+		t.Fatalf("recovered failure: %+v", recovered.Result)
+	}
+	waitForWorkflowStatus(t, restarted, row.ID, misScoped, models.WorkflowTurnStopped)
+	if restarted.lookup(row.ID) != nil || gate.count() != 0 {
+		t.Fatal("a claimed or mis-scoped input reached the Agent")
+	}
+}
+
+func openReadyWorkflow(t *testing.T, solo *SoloService, runID string) models.SoloSession {
+	t.Helper()
+	run := models.Run{ID: runID, McpToken: "token-" + runID, Status: models.RunStatusRunning}
+	if err := solo.db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	id, err := solo.OpenWorkflow(t.Context(), flowapi.WorkflowOpen{RunID: runID, UserID: "alice", AgentName: "agentA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row *models.SoloSession
+	waitFor(t, "workflow resident ready", func() bool {
+		row, err = solo.Load(id)
+		return err == nil && row.Status == models.SoloStatusRunning
+	})
+	return *row
+}
+
+func acceptWorkflowReceipt(t *testing.T, solo *SoloService, row models.SoloSession, turnID string) {
+	t.Helper()
+	scope := models.WorkflowTurnScope{RunID: *row.RunID, StateRunID: 1, NodeID: "clarify", TurnID: turnID}
+	payload, err := json.Marshal(soloTurn{ID: turnID, Text: turnID, Workflow: &scope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted, err := solo.workflowTurns.Accept(t.Context(), chatsession.WorkflowReceipt{
+		ID: turnID, SessionID: row.ID, RunID: scope.RunID, StateRunID: scope.StateRunID, NodeID: scope.NodeID, Payload: payload,
+	})
+	if err != nil || !accepted {
+		t.Fatalf("save queued receipt %q: %t, %v", turnID, accepted, err)
+	}
+}

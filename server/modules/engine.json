@@ -3,7 +3,8 @@
   "context": "工作流与运行",
   "summary": "工作流状态机与人工对话编排",
   "paths": [
-    "internal/engine"
+    "internal/engine",
+    "internal/engine/api"
   ],
   "routes": [
     "/api/runs/:id/nodes/:nodeId/cancel",

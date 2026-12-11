@@ -9,7 +9,8 @@
     "/api/runs/:id/nodes/:nodeId/queue"
   ],
   "tables": [
-    "ChatPendingTurn"
+    "ChatPendingTurn",
+    "WorkflowTurn"
   ],
   "deps": []
 }

@@ -1,0 +1,116 @@
+package main
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/chatsession"
+	engineapi "github.com/cocofhu/grasp/internal/engine/api"
+	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+)
+
+func TestWorkflowSessionResultQueriesExactArtifactVersions(t *testing.T) {
+	db := persistenceDB(t)
+	if err := db.AutoMigrate(&models.WorkflowTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	runID := "workflow-review"
+	sessionID := "workflow-session"
+	if err := db.Create(&models.SoloSession{ID: sessionID, RunID: &runID, UserID: "alice"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	arts := artifact.NewLegacyService(db)
+	turns := chatsession.NewWorkflowTurns(db)
+	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, sessions: solo.NewRecords(db)}
+	host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}
+	writer.host = host.Host
+	host.AddScopeSource(func(id string) (string, bool, bool) { return "review-token", id == runID, id == runID })
+	port := workflowSessions{solo: solosession.NewSoloService(db, nil, nil, nil), artifacts: arts}
+	session, err := port.Get(ctx, sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i, id := range []string{"first-review", "second-review"} {
+		startReviewReceipt(t, turns, chatsession.WorkflowReceipt{
+			ID: id, SessionID: sessionID, RunID: runID, StateRunID: uint(i + 1), NodeID: "review",
+		})
+		host.BeginWorkflowTurn(runID, "review", nil, "")
+		if i == 0 {
+			if _, err := writer.Save(ctx, runID, "review", "test_result.json", "json", `{"passed":1}`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Content-identical signals in different visits still have separate provenance.
+		finishReviewThroughMCP(t, host.Host, writer, runID)
+		if err := turns.Settle(ctx, sessionID, id, models.WorkflowTurnSucceeded, models.WorkflowTurnResult{
+			Usage: &models.TokenUsage{OutputTokens: 3},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, id := range []string{"first-review", "second-review"} {
+		assertReviewResult(t, session, runID, id, i+1, 2-i)
+	}
+	if _, err := writer.Save(ctx, runID, "review", "test_result.json", "json", "{}"); err == nil {
+		t.Fatal("a later write without an active receipt was accepted")
+	}
+}
+
+func finishReviewThroughMCP(t *testing.T, host *mcp.Host, writer *workflowArtifactWriter, runID string) {
+	t.Helper()
+	mark := mcp.OutcomeJSON(mcp.NodeOutcome{Status: mcp.OutcomeSuccess})
+	if _, err := writer.Save(t.Context(), runID, "review", mcp.NodeOutcomeArtifactName, "json", mark); err == nil {
+		t.Fatal("a write without a completion signal was accepted")
+	}
+	message := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"success"}}}`)
+	status, payload := host.ServeRPC(runID, "review-token", message)
+	var response struct {
+		Error  json.RawMessage
+		Result struct{ IsError bool }
+	}
+	if err := json.Unmarshal(payload, &response); status != 200 || err != nil || len(response.Error) != 0 || response.Result.IsError {
+		t.Fatalf("node_complete: status=%d payload=%s err=%v", status, payload, err)
+	}
+}
+
+func startReviewReceipt(t *testing.T, turns *chatsession.WorkflowTurns, receipt chatsession.WorkflowReceipt) {
+	t.Helper()
+	added, err := turns.Accept(t.Context(), receipt)
+	if err != nil || !added {
+		t.Fatalf("accept %s: %t %v", receipt.ID, added, err)
+	}
+	claimed, err := turns.Start(t.Context(), receipt.SessionID, receipt.ID)
+	if err != nil || !claimed {
+		t.Fatalf("claim %s: %t %v", receipt.ID, claimed, err)
+	}
+}
+
+func assertReviewResult(t *testing.T, session engineapi.Session, runID, id string, visit, artifactCount int) {
+	t.Helper()
+	result, err := session.Result(t.Context(), id)
+	if err != nil || result == nil {
+		t.Fatalf("lookup %s: %+v %v", id, result, err)
+	}
+	want := engineapi.TurnScope{RunID: runID, NodeID: "review", StateRunID: uint(visit), TurnID: id}
+	if result.Scope != want || result.Status != string(models.WorkflowTurnSucceeded) {
+		t.Fatalf("incomplete receipt: %+v", result)
+	}
+	if result.Reply == nil || result.Reply.Usage == nil || result.Reply.Usage.OutputTokens != 3 {
+		t.Fatalf("stored usage: %+v", result.Reply)
+	}
+	var mark mcp.NodeOutcome
+	if len(result.Artifacts) != artifactCount || json.Unmarshal(result.Completion, &mark) != nil || mark.Status != mcp.OutcomeSuccess {
+		t.Fatalf("unexpected revisions (%s): %+v", id, result.Artifacts)
+	}
+	for _, version := range result.Artifacts {
+		if version.Name == mcp.NodeOutcomeArtifactName && version.Revision != visit {
+			t.Fatalf("wrong completion version for %s: %+v", id, version)
+		}
+	}
+}

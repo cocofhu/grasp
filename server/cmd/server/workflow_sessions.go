@@ -1,0 +1,172 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+
+	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	engineapi "github.com/cocofhu/grasp/internal/engine/api"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/solo"
+	soloapi "github.com/cocofhu/grasp/internal/soloflow/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
+)
+
+type workflowSessions struct {
+	solo      *solosession.SoloService
+	artifacts *artifact.LegacyService
+}
+
+var _ engineapi.Sessions = workflowSessions{}
+
+func (s workflowSessions) Open(ctx context.Context, in engineapi.SessionSpec) (engineapi.Session, error) {
+	id, err := s.solo.OpenWorkflow(ctx, soloapi.WorkflowOpen(in))
+	if err != nil {
+		return nil, err
+	}
+	return workflowSession{workflowSessions: s, id: id, userID: in.UserID}, nil
+}
+
+func (s workflowSessions) Get(_ context.Context, id string) (engineapi.Session, error) {
+	row, err := s.solo.RequireWorkflowSession(id)
+	if err != nil {
+		return nil, err
+	}
+	return workflowSession{workflowSessions: s, id: id, userID: row.UserID}, nil
+}
+
+type workflowSession struct {
+	workflowSessions
+	id, userID string
+}
+
+var _ engineapi.Session = workflowSession{}
+
+func (s workflowSession) ID() string {
+	return s.id
+}
+
+func (s workflowSession) UseAgent(ctx context.Context, agent string) error {
+	return s.solo.UseWorkflowAgent(ctx, s.id, agent)
+}
+
+func (s workflowSession) Submit(ctx context.Context, in engineapi.Turn) (string, error) {
+	return s.solo.SubmitWorkflow(ctx, s.id, soloapi.WorkflowInput(in))
+}
+
+func (s workflowSession) Result(ctx context.Context, turnID string) (*engineapi.TurnResult, error) {
+	row, err := s.solo.WorkflowTurn(ctx, s.id, turnID)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	result := &engineapi.TurnResult{
+		Scope:  engineapi.TurnScope{RunID: row.RunID, StateRunID: row.StateRunID, NodeID: row.NodeID, TurnID: row.ID},
+		Status: string(row.Status), Reply: workflowTurnReply(row.Result),
+	}
+	if !row.Status.Terminal() {
+		return result, nil
+	}
+	revisions, err := s.artifacts.WorkflowRevisions(ctx, row.RunID, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, revision := range revisions {
+		result.Artifacts = append(result.Artifacts, engineapi.ArtifactRevision(revision))
+		if revision.Name == mcp.NodeOutcomeArtifactName {
+			result.Completion = s.completion(revision)
+		}
+	}
+	return result, nil
+}
+
+func workflowTurnReply(result *models.WorkflowTurnResult) *engineapi.TurnReply {
+	if result == nil {
+		return nil
+	}
+	usage, byModel := usageinput.Measurements(result.Usage, result.UsageByModel)
+	return &engineapi.TurnReply{
+		Text: result.Text, Error: result.Error, JoinedTurnID: result.JoinedTurnID,
+		Usage: usage, UsageByModel: byModel,
+	}
+}
+
+func (s workflowSession) completion(revision artifactapi.WorkflowRevision) json.RawMessage {
+	live, ok := s.artifacts.GetByID(revision.ArtifactID)
+	if ok && live.Revision == revision.Revision {
+		return json.RawMessage(live.Content)
+	}
+	version, ok := s.artifacts.GetVersion(revision.ArtifactID, revision.Revision)
+	if !ok {
+		return nil
+	}
+	return json.RawMessage(version.Content)
+}
+
+func (s workflowSession) Events(ctx context.Context, after int) (<-chan engineapi.Event, func(), error) {
+	events, unsubscribe, err := s.solo.Subscribe(s.id, s.userID, after)
+	if err != nil {
+		return nil, nil, err
+	}
+	closeStream := sync.OnceFunc(unsubscribe)
+	stop := context.AfterFunc(ctx, closeStream)
+	return events, func() {
+		stop()
+		closeStream()
+	}, nil
+}
+
+func (s workflowSession) Cancel(ctx context.Context) error {
+	return s.solo.CancelWorkflow(ctx, s.id)
+}
+
+func (s workflowSession) Close(ctx context.Context) error {
+	return s.solo.CloseWorkflow(ctx, s.id)
+}
+
+// workflowArtifactWriter stamps the MCP write using the active receipt. Human
+// uploads use the regular Artifact API and never acquire Agent provenance.
+type workflowArtifactWriter struct {
+	artifactapi.Service
+	active   func(context.Context, string) (models.WorkflowTurnScope, bool, error)
+	sessions *solo.Records
+	host     *mcp.Host
+}
+
+func (w *workflowArtifactWriter) Save(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
+	scope, active, err := w.active(ctx, runID)
+	if err != nil {
+		return "", err
+	}
+	if active {
+		if name == mcp.NodeOutcomeArtifactName {
+			mark, recorded := w.host.PeekOutcome(runID, scope.NodeID)
+			if !recorded || mcp.OutcomeJSON(mark) != content {
+				return "", prompts.NewError(prompts.McpOutcomeNotAccepted, nil)
+			}
+		}
+		return w.Service.Save(scope.WithContext(ctx), runID, nodeID, name, kind, content)
+	}
+	session, err := w.sessions.WorkflowSession(ctx, runID)
+	if err != nil {
+		return "", err
+	}
+	if session != nil {
+		return "", prompts.NewError(prompts.StatusTurnStopped, nil)
+	}
+	return w.Service.Save(ctx, runID, nodeID, name, kind, content)
+}
+
+type workflowMCP struct{ *mcp.Host }
+
+func (m workflowMCP) BeginWorkflowTurn(runID, nodeID string, caps *models.AgentCapabilities, language lang.Tag) {
+	// Reset the in-memory mark before a new delivery without touching the
+	// earlier turn's committed artifact revision.
+	m.TakeOutcome(runID, nodeID)
+	m.SetActiveNode(runID, nodeID, caps, language)
+}

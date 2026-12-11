@@ -3,6 +3,7 @@ package chatsession
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -153,22 +154,29 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 		}
 		return SteerOutcomeUnset, &frame, ErrNotFound
 	}
-	s.queue = append(s.queue[:idx], s.queue[idx+1:]...)
+	remaining := slices.Delete(slices.Clone(s.queue), idx, idx+1)
 	outcome := SteerOutcomeJoined
 	switch result {
 	case SteerJoined:
 	case SteerDeclined:
 		outcome = SteerOutcomeQueued
-		s.queue = append([]T{item}, s.queue...)
-		if s.hasActive {
-			if s.steerMarks == nil {
-				s.steerMarks = map[string]SteerMark{}
-			}
-			s.steerMarks[id] = SteerMarkQueued
-		}
 	default:
 		outcome = SteerOutcomeNext
-		s.queue = append([]T{item}, s.queue...)
+	}
+	if result != SteerJoined {
+		remaining = append([]T{item}, remaining...)
+		if err := s.orderLocked(remaining); err != nil {
+			frame := s.queueFrameLocked(s.hasActive)
+			s.mu.Unlock()
+			return SteerOutcomeUnset, &frame, err
+		}
+	}
+	s.queue = remaining
+	if result == SteerDeclined && s.hasActive {
+		if s.steerMarks == nil {
+			s.steerMarks = map[string]SteerMark{}
+		}
+		s.steerMarks[id] = SteerMarkQueued
 	}
 	interrupt := hasActive && result == SteerRejected
 	var cancelFn context.CancelFunc

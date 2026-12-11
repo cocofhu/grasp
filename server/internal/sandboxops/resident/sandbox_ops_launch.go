@@ -21,6 +21,7 @@ func (a sandboxLaunchAdapter) planner() sandboxops.Launcher {
 	s := a.service
 	return sandboxops.Launcher{
 		Env: s.env, CredentialReferences: s.credentialReferences,
+		CredentialKeys:     s.credentialKeys,
 		SelectedCredential: s.selectedCredential, GitCredential: s.gitCredential,
 		Project: s.project, ModelBinding: s.modelBinding,
 		WorkDir:       s.skills.WorkDir,
@@ -59,12 +60,20 @@ func launchAgentInput(agent agentapi.Agent) sandboxops.LaunchAgent {
 }
 
 func (a sandboxLaunchAdapter) Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) (*sandboxapi.PreparedLaunch, error) {
+	var runEnv []models.EnvEntry
+	if env := a.service.soloResident.workflowEnv; extra.Resident && env != nil && runID != "" {
+		var err error
+		runEnv, err = env(context.Background(), runID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return a.planner().Prepare(sandboxops.LaunchRequest{
 		Profile: profile, ThreadID: threadID, RunID: runID, SharedToken: sharedToken, Name: name,
 		PlatformMCP: platform, Agent: launchAgentInput(agent), Repos: extra.Repos, Language: extra.Language,
 		Recovering: extra.Recovering, InitialChatModel: extra.InitialChatModel,
 		InitialChatReasoningEffort: extra.InitialChatReasoningEffort, InitialChatServiceTier: extra.InitialChatServiceTier,
-		OnEnv: extra.OnEnv,
+		OnEnv: extra.OnEnv, RunEnv: runEnv,
 	})
 }
 

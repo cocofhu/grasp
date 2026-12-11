@@ -1,0 +1,73 @@
+// Package api defines the workflow engine's session execution port.
+package api
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/repository"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+)
+
+type SessionSpec struct {
+	RunID, UserID, Title, AgentName string
+	Language                        lang.Tag
+	Repos                           []repository.SessionRepo
+	ModelID, ConfigurationID        string
+	ReasoningEffort, ServiceTier    string
+}
+
+type Turn struct {
+	RunID, NodeID, RequestID string
+	StateRunID               uint
+	Message                  conversationwire.Input
+	Annotations              []conversationwire.Annotation
+}
+
+type ArtifactRevision struct {
+	ArtifactID string
+	Name       string
+	Revision   int
+}
+
+type TurnScope struct {
+	RunID, NodeID, TurnID string
+	StateRunID            uint
+}
+
+type TurnReply struct {
+	Text, Error, JoinedTurnID string
+	Usage                     *ledgerapi.Usage
+	UsageByModel              map[string]ledgerapi.ModelUsage
+}
+
+type TurnResult struct {
+	Scope      TurnScope
+	Status     string
+	Reply      *TurnReply
+	Artifacts  []ArtifactRevision
+	Completion json.RawMessage
+}
+
+type Event = chatsession.Event
+
+// Sessions is implemented by the session layer and bound at the server entry
+// point. Open is idempotent by run, including across server restarts.
+type Sessions interface {
+	Open(context.Context, SessionSpec) (Session, error)
+	Get(ctx context.Context, id string) (Session, error)
+}
+
+type Session interface {
+	ID() string
+	UseAgent(ctx context.Context, agent string) error
+	Submit(context.Context, Turn) (turnID string, err error)
+	// Result queries persisted delivery state. Events are for progress only.
+	Result(ctx context.Context, turnID string) (*TurnResult, error)
+	Events(ctx context.Context, after int) (<-chan Event, func(), error)
+	Cancel(context.Context) error
+	Close(context.Context) error
+}

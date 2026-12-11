@@ -43,8 +43,10 @@ table "artifact_versions"
   column "run_id" type="TEXT" nullable=true default=none
   column "sha256" type="TEXT" nullable=true default=none
   column "size_bytes" type="INTEGER" nullable=true default=none
+  column "workflow_turn_id" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_artifact_versions_run_id" ("run_id") unique=false
+  index "idx_artifact_versions_workflow_turn_id" ("workflow_turn_id") unique=false
   index "idx_artver_art_rev" ("artifact_id", "revision") unique=false
 
 table "artifacts"
@@ -65,10 +67,12 @@ table "artifacts"
   column "updated_at" type="datetime" nullable=true default=none
   column "workflow_id" type="TEXT" nullable=true default=none
   column "workflow_name" type="TEXT" nullable=true default=none
+  column "workflow_turn_id" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_artifacts_run_id" ("run_id") unique=false
   index "idx_artifacts_session_id" ("session_id") unique=false
   index "idx_artifacts_workflow_id" ("workflow_id") unique=false
+  index "idx_artifacts_workflow_turn_id" ("workflow_turn_id") unique=false
   index "sqlite_autoindex_artifacts_1" ("id") unique=true
 
 table "audit_events"
@@ -753,6 +757,25 @@ table "workflow_defs"
   primary key ("id")
   index "idx_wf_name" ("name") unique=true
   index "sqlite_autoindex_workflow_defs_1" ("id") unique=true
+
+table "workflow_turns"
+  column "active_session" type="TEXT" nullable=true default=none
+  column "created_at" type="datetime" nullable=true default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "node_id" type="TEXT" nullable=true default=none
+  column "payload" type="TEXT" nullable=true default=none
+  column "position" type="INTEGER" nullable=true default=none
+  column "result" type="TEXT" nullable=true default=none
+  column "run_id" type="TEXT" nullable=true default=none
+  column "session_id" type="TEXT" nullable=true default=none
+  column "state_run_id" type="INTEGER" nullable=true default=none
+  column "status" type="TEXT" nullable=true default=none
+  column "updated_at" type="datetime" nullable=true default=none
+  primary key ("id")
+  index "idx_workflow_turn_session_status" ("session_id", "status") unique=false
+  index "idx_workflow_turns_active_session" ("active_session") unique=true
+  index "idx_workflow_turns_run_id" ("run_id") unique=false
+  index "sqlite_autoindex_workflow_turns_1" ("id") unique=true
 
 table "workflow_versions"
   column "created_at" type="datetime" nullable=true default=none

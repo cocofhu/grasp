@@ -43,9 +43,11 @@ table "artifact_versions"
   column "run_id" type="varchar(191)" nullable=true default=none
   column "sha256" type="longtext" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
+  column "workflow_turn_id" type="varchar(191)" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_artifact_versions_run_id" ("run_id") unique=false
+  index "idx_artifact_versions_workflow_turn_id" ("workflow_turn_id") unique=false
   index "idx_artver_art_rev" ("artifact_id", "revision") unique=false
 
 table "artifacts"
@@ -66,11 +68,13 @@ table "artifacts"
   column "updated_at" type="datetime(3)" nullable=true default=none
   column "workflow_id" type="varchar(191)" nullable=true default=none
   column "workflow_name" type="longtext" nullable=true default=none
+  column "workflow_turn_id" type="varchar(191)" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_artifacts_run_id" ("run_id") unique=false
   index "idx_artifacts_session_id" ("session_id") unique=false
   index "idx_artifacts_workflow_id" ("workflow_id") unique=false
+  index "idx_artifacts_workflow_turn_id" ("workflow_turn_id") unique=false
 
 table "audit_events"
   column "action" type="varchar(191)" nullable=true default=none
@@ -771,6 +775,25 @@ table "workflow_defs"
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_wf_name" ("name") unique=true
+
+table "workflow_turns"
+  column "active_session" type="varchar(191)" nullable=true default=none
+  column "created_at" type="datetime(3)" nullable=true default=none
+  column "id" type="varchar(191)" nullable=false default=none
+  column "node_id" type="longtext" nullable=true default=none
+  column "payload" type="text" nullable=true default=none
+  column "position" type="bigint" nullable=true default=none
+  column "result" type="longtext" nullable=true default=none
+  column "run_id" type="varchar(191)" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=true default=none
+  column "state_run_id" type="bigint unsigned" nullable=true default=none
+  column "status" type="varchar(32)" nullable=true default=none
+  column "updated_at" type="datetime(3)" nullable=true default=none
+  primary key ("id")
+  index "PRIMARY" ("id") unique=true
+  index "idx_workflow_turn_session_status" ("session_id", "status") unique=false
+  index "idx_workflow_turns_active_session" ("active_session") unique=true
+  index "idx_workflow_turns_run_id" ("run_id") unique=false
 
 table "workflow_versions"
   column "created_at" type="datetime(3)" nullable=true default=none

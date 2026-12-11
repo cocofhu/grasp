@@ -1,0 +1,82 @@
+package soloflow
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/rs/zerolog/log"
+)
+
+// restoreWorkflowQueuesLocked restores only the receipts the previous process
+// left behind. A claimed input is settled against the transcript, never sent
+// again. A queued input can wake an idle resident through the normal worker.
+func (r *Runtime[C]) restoreWorkflowQueuesLocked(only map[string]bool) {
+	if r.ports.Workflow == nil {
+		return
+	}
+	rows, err := r.ports.Workflow.Unfinished(context.Background())
+	if err != nil {
+		log.Error().Err(err).Msg("load workflow turns for recovery")
+		return
+	}
+	sessions := make(map[string][]chatsession.WorkflowReceipt)
+	for _, row := range rows {
+		if r.workflowScanFailed {
+			r.deferredRestores[row.SessionID] = true
+		}
+		if r.deferredRestores[row.SessionID] && (only == nil || only[row.SessionID]) {
+			sessions[row.SessionID] = append(sessions[row.SessionID], row)
+		}
+	}
+	r.workflowScanFailed = false
+	for id, turns := range sessions {
+		if err := r.restoreWorkflowQueue(id, turns); err != nil {
+			log.Error().Err(err).Str("session", id).Msg("restore workflow queue")
+		}
+	}
+	for id := range r.deferredRestores {
+		if _, restored := sessions[id]; restored || (only != nil && !only[id]) {
+			continue
+		}
+		if target, err := r.ports.LoadSession(id); err == nil && target.Workflow {
+			delete(r.deferredRestores, id)
+		}
+	}
+}
+
+func (r *Runtime[C]) restoreWorkflowQueue(id string, rows []chatsession.WorkflowReceipt) error {
+	ctx := context.Background()
+	target, err := r.ports.LoadSession(id)
+	if err != nil {
+		return err
+	}
+	ended := target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError
+	var ready []*Turn
+	for _, row := range rows {
+		if ended || row.Status != models.WorkflowTurnQueued {
+			if err := r.ports.SettleWorkflow(ctx, row); err != nil {
+				return err
+			}
+			continue
+		}
+		var q Turn
+		if err := json.Unmarshal(row.Payload, &q); err != nil || q.ID != row.ID || q.Workflow == nil || *q.Workflow != row.Scope() {
+			if err := r.ports.SettleWorkflow(ctx, row); err != nil {
+				return err
+			}
+			continue
+		}
+		ready = append(ready, &q)
+	}
+	paused := target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusStopping
+	if len(ready) != 0 && (paused || target.SandboxID == 0) {
+		return nil
+	}
+	delete(r.deferredRestores, id)
+	if len(ready) != 0 {
+		r.ports.QueueOf(r.Acquire(id)).Restore(ready)
+	}
+	return nil
+}

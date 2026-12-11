@@ -1,0 +1,174 @@
+package chatsession
+
+import (
+	"context"
+	"errors"
+
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/models"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// WorkflowTurns owns the durable queue and result receipts for workflow chat.
+type WorkflowTurns struct {
+	db database.Handle
+}
+
+// WorkflowReceipt is the record exposed by the workflow queue's store.
+type WorkflowReceipt models.WorkflowTurn
+
+func (t WorkflowReceipt) Scope() models.WorkflowTurnScope {
+	return models.WorkflowTurn(t).Scope()
+}
+
+func NewWorkflowTurns(db *gorm.DB) *WorkflowTurns {
+	return &WorkflowTurns{db: database.NewHandle(db)}
+}
+
+// Accept stores the request before the session's pump can see it. A duplicate
+// request keeps the original input and its place in the queue.
+func (s *WorkflowTurns) Accept(ctx context.Context, receipt WorkflowReceipt) (bool, error) {
+	turn := models.WorkflowTurn(receipt)
+	turn.Status = models.WorkflowTurnQueued
+	accepted := false
+	err := s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
+		var tail int
+		if err := tx.Model(&models.WorkflowTurn{}).Where("session_id = ? AND status IN ?", turn.SessionID,
+			[]models.WorkflowTurnStatus{models.WorkflowTurnQueued, models.WorkflowTurnSteering}).
+			Select("COALESCE(MAX(position), -1)").Scan(&tail).Error; err != nil {
+			return err
+		}
+		turn.Position = tail + 1
+		result := tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "id"}}, DoNothing: true,
+		}).Create(&turn)
+		accepted = result.RowsAffected != 0
+		return result.Error
+	})
+	return accepted && err == nil, err
+}
+
+func (s *WorkflowTurns) Find(ctx context.Context, sessionID, id string) (*WorkflowReceipt, error) {
+	var row models.WorkflowTurn
+	err := s.db.For(ctx).Take(&row, "id = ? AND session_id = ?", id, sessionID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return (*WorkflowReceipt)(&row), nil
+}
+
+func (s *WorkflowTurns) Unfinished(ctx context.Context) ([]WorkflowReceipt, error) {
+	var rows []models.WorkflowTurn
+	err := s.db.For(ctx).Where("status IN ?", []models.WorkflowTurnStatus{
+		models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnRunning,
+	}).Order("session_id, position, created_at, id").Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]WorkflowReceipt, len(rows))
+	for i, row := range rows {
+		out[i] = WorkflowReceipt(row)
+	}
+	return out, nil
+}
+
+func (s *WorkflowTurns) HasUnfinished(ctx context.Context, sessionID string) (bool, error) {
+	var count int64
+	err := s.db.For(ctx).Model(&models.WorkflowTurn{}).Where("session_id = ? AND status IN ?", sessionID, []models.WorkflowTurnStatus{
+		models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnRunning,
+	}).Count(&count).Error
+	return count != 0, err
+}
+
+func (s *WorkflowTurns) HasOtherVisit(ctx context.Context, sessionID string, stateRunID uint) (bool, error) {
+	var count int64
+	err := s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("session_id = ? AND state_run_id <> ? AND status IN ?", sessionID, stateRunID, []models.WorkflowTurnStatus{
+			models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnRunning,
+		}).Count(&count).Error
+	return count != 0, err
+}
+
+// Start claims a queued request before any prompt is sent. The unique active
+// session key also prevents two workers from dispatching into the same session.
+func (s *WorkflowTurns) Start(ctx context.Context, sessionID, id string) (bool, error) {
+	result := s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("id = ? AND session_id = ? AND status = ?", id, sessionID, models.WorkflowTurnQueued).
+		Updates(map[string]any{"status": models.WorkflowTurnRunning, "active_session": sessionID})
+	return result.RowsAffected != 0, result.Error
+}
+
+// BeginSteer records delivery before it leaves the platform. An interrupted
+// process must settle this request rather than send the input a second time.
+func (s *WorkflowTurns) BeginSteer(ctx context.Context, sessionID, id string) (bool, error) {
+	result := s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("id = ? AND session_id = ? AND status = ?", id, sessionID, models.WorkflowTurnQueued).
+		Update("status", models.WorkflowTurnSteering)
+	return result.RowsAffected != 0, result.Error
+}
+
+func (s *WorkflowTurns) ReleaseSteer(ctx context.Context, sessionID, id string) error {
+	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("id = ? AND session_id = ? AND status = ?", id, sessionID, models.WorkflowTurnSteering).
+		Update("status", models.WorkflowTurnQueued).Error
+}
+
+// ActiveScope returns the receipt that authorizes the current Agent's writes.
+func (s *WorkflowTurns) ActiveScope(ctx context.Context, runID string) (models.WorkflowTurnScope, bool, error) {
+	var row models.WorkflowTurn
+	err := s.db.For(ctx).Omit("Payload", "Result").
+		Take(&row, "run_id = ? AND status = ?", runID, models.WorkflowTurnRunning).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.WorkflowTurnScope{}, false, nil
+	}
+	if err != nil {
+		return models.WorkflowTurnScope{}, false, err
+	}
+	return row.Scope(), true, nil
+}
+
+// Settle keeps the first result. A late completion cannot replace a cancelled
+// delivery and a retry cannot replace the result of the original request.
+func (s *WorkflowTurns) Settle(ctx context.Context, sessionID, id string, status models.WorkflowTurnStatus, outcome models.WorkflowTurnResult) error {
+	if !status.Terminal() {
+		return errors.New("workflow turn result is not terminal")
+	}
+	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("id = ? AND session_id = ? AND status IN ?", id, sessionID, []models.WorkflowTurnStatus{
+			models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnRunning,
+		}).Select("status", "active_session", "payload", "result").
+		Updates(models.WorkflowTurn{Status: status, Result: &outcome}).Error
+}
+
+// DropPending preserves the receipts of inputs removed without dispatching.
+func (s *WorkflowTurns) DropPending(ctx context.Context, sessionID string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("session_id = ? AND id IN ? AND status = ?", sessionID, ids, models.WorkflowTurnQueued).
+		Select("status", "payload").Updates(models.WorkflowTurn{Status: models.WorkflowTurnStopped}).Error
+}
+
+func (s *WorkflowTurns) DropQueuedSession(ctx context.Context, sessionID string) error {
+	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("session_id = ? AND status = ?", sessionID, models.WorkflowTurnQueued).
+		Select("status", "payload").Updates(models.WorkflowTurn{Status: models.WorkflowTurnStopped}).Error
+}
+
+func (s *WorkflowTurns) Reorder(ctx context.Context, sessionID string, ids []string) error {
+	return s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
+		for i, id := range ids {
+			if err := tx.Model(&models.WorkflowTurn{}).
+				Where("session_id = ? AND id = ? AND status = ?", sessionID, id, models.WorkflowTurnQueued).
+				Update("position", i).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

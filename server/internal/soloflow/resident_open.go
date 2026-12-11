@@ -2,6 +2,7 @@ package soloflow
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"strings"
 
@@ -38,11 +39,13 @@ type ResidentOpening struct {
 	Select        func(agentapi.Agent, string) (agentapi.Agent, error)
 	Bindings      func(agentapi.Agent, []models.SessionRepo) (string, string, error)
 	ArtifactRunID func(string) string
+	WorkflowToken func(context.Context, string) (string, error)
 	MCPEndpoint   func() string
 	RepositoryURL func([]models.SessionRepo) string
-	Admit         func(*sandboxrecord.Resident) error
-	Activate      func(string, *models.AgentCapabilities, lang.Tag)
-	Start         func(ResidentStart)
+	// Admit reserves row, or returns a previously admitted workflow resident.
+	Admit    func(row *sandboxrecord.Resident, workflow bool) (*sandboxrecord.Resident, error)
+	Activate func(string, *models.AgentCapabilities, lang.Tag)
+	Start    func(ResidentStart)
 }
 
 // Open creates a resident sandbox for a Solo session. It returns
@@ -79,15 +82,24 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 
 	runID := s.ArtifactRunID(sessionID)
 	token := mcp.NewToken()
-	platformSpecs := append([]sandbox.MCPServerSpec{}, PlatformMCP(s.MCPEndpoint(), &sandboxrecord.Resident{RunID: runID, Token: token})...)
 	name := sandbox.NewContainerName()
+	if opts.RunID != "" {
+		runID = opts.RunID
+		key := sha256.Sum256([]byte(fmt.Sprintf("%s:%d", sessionID, opts.Restart)))
+		name = fmt.Sprintf("workflow-%x", key[:12])
+		token, err = s.WorkflowToken(ctx, runID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	platformSpecs := append([]sandbox.MCPServerSpec{}, PlatformMCP(s.MCPEndpoint(), &sandboxrecord.Resident{RunID: runID, Token: token})...)
 	row := &sandboxrecord.Resident{
 		ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint,
 		Name: name, Profile: profile, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusCreating,
 		RunID: runID, Token: token, ThreadID: sessionID, RepoURL: s.RepositoryURL(snapshots), Repos: snapshots,
 	}
-	if err := s.Admit(row); err != nil {
-		return nil, err
+	if prior, err := s.Admit(row, opts.RunID != ""); err != nil || prior != nil {
+		return prior, err
 	}
 	s.Activate(runID, agent.Capabilities, opts.Language)
 	start := ResidentStart{
