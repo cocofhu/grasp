@@ -9,6 +9,51 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
+// RecoverWorkflowTurn collects the outcome of an operation that was already
+// submitted to this bridge. A different or missing operation is never sent.
+func (c *ACPClient) RecoverWorkflowTurn(ctx context.Context, id string, events *EventLogReader, onEvent func(json.RawMessage)) (*ChatResult, error) {
+	state, ok := c.WaitBridgeKnown(ctx, 15*time.Second)
+	if !ok {
+		return nil, prompts.NewError(prompts.StatusTurnInterrupted, prompts.Args{"Cause": ErrConnClosed})
+	}
+	if state.RunningOpID == id {
+		if err := c.AwaitTurn(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	history, _, err := events.Raw(ctx)
+	if err != nil {
+		return nil, err
+	}
+	frames := workflowTurnFrames(history, id)
+	if len(frames) == 0 {
+		return nil, prompts.NewError(prompts.StatusRestartStopped, nil)
+	}
+	result, err := c.ReplayTurn(frames)
+	result.OpID = id
+	if err != nil {
+		return result, err
+	}
+	if onEvent != nil {
+		for _, frame := range frames {
+			onEvent(frame)
+		}
+	}
+	return result, nil
+}
+
+func workflowTurnFrames(history []json.RawMessage, id string) []json.RawMessage {
+	for _, frames := range SplitFramesByPromptBegin(history) {
+		for i, raw := range frames {
+			frame := decodeFrame(raw)
+			if frame.ev.Type == bridgeEventPromptBegin && frame.OpID == id {
+				return frames[i:]
+			}
+		}
+	}
+	return nil
+}
+
 // WaitBridgeKnown waits until the bridge has reported its queue state on this
 // connection (the bridge broadcasts it right after connect). Returns false when
 // none arrived within wait or the connection closed.

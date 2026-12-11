@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 工作流重启恢复后，排队运行遇到沙箱配额已满时会继续等待，释放配额后从原节点启动。
+
 - 新增工作流会话执行开关 `GRASP_SESSION_RUNS`。启用后，符合节点与连线要求的新运行通过同一个 Solo 会话执行，服务重启后可从已保存的节点和回合继续。
 
 ## 5.1.0 — 2026-12-10

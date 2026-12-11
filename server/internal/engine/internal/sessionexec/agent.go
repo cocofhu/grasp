@@ -79,7 +79,7 @@ func readyToSubmit(turns []models.RunSessionTurn) *models.RunSessionTurn {
 }
 
 func (e Engine) attach(ctx context.Context, id string, session api.Session) error {
-	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, _ *models.StateRun) (bool, error) {
+	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, v *models.StateRun) (bool, error) {
 		if r.SessionID != "" {
 			if r.SessionID != session.ID() {
 				return false, fmt.Errorf("workflow provider returned conflicting session ids")
@@ -88,6 +88,11 @@ func (e Engine) attach(ctx context.Context, id string, session api.Session) erro
 		}
 		r.SessionID = session.ID()
 		r.SessionFlow.CloseQueued = r.Status == models.RunStatusCancelled
+		if r.Status == models.RunStatusRunning && v.ID != 0 {
+			// The first visit may have spent time queued for session capacity.
+			now := time.Now()
+			v.StartedAt = &now
+		}
 		return true, nil
 	})
 	if err == nil && changed {
@@ -102,6 +107,9 @@ func (e Engine) attach(ctx context.Context, id string, session api.Session) erro
 func (e Engine) retryAgent(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, cause error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if errors.Is(cause, api.ErrSessionCapacity) {
+		return cause
 	}
 	return e.withVisit(ctx, run, visit, func(r *models.Run, v *models.StateRun) (bool, error) {
 		if r.SessionFlow.Retries >= e.Retries {
