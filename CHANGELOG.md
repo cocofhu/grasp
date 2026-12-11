@@ -8,6 +8,8 @@ All notable public-release changes are documented here.
 
 - 新增工作流会话执行开关 `GRASP_SESSION_RUNS`。启用后，符合节点与连线要求的新运行通过同一个 Solo 会话执行，服务重启后可从已保存的节点和回合继续。
 
+- Go 构建与沙箱工具链升级到 1.26.12，服务端、沙箱网关和沙箱运行时更新 `golang.org/x/net` 到 v0.64.0，修复 HTTP 与 MIME 相关安全问题。
+
 ## 5.1.0 — 2026-12-10
 
 - 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。
