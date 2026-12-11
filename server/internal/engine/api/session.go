@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -59,6 +60,11 @@ type TurnResult struct {
 
 type Event = chatsession.Event
 type SteerOutcome = chatsession.SteerOutcome
+
+// ErrSessionCapacity indicates that the session is waiting for an available
+// execution environment. The scheduler can retry admission without retrying
+// the Agent visit.
+var ErrSessionCapacity = errors.New("workflow session capacity unavailable")
 
 // Sessions is implemented by the session layer and bound at the server entry
 // point. Open is idempotent by run, including across server restarts.

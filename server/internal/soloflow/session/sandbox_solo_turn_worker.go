@@ -194,6 +194,13 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 // runAgent sends the prompt (unless building it failed), collects the asks and
 // streamed reply, and classifies how the turn ended.
 func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput, scope *models.WorkflowTurnScope) soloflow.TurnOutput {
+	return c.collectAgentReply(ctx, prep, in, scope,
+		func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+			return c.svc.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
+		})
+}
+
+func (c *soloChat) collectAgentReply(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput, scope *models.WorkflowTurnScope, chat func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)) soloflow.TurnOutput {
 	s := c.svc
 	askRunID, takeAsks := s.soloAskRunID, s.takeSoloAsks
 	if scope != nil && s.workflowTools != nil {
@@ -205,9 +212,7 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.
 	return soloflow.RunAgent(ctx, prep.sandboxID, in, soloflow.AgentSteps{
 		AskRunID: askRunID,
 		TakeAsks: takeAsks,
-		Chat: func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
-			return s.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
-		},
+		Chat:     chat,
 		DrainReply: func() (string, []json.RawMessage) {
 			c.mu.Lock()
 			text, frames := strings.TrimSpace(c.reply.Text()), c.events.Frames()

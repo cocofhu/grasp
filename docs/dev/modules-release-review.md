@@ -21,7 +21,7 @@ The documentation gate introduced in #1603 checks 42 module notes and eight seam
 
 ## Rehearse the upgrade
 
-Run on Linux with Go 1.26.11, Python 3, a C compiler, and local disposable MySQL 8.4 and PostgreSQL 16 services. The database accounts need to create, clone and drop the run's uniquely named databases. Use loopback connections and newly created test storage. Git must have both exact commits. The script builds binaries from tracked files of those commits and compiles its fixture helper against the selected `main` revision. It does not copy a developer database. [Acceptance runner](../../scripts/release-acceptance.py)
+Run on Linux with Go 1.26.12, Python 3, a C compiler, and local disposable MySQL 8.4 and PostgreSQL 16 services. The database accounts need to create, clone and drop the run's uniquely named databases. Use loopback connections and newly created test storage. Git must have both exact commits. The script builds binaries from tracked files of those commits and compiles its fixture helper against the selected `main` revision. It does not copy a developer database. [Acceptance runner](../../scripts/release-acceptance.py)
 
 ```bash
 export GRASP_ACCEPTANCE_MYSQL_ADMIN_DSN='root:acceptance-db-password@tcp(127.0.0.1:33060)/'
@@ -46,7 +46,7 @@ Retain `revisions.json`, `sampling.json`, the combined `summary.json`, and each 
 
 ## Run the end-to-end suites on the Docker runner
 
-Use an isolated Linux GitHub runner checkout for each matrix cell, Docker and Compose, Go 1.26.11, Node 24, Python 3, and the matching images and runtime bundle. Give each dialect and suite its own empty test database. Keep the MySQL server's default strict mode. Use loopback ports for the database services. The restart suite uses host networking for the application container, so its database host is the runner's loopback address. [Agent workflow](../../.github/workflows/ci-agent-e2e.yml) · [Restart workflow](../../.github/workflows/e2e-restart.yml)
+Use an isolated Linux GitHub runner checkout for each matrix cell, Docker and Compose, Go 1.26.12, Node 24, Python 3, and the matching images and runtime bundle. Give each dialect and suite its own empty test database. Keep the MySQL server's default strict mode. Use loopback ports for the database services. The restart suite uses host networking for the application container, so its database host is the runner's loopback address. [Agent workflow](../../.github/workflows/ci-agent-e2e.yml) · [Restart workflow](../../.github/workflows/e2e-restart.yml)
 
 On a fresh test runner, these commands provide the database services from the upgrade example. Use distinct container names or runner jobs for concurrent cells. Wait for the respective version query to succeed before running the tests.
 

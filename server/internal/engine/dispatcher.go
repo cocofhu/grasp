@@ -86,8 +86,9 @@ func (e *Engine) drainQueue() {
 // noStartRunID is set (with ok=false) when the claimed run has no start node;
 // the caller fails it outside the halt lock.
 func (e *Engine) claimNextQueued() (runID, fromNodeID string, ok bool, noStartRunID string) {
+	queue := e.queuedRuns()
 	var head models.Run
-	if err := e.db.Where("status = ?", models.RunStatusQueued).
+	if err := queue.
 		Order("priority desc, created_at asc, id asc").First(&head).Error; err != nil {
 		// ErrRecordNotFound simply means the queue is empty (expected, silent).
 		// Any other error is a transient DB fault: the run stays "queued" and
@@ -100,7 +101,7 @@ func (e *Engine) claimNextQueued() (runID, fromNodeID string, ok bool, noStartRu
 	}
 
 	var candidates []models.Run
-	if err := e.db.Where("status = ? AND priority = ?", models.RunStatusQueued, head.Priority).
+	if err := queue.Where("priority = ?", head.Priority).
 		Order("created_at asc, id asc").Find(&candidates).Error; err != nil {
 		log.Error().Err(err).Msg("dispatcher: load same-priority queued runs failed (will retry)")
 		return "", "", false, ""
@@ -139,6 +140,35 @@ func (e *Engine) claimNextQueued() (runID, fromNodeID string, ok bool, noStartRu
 	}
 	log.Info().Str("run_id", run.ID).Str("node_id", fromNodeID).Str("transition", "admit").Msg("run admitted from queue")
 	return run.ID, fromNodeID, true, ""
+}
+
+func (e *Engine) queuedRuns() *gorm.DB {
+	now := time.Now()
+	e.admissionMu.Lock()
+	var deferred []string
+	for id, until := range e.deferredSessions {
+		if now.Before(until) {
+			deferred = append(deferred, id)
+		} else {
+			delete(e.deferredSessions, id)
+		}
+	}
+	e.admissionMu.Unlock()
+
+	queue := e.db.Where("status = ?", models.RunStatusQueued)
+	if len(deferred) != 0 {
+		queue = queue.Where("id NOT IN ?", deferred)
+	}
+	return queue.Session(&gorm.Session{})
+}
+
+func (e *Engine) deferSessionAdmission(id string) {
+	e.admissionMu.Lock()
+	defer e.admissionMu.Unlock()
+	if e.deferredSessions == nil {
+		e.deferredSessions = make(map[string]time.Time)
+	}
+	e.deferredSessions[id] = time.Now().Add(dispatchPoll)
 }
 
 // pickQueuedByRemainingHumanGate chooses among same-priority queued candidates
