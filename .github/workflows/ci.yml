@@ -271,7 +271,8 @@ jobs:
   minimal-feature-build:
     needs: changes
     if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true'
-    runs-on: ubuntu-latest
+    # Playwright installs Chromium's system dependencies from Ubuntu Noble.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       GRASP_PLUGINS: plugins.minimal.yaml
