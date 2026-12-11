@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -11,6 +12,57 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	flowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 )
+
+func TestWorkflowRecoveryReattachesClaimedTurnWithoutRepeatingIt(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	old, _, _, db := newSoloFixture(t, port, 2)
+	row := openReadyWorkflow(t, old, "workflow-live-recovery")
+	const active, next = "original-request", "queued-request"
+	acceptWorkflowReceipt(t, old, row, active)
+	acceptWorkflowReceipt(t, old, row, next)
+	claimed, err := old.workflowTurns.Start(t.Context(), row.ID, active)
+	if err != nil || !claimed {
+		t.Fatalf("claim original operation: %t, %v", claimed, err)
+	}
+	if err := db.Create(&models.SoloMessage{
+		ID: active, SessionID: row.ID, Role: models.SoloMessageRoleUser, Content: active,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
+	chat := &recoveryChat{gateChat: newGateChat(false), attached: make(chan models.WorkflowTurnScope, 2)}
+	restarted.SetChatterForTest(chat)
+	restarted.RestoreQueuedTurns()
+	restarted.RestoreQueuedTurns()
+	receipt := waitForWorkflowStatus(t, restarted, row.ID, active, models.WorkflowTurnSucceeded)
+	waitForWorkflowStatus(t, restarted, row.ID, next, models.WorkflowTurnSucceeded)
+	select {
+	case scope := <-chat.attached:
+		if scope != receipt.Scope() || scope.RunID != *row.RunID || scope.StateRunID != 1 {
+			t.Fatalf("reattachment scope: %+v", scope)
+		}
+	default:
+		t.Fatal("worker did not reattach to the original operation")
+	}
+	if len(chat.attached) != 0 || receipt.Result == nil || receipt.Result.Text != "recovered reply" || receipt.Result.Usage == nil || receipt.Result.Usage.OutputTokens != 9 {
+		t.Fatalf("recovered result: %+v", receipt.Result)
+	}
+	if got := chat.snapshot(); len(got) != 1 || got[0] != next {
+		t.Fatalf("recovery submitted %v, want only the previously queued message", got)
+	}
+}
+
+type recoveryChat struct {
+	*gateChat
+	attached chan models.WorkflowTurnScope
+}
+
+func (c *recoveryChat) RecoverWorkflowTurn(ctx context.Context, _ uint, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	c.attached <- models.WorkflowTurnScopeFromContext(ctx)
+	onEvent(json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"recovered reply"}}}`))
+	return &models.TokenUsage{OutputTokens: 9}, nil, nil
+}
 
 func TestWorkflowSessionCanRetryAdmissionWithTheSameOwner(t *testing.T) {
 	acp, port := fakeACPServer(t)

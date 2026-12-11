@@ -52,6 +52,7 @@ type stack struct {
 	env      []string
 	artifact string
 	client   *http.Client
+	purpose  string
 }
 
 func TestRestartReattach(t *testing.T) {
@@ -63,7 +64,27 @@ func TestRestartReattach(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("docker not available")
 	}
+	t.Run("session_opt_in", func(t *testing.T) {
+		testRestartReattach(t, fixtureURL, apiKey, false)
+	})
+	t.Run("legacy_opt_out", func(t *testing.T) {
+		testRestartReattach(t, fixtureURL, apiKey, true)
+	})
+}
+
+func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
+	t.Helper()
 	s := newStack(t)
+	s.artifact = filepath.Join(s.artifact, strings.ReplaceAll(t.Name(), "/", "-"))
+	if err := os.MkdirAll(s.artifact, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.purpose = "solo"
+	s.env = append(s.env, "GRASP_SESSION_RUNS=true")
+	if legacy {
+		s.purpose = "run"
+		s.env = append(s.env, "GRASP_SESSION_RUNS=false")
+	}
 	s.up()
 
 	marker := "E2E-" + randHex(6)
@@ -76,8 +97,13 @@ func TestRestartReattach(t *testing.T) {
 	t.Logf("using %s model %s", model.provider, model.id)
 	s.onboard(model)
 	wfID := s.createWorkflow(fixtureURL != "")
-	// A single slot keeps the second run queued across the restart.
-	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 1}, nil)
+	// A single resident keeps the second run queued across the restart.
+	settings := map[string]any{"max_sandboxes": 1}
+	if !legacy {
+		// Capacity is independent of the Agent's transport retry budget.
+		settings["node_auto_retry_max"] = 0
+	}
+	s.mustDo(http.MethodPut, "/api/settings", settings, nil)
 
 	runA := s.startRun(wfID, marker)
 	runB := s.startRun(wfID, marker+"-B")
@@ -117,7 +143,7 @@ func TestRestartReattach(t *testing.T) {
 	if a.Status != "completed" {
 		t.Fatalf("run A finished %q, want completed", a.Status)
 	}
-	if !a.hasTrace("work", "reattach", sbName) {
+	if legacy && !a.hasTrace("work", "reattach", sbName) {
 		t.Errorf("run A trace has no reattach of %s: %s", sbName, a.traceSummary())
 	}
 	if n := len(a.NodeExecutions["work"]); n != 1 {
@@ -129,14 +155,29 @@ func TestRestartReattach(t *testing.T) {
 	if !strings.Contains(string(a.NodeRuns["work"]), marker) {
 		t.Errorf("work node output does not mention marker %s", marker)
 	}
+	out, err := exec.Command("docker", "exec", container(sbName), "cat", "/tmp/e2e-marker.txt").Output()
+	if err != nil || strings.TrimSpace(string(out)) != marker {
+		t.Fatalf("original side effect should occur once, got %q (%v)", out, err)
+	}
 
-	// The run queued across the restart is admitted once a slot opens. A's
-	// finished sandbox still holds its slot until idle reclaim, so raise the
-	// limit. B's own model round-trip proves nothing more about the restart.
+	// A has released its execution slot, but its resident still counts against
+	// the sandbox limit. Wait for B to reach that limit before allowing it in.
+	if !legacy {
+		s.waitForCapacityQueue(runB)
+	}
 	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 2}, nil)
-	s.waitSandboxRunning(runB, 6*time.Minute)
-	if st := s.runStatus(runB); st != "running" {
-		t.Fatalf("run B status = %q after A finished, want running", st)
+	secondSandbox := s.waitSandboxRunning(runB, 6*time.Minute)
+	b := s.run(runB)
+	if b.Status != "running" {
+		t.Fatalf("run B status = %q after A finished, want running", b.Status)
+	}
+	if !legacy {
+		if got := s.runSandboxes(runB); len(got) != 1 || got[0] != secondSandbox || secondSandbox == sbName {
+			t.Fatalf("run B sandboxes = %v, want only %s for B", got, secondSandbox)
+		}
+		if n := len(b.NodeExecutions["work"]); n != 1 {
+			t.Fatalf("run B entered the work node %d times, want one", n)
+		}
 	}
 	s.mustDo(http.MethodPost, "/api/runs/"+runB+"/cancel", nil, nil)
 }
@@ -228,7 +269,6 @@ func (s *stack) down() {
 	cmd = exec.Command("docker", "compose", "-f", "compose.release.yaml", "-f", "server/e2e/compose.e2e.yaml", "down", "--volumes", "--remove-orphans", "-t", "5")
 	cmd.Dir, cmd.Env = s.root, s.env
 	_ = cmd.Run()
-	_ = os.RemoveAll(filepath.Join(s.root, ".localdata-e2e"))
 }
 
 const gatewayAPI = "http://127.0.0.1:" + e2eGateway + "/api/v1/sandboxes"
@@ -356,7 +396,7 @@ func (s *stack) configureRestartFixture(endpoint string, markers ...string) rest
 	}
 	scenarios := make([]map[string]any, 0, len(markers))
 	for _, marker := range markers {
-		command := fmt.Sprintf("sleep %d && echo %s > /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt", sleepSeconds, marker)
+		command := fmt.Sprintf("sleep %d && echo %s >> /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt", sleepSeconds, marker)
 		scenarios = append(scenarios, map[string]any{
 			"id": marker,
 			"turns": []map[string]any{{
@@ -451,7 +491,7 @@ func (s *stack) onboard(model restartModel) {
 
 func (s *stack) createWorkflow(fixture bool) string {
 	prompt := fmt.Sprintf("Use your shell tool to run exactly this one command and wait for it to finish:\n\n"+
-		"sleep %d && echo {{vars.marker}} > /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt\n\n"+
+		"sleep %d && echo {{vars.marker}} >> /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt\n\n"+
 		"Do not run any other shell commands. Record the printed marker as the summary in set_implementation_result, "+
 		"then call node_complete with status \"success\" and the same marker as the summary and handoff.", sleepSeconds)
 	if fixture {
@@ -525,6 +565,24 @@ func (s *stack) run(id string) runDetail {
 
 func (s *stack) runStatus(id string) string { return s.run(id).Status }
 
+func (s *stack) waitForCapacityQueue(runID string) {
+	s.t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		run := s.run(runID)
+		switch run.Status {
+		case "queued":
+			if len(run.NodeExecutions["work"]) == 1 && len(s.runSandboxes(runID)) == 0 {
+				return
+			}
+		case "failed", "completed", "cancelled":
+			s.t.Fatalf("run %s became %s while all sandbox slots were occupied: %s", runID, run.Status, run.NodeRuns["work"])
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	s.t.Fatalf("run %s did not return to the queue after reaching sandbox capacity", runID)
+}
+
 func (s *stack) waitRunDone(id string, timeout time.Duration) runDetail {
 	s.t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -546,14 +604,13 @@ func (s *stack) waitRunDone(id string, timeout time.Duration) runDetail {
 func (s *stack) runSandboxes(runID string) []string {
 	s.t.Helper()
 	var views []struct {
-		Name    string `json:"name"`
-		Purpose string `json:"purpose"`
-		RunID   string `json:"runId"`
+		Name  string `json:"name"`
+		RunID string `json:"runId"`
 	}
 	s.mustDo(http.MethodGet, "/api/sandboxes", nil, &views)
 	var names []string
 	for _, v := range views {
-		if v.Purpose == "run" && v.RunID == runID {
+		if v.RunID == runID {
 			names = append(names, v.Name)
 		}
 	}
@@ -572,7 +629,7 @@ func (s *stack) waitSandboxRunning(runID string, timeout time.Duration) string {
 		}
 		if s.getJSON("/api/sandboxes", &views) == nil {
 			for _, v := range views {
-				if v.Purpose == "run" && v.RunID == runID && v.Status == "running" {
+				if v.Purpose == s.purpose && v.RunID == runID && v.Status == "running" {
 					return v.Name
 				}
 			}
