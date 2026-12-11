@@ -76,6 +76,7 @@
   "engine.session_confirm": "13988e5963897418",
   "engine.session_confirming": "f624bf2093a509ae",
   "engine.session_deadline": "7675f340b4081eeb",
+  "engine.session_delete_with_run": "875e65dab5015e1d",
   "engine.session_handoff": "fe0b661ba398f2bc",
   "engine.session_missing": "d0e64d0bb89ba03d",
   "engine.session_queue_full": "02c55b1e95125054",

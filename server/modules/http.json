@@ -6,6 +6,8 @@
     "internal/handlers",
     "internal/handlers/internal/ports",
     "internal/handlers/internal/previewrouting",
+    "internal/handlers/internal/runview",
+    "internal/handlers/internal/workflowchat",
     "internal/router",
     "internal/artifact/httpapi",
     "internal/artifact/httpapi/transport",

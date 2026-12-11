@@ -307,6 +307,13 @@ export function useRunLive(runId: Ref<string>, requestedNode: Ref<string>, chat:
    */
   function applyRun(r: Run, id: string, fromSnapshot = false, checkpoint?: ReviewRecoveryCheckpoint): Promise<void> | void {
     if (disposed || id !== runId.value || (r.id && r.id !== id) || ended.value || openingEnded) return
+    if (r.workflowSession) {
+      run.value = r
+      nodeId.value = r.currentNode?.id || ''
+      loadError.value = false
+      connect(id)
+      return
+    }
     ingestDialogues(r.dialogueByNode, id)
     const d = decideLive(r, requestedNode.value)
     const c = recentCurrentNode(r)

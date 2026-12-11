@@ -1,0 +1,27 @@
+package workflowchat
+
+import "github.com/cocofhu/grasp/internal/models"
+
+// SessionSummary is the run view's link to the session and current interaction.
+type SessionSummary struct {
+	ID            string `json:"id,omitempty"`
+	CanWrite      bool   `json:"canWrite"`
+	ConfirmNodeID string `json:"confirmNodeId,omitempty"`
+}
+
+func Summary(run models.Run, canWrite bool) SessionSummary {
+	view := SessionSummary{ID: run.SessionID, CanWrite: canWrite}
+	flow := run.SessionFlow
+	if !canWrite || view.ID == "" || run.Status.IsTerminal() || flow == nil || !flow.AgentReady {
+		return view
+	}
+	for _, turn := range flow.Turns {
+		if turn.Kind == models.RunSessionTurnConfirm && !turn.Settled {
+			return view
+		}
+	}
+	if node := run.Graph.FindNode(flow.NodeID); node != nil && (node.Caps.Clarify() || flow.ReviewReady) {
+		view.ConfirmNodeID = node.ID
+	}
+	return view
+}

@@ -35,6 +35,15 @@ func (s *SoloService) lockWorkflowSession(runID string) func() {
 	return mu.Unlock
 }
 
+// WorkflowOwner returns the saved run link and owner of a workflow session.
+func (s *SoloService) WorkflowOwner(id string) (runID, username string, err error) {
+	row, err := s.Load(id)
+	if err != nil || row.RunID == nil {
+		return "", "", err
+	}
+	return *row.RunID, row.UserID, nil
+}
+
 // OpenWorkflow returns the same session for every opener of a run. The
 // durable association precedes sandbox admission and survives a failed start.
 func (s *SoloService) OpenWorkflow(ctx context.Context, in flowapi.WorkflowOpen) (string, error) {

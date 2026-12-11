@@ -4,10 +4,12 @@ import Icon from '../ui/Icon.vue'
 import ClarifyDemoFrame from './ClarifyDemoFrame.vue'
 import type { QuestionDeck } from '@/lib/inbox/clarifyAnswers'
 import type { ReactQuestion } from '@/lib/shared/types'
+import { useConversationReadOnly } from '@/lib/chat/conversationPermissions'
 
 const props = defineProps<{ deck: QuestionDeck; busy?: boolean }>()
 const emit = defineEmits<{ submit: []; enlarge: [question: ReactQuestion, optionId: string] }>()
 const { t } = useI18n()
+const readOnly = useConversationReadOnly()
 const {
   questions, other, step, curQuestion, isFirstCard, isLastCard, someAnswered, hasRecommended,
   isSelected, toggle, isOtherSelected, toggleOther, answered, applyRecommended, prevCard, nextCard, selectedDemo,
@@ -20,7 +22,15 @@ function submitRecommended() {
 </script>
 
 <template>
-  <div v-if="curQuestion" class="clarify-request relative min-w-0" data-testid="clarify-question-deck">
+  <div v-if="readOnly" class="clarify-request clarify-request--history space-y-2">
+    <div v-for="question in questions" :key="question.id">
+      <p class="break-words text-[13px] text-txt">{{ question.prompt }}</p>
+      <ul class="list-disc break-words pl-5 text-[12px] text-txt2">
+        <li v-for="option in question.options" :key="option.id">{{ option.label }}</li>
+      </ul>
+    </div>
+  </div>
+  <div v-else-if="curQuestion" class="clarify-request relative min-w-0" data-testid="clarify-question-deck">
     <div v-if="questions.length > 1" class="mb-2.5 flex items-center justify-between">
       <div class="flex items-center gap-1">
         <span

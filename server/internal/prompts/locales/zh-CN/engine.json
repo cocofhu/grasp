@@ -14,6 +14,7 @@
   "session_cleanup": "上一次会话仍在关闭，请在关闭后重试。",
   "session_confirm": "用户已选择确认并流转。根据这段对话和现有产物完成此步骤，补齐必需产物，并在本轮调用 node_complete。无需继续提问。",
   "session_confirming": "Agent 正在完成此步骤，请稍候再发消息。",
+  "session_delete_with_run": "此会话由所属的工作流运行管理。",
   "session_deadline": "此步骤已达到执行时限。",
   "session_handoff": "上一步的交接摘要\n\n{{.Detail}}",
   "session_missing": "此步骤仍缺少 {{.Names}}。请完成缺少的工作，并调用 node_complete 报告最终结果。",

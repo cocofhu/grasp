@@ -3421,6 +3421,14 @@ export interface components {
         };
         RunBrowserDetail: {
             id: string;
+            /** @description Session execution binding and the signed-in member's permissions. Omitted on legacy runs. */
+            workflowSession?: {
+                /** @description Session ID, available after the session is opened. */
+                id?: string;
+                canWrite: boolean;
+                /** @description Current node that the member may confirm and continue. */
+                confirmNodeId?: string;
+            };
             workflowId: string;
             workflowName: string;
             workflowVersion: number;

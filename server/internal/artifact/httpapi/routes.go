@@ -10,7 +10,7 @@ func RegisterRunArtifacts(routes gin.IRoutes, config transport.Config) {
 	h := &artifactRoutes{config}
 	routes.GET("/runs/:id/artifacts", h.RunArtifacts)
 	routes.GET("/runs/:id/artifacts/pack", h.PackRunArtifacts)
-	routes.PUT("/runs/:id/artifacts/:name", h.SaveRunArtifact)
+	routes.PUT("/runs/:id/artifacts/:name", withWriteAccess(config.RunWrite, h.SaveRunArtifact)...)
 }
 
 // RegisterArtifactCatalog mounts the workspace artifact catalog routes.
@@ -25,5 +25,12 @@ func RegisterArtifactCatalog(routes gin.IRoutes, config transport.Config) {
 	routes.HEAD("/artifacts/:id/download", h.DownloadArtifact)
 	routes.GET("/artifacts/:id/raw", h.ArtifactRaw)
 	routes.HEAD("/artifacts/:id/raw", h.ArtifactRaw)
-	routes.DELETE("/artifacts/:id", h.DeleteArtifact)
+	routes.DELETE("/artifacts/:id", withWriteAccess(config.ArtifactWrite, h.DeleteArtifact)...)
+}
+
+func withWriteAccess(access, endpoint gin.HandlerFunc) []gin.HandlerFunc {
+	if access == nil {
+		return []gin.HandlerFunc{endpoint}
+	}
+	return []gin.HandlerFunc{access, endpoint}
 }

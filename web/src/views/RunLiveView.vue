@@ -5,6 +5,7 @@ import { useConversationToolbarRunName } from '@/lib/inbox/conversationToolbarTi
 import { useRoute } from 'vue-router'
 import ReviewShell from '@/components/run/ReviewShell.vue'
 import ReviewComposer from '@/components/run/ReviewComposer.vue'
+import RunWorkflowConversation from '@/components/run/RunWorkflowConversation.vue'
 import ArtifactLoadingPane from '@/components/run/ArtifactLoadingPane.vue'
 import ReactArtifactStage from '@/components/run/ReactArtifactStage.vue'
 import AppInlineError from '@/components/ui/AppInlineError.vue'
@@ -113,7 +114,8 @@ const surfaceKey = computed(() => `${runId.value}:${nodeId.value}:${iteration.va
             <AppInlineError :title="t('pages.runLive.loadFailed')" :message="''" retry-testid="run-live-retry" @retry="reload" />
           </div>
           <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <ArtifactLoadingPane v-if="loading && !nodeId" message-key="pages.runLive.loading" />
+            <RunWorkflowConversation v-if="run?.workflowSession" :run="run" details-link />
+            <ArtifactLoadingPane v-else-if="loading && !nodeId" message-key="pages.runLive.loading" />
             <ReviewShell
               v-else
               :key="surfaceKey"

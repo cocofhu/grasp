@@ -17,11 +17,12 @@ import (
 
 // Config binds the existing HTTP writers and dependencies to the artifact routes.
 type Config struct {
-	Artifacts func() api.Service
-	Run       func(string) (models.Run, bool)
-	Save      func(runID, name, content, ifMatch, actor string) (*engine.RunArtifactSaveResult, error)
-	Actor     func(*gin.Context) auditapi.Actor
-	ServeFile func(*gin.Context, bool)
+	Artifacts               func() api.Service
+	Run                     func(string) (models.Run, bool)
+	Save                    func(runID, name, content, ifMatch, actor string) (*engine.RunArtifactSaveResult, error)
+	Actor                   func(*gin.Context) auditapi.Actor
+	ServeFile               func(*gin.Context, bool)
+	RunWrite, ArtifactWrite gin.HandlerFunc
 
 	Page       func(*gin.Context) (page, pageSize int, ok bool)
 	Envelope   func(items any, total, page, pageSize int) gin.H

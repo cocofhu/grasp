@@ -636,23 +636,7 @@ func main() {
 	wfSvc.Start()
 
 	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource, sandboxops.NewFileDelivery(db))
-	fileDelivery.CurrentTurn = func(runID, nodeID string) (artifact.Turn, error) {
-		if strings.HasPrefix(runID, models.SoloArtifactRunPrefix) {
-			return soloSvc.CurrentArtifactTurn(runID, nodeID)
-		}
-		turn, err := eng.CurrentArtifactTurn(runID, nodeID)
-		if row, ok := previewSvc.PreviewSandbox(runID, nodeID); ok {
-			turn.SandboxID = row.ID
-		}
-		return turn, err
-	}
-	fileDelivery.Published = func(runID, nodeID string, turn artifact.Turn, file models.ArtifactAttachment) {
-		if turn.SessionID != "" {
-			soloSvc.ArtifactDelivered(runID, nodeID, turn, file)
-		} else {
-			eng.ArtifactDelivered(runID, nodeID, turn, file)
-		}
-	}
+	workflowProducts.bindFileDelivery(fileDelivery, soloSvc, eng, runSvc, previewSvc)
 	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), artifact.LegacyAttachment))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
@@ -689,6 +673,7 @@ func main() {
 		Eng:                 eng,
 		MCP:                 host,
 		Solo:                soloSvc,
+		WorkflowSessionLink: workflowSessionLink(soloSvc.WorkflowOwner, runSvc.Get),
 		Settings:            settingsSvc,
 		Shutdown:            coord,
 		Auth:                authHTTP,

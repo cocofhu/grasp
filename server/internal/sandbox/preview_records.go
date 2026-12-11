@@ -18,6 +18,11 @@ func NewPreviewRecords(db *gorm.DB) api.PreviewRecords { return &previewRecords{
 
 func (s *previewRecords) RunNode(runID, nodeID string) (api.PreviewBinding, error) {
 	row, err := ReadRunNode(s.db, runID, nodeID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		var resident models.Sandbox
+		err = s.soloPreviewSandboxes(runID).Where("solo_sessions.run_id = ?", runID).First(&resident).Error
+		row = sandboxrecord.Resident(resident)
+	}
 	return previewBinding(row), err
 }
 
