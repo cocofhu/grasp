@@ -64,7 +64,7 @@ func TestRestartReattach(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("docker not available")
 	}
-	t.Run("session_opt_in", func(t *testing.T) {
+	t.Run("session_default", func(t *testing.T) {
 		testRestartReattach(t, fixtureURL, apiKey, false)
 	})
 	t.Run("legacy_opt_out", func(t *testing.T) {
@@ -80,7 +80,7 @@ func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
 		t.Fatal(err)
 	}
 	s.purpose = "solo"
-	s.env = append(s.env, "GRASP_SESSION_RUNS=true")
+	s.env = append(s.env, "GRASP_SESSION_RUNS=")
 	if legacy {
 		s.purpose = "run"
 		s.env = append(s.env, "GRASP_SESSION_RUNS=false")
