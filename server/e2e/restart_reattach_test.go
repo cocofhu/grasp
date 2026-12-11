@@ -75,13 +75,6 @@ func TestRestartReattach(t *testing.T) {
 func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
 	t.Helper()
 	s := newStack(t)
-	dataDir := t.TempDir()
-	for _, child := range []string{"gateway", "db", "app-data"} {
-		if err := os.Mkdir(filepath.Join(dataDir, child), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s.env = append(s.env, "GRASP_E2E_DATA_DIR="+dataDir)
 	s.artifact = filepath.Join(s.artifact, strings.ReplaceAll(t.Name(), "/", "-"))
 	if err := os.MkdirAll(s.artifact, 0o755); err != nil {
 		t.Fatal(err)
@@ -260,7 +253,6 @@ func (s *stack) down() {
 	cmd = exec.Command("docker", "compose", "-f", "compose.release.yaml", "-f", "server/e2e/compose.e2e.yaml", "down", "--volumes", "--remove-orphans", "-t", "5")
 	cmd.Dir, cmd.Env = s.root, s.env
 	_ = cmd.Run()
-	_ = os.RemoveAll(filepath.Join(s.root, ".localdata-e2e"))
 }
 
 const gatewayAPI = "http://127.0.0.1:" + e2eGateway + "/api/v1/sandboxes"
