@@ -22,6 +22,7 @@ func TestReasoningEffortsRespectAdapterAndExactMetadata(t *testing.T) {
 	}{
 		{"deepseek_harness", "kimi", connection, []string{"quiet", "deep"}},
 		{"codex", "kimi", connection, []string{"quiet", "deep"}},
+		{"codex", "gpt-6.3-astra", nil, []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
 		{"codex", "gpt-6.2-sol", nil, []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
 		{"codex", "gpt-6.2-astra", nil, []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
 		{"codex", "gpt-6.1-terra", nil, []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
