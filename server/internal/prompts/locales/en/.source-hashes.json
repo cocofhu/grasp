@@ -798,6 +798,8 @@
   "status.resume_no_point": "d7ee77750b27501a",
   "status.resumed": "73f3943cf0cff84b",
   "status.route_agent_missing": "b370e40ab94afbfe",
+  "status.route_agent_restore_missing": "ac07c480497015ec",
+  "status.route_agent_unavailable": "a713aaf46d371ea0",
   "status.route_handoff_save_failed": "0728dc7df576dab0",
   "status.route_not_running": "754f1f9775fa2c00",
   "status.route_save_no_rollback": "a6390f572d3d4666",

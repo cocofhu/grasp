@@ -16,6 +16,8 @@
   "resume_no_point": "the sandbox no longer exists and there is no restore point",
   "resumed": "The environment was restored from the latest restore point.",
   "route_agent_missing": "Agent \"{{.Agent}}\" does not exist.",
+  "route_agent_restore_missing": "The previous Agent's configuration is unavailable. Restore it before switching Agents.",
+  "route_agent_unavailable": "This sandbox cannot switch Agents.",
   "route_handoff_save_failed": "Saving the context handoff state failed: {{.Detail}}",
   "route_not_running": "Only a running Solo sandbox can switch tools.",
   "route_save_no_rollback": "Saving the switch failed and the previous configuration is no longer valid; the workspace is kept. Choose the model again and retry: {{.Detail}}",

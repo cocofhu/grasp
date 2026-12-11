@@ -60,17 +60,22 @@ type ResidentRoutes struct {
 	Gateway     func() *sandbox.Manager
 	Operations  func() RouteRuntime
 	Bindings    func(agentapi.Agent, []models.SessionRepo) (string, string, error)
-	Begin       func(*sandboxrecord.Resident, string) (*LiveRoute, func(), error)
+	Begin       func(*sandboxrecord.Resident, string, bool) (*LiveRoute, func(), error)
 	FindAgent   func(string) (agentapi.Agent, bool)
 	Effective   func(agentapi.Agent) agentapi.Agent
 	PlatformMCP func(*sandboxrecord.Resident) []sandbox.MCPServerSpec
 	Prepare     func(*sandboxrecord.Resident, []sandbox.MCPServerSpec, agentapi.Agent, RouteLaunch) (*sandboxapi.PreparedLaunch, error)
+	Activate    func(string, *models.AgentCapabilities, lang.Tag)
 }
 
 type gatewayRouteRuntime struct{ manager *sandbox.Manager }
 
 func (o gatewayRouteRuntime) SwitchTool(ctx context.Context, sb *sandbox.Sandbox, spec sandbox.Spec, keys []string) error {
 	return o.manager.SwitchTool(ctx, sb, spec, keys)
+}
+
+func (o gatewayRouteRuntime) Reprime(ctx context.Context, sb *sandbox.Sandbox, spec sandbox.Spec, keys []string) error {
+	return o.manager.Reprime(ctx, sb, spec, keys)
 }
 
 func (gatewayRouteRuntime) Ready(ctx context.Context, sb *sandbox.Sandbox) error {
@@ -136,7 +141,7 @@ func (r ResidentRoutes) Align(ctx context.Context, id uint, agent agentapi.Agent
 	if row.GitBindingsFingerprint != gitFingerprint {
 		return false, r.StaleGit
 	}
-	live, release, err := r.Begin(row, modelFingerprint)
+	live, release, err := r.Begin(row, modelFingerprint, false)
 	if err != nil || live == nil {
 		return false, err
 	}
@@ -202,20 +207,32 @@ func (r ResidentRoutes) Align(ctx context.Context, id uint, agent agentapi.Agent
 		_ = os.RemoveAll(prepared.Spec.ConfigHome)
 		return false, r.StaleGit
 	}
-	modelFingerprint = prepared.ModelFingerprint
 	previous, rollbackAvailable := r.previousRoute(live, row, session, platformSpecs, previousAgent, previousKnown, extra)
 	if rollbackSelection == nil {
 		previous = preparedRouteSettings(previous, appliedRouteModel(session), session.AppliedReasoningEffort, session.AppliedServiceTier)
 	}
-	ops := r.Operations()
-	if ops == nil {
-		ops = gatewayRouteRuntime{r.Gateway()}
+	handoff := r.routeHandoff(r.routeRuntime(), row, live, agent, session.Language(), prepared, previous, rollbackAvailable)
+	if err := handoff.Apply(ctx); err != nil {
+		return false, err
 	}
-	handoff := RouteHandoff{
+	return true, nil
+}
+
+func (r ResidentRoutes) routeRuntime() RouteRuntime {
+	if ops := r.Operations(); ops != nil {
+		return ops
+	}
+	return gatewayRouteRuntime{r.Gateway()}
+}
+
+func (r ResidentRoutes) routeHandoff(ops RouteRuntime, row *sandboxrecord.Resident, live *LiveRoute, agent agentapi.Agent, language lang.Tag, prepared, previous *sandboxapi.PreparedLaunch, rollbackAvailable bool) RouteHandoff {
+	id := row.ID
+	modelFingerprint := prepared.ModelFingerprint
+	return RouteHandoff{
 		Next:         RouteBundle{Spec: prepared.Spec, Servers: prepared.MCP},
 		Previous:     RouteBundle{Spec: previous.Spec, Servers: previous.MCP},
 		CanRestore:   rollbackAvailable,
-		Language:     func() lang.Tag { return session.Language() },
+		Language:     func() lang.Tag { return language },
 		Sandbox:      live.Guest,
 		SwitchTool:   ops.SwitchTool,
 		Ready:        ops.Ready,
@@ -237,10 +254,6 @@ func (r ResidentRoutes) Align(ctx context.Context, id uint, agent agentapi.Agent
 			r.Records.ClearRouteFingerprint(id)
 		},
 	}
-	if err := handoff.Apply(ctx); err != nil {
-		return false, err
-	}
-	return true, nil
 }
 
 func (r ResidentRoutes) ensureRouteGuest(ctx context.Context, live *LiveRoute, row *sandboxrecord.Resident, previousAgent agentapi.Agent) error {

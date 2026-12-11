@@ -826,6 +826,8 @@ const (
 	StatusResumeNoPoint             Key = "status.resume_no_point"
 	StatusResumed                   Key = "status.resumed"
 	StatusRouteAgentMissing         Key = "status.route_agent_missing"
+	StatusRouteAgentRestoreMissing  Key = "status.route_agent_restore_missing"
+	StatusRouteAgentUnavailable     Key = "status.route_agent_unavailable"
 	StatusRouteHandoffSaveFailed    Key = "status.route_handoff_save_failed"
 	StatusRouteNotRunning           Key = "status.route_not_running"
 	StatusRouteSaveNoRollback       Key = "status.route_save_no_rollback"
