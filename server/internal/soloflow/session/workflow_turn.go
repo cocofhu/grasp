@@ -2,13 +2,28 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/solo"
+	"github.com/cocofhu/grasp/internal/soloflow"
 	"github.com/rs/zerolog/log"
 )
+
+type workflowTurnRecovery interface {
+	RecoverWorkflowTurn(context.Context, uint, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
+}
+
+func (s *SoloService) canRecoverWorkflowTurn(ctx context.Context, turn chatsession.WorkflowReceipt) (bool, error) {
+	if _, ok := s.chat.(workflowTurnRecovery); !ok {
+		return false, nil
+	}
+	reply, err := s.WorkflowReply(ctx, turn.SessionID, turn.ID)
+	return reply == nil, err
+}
 
 func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupted bool, err error) {
 	s := c.svc
@@ -19,7 +34,8 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 		result.Error = prompts.Text(language, prompts.StatusTurnStopped, nil)
 		return true, s.workflowTurns.Settle(context.WithoutCancel(ctx), c.id, q.ID, models.WorkflowTurnStopped, result)
 	}
-	claimed, err := s.workflowTurns.Start(context.WithoutCancel(ctx), c.id, q.ID)
+	ctx = q.Workflow.WithContext(ctx)
+	claimed, err := c.claimWorkflowInput(ctx, q)
 	if err != nil || !claimed {
 		return false, err
 	}
@@ -41,7 +57,11 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 		result.Error = prompts.StoredFailureText(language, rowErr)
 		return false, rowErr
 	}
-	interrupted, err = c.executeTurn(ctx, q, &result)
+	if q.RecoveredAt.IsZero() {
+		interrupted, err = c.executeTurn(ctx, q, &result)
+	} else {
+		interrupted, err = c.recoverWorkflowTurn(ctx, q, &result)
+	}
 	switch {
 	case interrupted || ctx.Err() != nil:
 		status = models.WorkflowTurnStopped
@@ -56,6 +76,48 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 		status = models.WorkflowTurnSucceeded
 	}
 	return interrupted, err
+}
+
+func (c *soloChat) claimWorkflowInput(ctx context.Context, q *soloTurn) (bool, error) {
+	ctx = context.WithoutCancel(ctx)
+	if q.RecoveredAt.IsZero() {
+		return c.svc.workflowTurns.Start(ctx, c.id, q.ID)
+	}
+	saved, err := c.svc.WorkflowTurn(ctx, c.id, q.ID)
+	return saved != nil && saved.Status == models.WorkflowTurnRunning && saved.Scope() == *q.Workflow, err
+}
+
+func (c *soloChat) recoverWorkflowTurn(ctx context.Context, q *soloTurn, receipt *models.WorkflowTurnResult) (bool, error) {
+	s := c.svc
+	row, err := s.RequireWorkflowSession(c.id)
+	if err != nil {
+		return false, err
+	}
+	recovery, ok := s.chat.(workflowTurnRecovery)
+	if !ok || row.SandboxID == 0 {
+		return false, prompts.NewError(prompts.StatusRestartStopped, nil)
+	}
+	execution := s.turnExecutionSnapshot(row, row.SandboxID, q.RecoveredAt)
+	c.mu.Lock()
+	c.sandboxID, c.execution = row.SandboxID, execution
+	c.mu.Unlock()
+	c.setPhase(SoloPhaseRunning)
+	if execution != nil {
+		c.publishExecution(q.ID, execution)
+	}
+	prep := soloTurnPrep{row: row, sandboxID: row.SandboxID, execution: execution, noticeBefore: string(row.ModelNotice)}
+	out := c.collectAgentReply(ctx, prep, soloflow.TurnInput{}, q.Workflow,
+		func(ctx context.Context, id uint, _ string, _ []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+			return recovery.RecoverWorkflowTurn(ctx, id, execution, c.onAcp)
+		})
+	*receipt = models.WorkflowTurnResult{Text: out.Text, Error: out.ErrorText, Usage: out.Usage, UsageByModel: out.ByModel}
+	saveErr := s.SaveTurnResult(c.id, q.ID, q.RecoveredAt, solo.TurnResult{
+		ContextID: row.ContextID, NoticeBefore: prep.noticeBefore, Execution: execution,
+		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
+		Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
+		Failed: out.Err != nil, PersistEmpty: true,
+	}, s.deliveredTurnFiles)
+	return ctx.Err() != nil, errors.Join(out.Err, saveErr)
 }
 
 func (c *soloChat) activateWorkflowTools(q *soloTurn) error {

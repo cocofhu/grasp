@@ -52,6 +52,7 @@ type stack struct {
 	env      []string
 	artifact string
 	client   *http.Client
+	purpose  string
 }
 
 func TestRestartReattach(t *testing.T) {
@@ -63,7 +64,34 @@ func TestRestartReattach(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("docker not available")
 	}
+	t.Run("session_default", func(t *testing.T) {
+		testRestartReattach(t, fixtureURL, apiKey, false)
+	})
+	t.Run("legacy_opt_out", func(t *testing.T) {
+		testRestartReattach(t, fixtureURL, apiKey, true)
+	})
+}
+
+func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
+	t.Helper()
 	s := newStack(t)
+	dataDir := t.TempDir()
+	for _, child := range []string{"gateway", "db", "app-data"} {
+		if err := os.Mkdir(filepath.Join(dataDir, child), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.env = append(s.env, "GRASP_E2E_DATA_DIR="+dataDir)
+	s.artifact = filepath.Join(s.artifact, strings.ReplaceAll(t.Name(), "/", "-"))
+	if err := os.MkdirAll(s.artifact, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.purpose = "solo"
+	s.env = append(s.env, "GRASP_SESSION_RUNS=")
+	if legacy {
+		s.purpose = "run"
+		s.env = append(s.env, "GRASP_SESSION_RUNS=false")
+	}
 	s.up()
 
 	marker := "E2E-" + randHex(6)
@@ -117,7 +145,7 @@ func TestRestartReattach(t *testing.T) {
 	if a.Status != "completed" {
 		t.Fatalf("run A finished %q, want completed", a.Status)
 	}
-	if !a.hasTrace("work", "reattach", sbName) {
+	if legacy && !a.hasTrace("work", "reattach", sbName) {
 		t.Errorf("run A trace has no reattach of %s: %s", sbName, a.traceSummary())
 	}
 	if n := len(a.NodeExecutions["work"]); n != 1 {
@@ -128,6 +156,10 @@ func TestRestartReattach(t *testing.T) {
 	}
 	if !strings.Contains(string(a.NodeRuns["work"]), marker) {
 		t.Errorf("work node output does not mention marker %s", marker)
+	}
+	out, err := exec.Command("docker", "exec", container(sbName), "cat", "/tmp/e2e-marker.txt").Output()
+	if err != nil || strings.TrimSpace(string(out)) != marker {
+		t.Fatalf("original side effect should occur once, got %q (%v)", out, err)
 	}
 
 	// The run queued across the restart is admitted once a slot opens. A's
@@ -356,7 +388,7 @@ func (s *stack) configureRestartFixture(endpoint string, markers ...string) rest
 	}
 	scenarios := make([]map[string]any, 0, len(markers))
 	for _, marker := range markers {
-		command := fmt.Sprintf("sleep %d && echo %s > /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt", sleepSeconds, marker)
+		command := fmt.Sprintf("sleep %d && echo %s >> /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt", sleepSeconds, marker)
 		scenarios = append(scenarios, map[string]any{
 			"id": marker,
 			"turns": []map[string]any{{
@@ -451,7 +483,7 @@ func (s *stack) onboard(model restartModel) {
 
 func (s *stack) createWorkflow(fixture bool) string {
 	prompt := fmt.Sprintf("Use your shell tool to run exactly this one command and wait for it to finish:\n\n"+
-		"sleep %d && echo {{vars.marker}} > /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt\n\n"+
+		"sleep %d && echo {{vars.marker}} >> /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt\n\n"+
 		"Do not run any other shell commands. Record the printed marker as the summary in set_implementation_result, "+
 		"then call node_complete with status \"success\" and the same marker as the summary and handoff.", sleepSeconds)
 	if fixture {
@@ -546,14 +578,13 @@ func (s *stack) waitRunDone(id string, timeout time.Duration) runDetail {
 func (s *stack) runSandboxes(runID string) []string {
 	s.t.Helper()
 	var views []struct {
-		Name    string `json:"name"`
-		Purpose string `json:"purpose"`
-		RunID   string `json:"runId"`
+		Name  string `json:"name"`
+		RunID string `json:"runId"`
 	}
 	s.mustDo(http.MethodGet, "/api/sandboxes", nil, &views)
 	var names []string
 	for _, v := range views {
-		if v.Purpose == "run" && v.RunID == runID {
+		if v.RunID == runID {
 			names = append(names, v.Name)
 		}
 	}
@@ -572,7 +603,7 @@ func (s *stack) waitSandboxRunning(runID string, timeout time.Duration) string {
 		}
 		if s.getJSON("/api/sandboxes", &views) == nil {
 			for _, v := range views {
-				if v.Purpose == "run" && v.RunID == runID && v.Status == "running" {
+				if v.Purpose == s.purpose && v.RunID == runID && v.Status == "running" {
 					return v.Name
 				}
 			}

@@ -3,6 +3,7 @@ package soloflow
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -34,6 +35,8 @@ type Turn struct {
 	WorkflowCaps    *models.AgentCapabilities `json:",omitempty"`
 	WorkflowLang    lang.Tag                  `json:",omitempty"`
 	AllowCompletion bool                      `json:",omitempty"`
+	// RecoveredAt marks a claimed workflow input that must attach without sending.
+	RecoveredAt time.Time `json:"-"`
 	// References were validated at send time; Solo anchors are pinned when
 	// the turn begins.
 	References []models.MessageReference `json:",omitempty"`

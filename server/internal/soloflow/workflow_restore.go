@@ -10,8 +10,8 @@ import (
 )
 
 // restoreWorkflowQueuesLocked restores only the receipts the previous process
-// left behind. A claimed input is settled against the transcript, never sent
-// again. A queued input can wake an idle resident through the normal worker.
+// left behind. A claimed input reattaches to its operation or settles from the
+// saved transcript. A queued input can wake a resident through the normal worker.
 func (r *Runtime[C]) restoreWorkflowQueuesLocked(only map[string]bool) {
 	if r.ports.Workflow == nil {
 		return
@@ -53,24 +53,27 @@ func (r *Runtime[C]) restoreWorkflowQueue(id string, rows []chatsession.Workflow
 		return err
 	}
 	ended := target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError
-	var ready []*Turn
-	for _, row := range rows {
-		if ended || row.Status != models.WorkflowTurnQueued {
-			if err := r.ports.SettleWorkflow(ctx, row); err != nil {
-				return err
-			}
-			continue
-		}
-		var q Turn
-		if err := json.Unmarshal(row.Payload, &q); err != nil || q.ID != row.ID || q.Workflow == nil || *q.Workflow != row.Scope() {
-			if err := r.ports.SettleWorkflow(ctx, row); err != nil {
-				return err
-			}
-			continue
-		}
-		ready = append(ready, &q)
-	}
 	paused := target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusStopping
+	canAttach := !ended && !paused && target.SandboxID != 0 && r.ports.RecoverWorkflow != nil
+	var ready []*Turn
+	var active *Turn
+	for _, row := range rows {
+		q, err := r.workflowRestoreInput(ctx, row, ended, canAttach)
+		if err != nil {
+			return err
+		}
+		if q == nil {
+			continue
+		}
+		if q.RecoveredAt.IsZero() {
+			ready = append(ready, q)
+		} else {
+			active = q
+		}
+	}
+	if active != nil {
+		ready = append([]*Turn{active}, ready...)
+	}
 	if len(ready) != 0 && (paused || target.SandboxID == 0) {
 		return nil
 	}
@@ -79,4 +82,25 @@ func (r *Runtime[C]) restoreWorkflowQueue(id string, rows []chatsession.Workflow
 		r.ports.QueueOf(r.Acquire(id)).Restore(ready)
 	}
 	return nil
+}
+
+func (r *Runtime[C]) workflowRestoreInput(ctx context.Context, row chatsession.WorkflowReceipt, ended, canAttach bool) (*Turn, error) {
+	var q Turn
+	if ended || json.Unmarshal(row.Payload, &q) != nil || q.ID != row.ID || q.Workflow == nil || *q.Workflow != row.Scope() {
+		return nil, r.ports.SettleWorkflow(ctx, row)
+	}
+	if row.Status == models.WorkflowTurnQueued {
+		return &q, nil
+	}
+	if canAttach && row.Status == models.WorkflowTurnRunning {
+		attach, err := r.ports.RecoverWorkflow(ctx, row)
+		if err != nil {
+			return nil, err
+		}
+		if attach {
+			q.RecoveredAt = row.UpdatedAt
+			return &q, nil
+		}
+	}
+	return nil, r.ports.SettleWorkflow(ctx, row)
 }

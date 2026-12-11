@@ -4,8 +4,10 @@ services:
   gateway:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./.localdata-e2e/gateway:/data
+      - ${GRASP_E2E_DATA_DIR:-./.localdata-e2e}/gateway:/data
   grasp:
+    environment:
+      GRASP_SESSION_RUNS: ${GRASP_SESSION_RUNS:-}
     volumes:
-      - ./.localdata-e2e/db:/data
-      - ./.localdata-e2e/app-data:/app/data
+      - ${GRASP_E2E_DATA_DIR:-./.localdata-e2e}/db:/data
+      - ${GRASP_E2E_DATA_DIR:-./.localdata-e2e}/app-data:/app/data

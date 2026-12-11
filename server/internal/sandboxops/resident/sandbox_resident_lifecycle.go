@@ -65,46 +65,77 @@ func (s *Service) restartSoloAgent(ctx context.Context, id uint) error {
 // prompt_done (nil = not reported), including failed turns. Provider failures
 // are errors even when their transport completed with prompt_done.
 func (s *Service) ChatWithTimeout(ctx context.Context, id uint, text string, images []models.PromptImage, timeout time.Duration, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
-	unlock, err := s.lockSoloRecovery(ctx, id)
+	return s.runSoloChat(ctx, id, timeout, execution, false, func(ctx context.Context, live *liveSandbox) (*sandbox.ChatResult, error) {
+		return live.acp.ChatStream(ctx, text, images, onEvent)
+	})
+}
+
+// RecoverWorkflowTurn reattaches to the current resident without waking or
+// creating a replacement for a turn that belonged to the original bridge.
+func (s *Service) RecoverWorkflowTurn(ctx context.Context, id uint, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	scope := models.WorkflowTurnScopeFromContext(ctx)
+	return s.runSoloChat(ctx, id, 0, execution, true, func(ctx context.Context, live *liveSandbox) (*sandbox.ChatResult, error) {
+		reader := sandbox.NewEventLogReader(live.sb.Host, live.sb.Port, live.sb.Password)
+		return live.acp.RecoverWorkflowTurn(ctx, scope.TurnID, reader, onEvent)
+	})
+}
+
+func (s *Service) runSoloChat(ctx context.Context, id uint, timeout time.Duration, execution *models.ChatExecution, recoverOnly bool, chat func(context.Context, *liveSandbox) (*sandbox.ChatResult, error)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	ls, row, err := s.claimSoloChat(ctx, id, recoverOnly)
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, _, err := s.ensureRunningLocked(ctx, id); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	ls, row, err := s.ensureConnected(ctx, id)
-	if err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	s.mu.Lock()
-	if ls.busy || ls.switching {
-		s.mu.Unlock()
-		unlock()
-		return nil, nil, fmt.Errorf("sandbox busy")
-	}
-	ls.busy = true
-	s.mu.Unlock()
-	unlock()
-	// Suspend TTL while the turn runs.
 	defer func() {
 		s.mu.Lock()
 		ls.busy = false
 		s.mu.Unlock()
 		s.MarkModelActivity(id)
 	}()
-
-	chatCtx, cancel := context.WithCancel(ctx)
+	var chatCtx context.Context
+	var cancel context.CancelFunc
 	if timeout > 0 {
 		chatCtx, cancel = context.WithTimeout(ctx, timeout)
+	} else {
+		chatCtx, cancel = context.WithCancel(ctx)
 	}
 	defer cancel()
 	result, err := s.codex.Turn(chatCtx, id, func() (*sandbox.ChatResult, error) {
-		result, err := ls.acp.WithExecution(execution).ChatStream(chatCtx, text, images, onEvent)
+		ls.acp.WithExecution(execution)
+		result, err := chat(chatCtx, ls)
 		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(row.ThreadID, row.ID), result, err)
 		return result, err
 	})
+	return s.soloChatUsageResult(chatCtx, id, ls, result, err)
+}
+
+func (s *Service) claimSoloChat(ctx context.Context, id uint, recoverOnly bool) (*liveSandbox, *sandboxrecord.Resident, error) {
+	unlock, err := s.lockSoloRecovery(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
+	if !recoverOnly {
+		if _, _, err := s.ensureRunningLocked(ctx, id); err != nil {
+			return nil, nil, err
+		}
+	}
+	ls, row, err := s.ensureConnected(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if recoverOnly && row.RunID != models.WorkflowTurnScopeFromContext(ctx).RunID {
+		return nil, nil, fmt.Errorf("resident does not own the workflow turn")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ls.busy || ls.switching {
+		return nil, nil, fmt.Errorf("sandbox busy")
+	}
+	ls.busy = true
+	return ls, row, nil
+}
+
+func (s *Service) soloChatUsageResult(chatCtx context.Context, id uint, ls *liveSandbox, result *sandbox.ChatResult, err error) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	if result == nil {
 		return nil, nil, err
 	}
