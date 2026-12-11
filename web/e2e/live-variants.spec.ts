@@ -483,6 +483,7 @@ test('signed-in preview pick sends an annotation with public approval routes dis
   const ticket = 'gdt_' + '12'.repeat(16)
   const token = 'gdo_' + '34'.repeat(16)
   const publicRequests: string[] = []
+  let pageControlReceived = false
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.route('**/public/approvals/**', route => {
     publicRequests.push(new URL(route.request().url()).pathname)
@@ -511,14 +512,23 @@ test('signed-in preview pick sends an annotation with public approval routes dis
   })
   await page.route('**/embed-api/drawer/live-sessions', route => route.fulfill({ json: { status: 'active', enabled: true, sessions: [] } }))
   await page.routeWebSocket('**/embed-api/drawer/events', socket => {
+    let authenticated = false
     socket.onMessage(frame => {
-      expect(JSON.parse(String(frame)).token).toBe(token)
+      const message = JSON.parse(String(frame))
+      if (!authenticated) {
+        expect(message).toMatchObject({ token })
+        authenticated = true
+        socket.send(JSON.stringify({ type: 'ready' }))
+        return
+      }
+      if (message.type === 'page_control') pageControlReceived = true
     })
   })
   await page.route('**/embed-api/drawer/reply', route => route.fulfill({ json: { status: 'accepted' } }))
   await page.goto('/live-variants.html?key=' + key + '#__grasp_embed&run=' + runId + '&node=preview&ticket=' + ticket)
   const chat = drawer(page)
   await expect(chat.getByTestId('clarify-input')).toBeVisible()
+  await expect.poll(() => pageControlReceived).toBe(true)
   await bar(page, 'toggle').click()
   await page.locator('#newsletter').click({ position: { x: 15, y: 15 } })
   await overlay(page).locator('[data-act="to-chat"]').click()
