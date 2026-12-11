@@ -14,7 +14,7 @@ import (
 func (c *ACPClient) RecoverWorkflowTurn(ctx context.Context, id string, events *EventLogReader, onEvent func(json.RawMessage)) (*ChatResult, error) {
 	state, ok := c.WaitBridgeKnown(ctx, 15*time.Second)
 	if !ok {
-		return nil, fmt.Errorf("%w: bridge queue is unavailable", ErrConnClosed)
+		return nil, prompts.NewError(prompts.StatusTurnInterrupted, prompts.Args{"Cause": ErrConnClosed})
 	}
 	if state.RunningOpID == id {
 		if err := c.AwaitTurn(ctx, id); err != nil {

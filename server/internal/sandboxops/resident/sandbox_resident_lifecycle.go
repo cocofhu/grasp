@@ -124,7 +124,7 @@ func (s *Service) claimSoloChat(ctx context.Context, id uint, recoverOnly bool) 
 		return nil, nil, err
 	}
 	if recoverOnly && row.RunID != models.WorkflowTurnScopeFromContext(ctx).RunID {
-		return nil, nil, fmt.Errorf("resident does not own the workflow turn")
+		return nil, nil, prompts.NewError(prompts.StatusRestartStopped, nil)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
