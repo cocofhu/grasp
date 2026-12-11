@@ -103,8 +103,9 @@ func TestCodexLoginManagerScheduledRenewalRefreshesOnceAndPushesAll(t *testing.T
 		t.Fatal("tick renewed a login that is not due")
 	}
 	// Forty hours left, inside the 96h lead.
-	fx.m.now = func() time.Time { return time.Now().Add(200 * time.Hour) }
-	fx.api.Set(func(f *codexlogintest.TokenReply) { f.Delay = 50 * time.Millisecond })
+	later := func() time.Time { return time.Now().Add(200 * time.Hour) }
+	fx.m.now = later
+	fx.api.Set(func(f *codexlogintest.TokenReply) { f.Delay, f.Now = 50*time.Millisecond, later })
 	var wg sync.WaitGroup
 	for range 10 {
 		wg.Add(2)
@@ -117,6 +118,10 @@ func TestCodexLoginManagerScheduledRenewalRefreshesOnceAndPushesAll(t *testing.T
 		}()
 	}
 	wg.Wait()
+	// A caller arriving after the renewal finished sees a fresh login.
+	if _, _, err := fx.m.EnsureFresh(context.Background(), fx.id); err != nil {
+		t.Fatal(err)
+	}
 	if n := fx.api.Calls(); n != 1 {
 		t.Fatalf("refresh requests = %d, want 1", n)
 	}
