@@ -3,13 +3,17 @@ package main
 import (
 	"context"
 	"net"
+	"strconv"
 
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-
+	"github.com/cocofhu/grasp/internal/audit"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 	"github.com/cocofhu/grasp/internal/sshkey"
 	"github.com/rs/zerolog/log"
@@ -18,15 +22,19 @@ import (
 
 // startSSHGateway serves the SSH gateway when enabled. Settings are read once
 // at startup; changing them needs a restart.
-func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *resident.Service) (*sshgateway.Server, *handlers.SSHGatewayInfo, error) {
+func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *resident.Service, connected ...func(sshgateway.Identity, uint)) (*sshgateway.Server, *handlers.SSHGatewayInfo, error) {
 	if !c.Enabled {
 		return nil, nil, nil
 	}
-	srv, err := sshgateway.New(sshgateway.Options{
+	options := sshgateway.Options{
 		HostKeyPath:        c.HostKeyPath,
 		MaxConns:           c.MaxConns,
 		MaxConnsPerSandbox: c.MaxConnsPerSandbox,
-	}, sshGatewayAuthorization{keys: keys}, sbx)
+	}
+	if len(connected) != 0 {
+		options.Connected = connected[0]
+	}
+	srv, err := sshgateway.New(options, sshGatewayAuthorization{keys: keys}, sbx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -50,6 +58,24 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *res
 		HostKeyFingerprint: srv.HostKeyFingerprint(),
 		AdminsOnly:         c.AdminsOnly,
 	}, nil
+}
+
+func workflowSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), run func(string) (models.Run, bool), recorder auditapi.Recorder) func(sshgateway.Identity, uint) {
+	return func(who sshgateway.Identity, id uint) {
+		row, err := sandbox(id)
+		if err != nil || row.Purpose != models.SandboxPurposeSolo || row.ThreadID == "" || row.RunID == "" {
+			return
+		}
+		workflowRun, ok := run(row.RunID)
+		if !ok || workflowRun.ExecutionVersion != models.RunExecutionSession || workflowRun.SessionID != row.ThreadID {
+			return
+		}
+		recorder.Record(auditapi.Record{
+			Actor: audit.ActorFromUsername(who.Username), Action: models.AuditActionRunSSH,
+			ResourceType: "sandbox", ResourceID: strconv.FormatUint(uint64(id), 10),
+			RunID: workflowRun.ID, Outcome: string(models.AuditOutcomeOK),
+		})
+	}
 }
 
 type sshGatewayAuthorization struct {

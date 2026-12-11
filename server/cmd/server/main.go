@@ -749,7 +749,7 @@ func main() {
 	sbxSvc.SetSSHAdminLookup(func(username string) bool {
 		return authModule.Ports.Sessions.IsAdmin(db.Statement.Context, username)
 	})
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, sbxSvc)
+	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, sbxSvc, workflowSSHAudit(sbxSvc.Get, runSvc.Get, auditSvc))
 	if err != nil {
 		log.Fatal().Err(err).Msg("ssh gateway")
 	}

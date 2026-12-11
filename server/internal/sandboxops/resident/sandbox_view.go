@@ -297,9 +297,9 @@ func (s *Service) SetSSHAdminLookup(isAdmin func(username string) bool) {
 	s.mu.Unlock()
 }
 
-// AuthorizeSSH lets the owner of a Solo session into its sandbox and admins
-// into any sandbox. Workflow sandboxes have no owner, so only admins
-// may enter them. Missing and forbidden sandboxes give the same error.
+// AuthorizeSSH lets the owner of a session into its sandbox, including when
+// the session belongs to a workflow run. Admins can enter any sandbox. Missing
+// and forbidden sandboxes give the same error.
 func (s *Service) AuthorizeSSH(username string, id uint) error {
 	row, err := s.Get(id)
 	if err != nil || strings.TrimSpace(username) == "" {
