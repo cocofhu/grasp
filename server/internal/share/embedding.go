@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	EmbedTicketTTL  = embed.TicketTTL
-	EmbedSessionTTL = embed.SessionTTL
+	EmbedTicketTTL   = embed.TicketTTL
+	EmbedSessionTTL  = embed.SessionTTL
+	DrawerSessionTTL = embed.DrawerSessionTTL
 )
 
 // IsEmbedSessionToken reports whether token has the drawer bearer shape.

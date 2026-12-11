@@ -496,7 +496,7 @@ func (s *Service) LookupByToken(ctx context.Context, token string) (*LookupResul
 			return nil, models.ShareLinkStateNone, ErrTokenInvalid
 		}
 		if ref.ShareTokenHash == "" {
-			return s.lookupRunNodeReview(ctx, ref, HashToken(token))
+			return nil, models.ShareLinkStateNone, ErrTokenInvalid
 		}
 		hash = ref.ShareTokenHash
 	default:
@@ -561,11 +561,9 @@ func (s *Service) reviewLinkState(ctx context.Context, link sharestore.GateShare
 	return state
 }
 
-// lookupRunNodeReview backs a logged-in drawer token with a review link that
-// exists only in memory: full reply permission, the latest conversation, and
-// the same demotion rules as a stored review link. It has no ID, so it can
-// never be consumed by decide.
-func (s *Service) lookupRunNodeReview(ctx context.Context, ref EmbedRef, tokenHash string) (*LookupResult, models.ShareLinkState, error) {
+// DrawerReview projects a node conversation without reading a public share link.
+// The view covers the latest visit and carries the signed-in user's reply permissions.
+func (s *Service) DrawerReview(ctx context.Context, ref EmbedRef) (*LookupResult, models.ShareLinkState, error) {
 	run, err := s.runs.Run(ctx, ref.RunID)
 	if err != nil {
 		return nil, models.ShareLinkStateNone, ErrTokenInvalid
@@ -584,7 +582,6 @@ func (s *Service) lookupRunNodeReview(ctx context.Context, ref EmbedRef, tokenHa
 		Iteration:        conv.Iteration,
 		Kind:             models.ShareLinkKindReview,
 		PermissionPreset: models.SharePermissionFull,
-		TokenHash:        tokenHash,
 		ExpiresAt:        ref.ExpiresAt,
 	}
 	st := models.ShareLinkStateActive

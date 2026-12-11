@@ -16,7 +16,9 @@
     "/live-overlay.js",
     "/preview/:runId/:nodeId/:port",
     "/public/approvals/live-discard-all",
-    "/public/approvals/live-sessions"
+    "/public/approvals/live-sessions",
+    "/embed-api/drawer/live-discard-all",
+    "/embed-api/drawer/live-sessions"
   ],
   "tables": [
     "LiveSession",

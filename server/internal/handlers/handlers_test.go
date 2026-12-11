@@ -249,6 +249,7 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		GateShareTickets:  gateShareTickets,
 		GateShareSessions: gateShareSessions,
 		GateShareLimiter:  gateshare.NewIPLimiter(),
+		DrawerReview:      shareModule.DrawerReview,
 		Embed:             embedStore,
 		PreviewExpose:     exposePolicy,
 		Plugins:           plugintest.Host(t, db),

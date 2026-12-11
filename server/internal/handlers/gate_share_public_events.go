@@ -35,10 +35,14 @@ type publicEventsAuth struct {
 // workbench. Token is sent as the first JSON message (never in the URL).
 func (h *Handlers) PublicGateEvents(c *gin.Context) {
 	applyPublicSecurityHeaders(c)
+	if isDrawer(c) && !sameOriginRequest(c) {
+		writePublicError(c, errPublicCSRF, nil)
+		return
+	}
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.ShareApprovals == nil || h.Eng == nil {
+	if !h.approvalTransportAvailable(c) || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -64,7 +68,7 @@ func (h *Handlers) PublicGateEvents(c *gin.Context) {
 		_ = conn.WriteJSON(gin.H{"type": "error", "status": "invalid"})
 		return
 	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.approvalLookup(c, token)
 	if err != nil || lookup == nil || st != shareapi.StateActive {
 		_ = conn.WriteJSON(gin.H{"type": "error", "status": publicShareStatus(st)})
 		return

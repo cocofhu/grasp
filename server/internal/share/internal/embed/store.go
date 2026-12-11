@@ -23,12 +23,15 @@ import (
 )
 
 const (
-	TicketTTL  = 60 * time.Second
-	SessionTTL = 12 * time.Hour
+	TicketTTL        = 60 * time.Second
+	SessionTTL       = 12 * time.Hour
+	DrawerSessionTTL = 30 * time.Minute
 
 	// SessionPrefix marks drawer bearer tokens so share-link handlers can tell
 	// them apart from share tokens by shape alone.
-	SessionPrefix = "gse_"
+	SessionPrefix       = "gse_"
+	DrawerSessionPrefix = "gdo_"
+	DrawerTicketPrefix  = "gdt_"
 
 	secretBytes = 16
 )
@@ -74,9 +77,12 @@ func newSecret() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// ValidTicketShape reports whether s looks like a ticket (32 hex chars).
+// ValidTicketShape recognizes plain and signed-in drawer tickets.
 func ValidTicketShape(s string) bool {
-	s = strings.TrimSpace(s)
+	return validSecretShape(strings.TrimPrefix(strings.TrimSpace(s), DrawerTicketPrefix))
+}
+
+func validSecretShape(s string) bool {
 	if len(s) != secretBytes*2 {
 		return false
 	}
@@ -87,7 +93,12 @@ func ValidTicketShape(s string) bool {
 // IsSessionToken reports whether s has the drawer bearer token shape.
 func IsSessionToken(s string) bool {
 	s = strings.TrimSpace(s)
-	return strings.HasPrefix(s, SessionPrefix) && ValidTicketShape(strings.TrimPrefix(s, SessionPrefix))
+	for _, prefix := range []string{SessionPrefix, DrawerSessionPrefix} {
+		if strings.HasPrefix(s, prefix) {
+			return validSecretShape(strings.TrimPrefix(s, prefix))
+		}
+	}
+	return false
 }
 
 func validClaims(c Claims) bool {
@@ -116,6 +127,9 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 	ticket, err := newSecret()
 	if err != nil {
 		return "", time.Time{}, err
+	}
+	if c.Kind == models.EmbedKindSession {
+		ticket = DrawerTicketPrefix + ticket
 	}
 	now := s.now()
 	exp := now.Add(TicketTTL)
@@ -226,8 +240,12 @@ func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, e
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	token := SessionPrefix + secret
-	exp := now.Add(SessionTTL)
+	prefix, ttl := SessionPrefix, SessionTTL
+	if c.Kind == models.EmbedKindSession {
+		prefix, ttl = DrawerSessionPrefix, DrawerSessionTTL
+	}
+	token := prefix + secret
+	exp := now.Add(ttl)
 	row := sharestore.EmbedSession{
 		TokenHash:      hashSecret(token),
 		Kind:           c.Kind,

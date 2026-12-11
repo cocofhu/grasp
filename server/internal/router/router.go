@@ -334,8 +334,8 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	r.GET("/mcp/runs/:runId/references/:refId", h.MCPReferenceArtifact)
 
 	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
-	// no cf_session, which a cross-site iframe never carries). A ticket is redeemed for
-	// a run/node-bound bearer that the /public/approvals chat endpoints accept.
+	// no cf_session, which a cross-site iframe never carries). The ticket is
+	// exchanged for a bearer scoped to the drawer's run and conversation.
 	r.GET("/embed/runs/:runId/nodes/:nodeId/chat", h.EmbedChatPage)
 	r.GET("/embed/runs/:runId/nodes/:nodeId/shared-chat", h.EmbedChatPage)
 	r.GET("/embed/runs/:runId/nodes/:nodeId/artifacts", h.EmbedChatPage)
@@ -362,6 +362,24 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	embedVisit.GET("/model", h.GetVisitModel)
 	embedVisit.POST("/model", h.SetVisitModel)
 	plugins.claim(embedVisit, http.MethodGet, "/references/search", h.RunNodeReferenceScope)
+	registerDrawerRoutes(r.Group(handlers.DrawerRoutePrefix), h)
+}
+
+func registerDrawerRoutes(drawer *gin.RouterGroup, h *handlers.Handlers) {
+	drawer.POST("/session", h.RedeemEmbedSession)
+	drawer.GET("/preview", h.PublicGatePreview)
+	drawer.GET("/upstream", h.PublicGateUpstream)
+	drawer.GET("/events", h.PublicGateEvents)
+	drawer.GET("/artifacts", h.PublicGateArtifacts)
+	drawer.GET("/artifacts/:name/content", h.PublicGateArtifactContent)
+	drawer.GET("/images/:index", h.PublicGateImage)
+	drawer.POST("/reply", h.PublicGateReply)
+	drawer.POST("/cancel", h.PublicGateCancel)
+	drawer.POST("/queue/remove", h.PublicGateQueueRemove)
+	drawer.POST("/queue/reorder", h.PublicGateQueueReorder)
+	drawer.POST("/queue/steer", h.PublicGateQueueSteer)
+	drawer.GET("/live-sessions", h.PublicLiveSessions)
+	drawer.POST("/live-discard-all", h.PublicLiveDiscardAll)
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {

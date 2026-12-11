@@ -476,6 +476,63 @@ test.describe('Live entry on Grasp direct previews', () => {
   }
 })
 
+test('signed-in preview pick sends an annotation with public approval routes disabled', async ({ page, baseURL }, testInfo) => {
+  const origin = new URL(baseURL!).origin
+  const key = 'entry-drawer-private'
+  const runId = 'live-e2e-' + key
+  const ticket = 'gdt_' + '12'.repeat(16)
+  const token = 'gdo_' + '34'.repeat(16)
+  const publicRequests: string[] = []
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.route('**/public/approvals/**', route => {
+    publicRequests.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 404 })
+  })
+  await page.routeWebSocket('**/public/approvals/events', socket => {
+    publicRequests.push('/public/approvals/events')
+    socket.close()
+  })
+  await page.route('**/__grasp/embed-origin?**', route => {
+    expect(new URL(route.request().url()).searchParams.get('ticket')).toBe(ticket)
+    return route.fulfill({ json: { origin, runId, nodeId: 'preview', kind: 'session' } })
+  })
+  await page.route('**/embed-api/drawer/session', route => {
+    expect(route.request().postDataJSON()).toEqual({ ticket })
+    return route.fulfill({ json: { token, runId, nodeId: 'preview', kind: 'session', expiresAt: new Date(Date.now() + 1800_000).toISOString() } })
+  })
+  await page.route('**/embed-api/drawer/preview', route => {
+    expect(route.request().headers()['x-gate-share-token']).toBe(token)
+    return route.fulfill({ json: {
+      status: 'active', kind: 'review', nodeType: 'agent', interaction: 'clarify', title: 'Workflow preview',
+      remainingSec: 1800, permissionPreset: 'full', reactSessionAlive: true,
+      sessionBusy: false, waiting: 0, queueItems: [], actions: { reply: 'reply', confirm: 'confirm' },
+      turns: [{ role: 'agent', text: 'Choose an element in the preview.', at: '2026-12-11T00:00:00Z' }],
+    } })
+  })
+  await page.route('**/embed-api/drawer/live-sessions', route => route.fulfill({ json: { status: 'active', enabled: true, sessions: [] } }))
+  await page.routeWebSocket('**/embed-api/drawer/events', socket => {
+    socket.onMessage(frame => {
+      expect(JSON.parse(String(frame)).token).toBe(token)
+    })
+  })
+  await page.route('**/embed-api/drawer/reply', route => route.fulfill({ json: { status: 'accepted' } }))
+  await page.goto('/live-variants.html?key=' + key + '#__grasp_embed&run=' + runId + '&node=preview&ticket=' + ticket)
+  const chat = drawer(page)
+  await expect(chat.getByTestId('clarify-input')).toBeVisible()
+  await bar(page, 'toggle').click()
+  await page.locator('#newsletter').click({ position: { x: 15, y: 15 } })
+  await overlay(page).locator('[data-act="to-chat"]').click()
+  await expect(chat.getByTestId('clarify-annotation-chip')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('signed-in-preview-annotation.png') })
+  const sent = page.waitForRequest(request => request.url().endsWith('/embed-api/drawer/reply'))
+  await chat.getByTestId('clarify-input').fill('Refine this section.')
+  await chat.getByTestId(/^clarify-send-(label|icon)$/).click()
+  expect((await sent).postDataJSON()).toMatchObject({
+    token, text: 'Refine this section.', annotations: [{ selector: '#newsletter' }],
+  })
+  expect(publicRequests).toEqual([])
+})
+
 test.describe('production Chat composer page candidates', () => {
   async function entry(page: Page, key: string, options = '') {
     await page.setViewportSize({ width: 1440, height: 1000 })

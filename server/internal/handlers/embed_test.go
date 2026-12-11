@@ -18,6 +18,7 @@ import (
 )
 
 const embedDirectURL = "http://127.0.0.1:18080/"
+const drawerSessionEndpoint = "/embed-api/drawer/session"
 
 func seedDirectPreview(t *testing.T, hn *harness, runID, nodeID string) {
 	t.Helper()
@@ -77,11 +78,18 @@ func issueSessionTicket(t *testing.T, hn *harness, runID, nodeID string) string 
 
 func redeem(t *testing.T, hn *harness, ticket string) map[string]any {
 	t.Helper()
-	w := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": ticket}, redeemHeaders())
+	w := hn.doEmbed(http.MethodPost, embedRedemptionEndpoint(ticket), map[string]any{"ticket": ticket}, redeemHeaders())
 	if w.Code != http.StatusOK {
 		t.Fatalf("redeem: %d %s", w.Code, w.Body.String())
 	}
 	return parseJSON(t, w)
+}
+
+func embedRedemptionEndpoint(ticket string) string {
+	if strings.HasPrefix(ticket, "gdt_") {
+		return drawerSessionEndpoint
+	}
+	return "/embed-api/session"
 }
 
 func bearerHeader(token string) map[string]string {
@@ -121,37 +129,42 @@ func TestEmbedSessionFlow(t *testing.T) {
 	requireShareContract(t, "signed_in_drawer_ticket", issued)
 
 	// Redemption must come from this origin with the custom header.
-	if w := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": ticket},
+	if w := hn.doEmbed(http.MethodPost, drawerSessionEndpoint, map[string]any{"ticket": ticket},
 		map[string]string{"Origin": "http://" + publicHost}); w.Code != http.StatusForbidden {
 		t.Fatalf("missing header: %d", w.Code)
 	}
-	if w := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": ticket},
+	if w := hn.doEmbed(http.MethodPost, drawerSessionEndpoint, map[string]any{"ticket": ticket},
 		map[string]string{"X-Grasp-Embed": "1", "Origin": "http://127.0.0.1:18080"}); w.Code != http.StatusForbidden {
 		t.Fatalf("preview origin must not redeem: %d", w.Code)
 	}
-	if w := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": ticket},
+	if w := hn.doEmbed(http.MethodPost, drawerSessionEndpoint, map[string]any{"ticket": ticket},
 		map[string]string{"X-Grasp-Embed": "1"}); w.Code != http.StatusForbidden {
 		t.Fatalf("missing origin: %d", w.Code)
 	}
 
-	token := redeemShareContractTicket(t, hn, ticket, "run-emb", "ap1", models.EmbedKindSession, "", "signed_in_drawer_session")
 	if w := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": ticket}, redeemHeaders()); w.Code != http.StatusUnauthorized {
+		t.Fatalf("private ticket accepted by shared redemption: %d", w.Code)
+	}
+	token := redeemShareContractTicket(t, hn, ticket, "run-emb", "ap1", models.EmbedKindSession, "", "signed_in_drawer_session")
+	if w := hn.doEmbed(http.MethodPost, drawerSessionEndpoint, map[string]any{"ticket": ticket}, redeemHeaders()); w.Code != http.StatusUnauthorized {
 		t.Fatalf("replay: %d", w.Code)
 	}
 
-	// The drawer token drives the share-link chat endpoints for this node.
+	// The drawer credential still works when the public approval service is absent.
 	claims, ok := hn.h.Embed.LookupSession(context.Background(), token)
 	if !ok || claims.Username != "admin" {
 		t.Fatal("drawer session must preserve the signed-in user")
 	}
 	headers := map[string]string{headerShareToken: token, gateshare.HeaderSilentPoll: "1"}
+	public := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/preview", nil, headers, http.StatusOK)
+	if public["status"] != "invalid" {
+		t.Fatalf("private session accepted by public approval: %+v", public)
+	}
 	start = time.Now()
-	prev := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/preview", nil, headers, http.StatusOK)
+	prev := shareContractPublic(t, hn, http.MethodGet, "/embed-api/drawer/preview", nil, headers, http.StatusOK)
 	normalizeShareContractStatus(t, prev, claims.ExpiresAt, start)
 	normalizeShareReviewDialogue(t, hn, "run-emb", "ap1", prev)
 	requireShareContract(t, "review_active_preview", prev)
-	arts := shareContractPublic(t, hn, http.MethodGet, "/public/approvals/artifacts", nil, headers, http.StatusOK)
-	requireShareContract(t, "signed_in_drawer_artifacts", arts)
 	if w := hn.doEmbed(http.MethodGet, "/api/runs/run-emb", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("api with drawer token: %d", w.Code)
 	}
@@ -161,9 +174,16 @@ func TestEmbedSessionFlow(t *testing.T) {
 	if dec["status"] != "invalid" {
 		t.Fatalf("decide with drawer token: %+v", dec)
 	}
+	hn.h.ShareApprovals, hn.h.GateShareNonces = nil, nil
+	arts := shareContractPublic(t, hn, http.MethodGet, "/embed-api/drawer/artifacts", nil, headers, http.StatusOK)
+	requireShareContract(t, "signed_in_drawer_artifacts", arts)
+	prev = shareContractPublic(t, hn, http.MethodGet, "/embed-api/drawer/preview", nil, map[string]string{headerShareToken: token, gateshare.HeaderIssueNonce: "1"}, http.StatusOK)
+	if prev["status"] != "active" || prev["nonce"] != nil {
+		t.Fatalf("first-party preview depends on approval: %+v", prev)
+	}
 
 	hn.db.Model(&models.Run{}).Where("id = ?", "run-emb").Update("status", "completed")
-	after := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
+	after := parseJSON(t, hn.doPublic(http.MethodGet, "/embed-api/drawer/preview", nil, headers))
 	if after["status"] == string(models.ShareLinkStateActive) {
 		t.Fatalf("finished run still active: %+v", after)
 	}
@@ -257,6 +277,9 @@ func TestPublicEmbedTicketFlow(t *testing.T) {
 	if res["status"] != string(models.ShareLinkStateActive) || ticket == "" {
 		t.Fatalf("public ticket: %+v", res)
 	}
+	if w := hn.doEmbed(http.MethodPost, drawerSessionEndpoint, map[string]string{"ticket": ticket}, redeemHeaders()); w.Code != http.StatusUnauthorized {
+		t.Fatalf("public ticket accepted by signed-in drawer: %d", w.Code)
+	}
 	sess := redeem(t, hn, ticket)
 	token, _ := sess["token"].(string)
 	if sess["kind"] != string(models.EmbedKindShare) {
@@ -267,6 +290,10 @@ func TestPublicEmbedTicketFlow(t *testing.T) {
 	prev := parseJSON(t, hn.doPublic(http.MethodGet, "/public/approvals/preview", nil, map[string]string{headerShareToken: token}))
 	if prev["status"] != string(models.ShareLinkStateActive) {
 		t.Fatalf("preview with drawer token: %+v", prev)
+	}
+	private := parseJSON(t, hn.doPublic(http.MethodGet, "/embed-api/drawer/preview", nil, map[string]string{headerShareToken: token}))
+	if private["status"] != "invalid" {
+		t.Fatalf("public credential accepted by signed-in drawer: %+v", private)
 	}
 	// It can neither decide nor mint more credentials.
 	dec := parseJSON(t, hn.doPublic(http.MethodPost, "/public/approvals/decide", map[string]any{
@@ -297,7 +324,7 @@ func TestPublicEmbedTicketFlow(t *testing.T) {
 	}
 }
 
-func TestPublicEventsAcceptDrawerToken(t *testing.T) {
+func TestDrawerEventsRequireOriginAndAcceptDrawerToken(t *testing.T) {
 	hn := newHarness(t)
 	seedAppPreviewReview(t, hn, "run-emb-ws", "ap1")
 	seedDirectPreview(t, hn, "run-emb-ws", "ap1")
@@ -305,9 +332,16 @@ func TestPublicEventsAcceptDrawerToken(t *testing.T) {
 
 	srv := httptest.NewServer(hn.r)
 	t.Cleanup(srv.Close)
-	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/public/approvals/events"
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/embed-api/drawer/events"
+	if socket, response, err := websocket.DefaultDialer.Dial(wsURL, nil); err == nil {
+		socket.Close()
+		t.Fatal("drawer socket accepted an upgrade without an origin")
+	} else if response == nil || response.StatusCode != http.StatusForbidden {
+		t.Fatalf("drawer socket origin check: %v", err)
+	}
+	origin := http.Header{"Origin": []string{srv.URL}}
 
-	bad, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	bad, _, err := websocket.DefaultDialer.Dial(wsURL, origin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +353,7 @@ func TestPublicEventsAcceptDrawerToken(t *testing.T) {
 	}
 	bad.Close()
 
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, origin)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -297,8 +297,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Redeem an embed ticket
-         * @description Successful redemption consumes the supplied ticket. The API does not issue a cookie.
+         * Redeem a Solo or share embed ticket
+         * @description Successful redemption consumes the supplied ticket. Workflow node drawer tickets use /embed-api/drawer/session.
          */
         post: operations["redeemShareEmbedTicket"];
         delete?: never;
@@ -407,7 +407,7 @@ export interface paths {
         };
         /**
          * Read the redacted public approval preview
-         * @description Uses a raw share credential or an associated drawer credential. A nonce is returned only when requested or issued for interactive use.
+         * @description Uses a raw share credential or an associated public share drawer credential. A nonce is returned only when requested or issued for interactive use.
          */
         get: operations["getPublicSharePreview"];
         put?: never;
@@ -529,7 +529,7 @@ export interface paths {
         put?: never;
         /**
          * Reply to a public approval
-         * @description The JSON token may be the raw share credential or a corresponding drawer credential. A queued reply returns status accepted.
+         * @description The JSON token may be the raw share credential or a corresponding public share drawer credential. A queued reply returns status accepted.
          */
         post: operations["replyToPublicShareApproval"];
         delete?: never;
@@ -550,7 +550,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel an in-flight public approval reply
-         * @description Uses the raw share or associated drawer credential from JSON.
+         * @description Uses the raw share or associated public share drawer credential from JSON.
          */
         post: operations["cancelPublicShareReply"];
         delete?: never;
@@ -571,7 +571,7 @@ export interface paths {
         put?: never;
         /**
          * Remove a queued public approval reply
-         * @description Uses the raw share or associated drawer credential from JSON. A steer receipt includes the resulting steer disposition when applied.
+         * @description Uses the raw share or associated public share drawer credential from JSON. A steer receipt includes the resulting steer disposition when applied.
          */
         post: operations["removePublicShareQueue"];
         delete?: never;
@@ -592,7 +592,7 @@ export interface paths {
         put?: never;
         /**
          * Reorder queued public approval replies
-         * @description Uses the raw share or associated drawer credential from JSON. A steer receipt includes the resulting steer disposition when applied.
+         * @description Uses the raw share or associated public share drawer credential from JSON. A steer receipt includes the resulting steer disposition when applied.
          */
         post: operations["reorderPublicShareQueue"];
         delete?: never;
@@ -613,7 +613,7 @@ export interface paths {
         put?: never;
         /**
          * Steer a queued public approval reply into the active turn
-         * @description Uses the raw share or associated drawer credential from JSON. A steer receipt includes the resulting steer disposition when applied.
+         * @description Uses the raw share or associated public share drawer credential from JSON. A steer receipt includes the resulting steer disposition when applied.
          */
         post: operations["steerPublicShareQueue"];
         delete?: never;
@@ -866,6 +866,208 @@ export interface paths {
         };
         /** Connect to changes in the shared main conversation */
         get: operations["connectPublicShareAppMainEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem a signed-in preview drawer ticket
+         * @description Only a one-shot ticket issued to a signed-in workflow user belongs to this endpoint. Successful redemption consumes it and returns a drawer credential valid for 30 minutes.
+         */
+        post: operations["redeemDrawerTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the signed-in drawer preview
+         * @description Requires a drawer credential from the workflow preview ticket exchange.
+         */
+        get: operations["getDrawerPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/upstream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the upstream data for the signed-in drawer
+         * @description Requires a drawer credential from the workflow preview ticket exchange.
+         */
+        get: operations["getDrawerUpstream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/images/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                index: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a dialogue-scoped drawer image
+         * @description Requires a drawer credential scoped to the image dialogue.
+         */
+        get: operations["getDrawerImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply from the signed-in preview drawer
+         * @description The JSON token is the signed-in drawer credential. The same-origin request marker is required. A queued reply returns status accepted.
+         */
+        post: operations["replyToDrawer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel the current drawer turn
+         * @description The JSON token is the signed-in drawer credential. The same-origin request marker is required.
+         */
+        post: operations["cancelDrawerTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/queue/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a queued drawer message
+         * @description The JSON token is the signed-in drawer credential. The same-origin request marker is required.
+         */
+        post: operations["removeDrawerQueueItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/queue/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reorder queued drawer messages
+         * @description The JSON token is the signed-in drawer credential. The same-origin request marker is required.
+         */
+        post: operations["reorderDrawerQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/queue/steer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Steer with a queued drawer message
+         * @description The JSON token is the signed-in drawer credential. A steer receipt includes the resulting disposition when available.
+         */
+        post: operations["steerDrawerTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connect to signed-in drawer events
+         * @description The first JSON frame after the same-origin WebSocket upgrade supplies the drawer credential.
+         */
+        get: operations["connectDrawerEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3995,6 +4197,687 @@ export interface operations {
                 };
                 content?: never;
             };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    redeemDrawerTicket: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description First-party embed request marker. */
+                "X-Grasp-Embed": "1";
+                /** @description Must be the Grasp request origin. */
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ticket?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Embed session scoped to the ticket target. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareEmbedSession"];
+                };
+            };
+            /** @description Malformed JSON (invalid_request_body; legacy invalid_body). */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The ticket is missing, invalid, expired or already used (embed_ticket_invalid; legacy invalid_ticket). */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Wrong request marker or Origin (csrf; legacy csrf). */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The embed session could not be opened (embed_session_failed). */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The embed service is unavailable (embed_unavailable). */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+        };
+    };
+    getDrawerPreview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for polling without opening a visitor lane. */
+                "X-Gate-Silent-Poll"?: string;
+                /** @description Omit the unchanged visual HTML data while still returning its hash. */
+                "X-Gate-Known-Visual-Html-Hash"?: string;
+                /** @description Omit the unchanged upstream data while still returning its hash. */
+                "X-Gate-Known-Upstream-Hash"?: string;
+                /** @description Omit the unchanged structured preview data while still returning its hash. */
+                "X-Gate-Known-Structured-Hash"?: string;
+                /** @description Omit the unchanged turn data while still returning its hash. */
+                "X-Gate-Known-Turns-Hash"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current preview, including a status-only response for an invalid drawer credential. Unchanged sections may be omitted on a hash-aware poll. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePublicPreview"];
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    getDrawerUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For an active drawer credential, upstream is an object or explicitly null. Invalid or inactive credentials return only status. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "active";
+                        upstream: {
+                            [key: string]: unknown;
+                        } | null;
+                    } | components["schemas"]["SharePublicStatus"];
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    getDrawerImage: {
+        parameters: {
+            query?: {
+                /** @description Visitor lane used when the visitor header is absent. */
+                v?: string;
+                /** @description Share credential used when the share header is absent. */
+                token?: string;
+            };
+            header?: never;
+            path: {
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["SharePublicImage"];
+            /** @description Malformed or negative image index (image_index_invalid; legacy invalid_index), or visitor identity missing (visitor_required). */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Image unavailable (image_not_found; legacy not_found). */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            /** @description Stored image could not be read (blob_read_failed). */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    replyToDrawer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata. */
+                "X-Gate-Share-Requested": string;
+                /** @description Request origin used for the same-host check. */
+                Origin?: string;
+                /** @description Used for the same-host check when Origin is absent. */
+                Referer?: string;
+                /** @description Must be same-origin if both Origin and Referer are absent. */
+                "Sec-Fetch-Site"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token?: string;
+                    text?: string;
+                    annotations?: {
+                        selector?: string;
+                        jsonPath?: string;
+                        label?: string;
+                        note?: string;
+                        quote?: string;
+                        url?: string;
+                        tagName?: string;
+                        text?: string;
+                        outerHTML?: string;
+                        truncated?: boolean;
+                    }[];
+                    images?: components["schemas"]["SharePromptImage"][];
+                    references?: {
+                        kind: string;
+                        target: string;
+                        revision?: number;
+                    }[];
+                    live?: {
+                        [key: string]: unknown;
+                    } | null;
+                    liveCtx?: {
+                        [key: string]: unknown;
+                    } | null;
+                    clientMessageId?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["SharePublicActionResult"];
+            /** @description Malformed input, empty message or invalid attachment. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Share permissions reject the action, or the request fails the origin check (csrf). */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The conversation is unavailable for the requested action or has changed. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    cancelDrawerTurn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata. */
+                "X-Gate-Share-Requested": string;
+                /** @description Request origin used for the same-host check. */
+                Origin?: string;
+                /** @description Used for the same-host check when Origin is absent. */
+                Referer?: string;
+                /** @description Must be same-origin if both Origin and Referer are absent. */
+                "Sec-Fetch-Site"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["SharePublicActionResult"];
+            /** @description Malformed input (legacy invalid_body). */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Share permissions reject the action, or the request fails the origin check (csrf). */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The conversation or turn is no longer available for cancellation. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    removeDrawerQueueItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata. */
+                "X-Gate-Share-Requested": string;
+                /** @description Request origin used for the same-host check. */
+                Origin?: string;
+                /** @description Used for the same-host check when Origin is absent. */
+                Referer?: string;
+                /** @description Must be same-origin if both Origin and Referer are absent. */
+                "Sec-Fetch-Site"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token?: string;
+                    itemId?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["SharePublicActionResult"];
+            /** @description Malformed input or invalid queue item list. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Share permissions reject the action, or the request fails the origin check (csrf). */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The queue item or its active conversation cannot be found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The requested queue edit conflicts with the current conversation state. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    reorderDrawerQueue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata. */
+                "X-Gate-Share-Requested": string;
+                /** @description Request origin used for the same-host check. */
+                Origin?: string;
+                /** @description Used for the same-host check when Origin is absent. */
+                Referer?: string;
+                /** @description Must be same-origin if both Origin and Referer are absent. */
+                "Sec-Fetch-Site"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token?: string;
+                    itemIds?: string[];
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["SharePublicActionResult"];
+            /** @description Malformed input or invalid queue item list. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Share permissions reject the action, or the request fails the origin check (csrf). */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The queue item or its active conversation cannot be found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The requested queue edit conflicts with the current conversation state. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    steerDrawerTurn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata. */
+                "X-Gate-Share-Requested": string;
+                /** @description Request origin used for the same-host check. */
+                Origin?: string;
+                /** @description Used for the same-host check when Origin is absent. */
+                Referer?: string;
+                /** @description Must be same-origin if both Origin and Referer are absent. */
+                "Sec-Fetch-Site"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token?: string;
+                    itemId?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["SharePublicActionResult"];
+            /** @description Malformed input or invalid queue item list. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description Share permissions reject the action, or the request fails the origin check (csrf). */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The queue item or its active conversation cannot be found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The requested queue edit conflicts with the current conversation state. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    connectDrawerEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            101: components["responses"]["ShareWebSocketHandshake"];
+            400: components["responses"]["ShareWebSocketBadUpgrade"];
+            403: components["responses"]["SharePublicCSRF"];
             429: components["responses"]["SharePublicRateLimited"];
             503: components["responses"]["SharePublicUnavailable"];
         };

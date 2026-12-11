@@ -21,7 +21,7 @@ async function refreshSource() {
 
 async function boot() {
   await refreshSource()
-  if (!localStorage.getItem('__grasp_embed')) {
+  if (!location.hash && !localStorage.getItem('__grasp_embed')) {
     history.replaceState(null, '', location.pathname + location.search + `#__grasp_embed&run=live-e2e-${key}&node=preview&ticket=live-e2e-${key}`)
   }
   const script = document.createElement('script')

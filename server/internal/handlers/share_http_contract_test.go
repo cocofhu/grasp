@@ -290,7 +290,7 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, runID, nodeID 
 	t.Helper()
 	request := map[string]string{"ticket": ticket}
 	start := time.Now()
-	w := hn.doEmbed(http.MethodPost, "/embed-api/session", request, redeemHeaders())
+	w := hn.doEmbed(http.MethodPost, embedRedemptionEndpoint(ticket), request, redeemHeaders())
 	if w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("embed session cache headers: %v", w.Header())
 	}
@@ -303,7 +303,11 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, runID, nodeID 
 	if !ok || models.EmbedKind(claims.Kind) != kind || claims.RunID != runID || claims.NodeID != nodeID || claims.ShareTokenHash != linkHash {
 		t.Fatal("redeemed session does not match the persisted claims")
 	}
-	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(share.EmbedSessionTTL), time.Now().Add(share.EmbedSessionTTL))
+	ttl := share.EmbedSessionTTL
+	if kind == models.EmbedKindSession {
+		ttl = share.DrawerSessionTTL
+	}
+	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(ttl), time.Now().Add(ttl))
 	if kind == models.EmbedKindSolo && claims.Username != "admin" {
 		t.Fatal("Solo embed session is not bound to the session owner")
 	}

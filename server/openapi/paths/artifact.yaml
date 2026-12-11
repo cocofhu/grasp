@@ -943,3 +943,76 @@
               code: artifact_file_unavailable
               message: The artifact file is unavailable
               error: artifact_file_unavailable
+/embed-api/drawer/artifacts:
+  servers:
+    - url: /
+  get:
+    operationId: listDrawerArtifacts
+    tags: [artifact]
+    summary: List artifacts visible in the signed-in drawer
+    description: An absent, unrecognized or inactive drawer credential returns its status with HTTP 200.
+    security:
+      - DrawerCredential: []
+    responses:
+      '200':
+        description: Active review artifacts and stage metadata, or the drawer credential status only
+        headers: &drawerArtifactHeaders
+          Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
+          Pragma:
+            schema: { type: string, enum: [no-cache] }
+          Referrer-Policy:
+            schema: { type: string, enum: [no-referrer] }
+          X-Content-Type-Options: { $ref: '#/components/headers/V1ArtifactContentTypeOptions' }
+          X-Frame-Options:
+            schema: { type: string, enum: [DENY] }
+          Content-Security-Policy:
+            schema: { type: string }
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/PublicArtifactReviewList'
+                - $ref: '#/components/schemas/PublicArtifactShareStatus'
+      '403': { $ref: '#/components/responses/ArtifactReviewRequired' }
+      '429': { $ref: '#/components/responses/ArtifactPublicRateLimit' }
+      '503': { $ref: '#/components/responses/ArtifactShareUnavailable' }
+/embed-api/drawer/artifacts/{name}/content:
+  servers:
+    - url: /
+  parameters:
+    - $ref: '#/components/parameters/ArtifactName'
+  get:
+    operationId: getDrawerArtifactContent
+    tags: [artifact]
+    summary: Read artifact content in the signed-in drawer
+    description: An absent, unrecognized or inactive drawer credential returns its status with HTTP 200.
+    security:
+      - DrawerCredential: []
+    responses:
+      '200':
+        description: Drawer artifact content or the drawer credential status only
+        headers:
+          <<: *drawerArtifactHeaders
+          ETag: { $ref: '#/components/headers/ArtifactContentETag' }
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/PublicArtifactContent'
+                - $ref: '#/components/schemas/PublicArtifactShareStatus'
+      '400':
+        description: Empty name (artifact_name_invalid, legacy error invalid_name)
+        headers: *drawerArtifactHeaders
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArtifactError' }
+      '403': { $ref: '#/components/responses/ArtifactReviewRequired' }
+      '404':
+        description: Artifact does not exist or is private (artifact_record_not_found, legacy error not_found)
+        headers: *drawerArtifactHeaders
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArtifactError' }
+            example: { code: artifact_record_not_found, message: artifact not found, error: not_found }
+      '429': { $ref: '#/components/responses/ArtifactPublicRateLimit' }
+      '503': { $ref: '#/components/responses/ArtifactShareUnavailable' }

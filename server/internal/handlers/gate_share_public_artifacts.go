@@ -127,7 +127,7 @@ func (h *Handlers) PublicGateArtifactContent(c *gin.Context) {
 // artifact scope. Drawer tokens are read-only here (decide / ticket keep
 // ValidTokenShape).
 func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*shareapi.Lookup, shareapi.LinkState, bool) {
-	if h.ShareApprovals == nil || h.Eng == nil {
+	if !h.approvalTransportAvailable(c) || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return nil, shareapi.StateUnset, false
 	}
@@ -136,7 +136,7 @@ func (h *Handlers) publicReviewShareLookup(c *gin.Context) (*shareapi.Lookup, sh
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return nil, shareapi.StateUnset, false
 	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.approvalLookup(c, token)
 	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return nil, shareapi.StateUnset, false

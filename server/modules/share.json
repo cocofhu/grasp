@@ -21,6 +21,7 @@
     "/embed/runs/:runId/nodes/:nodeId",
     "/embed-api/origin",
     "/embed-api/session",
+    "/embed-api/drawer",
     "/mcp/runs/:runId/embed-origin",
     "/public/approvals"
   ],

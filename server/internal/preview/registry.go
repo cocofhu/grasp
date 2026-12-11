@@ -248,14 +248,15 @@ func (s *Service) DirectPreview(runID, nodeID string) bool {
 		return false
 	}
 	canPreview, err := s.opts.Runs.NodeCanPreview(runID, nodeID)
-	if err == nil {
-		return canPreview
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) || nodeID != models.SoloNodeID {
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return false
 	}
-	_, caps, _, ok := s.SoloMCPBinding(runID)
-	return ok && caps.CanPreview()
+	if nodeID == models.SoloNodeID {
+		if _, caps, _, ok := s.SoloMCPBinding(runID); ok {
+			return caps.CanPreview()
+		}
+	}
+	return err == nil && canPreview
 }
 
 // EnsurePublishedPort asks the gateway to map port onto the K8s Service/LB

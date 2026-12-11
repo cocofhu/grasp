@@ -710,8 +710,8 @@
   post:
     operationId: redeemShareEmbedTicket
     tags: [share]
-    summary: Redeem an embed ticket
-    description: Successful redemption consumes the supplied ticket. The API does not issue a cookie.
+    summary: Redeem a Solo or share embed ticket
+    description: Successful redemption consumes the supplied ticket. Workflow node drawer tickets use /embed-api/drawer/session.
     parameters:
     - name: X-Grasp-Embed
       in: header
@@ -890,7 +890,7 @@
     operationId: getPublicSharePreview
     tags: [share]
     summary: Read the redacted public approval preview
-    description: Uses a raw share credential or an associated drawer credential. A nonce is returned only when requested or issued for interactive
+    description: Uses a raw share credential or an associated public share drawer credential. A nonce is returned only when requested or issued for interactive
       use.
     security:
     - PublicShareCredential: []
@@ -1322,7 +1322,7 @@
     operationId: replyToPublicShareApproval
     tags: [share]
     summary: Reply to a public approval
-    description: The JSON token may be the raw share credential or a corresponding drawer credential. A queued reply returns status accepted.
+    description: The JSON token may be the raw share credential or a corresponding public share drawer credential. A queued reply returns status accepted.
     parameters:
     - name: X-Gate-Share-Requested
       in: header
@@ -1429,7 +1429,7 @@
     operationId: cancelPublicShareReply
     tags: [share]
     summary: Cancel an in-flight public approval reply
-    description: Uses the raw share or associated drawer credential from JSON.
+    description: Uses the raw share or associated public share drawer credential from JSON.
     parameters:
     - name: X-Gate-Share-Requested
       in: header
@@ -1505,7 +1505,7 @@
     operationId: removePublicShareQueue
     tags: [share]
     summary: Remove a queued public approval reply
-    description: Uses the raw share or associated drawer credential from JSON. A steer receipt includes the resulting steer disposition when
+    description: Uses the raw share or associated public share drawer credential from JSON. A steer receipt includes the resulting steer disposition when
       applied.
     parameters:
     - name: X-Gate-Share-Requested
@@ -1591,7 +1591,7 @@
     operationId: reorderPublicShareQueue
     tags: [share]
     summary: Reorder queued public approval replies
-    description: Uses the raw share or associated drawer credential from JSON. A steer receipt includes the resulting steer disposition when
+    description: Uses the raw share or associated public share drawer credential from JSON. A steer receipt includes the resulting steer disposition when
       applied.
     parameters:
     - name: X-Gate-Share-Requested
@@ -1679,7 +1679,7 @@
     operationId: steerPublicShareQueue
     tags: [share]
     summary: Steer a queued public approval reply into the active turn
-    description: Uses the raw share or associated drawer credential from JSON. A steer receipt includes the resulting steer disposition when
+    description: Uses the raw share or associated public share drawer credential from JSON. A steer receipt includes the resulting steer disposition when
       applied.
     parameters:
     - name: X-Gate-Share-Requested
@@ -2702,5 +2702,598 @@
       '401': {$ref: '#/components/responses/ShareAppWebSocketUnauthorized'}
       '410':
         description: Empty response when the preview expires before the initial snapshot.
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/session:
+  servers:
+  - {url: /}
+  post:
+    operationId: redeemDrawerTicket
+    tags: [share]
+    summary: Redeem a signed-in preview drawer ticket
+    description: Only a one-shot ticket issued to a signed-in workflow user belongs to this endpoint. Successful redemption consumes it and returns a drawer credential valid for 30 minutes.
+    parameters:
+    - name: X-Grasp-Embed
+      in: header
+      required: true
+      schema: {type: string, enum: ['1']}
+      description: First-party embed request marker.
+    - name: Origin
+      in: header
+      required: true
+      schema: {type: string}
+      description: Must be the Grasp request origin.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              ticket: {type: string}
+    responses:
+      '200':
+        description: Embed session scoped to the ticket target.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ShareEmbedSession'}
+      '400':
+        description: Malformed JSON (invalid_request_body; legacy invalid_body).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '401':
+        description: The ticket is missing, invalid, expired or already used (embed_ticket_invalid; legacy invalid_ticket).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '403':
+        description: Wrong request marker or Origin (csrf; legacy csrf).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '500':
+        description: The embed session could not be opened (embed_session_failed).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503':
+        description: The embed service is unavailable (embed_unavailable).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+/embed-api/drawer/preview:
+  servers:
+  - {url: /}
+  get:
+    operationId: getDrawerPreview
+    tags: [share]
+    summary: Read the signed-in drawer preview
+    description: Requires a drawer credential from the workflow preview ticket exchange.
+    security:
+    - DrawerCredential: []
+    parameters:
+    - name: X-Gate-Silent-Poll
+      in: header
+      required: false
+      schema: {type: string}
+      description: Set to 1 for polling without opening a visitor lane.
+    - name: X-Gate-Known-Visual-Html-Hash
+      in: header
+      required: false
+      schema: {type: string}
+      description: Omit the unchanged visual HTML data while still returning its hash.
+    - name: X-Gate-Known-Upstream-Hash
+      in: header
+      required: false
+      schema: {type: string}
+      description: Omit the unchanged upstream data while still returning its hash.
+    - name: X-Gate-Known-Structured-Hash
+      in: header
+      required: false
+      schema: {type: string}
+      description: Omit the unchanged structured preview data while still returning its hash.
+    - name: X-Gate-Known-Turns-Hash
+      in: header
+      required: false
+      schema: {type: string}
+      description: Omit the unchanged turn data while still returning its hash.
+    responses:
+      '200':
+        description: Current preview, including a status-only response for an invalid drawer credential. Unchanged sections may be omitted on a hash-aware
+          poll.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SharePublicPreview'}
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/upstream:
+  servers:
+  - {url: /}
+  get:
+    operationId: getDrawerUpstream
+    tags: [share]
+    summary: Read the upstream data for the signed-in drawer
+    description: Requires a drawer credential from the workflow preview ticket exchange.
+    security:
+    - DrawerCredential: []
+    responses:
+      '200':
+        description: For an active drawer credential, upstream is an object or explicitly null. Invalid or inactive credentials return only status.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - type: object
+                required: [status, upstream]
+                properties:
+                  status: {type: string, enum: [active]}
+                  upstream: {type: object, additionalProperties: true, nullable: true}
+              - {$ref: '#/components/schemas/SharePublicStatus'}
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/images/{index}:
+  servers:
+  - {url: /}
+  parameters:
+  - name: index
+    in: path
+    required: true
+    schema: {type: integer, minimum: 0}
+  get:
+    operationId: getDrawerImage
+    tags: [share]
+    summary: Read a dialogue-scoped drawer image
+    description: Requires a drawer credential scoped to the image dialogue.
+    security:
+    - DrawerCredential: []
+    parameters:
+    - name: v
+      in: query
+      required: false
+      schema: {type: string}
+      description: Visitor lane used when the visitor header is absent.
+    - name: token
+      in: query
+      required: false
+      schema: {type: string}
+      description: Share credential used when the share header is absent.
+    responses:
+      '200': {$ref: '#/components/responses/SharePublicImage'}
+      '400':
+        description: Malformed or negative image index (image_index_invalid; legacy invalid_index), or visitor identity missing (visitor_required).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '404':
+        description: Image unavailable (image_not_found; legacy not_found).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '500':
+        description: Stored image could not be read (blob_read_failed).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/reply:
+  servers:
+  - {url: /}
+  post:
+    operationId: replyToDrawer
+    tags: [share]
+    summary: Reply from the signed-in preview drawer
+    description: The JSON token is the signed-in drawer credential. The same-origin request marker is required. A queued reply returns status accepted.
+    parameters:
+    - name: X-Gate-Share-Requested
+      in: header
+      required: true
+      schema: {type: string}
+      description: Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata.
+    - name: Origin
+      in: header
+      required: false
+      schema: {type: string}
+      description: Request origin used for the same-host check.
+    - name: Referer
+      in: header
+      required: false
+      schema: {type: string}
+      description: Used for the same-host check when Origin is absent.
+    - name: Sec-Fetch-Site
+      in: header
+      required: false
+      schema: {type: string}
+      description: Must be same-origin if both Origin and Referer are absent.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: {type: string}
+              text: {type: string}
+              annotations:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    selector: {type: string}
+                    jsonPath: {type: string}
+                    label: {type: string}
+                    note: {type: string}
+                    quote: {type: string}
+                    url: {type: string}
+                    tagName: {type: string}
+                    text: {type: string}
+                    outerHTML: {type: string}
+                    truncated: {type: boolean}
+              images:
+                type: array
+                items: {$ref: '#/components/schemas/SharePromptImage'}
+              references:
+                type: array
+                items:
+                  type: object
+                  required: [kind, target]
+                  properties:
+                    kind: {type: string}
+                    target: {type: string}
+                    revision: {type: integer}
+              live: {type: object, additionalProperties: true, nullable: true}
+              liveCtx: {type: object, additionalProperties: true, nullable: true}
+              clientMessageId: {type: string}
+    responses:
+      '200': {$ref: '#/components/responses/SharePublicActionResult'}
+      '400':
+        description: Malformed input, empty message or invalid attachment.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '403':
+        description: Share permissions reject the action, or the request fails the origin check (csrf).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '409':
+        description: The conversation is unavailable for the requested action or has changed.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/cancel:
+  servers:
+  - {url: /}
+  post:
+    operationId: cancelDrawerTurn
+    tags: [share]
+    summary: Cancel the current drawer turn
+    description: The JSON token is the signed-in drawer credential. The same-origin request marker is required.
+    parameters:
+    - name: X-Gate-Share-Requested
+      in: header
+      required: true
+      schema: {type: string}
+      description: Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata.
+    - name: Origin
+      in: header
+      required: false
+      schema: {type: string}
+      description: Request origin used for the same-host check.
+    - name: Referer
+      in: header
+      required: false
+      schema: {type: string}
+      description: Used for the same-host check when Origin is absent.
+    - name: Sec-Fetch-Site
+      in: header
+      required: false
+      schema: {type: string}
+      description: Must be same-origin if both Origin and Referer are absent.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: {type: string}
+    responses:
+      '200': {$ref: '#/components/responses/SharePublicActionResult'}
+      '400':
+        description: Malformed input (legacy invalid_body).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '403':
+        description: Share permissions reject the action, or the request fails the origin check (csrf).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '409':
+        description: The conversation or turn is no longer available for cancellation.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/queue/remove:
+  servers:
+  - {url: /}
+  post:
+    operationId: removeDrawerQueueItem
+    tags: [share]
+    summary: Remove a queued drawer message
+    description: The JSON token is the signed-in drawer credential. The same-origin request marker is required.
+    parameters:
+    - name: X-Gate-Share-Requested
+      in: header
+      required: true
+      schema: {type: string}
+      description: Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata.
+    - name: Origin
+      in: header
+      required: false
+      schema: {type: string}
+      description: Request origin used for the same-host check.
+    - name: Referer
+      in: header
+      required: false
+      schema: {type: string}
+      description: Used for the same-host check when Origin is absent.
+    - name: Sec-Fetch-Site
+      in: header
+      required: false
+      schema: {type: string}
+      description: Must be same-origin if both Origin and Referer are absent.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: {type: string}
+              itemId: {type: string}
+    responses:
+      '200': {$ref: '#/components/responses/SharePublicActionResult'}
+      '400':
+        description: Malformed input or invalid queue item list.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '403':
+        description: Share permissions reject the action, or the request fails the origin check (csrf).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '404':
+        description: The queue item or its active conversation cannot be found.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '409':
+        description: The requested queue edit conflicts with the current conversation state.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/queue/reorder:
+  servers:
+  - {url: /}
+  post:
+    operationId: reorderDrawerQueue
+    tags: [share]
+    summary: Reorder queued drawer messages
+    description: The JSON token is the signed-in drawer credential. The same-origin request marker is required.
+    parameters:
+    - name: X-Gate-Share-Requested
+      in: header
+      required: true
+      schema: {type: string}
+      description: Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata.
+    - name: Origin
+      in: header
+      required: false
+      schema: {type: string}
+      description: Request origin used for the same-host check.
+    - name: Referer
+      in: header
+      required: false
+      schema: {type: string}
+      description: Used for the same-host check when Origin is absent.
+    - name: Sec-Fetch-Site
+      in: header
+      required: false
+      schema: {type: string}
+      description: Must be same-origin if both Origin and Referer are absent.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: {type: string}
+              itemIds:
+                type: array
+                items: {type: string}
+    responses:
+      '200': {$ref: '#/components/responses/SharePublicActionResult'}
+      '400':
+        description: Malformed input or invalid queue item list.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '403':
+        description: Share permissions reject the action, or the request fails the origin check (csrf).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '404':
+        description: The queue item or its active conversation cannot be found.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '409':
+        description: The requested queue edit conflicts with the current conversation state.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/queue/steer:
+  servers:
+  - {url: /}
+  post:
+    operationId: steerDrawerTurn
+    tags: [share]
+    summary: Steer with a queued drawer message
+    description: The JSON token is the signed-in drawer credential. A steer receipt includes the resulting disposition when available.
+    parameters:
+    - name: X-Gate-Share-Requested
+      in: header
+      required: true
+      schema: {type: string}
+      description: Nonempty first-party request marker. The server also verifies Origin, Referer or same-origin Fetch Metadata.
+    - name: Origin
+      in: header
+      required: false
+      schema: {type: string}
+      description: Request origin used for the same-host check.
+    - name: Referer
+      in: header
+      required: false
+      schema: {type: string}
+      description: Used for the same-host check when Origin is absent.
+    - name: Sec-Fetch-Site
+      in: header
+      required: false
+      schema: {type: string}
+      description: Must be same-origin if both Origin and Referer are absent.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: {type: string}
+              itemId: {type: string}
+    responses:
+      '200': {$ref: '#/components/responses/SharePublicActionResult'}
+      '400':
+        description: Malformed input or invalid queue item list.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '403':
+        description: Share permissions reject the action, or the request fails the origin check (csrf).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '404':
+        description: The queue item or its active conversation cannot be found.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '409':
+        description: The requested queue edit conflicts with the current conversation state.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
+            $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
+            $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
+      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+/embed-api/drawer/events:
+  servers:
+  - {url: /}
+  get:
+    operationId: connectDrawerEvents
+    tags: [share]
+    summary: Connect to signed-in drawer events
+    description: The first JSON frame after the same-origin WebSocket upgrade supplies the drawer credential.
+    responses:
+      '101': {$ref: '#/components/responses/ShareWebSocketHandshake'}
+      '400': {$ref: '#/components/responses/ShareWebSocketBadUpgrade'}
+      '403': {$ref: '#/components/responses/SharePublicCSRF'}
       '429': {$ref: '#/components/responses/SharePublicRateLimited'}
       '503': {$ref: '#/components/responses/SharePublicUnavailable'}
