@@ -88,6 +88,12 @@ func TestReasoningEffortsRespectAdapterAndExactMetadata(t *testing.T) {
 	}
 }
 
+func TestCodexAstraDefaultReasoningEffort(t *testing.T) {
+	if got := DefaultReasoningEffort("codex", "gpt-6.3-astra"); got != "low" {
+		t.Fatalf("GPT-6.3 Astra default reasoning effort = %q, want low", got)
+	}
+}
+
 func TestKimiCodeReasoningEffortsUseExactCLICatalog(t *testing.T) {
 	for _, tc := range []struct {
 		id   string

@@ -293,10 +293,13 @@ test('Codex GPT-6.3 Astra can be selected and persists when the configuration is
   await expect(page.getByTestId('cli-model-option-gpt-6.2-astra')).toContainText('GPT-6.2 Astra')
   await page.getByTestId('cli-model-option-gpt-6.3-astra').click()
   await page.getByTestId('model-configuration-add-model').click()
-  await expect(page.getByTestId('model-configuration-aux-select-0')).toContainText('GPT-6.2 Sol')
+  const auxiliary = page.getByTestId('model-configuration-aux-select-0')
+  await auxiliary.locator('[data-test="app-select-trigger"]').click()
+  await page.locator('[data-test="app-select-panel"]:not([aria-hidden="true"])').locator('[data-test="app-select-option-gpt-6.2-astra"]').click()
+  await expect(auxiliary).toContainText('GPT-6.2 Astra')
   await page.getByTestId('model-configuration-save').click()
   await expect(page.getByTestId('model-configuration-configured-model')).toContainText('Team Astra')
-  const binding = { kind: 'platform', credentialId: 'codex-login', modelId: 'gpt-6.3-astra', auxiliaryModelIds: ['gpt-6.2-sol'] }
+  const binding = { kind: 'platform', credentialId: 'codex-login', modelId: 'gpt-6.3-astra', auxiliaryModelIds: ['gpt-6.2-astra'] }
   expect(state.configurationWrites).toEqual([expect.objectContaining({ backend: 'codex', binding })])
   await page.reload()
   await page.getByTestId('credentials-tab-models').click()
@@ -304,7 +307,7 @@ test('Codex GPT-6.3 Astra can be selected and persists when the configuration is
   await page.getByTestId('model-configuration-next').click()
   await page.getByTestId('model-configuration-next').click()
   await expect(page.getByTestId('cli-model-trigger')).toContainText('GPT-6.3 Astra')
-  await expect(page.getByTestId('model-configuration-aux-select-0')).toContainText('GPT-6.2 Sol')
+  await expect(auxiliary).toContainText('GPT-6.2 Astra')
   expect(state.configurations[0]!.binding).toEqual(binding)
 })
 
