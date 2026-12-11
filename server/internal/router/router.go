@@ -369,7 +369,7 @@ func registerDrawerRoutes(drawer *gin.RouterGroup, h *handlers.Handlers) {
 	drawer.POST("/session", h.RedeemEmbedSession)
 	drawer.GET("/preview", h.PublicGatePreview)
 	drawer.GET("/upstream", h.PublicGateUpstream)
-	drawer.GET("/events", h.PublicGateEvents)
+	drawer.GET("/events", h.DrawerEvents)
 	drawer.GET("/artifacts", h.PublicGateArtifacts)
 	drawer.GET("/artifacts/:name/content", h.PublicGateArtifactContent)
 	drawer.GET("/images/:index", h.PublicGateImage)

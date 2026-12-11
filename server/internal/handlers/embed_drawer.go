@@ -12,6 +12,16 @@ const DrawerRoutePrefix = "/embed-api/drawer"
 
 func isDrawer(c *gin.Context) bool { return strings.HasPrefix(c.FullPath(), DrawerRoutePrefix+"/") }
 
+// DrawerEvents opens the first-party event stream for a same-origin drawer.
+func (h *Handlers) DrawerEvents(c *gin.Context) {
+	if !sameOriginRequest(c) {
+		applyPublicSecurityHeaders(c)
+		writePublicError(c, errPublicCSRF, nil)
+		return
+	}
+	h.PublicGateEvents(c)
+}
+
 func (h *Handlers) approvalTransportAvailable(c *gin.Context) bool {
 	if isDrawer(c) {
 		return h.Embed != nil && h.DrawerReview != nil

@@ -35,10 +35,6 @@ type publicEventsAuth struct {
 // workbench. Token is sent as the first JSON message (never in the URL).
 func (h *Handlers) PublicGateEvents(c *gin.Context) {
 	applyPublicSecurityHeaders(c)
-	if isDrawer(c) && !sameOriginRequest(c) {
-		writePublicError(c, errPublicCSRF, nil)
-		return
-	}
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
