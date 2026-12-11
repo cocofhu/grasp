@@ -601,6 +601,7 @@ func main() {
 	host.SetConversationHistoryProvider(conversationHistory)
 	wireArtifactMCPPersistence(host, db, runSvc, previewSvc)
 	host.SetSoloArtifactPreviewHook(previewSvc.PinSoloArtifact)
+	host.SetWorkflowPreviewScope(workflowProducts.workflowHasPreviewScope)
 	previewExposePolicy := cfg.PreviewExposePolicy()
 	for _, s := range previewExposePolicy.Summaries() {
 		conn := s.ConnID
@@ -693,6 +694,7 @@ func main() {
 		GateShareNonces:     shareModule.Nonces(),
 		GateShareTickets:    gateShareTickets,
 		Embed:               embedStore,
+		DrawerReview:        shareModule.DrawerReview,
 		PageBridge:          pageHub,
 		GateShareSessions:   gateShareSessions,
 		GateShareLimiter:    gateshare.NewIPLimiter(),

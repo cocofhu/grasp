@@ -472,6 +472,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/embed-api/drawer/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List artifacts visible in the signed-in drawer
+         * @description An absent, unrecognized or inactive drawer credential returns its status with HTTP 200.
+         */
+        get: operations["listDrawerArtifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/artifacts/{name}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["ArtifactName"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read artifact content in the signed-in drawer
+         * @description An absent, unrecognized or inactive drawer credential returns its status with HTTP 200.
+         */
+        get: operations["getDrawerArtifactContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface operations {
     listGatePrimaryArtifacts: {
@@ -1662,6 +1704,104 @@ export interface operations {
                     "application/json": components["schemas"]["V1Error"];
                 };
             };
+        };
+    };
+    listDrawerArtifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active review artifacts and stage metadata, or the drawer credential status only */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ArtifactNoStore"];
+                    Pragma?: "no-cache";
+                    "Referrer-Policy"?: "no-referrer";
+                    "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                    "X-Frame-Options"?: "DENY";
+                    "Content-Security-Policy"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicArtifactReviewList"] | components["schemas"]["PublicArtifactShareStatus"];
+                };
+            };
+            403: components["responses"]["ArtifactReviewRequired"];
+            429: components["responses"]["ArtifactPublicRateLimit"];
+            503: components["responses"]["ArtifactShareUnavailable"];
+        };
+    };
+    getDrawerArtifactContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["ArtifactName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Drawer artifact content or the drawer credential status only */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ArtifactNoStore"];
+                    Pragma?: "no-cache";
+                    "Referrer-Policy"?: "no-referrer";
+                    "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                    "X-Frame-Options"?: "DENY";
+                    "Content-Security-Policy"?: string;
+                    ETag: components["headers"]["ArtifactContentETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicArtifactContent"] | components["schemas"]["PublicArtifactShareStatus"];
+                };
+            };
+            /** @description Empty name (artifact_name_invalid, legacy error invalid_name) */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["ArtifactNoStore"];
+                    Pragma?: "no-cache";
+                    "Referrer-Policy"?: "no-referrer";
+                    "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                    "X-Frame-Options"?: "DENY";
+                    "Content-Security-Policy"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            403: components["responses"]["ArtifactReviewRequired"];
+            /** @description Artifact does not exist or is private (artifact_record_not_found, legacy error not_found) */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ArtifactNoStore"];
+                    Pragma?: "no-cache";
+                    "Referrer-Policy"?: "no-referrer";
+                    "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                    "X-Frame-Options"?: "DENY";
+                    "Content-Security-Policy"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "artifact_record_not_found",
+                     *       "message": "artifact not found",
+                     *       "error": "not_found"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            429: components["responses"]["ArtifactPublicRateLimit"];
+            503: components["responses"]["ArtifactShareUnavailable"];
         };
     };
 }

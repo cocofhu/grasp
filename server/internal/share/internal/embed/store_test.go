@@ -126,14 +126,14 @@ func TestSessionLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(token, SessionPrefix) || !IsSessionToken(token) {
+	if !strings.HasPrefix(token, DrawerSessionPrefix) || !IsSessionToken(token) {
 		t.Fatalf("token shape %q", token)
 	}
 	c, ok := s.LookupSession(token)
 	if !ok || c.Username != "admin" || c.Kind != models.EmbedKindSession {
 		t.Fatalf("lookup ok=%v %+v", ok, c)
 	}
-	if _, ok := s.LookupSession(strings.TrimPrefix(token, SessionPrefix)); ok {
+	if _, ok := s.LookupSession(strings.TrimPrefix(token, DrawerSessionPrefix)); ok {
 		t.Fatal("unprefixed token accepted")
 	}
 }

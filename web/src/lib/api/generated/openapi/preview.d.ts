@@ -204,6 +204,46 @@ export interface paths {
          */
         trace: operations["proxyMountedPreviewTrace"];
     };
+    "/embed-api/drawer/live-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Live sessions in the signed-in drawer
+         * @description Requires a drawer credential from the workflow preview ticket exchange.
+         */
+        get: operations["listDrawerLiveSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/drawer/live-discard-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue discard requests for the drawer’s open Live sessions
+         * @description The JSON token is the signed-in drawer credential. A same-origin request and Live permission are required.
+         */
+        post: operations["discardDrawerLiveSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface operations {
     getRunNodePreview: {
@@ -744,6 +784,79 @@ export interface operations {
             502: components["responses"]["PreviewMountedBadGateway"];
             503: components["responses"]["PreviewMountedUnavailable"];
             default: components["responses"]["PreviewMountedUpstream"];
+        };
+    };
+    listDrawerLiveSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The drawer credential status and, for an active review, sanitized sessions newest first. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "active" | "invalid" | "used" | "revoked" | "expired";
+                        enabled?: boolean;
+                        sessions?: components["schemas"]["PreviewLiveSession"][];
+                    };
+                };
+            };
+            429: components["responses"]["SharePublicRateLimited"];
+            503: components["responses"]["SharePublicUnavailable"];
+        };
+    };
+    discardDrawerLiveSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The number of discard requests queued, or a share or review status when the action cannot proceed. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    Pragma: components["headers"]["ShareNoCache"];
+                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
+                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
+                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
+                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePublicAction"] & {
+                        discarding?: number;
+                    };
+                };
+            };
+            400: components["responses"]["PreviewLiveActionError"];
+            403: components["responses"]["PreviewLiveActionError"];
+            409: components["responses"]["PreviewLiveActionError"];
+            429: components["responses"]["SharePublicRateLimited"];
+            500: components["responses"]["PreviewLiveActionError"];
+            503: components["responses"]["SharePublicUnavailable"];
         };
     };
 }

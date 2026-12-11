@@ -84,7 +84,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.ShareApprovals == nil || h.Eng == nil {
+	if !h.approvalTransportAvailable(c) || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -93,7 +93,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.approvalLookup(c, token)
 	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
@@ -101,7 +101,7 @@ func (h *Handlers) PublicGatePreview(c *gin.Context) {
 	silentPoll := strings.EqualFold(strings.TrimSpace(c.GetHeader(gateshare.HeaderSilentPoll)), "1")
 	issueNonce := strings.EqualFold(strings.TrimSpace(c.GetHeader(gateshare.HeaderIssueNonce)), "1")
 	nonce := ""
-	if gateshare.WantPreviewNonce(silentPoll, issueNonce) {
+	if !isDrawer(c) && gateshare.WantPreviewNonce(silentPoll, issueNonce) {
 		var err error
 		nonce, err = h.GateShareNonces.Issue(c.Request.Context(), lookup.Link.TokenHash)
 		if err != nil {
@@ -150,16 +150,16 @@ func (h *Handlers) PublicGateUpstream(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.ShareApprovals == nil || h.Eng == nil {
+	if !h.approvalTransportAvailable(c) || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
 	token := strings.TrimSpace(c.GetHeader(headerShareToken))
-	if token == "" || !gateshare.ValidTokenShape(token) {
+	if token == "" || !(gateshare.ValidTokenShape(token) || isDrawer(c) && gateshare.ValidCredentialShape(token)) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.approvalLookup(c, token)
 	if err != nil || lookup == nil || st == shareapi.StateNone {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
@@ -189,7 +189,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.ShareApprovals == nil || h.Eng == nil {
+	if !h.approvalTransportAvailable(c) || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -211,7 +211,7 @@ func (h *Handlers) PublicGateReply(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.approvalLookup(c, token)
 	if err != nil || lookup == nil || st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return
@@ -313,7 +313,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return
 	}
-	if h.ShareApprovals == nil || h.Eng == nil {
+	if !h.approvalTransportAvailable(c) || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return
 	}
@@ -331,7 +331,7 @@ func (h *Handlers) PublicGateCancel(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return
 	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.approvalLookup(c, token)
 	if err != nil || lookup == nil || st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return
@@ -404,7 +404,7 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied *apperr.Error, 
 	if !h.publicRateLimit(c, gateshare.RateBucketPreview) {
 		return req, false
 	}
-	if h.ShareApprovals == nil || h.Eng == nil {
+	if !h.approvalTransportAvailable(c) || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.ShareUnavailable, "The sharing service is unavailable", nil), "unavailable", nil)
 		return req, false
 	}
@@ -421,7 +421,7 @@ func (h *Handlers) openPublicQueueRequest(c *gin.Context, denied *apperr.Error, 
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return req, false
 	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.approvalLookup(c, token)
 	if err != nil || lookup == nil || st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return req, false

@@ -223,7 +223,7 @@ func TestLiveCapabilityForClarifyEmbedAndAuthenticatedPreview(t *testing.T) {
 			if token == "" {
 				t.Fatal("missing drawer token")
 			}
-			response := h.doPublic(http.MethodGet, "/public/approvals/live-sessions", nil, map[string]string{headerShareToken: token})
+			response := h.doPublic(http.MethodGet, "/embed-api/drawer/live-sessions", nil, map[string]string{headerShareToken: token})
 			body := parseJSON(t, response)
 			if response.Code != http.StatusOK || body["enabled"] != true || body["status"] != "active" {
 				t.Fatalf("drawer Live: %d %s", response.Code, response.Body.String())
@@ -293,7 +293,8 @@ func TestChatLiveGenerateThroughAuthenticatedAndEmbedReplies(t *testing.T) {
 				if entry == "embed" {
 					token, _ := redeem(t, h, issueSessionTicket(t, h, runID, nodeID))["token"].(string)
 					body["token"] = token
-					w := h.doPublic(http.MethodPost, "/public/approvals/reply", body, map[string]string{headerShareRequest: "1", "Origin": "http://" + publicHost})
+					h.h.ShareApprovals, h.h.GateShareNonces = nil, nil
+					w := h.doPublic(http.MethodPost, "/embed-api/drawer/reply", body, map[string]string{headerShareRequest: "1", "Origin": "http://" + publicHost})
 					code, response = w.Code, w.Body.String()
 				} else {
 					w := h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/"+nodeID+"/reply", body)

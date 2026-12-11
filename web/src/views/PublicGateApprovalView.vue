@@ -801,7 +801,7 @@ function connectPublicEvents() {
   publicWsReconnect.markConnecting()
   let socket: WebSocket
   try {
-    socket = new WebSocket(publicGateApi.eventsWsUrl())
+    socket = new WebSocket(publicGateApi.eventsWsUrl(token.value))
     publicWs = socket
   } catch {
     publicWsReconnect.onClose()

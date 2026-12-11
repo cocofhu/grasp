@@ -87,7 +87,8 @@ type Handlers struct {
 	GateShareSessions   ports.SharePreviewSessions
 	GateShareLimiter    ports.ShareLimiter
 	// Embed backs the preview-page chat drawer (tickets + bearer sessions).
-	Embed shareapi.Embedding
+	Embed        shareapi.Embedding
+	DrawerReview func(context.Context, shareapi.EmbedClaims) (*shareapi.Lookup, shareapi.LinkState, error)
 	// PageBridge relays page_* tool commands to drawers that allow them.
 	PageBridge ports.PageBridge
 	// PublicAdvertise is the browser-facing base for preview links.

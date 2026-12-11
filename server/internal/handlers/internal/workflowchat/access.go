@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -35,11 +36,39 @@ func Check(c *gin.Context, run models.Run, owner, actor string, admin bool, fail
 		c.Abort()
 		return
 	}
-	c.Set(accessKey, access)
+	Bind(c, access)
 	c.Next()
-	if admin && actor != owner && (c.Request.Method != http.MethodGet || sandboxControlRoute(c.FullPath())) && c.Writer.Status() < http.StatusBadRequest {
+	AuditOverride(c, access, audit)
+}
+
+// Bind shares the authorized workflow context with the standard Solo handlers.
+func Bind(c *gin.Context, access Access) {
+	c.Set(accessKey, access)
+}
+
+func AuditOverride(c *gin.Context, access Access, audit func(auditapi.Record)) {
+	if access.CanWrite && access.Actor != access.Owner && (c.Request.Method != http.MethodGet || sandboxControlRoute(c.FullPath())) && c.Writer.Status() < http.StatusBadRequest {
 		audit(access.Audit(c.Request.Method + " " + c.FullPath()))
 	}
+}
+
+// BindDrawer rechecks the actor and resolves the current run sandbox.
+func BindDrawer(c *gin.Context, runID, actor string, find func(string) (models.Run, bool), isAdmin func(string) bool, binding func(string, string) (sandboxapi.PreviewBinding, bool)) (sandboxapi.PreviewBinding, string, bool) {
+	run, found := find(runID)
+	if !found || run.ExecutionVersion != models.RunExecutionSession || run.SessionFlow == nil {
+		sb, ok := binding(runID, actor)
+		return sb, actor, ok
+	}
+	owner := run.SessionFlow.Owner
+	if actor != owner && !isAdmin(actor) {
+		return sandboxapi.PreviewBinding{}, "", false
+	}
+	sb, ok := binding(runID, owner)
+	if !ok || sb.ThreadID != run.SessionID {
+		return sandboxapi.PreviewBinding{}, "", false
+	}
+	Bind(c, Access{Run: run, Owner: owner, Actor: actor, CanWrite: true})
+	return sb, owner, true
 }
 
 func sandboxControlRoute(route string) bool {

@@ -41,7 +41,12 @@ securitySchemes:
     type: apiKey
     in: header
     name: X-Gate-Share-Token
-    description: Raw share credential or an associated drawer credential when supported by the operation.
+    description: Raw share credential or an associated public share drawer credential when supported by the operation.
+  DrawerCredential:
+    type: apiKey
+    in: header
+    name: X-Gate-Share-Token
+    description: Credential from the signed-in workflow drawer ticket exchange.
 responses:
   NodeQueueRejected:
     description: The request body, session, queued item or requested order was rejected. The application error code identifies the reason.

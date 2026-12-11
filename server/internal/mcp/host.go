@@ -160,6 +160,7 @@ type Host struct {
 	// artifactPreview pins a run artifact onto the react conversation (set_artifact_preview).
 	artifactPreview     ArtifactPreviewFunc
 	soloArtifactPreview ArtifactPreviewFunc
+	workflowPreview     func(string) bool
 	// auditHook records structured, redacted MCP tool calls into the workspace audit log.
 	// Nil ⇒ no audit (debug McpCalls still recorded separately).
 	auditHook AuditHook
@@ -272,6 +273,13 @@ func (h *Host) SetArtifactPreviewHook(fn ArtifactPreviewFunc) {
 func (h *Host) SetSoloArtifactPreviewHook(fn ArtifactPreviewFunc) {
 	h.mu.Lock()
 	h.soloArtifactPreview = fn
+	h.mu.Unlock()
+}
+
+// SetWorkflowPreviewScope identifies workflows whose preview belongs to the session.
+func (h *Host) SetWorkflowPreviewScope(fn func(string) bool) {
+	h.mu.Lock()
+	h.workflowPreview = fn
 	h.mu.Unlock()
 }
 

@@ -59,7 +59,7 @@ func publicLiveSessionsBody(h *Handlers, runID, nodeID string) gin.H {
 // publicLiveLookup resolves an active review share/embed credential with
 // reply permission, writing the error response itself when it fails.
 func (h *Handlers) publicLiveLookup(c *gin.Context, token string) (*shareapi.Lookup, bool) {
-	if h.ShareApprovals == nil || h.Eng == nil {
+	if !h.approvalTransportAvailable(c) || h.Eng == nil {
 		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.LiveUnavailable, "Live variants are unavailable", nil), "unavailable", nil)
 		return nil, false
 	}
@@ -68,7 +68,7 @@ func (h *Handlers) publicLiveLookup(c *gin.Context, token string) (*shareapi.Loo
 		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
 		return nil, false
 	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
+	lookup, st, err := h.approvalLookup(c, token)
 	if err != nil || lookup == nil || st != shareapi.StateActive {
 		c.JSON(http.StatusOK, gin.H{"status": publicShareStatus(st)})
 		return nil, false

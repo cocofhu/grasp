@@ -2,14 +2,12 @@ package handlers
 
 import (
 	"errors"
-	"net"
 	"net/http"
-	"net/url"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/handlers/internal/previewrouting"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/run/sharefacts"
@@ -23,6 +21,7 @@ import (
 var (
 	errEmbedTicketFailed  = apperr.New(http.StatusInternalServerError, apperr.EmbedTicketFailed, "The embedded preview ticket could not be issued", nil)
 	errEmbedTicketInvalid = apperr.New(http.StatusNotFound, apperr.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil)
+	errInvalidRedeem      = apperr.New(http.StatusUnauthorized, apperr.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil)
 	errEmbedUnavailable   = apperr.New(http.StatusServiceUnavailable, apperr.EmbedUnavailable, "embed unavailable", nil)
 )
 
@@ -51,13 +50,7 @@ func (h *Handlers) directPreviewOrigin(runID, nodeID string) string {
 	return originOf(p.DirectURL)
 }
 
-func originOf(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" || (u.Scheme != httpSchemeHTTP && u.Scheme != httpSchemeHTTPS) {
-		return ""
-	}
-	return u.Scheme + "://" + u.Host
-}
+var originOf = previewrouting.OriginOf
 
 // embedGraspOrigin is the browser-facing origin that minted the ticket. The
 // browser sets Origin on this same-origin POST; fall back to Host otherwise.
@@ -189,15 +182,7 @@ func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
 	})
 }
 
-// sameOriginRequest reports whether the browser says this request came from a
-// page on this host. Origin is required; there is no Referer fallback.
-func sameOriginRequest(c *gin.Context) bool {
-	u, err := url.Parse(strings.TrimSpace(c.GetHeader("Origin")))
-	if err != nil || u.Host == "" {
-		return false
-	}
-	return strings.EqualFold(u.Host, strings.TrimSpace(c.Request.Host))
-}
+var sameOriginRequest = previewrouting.SameOriginRequest
 
 type redeemEmbedBody struct {
 	Ticket string `json:"ticket"`
@@ -220,9 +205,13 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
+	if !previewrouting.TicketInRealm(c.Request.Context(), h.Embed, body.Ticket, isDrawer(c)) {
+		writeLegacyError(c, errInvalidRedeem, "invalid_ticket", nil)
+		return
+	}
 	claims, token, exp, err := h.Embed.ExchangeTicket(c.Request.Context(), body.Ticket)
 	if errors.Is(err, share.ErrEmbedTicketSpent) {
-		writeLegacyError(c, apperr.New(http.StatusUnauthorized, apperr.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil), "invalid_ticket", nil)
+		writeLegacyError(c, errInvalidRedeem, "invalid_ticket", nil)
 		return
 	}
 	if err != nil {
@@ -245,37 +234,7 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 // GET /embed/runs/:runId/nodes/:nodeId/image
 // GET /embed/runs/:runId/nodes/:nodeId/demo
 func (h *Handlers) EmbedChatPage(c *gin.Context) {
-	ancestors := "'none'"
-	if origin := h.directPreviewOrigin(c.Param("runId"), c.Param("nodeId")); origin != "" {
-		ancestors = origin
-		// The launcher substitutes the Grasp hostname when a preview port is
-		// published on loopback and Grasp is reached from another machine.
-		page, _ := url.Parse("http://" + c.Request.Host)
-		u, _ := url.Parse(origin)
-		if page != nil && page.Hostname() != "" && !loopbackPreviewHost(page.Hostname()) && loopbackPreviewHost(u.Hostname()) {
-			host := page.Hostname()
-			if port := u.Port(); port != "" {
-				host = net.JoinHostPort(host, port)
-			} else if strings.Contains(host, ":") {
-				host = "[" + host + "]"
-			}
-			ancestors += " " + u.Scheme + "://" + host
-		}
-	}
-	c.Header("Cache-Control", "no-store")
-	c.Header("Referrer-Policy", "no-referrer")
-	c.Header("X-Content-Type-Options", "nosniff")
-	c.Header("Content-Security-Policy", "frame-ancestors "+ancestors)
-	b, err := os.ReadFile("./web/dist/index.html")
-	if err != nil {
-		c.String(http.StatusOK, "<!doctype html><html><head><meta charset=\"utf-8\"><title>Grasp</title></head><body></body></html>")
-		return
-	}
-	c.Data(http.StatusOK, "text/html; charset=utf-8", b)
-}
-
-func loopbackPreviewHost(host string) bool {
-	return strings.EqualFold(host, "localhost") || host == "127.0.0.1" || host == "::1"
+	previewrouting.ServeEmbedPage(c, h.directPreviewOrigin(c.Param("runId"), c.Param("nodeId")))
 }
 
 // MCPEmbedOrigin lets the sandbox learn which Grasp origin serves the drawer
@@ -308,19 +267,10 @@ func (h *Handlers) writeEmbedTicketOrigin(c *gin.Context, runID, nodeID string) 
 		writeError(c, errEmbedUnavailable)
 		return
 	}
-	claims, ok := h.Embed.PeekTicket(c.Request.Context(), c.Query("ticket"))
-	if !ok || claims.RunID != runID {
+	body, ok := previewrouting.TicketOrigin(c, h.Embed, runID, nodeID)
+	if !ok {
 		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
 		return
 	}
-	if nodeID != "" && nodeID != claims.NodeID {
-		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"origin": claims.GraspOrigin,
-		"runId":  claims.RunID,
-		"nodeId": claims.NodeID,
-		"kind":   claims.Kind,
-	})
+	c.JSON(http.StatusOK, body)
 }

@@ -236,6 +236,11 @@ func (w *workflowArtifactWriter) deliveryScope(ctx context.Context, runID string
 	return scope, nil
 }
 
+func (w *workflowArtifactWriter) workflowHasPreviewScope(runID string) bool {
+	_, active, err := w.active(context.Background(), runID)
+	return err == nil && active
+}
+
 func (w *workflowArtifactWriter) fileScope(ctx context.Context, runID, nodeID string) (context.Context, error) {
 	scope, err := w.deliveryScope(ctx, runID)
 	if err != nil || scope.TurnID == "" {

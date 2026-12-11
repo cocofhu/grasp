@@ -14,9 +14,9 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func dialPublicEvents(t *testing.T, srv *httptest.Server, token string) *websocket.Conn {
+func dialPreviewEvents(t *testing.T, srv *httptest.Server, path, token string) *websocket.Conn {
 	t.Helper()
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, "/public/approvals/events"), nil)
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, path), http.Header{"Origin": []string{srv.URL}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestDrawerRegistersPageControlAndRelaysCommands(t *testing.T) {
 
 	srv := httptest.NewServer(hn.r)
 	t.Cleanup(srv.Close)
-	drawer := dialPublicEvents(t, srv, token)
+	drawer := dialPreviewEvents(t, srv, "/embed-api/drawer/events", token)
 	key := pagebridge.Key{RunID: "run-page", NodeID: "ap1", Owner: pagebridge.UserOwner("admin")}
 
 	_ = drawer.WriteJSON(map[string]any{"type": "page_control", "on": true, "visible": true})
@@ -211,7 +211,7 @@ func TestShareTokenCannotOfferPage(t *testing.T) {
 
 	srv := httptest.NewServer(hn.r)
 	t.Cleanup(srv.Close)
-	conn := dialPublicEvents(t, srv, share)
+	conn := dialPreviewEvents(t, srv, "/public/approvals/events", share)
 	_ = conn.WriteJSON(map[string]any{"type": "page_control", "on": true, "visible": true})
 	time.Sleep(100 * time.Millisecond)
 	if st := hub.Status(pagebridge.Key{RunID: "run-page-share", NodeID: "ap1", Owner: pagebridge.TokenOwner("share", share)}); st != pagebridge.StatusOffline {

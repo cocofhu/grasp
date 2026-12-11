@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	"github.com/cocofhu/grasp/internal/pagebridge"
 
 	"github.com/cocofhu/grasp/internal/share"
@@ -34,6 +35,9 @@ func (w *wsWriter) write(b []byte) error {
 
 // sessionTurnOwner is the page owner for a logged-in request.
 func sessionTurnOwner(c *gin.Context) string {
+	if access, ok := workflowchat.From(c); ok {
+		return pagebridge.UserOwner(access.Actor)
+	}
 	return pagebridge.UserOwner(c.GetString("auth_username"))
 }
 
