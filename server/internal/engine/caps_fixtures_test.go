@@ -19,16 +19,16 @@ var (
 			writes(false, models.SchemaResearch)...),
 	}
 	capsResearch = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Reads: []string{"*"}, Writes: writes(true, models.SchemaResearch),
+		Interaction: models.InteractionAuto,
+		Reads:       []string{"*"}, Writes: writes(true, models.SchemaResearch),
 	}
 	capsPage = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Reads: []string{"*"}, Writes: writes(true, models.SchemaPage),
+		Interaction: models.InteractionAuto,
+		Reads:       []string{"*"}, Writes: writes(true, models.SchemaPage),
 	}
 	capsPreview = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Tools: []string{models.ToolSetPreview}, Reads: []string{"*"},
+		Interaction: models.InteractionAuto,
+		Tools:       []string{models.ToolSetPreview}, Reads: []string{"*"},
 	}
 	capsPlan = &models.AgentCapabilities{
 		Interaction: models.InteractionAuto, Reads: []string{"*"}, Writes: writes(true, models.SchemaPlan),

@@ -29,6 +29,10 @@ func (s *Service) PreparedExecution(id uint, modelID string) (sandboxops.Prepare
 
 // LiveConfigRoot returns the configuration directory used by the resident.
 func (s *Service) LiveConfigRoot(id uint) string {
-	_, root := s.guestLiveConfig(id)
-	return root
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if live := s.live[id]; live != nil && live.sb != nil {
+		return live.sb.ConfigRoot
+	}
+	return ""
 }

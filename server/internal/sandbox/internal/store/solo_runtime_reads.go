@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
-	"gorm.io/gorm"
 )
 
 func (s *Records) SoloResidentResource(sandboxID uint, threadID string) (sandboxrecord.Resident, error) {

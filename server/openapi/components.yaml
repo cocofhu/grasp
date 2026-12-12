@@ -20,39 +20,15 @@ securitySchemes:
     type: http
     scheme: bearer
     description: A redeemed Solo drawer session for the requested run
-  RunEmbedBearer:
-    type: http
-    scheme: bearer
-    description: A redeemed owner session bound to the requested workflow run and node.
   McpRunBearer:
     type: http
     scheme: bearer
     description: MCP credential scoped to the requesting run
-  ReviewShareToken:
-    type: apiKey
-    in: header
-    name: X-Gate-Share-Token
-    description: Review share or associated drawer session credential
   WorkflowBearer:
     type: http
     scheme: bearer
     description: Workflow-scoped API key.
-  PublicShareCredential:
-    type: apiKey
-    in: header
-    name: X-Gate-Share-Token
-    description: Raw share credential or an associated public share drawer credential when supported by the operation.
-  DrawerCredential:
-    type: apiKey
-    in: header
-    name: X-Gate-Share-Token
-    description: Credential from the signed-in workflow drawer ticket exchange.
 responses:
-  NodeQueueRejected:
-    description: The request body, session, queued item or requested order was rejected. The application error code identifies the reason.
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
   McpRunUnauthorized:
     description: Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable.
     content:
@@ -96,12 +72,6 @@ responses:
         schema: {$ref: '#/components/schemas/ArtifactError'}
   PreviewFeedbackUnavailable:
     description: The feedback service is unavailable (preview_feedback_unavailable).
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  PreviewLiveActionError:
-    description: The Live request could not proceed. The body carries its existing application error code and message.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {$ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
     content:
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
@@ -405,14 +375,6 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/IdentityLoginResponse'}
-  SharePublicPage:
-    description: Public approval shell. The browser exchanges the fragment credential after loading.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-    content:
-      text/html:
-        schema: {type: string}
   ShareEmbedPage:
     description: Embed shell, with an HTML source text fallback when the compiled web distribution is absent.
     headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'},
@@ -422,159 +384,9 @@ responses:
         schema: {type: string}
       text/plain:
         schema: {type: string}
-  SharePublicPreflight:
-    description: Empty preflight response. Does not advertise CORS origins, methods or headers.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-  SharePublicRateLimited:
-    description: Public share request rate limited (rate_limited).
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  SharePublicCSRF:
-    description: Same-origin public share request check failed (csrf; legacy csrf).
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  SharePublicUnavailable:
-    description: The share or one of its backing services is unavailable; legacy unavailable where provided.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  SharePublicActionResult:
-    description: Current share state, accepted action or idempotent repeat. The HTTP 200 body can also carry an error code, such as already_done,
-      session_cold, review_busy or review_validation_failed.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/SharePublicAction'}
-  ShareAppInactive:
-    description: The app preview share is inactive or its sandbox is no longer available (share_link_inactive).
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  ShareAppMainPrivate:
-    description: The link does not share the original conversation (main_chat_private); this status also covers a failed same-origin check
-      (legacy csrf).
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  ShareAppMainUnavailable:
-    description: The main conversation, iteration or turn is unavailable or has changed.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  SharePublicImage:
-    description: Stored image bytes, or a JSON link status when the approval share is invalid or inactive.
-    headers: {Cache-Control: {$ref: '#/components/headers/SharePublicImageCache'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'},
-      Content-Disposition: {$ref: '#/components/headers/ShareImageDisposition'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/SharePublicStatus'}
-      application/octet-stream:
-        schema: {type: string, format: binary}
-      image/*:
-        schema: {type: string, format: binary}
-      '*/*':
-        schema: {type: string, format: binary}
-  ShareAppImage:
-    description: Stored image bytes with type and disposition chosen by the server.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareImageCache'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {
-        $ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'},
-      Content-Disposition: {$ref: '#/components/headers/ShareImageDisposition'}}
-    content:
-      application/octet-stream:
-        schema: {type: string, format: binary}
-      image/*:
-        schema: {type: string, format: binary}
-      '*/*':
-        schema: {type: string, format: binary}
   ShareWebSocketHandshake:
     description: WebSocket upgrade. JSON frames after the upgrade are outside the HTTP response.
     headers: {Upgrade: {$ref: '#/components/headers/ShareWebSocketUpgrade'}}
-  ShareAppWebSocketHandshake:
-    description: WebSocket upgrade with the selected non-credential subprotocol.
-    headers: {Upgrade: {$ref: '#/components/headers/ShareWebSocketUpgrade'}, Sec-WebSocket-Protocol: {$ref: '#/components/headers/ShareWebSocketProtocol'}}
-  ShareWebSocketBadUpgrade:
-    description: Missing or invalid WebSocket upgrade headers.
-    content:
-      text/plain:
-        schema: {type: string}
-  ShareAppWebSocketUnauthorized:
-    description: Empty rejection for the origin, subprotocol, ticket, or chat mode.
-  ShareProxyCredentialRejected:
-    description: The API preview credential is missing, expired or wrong-purpose (preview_ticket_invalid).
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  ShareProxyLinkInactive:
-    description: The share link is inactive (share_link_inactive).
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  ShareProxyTargetMissing:
-    description: The selected preview target or port cannot be found.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  ShareProxyPreviewGone:
-    description: The app preview changed, expired or its sandbox was recycled.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  ShareProxyUpstreamUnavailable:
-    description: Could not connect to the upstream preview.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  ShareProxyServiceUnavailable:
-    description: The preview service is unavailable (preview_unavailable).
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}}
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-  ShareProxyUpstreamResponse:
-    description: Upstream status and streamed response, with preview security and framing headers applied.
-    headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {
-        $ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}}
-    content:
-      '*/*':
-        schema: {type: string, format: binary}
   TokenStatsInvalidQuery:
     description: Invalid UTC offset (utc_offset_invalid), timezone (stats_timezone_invalid), window or granularity (stats_window_invalid),
       or date range (stats_range_invalid).
@@ -716,27 +528,6 @@ responses:
     content:
       text/plain:
         schema: { type: string }
-  ArtifactReviewRequired:
-    description: The credential is for a different kind of share (review_share_required, legacy error not_review_share)
-    headers: *artifactPublicHeaders
-    content:
-      application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
-        example: { code: review_share_required, message: This action requires a review link, error: not_review_share }
-  ArtifactPublicRateLimit:
-    description: Review route request rate exceeded (rate_limited)
-    headers: *artifactPublicHeaders
-    content:
-      application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
-        example: { code: rate_limited, message: too many requests, error: rate_limited }
-  ArtifactShareUnavailable:
-    description: Review share service unavailable (share_unavailable, legacy error unavailable)
-    headers: *artifactPublicHeaders
-    content:
-      application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
-        example: { code: share_unavailable, message: The sharing service is unavailable, error: unavailable }
   ArtifactRawBytes:
     description: Complete artifact with the detected or stored media type
     headers: &artifactFileHeaders
@@ -819,39 +610,18 @@ headers:
   ShareNoStore:
     description: The response must not be stored.
     schema: {type: string, enum: [no-store]}
-  ShareNoCache:
-    description: The response must not be served from cache.
-    schema: {type: string, enum: [no-cache]}
   ShareNoReferrer:
     description: Suppress the Referer header on navigation.
     schema: {type: string, enum: [no-referrer]}
   ShareNoSniff:
     description: Disable MIME sniffing.
     schema: {type: string, enum: [nosniff]}
-  ShareDenyFrames:
-    description: Deny framing of the public approval page or API.
-    schema: {type: string, enum: [DENY]}
   ShareContentSecurityPolicy:
     description: Framing or sandbox restrictions for this response.
-    schema: {type: string}
-  ShareImageCache:
-    description: Store the requested image only in a private cache for one minute.
-    schema: {type: string, enum: ['private, max-age=60']}
-  SharePublicImageCache:
-    description: Private cache for streamed bytes, or no-store when only a share status is returned.
-    schema: {type: string, enum: ['private, max-age=60', no-store]}
-  ShareImageDisposition:
-    description: Inline disposition with a filename when the attachment has one.
     schema: {type: string}
   ShareWebSocketUpgrade:
     description: Switch protocols to WebSocket.
     schema: {type: string, enum: [websocket]}
-  ShareWebSocketProtocol:
-    description: The selected app preview subprotocol; the ticket is not echoed.
-    schema: {type: string}
-  ShareOpaqueOrigin:
-    description: Allow the opaque origin of the sandboxed app iframe.
-    schema: {type: string, enum: ['null']}
   WorkspaceChangesCacheControl:
     description: Set for responses after the request reaches the workspace changes service.
     schema: {type: string, enum: ['private, no-store']}
@@ -1168,16 +938,6 @@ parameters:
     in: path
     required: true
     schema: { type: string }
-  ArtifactNodeID:
-    name: nodeId
-    in: path
-    required: true
-    schema: { type: string }
-  ArtifactName:
-    name: name
-    in: path
-    required: true
-    schema: { type: string }
   ArtifactRevision:
     name: revision
     in: query
@@ -1300,219 +1060,6 @@ parameters:
       example: run
 
 schemas:
-  EngineNodeDialogue:
-    type: object
-    required: [type, runId, nodeId, iteration, epoch, seq, mode, rows, turns, busy, steerable, done]
-    properties:
-      type: {type: string, enum: [dialogue]}
-      runId: {type: string}
-      nodeId: {type: string}
-      iteration: {type: integer}
-      kind: {type: string, enum: [clarify, review]}
-      epoch: {type: integer, format: int64}
-      seq: {type: integer, format: int64}
-      mode: {type: string, enum: [full]}
-      rows:
-        type: array
-        items: {$ref: '#/components/schemas/EngineNodeDialogueRow'}
-      turns:
-        type: array
-        items: {$ref: '#/components/schemas/EngineNodeDialogueTurn'}
-      orphan:
-        type: object
-        required: [runningOpId, desynced]
-        properties:
-          runningOpId: {type: string}
-          desynced: {type: boolean}
-      busy: {type: boolean}
-      steerable: {type: boolean}
-      steerPending: {type: boolean}
-      done: {type: boolean}
-      observe: {type: boolean}
-  EngineNodeDialogueRow:
-    type: object
-    required: [id, phase, rev, role, text, at]
-    properties:
-      id: {type: string}
-      phase: {type: string, enum: [running, orphan, sealed]}
-      rev: {type: integer, format: int64}
-      role: {type: string, enum: [human, agent]}
-      text: {type: string}
-      at: {type: string, description: A timestamp when recorded. Historical rows may carry an empty string.}
-      thought: {type: string}
-      streaming: {type: boolean}
-      turnId: {type: string}
-      clientMessageId: {type: string}
-      contextCommand: {type: string}
-      outcome: {$ref: '#/components/schemas/EngineNodeReplyOutcome'}
-      failureKind: {type: string, enum: [clarify_open_failed, clarify_reply_failed, clarify_session_lost, review_edit_failed, interrupted]}
-      error: {type: string}
-      execution: {$ref: '#/components/schemas/EngineNodeDialogueExecution'}
-      usage: {$ref: '#/components/schemas/EngineNodeDialogueUsage'}
-      usageByModel:
-        type: object
-        additionalProperties: {$ref: '#/components/schemas/ModelTokenUsage'}
-      durationMs: {type: integer, format: int64}
-      files:
-        type: array
-        items:
-          type: object
-          required: [artifactId, revision, name, kind, sizeBytes]
-          properties:
-            artifactId: {type: string}
-            revision: {type: integer}
-            name: {type: string}
-            kind: {type: string}
-            mimeType: {type: string}
-            sizeBytes: {type: integer}
-            caption: {type: string}
-      images:
-        type: array
-        items: {$ref: '#/components/schemas/SharePromptImage'}
-      previewShared: {type: boolean}
-      questions:
-        type: array
-        items:
-          type: object
-          required: [id, prompt, options]
-          properties:
-            id: {type: string}
-            prompt: {type: string}
-            allowMultiple: {type: boolean}
-            options:
-              type: array
-              items:
-                type: object
-                required: [id, label]
-                properties:
-                  id: {type: string}
-                  label: {type: string}
-                  recommended: {type: boolean}
-                  demoHtml: {type: string}
-      forms:
-        type: array
-        items:
-          type: object
-          required: [fields]
-          properties:
-            title: {type: string}
-            fields:
-              type: array
-              nullable: true
-              items:
-                type: object
-                required: [name, label]
-                properties:
-                  name: {type: string}
-                  label: {type: string}
-                  type: {type: string, enum: [text, url]}
-                  placeholder: {type: string}
-                  value: {type: string}
-                  required: {type: boolean}
-                  why: {type: string}
-      annotations:
-        type: array
-        items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
-      references:
-        type: array
-        items: {$ref: '#/components/schemas/EngineNodeSavedReference'}
-      live:
-        type: object
-        required: [sid, op]
-        properties:
-          sid: {type: string}
-          op: {$ref: '#/components/schemas/EngineNodeLiveOperation'}
-          variant: {type: integer}
-          prompt: {type: string}
-          generated: {type: boolean}
-      events:
-        type: array
-        description: Historical activity carried by the opening row of a takeover dialogue when available.
-        items: {type: object, additionalProperties: true}
-      startedAt: {type: string, format: date-time}
-      endedAt: {type: string, format: date-time}
-      gateNodeId: {type: string}
-      narration: {type: string}
-      interrupted: {type: boolean}
-      handoff: {type: boolean}
-      opId: {type: string}
-      tools:
-        type: array
-        items:
-          type: object
-          required: [title]
-          properties:
-            title: {type: string}
-            status: {$ref: '#/components/schemas/EngineNodeToolStatus'}
-      parts:
-        type: array
-        items:
-          type: object
-          required: [kind]
-          properties:
-            kind: {type: string, enum: [thought, message, tool, steer]}
-            text: {type: string}
-            imageURLs: {type: array, items: {type: string}}
-            title: {type: string}
-            status: {$ref: '#/components/schemas/EngineNodeToolStatus'}
-            summary: {type: string}
-            input: {type: string}
-            output: {type: string}
-            durationMs: {type: integer, format: int64}
-  EngineNodeDialogueTurn:
-    type: object
-    required: [turnId, phase]
-    properties:
-      turnId: {type: string}
-      phase: {type: string, enum: [queued, running, orphan, ended]}
-      position: {type: integer, minimum: 0}
-      clientMessageId: {type: string}
-      outcome: {$ref: '#/components/schemas/EngineNodeReplyOutcome'}
-      error: {type: string}
-      code: {type: string}
-      autoRetryOnResume: {type: boolean}
-      runningOpId: {type: string}
-      item:
-        type: object
-        required: [id, text, images, annotations]
-        properties:
-          id: {type: string}
-          text: {type: string}
-          clientMessageId: {type: string}
-          images:
-            type: array
-            items: {$ref: '#/components/schemas/SharePromptImage'}
-          annotations:
-            type: array
-            items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
-          references:
-            type: array
-            items: {$ref: '#/components/schemas/EngineNodeSavedReference'}
-  EngineNodeDialogueExecution:
-    type: object
-    required: [agentName, backend, startedAt]
-    properties:
-      agentName: {type: string}
-      backend: {type: string}
-      configurationId: {type: string}
-      modelId: {type: string}
-      reasoningEffort: {type: string}
-      serviceTier: {type: string}
-      startedAt: {type: string, format: date-time}
-  EngineNodeDialogueUsage:
-    type: object
-    required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
-    properties:
-      inputTokens: {type: integer, format: int64}
-      outputTokens: {type: integer, format: int64}
-      cacheReadTokens: {type: integer, format: int64}
-      cacheWriteTokens: {type: integer, format: int64}
-  EngineNodeReplyOutcome:
-    type: string
-    enum: [ok, empty, failed, interrupted, dropped]
-  EngineNodeToolStatus:
-    type: string
-    enum: [pending, in_progress, completed, failed, cancelled, running]
   EngineNodeAnnotation:
     type: object
     properties:
@@ -1529,21 +1076,6 @@ schemas:
   EngineNodeReferenceKind:
     type: string
     enum: [solo, github_issue, github_pr, github_discussion, artifact]
-  EngineNodeSavedReference:
-    type: object
-    required: [id, kind, target, title, createdAt]
-    properties:
-      id: {type: string}
-      kind: {$ref: '#/components/schemas/EngineNodeReferenceKind'}
-      target: {type: string}
-      title: {type: string}
-      url: {type: string}
-      anchor: {type: string}
-      messages: {type: integer}
-      state: {type: string, enum: [open, closed, merged]}
-      access: {type: string, enum: [ok, denied, unchecked]}
-      error: {type: string}
-      createdAt: {type: string, format: date-time}
   EngineNodeReplyInput:
     type: object
     properties:
@@ -1563,7 +1095,6 @@ schemas:
         type: array
         items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
       force: {type: boolean, description: Confirms the dialogue and continues the workflow.}
-      retryLast: {type: boolean, description: Retries the previous clarification turn without adding a new human row.}
       abortRunning: {type: boolean, description: Stops an orphan sandbox turn before a forced confirmation.}
       clientMessageId: {type: string, maxLength: 64, description: Empty or a client-generated UUID.}
       references:
@@ -1575,98 +1106,12 @@ schemas:
             kind: {$ref: '#/components/schemas/EngineNodeReferenceKind'}
             target: {type: string}
             revision: {type: integer, description: Zero or omitted selects the latest revision of an artifact.}
-      live: {$ref: '#/components/schemas/EngineNodeLiveRequest'}
-      liveCtx:
-        type: object
-        nullable: true
-        description: The current Live variant referred to by an ordinary message.
-        properties:
-          sid: {type: string}
-          current: {type: integer}
-          params: {type: object, additionalProperties: true}
-  EngineNodeLiveOperation:
-    type: string
-    enum: [generate, insert, steer, refine, accept, discard, mount_failed]
-  EngineNodeLiveRequest:
-    type: object
-    nullable: true
-    required: [op, sid]
-    properties:
-      op: {$ref: '#/components/schemas/EngineNodeLiveOperation'}
-      sid: {type: string}
-      scope: {type: string, enum: ['', page]}
-      action: {type: string}
-      prompt: {type: string}
-      count: {type: integer}
-      element:
-        type: object
-        nullable: true
-        properties:
-          selector: {type: string}
-          tagName: {type: string}
-          id: {type: string}
-          classes: {type: array, items: {type: string}}
-          text: {type: string}
-          outerHTML: {type: string}
-          styles: {type: object, additionalProperties: {type: string}}
-      url: {type: string}
-      position: {type: string, enum: ['', before, after]}
-      variant: {type: integer}
-      params: {type: object, additionalProperties: true}
-      notes: {type: array, items: {type: string}}
-      marks:
-        type: array
-        items:
-          type: object
-          properties:
-            kind: {type: string, enum: [draw, note]}
-            points:
-              type: array
-              items:
-                type: object
-                required: [x, y]
-                properties:
-                  x: {type: number, format: double}
-                  y: {type: number, format: double}
-            text: {type: string}
-            targets:
-              type: array
-              items:
-                type: object
-                properties:
-                  selector: {type: string}
-                  text: {type: string}
-      error: {type: string}
-      auto: {type: boolean}
-      replace: {type: boolean}
+
   EngineNodeTurnAcknowledged:
     type: object
     required: [status]
     properties:
       status: {type: string, enum: [ok]}
-      producerNodeId: {type: string, description: The upstream node when cancelling an approval gate's review.}
-  EngineNodeReplyResult:
-    oneOf:
-      - {$ref: '#/components/schemas/EngineNodeTurnAcknowledged'}
-      - type: object
-        required: [status, waiting]
-        properties:
-          status: {type: string, enum: [accepted]}
-          waiting: {type: integer, minimum: 0, description: Queued turns after the request. Zero is present when a turn is active.}
-          producerNodeId: {type: string, description: The upstream node for an approval gate's review.}
-      - type: object
-        required: [status, live]
-        properties:
-          status: {type: string, enum: [accepted]}
-          live:
-            allOf:
-              - {$ref: '#/components/schemas/PreviewLiveSession'}
-              - type: object
-                required: [runId, nodeId]
-                properties:
-                  runId: {type: string}
-                  nodeId: {type: string}
-                  mountAutoReported: {type: boolean}
   EngineNodeReplyConflict:
     allOf:
       - {$ref: '#/components/schemas/ArtifactError'}
@@ -1687,30 +1132,6 @@ schemas:
               annotations:
                 type: array
                 items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
-  EngineNodeTakeoverResult:
-    type: object
-    required: [status, runId, nodeId, iteration, mode, state]
-    properties:
-      status: {type: string, enum: [taken_over, already_manual]}
-      runId: {type: string}
-      nodeId: {type: string}
-      iteration: {type: integer}
-      mode: {type: string, enum: [manual]}
-      state: {type: string, enum: [stopping, waiting_human]}
-  EngineNodeTakeoverConflict:
-    allOf:
-      - {$ref: '#/components/schemas/ArtifactError'}
-      - type: object
-        required: [current]
-        properties:
-          current:
-            type: object
-            required: [runStatus]
-            properties:
-              runStatus: {type: string, enum: ['', queued, running, waiting_human, completed, failed, cancelled]}
-              nodeId: {type: string}
-              iteration: {type: integer}
-              mode: {type: string, enum: [auto, manual]}
   EngineNodeUnavailable:
     allOf:
       - {$ref: '#/components/schemas/ArtifactError'}
@@ -1826,381 +1247,6 @@ schemas:
       output: *priceInputNumber
       cacheRead: *priceInputNumber
       cacheWrite: *priceInputNumber
-  InboxPendingPage:
-    type: object
-    required: [items, total, page, pageSize, hasMore]
-    properties:
-      items:
-        type: array
-        items:
-          oneOf:
-            - {$ref: '#/components/schemas/InboxPendingGate'}
-            - {$ref: '#/components/schemas/InboxPendingClarify'}
-      total: {type: integer, minimum: 0}
-      page: {type: integer, minimum: 1}
-      pageSize: {type: integer, minimum: 1, maximum: 100}
-      hasMore: {type: boolean}
-  InboxPendingItem:
-    type: object
-    required: [runId, nodeId, iteration, workflowId, workflowName, requestedAt, tags]
-    properties:
-      runId: {type: string}
-      nodeId: {type: string}
-      iteration: {type: integer}
-      workflowId: {type: string}
-      workflowName: {type: string}
-      runTitle: {type: string}
-      requestedAt: {type: string, format: date-time}
-      tags:
-        type: array
-        items: {type: string}
-      shareLink: {$ref: '#/components/schemas/InboxShareLink'}
-  InboxPendingGate:
-    allOf:
-      - {$ref: '#/components/schemas/InboxPendingItem'}
-      - type: object
-        required: [type, title, bodyMd, actions, form]
-        properties:
-          type: {type: string, enum: [gate]}
-          title: {type: string}
-          bodyMd: {type: string}
-          actions:
-            type: array
-            nullable: true
-            items: {$ref: '#/components/schemas/InboxGateAction'}
-          form:
-            type: array
-            nullable: true
-            items: {$ref: '#/components/schemas/InboxGateField'}
-          upstreamNodeId: {type: string}
-          upstreamIteration: {type: integer}
-          nodeType: {type: string}
-  InboxPendingClarify:
-    allOf:
-      - {$ref: '#/components/schemas/InboxPendingItem'}
-      - type: object
-        required: [type, kind, label, done, updatedAt]
-        properties:
-          type: {type: string, enum: [clarify]}
-          kind: {type: string, enum: [clarify, review]}
-          state:
-            type: string
-            enum: [starting, replying]
-            description: Omitted for a parked, idle conversation.
-          label: {type: string}
-          done: {type: boolean}
-          takeover: {type: boolean}
-          updatedAt: {type: string, format: date-time}
-  InboxShareLink:
-    type: object
-    description: Share status for the Inbox badge.
-    required: [state, canCreate, canManage, hasPass, hasFail]
-    properties:
-      state: {type: string}
-      ttlTier: {type: string}
-      permissionPreset: {type: string}
-      expiresAt: {type: string, format: date-time}
-      remainingSec: {type: integer, format: int64}
-      usedAt: {type: string, format: date-time}
-      revokedAt: {type: string, format: date-time}
-      canCreate: {type: boolean}
-      canManage: {type: boolean}
-      hasPass: {type: boolean}
-      hasFail: {type: boolean}
-  InboxGateAction:
-    type: object
-    required: [id, label]
-    properties:
-      id: {type: string}
-      label: {type: string}
-      requireForm: {type: boolean}
-  InboxGateField:
-    type: object
-    required: [key, label]
-    properties:
-      key: {type: string}
-      label: {type: string}
-      required: {type: boolean}
-  InboxLeftPending:
-    type: object
-    required: [pending]
-    properties:
-      pending: {type: boolean, enum: [false]}
-  InboxContextBase:
-    type: object
-    required: [nodes, edges, artifacts, nodeExecutions, nodeRuns]
-    properties:
-      nodes:
-        type: array
-        items: {$ref: '#/components/schemas/InboxGraphNode'}
-      edges:
-        type: array
-        items: {$ref: '#/components/schemas/InboxGraphEdge'}
-      artifacts:
-        type: array
-        items: {$ref: '#/components/schemas/InboxContextArtifact'}
-      nodeExecutions:
-        type: object
-        description: Visit histories by node ID, including each visit's own output snapshot.
-        additionalProperties:
-          type: array
-          items: {$ref: '#/components/schemas/InboxNodeExecution'}
-      nodeRuns:
-        type: object
-        description: The latest visit of every node that was entered, keyed by node ID.
-        additionalProperties: {$ref: '#/components/schemas/InboxNodeVisit'}
-      reviewSessionGeneration:
-        type: integer
-        format: int64
-        minimum: 0
-        description: Generation read immediately before the review-session map.
-      reactSessions:
-        type: object
-        description: Live review session snapshots keyed by node ID. Omitted when no review session is present.
-        additionalProperties: {$ref: '#/components/schemas/InboxReviewSession'}
-      dialogueByNode:
-        type: object
-        additionalProperties: {$ref: '#/components/schemas/InboxDialogueState'}
-  InboxGateContext:
-    allOf:
-      - {$ref: '#/components/schemas/InboxContextBase'}
-      - type: object
-        required: [type]
-        properties:
-          type: {type: string, enum: [gate]}
-          gate: {$ref: '#/components/schemas/InboxContextGate'}
-  InboxClarifyContext:
-    allOf:
-      - {$ref: '#/components/schemas/InboxContextBase'}
-      - type: object
-        required: [type, status, clarify]
-        properties:
-          type: {type: string, enum: [clarify]}
-          status: {type: string}
-          clarify: {$ref: '#/components/schemas/InboxContextClarify'}
-  InboxContextGate:
-    type: object
-    required: [runId, nodeId, iteration, workflowId, workflowName, title, bodyMd, actions, form, upstreamNodeId, upstreamIteration, requestedAt]
-    properties:
-      runId: {type: string}
-      nodeId: {type: string}
-      iteration: {type: integer}
-      workflowId: {type: string}
-      workflowName: {type: string}
-      title: {type: string}
-      bodyMd: {type: string}
-      actions:
-        type: array
-        nullable: true
-        items: {$ref: '#/components/schemas/InboxGateAction'}
-      form:
-        type: array
-        nullable: true
-        items: {$ref: '#/components/schemas/InboxGateField'}
-      upstreamNodeId: {type: string}
-      upstreamIteration: {type: integer}
-      requestedAt: {type: string, format: date-time}
-      reactUpstreamNodeId: {type: string}
-      reactSessionAlive: {type: boolean}
-  InboxContextClarify:
-    type: object
-    required: [nodeId, iteration, turns, done, label]
-    properties:
-      nodeId: {type: string}
-      iteration: {type: integer}
-      turns:
-        type: array
-        items: {$ref: '#/components/schemas/InboxDialogueMessage'}
-      done: {type: boolean}
-      label: {type: string}
-      previewArtifact: {type: string}
-      starting: {type: boolean, enum: [true]}
-      firstMessage: {type: string}
-      takeover: {type: boolean, enum: [true]}
-      task: {type: string}
-      currentConfigurationId: {type: string}
-      currentModelId: {type: string}
-      currentModelSet: {type: boolean}
-      reasoningEffort: {type: string}
-      serviceTier: {type: string}
-      modelNotice: {type: string}
-  InboxGraphNode:
-    type: object
-    required: [id, type, label, position, config, checkpoint]
-    properties:
-      id: {type: string}
-      type: {type: string}
-      label: {type: string}
-      position:
-        type: object
-        required: [x, y]
-        properties:
-          x: {type: number}
-          y: {type: number}
-      config: {type: object, additionalProperties: true}
-      checkpoint: {type: boolean}
-      caps: {type: object, additionalProperties: true}
-      language: {type: string}
-  InboxGraphEdge:
-    type: object
-    required: [id, source, target]
-    properties:
-      id: {type: string}
-      source: {type: string}
-      target: {type: string}
-      sourceHandle: {type: string}
-      when: {type: string}
-      label: {type: string}
-      kind: {type: string}
-      carry:
-        type: array
-        items: {type: string}
-      maxAttempts: {type: integer}
-  InboxContextArtifact:
-    type: object
-    required: [id, name, kind, nodeId, runId, workflowId, workflowName, sizeBytes, createdAt, revision, mimeType, sha256]
-    properties:
-      id: {type: string}
-      name: {type: string}
-      kind: {type: string}
-      nodeId: {type: string}
-      runId: {type: string}
-      workflowId: {type: string}
-      workflowName: {type: string}
-      sizeBytes: {type: integer, format: int64}
-      createdAt: {type: string, format: date-time}
-      updatedAt: {type: string, format: date-time}
-      revision: {type: integer}
-      mimeType: {type: string}
-      sha256: {type: string}
-  InboxNodeExecution:
-    type: object
-    required: [iteration, status, outputs]
-    properties:
-      iteration: {type: integer}
-      status: {type: string}
-      outputs: {type: object, additionalProperties: true, nullable: true}
-  InboxNodeVisit:
-    type: object
-    required: [nodeId, iteration, status]
-    properties:
-      nodeId: {type: string}
-      iteration: {type: integer}
-      status: {type: string}
-  InboxReviewSession:
-    type: object
-    required: [sessionGeneration, revision, kind, waiting, busy, items, activeItem]
-    properties:
-      sessionGeneration: {type: integer, format: int64}
-      revision: {type: integer, format: int64}
-      kind: {type: string}
-      waiting: {type: integer}
-      busy: {type: boolean}
-      items:
-        type: array
-        nullable: true
-        items: {type: object, additionalProperties: true}
-      activeItem: {type: object, nullable: true, additionalProperties: true}
-      sandboxBusy: {type: boolean}
-      sandboxDesynced: {type: boolean}
-      sandboxSteerable: {type: boolean}
-      sandboxWaiting: {type: integer}
-      sandboxRunningOpId: {type: string}
-      sandboxSteerPending: {type: boolean}
-  InboxDialogueState:
-    type: object
-    required: [type, runId, nodeId, iteration, epoch, seq, mode, rows, turns, busy, steerable, done]
-    properties:
-      type: {type: string, enum: [dialogue]}
-      runId: {type: string}
-      nodeId: {type: string}
-      lane: {type: string}
-      iteration: {type: integer}
-      kind: {type: string}
-      epoch: {type: integer, format: int64}
-      seq: {type: integer, format: int64}
-      mode: {type: string}
-      prefixLen: {type: integer}
-      prefixDigest: {type: string}
-      rows:
-        type: array
-        items: {$ref: '#/components/schemas/InboxDialogueRow'}
-      turns:
-        type: array
-        items: {$ref: '#/components/schemas/InboxDialogueTurn'}
-      orphan:
-        type: object
-        required: [runningOpId, desynced]
-        properties:
-          runningOpId: {type: string}
-          desynced: {type: boolean}
-      busy: {type: boolean}
-      steerable: {type: boolean}
-      steerPending: {type: boolean}
-      done: {type: boolean}
-      observe: {type: boolean}
-  InboxDialogueRow:
-    allOf:
-      - {$ref: '#/components/schemas/InboxDialogueMessage'}
-      - type: object
-        required: [id, phase, rev]
-        properties:
-          id: {type: string}
-          phase: {type: string}
-          rev: {type: integer, format: int64}
-          thought: {type: string}
-          streaming: {type: boolean}
-  InboxDialogueTurn:
-    type: object
-    required: [turnId, phase]
-    properties:
-      turnId: {type: string}
-      clientMessageId: {type: string}
-      phase: {type: string}
-      position: {type: integer}
-      outcome: {type: string}
-      error: {type: string}
-      code: {type: string}
-      autoRetryOnResume: {type: boolean}
-      runningOpId: {type: string}
-      item: {type: object, additionalProperties: true}
-  InboxDialogueMessage:
-    type: object
-    required: [role, text, at]
-    properties:
-      role: {type: string}
-      text: {type: string}
-      at: {type: string}
-      clientMessageId: {type: string}
-      turnId: {type: string}
-      contextCommand: {type: string}
-      outcome: {type: string}
-      failureKind: {type: string}
-      error: {type: string}
-      execution: {type: object, additionalProperties: true}
-      usage: {type: object, additionalProperties: true}
-      usageByModel: {type: object, additionalProperties: true}
-      durationMs: {type: integer, format: int64}
-      previewShared: {type: boolean}
-      live: {type: object, additionalProperties: true}
-      startedAt: {type: string, format: date-time}
-      endedAt: {type: string, format: date-time}
-      gateNodeId: {type: string}
-      narration: {type: string}
-      interrupted: {type: boolean}
-      handoff: {type: boolean}
-      opId: {type: string}
-      files: &inboxMessageObjects
-        type: array
-        items: {type: object, additionalProperties: true}
-      images: *inboxMessageObjects
-      questions: *inboxMessageObjects
-      forms: *inboxMessageObjects
-      annotations: *inboxMessageObjects
-      references: *inboxMessageObjects
-      events: *inboxMessageObjects
-      tools: *inboxMessageObjects
-      parts: *inboxMessageObjects
   WorkspaceSshGatewayDisabled:
     type: object
     required: [enabled]
@@ -2217,39 +1263,6 @@ schemas:
       adminsOnly: {type: boolean}
       allowed: {type: boolean}
       hasKey: {type: boolean}
-  NodeQueueItemInput:
-    type: object
-    required: [itemId]
-    properties:
-      itemId:
-        type: string
-        description: ID of an item in this queue.
-  NodeQueueReorderInput:
-    type: object
-    required: [itemIds]
-    properties:
-      itemIds:
-        type: array
-        items: {type: string}
-        description: IDs of the waiting items in their complete new order.
-  NodeQueueResult:
-    type: object
-    required: [status]
-    properties:
-      status: {type: string, enum: [ok]}
-      producerNodeId:
-        type: string
-        description: Upstream producer node ID returned for an approval-gate queue.
-  NodeQueueSteerResult:
-    allOf:
-      - {$ref: '#/components/schemas/NodeQueueResult'}
-      - type: object
-        required: [steer]
-        properties:
-          steer:
-            type: string
-            enum: [joined, next, queued]
-            description: The item joined the active turn, became the next turn, or waits at the front until the active turn finishes.
   McpRunRequest:
     type: object
     properties:
@@ -3884,42 +2897,6 @@ schemas:
         key:
           type: string
           description: Plaintext workflow API key returned at creation. Save it before leaving this response.
-  ShareLinkCreateRequest:
-    type: object
-    properties:
-      ttlTier: {type: string, enum: [1h, 8h, 24h, 72h, 7d]}
-      permissionPreset: {type: string, enum: [full, react_only]}
-  ShareLinkCreated:
-    type: object
-    required: [id, url, ttlTier, permissionPreset, expiresAt, state]
-    properties:
-      id: {type: string}
-      url: {type: string}
-      ttlTier: {type: string, enum: [1h, 8h, 24h, 72h, 7d]}
-      permissionPreset: {type: string, enum: [full, react_only]}
-      expiresAt: {type: string, format: date-time}
-      state: {type: string}
-  ShareLinkManagementStatus:
-    type: object
-    required: [state, canCreate, canManage, hasPass, hasFail]
-    properties:
-      state: {type: string}
-      canCreate: {type: boolean}
-      canManage: {type: boolean}
-      hasPass: {type: boolean}
-      hasFail: {type: boolean}
-      ttlTier: {type: string, enum: [1h, 8h, 24h, 72h, 7d]}
-      permissionPreset: {type: string, enum: [full, react_only]}
-      expiresAt: {type: string, format: date-time}
-      remainingSec: {type: integer, format: int64}
-      usedAt: {type: string, format: date-time}
-      revokedAt: {type: string, format: date-time}
-  SharePreviewManagementRequest:
-    type: object
-    required: [port, chatMode]
-    properties:
-      port: {type: integer, minimum: 1, maximum: 65535}
-      chatMode: {type: string, enum: [isolated, main]}
   EmbedTicket:
     type: object
     required: [ticket, runId, nodeId, expiresAt]
@@ -3945,25 +2922,6 @@ schemas:
       nodeId: {type: string}
       kind: {type: string, enum: [session, share, solo, app-preview]}
       expiresAt: {type: string, format: date-time}
-  SharePublicStatus:
-    type: object
-    required: [status]
-    properties:
-      status: {type: string, enum: [invalid, used, revoked, expired]}
-  SharePublicAction:
-    type: object
-    required: [status]
-    properties:
-      status: {type: string}
-      kind: {type: string}
-      action: {type: string}
-      code: {type: string}
-      message: {type: string}
-      error: {type: string}
-      steer: {type: string, enum: [joined, next]}
-      alreadyProcessed: {type: boolean}
-      params: {type: object, additionalProperties: true}
-      live: {type: object, additionalProperties: true}
   SharePreviewImage:
     type: object
     required: [index]
@@ -4073,84 +3031,6 @@ schemas:
       steerPending: {type: boolean}
       done: {type: boolean}
       observe: {type: boolean}
-  ShareRemotePreview:
-    type: object
-    required: [port, mode]
-    properties:
-      port: {type: integer, minimum: 1, maximum: 65535}
-      label: {type: string}
-      kind: {type: string, enum: [port, url]}
-      mode: {type: string, enum: [vnc, api]}
-      url: {type: string}
-      directUrl: {type: string}
-  SharePublicPreview:
-    type: object
-    required: [status]
-    properties:
-      status: {type: string}
-      kind: {type: string}
-      title: {type: string}
-      description: {type: string}
-      visualHtml: {type: string}
-      visualHtmlHash: {type: string}
-      structuredHash: {type: string}
-      nonce: {type: string}
-      turnsHash: {type: string}
-      upstreamHash: {type: string}
-      productKind: {type: string}
-      productName: {type: string}
-      nodeType: {type: string}
-      interaction: {type: string}
-      remainingSec: {type: integer, format: int64}
-      expiresAt: {type: string, format: date-time}
-      permissionPreset: {type: string, enum: [full, react_only]}
-      actions: {type: object, additionalProperties: {type: string}}
-      structured: {type: object, additionalProperties: true}
-      turns:
-        type: array
-        items: {$ref: '#/components/schemas/SharePreviewTurn'}
-      upstream: {type: object, additionalProperties: true}
-      reactSessionAlive: {type: boolean}
-      sessionBusy: {type: boolean}
-      waiting: {type: integer}
-      queueItems:
-        type: array
-        items: {$ref: '#/components/schemas/SharePreviewQueueItem'}
-      activeItem: {$ref: '#/components/schemas/SharePreviewQueueItem'}
-      preview: {$ref: '#/components/schemas/ShareRemotePreview'}
-      liveEvents:
-        type: array
-        items:
-          type: object
-          required: [kind]
-          properties:
-            kind: {type: string}
-            text: {type: string}
-            title: {type: string}
-            status: {type: string}
-            parts:
-              type: array
-              items: {type: object, additionalProperties: true}
-      dialogue: {$ref: '#/components/schemas/ShareDialogueState'}
-  SharePreviewTicket:
-    type: object
-    required: [status, ticket, expiresAt, port, mode]
-    properties:
-      status: {type: string, enum: [active]}
-      ticket: {type: string}
-      expiresAt: {type: string, format: date-time}
-      port: {type: integer}
-      mode: {type: string, enum: [vnc, api]}
-      wsPath: {type: string}
-      iframePath: {type: string}
-  ShareAppPreviewSession:
-    type: object
-    required: [ticket, chatMode, agentName, iframePath]
-    properties:
-      ticket: {type: string}
-      agentName: {type: string}
-      iframePath: {type: string}
-      chatMode: {type: string, enum: [isolated, main]}
   SharePromptImage:
     type: object
     required: [mimeType]
@@ -4161,110 +3041,6 @@ schemas:
       ref: {type: string}
       sizeBytes: {type: integer, format: int64}
       history: {type: boolean}
-  ShareAppMainHistory:
-    type: object
-    required: [rows, queue, busy]
-    properties:
-      rows:
-        type: array
-        items:
-          type: object
-          required: [id, role, text]
-          properties:
-            id: {type: string}
-            role: {type: string}
-            text: {type: string}
-            at: {type: string}
-            contextCommand: {type: string}
-            thought: {type: string}
-            startedAt: {type: string}
-            endedAt: {type: string}
-            streaming: {type: boolean}
-            interrupted: {type: boolean}
-            tools:
-              type: array
-              items: {type: object, additionalProperties: true}
-            parts:
-              type: array
-              items: {type: object, additionalProperties: true}
-            images:
-              type: array
-              items: {$ref: '#/components/schemas/SharePromptImage'}
-            annotations:
-              type: array
-              items: {$ref: '#/components/schemas/SharePreviewAnnotation'}
-            references:
-              type: array
-              items: {type: object, additionalProperties: true}
-            execution:
-              type: object
-              required: [agentName, backend]
-              properties:
-                agentName: {type: string}
-                backend: {type: string}
-                modelId: {type: string}
-                reasoningEffort: {type: string}
-                startedAt: {type: string}
-            usage: {type: object, additionalProperties: true}
-            usageByModel: {type: object, additionalProperties: {$ref: '#/components/schemas/ModelTokenUsage'}}
-            durationMs: {type: integer, format: int64}
-      queue:
-        type: array
-        items:
-          type: object
-          required: [id, text]
-          properties:
-            id: {type: string}
-            text: {type: string}
-            images:
-              type: array
-              items: {$ref: '#/components/schemas/SharePromptImage'}
-            annotations:
-              type: array
-              items: {$ref: '#/components/schemas/SharePreviewAnnotation'}
-      busy: {type: boolean}
-      activeTurnId: {type: string}
-      model: {$ref: '#/components/schemas/ShareAppModelChoice'}
-  VisitModelInput:
-    type: object
-    properties:
-      iteration:
-        type: integer
-        nullable: true
-        description: Omit, send null or use an iteration below one to select the first visit.
-      configurationId:
-        type: string
-        nullable: true
-        description: Omit or send null to retain the stored choice. An empty string selects the Agent’s bound group.
-      modelId:
-        type: string
-        nullable: true
-        description: Omit or send null to retain the stored choice. An empty string selects the primary model.
-      reasoningEffort:
-        type: string
-        nullable: true
-        description: Omit or send null to retain the stored choice. An empty string clears the selected effort.
-      serviceTier:
-        type: string
-        nullable: true
-        description: Omit or send null to retain the stored tier. An empty string selects the standard tier.
-  ShareAppModelChoice:
-    type: object
-    required: [runId, nodeId, iteration, currentModelSet, serviceTier, serviceTiers]
-    properties:
-      runId: {type: string}
-      nodeId: {type: string}
-      iteration: {type: integer}
-      currentConfigurationId: {type: string}
-      currentModelId: {type: string}
-      currentModelSet: {type: boolean}
-      reasoningEffort: {type: string}
-      serviceTier: {type: string}
-      serviceTiers:
-        type: array
-        items: {type: string}
-      modelNotice: {type: string}
-      backend: {type: string}
   GlobalTokenStatsKPI:
     type: object
     required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, workflowTotal, soloTotal, failedTotal, runCount,
@@ -4835,147 +3611,6 @@ schemas:
       sizeBytes: { type: integer }
       createdAt: { type: string, format: date-time }
       content: { type: string }
-  ArtifactSavedContent:
-    type: object
-    required: [id, name, kind, sizeBytes, updatedAt, etag, nodeId, content]
-    properties:
-      id: { type: string }
-      name: { type: string }
-      kind: { type: string }
-      sizeBytes: { type: integer }
-      updatedAt: { type: string, format: date-time }
-      etag: { type: string }
-      nodeId: { type: string }
-      content:
-        type: string
-        description: Normalized content actually stored
-  RunArtifactSave:
-    allOf:
-      - $ref: '#/components/schemas/ArtifactSavedContent'
-      - type: object
-        required: [revision, changed]
-        properties:
-          revision: { type: integer }
-          changed:
-            type: boolean
-            description: False means that the current revision was kept
-  RunArtifactError:
-    allOf:
-      - $ref: '#/components/schemas/ArtifactError'
-      - type: object
-        properties:
-          revision:
-            type: integer
-            description: Current revision for an ETag conflict, when known
-          field:
-            type: string
-            description: Field involved in a validation error, when known
-  AnnotationArtifactRequest:
-    type: object
-    description: Provides annotation pins. Package metadata is assigned by the server.
-    properties:
-      annotations:
-        type: array
-        items: { $ref: '#/components/schemas/AnnotationArtifactPin' }
-  AnnotationArtifactPin:
-    type: object
-    required: [seq, selector, comment]
-    properties:
-      seq: { type: integer, minimum: 1 }
-      selector: { type: string }
-      comment: { type: string }
-      currentText: { type: string }
-      screenshot:
-        type: string
-        description: Case-insensitive present or MISSING. Empty selects MISSING.
-      screenshotReason: { type: string }
-      imageDataUrl: { type: string }
-      markKind:
-        type: string
-        description: Empty defaults to click
-      bounds:
-        type: object
-        properties:
-          left: { type: number }
-          top: { type: number }
-          width: { type: number }
-          height: { type: number }
-  AnnotationArtifactSave:
-    allOf:
-      - $ref: '#/components/schemas/ArtifactSavedContent'
-      - type: object
-        required: [cleared]
-        properties:
-          cleared: { type: boolean }
-  PublicArtifactReviewList:
-    type: object
-    required: [status, artifacts]
-    properties:
-      status: { type: string, enum: [active] }
-      artifacts:
-        type: array
-        items: { $ref: '#/components/schemas/PublicArtifactMetadata' }
-      nodes:
-        type: array
-        description: Run graph node snapshots when the graph is available
-        items: { $ref: '#/components/schemas/PublicArtifactNode' }
-      nodeId: { type: string }
-      nodeRuns:
-        type: object
-        description: Latest recorded execution status keyed by node ID
-        additionalProperties:
-          type: object
-          required: [nodeId, status]
-          properties:
-            nodeId: { type: string }
-            status: { type: string }
-            iteration: { type: integer }
-  PublicArtifactNode:
-    type: object
-    required: [id, type, label, position, config, checkpoint]
-    properties:
-      id: { type: string }
-      type: { type: string }
-      label: { type: string }
-      position:
-        type: object
-        required: [x, y]
-        properties:
-          x: { type: number }
-          y: { type: number }
-      config:
-        type: object
-        additionalProperties: true
-      checkpoint: { type: boolean }
-      caps:
-        type: object
-        additionalProperties: true
-      language: { type: string }
-  PublicArtifactMetadata:
-    type: object
-    required: [id, name, kind, nodeId, sizeBytes, createdAt, revision]
-    properties:
-      id: { type: string }
-      name: { type: string }
-      kind: { type: string }
-      nodeId: { type: string }
-      sizeBytes: { type: integer }
-      createdAt: { type: string, format: date-time }
-      updatedAt: { type: string, format: date-time }
-      revision: { type: integer }
-  PublicArtifactContent:
-    allOf:
-      - $ref: '#/components/schemas/PublicArtifactMetadata'
-      - type: object
-        required: [content, etag]
-        properties:
-          content: { type: string }
-          etag: { type: string }
-  PublicArtifactShareStatus:
-    type: object
-    required: [status]
-    properties:
-      status: { type: string, enum: [invalid, used, expired, revoked] }
   V1Error:
     allOf:
       - $ref: '#/components/schemas/Error'
@@ -6256,43 +4891,6 @@ schemas:
         type: array
         items:
           type: string
-  ModelconfigGuestCatalog:
-    type: object
-    required:
-    - runtime
-    properties:
-      runtime:
-        type: object
-        required:
-        - models
-        - default
-        properties:
-          models:
-            type: array
-            items:
-              type: object
-              required:
-              - id
-              - name
-              properties:
-                id:
-                  type: string
-                name:
-                  type: string
-                vendor:
-                  type: string
-                unavailable:
-                  type: boolean
-                reasoningEfforts:
-                  type: array
-                  items:
-                    type: string
-                serviceTiers:
-                  type: array
-                  items:
-                    type: string
-          default:
-            type: string
   RunCurrentNode:
     type: object
     properties:
@@ -6614,33 +5212,6 @@ schemas:
         items: {$ref: '#/components/schemas/SharePromptImage'}
       status: {type: string}
       createdAt: {type: string, format: date-time}
-  PreviewLiveSession:
-    type: object
-    required: [sid, mode, state, createdAt, updatedAt]
-    properties:
-      sid: {type: string}
-      mode: {type: string}
-      action: {type: string}
-      prompt: {type: string}
-      count: {type: integer}
-      selector: {type: string}
-      summary: {type: string}
-      url: {type: string}
-      state: {type: string}
-      file: {type: string}
-      variants:
-        type: array
-        items:
-          type: object
-          required: [n]
-          properties:
-            n: {type: integer}
-            label: {type: string}
-      selected: {type: integer}
-      retryAccept: {type: boolean}
-      error: {type: string}
-      createdAt: {type: string, format: date-time}
-      updatedAt: {type: string, format: date-time}
   RunLaunchInput:
     type: object
     properties:
@@ -6775,14 +5346,6 @@ schemas:
     properties:
       nodeId:
         type: string
-  RunDecisionInput:
-    type: object
-    properties:
-      action:
-        type: string
-      form:
-        type: object
-        additionalProperties: true
   RunTagsResult:
     type: object
     properties:
@@ -6924,112 +5487,6 @@ schemas:
           - at
     required:
     - executions
-  RunConversationChain:
-    type: object
-    properties:
-      runId:
-        type: string
-      status:
-        type: string
-      segments:
-        type: array
-        items:
-          type: object
-          properties:
-            nodeId:
-              type: string
-            iteration:
-              type: integer
-            name:
-              type: string
-            kind:
-              type: string
-            mode:
-              type: string
-            status:
-              type: string
-            startedAt:
-              type: string
-              format: date-time
-            endedAt:
-              type: string
-              format: date-time
-            eventCount:
-              type: integer
-            decision:
-              type: string
-            task:
-              type: string
-            handoff:
-              type: string
-            handoffSource:
-              type: string
-            boot:
-              type: object
-              properties:
-                status:
-                  type: string
-                readyAt:
-                  type: string
-                  format: date-time
-              required:
-              - status
-            turns:
-              type: array
-              items:
-                type: object
-                properties:
-                  role:
-                    type: string
-                  text:
-                    type: string
-                  at:
-                    type: string
-                  questions:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: true
-                  tools:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: true
-                  parts:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: true
-                  forms:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: true
-                  files:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: true
-                  execution:
-                    type: object
-                    additionalProperties: true
-                required:
-                - role
-                - text
-                - at
-          required:
-          - nodeId
-          - iteration
-          - name
-          - kind
-          - mode
-          - status
-      currentNode:
-        $ref: '#/components/schemas/RunCurrentNode'
-    required:
-    - runId
-    - status
-    - segments
   RunNodeEvents:
     type: object
     properties:

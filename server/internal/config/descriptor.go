@@ -29,7 +29,6 @@ func OptionDescriptors() []OptionDescriptor {
 		{Env: "GRASP_DB_DSN", YAML: "database.dsn", Type: optionString, Sensitive: true, ZH: "MySQL 或 PostgreSQL 连接串", EN: "MySQL or PostgreSQL connection string"},
 		{Env: "GRASP_PROFILES_ROOT", YAML: "engine.profiles_root", Type: optionPath, Default: "data/profiles", ZH: "Agent profile 根目录", EN: "Agent profile root"},
 		{Env: "GRASP_NODE_AUTO_RETRY", YAML: "engine.node_auto_retry_max", Type: optionInteger, Default: "3", ZH: "节点自动重试上限", EN: "Node automatic retry limit"},
-		{Env: "GRASP_SESSION_RUNS", YAML: "engine.session_runs", Type: optionBoolean, Default: "true", ZH: "为兼容的新运行启用会话执行", EN: "Use session execution for compatible new runs"},
 		{Env: "GRASP_SANDBOX_IMAGE", YAML: "sandbox.image", Type: optionImage, Default: "", ZH: "已废弃并忽略（含 sandbox.images.* 与 GRASP_SANDBOX_IMAGE_*）：沙箱镜像由 sandbox-gateway 配置（docker/kubernetes 的 image 或 profiles，E2B 的 defaultTemplate 或 templates），Grasp 通过 GET /api/v1/capabilities 读取", EN: "Deprecated and ignored (including sandbox.images.* and GRASP_SANDBOX_IMAGE_*): sandbox-gateway owns the image (docker/kubernetes image or profiles, E2B defaultTemplate or templates); Grasp reads it from GET /api/v1/capabilities"},
 		{Env: "GRASP_SANDBOX_GATEWAY_URL", YAML: "sandbox.gateway_url", Type: optionURL, Default: "http://127.0.0.1:8899", ZH: "sandbox-gateway 控制面地址", EN: "sandbox-gateway control-plane URL"},
 		{Env: "GRASP_SANDBOX_GATEWAY_API_KEY", YAML: "sandbox.gateway_api_key", Type: optionString, Sensitive: true, ZH: "gateway Bearer token", EN: "Gateway bearer token"},

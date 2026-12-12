@@ -22,6 +22,7 @@ import (
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
@@ -485,7 +486,7 @@ func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agen
 	if err != nil {
 		return nil, err
 	}
-	serviceTier, err := visitmodel.ResolveServiceTier("", &in.ServiceTier, s.serviceTiers(effective, initialModel))
+	serviceTier, err := modelapi.ResolveServiceTier("", &in.ServiceTier, s.serviceTiers(effective, initialModel))
 	if err != nil {
 		return nil, err
 	}

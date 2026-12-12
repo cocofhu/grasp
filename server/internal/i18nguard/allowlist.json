@@ -8,8 +8,6 @@
   "internal/models/models.go#SkipReplyPrefixZH": "Current clarify clients still write this skip envelope. Remove after all supported writers send a structured skip kind and retained prefix-only replies can no longer be replayed or restored.",
   "internal/models/token_usage_by_model.go#TokenUsageModelUnknown": "Persistent key for unattributed usage. Remove once all writers, stored buckets and supported imports use a language-independent key.",
   "internal/models/token_usage_by_model.go#TokenUsageModelUnknownDisplay": "Clients and stored aliases use this default label to mean unset. Remove once supported clients and saved aliases use an explicit unset value.",
-  "internal/runtime/acp_prompt.go#isLiveTurn": "Recognizes pre-LiveTurn headings. Remove when every resumable queue entry, including restored queues, has an explicit LiveTurn flag or has drained.",
-  "internal/runtime/acp_react.go#isClarifyFailedOpenMessage": "Recognizes old failure placeholders. Remove when every resumable or restorable transcript identifies these failures with FailureKind.",
   "internal/codexoauth/rejection.go#LegacyGatewayRepaste": "Older sandbox runtimes report a refused Codex login as text. Remove after those runtimes are retired and no retained login failure needs text-based recovery.",
   "internal/codexoauth/rejection.go#LegacyRepasteMark": "Older servers and gateways share this refused-login phrase. Remove after all supported producers send structured failures and old records can no longer trigger recovery.",
   "internal/notification/title.go#noisyNotificationTitle": "Recognizes progress wording in notification titles in both languages.",

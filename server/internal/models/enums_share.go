@@ -31,10 +31,7 @@ const (
 type EmbedKind string
 
 const (
-	EmbedKindSession    EmbedKind = "session"
-	EmbedKindShare      EmbedKind = "share"
-	EmbedKindSolo       EmbedKind = "solo"
-	EmbedKindAppPreview EmbedKind = "app-preview"
+	EmbedKindSolo EmbedKind = "solo"
 )
 
 // PreviewTicketPurpose identifies the endpoint authorized by a GateSharePreviewTicket.

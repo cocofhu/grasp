@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,34 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 )
-
-func TestImportedFilesDoNotExpandAnExistingPublicShare(t *testing.T) {
-	h := newHarness(t)
-	seedInboxReview(t, h, "file-share", "research1", true)
-	created := parseJSON(t, h.do("POST", "/api/runs/file-share/nodes/research1/share-link", map[string]any{"ttlTier": "24h", "permissionPreset": "full"}))
-	url := created["url"].(string)
-	token := url[strings.Index(url, "#t=")+3:]
-	a, err := h.h.Arts.SaveFile(context.Background(), "file-share", "research1", "private.txt", "", strings.NewReader("PRIVATE-IMPORTED-FILE"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	list := h.doPublic("GET", "/public/approvals/artifacts", nil, map[string]string{headerShareToken: token})
-	if list.Code != http.StatusOK || strings.Contains(list.Body.String(), a.ID) || strings.Contains(list.Body.String(), a.Name) {
-		t.Fatalf("public list=%d %s", list.Code, list.Body)
-	}
-	content := h.doPublic("GET", "/public/approvals/artifacts/private.txt/content", nil, map[string]string{headerShareToken: token})
-	if content.Code != http.StatusNotFound {
-		t.Fatalf("public content=%d %s", content.Code, content.Body)
-	}
-	raw := h.doPublic("GET", "/api/artifacts/"+a.ID+"/raw", nil, map[string]string{headerShareToken: token})
-	if raw.Code == http.StatusOK {
-		t.Fatal("share token granted a private file")
-	}
-	raw = h.do("GET", "/api/artifacts/"+a.ID+"/raw?revision=1", nil)
-	if raw.Code != http.StatusOK || raw.Body.String() != "PRIVATE-IMPORTED-FILE" {
-		t.Fatalf("authenticated raw=%d %s", raw.Code, raw.Body)
-	}
-}
 
 func TestFileZIPStreamsOriginalBytesAndRejectsMissingStorage(t *testing.T) {
 	h := newHarness(t)

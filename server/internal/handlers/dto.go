@@ -4,7 +4,6 @@ import (
 	"context"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/handlers/internal/runview"
-	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/workspace"
 
@@ -86,37 +84,6 @@ func artifactMetaDTO(a api.Artifact) gin.H {
 	return out
 }
 
-func reactConversationDTO(conv models.ReactConversation) gin.H {
-	out := gin.H{
-		"nodeId": conv.NodeID, "iteration": conv.Iteration, "turns": models.WithReplyOutcomes(conv.Turns()), "done": conv.Done,
-	}
-	if name := strings.TrimSpace(conv.PreviewArtifact); name != "" {
-		out["previewArtifact"] = name
-	}
-	if conv.Takeover {
-		out["takeover"] = true
-	}
-	putReactModelChoice(out, conv)
-	return out
-}
-
-// putReactModelChoice copies this visit's chat selection onto a conversation
-// DTO. An unset visit omits the fields so the client keeps the primary model.
-func putReactModelChoice(out gin.H, conv models.ReactConversation) {
-	choice := inboxhttpapi.ConversationModelChoice(conv)
-	if choice == nil {
-		return
-	}
-	out["currentConfigurationId"] = choice.ConfigurationID
-	out["currentModelId"] = choice.ModelID
-	out["currentModelSet"] = choice.Set
-	out["reasoningEffort"] = choice.ReasoningEffort
-	out["serviceTier"] = choice.ServiceTier
-	if choice.Notice != "" {
-		out["modelNotice"] = choice.Notice
-	}
-}
-
 func visitKeyOf(nodeID string, iter int) string {
 	if iter < 1 {
 		iter = 1
@@ -125,11 +92,11 @@ func visitKeyOf(nodeID string, iter int) string {
 }
 
 // visitTasks returns the task preview of each Agent visit in want (keyed by
-// visitKeyOf), the single rule shared by the takeover conversation, the run
+// visitKeyOf), the single rule shared by the run
 // detail currentNode, the node events endpoint and #850's chain segments:
 // engine.SegmentTasks (read-only interpolation of node.config.prompt with
 // the visit's vars and the outputs before it, secret vars masked as •••,
-// trimmed, 280 runes + "…"). Gates / non-Agent nodes and blank prompts have
+// trimmed, 280 runes + "…"). Non-Agent nodes and blank prompts have
 // no entry.
 func (h *Handlers) visitTasks(r models.Run, states []models.StateRun, want map[string]bool) map[string]string {
 	if len(want) == 0 || h.Eng == nil {
@@ -152,17 +119,6 @@ func (h *Handlers) visitTasks(r models.Run, states []models.StateRun, want map[s
 		}
 	}
 	return out
-}
-
-// takeoverTasks is visitTasks for every takeover conversation's visit.
-func (h *Handlers) takeoverTasks(r models.Run, states []models.StateRun, convs []models.ReactConversation) map[string]string {
-	want := map[string]bool{}
-	for _, c := range convs {
-		if c.Takeover {
-			want[visitKeyOf(c.NodeID, c.Iteration)] = true
-		}
-	}
-	return h.visitTasks(r, states, want)
 }
 
 // latestVisitTask is the task preview of nodeID's latest visit ("" when the
@@ -225,7 +181,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		"attempt": r.Attempt, "nodeRuns": nodeRuns, "nodeExecutions": nodeExecutions, "artifacts": arts,
 		"vars": vars, "trace": r.Trace,
 		// Same run-level title as ListRuns (runSummaryDTO). Keep it on the
-		// run object — do not reuse or overwrite the nested gate.title.
+		// run object.
 		"title":      r.Title,
 		"priority":   models.PriorityLabelOf(r.Priority),
 		"tags":       runTagsDTO(r.Tags),
@@ -240,42 +196,6 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 	}
 	if len(r.Repos) > 0 {
 		out["repos"] = r.Repos
-	}
-	if g, ok := h.Runs.PendingGateDetail(r.ID); ok {
-		gateDTO := gin.H{
-			"runId": g.RunID, "nodeId": g.NodeID, "iteration": g.Iteration, "workflowId": g.WorkflowID, "workflowName": g.WorkflowName,
-			"title": g.Title, "bodyMd": g.BodyMd, "actions": g.Actions, "form": g.Form,
-			"upstreamNodeId": g.UpstreamNodeID, "upstreamIteration": g.UpstreamIteration,
-			"requestedAt": g.RequestedAt,
-		}
-		// ReAct reject capability: the gate can push annotations back into the
-		// upstream producer's still-alive sandbox session for an in-place edit.
-		if pid, alive := h.Eng.GateReactInfo(r.ID, g.NodeID); pid != "" {
-			gateDTO["reactUpstreamNodeId"] = pid
-			gateDTO["reactSessionAlive"] = alive
-		}
-		out["gate"] = gateDTO
-	}
-	if conv, ok := h.Runs.Conversation(r.ID); ok {
-		out["clarify"] = reactConversationDTO(conv)
-	}
-	// Per-node conversations so each react node renders its own dialogue history
-	// (a run may have several react nodes).
-	clarifyByNode := gin.H{}
-	convs := h.Runs.Conversations(r.ID)
-	takeoverTasks := h.takeoverTasks(r, states, convs)
-	for _, conv := range convs {
-		dto := reactConversationDTO(conv)
-		if t := takeoverTasks[visitKeyOf(conv.NodeID, conv.Iteration)]; t != "" {
-			dto["task"] = t
-		}
-		clarifyByNode[conv.NodeID] = dto
-	}
-	out["clarifyByNode"] = clarifyByNode
-	// Authoritative busy/queue for refresh resume (clarify + review sessions).
-	if h.Eng != nil {
-		projectReviewSessionsDTO(out, h.Eng, r.ID)
-		out["artifactEdit"] = h.Eng.ArtifactEditState(r.ID)
 	}
 	// Lift a Run-level failure reason for any failed run so the Web detail banner
 	// (and clients) can read a human message without opening a node. Successful

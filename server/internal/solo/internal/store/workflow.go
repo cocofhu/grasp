@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // WorkflowSession looks up the unique session for a run.

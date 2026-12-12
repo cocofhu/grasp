@@ -9,30 +9,6 @@ import (
 	"time"
 )
 
-func TestWorkflowSessionExecutionDefaultsOn(t *testing.T) {
-	t.Setenv("GRASP_SESSION_RUNS", "")
-	path := filepath.Join(t.TempDir(), "grasp.yaml")
-	read := func(want bool) {
-		t.Helper()
-		got, err := parse(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.Engine.SessionRuns != want {
-			t.Fatalf("engine.session_runs = %t, want %t", got.Engine.SessionRuns, want)
-		}
-	}
-	read(true)
-	if err := os.WriteFile(path, []byte("engine:\n  session_runs: false\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	read(false)
-	t.Setenv("GRASP_SESSION_RUNS", "true")
-	read(true)
-	t.Setenv("GRASP_SESSION_RUNS", "false")
-	read(false)
-}
-
 func TestTrustedProxyConfiguration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "grasp.yaml")
 	if err := os.WriteFile(path, []byte("server:\n  trusted_proxies: []\n"), 0o600); err != nil {

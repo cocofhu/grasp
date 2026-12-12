@@ -30,10 +30,7 @@ var (
 	errArtifactRecordNotFound = apperr.New(http.StatusNotFound, apperr.ArtifactRecordNotFound, "artifact not found", nil)
 	errAuthenticationRequired = apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil)
 	errInvalidRequestBody     = apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid request body", nil)
-	errMainChatPrivate        = apperr.New(http.StatusForbidden, apperr.MainChatPrivate, "main conversation is private", nil)
-	errMainChatUnavailable    = apperr.New(http.StatusConflict, apperr.MainChatUnavailable, "main conversation unavailable", nil)
 	errRunNotFound            = apperr.New(http.StatusNotFound, apperr.RunNotFound, "run not found", nil)
-	errSoloUnavailable        = apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "The Solo service is unavailable", nil)
 	errWorkflowNotFound       = apperr.New(http.StatusNotFound, apperr.WorkflowNotFound, "workflow not found", nil)
 )
 
@@ -163,11 +160,7 @@ func safePublicError(failure *apperr.Error) bool {
 	if failure.Status < http.StatusInternalServerError {
 		return true
 	}
-	switch failure.Code {
-	case apperr.ServerHalting, apperr.VisitorUnsupported:
-		return failure.Unwrap() == nil && len(failure.Params) == 0
-	} //exhaustive:ignore Only these two parameterless errors may be shown directly to public viewers.
-	return false
+	return failure.Code == apperr.ServerHalting && failure.Unwrap() == nil && len(failure.Params) == 0
 }
 
 func writePublicServiceError(c *gin.Context, status int, err error) {
@@ -183,19 +176,6 @@ func writePublicServiceError(c *gin.Context, status int, err error) {
 	c.JSON(status, failure.Response(requestLanguage(c)))
 }
 
-func writePublicOperationError(c *gin.Context, err error, fallback *apperr.Error, legacy string) {
-	status := fallback.Status
-	if failure := knownAPIError(status, err); failure != nil {
-		if safePublicError(failure) {
-			writePublicError(c, failure, nil)
-			return
-		}
-		status = failure.Status
-	}
-	_ = c.Error(diagnosticError(err))
-	writeLegacyError(c, apperr.New(status, fallback.Code, fallback.Msg, nil), legacy, nil)
-}
-
 func errorFrame(readerLanguage lang.Tag, err error) map[string]any {
 	failure := knownAPIError(http.StatusBadRequest, err)
 	if failure == nil {
@@ -209,14 +189,9 @@ func errorFrame(readerLanguage lang.Tag, err error) map[string]any {
 	return frame
 }
 
-// writePublicError writes err the way public share pages read it: they take
-// the code from error, and extra fields such as status sit beside it.
+// writePublicError keeps the error field expected by embedded clients.
 func writePublicError(c *gin.Context, err *apperr.Error, extra gin.H) {
-	legacy, ok := publicLegacyCodes[err.Code]
-	if !ok {
-		legacy = string(err.Code)
-	}
-	writeLegacyError(c, err, legacy, extra)
+	writeLegacyError(c, err, string(err.Code), extra)
 }
 
 // writeLegacyError preserves the original error field for clients of an endpoint
@@ -243,31 +218,4 @@ func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	c.JSON(err.Status, body)
 }
 
-// publicLegacyCodes keep the error field public pages and API clients have
-// always read for codes that were later split by meaning.
-var publicLegacyCodes = map[apperr.Code]string{
-	apperr.ShareReplyDenied:        "permission_denied",
-	apperr.ShareLiveDenied:         "permission_denied",
-	apperr.ShareCancelDenied:       "permission_denied",
-	apperr.ShareProcessDenied:      "permission_denied",
-	apperr.ShareDecisionDenied:     "permission_denied",
-	apperr.SharePreviewUnsupported: "unsupported",
-	apperr.ShareChatUnsupported:    "unsupported",
-	apperr.SessionColdCancel:       "session_cold",
-}
-
-// Errors public share pages answer from several handlers.
-var (
-	errPublicCSRF              = apperr.New(http.StatusForbidden, apperr.CSRF, "request failed the security check", nil)
-	errPublicNonce             = apperr.New(http.StatusForbidden, apperr.Nonce, "request failed the security check", nil)
-	errPublicReplyDenied       = apperr.New(http.StatusForbidden, apperr.ShareReplyDenied, "this link does not allow replies", nil)
-	errPublicLiveDenied        = apperr.New(http.StatusForbidden, apperr.ShareLiveDenied, "this link does not allow operating Live variants", nil)
-	errPublicSessionCold       = apperr.New(http.StatusOK, apperr.SessionCold, "session has ended; only confirming is possible", nil)
-	errPublicCancelCold        = apperr.New(http.StatusBadRequest, apperr.SessionColdCancel, "upstream session has ended and cannot be cancelled", nil)
-	errPublicAuditMissing      = apperr.New(http.StatusBadRequest, apperr.AuditRequired, "name and comments are required", nil)
-	errReviewSessionGone       = apperr.New(http.StatusBadRequest, apperr.ReviewSessionUnavailable, "upstream review session is unavailable", nil)
-	errPublicVisitorRequired   = apperr.New(http.StatusBadRequest, apperr.VisitorRequired, "visitor identity is missing", nil)
-	errPublicUnsupportedAction = apperr.New(http.StatusBadRequest, apperr.UnsupportedAction, "this review page only supports confirming", nil)
-	errPublicReactFailed       = apperr.New(http.StatusBadRequest, apperr.ReactFailed, "could not process the reply", nil)
-	errPublicDecisionFailed    = apperr.New(http.StatusBadRequest, apperr.ShareDecisionFailed, "could not submit the approval decision", nil)
-)
+var errPublicCSRF = apperr.New(http.StatusForbidden, apperr.CSRF, "request failed the security check", nil)

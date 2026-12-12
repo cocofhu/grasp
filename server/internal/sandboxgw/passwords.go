@@ -1,10 +1,14 @@
 package sandboxgw
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/envauth"
+)
 
 // BridgePasswordEnv is the only env var the acp-bridge reads its login secret
 // from. Manager.Create refuses a spec without it.
-const BridgePasswordEnv = "ACP_BRIDGE_PASSWORD"
+const BridgePasswordEnv = envauth.BridgePasswordEnv
 
 // ApplyPasswords sets the password env vars the universal-sandbox image
 // recognizes so direct host:port access (not via the platform proxy) requires

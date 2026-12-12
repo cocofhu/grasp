@@ -21,18 +21,6 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func (s *Service) guestLiveConfig(id uint) (home, root string) {
-	s.mu.Lock()
-	if live := s.live[id]; live != nil {
-		home = live.home
-		if live.sb != nil {
-			root = live.sb.ConfigRoot
-		}
-	}
-	s.mu.Unlock()
-	return home, root
-}
-
 // acpHostPort resolves the live ACP host/port for a sandbox, preferring the
 // in-memory connection and falling back to attaching to the running container.
 func (s *Service) acpHostPort(ctx context.Context, id uint) (string, int, error) {
@@ -91,13 +79,10 @@ func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, stri
 	return host, port, password, nil
 }
 
-func (s *Service) ChatModelSettings(ctx context.Context, id uint, chat ...string) (sandbox.ChatModelSettings, error) {
+func (s *Service) ChatModelSettings(ctx context.Context, id uint) (sandbox.ChatModelSettings, error) {
 	host, port, password, err := s.acpConnection(ctx, id)
 	if err != nil {
 		return sandbox.ChatModelSettings{}, err
-	}
-	if len(chat) > 0 {
-		return sandbox.GetChatModelSettingsFor(ctx, host, port, password, chat[0])
 	}
 	return sandbox.GetChatModelSettings(ctx, host, port, password)
 }
@@ -473,9 +458,6 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 	s.mu.Lock()
 	ls := s.live[row.ID]
 	busy := ls != nil && (ls.busy || ls.switching)
-	if row.Purpose == models.SandboxPurposeRun && (s.runActive[row.Name] || s.runTasks[row.Name] > 0) {
-		busy = true
-	}
 	connected := ls != nil && ls.acp != nil && ls.acp.IsConnected()
 	s.mu.Unlock()
 

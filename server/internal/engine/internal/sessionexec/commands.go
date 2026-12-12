@@ -3,11 +3,14 @@ package sessionexec
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/google/uuid"
 )
 
 type Reply struct {
@@ -27,11 +30,11 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 		return err
 	}
 	node := before.Graph.FindNode(reply.NodeID)
-	if node == nil || !node.Caps.Interactive() {
+	if node == nil || !node.Caps.Clarify() {
 		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
 	var instruction string
-	if node.Caps.Clarify() && len(before.SessionFlow.Turns) == 0 {
+	if len(before.SessionFlow.Turns) == 0 {
 		prompt, err := e.Prepare(before, node)
 		if err != nil {
 			return err
@@ -57,7 +60,7 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 func canReply(run *models.Run, visit *models.StateRun, node *models.Node) bool {
 	flow := run.SessionFlow
 	return !run.Status.IsTerminal() && visit.ID != 0 && visit.NodeID == node.ID && flow.AgentReady &&
-		(node.Caps.Clarify() || flow.ReviewReady)
+		node.Caps.Clarify()
 }
 
 func makeReply(visitID uint, index int, reply Reply, instruction string) models.RunSessionTurn {
@@ -149,7 +152,7 @@ func (e Engine) Cancel(ctx context.Context, id string) error {
 func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
 	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, _ *models.StateRun) (bool, error) {
 		if r.Status != models.RunStatusFailed && r.Status != models.RunStatusCancelled {
-			return false, prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+			return false, apperr.New(http.StatusConflict, apperr.ResumeStatusInvalid, "a run in status "+string(r.Status)+" cannot be resumed", map[string]any{"status": string(r.Status)})
 		}
 		flow := r.SessionFlow
 		if flow.CloseQueued {
@@ -158,8 +161,11 @@ func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
 		if nodeID == "" {
 			nodeID = flow.NodeID
 		}
+		if nodeID == "" {
+			return false, apperr.New(http.StatusConflict, apperr.ResumeNoHistory, "the run has no node history to resume from", nil)
+		}
 		if r.Graph.FindNode(nodeID) == nil {
-			return false, prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+			return false, apperr.New(http.StatusBadRequest, apperr.ResumeNodeMissing, "node "+nodeID+" is not in this run's graph", map[string]any{"node": nodeID})
 		}
 		flow.Reopen = r.SessionID != ""
 		resetVisit(flow, nodeID)

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -122,4 +123,39 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertRef(stagedRef, false)
+}
+
+func TestRestartDrainsRetiredWorkflowArchivesBeforeNextTick(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	svc := New(db, 0, testOwners(db))
+	// Include more than one batch and an unexpired, in-flight capture.
+	rows := make([]changesstore.WorkspaceChangeGarbage, 101)
+	for i := range rows {
+		rows[i] = changesstore.WorkspaceChangeGarbage{ID: uuid.NewString(), ReadyAt: time.Now().UTC().Add(-time.Minute)}
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	active := uuid.NewString()
+	if _, err := svc.stageArchive(t.Context(), active); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	done := make(chan struct{})
+	go func() { defer close(done); svc.RunCleanup(ctx) }()
+	defer func() { cancel(); <-done }()
+	for {
+		var remaining []changesstore.WorkspaceChangeGarbage
+		if err := db.Find(&remaining).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(remaining) == 1 && remaining[0].ID == active {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("startup cleanup left %d records", len(remaining))
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }

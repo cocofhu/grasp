@@ -77,16 +77,11 @@ type ArtifactDeleter interface {
 
 // Host manages per-run scoped endpoints and tokens.
 type Host struct {
-	tools      *toolapi.Registry
-	mu         sync.RWMutex
-	active     map[string]string                    // runID -> currently-executing nodeID
-	activeCaps map[string]*models.AgentCapabilities // runID -> active node's Agent capabilities
-	activeLang map[string]lang.Tag                  // runID -> active node's frozen language
-	// activeReview marks runs whose currently-executing node is in the post-run
-	// ReAct review phase. While set, ask_question is permitted for the node
-	// (beyond the react clarify node) so a review can raise follow-up choices.
-	activeReview  map[string]bool
-	reviewSrc     ReviewPhaseSource
+	tools         *toolapi.Registry
+	mu            sync.RWMutex
+	active        map[string]string                    // runID -> currently-executing nodeID
+	activeCaps    map[string]*models.AgentCapabilities // runID -> active node's Agent capabilities
+	activeLang    map[string]lang.Tag                  // runID -> active node's frozen language
 	store         Store
 	artifactFiles ArtifactFiles
 	// pending holds structured questions raised via the ask_question tool,
@@ -164,20 +159,6 @@ type Host struct {
 	// auditHook records structured, redacted MCP tool calls into the workspace audit log.
 	// Nil ⇒ no audit (debug McpCalls still recorded separately).
 	auditHook AuditHook
-	// pageBridge runs page_* tools on the turn owner's direct preview page.
-	// Nil ⇒ page tools are unlisted and fail.
-	pageBridge PageBridge
-	// liveUpdater records live_update reports (Live variants on preview-capable Agents).
-	liveUpdater LiveUpdater
-	// visits snapshots artifact revisions when a node execution starts, keyed
-	// runID → nodeID. Writes recorded after that snapshot belong to this visit.
-	visits map[string]map[string]*artifactVisit
-}
-
-// artifactVisit is one node execution's view of the product store.
-type artifactVisit struct {
-	revs   map[string]int
-	writes map[string]struct{}
 }
 
 // AfterWriteFunc is called after WriteArtifact successfully persists content.
@@ -211,7 +192,6 @@ func NewHost(store Store) *Host {
 		active:         map[string]string{},
 		activeCaps:     map[string]*models.AgentCapabilities{},
 		activeLang:     map[string]lang.Tag{},
-		activeReview:   map[string]bool{},
 		pending:        map[string]map[string][]models.ReactQuestion{},
 		pendingForms:   map[string]map[string][]models.ReactForm{},
 		calls:          map[string]map[string][]models.McpCall{},
@@ -395,45 +375,6 @@ func (h *Host) activeBinding(runID string) (string, *models.AgentCapabilities, l
 	return "", nil, ""
 }
 
-// SetActiveReview marks (or clears) whether a run's active node is in the
-// post-run ReAct review phase, gating ask_question beyond the react node.
-func (h *Host) SetActiveReview(runID string, on bool) {
-	h.mu.Lock()
-	if on {
-		h.activeReview[runID] = true
-	} else {
-		delete(h.activeReview, runID)
-	}
-	h.mu.Unlock()
-}
-
-// ReviewPhaseSource resolves from persistence whether a run's active node has
-// an open post-run review dialogue.
-type ReviewPhaseSource func(runID string) bool
-
-// SetReviewPhaseSource wires the persistence-backed InReviewPhase fallback.
-func (h *Host) SetReviewPhaseSource(src ReviewPhaseSource) {
-	h.mu.Lock()
-	h.reviewSrc = src
-	h.mu.Unlock()
-}
-
-// InReviewPhase reports whether a run's active node is in the review phase.
-// The in-memory flag is lost on restart (or never set on a replica that did
-// not drive the node); the review toolset depends on it, so a miss falls back
-// to reviewSrc. The fallback is not cached: the flag is per run, and a cached
-// answer could outlive the node whose review it described.
-func (h *Host) InReviewPhase(runID string) bool {
-	h.mu.RLock()
-	on := h.activeReview[runID]
-	src := h.reviewSrc
-	h.mu.RUnlock()
-	if on || src == nil {
-		return on
-	}
-	return src(runID)
-}
-
 // SetPendingQuestions records the structured questions the agent raised this
 // turn for (runID, nodeID). Replaces any prior pending set for that node.
 func (h *Host) SetPendingQuestions(runID, nodeID string, qs []models.ReactQuestion) {
@@ -544,7 +485,6 @@ func (h *Host) ReleaseRun(runID, reason string) {
 	delete(h.active, runID)
 	delete(h.activeCaps, runID)
 	delete(h.activeLang, runID)
-	delete(h.activeReview, runID)
 	delete(h.pending, runID)
 	delete(h.pendingForms, runID)
 	delete(h.calls, runID)
@@ -583,7 +523,6 @@ func (h *Host) WriteArtifact(runID, token, nodeID, name, content, kind string) (
 	if err != nil {
 		return "", err
 	}
-	h.markVisitWrite(runID, nodeID, name)
 	if name != NodeOutcomeArtifactName {
 		h.NoteNodeChange(runID, nodeID)
 	}
@@ -690,120 +629,6 @@ func (h *Host) DeleteArtifact(runID, name string) {
 		return
 	}
 	_ = d.Delete(runID, name)
-}
-
-// BeginArtifactVisit records the live revision of every artifact so a later
-// check can tell this execution's writes from an earlier visit's leftovers.
-// The returned map is the baseline to persist on the execution row.
-func (h *Host) BeginArtifactVisit(runID, nodeID string) map[string]int {
-	revs := map[string]int{}
-	if stamps, ok := h.store.(StampStore); ok {
-		for _, st := range stamps.Stamps(runID) {
-			if st.Name == "" {
-				continue
-			}
-			revs[st.Name] = st.Revision
-		}
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.putVisitLocked(runID, nodeID, &artifactVisit{revs: revs, writes: map[string]struct{}{}})
-	out := make(map[string]int, len(revs))
-	for k, v := range revs {
-		out[k] = v
-	}
-	return out
-}
-
-// RestoreArtifactVisit reloads a baseline persisted on the execution row
-// (the in-memory visit does not survive a process restart). writes are the
-// artifact names this execution already saved; identical-content rewrites do
-// not move Revision, so the name list is what makes them visible again.
-func (h *Host) RestoreArtifactVisit(runID, nodeID string, revs map[string]int, writes []string) {
-	cp := make(map[string]int, len(revs))
-	for k, v := range revs {
-		cp[k] = v
-	}
-	noted := make(map[string]struct{}, len(writes))
-	for _, name := range writes {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
-		}
-		noted[name] = struct{}{}
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.putVisitLocked(runID, nodeID, &artifactVisit{revs: cp, writes: noted})
-}
-
-// VisitNoted reports whether this node execution has a revision baseline.
-func (h *Host) VisitNoted(runID, nodeID string) bool {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return h.visitLocked(runID, nodeID) != nil
-}
-
-// FreshThisVisit reports whether name was written during the noted visit.
-// With no baseline, or a store that cannot report revisions, it returns true
-// so callers keep the last-writer check alone.
-func (h *Host) FreshThisVisit(runID, nodeID, name string) bool {
-	h.mu.RLock()
-	v := h.visitLocked(runID, nodeID)
-	if v == nil {
-		h.mu.RUnlock()
-		return true
-	}
-	if _, wrote := v.writes[name]; wrote {
-		h.mu.RUnlock()
-		return true
-	}
-	prev := v.revs[name]
-	_, canStamp := h.store.(StampStore)
-	h.mu.RUnlock()
-	if !canStamp {
-		return true
-	}
-	for _, st := range h.store.(StampStore).Stamps(runID) {
-		if st.Name == name {
-			return st.Revision > prev
-		}
-	}
-	return false
-}
-
-// MarkVisitWrite records name as written by the noted visit of nodeID even when
-// the save went through a path other than WriteArtifact (human edits).
-func (h *Host) MarkVisitWrite(runID, nodeID, name string) { h.markVisitWrite(runID, nodeID, name) }
-
-func (h *Host) markVisitWrite(runID, nodeID, name string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	v := h.visitLocked(runID, nodeID)
-	if v == nil || name == "" {
-		return
-	}
-	if v.writes == nil {
-		v.writes = map[string]struct{}{}
-	}
-	v.writes[name] = struct{}{}
-}
-
-func (h *Host) putVisitLocked(runID, nodeID string, v *artifactVisit) {
-	if h.visits == nil {
-		h.visits = map[string]map[string]*artifactVisit{}
-	}
-	if h.visits[runID] == nil {
-		h.visits[runID] = map[string]*artifactVisit{}
-	}
-	h.visits[runID][nodeID] = v
-}
-
-func (h *Host) visitLocked(runID, nodeID string) *artifactVisit {
-	if h.visits == nil || h.visits[runID] == nil {
-		return nil
-	}
-	return h.visits[runID][nodeID]
 }
 
 // ListArtifacts lists products of the current run. Historical feedback-ledger

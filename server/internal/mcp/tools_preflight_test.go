@@ -38,9 +38,9 @@ func TestToolAllowedFollowsCapabilities(t *testing.T) {
 	}
 }
 
-func TestToolListedReviewAsk(t *testing.T) {
-	if !toolListed(capsImplement, "ask_question") {
-		t.Fatal("review Agents list ask_question for the review phase")
+func TestToolListedAskFollowsDeclaredCapabilities(t *testing.T) {
+	if toolListed(capsImplement, "ask_question") || !toolListed(capsClarify, "ask_question") {
+		t.Fatal("only agents granted ask_question may list it")
 	}
 	if toolListed(capsPlain, "ask_question") || toolListed(capsPlain, "set_plan") {
 		t.Fatal("plain Agent must not list ungranted tools")

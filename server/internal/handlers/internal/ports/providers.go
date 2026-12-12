@@ -2,15 +2,12 @@ package ports
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
-	"github.com/cocofhu/grasp/internal/pagebridge"
-	sharepresentation "github.com/cocofhu/grasp/internal/share/presentation"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
@@ -18,16 +15,6 @@ import (
 type Browser interface {
 	AudioWebSocketURL(ctx context.Context, sandboxName string, sandboxIP string) (string, error)
 	OpenInSandbox(ctx context.Context, sandboxName string, sandboxIP string, targetURL string) (*browser.Session, error)
-}
-
-// ShareLimiter checks the rate allowance for a public share request.
-type ShareLimiter interface {
-	AllowBucket(ip string, bucket sharepresentation.RateBucket) bool
-}
-
-// SharePreviewSessions registers preview connections for share revocation.
-type SharePreviewSessions interface {
-	Register(tokenHash string, c io.Closer) (unregister func())
 }
 
 // RuntimeBundles serves gateway-requested runtime bundles.
@@ -51,12 +38,6 @@ type MCP interface {
 type OpenCodeCatalog interface {
 	Models(ctx context.Context, providerID string) ([]opencodecatalog.Model, error)
 	Providers(ctx context.Context) ([]opencodecatalog.Provider, time.Time, error)
-}
-
-// PageBridge connects browser tabs to their live page command stream.
-type PageBridge interface {
-	Attach(key pagebridge.Key, send func([]byte) error) *pagebridge.Conn
-	Watch(runID string, owner string, send func([]byte) error) func()
 }
 
 // Shutdown reports the HTTP drain state and remaining grace period.

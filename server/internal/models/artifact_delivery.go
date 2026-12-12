@@ -44,34 +44,3 @@ func (s *StateRun) AfterFind(tx *gorm.DB) error {
 	}
 	return nil
 }
-
-func (c *ReactConversation) AfterFind(tx *gorm.DB) error {
-	if !c.HasFileDeliveries {
-		return nil
-	}
-	var files []ArtifactDelivery
-	if err := tx.Session(&gorm.Session{NewDB: true}).Where("run_id = ? AND node_id = ? AND iteration = ?", c.RunID, c.NodeID, c.Iteration).Order("created_at,id").Find(&files).Error; err != nil {
-		return err
-	}
-	last := map[string]int{}
-	for i, m := range c.Messages {
-		if m.Role == ReactMessageRoleAgent && m.TurnID != "" {
-			last[m.TurnID] = i
-		}
-	}
-	for _, f := range files {
-		if i, ok := last[f.TurnID]; ok {
-			duplicate := false
-			for _, old := range c.Messages[i].Files {
-				if old.ArtifactID == f.ArtifactID && old.Revision == f.Revision {
-					duplicate = true
-					break
-				}
-			}
-			if !duplicate {
-				c.Messages[i].Files = append(c.Messages[i].Files, f.ArtifactAttachment)
-			}
-		}
-	}
-	return nil
-}

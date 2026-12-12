@@ -151,7 +151,7 @@ func (p Launcher) applyWorkflowEnvironment(dst map[string]string, entries []mode
 		if _, reserved := protected[key]; reserved {
 			continue
 		}
-		if key != "" && !runtime.IsDeniedRunSandboxEnvKey(key) {
+		if key != "" && !envauth.IsDeniedRunSandboxEnvKey(key) {
 			dst[key] = entry.Value
 		}
 	}

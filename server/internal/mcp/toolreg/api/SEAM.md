@@ -18,8 +18,6 @@ JSON-RPC server. The `mcp` module owns `mcp-tools` in `server/architecture.json`
 | Provider | [`provider/preview`](../provider/preview/tools.go) | Preview registration |
 | Provider | [`provider/outcome`](../provider/outcome/tools.go) | Node completion |
 | Provider | [`provider/file`](../provider/file/tools.go) | File and artifact transfers |
-| Provider | [`provider/page`](../provider/page/tools.go) | Browser page reads and actions |
-| Provider | [`provider/live`](../provider/live/tools.go) | Live progress updates |
 | Consumer | [`mcp`](../../rpc.go) | List visible tools, dispatch calls, and record the existing audit events |
 
 [`mcp/module.go`](../../module.go) binds the existing host actions and

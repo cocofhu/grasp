@@ -14,18 +14,19 @@ import (
 )
 
 const (
+	enginePackage   = coreImportPrefix + "internal/engine"
 	sessionExecutor = coreImportPrefix + "internal/engine/internal/sessionexec"
 	sessionBridge   = "internal/engine/session_execution.go"
 	gatewayPackage  = coreImportPrefix + "internal/sandboxgw"
 )
 
-// inspectSessionSandboxBoundary covers the new executor and its engine
-// dispatch file while the legacy engine still owns its existing provider.
+// inspectSessionSandboxBoundary checks every engine package and all paths
+// from the scheduler and executor to sandbox management.
 func inspectSessionSandboxBoundary(root string, packages []*packages.Package) []finding {
 	imports := make(map[string][]string)
 	origins := make(map[string]string)
 	for _, pkg := range packages {
-		if pkg.PkgPath == sessionExecutor || strings.HasPrefix(pkg.PkgPath, sessionExecutor+"/") {
+		if pkg.PkgPath == enginePackage || strings.HasPrefix(pkg.PkgPath, enginePackage+"/") {
 			origins[pkg.PkgPath] = strings.TrimPrefix(pkg.PkgPath, coreImportPrefix)
 		}
 		for _, file := range pkg.Syntax {
@@ -113,6 +114,8 @@ func TestWorkflowSessionSandboxBoundary(t *testing.T) {
 		imports map[string][]string
 		want    []string
 	}{
+		{"scheduler through runtime", enginePackage, map[string][]string{enginePackage: {runtime}, runtime: {gatewayPackage}},
+			[]string{"internal/engine", "internal/runtime", "internal/sandboxgw"}},
 		{"direct", sessionExecutor, map[string][]string{sessionExecutor: {gatewayPackage}},
 			[]string{strings.TrimPrefix(sessionExecutor, coreImportPrefix), "internal/sandboxgw"}},
 		{"through runtime", sessionBridge, map[string][]string{sessionBridge: {runtime}, runtime: {gatewayPackage}},

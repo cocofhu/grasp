@@ -93,16 +93,6 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 			return action("set_preview_port", "register preview · port", port)
 		}
 		return action(tool, "register preview", "")
-	case string(toolNamePageState):
-		return action(tool, "read preview page", "")
-	case string(toolNamePageClick):
-		return action(tool, "click preview element", "")
-	case string(toolNamePageInput):
-		return action(tool, "fill preview input", "")
-	case string(toolNamePageSelect):
-		return action(tool, "select preview option", "")
-	case string(toolNamePageScroll):
-		return action(tool, "scroll preview page", "")
 	case models.ToolUpdatePlanStatus:
 		if st := whitelistArg(args, "status"); st != "" {
 			return action("update_plan_status_value", "update plan status ·", st)

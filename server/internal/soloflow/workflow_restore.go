@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/rs/zerolog/log"
 )
 
 // restoreWorkflowQueuesLocked restores only the receipts the previous process

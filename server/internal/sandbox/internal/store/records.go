@@ -42,10 +42,6 @@ func (s *Records) List() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Order("created_at desc"))
 }
 
-func (s *Records) ForRun(runID string) ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("run_id = ? AND purpose = ?", runID, "run"))
-}
-
 func readResidents(q *gorm.DB) ([]sandboxrecord.Resident, error) {
 	var rows []models.Sandbox
 	err := q.Find(&rows).Error

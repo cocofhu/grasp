@@ -85,16 +85,13 @@ type EdgeKind string
 
 const (
 	EdgeSuccess  EdgeKind = "success"
-	EdgeFailure  EdgeKind = "failure"
 	EdgeRollback EdgeKind = "rollback"
 )
 
 // Edge is an FSM transition between two states.
 //
-// SourceHandle names the source node outlet the edge leaves from. Nodes with
-// named outlets (branch cases, gate agents' pass/fail, human gate actions)
-// report the taken outlet as outputs.action; the engine follows the edge whose
-// SourceHandle equals it. Edges without a handle leave the default outlet.
+// SourceHandle selects an Agent's named verdict outlet. An empty handle is
+// the default for its transition kind. When is decoded for legacy validation.
 type Edge struct {
 	ID           string   `json:"id"`
 	Source       string   `json:"source"`
@@ -115,9 +112,8 @@ func (e Edge) KindOrDefault() EdgeKind {
 	return e.Kind
 }
 
-// Variable is a workflow-level global variable definition. All run state is a
-// global variable: those with Ask=true are collected at run start (the former
-// "input fields"), the rest are engine-seeded working state mutated by set_var.
+// Variable declares a workflow value. Launchers collect values marked Ask
+// and seed the remaining values from the saved definition.
 type Variable struct {
 	Name     string       `json:"name"`
 	Type     VariableType `json:"type"` // string | paragraph | number | bool | select

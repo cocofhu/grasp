@@ -16,7 +16,6 @@ import (
 func TestWorkflowDrawerBindsTheOwnerAndAuditsTheOperator(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
-	hn.h.ShareApprovals, hn.h.GateShareNonces = nil, nil
 	preview := newPreviewFixture(hn.db, hn.mgr)
 	preview.SetAgentsForTest(hn.h.Agents)
 	hn.h.Preview = preview

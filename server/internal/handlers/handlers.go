@@ -14,7 +14,6 @@ import (
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
-	"github.com/cocofhu/grasp/internal/inbox"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
@@ -23,19 +22,12 @@ import (
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
-	"github.com/cocofhu/grasp/internal/sandboxops"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
-
-type visitModelAccess interface {
-	Get(runID, nodeID string, iteration int) (visitmodel.VisitModelChoice, error)
-	Set(agent agentapi.Agent, runID, nodeID string, iteration int, configurationID, modelID, effort, serviceTier *string) (visitmodel.VisitModelChoice, error)
-}
 
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
@@ -46,8 +38,6 @@ type Handlers struct {
 	Workspace           ports.Workspace
 	Reporting           reportinghttp.TokenStats
 	Runs                ports.Runs
-	Inbox               inbox.Reader
-	VisitModels         visitModelAccess
 	Arts                api.Service
 	APIKeys             identityapi.WorkflowAPIKeys
 	Agents              agentapi.Profiles
@@ -55,7 +45,6 @@ type Handlers struct {
 	SharedAgent         agentapi.SharedSettings
 	Dash                reportinghttp.Dashboard
 	Sbx                 ports.Sandbox
-	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader
 	Plugins             *plugin.Host // the router serves the routes the selected plugins register
 	Eng                 ports.Engine
@@ -77,24 +66,9 @@ type Handlers struct {
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding
-	GateShare           shareapi.ManagedLinks
-	ReviewShare         shareapi.ManagedLinks
-	ShareApprovals      shareapi.ApprovalLinks
-	AppPreviewShares    shareapi.AppPreviews
-	ShareInbox          shareapi.InboxStatusReader
-	GateShareNonces     shareapi.Nonces
-	GateShareTickets    shareapi.Tickets
-	GateShareSessions   ports.SharePreviewSessions
-	GateShareLimiter    ports.ShareLimiter
 	// Embed backs the preview-page chat drawer (tickets + bearer sessions).
-	Embed        shareapi.Embedding
-	DrawerReview func(context.Context, shareapi.EmbedClaims) (*shareapi.Lookup, shareapi.LinkState, error)
-	// PageBridge relays page_* tool commands to drawers that allow them.
-	PageBridge ports.PageBridge
+	Embed shareapi.Embedding
 	// PublicAdvertise is the browser-facing base for preview links.
-	// Gate/review share URLs mint from Request.Host instead. Public CSRF
-	// compares Origin/Referer to this request's Host (never client
-	// X-Forwarded-Host; advertise host is not used for CSRF).
 	PublicAdvertise string
 	// PreviewExpose maps gateway connections to browser preview exposure strategies.
 	PreviewExpose previewapi.Selector
@@ -114,13 +88,11 @@ type Handlers struct {
 	Blobs blob.Store
 	// OpenCodeCatalog backs the OpenCode provider / model pickers. Nil disables
 	// the endpoints, leaving the UI on hand-typed ids.
-	OpenCodeCatalog    ports.OpenCodeCatalog
-	doctorMu           sync.Mutex
-	doctorSessions     map[string]doctorArtifactSession
-	doctorScopeOnce    sync.Once
-	previewMainMu      sync.Mutex
-	previewMainStreams map[previewMainStreamKey]*previewMainStream
-	tickers            shutdown.Tickers
+	OpenCodeCatalog ports.OpenCodeCatalog
+	doctorMu        sync.Mutex
+	doctorSessions  map[string]doctorArtifactSession
+	doctorScopeOnce sync.Once
+	tickers         shutdown.Tickers
 }
 
 // Start opens the lifecycle for HTTP connection and subscription timers.

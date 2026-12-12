@@ -38,7 +38,6 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}
 	s.runResidents = sandboxops.RunResidents{
 		Records: sandboxRows, Runs: runRows, Solo: soloRows,
-		Admit: s.admitSandbox, Activate: s.activateRunSandbox, Deactivate: s.deactivateRunSandbox,
 		MarkActivity: s.MarkModelActivity, CancelTurn: s.Cancel, Destroy: s.Destroy,
 	}
 	s.agentLanguage = func(scope sandboxapi.AgentLanguageScope) lang.Tag {
@@ -96,8 +95,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}
 	s.startup = sandboxops.StartupReconciler{
 		Records: sandboxRows, Gateway: s.Manager, ReconcileSolo: s.soloResident.reconcile,
-		Activate: func(name string) { s.activateRunSandbox(name, "") },
-		Archive:  s.archiveLog, Cancel: s.CancelSandbox,
+		Archive: s.archiveLog, Cancel: s.CancelSandbox,
 	}
 	s.launcher = sandboxLaunchAdapter{service: s}
 	s.removeResident = (sandboxops.Remover{

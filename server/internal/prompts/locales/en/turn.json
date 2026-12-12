@@ -1,9 +1,5 @@
 {
   "agent_idle": "The Agent was stopped after a long time without activity",
-  "clarify_open_failed": "(Sandbox failed to start, so clarification cannot begin: {{.Detail}})",
-  "clarify_reply_failed": "(Clarification reply failed: {{.Detail}})",
-  "clarify_resume_failed": "(Sandbox failed to start, so the clarification dialogue cannot resume)",
-  "clarify_session_lost": "(The clarification session expired and rebuilding the sandbox failed; try again later)",
   "connection_lost": "The sandbox connection dropped, so this turn did not finish",
   "cut_cause": "{{.Cause}}; this turn was stopped",
   "deadline": "This turn ran past its time limit and was stopped",
@@ -11,14 +7,8 @@
   "exit_evicted": "The sandbox was evicted {{.Message}}",
   "exit_oom": "The sandbox ran out of memory and was killed",
   "exit_oom_limit": "The sandbox ran out of memory and was killed ({{.MB}} MiB)",
-  "model_handoff_failed": "(Handing the context over after the model switch failed: {{.Detail}})",
-  "model_switch_failed": "(Model switch failed: {{.Detail}})",
   "pause_pending": "The sandbox is saving a snapshot; try again shortly",
-  "review_edit_failed": "(Review edit failed: {{.Detail}})",
   "sandbox_silent": "The sandbox did not respond for {{.Watch}}, so this turn was stopped",
   "sandbox_timeout": "The sandbox turn timed out and was stopped",
-  "stopped": "This turn was stopped",
-  "visitor_failed": "(Visitor chat failed: {{.Detail}})",
-  "visitor_open_failed": "(Visitor session failed to start: {{.Detail}})",
-  "visitors_full": "(Too many visitors are chatting at once; try again later)"
+  "stopped": "This turn was stopped"
 }

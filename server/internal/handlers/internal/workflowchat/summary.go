@@ -20,7 +20,7 @@ func Summary(run models.Run, canWrite bool) SessionSummary {
 			return view
 		}
 	}
-	if node := run.Graph.FindNode(flow.NodeID); node != nil && (node.Caps.Clarify() || flow.ReviewReady) {
+	if node := run.Graph.FindNode(flow.NodeID); node != nil && node.Caps.Clarify() {
 		view.ConfirmNodeID = node.ID
 	}
 	return view

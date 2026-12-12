@@ -26,7 +26,6 @@ const (
 	insertReceipt = "INSERT INTO artifact_deliveries"
 	selectReceipt = "SELECT * FROM artifact_deliveries"
 	updateState   = "UPDATE state_runs"
-	updateChat    = "UPDATE react_conversations"
 	selectReply   = "SELECT * FROM solo_messages"
 	updateReply   = "UPDATE solo_messages"
 	insertReply   = "INSERT INTO solo_messages"
@@ -159,23 +158,20 @@ func (f *deliveryFixture) assertReceipts(db *gorm.DB, turnID string, want int64)
 func (f *deliveryFixture) checkRunDelivery() {
 	f.t.Helper()
 	state := models.StateRun{ID: 7, RunID: deliveryRunID, NodeID: deliveryNodeID, Iteration: 2, Status: models.NodeRunStatusCompleted}
-	chat := models.ReactConversation{ID: 8, RunID: deliveryRunID, NodeID: deliveryNodeID, Iteration: state.Iteration}
-	other := models.ReactConversation{ID: 9, RunID: deliveryRunID, NodeID: deliveryNodeID, Iteration: state.Iteration + 1}
-	for _, row := range []any{&state, &chat, &other} {
+	other := models.StateRun{ID: 9, RunID: deliveryRunID, NodeID: deliveryNodeID, Iteration: state.Iteration + 1, Status: models.NodeRunStatusRunning}
+	for _, row := range []*models.StateRun{&state, &other} {
 		if err := f.db.Create(row).Error; err != nil {
 			f.t.Fatal(err)
 		}
 	}
-	for _, table := range []string{"state_runs", "react_conversations"} {
-		if err := f.db.Table(table).Where("run_id = ?", deliveryRunID).UpdateColumn("has_file_deliveries", false).Error; err != nil {
-			f.t.Fatal(err)
-		}
+	if err := f.db.Table("state_runs").Where("run_id = ?", deliveryRunID).UpdateColumn("has_file_deliveries", false).Error; err != nil {
+		f.t.Fatal(err)
 	}
-	f.turn = ArtifactTurn{TurnID: "run-turn", StateRunID: state.ID, Iteration: state.Iteration}
+	f.turn = ArtifactTurn{SessionID: "workflow-session", TurnID: "run-turn", StateRunID: state.ID, Iteration: state.Iteration}
 	failure := errors.New("last Run conversation write failed")
 	reject := true
-	if err := f.db.Callback().Update().Before("gorm:update").Register("test:reject_delivery_conversation", func(tx *gorm.DB) {
-		if reject && tx.Statement.Table == "react_conversations" {
+	if err := f.db.Callback().Create().Before("gorm:create").Register("test:reject_delivery_conversation", func(tx *gorm.DB) {
+		if reject && tx.Statement.Table == "solo_messages" {
 			read := tx.Session(&gorm.Session{NewDB: true, Logger: logger.Discard})
 			f.assertReceipts(read, f.turn.TurnID, 1)
 			f.assertDeliveryFlag(read, "state_runs", state.ID, true)
@@ -184,19 +180,21 @@ func (f *deliveryFixture) checkRunDelivery() {
 	}); err != nil {
 		f.t.Fatal(err)
 	}
-	f.send("run-rollback", " original ", failure, false, insertReceipt, updateState)
+	f.send("run-rollback", " original ", failure, false, insertReceipt, updateState, selectReply, updateReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)
 	f.assertDeliveryFlag(f.db, "state_runs", state.ID, false)
-	f.assertDeliveryFlag(f.db, "react_conversations", chat.ID, false)
+	f.assertDeliveryFlag(f.db, "state_runs", other.ID, false)
 	reject = false
-	f.send("run-commit", " original ", nil, true, insertReceipt, updateState, updateChat)
+	f.send("run-commit", " original ", nil, true, insertReceipt, updateState, selectReply, updateReply, insertReply)
 	f.send("run-duplicate", "different caption", nil, false, insertReceipt, selectReceipt)
 	f.assertReceipts(f.db, f.turn.TurnID, 1)
 	f.assertDeliveryFlag(f.db, "state_runs", state.ID, true)
-	f.assertDeliveryFlag(f.db, "react_conversations", chat.ID, true)
-	f.assertDeliveryFlag(f.db, "react_conversations", other.ID, false)
-	f.turn = ArtifactTurn{TurnID: "run-without-state", Iteration: chat.Iteration}
-	f.send("run-without-state", "original", nil, true, insertReceipt, updateChat)
+	f.assertDeliveryFlag(f.db, "state_runs", other.ID, false)
+	f.assertReply("reply:"+f.turn.TurnID, "", "", f.withCaption("original"))
+	var visit models.StateRun
+	if err := f.db.First(&visit, state.ID).Error; err != nil || !slices.Equal(visit.Files, []models.ArtifactAttachment{f.withCaption("original")}) {
+		f.t.Fatalf("visit and assistant reply disagree: %v (%v)", visit.Files, err)
+	}
 }
 
 func (f *deliveryFixture) assertDeliveryFlag(db *gorm.DB, table string, id uint, want bool) {

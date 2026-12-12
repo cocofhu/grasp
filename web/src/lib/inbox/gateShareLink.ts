@@ -2,7 +2,6 @@ import type { LiveCtx, LiveEvent } from '@/lib/inbox/liveVariants'
 import type { AgentPart, Artifact, ClarifyImage, ClarifyInboxItem, ClarifyTurn, GateInboxItem, GateShareInboxStatus, InboxItem, ReactForm, ReactQuestion } from '@/lib/shared/types'
 import type { EmbedTicket } from '@/lib/inbox/embedChat'
 import type { AgentInteraction, ReferenceInput } from '@/lib/api/apiTypes'
-import type { operations } from '@/lib/api/generated/openapi'
 import { apiErrorCode, apiErrorText } from '@/lib/api/apiErrors'
 import { acceptLanguage } from '@/lib/shared/i18n'
 
@@ -427,8 +426,6 @@ type PublicGateReplyResult = {
   live?: unknown
 }
 
-type PublicLiveDiscardInput = operations['discardPublicLiveSessions']['requestBody']['content']['application/json']
-
 type PublicLiveSessionsResult = {
   status: string
   enabled?: boolean
@@ -753,7 +750,7 @@ export const publicGateApi = {
       method: 'POST',
       credentials: 'omit',
       headers: publicShareHeaders(undefined, true),
-      body: JSON.stringify({ token } satisfies PublicLiveDiscardInput),
+      body: JSON.stringify({ token }),
     }).then(async (res) => {
       const body = await readJson<PublicGateReplyResult & { discarding?: number }>(res)
       if (!res.ok) {

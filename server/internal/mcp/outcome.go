@@ -308,12 +308,6 @@ func (h *Host) listedTools(runID string) []map[string]any {
 			out = append(out, h.tools.Describe(toolapi.ToolName(toolNameReadReference), l))
 		}
 	}
-	if !solo && h.pageToolsListed(runID) {
-		out = append(out, h.tools.DescribeGroup(toolapi.Pages, l)...)
-	}
-	if !solo && h.liveToolListed(runID) {
-		out = append(out, h.tools.DescribeGroup(toolapi.Live, l)...)
-	}
 	return out
 }
 

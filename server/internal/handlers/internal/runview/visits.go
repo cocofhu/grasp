@@ -4,8 +4,9 @@ package runview
 import (
 	"maps"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Visits returns the latest execution per node, the execution history and git details.

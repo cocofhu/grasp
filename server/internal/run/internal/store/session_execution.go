@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
 )
 
 // SessionExecution owns changes to a session-run cursor and its visit.
@@ -89,7 +90,7 @@ func saveSessionVisit(tx *gorm.DB, run *models.Run, visit *models.StateRun) erro
 		return nil
 	}
 	return tx.Model(&models.StateRun{ID: visit.ID}).
-		Select("Status", "StartedAt", "OutputMd", "Outputs", "Error", "DurationSec", "Usage", "UsageByModel").
+		Select("Status", "StartedAt", "SandboxReadyAt", "OutputMd", "Outputs", "Error", "DurationSec", "Usage", "UsageByModel").
 		Updates(visit).Error
 }
 

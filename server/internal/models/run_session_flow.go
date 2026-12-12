@@ -8,7 +8,6 @@ type RunSessionFlow struct {
 	NodeID      string                       `json:"nodeId"`
 	VisitID     uint                         `json:"visitId,omitempty"`
 	AgentReady  bool                         `json:"agentReady,omitempty"`
-	ReviewReady bool                         `json:"reviewReady,omitempty"`
 	CloseQueued bool                         `json:"closeQueued,omitempty"`
 	Reopen      bool                         `json:"reopen,omitempty"`
 	Handoff     string                       `json:"handoff,omitempty"`

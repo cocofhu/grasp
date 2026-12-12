@@ -199,27 +199,27 @@ func TestArtifactMCPPersistenceRestoresSoloAfterRestart(t *testing.T) {
 	}
 }
 
-// Workflow authorization belongs to the engine; the wiring only resolves which
-// node a call belongs to: the active visit, or between visits the node owning
-// the latest sandbox.
+// Resolve workflow capabilities from the stored visit, even between turns and
+// when the resident still identifies the previous Agent.
 func TestArtifactMCPPersistenceResolvesWorkflowNode(t *testing.T) {
-	for _, manual := range []bool{false, true} {
-		t.Run(map[bool]string{false: "workflow", true: "manual takeover"}[manual], func(t *testing.T) {
+	for _, waiting := range []bool{false, true} {
+		t.Run(map[bool]string{false: "workflow", true: "waiting for a reply"}[waiting], func(t *testing.T) {
 			db := persistenceDB(t)
 			caps := &models.AgentCapabilities{Interaction: models.InteractionAuto}
-			run := models.Run{ID: "workflow-run", Status: "running", McpToken: "workflow-token", Graph: models.Graph{Nodes: []models.Node{{ID: "node", Type: "agent", Caps: caps}}}}
+			run := models.Run{ID: "workflow-run", ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{NodeID: "node"}, Status: "running", McpToken: "workflow-token", Graph: models.Graph{Nodes: []models.Node{{ID: "node", Type: "agent", Caps: caps}}}}
 			wantLanguage := lang.ZH
-			if manual {
+			if waiting {
 				run.Graph.Nodes[0].Language = "en"
+				caps.Interaction = models.InteractionClarify
 				wantLanguage = lang.EN
 			}
 			if err := db.Create(&run).Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := db.Create(&models.Sandbox{Name: "retained-workflow", RunID: run.ID, NodeID: "node", Purpose: "run", Status: "running"}).Error; err != nil {
+			if err := db.Create(&models.Sandbox{Name: "retained-workflow", RunID: run.ID, NodeID: "previous", Purpose: models.SandboxPurposeSolo, Status: "running"}).Error; err != nil {
 				t.Fatal(err)
 			}
-			if manual {
+			if waiting {
 				if err := db.Create(&models.StateRun{RunID: run.ID, NodeID: "node", Status: "waiting_human", Mode: "manual"}).Error; err != nil {
 					t.Fatal(err)
 				}
@@ -232,8 +232,8 @@ func TestArtifactMCPPersistenceResolvesWorkflowNode(t *testing.T) {
 			if node := host.ActiveNode(run.ID); node != "node" {
 				t.Fatalf("workflow node = %q", node)
 			}
-			if review := host.ActiveCaps(run.ID).ReviewEnabled(); review != manual {
-				t.Fatalf("manual-aware review = %v, want %v", review, manual)
+			if interactive := host.ActiveCaps(run.ID).Clarify(); interactive != waiting {
+				t.Fatalf("interactive = %v, want %v", interactive, waiting)
 			}
 		})
 	}

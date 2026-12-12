@@ -3,7 +3,6 @@ import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import Icon from '../ui/Icon.vue'
-import AppButton from '../ui/AppButton.vue'
 import AppSwitch from '../ui/AppSwitch.vue'
 import OutputSourcesEditor from './OutputSourcesEditor.vue'
 import AgentPicker from './inspector/AgentPicker.vue'
@@ -11,14 +10,11 @@ import ModelPicker from './inspector/ModelPicker.vue'
 import type { CredentialItem } from '@/lib/api/api'
 import GoalEditor, { type TemplateToken } from './inspector/GoalEditor.vue'
 import VariablesField from './inspector/VariablesField.vue'
-import { syncHumanGateFormDefaults } from '@/data/nodeRegistry'
 import { useNodeDefs } from '@/lib/run/useNodeDefs'
-import { buildOutputSourceOptions } from '@/lib/run/outputSourceOptions'
 import { summarizeCapabilities, validateCapabilities, capabilityIssueKey } from '@/lib/workflow/agentCapabilities'
 import type { FieldSchema, WFEdge, WFNode } from '@/lib/shared/types'
 import { agentHueVar, agentInitial } from './composables/agentAvatar'
 import { findAgent, schemaLabel, type CanvasAgent } from './composables/outlets'
-import { newCaseId } from './composables/graphOps'
 import { NODE_ICONS } from './composables/paletteItems'
 
 const props = defineProps<{
@@ -47,16 +43,7 @@ watch(
 )
 const cfg = computed<Record<string, any>>(() => props.node.config)
 const isAgent = computed(() => props.node.type === 'agent')
-const isCollab = computed(() => props.node.type === 'human_gate')
 
-watch(
-  () => (props.node.type === 'human_gate' ? String(props.node.config?.body_template ?? '') : null),
-  () => {
-    if (props.node.type === 'human_gate') syncHumanGateFormDefaults(props.node.config)
-  },
-)
-
-// ── Agent ──
 const agentName = computed(() => String(cfg.value.agent_profile ?? '').trim())
 const agent = computed(() => findAgent(props.agents, agentName.value) ?? null)
 const caps = computed(() => agent.value?.capabilities ?? props.node.caps ?? null)
@@ -106,13 +93,6 @@ const globalVars = computed(() => {
     names.push({ name: n, type })
   }
   for (const v of (input?.config?.variables as any[]) || []) add(v?.name, v?.type)
-  for (const n of props.allNodes) {
-    if (n.type === 'human_gate') {
-      add(n.config?.output_var || 'action')
-      for (const f of (n.config?.form as any[]) || []) add(f?.key, 'paragraph')
-    }
-    if (n.type === 'set_var') for (const a of (n.config?.assignments as any[]) || []) add(a?.var)
-  }
   return names
 })
 
@@ -131,45 +111,6 @@ const tokens = computed<TemplateToken[]>(() => {
 const fields = computed<FieldSchema[]>(() =>
   (def.value?.fields || []).filter((f) => !isAgent.value || !['agent_profile', 'prompt', 'timeout'].includes(f.key)),
 )
-
-function fieldOptions(f: FieldSchema) {
-  if (f.key !== 'body_template') return f.options || []
-  const opts = buildOutputSourceOptions(props.allNodes, props.edges, props.node.id, t)
-  const cur = String(cfg.value.body_template || '')
-  if (cur && !opts.some((o) => o.value === cur)) opts.unshift({ value: cur, label: t('common.gateBodyLabels.custom', { value: cur }) })
-  return [
-    { value: '', label: opts.length ? t('pages.workflowEditor.inspector.selectBody') : t('pages.workflowEditor.inspector.connectUpstreamForBody') },
-    ...opts,
-  ]
-}
-
-function list(key: string): any[] {
-  if (!Array.isArray(cfg.value[key])) cfg.value[key] = []
-  return cfg.value[key]
-}
-
-function renameOutlet(oldId: string, next: string) {
-  for (const e of props.edges) if (e.source === props.node.id && e.sourceHandle === oldId) e.sourceHandle = next
-}
-
-function setRowId(row: { id?: string }, value: string) {
-  const old = String(row.id ?? '')
-  const v = value.trim().replace(/\s+/g, '_')
-  row.id = v
-  if (old && v && old !== v) renameOutlet(old, v)
-}
-
-function addCase() {
-  const cases = list('cases')
-  cases.push({ id: newCaseId(cases), when: '' })
-}
-
-function addAction() {
-  const actions = list('actions')
-  let i = actions.length + 1
-  while (actions.some((a: any) => a.id === `action${i}`)) i++
-  actions.push({ id: `action${i}`, label: t('pages.workflowEditor.inspector.newAction') })
-}
 
 function switchOn(f: FieldSchema): boolean {
   return !!cfg.value[f.key]
@@ -211,7 +152,7 @@ const hue = computed(() => {
   >
     <header class="flex items-center gap-2.5 border-b border-line px-4 py-3">
       <span v-if="isAgent && agentName" class="cnode-avatar h-8 w-8 shrink-0 text-[13px]" :style="hue" aria-hidden="true">{{ agentInitial(agentName) }}</span>
-      <span v-else class="cnode-icon h-8 w-8 shrink-0" :style="isCollab ? { color: 'rgb(var(--c-warn))' } : undefined" aria-hidden="true">
+      <span v-else class="cnode-icon h-8 w-8 shrink-0" aria-hidden="true">
         <Icon :name="NODE_ICONS[node.type] || 'alert'" :size="16" />
       </span>
       <div class="min-w-0 flex-1">
@@ -365,7 +306,7 @@ const hue = computed(() => {
             <span class="chip">{{ t('common.minutes') }}</span>
           </div>
           <select v-else-if="f.type === 'select'" v-model="cfg[f.key]" class="input">
-            <option v-for="o in fieldOptions(f)" :key="o.value" :value="o.value">{{ o.label }}</option>
+            <option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
           <textarea v-else-if="f.type === 'textarea'" v-model="cfg[f.key]" class="input min-h-[80px] text-[12px]" :placeholder="f.placeholder" />
 
@@ -382,76 +323,6 @@ const hue = computed(() => {
           />
 
           <VariablesField v-else-if="f.type === 'variables'" :config="cfg" />
-
-          <div v-else-if="f.type === 'assignments'" class="space-y-2">
-            <div v-for="(a, i) in list('assignments')" :key="i" class="flex items-center gap-2">
-              <input v-model="a.var" class="input w-28 font-mono text-[12px]" :placeholder="t('pages.workflowEditor.inspector.assignments.selectVar')" list="insp-vars" />
-              <span class="text-txt3">=</span>
-              <input v-model="a.expr" class="input flex-1 font-mono text-[12px]" :placeholder="t('pages.workflowEditor.inspector.assignments.exprPlaceholder')" />
-              <button type="button" class="text-txt3 hover:text-err" :aria-label="t('common.buttons.delete')" @click="list('assignments').splice(i, 1)"><Icon name="close" :size="14" /></button>
-            </div>
-            <datalist id="insp-vars">
-              <option v-for="g in globalVars" :key="g.name" :value="g.name" />
-            </datalist>
-            <AppButton size="sm" variant="subtle" icon="plus" @click="list('assignments').push({ var: '', expr: '' })">{{ t('pages.workflowEditor.inspector.assignments.add') }}</AppButton>
-          </div>
-
-          <div v-else-if="f.type === 'cases'" class="space-y-2" data-testid="field-cases-list">
-            <div v-for="(c, i) in list('cases')" :key="i" class="rounded-md border border-line bg-surface p-2">
-              <div class="mb-1.5 flex items-center gap-2">
-                <span class="rounded bg-accent-dim px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-2">{{ i === 0 ? 'IF' : 'ELSE IF' }}</span>
-                <input
-                  :value="c.id"
-                  class="input h-7 w-28 font-mono text-[11.5px]"
-                  :placeholder="t('canvas.inspector.cases.idPlaceholder')"
-                  :aria-label="t('canvas.inspector.cases.idPlaceholder')"
-                  @change="setRowId(c, ($event.target as HTMLInputElement).value)"
-                />
-                <button type="button" class="ml-auto text-txt3 hover:text-err" :aria-label="t('pages.workflowEditor.inspector.cases.deleteBranch')" @click="list('cases').splice(i, 1)"><Icon name="close" :size="13" /></button>
-              </div>
-              <input v-model="c.when" class="input font-mono text-[12px]" :placeholder="t('canvas.inspector.cases.whenPlaceholder')" />
-            </div>
-            <div class="flex items-center gap-2 rounded-md border border-dashed border-line px-2 py-1.5 text-[11px] text-txt3">
-              <span class="rounded bg-warn/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-warn">ELSE</span>
-              {{ t('canvas.inspector.cases.elseNote') }}
-            </div>
-            <AppButton size="sm" variant="subtle" icon="plus" @click="addCase">{{ t('canvas.inspector.cases.add') }}</AppButton>
-          </div>
-
-          <div v-else-if="f.type === 'actions'" class="space-y-2" data-testid="field-actions-list">
-            <div v-for="(a, i) in list('actions')" :key="i" class="rounded-md border border-line bg-surface p-2">
-              <div class="flex items-center gap-2">
-                <input
-                  :value="a.id"
-                  class="input w-24 font-mono text-[12px]"
-                  :placeholder="t('pages.workflowEditor.inspector.actions.idPlaceholder')"
-                  @change="setRowId(a, ($event.target as HTMLInputElement).value)"
-                />
-                <input v-model="a.label" class="input flex-1" :placeholder="t('pages.workflowEditor.inspector.actions.labelPlaceholder')" />
-                <button type="button" class="text-txt3 hover:text-err" :aria-label="t('common.buttons.delete')" @click="list('actions').splice(i, 1)"><Icon name="close" :size="14" /></button>
-              </div>
-              <div class="mt-1.5 flex items-center gap-2">
-                <button type="button" class="chip" :class="a.requireForm ? 'border-accent/50 text-accent-2' : ''" @click="a.requireForm = !a.requireForm">
-                  {{ t('pages.workflowEditor.inspector.actions.requireForm') }}
-                </button>
-                <span class="text-[10px] text-txt3">{{ t('pages.workflowEditor.inspector.actions.requireFormHint') }}</span>
-              </div>
-            </div>
-            <AppButton size="sm" variant="subtle" icon="plus" @click="addAction">{{ t('canvas.inspector.actions.add') }}</AppButton>
-            <p class="text-[10.5px] leading-4 text-txt3">{{ t('canvas.inspector.actions.note') }}</p>
-          </div>
-
-          <div v-else-if="f.type === 'form'" class="space-y-2">
-            <div v-for="(ff, i) in list('form')" :key="i" class="flex items-center gap-2">
-              <input v-model="ff.key" class="input w-24 font-mono text-[12px]" :placeholder="t('pages.workflowEditor.inspector.form.keyPlaceholder')" />
-              <input v-model="ff.label" class="input flex-1" :placeholder="t('pages.workflowEditor.inspector.form.labelPlaceholder')" />
-              <button type="button" class="chip" :class="ff.required ? 'border-accent/50 text-accent-2' : ''" @click="ff.required = !ff.required">{{ t('common.required') }}</button>
-              <button type="button" class="text-txt3 hover:text-err" :aria-label="t('common.buttons.delete')" @click="list('form').splice(i, 1)"><Icon name="close" :size="14" /></button>
-            </div>
-            <AppButton size="sm" variant="subtle" icon="plus" @click="list('form').push({ key: 'field', label: t('pages.workflowEditor.inspector.defaultFieldLabel'), required: false })">
-              {{ t('pages.workflowEditor.inspector.form.add') }}
-            </AppButton>
-          </div>
 
           <p v-if="f.help" class="mt-1 text-[11px] leading-4 text-txt3">{{ f.help }}</p>
         </div>

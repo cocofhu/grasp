@@ -55,7 +55,6 @@ var (
 	ErrChatIdle           = acp.ErrChatIdle
 	ErrAgentStuck         = acp.ErrAgentStuck
 	ErrSandboxTurnTimeout = acp.ErrSandboxTurnTimeout
-	ErrTooManyChats       = acp.ErrTooManyChats
 )
 
 // NewACPClient prepares a sandbox bridge client. Connect opens the connection.
@@ -76,28 +75,12 @@ func GetChatModelSettings(ctx context.Context, host string, port int, password s
 	return acp.GetChatModelSettings(ctx, host, port, password)
 }
 
-func GetChatModelSettingsFor(ctx context.Context, host string, port int, password, chat string) (ChatModelSettings, error) {
-	return acp.GetChatModelSettingsFor(ctx, host, port, password, chat)
-}
-
 func SetChatModel(ctx context.Context, host string, port int, password, model string) (resumed bool, err error) {
 	return acp.SetChatModel(ctx, host, port, password, model)
 }
 
 func SetChatModelSettings(ctx context.Context, host string, port int, password, model, effort string, tier *string) (resumed bool, err error) {
 	return acp.SetChatModelSettings(ctx, host, port, password, model, effort, tier)
-}
-
-func SetChatModelSettingsFor(ctx context.Context, host string, port int, password, chat, model, effort string, tier *string) (resumed bool, err error) {
-	return acp.SetChatModelSettingsFor(ctx, host, port, password, chat, model, effort, tier)
-}
-
-func CreateChat(ctx context.Context, host string, port int, password, title string) (string, error) {
-	return acp.CreateChat(ctx, host, port, password, title)
-}
-
-func DeleteChat(ctx context.Context, host string, port int, password, chatID string) error {
-	return acp.DeleteChat(ctx, host, port, password, chatID)
 }
 
 func GetDesktopStatus(ctx context.Context, host string, port int, password string) (DesktopStatus, error) {

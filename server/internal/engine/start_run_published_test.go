@@ -73,9 +73,8 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, func() bool { return eng.host.ActiveNode(run.ID) == "work" })
 	want := lang.EN
-	if got := eng.host.ActiveLanguage(run.ID); got != want {
+	if got := eng.nodeLanguageOf(run.ID, "work"); got != want {
 		t.Fatalf("active language = %q, want %q", got, want)
 	}
 	waitUntil(t, func() bool { return p.language(run.ID, "work") != "" })
@@ -93,7 +92,7 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if got := stored.Graph.FindNode("work").Language; got != string(want) {
 		t.Fatalf("persisted language after edit = %q, want %q", got, want)
 	}
-	if got := eng.host.ActiveLanguage(run.ID); got != want {
+	if got := eng.nodeLanguageOf(run.ID, "work"); got != want {
 		t.Fatalf("active language after edit = %q, want %q", got, want)
 	}
 	newRun, err := eng.StartRun("wf", nil, "manual")

@@ -333,8 +333,6 @@ type DatabaseConfig struct {
 }
 
 type EngineConfig struct {
-	// SessionRuns selects the Solo session executor for compatible new workflow runs.
-	SessionRuns bool `yaml:"session_runs"`
 	// ProfilesRoot is where skill profiles (rules) are stored.
 	ProfilesRoot string `yaml:"profiles_root"`
 	// NodeAutoRetryMax caps how many times a node that fails with a transient /
@@ -504,7 +502,7 @@ func Reload(path string) (*Config, error) {
 // dev, or before the ConfigMap is mounted). A present-but-malformed
 // file is a hard error.
 func parse(path string) (*Config, error) {
-	c := &Config{Engine: EngineConfig{SessionRuns: true}}
+	c := &Config{}
 	data, err := os.ReadFile(path)
 	switch {
 	case err == nil:
@@ -1049,9 +1047,6 @@ func validateSoloBackup(b SoloBackupConfig) error {
 func applyEngineEnv(engine *EngineConfig) {
 	if v := env("GRASP_PROFILES_ROOT"); v != "" {
 		engine.ProfilesRoot = v
-	}
-	if v := env("GRASP_SESSION_RUNS"); v != "" {
-		engine.SessionRuns, _ = strconv.ParseBool(v)
 	}
 	if v := envInt("GRASP_NODE_AUTO_RETRY"); v != 0 {
 		engine.NodeAutoRetryMax = v

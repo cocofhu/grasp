@@ -65,7 +65,6 @@ func TestGraphNodesDTOCapsSnapshot(t *testing.T) {
 
 	implCaps := &models.AgentCapabilities{
 		Interaction: models.InteractionAuto,
-		Review:      true,
 		Tools:       []string{models.ToolSetPreview, models.ToolUpdatePlanStatus},
 		Reads:       []string{"*"},
 		Writes:      []models.ProductWrite{{Schema: models.SchemaImplementationResult, Required: true}},
@@ -90,7 +89,7 @@ func TestGraphNodesDTOCapsSnapshot(t *testing.T) {
 	if caps["interaction"] != string(models.InteractionAuto) {
 		t.Fatalf("interaction: %#v", caps["interaction"])
 	}
-	if caps["review"] != true {
+	if _, present := caps["review"]; present {
 		t.Fatalf("review: %#v", caps["review"])
 	}
 	if _, present := caps["maxRounds"]; present {

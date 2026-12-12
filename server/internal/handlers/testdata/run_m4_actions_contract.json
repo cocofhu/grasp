@@ -45,34 +45,6 @@
       "status": "cancelled"
     }
   },
-  "decision_approve": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "status": "resumed"
-    }
-  },
-  "decision_bad_json": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "invalid_request_body",
-      "error": "invalid request body",
-      "message": "invalid request body"
-    }
-  },
-  "decision_unknown_action": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "gate_action_invalid",
-      "error": "invalid gate action \"unknown\"",
-      "message": "invalid gate action \"unknown\""
-    }
-  },
   "keep_alive": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",

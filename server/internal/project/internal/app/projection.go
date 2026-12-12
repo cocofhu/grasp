@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/repository"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // FromProject freezes a repository at a position, on branch or its
@@ -31,7 +30,7 @@ func FromProject(p *api.Project, branch string, position int) repository.Session
 func resolvedRepoDir(dir, repoURL string) string {
 	name := strings.TrimSpace(dir)
 	if name == "" {
-		name = sandbox.RepoNameFromURL(repoURL)
+		name = repository.RepoNameFromURL(repoURL)
 	}
 	if name == "" {
 		name = "repo"

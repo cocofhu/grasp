@@ -32,15 +32,12 @@ func (s *FileDelivery) CommitDelivery(ctx context.Context, target artifactapi.De
 		if err != nil || !inserted {
 			return err
 		}
-		if target.SessionID != "" {
-			return s.solo.AppendDeliveryToReply(ctx, target.SessionID, target.TurnID, target.ContextID, file)
-		}
 		if target.StateRunID != 0 {
 			if err := s.run.MarkStateFileDelivery(ctx, target.StateRunID); err != nil {
 				return err
 			}
 		}
-		return s.run.MarkConversationFileDelivery(ctx, target.RunID, target.NodeID, target.Iteration)
+		return s.solo.AppendDeliveryToReply(ctx, target.SessionID, target.TurnID, target.ContextID, file)
 	})
 	return inserted, err
 }

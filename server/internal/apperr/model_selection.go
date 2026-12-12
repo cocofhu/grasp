@@ -21,8 +21,3 @@ func NewConfigurationUnavailable() *Error {
 func NewReasoningEffortUnavailable() *Error {
 	return New(http.StatusBadRequest, ReasoningEffortUnavailable, "model does not support this reasoning effort", nil)
 }
-
-// NewVisitEnded reports a finished visit while retaining the caller's message.
-func NewVisitEnded(message string) *Error {
-	return New(http.StatusConflict, VisitEnded, message, nil)
-}

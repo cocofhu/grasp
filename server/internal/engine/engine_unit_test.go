@@ -32,18 +32,6 @@ func TestCoerceVar(t *testing.T) {
 	}
 }
 
-func TestInferType(t *testing.T) {
-	if inferType(true) != "bool" {
-		t.Error("bool")
-	}
-	if inferType(3) != "int" || inferType(int64(3)) != "int" || inferType(1.5) != "int" {
-		t.Error("numeric")
-	}
-	if inferType("x") != "string" {
-		t.Error("string")
-	}
-}
-
 func TestIsBlank(t *testing.T) {
 	if !isBlank(nil) || !isBlank("  ") {
 		t.Error("blank")
@@ -196,73 +184,6 @@ func TestStartRunTitleOverrideBeatsAskVariable(t *testing.T) {
 	}
 }
 
-// TestFrameworkNodesPipeline drives research → test → review agents end to
-// end, exercising each schema's contract enforcement + renderer. Reserved JSON is
-// persisted; fixed-name markdown companions are not. Node outputs still carry
-// rendered Markdown (outKey) and raw JSON (outKey+"_json").
-func TestFrameworkNodesPipeline(t *testing.T) {
-	g := models.Graph{
-		Nodes: []models.Node{
-			{ID: "input", Type: "input"},
-			{ID: "research", Type: "agent", Caps: capsResearchAuto, Config: map[string]any{"agent_profile": "r", "prompt": "调研"}},
-			{ID: "test", Type: "agent", Caps: capsTest, Config: map[string]any{"agent_profile": "t", "prompt": "测试"}},
-			{ID: "review", Type: "agent", Caps: capsCodeReview, Config: map[string]any{"agent_profile": "v", "prompt": "评审"}},
-			{ID: "output", Type: "output"},
-		},
-		Edges: []models.Edge{
-			{ID: "e1", Source: "input", Target: "research"},
-			{ID: "e2", Source: "research", Target: "test"},
-			{ID: "e3", Source: "test", Target: "review", SourceHandle: handlePass},
-			{ID: "e4", Source: "review", Target: "output", SourceHandle: handlePass},
-		},
-	}
-	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
-	if err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	waitRunStatus(t, db, run.ID, "completed")
-
-	// Reserved JSON exists; fixed-name markdown companions must not be written.
-	for _, name := range []string{"research.json", "test_result.json", "review.json"} {
-		var c int64
-		db.Model(&models.Artifact{}).Where("run_id = ? AND name = ?", run.ID, name).Count(&c)
-		if c == 0 {
-			t.Errorf("expected artifact %q", name)
-		}
-	}
-	for _, name := range []string{"research.md", "test_result.md", "review.md"} {
-		var c int64
-		db.Model(&models.Artifact{}).Where("run_id = ? AND name = ?", run.ID, name).Count(&c)
-		if c != 0 {
-			t.Errorf("unexpected companion artifact %q", name)
-		}
-	}
-
-	// f2: outputs still expose rendered Markdown + *_json (not only reserved artifacts).
-	for _, tc := range []struct {
-		nodeID, outKey string
-	}{
-		{"research", "research"},
-		{"test", "test_result"},
-		{"review", "review"},
-	} {
-		var sr models.StateRun
-		if err := db.Where("run_id = ? AND node_id = ?", run.ID, tc.nodeID).
-			Order("iteration desc").First(&sr).Error; err != nil {
-			t.Fatalf("load %s state run: %v", tc.nodeID, err)
-		}
-		md, _ := sr.Outputs[tc.outKey].(string)
-		if strings.TrimSpace(md) == "" {
-			t.Errorf("%s outputs[%q] rendered markdown empty", tc.nodeID, tc.outKey)
-		}
-		raw, _ := sr.Outputs[tc.outKey+"_json"].(string)
-		if strings.TrimSpace(raw) == "" {
-			t.Errorf("%s outputs[%q] empty", tc.nodeID, tc.outKey+"_json")
-		}
-	}
-}
-
 func TestEvalContextArtifactClosure(t *testing.T) {
 	e, db := setupEngine(t)
 	_ = db
@@ -271,8 +192,8 @@ func TestEvalContextArtifactClosure(t *testing.T) {
 		vars:        map[string]any{"a": 1},
 		nodeOutputs: map[string]map[string]any{"n": {"k": "v"}},
 	}
-	ec := e.evalContext(c, map[string]any{"extra": true})
-	if ec.Vars["a"] != 1 || ec.Extra["extra"] != true {
+	ec := e.evalContext(c)
+	if ec.Vars["a"] != 1 || ec.Nodes["n"]["k"] != "v" {
 		t.Fatal("eval context fields")
 	}
 	// Artifact closure delegates to the store (nothing stored -> not ok).

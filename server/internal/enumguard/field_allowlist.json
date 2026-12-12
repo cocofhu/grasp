@@ -5,6 +5,5 @@
   "mcp.toolsCallParams.Name": "Agent 传入的工具名，取值不固定，由工具登记表校验；只有个别名字有特殊日志处理",
   "mcp/structured.testCase.Status": "Agent 提交的原始输入，由 `normTestStatus` 归一化，取值不受控",
   "modelrouting.Resolved.SecretKind": "凭据种类枚举由 models 定义，而 models 依赖 modelrouting。保留普通字符串可避免两个包之间形成循环依赖",
-  "workflowgraph/models.Edge.SourceHandle": "节点出口 ID，用户可自定义；`GateActionKeyword` 只是其中几个保留值",
-  "models/nodereg.GatePrimaryProduct.OutputKey": "用户定义的产物输出名；`WorkflowOutputKey` 只是保留名"
+  "workflowgraph/models.Edge.SourceHandle": "节点出口 ID，用户可自定义；`GateActionKeyword` 只是其中几个保留值"
 }

@@ -1,6 +1,5 @@
 {
   "caps_clarify_needs_tool": "a clarify interaction must grant {{.Tool}}",
-  "caps_clarify_review": "a clarify interaction already ends on a human confirmation, so it cannot also enable review",
   "caps_interaction_invalid": "interaction \"{{.Interaction}}\" is invalid (auto or clarify)",
   "caps_invalid": "Agent {{.Agent}}: {{.Detail}}",
   "caps_missing": "no capabilities declared",

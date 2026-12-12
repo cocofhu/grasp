@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/project/api"
 	"github.com/cocofhu/grasp/internal/project/internal/store"
 	"github.com/cocofhu/grasp/internal/repository"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+
 	"github.com/google/uuid"
 )
 
@@ -74,7 +74,7 @@ func normalizeInput(in api.Input) (api.Input, error) {
 		return in, inputError(http.StatusBadRequest, apperr.BranchInvalid, "branch name must not contain spaces, | or ,")
 	}
 	if in.RepoDirName == "" {
-		in.RepoDirName = sandbox.RepoNameFromURL(in.RepoURL)
+		in.RepoDirName = repository.RepoNameFromURL(in.RepoURL)
 	}
 	if in.RepoDirName != "" && (!repoDirPattern.MatchString(in.RepoDirName) || in.RepoDirName == "." || in.RepoDirName == "..") {
 		return in, inputError(http.StatusBadRequest, apperr.RepoDirInvalid, "directory name may contain only letters, digits, '.', '_' and '-'")

@@ -8,14 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	runmodule "github.com/cocofhu/grasp/internal/run"
-	"gorm.io/gorm"
 )
 
 func sessionRecoveryFixture(t *testing.T, interaction models.Interaction) (*gorm.DB, *models.Run, *sessionExecutionFixture) {
@@ -47,7 +49,7 @@ func sessionRecoveryFixture(t *testing.T, interaction models.Interaction) (*gorm
 
 func recoveringEngine(db *gorm.DB, sessions *sessionExecutionFixture) *Engine {
 	artifacts := artifact.NewLegacyService(db)
-	eng := New(db, nil, mcp.NewHost(artifacts), artifacts, 1, nil, nil, nil, nil, nil, nil)
+	eng := New(db, mcp.NewHost(artifacts), artifacts, 1, modelconfig.NewSelection(db), nil, nil)
 	eng.Sessions = sessions
 	eng.SessionRecords = runmodule.NewSessionExecution(db)
 	eng.SetAutoRetryMax(1)
@@ -73,6 +75,9 @@ func TestSessionRecoveryDoesNotRedeliverTheOpeningMessage(t *testing.T) {
 	after, afterVisit, err := records.Read(t.Context(), run.ID)
 	if err != nil || after.Status != models.RunStatusWaitingHuman || after.FirstMessageDeliveredAt == nil || afterVisit.ID != visit.ID {
 		t.Fatalf("recovered opening: %s, visit %d, %v", after.Status, afterVisit.ID, err)
+	}
+	if visit.SandboxReadyAt == nil || afterVisit.SandboxReadyAt == nil || !afterVisit.SandboxReadyAt.Equal(*visit.SandboxReadyAt) {
+		t.Fatalf("visit readiness changed after recovery: %v then %v", visit.SandboxReadyAt, afterVisit.SandboxReadyAt)
 	}
 	if len(sessions.deliveries) != 1 || sessions.deliveries[0].Message.Text != run.FirstMessage.Text || len(sessions.opens) != 1 {
 		t.Fatalf("opening was redelivered: %+v", sessions.deliveries)
@@ -116,11 +121,11 @@ func TestSessionAdmissionRequeuesAfterRestartWhenCapacityIsFull(t *testing.T) {
 		if !restarted.sem.TryAcquire() {
 			t.Fatal("the execution slot is still held")
 		}
-		id, from, ok, _ := restarted.claimNextQueued()
+		id, ok := restarted.claimNextQueued()
 		if !ok || id != run.ID {
 			t.Fatalf("claimed %q, want %q", id, run.ID)
 		}
-		restarted.runAdmitted(id, from)
+		restarted.runAdmitted(id)
 	}
 	runNext()
 
@@ -131,7 +136,7 @@ func TestSessionAdmissionRequeuesAfterRestartWhenCapacityIsFull(t *testing.T) {
 	if saved.SessionFlow.Retries != 0 || len(sessions.deliveries) != 0 {
 		t.Fatal("capacity consumed a retry or started a turn")
 	}
-	if id, _, ok, _ := restarted.claimNextQueued(); ok {
+	if id, ok := restarted.claimNextQueued(); ok {
 		t.Fatalf("claimed %q again before the capacity backoff", id)
 	}
 

@@ -658,7 +658,7 @@ func renderDiagramsMarkdown(b *strings.Builder, section string, diagrams []planD
 
 // RenderPlanMarkdown turns a plan.json content string into a human-readable
 // GitHub-flavored task list (checkbox per item, with status chips), so the plan
-// can be surfaced verbatim in a human_gate body or any markdown consumer. When
+// can be shown directly in any Markdown viewer. When
 // design sections are present they are rendered above the goals tree; goals-only
 // plans render just the task list. On any parse error it returns the raw content unchanged.
 func RenderPlanMarkdown(l lang.Tag, content string) string {

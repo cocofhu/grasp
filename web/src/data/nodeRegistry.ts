@@ -1,11 +1,13 @@
-import { i18n } from '@/lib/shared/i18n'
-// Node palette definitions for the workflow editor. The six node types match
+// Node palette definitions for the workflow editor. The three node types match
 // server/internal/nodereg; agent node products and outlets follow the chosen
 // Agent's capabilities (see web/src/lib/workflow/).
 
 import type { NodeType, NodeTypeDef } from '@/lib/shared/types'
 
-export const NODE_DEFS: Record<NodeType, NodeTypeDef> = {
+export type RegisteredNodeType = 'input' | 'agent' | 'output'
+// An imported or historical graph can still contain an unregistered type.
+export type NodeDefinitions = Record<RegisteredNodeType, NodeTypeDef> & Partial<Record<NodeType, NodeTypeDef>>
+export const NODE_DEFS: NodeDefinitions = {
   input: {
     type: 'input',
     label: 'nodes.input.label',
@@ -39,28 +41,6 @@ export const NODE_DEFS: Record<NodeType, NodeTypeDef> = {
     ],
     defaults: {},
   },
-  set_var: {
-    type: 'set_var',
-    label: 'nodes.set_var.label',
-    desc: 'nodes.set_var.desc',
-    icon: 'variable',
-    color: 'text-n-artifact',
-    category: 'nodes.categories.control',
-    fields: [{ key: 'assignments', label: 'nodes.set_var.fields.assignments.label', type: 'assignments' }],
-    outputs: [{ key: 'vars', desc: 'nodes.set_var.outputs.vars.desc' }],
-    defaults: { assignments: [{ var: '', expr: '' }] },
-  },
-  branch: {
-    type: 'branch',
-    label: 'nodes.branch.label',
-    desc: 'nodes.branch.desc',
-    icon: 'branch',
-    color: 'text-n-branch',
-    category: 'nodes.categories.control',
-    fields: [{ key: 'cases', label: 'nodes.branch.fields.cases.label', type: 'cases' }],
-    outputs: [{ key: 'matched', desc: 'nodes.branch.outputs.matched.desc' }],
-    defaults: { cases: [{ id: 'case_1', when: 'exists("design.md")' }] },
-  },
   agent: {
     type: 'agent',
     label: 'nodes.agent.label',
@@ -85,55 +65,6 @@ export const NODE_DEFS: Record<NodeType, NodeTypeDef> = {
     defaults: { agent_profile: '', prompt: '' },
     help: 'nodes.agent.help',
   },
-  human_gate: {
-    type: 'human_gate',
-    label: 'nodes.human_gate.label',
-    desc: 'nodes.human_gate.desc',
-    icon: 'gate',
-    color: 'text-n-gate',
-    category: 'nodes.categories.collaboration',
-    fields: [
-      { key: 'title', label: 'nodes.human_gate.fields.title.label', type: 'text', placeholder: 'nodes.human_gate.fields.title.placeholder' },
-      { key: 'body_template', label: 'nodes.human_gate.fields.body_template.label', type: 'select', help: 'nodes.human_gate.fields.body_template.help' },
-      { key: 'actions', label: 'nodes.human_gate.fields.actions.label', type: 'actions' },
-      { key: 'output_var', label: 'nodes.human_gate.fields.output_var.label', type: 'text', placeholder: 'nodes.human_gate.fields.output_var.placeholder', optional: true },
-      { key: 'form', label: 'nodes.human_gate.fields.form.label', type: 'form' },
-      { key: 'timeout', label: 'nodes.human_gate.fields.timeout.label', type: 'duration', optional: true },
-    ],
-    outputs: [
-      { key: 'action', desc: 'nodes.human_gate.outputs.action.desc' },
-      { key: 'form', desc: 'nodes.human_gate.outputs.form.desc' },
-      { key: 'reviewer_id', desc: 'nodes.human_gate.outputs.reviewer_id.desc' },
-      { key: 'preview_issues', desc: 'nodes.human_gate.outputs.preview_issues.desc' },
-    ],
-    defaults: {
-      title: 'nodes.human_gate.defaults.title',
-      output_var: 'action',
-      actions: [
-        { id: 'approve', label: 'nodes.human_gate.defaults.approve' },
-        { id: 'revise', label: 'nodes.human_gate.defaults.revise' },
-      ],
-      form: [{ key: 'comment', label: 'nodes.human_gate.defaults.comment', required: false }],
-    },
-    help: 'nodes.human_gate.help',
-  },
-}
-
-/** True when human_gate body_template binds page.html (PreviewIssue path). */
-export function isPageHtmlGateBody(bodyTemplate: unknown): boolean {
-  const s = String(bodyTemplate ?? '')
-  return /\.outputs\.page\b/.test(s) || s.includes('page.html')
-}
-
-/** Default form for human_gate: empty on page.html path, comment form otherwise. */
-export function defaultHumanGateForm(bodyTemplate: unknown) {
-  return isPageHtmlGateBody(bodyTemplate) ? [] : [{ key: 'comment', label: i18n.global.t('nodes.human_gate.defaults.comment'), required: false }]
-}
-
-/** Sync human_gate form defaults when body_template selects preview vs structured path. */
-export function syncHumanGateFormDefaults(config: Record<string, any>): void {
-  if (!config || config.body_template === undefined) return
-  config.form = defaultHumanGateForm(config.body_template)
 }
 
 const NODE_HUE: Record<NodeType, number> = {

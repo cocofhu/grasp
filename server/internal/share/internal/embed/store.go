@@ -23,17 +23,12 @@ import (
 )
 
 const (
-	TicketTTL        = 60 * time.Second
-	SessionTTL       = 12 * time.Hour
-	DrawerSessionTTL = 30 * time.Minute
+	TicketTTL  = 60 * time.Second
+	SessionTTL = 12 * time.Hour
 
-	// SessionPrefix marks drawer bearer tokens so share-link handlers can tell
-	// them apart from share tokens by shape alone.
-	SessionPrefix       = "gse_"
-	DrawerSessionPrefix = "gdo_"
-	DrawerTicketPrefix  = "gdt_"
-
-	secretBytes = 16
+	// SessionPrefix identifies the authenticated drawer bearer token.
+	SessionPrefix = "gse_"
+	secretBytes   = 16
 )
 
 var (
@@ -44,13 +39,10 @@ var (
 
 // Claims is what a ticket or session is bound to.
 type Claims struct {
-	Kind           models.EmbedKind
-	RunID          string
-	NodeID         string
-	Username       string
-	ShareTokenHash string
-	// Lane is the share-link visitor lane a share embed converses on.
-	Lane        string
+	Kind        models.EmbedKind
+	RunID       string
+	NodeID      string
+	Username    string
 	GraspOrigin string
 	ExpiresAt   time.Time
 }
@@ -77,10 +69,8 @@ func newSecret() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// ValidTicketShape recognizes plain and signed-in drawer tickets.
-func ValidTicketShape(s string) bool {
-	return validSecretShape(strings.TrimPrefix(strings.TrimSpace(s), DrawerTicketPrefix))
-}
+// ValidTicketShape recognizes single-use Solo drawer tickets.
+func ValidTicketShape(s string) bool { return validSecretShape(strings.TrimSpace(s)) }
 
 func validSecretShape(s string) bool {
 	if len(s) != secretBytes*2 {
@@ -92,27 +82,12 @@ func validSecretShape(s string) bool {
 
 // IsSessionToken reports whether s has the drawer bearer token shape.
 func IsSessionToken(s string) bool {
-	s = strings.TrimSpace(s)
-	for _, prefix := range []string{SessionPrefix, DrawerSessionPrefix} {
-		if strings.HasPrefix(s, prefix) {
-			return validSecretShape(strings.TrimPrefix(s, prefix))
-		}
-	}
-	return false
+	secret, ok := strings.CutPrefix(strings.TrimSpace(s), SessionPrefix)
+	return ok && validSecretShape(secret)
 }
 
 func validClaims(c Claims) bool {
-	if strings.TrimSpace(c.RunID) == "" || strings.TrimSpace(c.NodeID) == "" {
-		return false
-	}
-	switch c.Kind {
-	case models.EmbedKindSession, models.EmbedKindSolo:
-		return strings.TrimSpace(c.Username) != ""
-	case models.EmbedKindShare, models.EmbedKindAppPreview:
-		return strings.TrimSpace(c.ShareTokenHash) != ""
-	default:
-		return false
-	}
+	return c.Kind == models.EmbedKindSolo && strings.TrimSpace(c.RunID) != "" && strings.TrimSpace(c.NodeID) == models.SoloNodeID && strings.TrimSpace(c.Username) != ""
 }
 
 // IssueTicket mints a one-shot ticket. GraspOrigin is the browser-facing
@@ -128,21 +103,16 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	if c.Kind == models.EmbedKindSession {
-		ticket = DrawerTicketPrefix + ticket
-	}
 	now := s.now()
 	exp := now.Add(TicketTTL)
 	row := sharestore.EmbedTicket{
-		TicketHash:     hashSecret(ticket),
-		Kind:           c.Kind,
-		RunID:          strings.TrimSpace(c.RunID),
-		NodeID:         strings.TrimSpace(c.NodeID),
-		Username:       strings.TrimSpace(c.Username),
-		ShareTokenHash: strings.TrimSpace(c.ShareTokenHash),
-		Lane:           strings.TrimSpace(c.Lane),
-		GraspOrigin:    strings.TrimRight(strings.TrimSpace(c.GraspOrigin), "/"),
-		ExpiresAt:      exp,
+		TicketHash:  hashSecret(ticket),
+		Kind:        c.Kind,
+		RunID:       strings.TrimSpace(c.RunID),
+		NodeID:      strings.TrimSpace(c.NodeID),
+		Username:    strings.TrimSpace(c.Username),
+		GraspOrigin: strings.TrimRight(strings.TrimSpace(c.GraspOrigin), "/"),
+		ExpiresAt:   exp,
 	}
 	err = s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("expires_at <= ?", now).Delete(&sharestore.EmbedTicket{}).Error; err != nil {
@@ -158,14 +128,12 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 
 func ticketClaims(row sharestore.EmbedTicket) *Claims {
 	return &Claims{
-		Kind:           row.Kind,
-		RunID:          row.RunID,
-		NodeID:         row.NodeID,
-		Username:       row.Username,
-		ShareTokenHash: row.ShareTokenHash,
-		Lane:           row.Lane,
-		GraspOrigin:    row.GraspOrigin,
-		ExpiresAt:      row.ExpiresAt,
+		Kind:        row.Kind,
+		RunID:       row.RunID,
+		NodeID:      row.NodeID,
+		Username:    row.Username,
+		GraspOrigin: row.GraspOrigin,
+		ExpiresAt:   row.ExpiresAt,
 	}
 }
 
@@ -181,7 +149,11 @@ func (s *Store) PeekTicket(ticket string) (*Claims, bool) {
 	if err != nil {
 		return nil, false
 	}
-	return ticketClaims(row), true
+	claims := ticketClaims(row)
+	if !validClaims(*claims) || claims.GraspOrigin == "" {
+		return nil, false
+	}
+	return claims, true
 }
 
 func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) {
@@ -199,7 +171,11 @@ func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) 
 	if err := tx.Where("ticket_hash = ?", h).First(&row).Error; err != nil {
 		return nil, err
 	}
-	return ticketClaims(row), nil
+	claims := ticketClaims(row)
+	if !validClaims(*claims) || claims.GraspOrigin == "" {
+		return nil, ErrTicketSpent
+	}
+	return claims, nil
 }
 
 // ExchangeTicket redeems a ticket and mints its drawer token in one
@@ -240,21 +216,15 @@ func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, e
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	prefix, ttl := SessionPrefix, SessionTTL
-	if c.Kind == models.EmbedKindSession {
-		prefix, ttl = DrawerSessionPrefix, DrawerSessionTTL
-	}
-	token := prefix + secret
-	exp := now.Add(ttl)
+	token := SessionPrefix + secret
+	exp := now.Add(SessionTTL)
 	row := sharestore.EmbedSession{
-		TokenHash:      hashSecret(token),
-		Kind:           c.Kind,
-		RunID:          strings.TrimSpace(c.RunID),
-		NodeID:         strings.TrimSpace(c.NodeID),
-		Username:       strings.TrimSpace(c.Username),
-		ShareTokenHash: strings.TrimSpace(c.ShareTokenHash),
-		Lane:           strings.TrimSpace(c.Lane),
-		ExpiresAt:      exp,
+		TokenHash: hashSecret(token),
+		Kind:      c.Kind,
+		RunID:     strings.TrimSpace(c.RunID),
+		NodeID:    strings.TrimSpace(c.NodeID),
+		Username:  strings.TrimSpace(c.Username),
+		ExpiresAt: exp,
 	}
 	if err := tx.Where("expires_at <= ?", now).Delete(&sharestore.EmbedSession{}).Error; err != nil {
 		return "", time.Time{}, err
@@ -275,23 +245,15 @@ func (s *Store) LookupSession(token string) (*Claims, bool) {
 	if err != nil {
 		return nil, false
 	}
-	return &Claims{
-		Kind:           row.Kind,
-		RunID:          row.RunID,
-		NodeID:         row.NodeID,
-		Username:       row.Username,
-		ShareTokenHash: row.ShareTokenHash,
-		Lane:           row.Lane,
-		ExpiresAt:      row.ExpiresAt,
-	}, true
-}
-
-// InvalidateShare drops sessions derived from a share link token hash.
-func (s *Store) InvalidateShare(tokenHashes ...string) {
-	if s == nil || s.db.For(context.Background()) == nil || len(tokenHashes) == 0 {
-		return
+	claims := &Claims{
+		Kind:      row.Kind,
+		RunID:     row.RunID,
+		NodeID:    row.NodeID,
+		Username:  row.Username,
+		ExpiresAt: row.ExpiresAt,
 	}
-	db := s.db.For(context.Background())
-	_ = db.Where("share_token_hash IN ?", tokenHashes).Delete(&sharestore.EmbedTicket{}).Error
-	_ = db.Where("share_token_hash IN ?", tokenHashes).Delete(&sharestore.EmbedSession{}).Error
+	if !validClaims(*claims) {
+		return nil, false
+	}
+	return claims, true
 }

@@ -1,8 +1,9 @@
 package run
 
 import (
-	"github.com/cocofhu/grasp/internal/run/internal/store"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/run/internal/store"
 )
 
 func NewSessionExecution(db *gorm.DB) *store.SessionExecution {

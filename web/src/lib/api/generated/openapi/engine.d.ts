@@ -6,29 +6,6 @@
 import type { components } from './components';
 
 export interface paths {
-    "/runs/{id}/nodes/{nodeId}/dialogue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Read a workflow node's current dialogue
-         * @description Returns the complete current dialogue snapshot, including rendered rows and tracked turns.
-         */
-        get: operations["getRunNodeDialogue"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/runs/{id}/nodes/{nodeId}/reply": {
         parameters: {
             query?: never;
@@ -43,9 +20,7 @@ export interface paths {
         put?: never;
         /**
          * Reply to a workflow node
-         * @description Submits a clarification or review turn, retries the previous clarify turn, or requests confirmation.
-         *     A supplied Live action takes precedence on a node. For a human gate, text, images,
-         *     annotations and references go to its upstream producer's review session.
+         * @description Sends a clarification turn to the active Agent. Set force to confirm and advance the workflow.
          */
         post: operations["replyToRunNode"];
         delete?: never;
@@ -68,7 +43,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a workflow node's current turn
-         * @description Review and human-gate cancellation clear pending review items. Clarification stops only the active turn and preserves its queue. A human gate cancels on its upstream producer's session.
+         * @description Stops the active turn and preserves the queue.
          */
         post: operations["cancelRunNodeTurn"];
         delete?: never;
@@ -77,65 +52,8 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/runs/{id}/nodes/{nodeId}/takeover": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Take over an automatic workflow node visit
-         * @description Requests manual handling of the current visit, or reports that it is already manual.
-         */
-        post: operations["takeOverRunNode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export interface operations {
-    getRunNodeDialogue: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The node's current full dialogue. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngineNodeDialogue"];
-                };
-            };
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The run or the node's dialogue was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
     replyToRunNode: {
         parameters: {
             query?: never;
@@ -152,13 +70,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The reply was acknowledged, queued, or accepted as a Live operation. */
+            /** @description The reply was recorded for the active visit. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EngineNodeReplyResult"];
+                    "application/json": components["schemas"]["EngineNodeTurnAcknowledged"];
                 };
             };
             /** @description The body, reply parameters or target dialogue rejected the reply. */
@@ -222,7 +140,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cancellation was acknowledged. A human gate includes the upstream producer node ID. */
+            /** @description Cancellation was acknowledged. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -242,83 +160,6 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The server cannot take the request, including while draining. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngineNodeUnavailable"];
-                };
-            };
-        };
-    };
-    takeOverRunNode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description Omitted or zero selects the current visit. A positive value pins the requested iteration. */
-                    iteration?: number;
-                } | null;
-            };
-        };
-        responses: {
-            /** @description The takeover was accepted or the visit was already manual. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngineNodeTakeoverResult"];
-                };
-            };
-            /** @description The body or requested iteration is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The run or node was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The takeover was refused with the current run and visit information. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngineNodeTakeoverConflict"];
-                };
-            };
-            /** @description The server could not load or update the visit. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
             /** @description The server cannot take the request, including while draining. */
             503: {
                 headers: {

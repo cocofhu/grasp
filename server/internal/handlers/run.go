@@ -404,32 +404,7 @@ func (h *Handlers) RunVariables(c *gin.Context) {
 	c.JSON(http.StatusOK, h.Runs.Variables(c.Param("id")))
 }
 
-// writeNodeEventsLiveReadErr returns HTTP 200 with an explicit unavailable marker
-// so browsers do not log Failed to load resource for expected transient bridge
-// failures while a live sandbox is registered. Callers distinguish this from
-// a genuine empty timeline via unavailable=true (never a silent empty success).
-func writeNodeEventsLiveReadErr(c *gin.Context, paginated bool) {
-	body := gin.H{
-		"events":      []models.AcpEvent{},
-		"live":        false,
-		"unavailable": true,
-	}
-	if paginated {
-		body["nextCursor"] = ""
-		body["hasMore"] = false
-	}
-	writeCodedError(c, apperr.New(http.StatusOK, apperr.LiveEventLogUnavailable, "live event log read failed", nil), body)
-}
-
-// NodeEvents returns a run node's agent event log. While the node is executing
-// it is read live from its sandbox (so it survives a UI refresh / re-entry);
-// once the sandbox is gone it falls back to the node's persisted final snapshot.
-// When a live sandbox is registered but the bridge read fails, the handler
-// returns HTTP 200 with unavailable=true so the UI can show a rehydrate failure
-// without polluting the browser console with 502 Failed to load resource.
-// The first (non-cursor) request also carries task (omitempty): the task
-// preview of the node's latest visit, as on the takeover conversation and
-// the run detail currentNode. Paginated requests (cursor or limit) omit it.
+// NodeEvents serves the persisted event log, including historical visits.
 func (h *Handlers) NodeEvents(c *gin.Context) {
 	runID := c.Param("id")
 	nodeID := c.Param("nodeId")
@@ -438,18 +413,9 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 		return
 	}
 	if !cp.Active {
-		ev, live, err := h.Eng.LiveNodeEvents(c.Request.Context(), runID, nodeID)
-		if err != nil {
-			_ = c.Error(err)
-			writeNodeEventsLiveReadErr(c, false)
-			return
-		}
-		out := gin.H{"events": ev, "live": live}
-		if !live {
-			out["events"] = []models.AcpEvent{}
-			if sr, ok := h.Runs.StateRun(runID, nodeID); ok {
-				out["events"] = previewPromptEvents(sr.Events)
-			}
+		out := gin.H{"events": []models.AcpEvent{}, "live": false}
+		if sr, ok := h.Runs.StateRun(runID, nodeID); ok {
+			out["events"] = previewPromptEvents(sr.Events)
 		}
 		// task: the first (non-cursor) request only; cursor pages omit it.
 		if r, ok := h.Runs.Get(runID); ok {
@@ -461,16 +427,6 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 		return
 	}
 
-	ev, next, hasMore, live, err := h.Eng.LiveNodeEventsPage(c.Request.Context(), runID, nodeID, cp.Cursor, cp.Limit)
-	if err != nil {
-		_ = c.Error(err)
-		writeNodeEventsLiveReadErr(c, true)
-		return
-	}
-	if live {
-		c.JSON(http.StatusOK, gin.H{"events": ev, "nextCursor": next, "hasMore": hasMore, "live": true})
-		return
-	}
 	if sr, ok := h.Runs.StateRun(runID, nodeID); ok {
 		ev, next, hasMore := pagePersistedEvents(previewPromptEvents(sr.Events), cp.Cursor, cp.Limit)
 		c.JSON(http.StatusOK, gin.H{"events": ev, "nextCursor": next, "hasMore": hasMore, "live": false})
@@ -479,28 +435,7 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"events": []models.AcpEvent{}, "nextCursor": "", "hasMore": false, "live": false})
 }
 
-// deriveCurrentNodeState upgrades a parked manual node (waiting_human) to
-// busy while its manual session (review / takeover / clarify) has a turn
-// running in the bridge; the UI offers Stop for busy. Auto (running) and
-// stopping states are never busy.
-func deriveCurrentNodeState(cn runmodule.CurrentNode, sessionBusy func() bool) runmodule.CurrentNode {
-	if cn.Mode == models.NodeModeManual && cn.State == models.NodeStateWaitingHuman && sessionBusy() {
-		cn.State = models.NodeStateBusy
-	}
-	return cn
-}
-
-// runCurrentNodes is the single currentNode derivation shared by the run
-// list (runSummary) and the run detail: CurrentNodes plus the
-// engine-only busy upgrade of a manual session with a running turn.
+// runCurrentNodes uses durable state for list and detail views.
 func (h *Handlers) runCurrentNodes(runs []models.Run) map[string]runmodule.CurrentNode {
-	out := h.Runs.CurrentNodes(runs)
-	for id, cn := range out {
-		runID := id
-		nodeID := cn.ID
-		out[id] = deriveCurrentNodeState(cn, func() bool {
-			return h.Eng != nil && h.Eng.ManualSessionBusy(runID, nodeID)
-		})
-	}
-	return out
+	return h.Runs.CurrentNodes(runs)
 }

@@ -138,9 +138,13 @@ func (e Engine) beginAgent(ctx context.Context, run models.Run, visit models.Sta
 			first.Input = run.FirstMessage
 		}
 	}
-	return e.withVisit(ctx, run, visit, func(r *models.Run, _ *models.StateRun) (bool, error) {
+	return e.withVisit(ctx, run, visit, func(r *models.Run, v *models.StateRun) (bool, error) {
 		if r.SessionFlow.AgentReady {
 			return false, nil
+		}
+		if v.SandboxReadyAt == nil {
+			now := time.Now()
+			v.SandboxReadyAt = &now
 		}
 		r.SessionFlow.AgentReady = true
 		r.SessionFlow.Retries = 0
@@ -226,6 +230,6 @@ func expired(visit models.StateRun, node *models.Node, now time.Time) bool {
 	if value, ok := node.Config["timeout"].(int); ok {
 		minutes = float64(value)
 	}
-	return !node.Caps.Interactive() && minutes > 0 && visit.StartedAt != nil &&
+	return !node.Caps.Clarify() && minutes > 0 && visit.StartedAt != nil &&
 		now.Sub(*visit.StartedAt).Minutes() >= minutes
 }

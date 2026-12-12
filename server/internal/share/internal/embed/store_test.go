@@ -31,9 +31,9 @@ func newTestStore(t *testing.T) *Store {
 
 func sessionClaims() Claims {
 	return Claims{
-		Kind:        models.EmbedKindSession,
+		Kind:        models.EmbedKindSolo,
 		RunID:       "run-1",
-		NodeID:      "grasp1",
+		NodeID:      "solo",
 		Username:    "admin",
 		GraspOrigin: "http://grasp.example/",
 	}
@@ -49,7 +49,7 @@ func TestTicketPeekRedeemOnce(t *testing.T) {
 		t.Fatalf("ticket=%q exp=%v", ticket, exp)
 	}
 	peek, ok := s.PeekTicket(ticket)
-	if !ok || peek.GraspOrigin != "http://grasp.example" || peek.NodeID != "grasp1" {
+	if !ok || peek.GraspOrigin != "http://grasp.example" || peek.NodeID != "solo" {
 		t.Fatalf("peek ok=%v %+v", ok, peek)
 	}
 	if _, ok := s.PeekTicket(ticket); !ok {
@@ -59,7 +59,7 @@ func TestTicketPeekRedeemOnce(t *testing.T) {
 	if err != nil || got.Username != "admin" || got.RunID != "run-1" || !IsSessionToken(token) {
 		t.Fatalf("exchange err=%v %+v", err, got)
 	}
-	if sess, ok := s.LookupSession(token); !ok || sess.NodeID != "grasp1" {
+	if sess, ok := s.LookupSession(token); !ok || sess.NodeID != "solo" {
 		t.Fatalf("session ok=%v %+v", ok, sess)
 	}
 	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, ErrTicketSpent) {
@@ -108,10 +108,10 @@ func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 func TestIssueRejectsIncompleteClaims(t *testing.T) {
 	s := newTestStore(t)
 	bad := []Claims{
-		{Kind: models.EmbedKindSession, RunID: "r", NodeID: "n", GraspOrigin: "http://g"},
-		{Kind: models.EmbedKindShare, RunID: "r", NodeID: "n", GraspOrigin: "http://g"},
+		{Kind: models.EmbedKindSolo, RunID: "r", NodeID: "n", GraspOrigin: "http://g"},
+		{Kind: "share", RunID: "r", NodeID: "n", GraspOrigin: "http://g"},
 		{Kind: "other", RunID: "r", NodeID: "n", Username: "u", GraspOrigin: "http://g"},
-		{Kind: models.EmbedKindSession, RunID: "r", NodeID: "n", Username: "u"},
+		{Kind: models.EmbedKindSolo, RunID: "r", NodeID: "n", Username: "u"},
 	}
 	for i, c := range bad {
 		if _, _, err := s.IssueTicket(c); err == nil {
@@ -126,32 +126,47 @@ func TestSessionLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(token, DrawerSessionPrefix) || !IsSessionToken(token) {
+	if !strings.HasPrefix(token, SessionPrefix) || !IsSessionToken(token) {
 		t.Fatalf("token shape %q", token)
 	}
 	c, ok := s.LookupSession(token)
-	if !ok || c.Username != "admin" || c.Kind != models.EmbedKindSession {
+	if !ok || c.Username != "admin" || c.Kind != models.EmbedKindSolo {
 		t.Fatalf("lookup ok=%v %+v", ok, c)
 	}
-	if _, ok := s.LookupSession(strings.TrimPrefix(token, DrawerSessionPrefix)); ok {
+	if _, ok := s.LookupSession(strings.TrimPrefix(token, SessionPrefix)); ok {
 		t.Fatal("unprefixed token accepted")
 	}
 }
 
-func TestShareSessionInvalidateByHash(t *testing.T) {
-	s := newTestStore(t)
-	token, _, err := s.CreateSession(Claims{
-		Kind: models.EmbedKindShare, RunID: "run-1", NodeID: "ap", ShareTokenHash: "h1",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c, ok := s.LookupSession(token); !ok || c.ShareTokenHash != "h1" {
-		t.Fatalf("lookup ok=%v %+v", ok, c)
-	}
-	s.InvalidateShare("h1")
-	if _, ok := s.LookupSession(token); ok {
-		t.Fatal("share session survived link invalidation")
+func TestPreUpgradePublicCredentialsCannotAuthorizeADrawer(t *testing.T) {
+	for _, kind := range []models.EmbedKind{"share", "app-preview", "session"} {
+		t.Run(string(kind), func(t *testing.T) {
+			s := newTestStore(t)
+			db := s.db.For(t.Context())
+			secret, err := newSecret()
+			if err != nil {
+				t.Fatal(err)
+			}
+			token := SessionPrefix + secret
+			expiry := time.Now().Add(time.Hour)
+			for _, row := range []any{
+				&sharestore.EmbedTicket{TicketHash: hashSecret(secret), Kind: kind, RunID: "run", NodeID: "solo", Username: "owner", ShareTokenHash: "old", GraspOrigin: "http://grasp.example", ExpiresAt: expiry},
+				&sharestore.EmbedSession{TokenHash: hashSecret(token), Kind: kind, RunID: "run", NodeID: "solo", Username: "owner", ShareTokenHash: "old", ExpiresAt: expiry},
+			} {
+				if err := db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c, ok := s.PeekTicket(secret); ok || c != nil {
+				t.Fatalf("old ticket visible: %v", c)
+			}
+			if _, issued, _, err := s.ExchangeTicket(secret); !errors.Is(err, ErrTicketSpent) || issued != "" {
+				t.Fatalf("old ticket redeemed: %v", err)
+			}
+			if c, ok := s.LookupSession(token); ok || c != nil {
+				t.Fatalf("old session granted: %v", c)
+			}
+		})
 	}
 }
 

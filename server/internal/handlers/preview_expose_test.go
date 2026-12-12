@@ -16,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 	"github.com/cocofhu/grasp/internal/router"
-	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gorilla/websocket"
 )
 
@@ -293,32 +292,6 @@ func TestSubdomainInboundWebSocketUpgrade(t *testing.T) {
 	_, got, err := conn.ReadMessage()
 	if err != nil || string(got) != "ping-hmr" {
 		t.Fatalf("ws echo got %q err=%v", string(got), err)
-	}
-}
-
-func TestPublicApprovalTicketWithSubdomainDirectURL(t *testing.T) {
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("X-Grasp-Upstream", "5173")
-		_, _ = io.WriteString(w, "ok")
-	}))
-	t.Cleanup(up.Close)
-
-	hn, key, _ := seedExposedSubdomainHarness(t, "https://preview-share.other.test", "", up.URL)
-	// Verify the active preview exposes a subdomain DirectURL so publicTicketPurpose
-	// recognizes it as direct-capable when approval sharing is used.
-	active, ok := hn.host.ActivePreview("run-sub", "app")
-	if !ok {
-		t.Fatal("active preview missing")
-	}
-	want := "https://" + key + ".preview-share.other.test/"
-	if active.DirectURL != want {
-		// Note: without a run graph node in DB, DirectPreview is false; verify via gateshare DTO contract.
-		t.Logf("DirectURL without run graph = %q (expected empty until run node has preview cap)", active.DirectURL)
-	}
-	// Confirm gateshare.PublicPreview carries the subdomain DirectURL cleanly.
-	pub := gateshare.PublicPreview{Port: 5173, Kind: "port", DirectURL: want}
-	if pub.DirectURL != want {
-		t.Fatalf("PublicPreview DirectURL = %q", pub.DirectURL)
 	}
 }
 
