@@ -21,7 +21,6 @@ test.describe('Reserved artifact friendly names (browser)', () => {
     await expect(header).toContainText('需求澄清')
     await expect(header).toContainText('clarified_requirement.json')
     await expect(header).toContainText('json')
-    await page.waitForTimeout(400)
     await page.screenshot({
       path: path.join(shotDir, '01-preview-clarified.png'),
       animations: 'disabled',
@@ -35,7 +34,6 @@ test.describe('Reserved artifact friendly names (browser)', () => {
     const header = page.getByTestId('artifact-preview-file-row')
     await expect(header).toContainText('notes.json')
     await expect(header).not.toContainText('需求澄清')
-    await page.waitForTimeout(300)
     await page.screenshot({
       path: path.join(shotDir, '02-preview-notes.png'),
       animations: 'disabled',
@@ -53,7 +51,6 @@ test.describe('Reserved artifact friendly names (browser)', () => {
     await search.fill('需求澄清')
     await expect(page.getByTitle('clarified_requirement.json')).toBeVisible()
     await expect(page.getByTitle('notes.json')).toBeHidden()
-    await page.waitForTimeout(300)
     await page.screenshot({
       path: path.join(shotDir, '03-list-search-friendly.png'),
       animations: 'disabled',
@@ -61,7 +58,6 @@ test.describe('Reserved artifact friendly names (browser)', () => {
     await search.fill('clarified_requirement')
     await expect(page.getByTitle('clarified_requirement.json')).toBeVisible()
     await expect(page.getByTitle('notes.json')).toBeHidden()
-    await page.waitForTimeout(300)
     await page.screenshot({
       path: path.join(shotDir, '04-list-search-technical.png'),
       animations: 'disabled',

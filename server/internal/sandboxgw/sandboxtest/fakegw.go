@@ -59,7 +59,9 @@ type FakeGateway struct {
 	FailStop   bool // POST /sandboxes/:id/stop returns 500
 	FailDelete bool // DELETE /sandboxes/:id returns 500 without removing its status
 
-	PausePending bool // stop and start return a confirmed pending pause
+	// PausePending makes stop and start return a confirmed pending pause. Use
+	// SetPausePending once requests may be in flight.
+	PausePending bool
 	// FailStartTimes makes the next N POST /sandboxes/:id/start calls return 500.
 	FailStartTimes int
 	// Driver is reported by GET /healthz (empty -> "docker").
@@ -145,6 +147,13 @@ func (fg *FakeGateway) SetStatus(id, status string) {
 		fg.recs[id] = r
 	}
 	r.status = status
+}
+
+// SetPausePending changes PausePending while requests may be in flight.
+func (fg *FakeGateway) SetPausePending(pending bool) {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	fg.PausePending = pending
 }
 
 // SetLabel sets a single label on an existing seeded sandbox (no-op if missing).
@@ -331,7 +340,10 @@ func (fg *FakeGateway) status(w http.ResponseWriter, id string) {
 }
 
 func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id string, action sandboxRoute) {
-	if fg.PausePending {
+	fg.mu.Lock()
+	pending := fg.PausePending
+	fg.mu.Unlock()
+	if pending {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"error_code":"pause_pending"}`))
