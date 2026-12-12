@@ -563,6 +563,37 @@ func TestFailedRecycleDropsTheQueueAndTellsTheClients(t *testing.T) {
 	}
 }
 
+func TestPromptAfterFailedAgeRecycleResumesNativeChat(t *testing.T) {
+	agent := &lifeAgent{transport: provider.LongLived}
+	b, first := lifeBridge(t, agent)
+	client := dialBridge(t, b)
+	b.mu.Lock()
+	b.sessOpened = time.Now().Add(-2 * defaultAgentMaxAge)
+	b.mu.Unlock()
+	agent.mu.Lock()
+	agent.failOpens = 1
+	agent.mu.Unlock()
+
+	if err := b.ChatWithLimits("during failed rebuild", "t1", "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	readFrame(t, client, func(frame map[string]any) bool { return frame["agentExited"] == true })
+	if err := b.ChatWithLimits("after recovery", "t2", "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	opens, sessions := awaitOpens(t, agent, 2)
+	if opens[1].ResumeSessionID != first.id || opens[1].Cwd != first.cwd {
+		t.Fatalf("replacement opens %q in %q, expected the original session and directory", opens[1].ResumeSessionID, opens[1].Cwd)
+	}
+	if got := awaitPrompt(t, sessions[1]); got != "after recovery" {
+		t.Fatalf("replacement executed %q", got)
+	}
+	if waiting, _, _ := b.PromptQueueInfo(); waiting != 0 {
+		t.Fatalf("%d prompts were queued after recovery, want zero", waiting)
+	}
+	close(sessions[1].release)
+}
+
 func TestUnchangedConfigKeepsTheAgent(t *testing.T) {
 	login := filepath.Join(t.TempDir(), "auth.json")
 	if err := os.WriteFile(login, []byte(`{"v":1}`), 0o600); err != nil {

@@ -292,7 +292,7 @@ func parseBundleAgents(raw []byte, names []string) (map[string]parsedBundleAgent
 		if name == "" {
 			continue
 		}
-		export, files, err := parseZipAgent(bytes.NewReader(raw), int64(len(raw)), "agents/"+name+"/", WorkspaceFileMaxBytes)
+		export, files, err := parseZipAgent(bytes.NewReader(raw), int64(len(raw)), "agents/"+name+"/", WorkspaceFileMaxBytes, nil)
 		if err != nil {
 			return nil, fmt.Errorf("Agent %q：%w", name, err)
 		}

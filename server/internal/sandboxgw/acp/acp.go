@@ -231,7 +231,7 @@ type ACPClient struct {
 	// steerWaits routes op:steer_ack to the Steer call waiting for it.
 	steerable  atomic.Bool
 	steerMu    sync.Mutex
-	steerWaits map[string]chan steerAck
+	steerWaits map[string]pendingSteer
 }
 
 // WithPollingTimers places reattach polling under the data-plane owner's lifecycle.
@@ -831,6 +831,7 @@ func (c *ACPClient) readLoop(conn *websocket.Conn, done chan struct{}, stop <-ch
 			return
 		}
 		c.observeBridgeFrame(message)
+		message = c.recordSteerAttachments(message)
 		c.readerMu.Lock()
 		readersDone := c.readersDone
 		reading := c.readers.Load() > 0

@@ -228,6 +228,7 @@ export interface operations {
             };
             400: components["responses"]["PreviewFeedbackInvalid"];
             401: components["responses"]["IdentitySessionUnauthorized"];
+            404: components["responses"]["PreviewFeedbackRunMissing"];
             500: components["responses"]["PreviewFeedbackWriteFailed"];
             503: components["responses"]["PreviewFeedbackUnavailable"];
         };

@@ -797,6 +797,12 @@ type PromptImage struct {
 	History bool `json:"history,omitempty"`
 }
 
+// SteerItem is a mid-turn user input and the metadata of its delivered images.
+type SteerItem struct {
+	Text        string        `json:"text"`
+	Attachments []PromptImage `json:"attachments,omitempty"`
+}
+
 // Sandbox is a tracked sandbox container. Purposes share this table:
 //   - "run":   per-run workflow node sandbox, recorded for its (short) lifetime
 //     so it shows in the sandbox UI; the runtime provider owns its lifecycle.
