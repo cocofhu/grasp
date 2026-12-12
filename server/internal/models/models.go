@@ -544,11 +544,8 @@ type ReactFormField struct {
 type ReactOption struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
-	// Recommended marks this option as the agent's suggested choice. For
-	// single-select (!AllowMultiple) at most one option should be recommended;
-	// for multi-select, one or more may be recommended. The UI highlights them
-	// and auto-select (auto_var) prefers all recommended options. When none are
-	// recommended, the first option is chosen as the fallback.
+	// Recommended marks an Agent suggestion. Single-choice questions can
+	// recommend one answer, and multiple-choice questions can recommend several.
 	Recommended bool `json:"recommended,omitempty"`
 	// DemoHtml is an optional self-contained HTML document (<!doctype html>…) for
 	// UI/layout visual decisions. Rendered in the clarify card iframe preview.
