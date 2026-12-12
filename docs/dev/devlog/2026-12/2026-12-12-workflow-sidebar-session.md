@@ -1,7 +1,7 @@
 # 2026-12-12 工作流的会话不计入个人任务列表
 
 - 日期：2026-12-12
-- 范围：web/src/components/run/RunWorkflowConversation.vue、web/e2e/workflow-solo-pane.spec.ts
+- 范围：web/src/components/run/RunWorkflowConversation.vue、web/e2e/workflow-solo-pane.spec.ts、server/internal/handlers/workflow_session_storage_test.go
 - 做了什么：工作流对话按运行绑定的会话 ID 清理个人会话列表中的同一条本地记录。保留运行导航项、其他个人会话和已打开的会话内容。没有调用删除接口。
 - 为什么：服务端 ListOwned 只返回个人会话。共用对话窗格收到会话快照时会更新本地个人列表，导致同一运行显示两个入口。只读成员也会看到多出的入口。跟踪列表里匹配的 ID，在换模型和再次载入时仍与服务端一致。
-- 如何验证：真实模型首页运行只有一个会话和一个容器，确认前截图却有两行。用工作流 Playwright 夹具同时提供一条运行和一条真实的个人会话，修复前发起人和只读成员都多看到一条。验证切换模型、打开详情与只读查看均只保留原有两个入口，同时覆盖登录抽屉取点。运行 gate、ci-docs 和 ci-web。
+- 如何验证：真实模型首页运行只有一个会话和一个容器，确认前截图却有两行。用工作流 Playwright 夹具同时提供一条运行和一条真实的个人会话，修复前发起人和只读成员都多看到一条。验证切换模型、打开详情与只读查看均只保留原有两个入口，同时覆盖登录抽屉取点。在工作流存储测试中核对侧栏实际调用的无过滤列表，保留已结束的个人会话，绑定的工作流会话在该列表和活跃列表中都不出现。运行 gate、ci-docs、ci-web 和 ci-server。

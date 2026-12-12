@@ -28,6 +28,7 @@ func TestWorkflowSessionStorage(t *testing.T) {
 		{ID: linkedSession, UserID: "admin", RunID: &workflowRun, Status: models.SoloStatusRunning},
 		{ID: "personal-a", UserID: "admin", Status: models.SoloStatusRunning},
 		{ID: "personal-b", UserID: "admin", Status: models.SoloStatusRunning},
+		{ID: "personal-closed", UserID: "admin", Status: models.SoloStatusClosed},
 	} {
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
@@ -37,7 +38,14 @@ func TestWorkflowSessionStorage(t *testing.T) {
 		t.Fatal("a second session was stored for the same run")
 	}
 
-	w := hn.do(http.MethodGet, "/api/solo/sessions?status=active", nil)
+	assertPersonalSessions(t, hn, "/api/solo/sessions?status=active", "personal-a", "personal-b")
+	// The sidebar loads active and historical entries in one request.
+	assertPersonalSessions(t, hn, "/api/solo/sessions", "personal-a", "personal-b", "personal-closed")
+}
+
+func assertPersonalSessions(t *testing.T, hn *harness, path string, want ...string) {
+	t.Helper()
+	w := hn.do(http.MethodGet, path, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("list: %d %s", w.Code, w.Body.String())
 	}
@@ -52,8 +60,8 @@ func TestWorkflowSessionStorage(t *testing.T) {
 		ids = append(ids, session.ID)
 	}
 	slices.Sort(ids)
-	if !slices.Equal(ids, []string{"personal-a", "personal-b"}) {
-		t.Fatalf("personal Solo list returned %v", ids)
+	if !slices.Equal(ids, want) {
+		t.Fatalf("%s returned %v, want %v", path, ids, want)
 	}
 }
 
