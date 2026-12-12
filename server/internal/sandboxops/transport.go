@@ -42,6 +42,7 @@ func CreateResident(ctx context.Context, mgr *sandbox.Manager, spec sandbox.Spec
 
 // ReconnectRequest uses the resident's frozen identity and currently applied Agent.
 type ReconnectRequest struct {
+	Workflow             bool
 	ID                   uint
 	Name, Password       string
 	Agent                LaunchAgent
@@ -51,6 +52,8 @@ type ReconnectRequest struct {
 	CredentialReferences func() map[string]string
 	WorkDir              func() string
 	SharedWorkDir        func() string
+	// Settings recomputes the launch settings.json overlay (Launcher.ConfigHomeSettings).
+	Settings func() (map[string]any, error)
 }
 
 // ReconnectResident restores configuration and connects to the existing workload.
@@ -67,32 +70,12 @@ func ReconnectResident(ctx context.Context, mgr *sandbox.Manager, in ReconnectRe
 	if in.Agent.ConfigRoot != "" {
 		sb.ConfigRoot = in.Agent.ConfigRoot
 	}
-	mcpVars := runtime.MergeEnvIntoTemplateVars(nil, envauth.StripSecretEnvKeys(in.Agent.Env))
-	if in.CredentialReferences != nil {
-		mcpVars = runtime.MergeEnvIntoTemplateVars(in.CredentialReferences(), mcpVars)
-	}
-	specs := FilterAgentMCP(ResolveAgentMCP(in.Agent.MCP, mcpVars))
-	specs = append(specs, in.PlatformMCP()...)
+	specs := in.ResolvedMCP()
 	language := in.Language()
 
 	if mgr != nil {
-		backend := runtime.NormalizeBackend(string(in.Agent.Backend))
-		deepSeekHarness := backend == clicatalog.BackendDeepSeekHarness
-		sharedWorkDir := ""
-		if deepSeekHarness {
-			sharedWorkDir = in.SharedWorkDir()
-		}
-		if home, err := sandbox.BuildConfigHome(sandbox.ConfigHomeSpec{
-			BaseWorkDirSrc:   sharedWorkDir,
-			WorkDirSrc:       in.WorkDir(),
-			Language:         language,
-			DeepSeekHarness:  deepSeekHarness,
-			IncludeGraspTool: HasGraspToolSpec(specs),
-			MCP:              specs,
-			OpenCode:         backend == clicatalog.BackendOpenCode,
-			Codex:            backend == clicatalog.BackendCodex,
-		}); err != nil {
-			if deepSeekHarness {
+		if home, err := in.BuildConfigHome(specs); err != nil {
+			if runtime.NormalizeBackend(string(in.Agent.Backend)) == clicatalog.BackendDeepSeekHarness {
 				return nil, nil, fmt.Errorf("reconnect: rebuild DeepSeek Harness config home: %w", err)
 			}
 			log.Warn().Err(err).Uint("sandbox", in.ID).Msg("reconnect: rebuild config home failed")
@@ -111,6 +94,28 @@ func ReconnectResident(ctx context.Context, mgr *sandbox.Manager, in ReconnectRe
 		return nil, nil, fmt.Errorf("reconnect acp: %w", err)
 	}
 	return sb, acp, nil
+}
+
+// ResolvedMCP returns the MCP servers a fresh launch of the same Agent exposes.
+func (in ReconnectRequest) ResolvedMCP() []sandbox.MCPServerSpec {
+	return residentMCP(in.Agent.MCP, in.Agent.Env, in.CredentialReferences, in.PlatformMCP())
+}
+
+// BuildConfigHome rebuilds the config home a fresh launch of the same Agent
+// writes. The caller removes the returned directory. An error leaves the live
+// config home untouched.
+func (in ReconnectRequest) BuildConfigHome(specs []sandbox.MCPServerSpec) (string, error) {
+	var settings map[string]any
+	if in.Settings != nil {
+		var err error
+		if settings, err = in.Settings(); err != nil {
+			return "", fmt.Errorf("resolve settings.json overlay: %w", err)
+		}
+	}
+	return buildResidentConfigHome(residentConfigHome{
+		Backend: in.Agent.Backend, WorkDir: in.WorkDir(), SharedWorkDir: in.SharedWorkDir(),
+		Language: in.Language(), MCP: specs, Settings: settings, Workflow: in.Workflow,
+	})
 }
 
 func HasGraspToolSpec(specs []sandbox.MCPServerSpec) bool {

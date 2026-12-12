@@ -24,6 +24,10 @@ All notable public-release changes are documented here.
 
 - Go 构建与沙箱工具链升级到 1.26.12，服务端、沙箱网关和沙箱运行时更新 `golang.org/x/net` 到 v0.64.0，修复 HTTP 与 MIME 相关安全问题。
 
+- 修复 Solo 沙箱首次启动与断线重连后配置不一致的问题。Solo 现在从一开始就加载平台的 grasp-tool 规则，包括切换模型组或编码工具后用 `get_history` 接续任务的说明，规则中不再提及仅工作流可用的 `node_complete`、`list_run_history` 和 `get_history_detail`。重连时重建的配置目录也会包含共享 Agent 目录中的规则和技能，并保留 CodeBuddy staging 的路由设置。
+
+- 会话工作流在重连或重建沙箱后仍使用启动时保存的运行变量，保留节点完成和运行历史工具说明。
+
 ## 5.1.0 — 2026-12-10
 
 - 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。

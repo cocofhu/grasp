@@ -1,0 +1,1 @@
+工作流执行历史继续使用 `list_run_history` / `get_history_detail`。

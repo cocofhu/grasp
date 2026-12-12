@@ -226,7 +226,7 @@ func (s *Service) ensureConnected(ctx context.Context, id uint) (*liveSandbox, *
 		return ls, row, nil
 	}
 	sb, acp, err := s.launcher.ReconnectResident(ctx, residentReconnectTarget{
-		ID: id, Name: row.Name, Password: row.Token, Profile: row.Profile, Agent: agent,
+		RunID: row.RunID, ID: id, Name: row.Name, Password: row.Token, Profile: row.Profile, Agent: agent,
 		NotRunning:  func() error { return errSandboxNotRunning(string(row.Status)) },
 		PlatformMCP: func() []sandbox.MCPServerSpec { return s.soloResident.platformMCP(row) },
 		Language:    func() lang.Tag { return s.soloLanguage(row) },
