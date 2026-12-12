@@ -3,6 +3,7 @@ package sessionexec
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
@@ -16,11 +17,10 @@ func invalidInput(err error) bool {
 	if !errors.As(err, &coded) {
 		return false
 	}
-	switch coded.Code {
-	case apperr.SkillRequired, apperr.SkillNotFound, apperr.CommandHasAttachments, apperr.CommandContextShared, apperr.ContentRequired:
-		return true
-	}
-	return false
+	return slices.Contains([]apperr.Code{
+		apperr.SkillRequired, apperr.SkillNotFound, apperr.CommandHasAttachments,
+		apperr.CommandContextShared, apperr.ContentRequired,
+	}, coded.Code)
 }
 
 func clearInput(turn *models.RunSessionTurn) {

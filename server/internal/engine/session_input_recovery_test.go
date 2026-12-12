@@ -147,11 +147,11 @@ func TestSessionRetiresPersistedInvalidInput(t *testing.T) {
 	}
 }
 
-func (s *sessionExecutionFixture) SubmittedID(_ context.Context, key string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (f *sessionExecutionFixture) SubmittedID(_ context.Context, key string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	id := "turn:" + key
-	if s.receipts[id] != nil {
+	if f.receipts[id] != nil {
 		return id, nil
 	}
 	return "", nil
