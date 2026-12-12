@@ -11,6 +11,7 @@ All notable public-release changes are documented here.
 
 - 更新服务端和沙箱镜像的 Node.js、Debian 运行依赖与 code-server，将 Trae CLI 升级到 2.x，并清除首次镜像扫描的临时例外。
 - Go 构建与沙箱工具链升级到 1.26.12，服务端、沙箱网关和沙箱运行时更新 `golang.org/x/net` 到 v0.64.0，修复 HTTP 与 MIME 相关安全问题。
+- 向不存在的 Run 提交预览反馈时返回 404，服务端在保存附件前校验 Run。
 
 - Solo 的 Agent 自动重建遇到临时故障后，下一次发送会尝试恢复原会话。
 

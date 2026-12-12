@@ -79,6 +79,11 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
+  PreviewFeedbackRunMissing:
+    description: The feedback run does not exist (run_not_found).
+    content:
+      application/json:
+        schema: {$ref: '#/components/schemas/ArtifactError'}
   PreviewFeedbackWriteFailed:
     description: Could not read attachments or persist the requested feedback change.
     content:

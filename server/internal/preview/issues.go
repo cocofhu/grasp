@@ -30,10 +30,12 @@ func NewIssues(db *gorm.DB, runs runapi.PreviewCatalog, blobs blob.Store) *Issue
 	return &Issues{db: db, runs: runs, blobs: blobs}
 }
 
-// Create persists a new open preview issue, attributing it to the run's
-// workflow (mirrors ArtifactService.Save's run lookup).
+// Create checks the run and attributes the feedback to its workflow before saving attachments.
 func (s *Issues) Create(runID, nodeID, body, selector string, port int, images []previewapi.IssueImage) (previewapi.Issue, error) {
-	workflowID, workflowName := s.runs.PreviewWorkflow(runID)
+	workflowID, workflowName, err := s.runs.PreviewWorkflow(runID)
+	if err != nil {
+		return previewapi.Issue{}, fmt.Errorf("look up preview feedback run: %w", err)
+	}
 	var attachments []models.PromptImage
 	if images != nil {
 		attachments = make([]models.PromptImage, len(images))
@@ -41,7 +43,7 @@ func (s *Issues) Create(runID, nodeID, body, selector string, port int, images [
 			attachments[i] = models.PromptImage(image)
 		}
 	}
-	attachments, err := blob.IngestPromptImages(context.Background(), s.blobs, attachments)
+	attachments, err = blob.IngestPromptImages(context.Background(), s.blobs, attachments)
 	if err != nil {
 		return previewapi.Issue{}, fmt.Errorf("ingest attachments: %w", err)
 	}

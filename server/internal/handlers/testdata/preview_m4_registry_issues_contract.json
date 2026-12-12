@@ -73,18 +73,13 @@
     }
   },
   "issue_run_missing": {
-    "status": 200,
+    "status": 404,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "body": "note",
-      "createdAt": "\u003cpersisted-request-time\u003e",
-      "id": "\u003cpersisted-preview-issue-id\u003e",
-      "nodeId": "node",
-      "runId": "missing",
-      "status": "open",
-      "workflowId": "",
-      "workflowName": ""
+      "code": "run_not_found",
+      "error": "run not found",
+      "message": "run not found"
     }
   },
   "issues_after_delete": {
