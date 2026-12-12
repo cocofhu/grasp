@@ -8,10 +8,9 @@ import (
 	"strings"
 	"time"
 
-	runtimeapi "github.com/cocofhu/grasp/internal/runtime/api"
+	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-
 	"github.com/cocofhu/grasp/internal/blob"
 	engineapi "github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/engine/internal/sessionexec"
@@ -21,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/nodereg"
 	nodeapi "github.com/cocofhu/grasp/internal/nodereg/api"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/rs/zerolog/log"
+	runtimeapi "github.com/cocofhu/grasp/internal/runtime/api"
 )
 
 var (

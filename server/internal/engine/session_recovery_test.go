@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	runmodule "github.com/cocofhu/grasp/internal/run"
-	"gorm.io/gorm"
 )
 
 func sessionRecoveryFixture(t *testing.T, interaction models.Interaction) (*gorm.DB, *models.Run, *sessionExecutionFixture) {

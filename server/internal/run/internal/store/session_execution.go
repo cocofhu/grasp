@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
 )
 
 // SessionExecution owns changes to a session-run cursor and its visit.

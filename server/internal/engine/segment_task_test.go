@@ -1,8 +1,9 @@
 package engine
 
 import (
-	"github.com/cocofhu/grasp/internal/models"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestTaskPreview(t *testing.T) {

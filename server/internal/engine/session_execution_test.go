@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	runmodule "github.com/cocofhu/grasp/internal/run"
-	"gorm.io/gorm"
 )
 
 type sessionExecutionFixture struct {

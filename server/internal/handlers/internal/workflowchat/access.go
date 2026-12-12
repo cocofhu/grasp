@@ -4,11 +4,12 @@ package workflowchat
 import (
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/gin-gonic/gin"
 )
 
 const accessKey = "workflow_session_access"

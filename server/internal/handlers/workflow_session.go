@@ -3,10 +3,11 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/gin-gonic/gin"
 )
 
 // WorkflowSoloAccess authorizes an authenticated request for a bound session.

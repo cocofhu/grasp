@@ -1,8 +1,9 @@
 package api
 
 import (
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/modelrouting"
 )
 
 func TestSessionConfigurationCatalogLimitsModelsAndHidesConnectionSecrets(t *testing.T) {

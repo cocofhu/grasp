@@ -8,8 +8,9 @@ import (
 	"os"
 	"strings"
 
-	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
+
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 )
 
 const (

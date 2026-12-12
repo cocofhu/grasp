@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 var ErrWorkflowTurnAccepted = errors.New("workflow turn has already been accepted")

@@ -5,12 +5,11 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	// wsWriter serializes writes on a websocket shared by the event loop and
-	// page-bridge frames sent from tool-call goroutines.
 )
 
 const wsWriteTimeout = 10 * time.Second
 
+// wsWriter serializes writes to the run event socket.
 type wsWriter struct {
 	mu   sync.Mutex
 	conn *websocket.Conn

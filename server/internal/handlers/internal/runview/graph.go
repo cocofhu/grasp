@@ -1,9 +1,10 @@
 package runview
 
 import (
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/models"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
-	"github.com/gin-gonic/gin"
 )
 
 // GraphNodes shapes a graph's nodes for the frontend canvas. Global

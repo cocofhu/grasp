@@ -4,10 +4,11 @@ import (
 	"errors"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox"
-	"gorm.io/gorm"
 )
 
 func TestWorkflowPreviewBindingUsesTheCurrentSessionSandbox(t *testing.T) {
