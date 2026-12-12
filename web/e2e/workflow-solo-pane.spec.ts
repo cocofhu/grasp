@@ -47,6 +47,13 @@ async function fixture(page: Page, canWrite: boolean) {
     edges: [{ id: 'next', source: 'clarify', target: 'implement' }],
     nodeRuns: {}, nodeExecutions: {}, artifacts: [], trace: [], vars: [],
   })
+  await page.route(url => url.pathname === '/api/solo/sessions', route => route.fulfill({ json: {
+    sessions: [{ ...session, id: 'personal', artifactRunId: 'solo-personal', title: 'Personal session' }], maxSandboxes: 8,
+  } }))
+  await page.route(url => url.pathname === '/api/runs', route => {
+    const items = new URL(route.request().url()).searchParams.get('status')?.includes('waiting_human') ? [run()] : []
+    return route.fulfill({ json: { items, total: items.length, page: 1, pageSize: 50, hasMore: false } })
+  })
   await page.route(url => url.pathname === runPath, route => route.fulfill({ json: run() }))
   await page.route(url => url.pathname === `${runPath}/nodes/clarify/reply`, async route => {
     expect(route.request().postDataJSON()).toMatchObject({ force: true, text: '' })
@@ -70,6 +77,13 @@ async function fixture(page: Page, canWrite: boolean) {
   return { session, catalog, confirmed: () => confirmed }
 }
 
+async function expectOnlyPersonalSoloRow(page: Page) {
+  const soloRows = page.locator('[data-testid="nav-pending-row"][data-kind="solo"]')
+  await expect(page.locator(`[data-testid="nav-pending-row"][data-key="${runId}"]`)).toBeVisible()
+  await expect(soloRows.filter({ hasText: 'Personal session' })).toBeVisible()
+  expect(await soloRows.count()).toBe(1)
+}
+
 test('a workflow uses the Solo pane in both run pages and confirms through its composer', async ({ page }, testInfo) => {
   const state = await fixture(page, true)
   await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
@@ -81,6 +95,7 @@ test('a workflow uses the Solo pane in both run pages and confirms through its c
   await model.click()
   await page.getByTestId('solo-model-option-workflow-secondary').click()
   await expect(model).toContainText('Secondary model')
+  await expectOnlyPersonalSoloRow(page)
   await page.screenshot({ path: testInfo.outputPath('workflow-solo-live.png') })
   await pane.getByTestId('workflow-session-confirm').click()
   await expect.poll(state.confirmed).toBe(true)
@@ -88,6 +103,7 @@ test('a workflow uses the Solo pane in both run pages and confirms through its c
   await expect(pane.getByTestId('solo-transcript')).toContainText('I have drafted the implementation plan.')
   await pane.getByRole('link', { name: 'Run details' }).click()
   await expect(page.getByTestId('run-detail-root').getByTestId('solo-transcript')).toContainText('Plan a workflow feature.')
+  await expectOnlyPersonalSoloRow(page)
 })
 
 test('a read-only member sees the same transcript and question without submitting', async ({ page }, testInfo) => {
@@ -97,6 +113,7 @@ test('a read-only member sees the same transcript and question without submittin
   await expect(pane.getByTestId('solo-transcript')).toContainText('Which scope should I use?')
   await expect(pane.getByText('Existing workspace')).toBeVisible()
   await expect(pane.getByTestId('solo-send')).toBeHidden()
+  await expectOnlyPersonalSoloRow(page)
   await expect(pane.getByTestId('workflow-session-confirm')).toHaveCount(0)
   await expect(pane.getByTestId('clarify-submit-choices')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('workflow-solo-reader.png') })
