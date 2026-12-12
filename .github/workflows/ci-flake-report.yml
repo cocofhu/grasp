@@ -2,7 +2,7 @@ name: ci-flake-report
 
 on:
   workflow_run:
-    workflows: [ci]
+    workflows: [ci, ci-server, ci-gateway, ci-sandbox, ci-web, ci-docs, ci-agent-e2e, e2e-restart, security, fuzz]
     types: [completed]
   schedule:
     - cron: "43 5 * * 1"
