@@ -31,8 +31,9 @@ type residentConfigHome struct {
 	SharedWorkDir string
 	Language      lang.Tag
 	MCP           []sandbox.MCPServerSpec
-	// Settings is the CodeBuddy settings.json overlay. It depends on the final
-	// launch environment, so a reconnect leaves the launched file in place.
+	// Settings is the CodeBuddy settings.json overlay derived from the launch
+	// environment. A reconnect must pass the same overlay: the rebuilt tree
+	// replaces the live settings.json.
 	Settings map[string]any
 }
 
@@ -43,13 +44,15 @@ func (h residentConfigHome) spec() sandbox.ConfigHomeSpec {
 		WorkDirSrc:       h.WorkDir,
 		Language:         h.Language,
 		IncludeGraspTool: HasGraspToolSpec(h.MCP),
-		// node_complete is workflow-only and is never listed in Solo.
-		OmitOutcomeRule: true,
-		MCP:             h.MCP,
-		OpenCode:        backend == modelrouting.BackendOpenCode,
-		Codex:           backend == modelrouting.BackendCodex,
-		DeepSeekHarness: backend == modelrouting.BackendDeepSeekHarness,
-		Settings:        h.Settings,
+		// node_complete and the run history tools are workflow-only and are
+		// never listed in Solo.
+		OmitOutcomeRule:         true,
+		OmitWorkflowHistoryRule: true,
+		MCP:                     h.MCP,
+		OpenCode:                backend == modelrouting.BackendOpenCode,
+		Codex:                   backend == modelrouting.BackendCodex,
+		DeepSeekHarness:         backend == modelrouting.BackendDeepSeekHarness,
+		Settings:                h.Settings,
 	}
 }
 

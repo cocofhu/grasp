@@ -51,6 +51,8 @@ type ReconnectRequest struct {
 	CredentialReferences func() map[string]string
 	WorkDir              func() string
 	SharedWorkDir        func() string
+	// Settings recomputes the launch settings.json overlay (Launcher.ConfigHomeSettings).
+	Settings func() (map[string]any, error)
 }
 
 // ReconnectResident restores configuration and connects to the existing workload.
@@ -99,11 +101,19 @@ func (in ReconnectRequest) ResolvedMCP() []sandbox.MCPServerSpec {
 }
 
 // BuildConfigHome rebuilds the config home a fresh launch of the same Agent
-// writes. The caller removes the returned directory.
+// writes. The caller removes the returned directory. An error leaves the live
+// config home untouched.
 func (in ReconnectRequest) BuildConfigHome(specs []sandbox.MCPServerSpec) (string, error) {
+	var settings map[string]any
+	if in.Settings != nil {
+		var err error
+		if settings, err = in.Settings(); err != nil {
+			return "", fmt.Errorf("resolve settings.json overlay: %w", err)
+		}
+	}
 	return buildResidentConfigHome(residentConfigHome{
 		Backend: in.Agent.Backend, WorkDir: in.WorkDir(), SharedWorkDir: in.SharedWorkDir(),
-		Language: in.Language(), MCP: specs,
+		Language: in.Language(), MCP: specs, Settings: settings,
 	})
 }
 

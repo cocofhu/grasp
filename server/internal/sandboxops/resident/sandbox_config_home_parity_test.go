@@ -1,6 +1,7 @@
 package resident
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -42,6 +45,53 @@ func TestReconnectRebuildsLaunchConfigHome(t *testing.T) {
 			assertSoloConfigHome(t, launched, want)
 		})
 	}
+}
+
+func TestReconnectKeepsCodeBuddyStagingSettings(t *testing.T) {
+	pinUmask(t)
+	s := newSandboxService(t, newTestDB(t), &dockerState{})
+	s.modelBinding = func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+		return modelrouting.Resolved{
+			Backend:      modelrouting.BackendCodeBuddy,
+			Binding:      modelrouting.Binding{Kind: modelrouting.BindingPlatform, ModelID: "fixture-model", ToolSettings: modelrouting.ToolSettings{Site: "public"}},
+			CredentialID: "codebuddy", Secret: "codebuddy-key",
+		}, nil
+	}
+	shared := agentcatalogtest.NewShared(t.TempDir())
+	if err := shared.Save(agentapi.SharedAgentConfig{Files: []agentapi.AgentFile{{Path: "settings.json", Content: `{"env":{"FEATURE":"shared"}}`}}}); err != nil {
+		t.Fatal(err)
+	}
+	s.SetSharedAgent(shared)
+	agent, ok := s.skills.Get("agentA")
+	if !ok {
+		t.Fatal("missing launch fixture agent")
+	}
+	agent.AcpBackend = modelrouting.BackendCodeBuddy
+	agent.Env = map[string]string{runtime.EnvCodeBuddyRegion: "staging"}
+	platform := []sandbox.MCPServerSpec{{Name: agentcatalog.GraspToolMCP, URL: "https://control.example/mcp/runs/fixture"}}
+
+	launched, rebuilt := launchAndReconnectConfigHomes(t, s, agent, platform, lang.ZH)
+	want, got := readSettingsJSON(t, launched), readSettingsJSON(t, rebuilt)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reconnect settings.json = %v, launch settings.json = %v", got, want)
+	}
+	env, _ := want["env"].(map[string]any)
+	if want["envRouteMode"] != "staging" || want["endpoint"] == nil || env["FEATURE"] != "shared" {
+		t.Fatalf("launch settings.json lost staging routing or shared values: %v", want)
+	}
+}
+
+func readSettingsJSON(t *testing.T, home string) map[string]any {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(home, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // launchAndReconnectConfigHomes builds the config home through the launch
@@ -87,8 +137,10 @@ func assertSoloConfigHome(t *testing.T, home string, files []launchSnapshotFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(rule), "node_complete") {
-		t.Fatal("Solo grasp-tool rule still requires the workflow-only node_complete")
+	for _, tool := range []string{"node_complete", "list_run_history", "get_history_detail"} {
+		if strings.Contains(string(rule), tool) {
+			t.Fatalf("Solo grasp-tool rule still names the workflow-only %s", tool)
+		}
 	}
 }
 

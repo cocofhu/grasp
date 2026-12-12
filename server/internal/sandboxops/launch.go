@@ -54,59 +54,30 @@ type Launcher struct {
 
 func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) {
 	agent := in.Agent
-	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
-	vars := runtime.MergeEnvIntoTemplateVars(nil, agentEnv)
 	specs := residentMCP(agent.MCP, agent.Env, p.CredentialReferences, in.PlatformMCP)
 
 	track := newEnvTracker()
-	env := map[string]string{}
-	for k, v := range p.Env {
-		if envauth.IsSecretEnvKey(k) {
-			log.Warn().Str("key", k).Msg("dropped secret key from platform sandbox.env; configure it in workspace credentials")
-			continue
-		}
-		env[k] = v
-	}
-	track.mark(env, envauth.EnvSourcePlatform)
-	for k, v := range agentEnv {
-		if strings.Contains(v, "GRASP_ARTIFACT") {
-			continue
-		}
-		env[k] = v
-	}
-	track.mark(env, envauth.EnvSourceAgent)
-	for k, v := range vars {
-		env[k] = v
-	}
-	track.mark(env, envauth.EnvSourceSystem)
-	creds := map[string]string{}
 	backend, err := runtime.ParseBackend(string(agent.Backend))
 	if err != nil {
 		return nil, err
 	}
-	runtime.ApplyCredentialBindings(env, creds, agent.CredentialBindings, p.SelectedCredential)
-	runtime.StripGitAuthorizationEnv(env, creds)
 	repos, repoCreds := runtime.CloneReposWithProjectAuth(in.Repos, nil, p.Project)
 	gitCredentials, err := runtime.ResolveRepoCredentials(repoCreds, p.GitCredential)
 	if err != nil {
 		return nil, err
 	}
-	track.mark(env, envauth.EnvSourceCredential)
-	if err := runtime.ApplyModelBinding(env, string(backend), agent.ModelBinding, p.ModelBinding); err != nil {
+	env, err := p.routeEnv(agent, backend, track)
+	if err != nil {
 		return nil, err
 	}
 	modelFingerprint := ModelBindingFingerprint(agent.Backend, agent.ModelBinding, env)
 	workDir := p.WorkDir(in.Profile)
 	sharedWorkDir := p.SharedWorkDir()
 	codexLogin := runtime.CodexLoginFileFromEnv(backend, env)
-	merged, err := runtime.PrepareBoundAuth(backend, env, workDir, sharedWorkDir)
+	env, err = p.boundEnv(agent, backend, env, workDir, sharedWorkDir, track)
 	if err != nil {
 		return nil, err
 	}
-	env = merged
-	track.mark(env, envauth.EnvSourceCredential)
-	runtime.ApplyPreviewEnv(env, agent.Capabilities)
-	track.mark(env, envauth.EnvSourceSystem)
 	home, err := buildResidentConfigHome(residentConfigHome{
 		Backend:       backend,
 		WorkDir:       workDir,
@@ -161,6 +132,74 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 		Spec: spec, MCP: specs, Backend: backend, ModelFingerprint: modelFingerprint,
 		CodexCredentialID: codexCredentialID, CodexVersion: codexVersion,
 	}, nil
+}
+
+// routeEnv builds the sandbox environment from the platform and Agent values,
+// credential bindings and the resolved model binding.
+func (p Launcher) routeEnv(agent LaunchAgent, backend modelrouting.Backend, track *envTracker) (map[string]string, error) {
+	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
+	env := map[string]string{}
+	for k, v := range p.Env {
+		if envauth.IsSecretEnvKey(k) {
+			log.Warn().Str("key", k).Msg("dropped secret key from platform sandbox.env; configure it in workspace credentials")
+			continue
+		}
+		env[k] = v
+	}
+	track.mark(env, envauth.EnvSourcePlatform)
+	for k, v := range agentEnv {
+		if strings.Contains(v, "GRASP_ARTIFACT") {
+			continue
+		}
+		env[k] = v
+	}
+	track.mark(env, envauth.EnvSourceAgent)
+	for k, v := range runtime.MergeEnvIntoTemplateVars(nil, agentEnv) {
+		env[k] = v
+	}
+	track.mark(env, envauth.EnvSourceSystem)
+	creds := map[string]string{}
+	runtime.ApplyCredentialBindings(env, creds, agent.CredentialBindings, p.SelectedCredential)
+	runtime.StripGitAuthorizationEnv(env, creds)
+	track.mark(env, envauth.EnvSourceCredential)
+	if err := runtime.ApplyModelBinding(env, string(backend), agent.ModelBinding, p.ModelBinding); err != nil {
+		return nil, err
+	}
+	return env, nil
+}
+
+// boundEnv merges the tool authorization and preview settings into env.
+func (p Launcher) boundEnv(agent LaunchAgent, backend modelrouting.Backend, env map[string]string, workDir, sharedWorkDir string, track *envTracker) (map[string]string, error) {
+	merged, err := runtime.PrepareBoundAuth(backend, env, workDir, sharedWorkDir)
+	if err != nil {
+		return nil, err
+	}
+	track.mark(merged, envauth.EnvSourceCredential)
+	runtime.ApplyPreviewEnv(merged, agent.Capabilities)
+	track.mark(merged, envauth.EnvSourceSystem)
+	return merged, nil
+}
+
+// ConfigHomeSettings recomputes the CodeBuddy settings.json overlay that
+// Prepare writes for the same Agent. Other tools have no overlay.
+func (p Launcher) ConfigHomeSettings(agent LaunchAgent, profile string) (map[string]any, error) {
+	backend, err := runtime.ParseBackend(string(agent.Backend))
+	if err != nil {
+		return nil, err
+	}
+	if backend != modelrouting.BackendCodeBuddy {
+		return map[string]any{}, nil
+	}
+	track := newEnvTracker()
+	env, err := p.routeEnv(agent, backend, track)
+	if err != nil {
+		return nil, err
+	}
+	env, err = p.boundEnv(agent, backend, env, p.WorkDir(profile), p.SharedWorkDir(), track)
+	if err != nil {
+		return nil, err
+	}
+	return runtime.CodeBuddySettingsForEnv(backend, env), nil
 }
 
 func applyInitialChatSettings(env map[string]string, in LaunchRequest) {
