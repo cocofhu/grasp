@@ -25,7 +25,7 @@ function graph() {
     ] as WFNode[],
     edges: [
       { id: 'e1', source: 'in', target: 'a' },
-      { id: 'e2', source: 'a', target: 'b', when: 'ok' },
+      { id: 'e2', source: 'a', target: 'b', kind: 'rollback', maxAttempts: 2 },
     ] as WFEdge[],
   }
 }
@@ -46,8 +46,16 @@ describe('canvas clipboard', () => {
     expect(na!.position).toEqual({ x: 200 + PASTE_OFFSET, y: PASTE_OFFSET })
     expect(nb!.config).toEqual({ agent_profile: 'y', prompt: '' })
     const copied = g.edges.at(-1)!
-    expect(copied).toMatchObject({ source: na!.id, target: nb!.id, when: 'ok' })
+    expect(copied).toMatchObject({ source: na!.id, target: nb!.id, kind: 'rollback', maxAttempts: 2 })
     expect(copied.id).not.toBe('e2')
+  })
+
+  it('rejects legacy clipboard contents without dropping conditions silently', () => {
+    const g = graph()
+    const payload = extractSubgraph(g, ['a', 'b'])
+    payload.edges[0]!.when = 'ok'
+    expect(pasteSubgraph(g, payload)).toEqual([])
+    expect(g).toEqual(graph())
   })
 
   it('moves the copy so its top-left lands on the paste point', () => {

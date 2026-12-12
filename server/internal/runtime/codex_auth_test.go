@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -168,67 +167,4 @@ func TestCodexRotationFailuresAreLoginRejections(t *testing.T) {
 
 func raw401() string {
 	return "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses"
-}
-
-func TestCodexSpecInstallsLoginFile(t *testing.T) {
-	root := writeAgent(t, "dev", `{"acpBackend":"codex"}`)
-	ws := filepath.Join(root, "dev", "workspace")
-	if err := os.MkdirAll(ws, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(ws, "settings.json"), []byte(`{}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	host := mcp.NewHost(newMemStore())
-	p := newBaseACPProvider(host, Options{
-		InstallationID: testInstallationID,
-		ProfilesRoot:   root,
-		ModelBinding:   testModelBinding,
-	}, modelrouting.BackendCodex).(*acpProvider)
-	req := NodeReq{
-		RunID: "run-codex-spec", NodeID: "n", WorkflowID: "wf", Token: "tkn",
-		NodeType: "agent", Caps: testPlainCaps,
-		Config: map[string]any{"agent_profile": "dev"},
-	}
-	sp, err := p.spec(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		p.unregisterCodexLogin(req)
-		removeHome(sp.ConfigHome)
-	})
-	body, err := os.ReadFile(filepath.Join(sp.ConfigHome, "auth.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(body), `"rt"`) || !strings.Contains(string(body), `"access_token": "at"`) || !strings.Contains(string(body), `"refresh_token": ""`) {
-		t.Fatalf("auth.json must be the sandbox copy without refresh token: %q", body)
-	}
-	if sp.ConfigRoot != CodexConfigRoot || sp.Env["CODEX_HOME"] != CodexConfigRoot {
-		t.Fatalf("root=%q CODEX_HOME=%q", sp.ConfigRoot, sp.Env["CODEX_HOME"])
-	}
-	for _, k := range []string{"OPENAI_API_KEY", envauth.EnvCodexAuthFile, "CODEX_API_KEY", "ACP_CODEX_API_KEY"} {
-		if _, ok := sp.Env[k]; ok {
-			t.Fatalf("sandbox env has %s", k)
-		}
-	}
-	info, err := os.Stat(filepath.Join(sp.ConfigHome, "auth.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("mode=%o", info.Mode().Perm())
-	}
-
-	missing := newBaseACPProvider(host, Options{
-		InstallationID: testInstallationID,
-		ProfilesRoot:   root,
-		ModelBinding: func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
-			return modelrouting.Resolved{}, errors.New("selected model credential is unavailable")
-		},
-	}, modelrouting.BackendCodex).(*acpProvider)
-	if _, err := missing.spec(req); err == nil || !strings.Contains(err.Error(), "selected model credential") {
-		t.Fatalf("missing file with settings.json: %v", err)
-	}
 }

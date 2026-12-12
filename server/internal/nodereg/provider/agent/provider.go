@@ -12,18 +12,5 @@ func New() api.Provider {
 }
 
 func execute(ctx context.Context, visit api.Visit) {
-	agent := visit.Agent
-	if !agent.HasCapabilities(ctx) {
-		agent.Missing(ctx)
-		return
-	}
-	if agent.IsClarify(ctx) {
-		agent.OpenClarify(ctx)
-		return
-	}
-	// Only a passing first run opens the review. All other outcomes continue
-	// through the engine's normal node completion path.
-	if agent.RunAutomatic(ctx) && agent.ReviewEnabled(ctx) && agent.JudgeForReview(ctx) {
-		agent.EnterReview(ctx)
-	}
+	visit.Agent(ctx)
 }

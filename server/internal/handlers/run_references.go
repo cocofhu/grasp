@@ -97,7 +97,7 @@ func (h *Handlers) firstClarifyAgent(g models.Graph) string {
 }
 
 // runReferenceScope is the scope of one run chat: the run's repositories and
-// the Agent of the node that answers (a gate's upstream producer).
+// the Agent of the node that answers.
 func (h *Handlers) runReferenceScope(user, runID, nodeID string) (refapi.Scope, bool) {
 	if h.Runs == nil {
 		return refapi.Scope{}, false
@@ -109,13 +109,6 @@ func (h *Handlers) runReferenceScope(user, runID, nodeID string) (refapi.Scope, 
 	node := run.Graph.FindNode(nodeID)
 	if node == nil {
 		return refapi.Scope{}, false
-	}
-	if node.Type == models.NodeTypeHumanGate && h.Eng != nil {
-		if producerID, _ := h.Eng.GateReactInfo(runID, nodeID); producerID != "" {
-			if p := run.Graph.FindNode(producerID); p != nil {
-				node = p
-			}
-		}
 	}
 	return solosession.ReferenceScope(user, models.AgentProfile(node.Config), run.Repos), true
 }

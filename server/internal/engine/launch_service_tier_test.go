@@ -10,7 +10,7 @@ import (
 
 func TestTierOnlyLaunchUsesPrimaryAndCarriesSpeedToVisit(t *testing.T) {
 	graph := launchModelGraph()
-	eng, db, _ := setupEngineGraphP(t, graph)
+	eng, db := setupEngineGraph(t, graph)
 	seedLaunchModels(t, db)
 	if err := db.Save(&modelconfigtest.Configuration{ID: "group", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "login", ModelID: "gpt-6.2-sol"}}).Error; err != nil {
 		t.Fatal(err)
@@ -23,10 +23,15 @@ func TestTierOnlyLaunchUsesPrimaryAndCarriesSpeedToVisit(t *testing.T) {
 	if err != nil || choice.ServiceTier != "fast" || choice.ModelID != "" || choice.ConfigurationID != "group" || choice.ReasoningEffort != "" {
 		t.Fatalf("tier-only launch changed model or effort: %+v %v", choice, err)
 	}
-	run := models.Run{Graph: graph, LaunchModelSet: choice.Set, LaunchConfigurationID: choice.ConfigurationID, LaunchModelID: choice.ModelID, LaunchServiceTier: choice.ServiceTier}
-	conv := models.ReactConversation{}
-	eng.applyVisitLaunchModel(&conv, &run, graph.FindNode("predev"), 1, nil)
-	if !conv.CurrentModelSet || conv.CurrentServiceTier != "fast" || conv.CurrentModelID != "" || conv.CurrentReasoningEffort != "" {
-		t.Fatalf("opening visit lost independent speed selection: %+v", conv)
+	run, err := eng.StartRunWithFirstMessage("wf", nil, "manual", "", nil, nil, "", nil, choice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRunStatus(t, db, run.ID, string(models.RunStatusWaitingHuman))
+	f := eng.Sessions.(*sessionExecutionFixture)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.opens) != 1 || f.opens[0].ServiceTier != "fast" || f.opens[0].ModelID != "" || f.opens[0].ReasoningEffort != "" {
+		t.Fatalf("opening session lost independent speed selection: %+v", f.opens)
 	}
 }

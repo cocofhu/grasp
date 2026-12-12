@@ -12,6 +12,7 @@ Coordinate pending chat turns, steering, cancellation, and reconnectable event s
 
 <!-- BEGIN GENERATED: owned tables -->
 - `ChatPendingTurn`
+- `WorkflowTurn`
 <!-- END GENERATED: owned tables -->
 
 ## Public API

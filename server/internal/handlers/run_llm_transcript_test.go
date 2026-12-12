@@ -7,51 +7,11 @@ import (
 	"testing"
 	"time"
 
-	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
-
-	preview "github.com/cocofhu/grasp/internal/preview"
-
-	"github.com/cocofhu/grasp/internal/workflow"
-
-	"github.com/cocofhu/grasp/internal/engine"
-	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
-
-type inflightProvider struct{ fakeProvider }
-
-func (inflightProvider) InflightPrompts(runID string) map[string]runtime.InflightPrompt {
-	if runID != "run-tr" {
-		return nil
-	}
-	return map[string]runtime.InflightPrompt{"n2": {Prompt: "still asking", At: "2026-10-01T00:00:10Z"}}
-}
-
-func (inflightProvider) RecentTurns(runID string) map[string][]models.AcpEvent {
-	if runID != "run-tr" {
-		return nil
-	}
-	return map[string][]models.AcpEvent{"n2": {
-		{Kind: models.AcpKindPrompt, Text: "first ask", At: "2026-10-01T00:00:06Z"},
-		{Kind: "message", Text: "first answer"},
-		{Kind: models.AcpKindTurnEnd, At: "2026-10-01T00:00:08Z"},
-	}}
-}
 
 func TestRunLlmTranscriptOrdersByStartAndReturnsFullPrompts(t *testing.T) {
 	h := newHarness(t)
-	old := h.h.Eng
-	eng := engine.New(h.db, inflightProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
-	eng.Start()
-	h.h.Eng = eng
-	t.Cleanup(func() {
-		eng.Close()
-		h.h.Eng = old
-	})
-
 	long := strings.Repeat("问", 400)
 	t0 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	t1 := t0.Add(5 * time.Second)
@@ -72,7 +32,6 @@ func TestRunLlmTranscriptOrdersByStartAndReturnsFullPrompts(t *testing.T) {
 			Events []models.AcpEvent  `json:"events"`
 			Usage  *models.TokenUsage `json:"usage"`
 		} `json:"executions"`
-		Inflight map[string]runtime.InflightPrompt `json:"inflight"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
@@ -86,13 +45,6 @@ func TestRunLlmTranscriptOrdersByStartAndReturnsFullPrompts(t *testing.T) {
 	if body.Executions[0].Usage == nil || body.Executions[0].Usage.InputTokens != 10 {
 		t.Fatalf("usage missing: %+v", body.Executions[0].Usage)
 	}
-	if body.Inflight["n2"].Prompt != "still asking" {
-		t.Fatalf("inflight missing: %+v", body.Inflight)
-	}
-	if ev := body.Executions[1].Events; len(ev) != 3 || ev[0].Text != "first ask" {
-		t.Fatalf("running execution should include unpersisted finished turns: %+v", ev)
-	}
-
 	// Run detail and node events only carry a preview.
 	for _, path := range []string{"/api/runs/run-tr", "/api/runs/run-tr/nodes/n1/events"} {
 		w = h.do(http.MethodGet, path, nil)

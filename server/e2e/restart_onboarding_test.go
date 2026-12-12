@@ -128,7 +128,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	want := []string{
 		"POST /api/workspace/credentials", "POST /api/workspace/model-connections",
 		"POST /api/workspace/model-configurations", "POST /api/workspace/bootstrap-onboarding",
-		"GET /api/agents/Implement", "PUT /api/agents/Implement",
+		"GET /api/agents/Implement",
 	}
 	var actual []string
 	for i, request := range seen {
@@ -184,8 +184,8 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		if err != nil || bytes.Contains(encoded, []byte(secret)) {
 			t.Fatal("saved model, Agent or resolved JSON exposed the model secret")
 		}
-		if name == "Implement" && (agent.Capabilities == nil || agent.Capabilities.Review) {
-			t.Fatal("restart fixture did not disable the implement review gate")
+		if name == "Implement" && (agent.Capabilities == nil || agent.Capabilities.Interaction != "auto") {
+			t.Fatal("Implement is not an automatic agent")
 		}
 	}
 	if len(workflows.List()) != 1 {

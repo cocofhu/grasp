@@ -10,7 +10,6 @@
   "deps": [
     "agentcatalog",
     "artifact",
-    "chatcmd",
     "mcp",
     "modelconfig",
     "run",
@@ -19,7 +18,6 @@
     "solo",
     "soloflow",
     "tokenledger",
-    "visitmodel",
     "workspace",
     "workspacechanges"
   ]

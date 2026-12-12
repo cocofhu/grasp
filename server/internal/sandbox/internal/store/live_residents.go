@@ -7,15 +7,6 @@ import (
 	"gorm.io/gorm"
 )
 
-func (s *Records) RetiringByName(name string) (*sandboxrecord.Resident, error) {
-	var row models.Sandbox
-	if err := s.connection().Where("name = ?", name).Take(&row).Error; err != nil {
-		return nil, err
-	}
-	resident := sandboxrecord.Resident(row)
-	return &resident, nil
-}
-
 func (s *Records) RunningResidents() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("status = ?", models.SandboxStatusRunning))
 }

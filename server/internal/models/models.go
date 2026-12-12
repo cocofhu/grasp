@@ -44,6 +44,14 @@ type Workspace struct {
 
 type WorkflowDefaults = workflowgraph.WorkflowDefaults
 
+// RunExecutionVersion selects the executor that owns an individual run.
+type RunExecutionVersion uint8
+
+const (
+	RunExecutionLegacy  RunExecutionVersion = 0
+	RunExecutionSession RunExecutionVersion = 1
+)
+
 // Run is one workflow execution (FSM instance).
 type Run struct {
 	ID              string         `gorm:"primaryKey" json:"id"`
@@ -54,6 +62,13 @@ type Run struct {
 	Trigger         string         `json:"trigger"`
 	Inputs          map[string]any `gorm:"serializer:filejson" json:"inputs"`
 	Tags            []string       `gorm:"serializer:json" json:"tags"`
+	// SessionID is the primary session used by the session executor. Legacy
+	// runs have no session association.
+	SessionID string `gorm:"size:191" json:"-"`
+	// ExecutionVersion is chosen at admission and persists across restarts.
+	ExecutionVersion RunExecutionVersion `gorm:"not null;default:0" json:"-"`
+	// SessionFlow is the dispatch cursor and durable turn outbox of a session run.
+	SessionFlow *RunSessionFlow `gorm:"serializer:json" json:"-"`
 	// Priority is the admission weight: high=3, normal=2, low=1 (default 2).
 	// API/frontend expose string labels; claim sorts by Priority DESC then
 	// remaining-human_gate then FIFO (see engine.claimNextQueued). List UI order
@@ -303,18 +318,19 @@ type RunVariable struct {
 
 // Artifact is a platform-stored run product written via the grasp-tool MCP.
 type Artifact struct {
-	ID           string       `gorm:"primaryKey" json:"id"`
-	RunID        string       `gorm:"index" json:"runId"`
-	NodeID       string       `json:"nodeId"`
-	WorkflowID   string       `gorm:"index" json:"workflowId"`
-	WorkflowName string       `json:"workflowName"`
-	Name         string       `json:"name"`
-	Kind         ArtifactKind `json:"kind"`
-	SizeBytes    int          `json:"sizeBytes"`
-	Content      string       `gorm:"serializer:filetext" json:"-"`
-	MimeType     string       `json:"mimeType,omitempty"`
-	SHA256       string       `json:"sha256,omitempty"`
-	SessionID    string       `gorm:"index;size:191" json:"sessionId,omitempty"`
+	ID             string       `gorm:"primaryKey" json:"id"`
+	RunID          string       `gorm:"index" json:"runId"`
+	NodeID         string       `json:"nodeId"`
+	WorkflowID     string       `gorm:"index" json:"workflowId"`
+	WorkflowName   string       `json:"workflowName"`
+	Name           string       `json:"name"`
+	Kind           ArtifactKind `json:"kind"`
+	SizeBytes      int          `json:"sizeBytes"`
+	Content        string       `gorm:"serializer:filetext" json:"-"`
+	MimeType       string       `json:"mimeType,omitempty"`
+	SHA256         string       `json:"sha256,omitempty"`
+	SessionID      string       `gorm:"index;size:191" json:"sessionId,omitempty"`
+	WorkflowTurnID string       `gorm:"index;size:191" json:"-"`
 	// Imported files are private to authenticated users. Existing run-wide
 	// public shares must never gain arbitrary sandbox files implicitly.
 	PrivateFile bool      `json:"-"`
@@ -332,9 +348,10 @@ type Artifact struct {
 // ArtifactVersion is a superseded Artifact.Content snapshot. One row per
 // same-name overwrite; the live Artifact row is always the highest revision.
 type ArtifactVersion struct {
-	ID         uint   `gorm:"primaryKey" json:"-"`
-	ArtifactID string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
-	RunID      string `gorm:"index" json:"runId"`
+	ID             uint   `gorm:"primaryKey" json:"-"`
+	ArtifactID     string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
+	RunID          string `gorm:"index" json:"runId"`
+	WorkflowTurnID string `gorm:"index;size:191" json:"-"`
 	// NodeID is the node that wrote THIS version, not the one that replaced it.
 	NodeID    string       `json:"nodeId"`
 	Revision  int          `gorm:"index:idx_artver_art_rev,priority:2" json:"revision"`
@@ -490,9 +507,6 @@ type ReactMessage struct {
 	// References are the @ contexts (Solo sessions, GitHub issues / PRs) the
 	// human attached to this turn, pinned when the turn began.
 	References []MessageReference `json:"references,omitempty"`
-	// Live marks a human turn produced by a Live variant request; the chat
-	// renders a Live card for it (state comes from the LiveSession row).
-	Live *LiveRef `json:"live,omitempty"`
 	// Events is the aggregated ACP timeline (thinking, tool calls, messages)
 	// behind this turn when the platform has it. Today only the opening turn
 	// of a takeover conversation carries it: the interrupted auto phase's
@@ -955,6 +969,7 @@ func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables,
 		liveSession,
 	}, ledgerTables, projectTables, soloTables, []any{
 		&ChatPendingTurn{},
+		&WorkflowTurn{},
 	}, sshKeyTables)
 }
 
@@ -966,24 +981,3 @@ const DefaultWorkspaceName = "工作区"
 
 // IsManual reports whether this visit was taken over by the user.
 func (s StateRun) IsManual() bool { return s.Mode == NodeModeManual }
-
-// ManualVisitLive reports whether sr is a live taken-over visit: manual, the
-// node's latest iteration, and still running (unwinding) or waiting_human.
-// Such a visit is driven through the review path (see ManualReviewCaps).
-func ManualVisitLive(sr StateRun, latestIter int) bool {
-	return sr.IsManual() && sr.Iteration == latestIter && sr.Status.IsActive()
-}
-
-// ManualReviewCaps is the effective capability view of a live taken-over
-// visit: a clone with Review=true, so every reader (engine, MCP host, share
-// links, embed) treats the session exactly like a post-run review. It never
-// mutates caps and returns caps unchanged for nil / clarify / already-review.
-// The clone must never be persisted into a run graph.
-func ManualReviewCaps(caps *AgentCapabilities) *AgentCapabilities {
-	if caps == nil || caps.Clarify() || caps.Review {
-		return caps
-	}
-	clone := *caps
-	clone.Review = true
-	return &clone
-}

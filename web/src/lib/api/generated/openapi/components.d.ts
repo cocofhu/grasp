@@ -6,178 +6,6 @@
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        EngineNodeDialogue: {
-            /** @enum {string} */
-            type: "dialogue";
-            runId: string;
-            nodeId: string;
-            iteration: number;
-            /** @enum {string} */
-            kind?: "clarify" | "review";
-            /** Format: int64 */
-            epoch: number;
-            /** Format: int64 */
-            seq: number;
-            /** @enum {string} */
-            mode: "full";
-            rows: components["schemas"]["EngineNodeDialogueRow"][];
-            turns: components["schemas"]["EngineNodeDialogueTurn"][];
-            orphan?: {
-                runningOpId: string;
-                desynced: boolean;
-            };
-            busy: boolean;
-            steerable: boolean;
-            steerPending?: boolean;
-            done: boolean;
-            observe?: boolean;
-        };
-        EngineNodeDialogueRow: {
-            id: string;
-            /** @enum {string} */
-            phase: "running" | "orphan" | "sealed";
-            /** Format: int64 */
-            rev: number;
-            /** @enum {string} */
-            role: "human" | "agent";
-            text: string;
-            /** @description A timestamp when recorded. Historical rows may carry an empty string. */
-            at: string;
-            thought?: string;
-            streaming?: boolean;
-            turnId?: string;
-            clientMessageId?: string;
-            contextCommand?: string;
-            outcome?: components["schemas"]["EngineNodeReplyOutcome"];
-            /** @enum {string} */
-            failureKind?: "clarify_open_failed" | "clarify_reply_failed" | "clarify_session_lost" | "review_edit_failed" | "interrupted";
-            error?: string;
-            execution?: components["schemas"]["EngineNodeDialogueExecution"];
-            usage?: components["schemas"]["EngineNodeDialogueUsage"];
-            usageByModel?: {
-                [key: string]: components["schemas"]["ModelTokenUsage"];
-            };
-            /** Format: int64 */
-            durationMs?: number;
-            files?: {
-                artifactId: string;
-                revision: number;
-                name: string;
-                kind: string;
-                mimeType?: string;
-                sizeBytes: number;
-                caption?: string;
-            }[];
-            images?: components["schemas"]["SharePromptImage"][];
-            previewShared?: boolean;
-            questions?: {
-                id: string;
-                prompt: string;
-                allowMultiple?: boolean;
-                options: {
-                    id: string;
-                    label: string;
-                    recommended?: boolean;
-                    demoHtml?: string;
-                }[];
-            }[];
-            forms?: {
-                title?: string;
-                fields: {
-                    name: string;
-                    label: string;
-                    /** @enum {string} */
-                    type?: "text" | "url";
-                    placeholder?: string;
-                    value?: string;
-                    required?: boolean;
-                    why?: string;
-                }[] | null;
-            }[];
-            annotations?: components["schemas"]["EngineNodeAnnotation"][];
-            references?: components["schemas"]["EngineNodeSavedReference"][];
-            live?: {
-                sid: string;
-                op: components["schemas"]["EngineNodeLiveOperation"];
-                variant?: number;
-                prompt?: string;
-                generated?: boolean;
-            };
-            /** @description Historical activity carried by the opening row of a takeover dialogue when available. */
-            events?: {
-                [key: string]: unknown;
-            }[];
-            /** Format: date-time */
-            startedAt?: string;
-            /** Format: date-time */
-            endedAt?: string;
-            gateNodeId?: string;
-            narration?: string;
-            interrupted?: boolean;
-            handoff?: boolean;
-            opId?: string;
-            tools?: {
-                title: string;
-                status?: components["schemas"]["EngineNodeToolStatus"];
-            }[];
-            parts?: {
-                /** @enum {string} */
-                kind: "thought" | "message" | "tool" | "steer";
-                text?: string;
-                imageURLs?: string[];
-                title?: string;
-                status?: components["schemas"]["EngineNodeToolStatus"];
-                summary?: string;
-                input?: string;
-                output?: string;
-                /** Format: int64 */
-                durationMs?: number;
-            }[];
-        };
-        EngineNodeDialogueTurn: {
-            turnId: string;
-            /** @enum {string} */
-            phase: "queued" | "running" | "orphan" | "ended";
-            position?: number;
-            clientMessageId?: string;
-            outcome?: components["schemas"]["EngineNodeReplyOutcome"];
-            error?: string;
-            code?: string;
-            autoRetryOnResume?: boolean;
-            runningOpId?: string;
-            item?: {
-                id: string;
-                text: string;
-                clientMessageId?: string;
-                images: components["schemas"]["SharePromptImage"][];
-                annotations: components["schemas"]["EngineNodeAnnotation"][];
-                references?: components["schemas"]["EngineNodeSavedReference"][];
-            };
-        };
-        EngineNodeDialogueExecution: {
-            agentName: string;
-            backend: string;
-            configurationId?: string;
-            modelId?: string;
-            reasoningEffort?: string;
-            serviceTier?: string;
-            /** Format: date-time */
-            startedAt: string;
-        };
-        EngineNodeDialogueUsage: {
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-        };
-        /** @enum {string} */
-        EngineNodeReplyOutcome: "ok" | "empty" | "failed" | "interrupted" | "dropped";
-        /** @enum {string} */
-        EngineNodeToolStatus: "pending" | "in_progress" | "completed" | "failed" | "cancelled" | "running";
         EngineNodeAnnotation: {
             jsonPath?: string;
             selector?: string;
@@ -192,22 +20,6 @@ export interface components {
         };
         /** @enum {string} */
         EngineNodeReferenceKind: "solo" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
-        EngineNodeSavedReference: {
-            id: string;
-            kind: components["schemas"]["EngineNodeReferenceKind"];
-            target: string;
-            title: string;
-            url?: string;
-            anchor?: string;
-            messages?: number;
-            /** @enum {string} */
-            state?: "open" | "closed" | "merged";
-            /** @enum {string} */
-            access?: "ok" | "denied" | "unchecked";
-            error?: string;
-            /** Format: date-time */
-            createdAt: string;
-        };
         EngineNodeReplyInput: {
             text?: string;
             images?: {
@@ -222,8 +34,6 @@ export interface components {
             annotations?: components["schemas"]["EngineNodeAnnotation"][];
             /** @description Confirms the dialogue and continues the workflow. */
             force?: boolean;
-            /** @description Retries the previous clarification turn without adding a new human row. */
-            retryLast?: boolean;
             /** @description Stops an orphan sandbox turn before a forced confirmation. */
             abortRunning?: boolean;
             /** @description Empty or a client-generated UUID. */
@@ -234,85 +44,10 @@ export interface components {
                 /** @description Zero or omitted selects the latest revision of an artifact. */
                 revision?: number;
             }[];
-            live?: components["schemas"]["EngineNodeLiveRequest"];
-            /** @description The current Live variant referred to by an ordinary message. */
-            liveCtx?: {
-                sid?: string;
-                current?: number;
-                params?: {
-                    [key: string]: unknown;
-                };
-            } | null;
         };
-        /** @enum {string} */
-        EngineNodeLiveOperation: "generate" | "insert" | "steer" | "refine" | "accept" | "discard" | "mount_failed";
-        EngineNodeLiveRequest: {
-            op: components["schemas"]["EngineNodeLiveOperation"];
-            sid: string;
-            /** @enum {string} */
-            scope?: "" | "page";
-            action?: string;
-            prompt?: string;
-            count?: number;
-            element?: {
-                selector?: string;
-                tagName?: string;
-                id?: string;
-                classes?: string[];
-                text?: string;
-                outerHTML?: string;
-                styles?: {
-                    [key: string]: string;
-                };
-            } | null;
-            url?: string;
-            /** @enum {string} */
-            position?: "" | "before" | "after";
-            variant?: number;
-            params?: {
-                [key: string]: unknown;
-            };
-            notes?: string[];
-            marks?: {
-                /** @enum {string} */
-                kind?: "draw" | "note";
-                points?: {
-                    /** Format: double */
-                    x: number;
-                    /** Format: double */
-                    y: number;
-                }[];
-                text?: string;
-                targets?: {
-                    selector?: string;
-                    text?: string;
-                }[];
-            }[];
-            error?: string;
-            auto?: boolean;
-            replace?: boolean;
-        } | null;
         EngineNodeTurnAcknowledged: {
             /** @enum {string} */
             status: "ok";
-            /** @description The upstream node when cancelling an approval gate's review. */
-            producerNodeId?: string;
-        };
-        EngineNodeReplyResult: components["schemas"]["EngineNodeTurnAcknowledged"] | {
-            /** @enum {string} */
-            status: "accepted";
-            /** @description Queued turns after the request. Zero is present when a turn is active. */
-            waiting: number;
-            /** @description The upstream node for an approval gate's review. */
-            producerNodeId?: string;
-        } | {
-            /** @enum {string} */
-            status: "accepted";
-            live: components["schemas"]["PreviewLiveSession"] & {
-                runId: string;
-                nodeId: string;
-                mountAutoReported?: boolean;
-            };
         };
         EngineNodeReplyConflict: components["schemas"]["ArtifactError"] & {
             runningOpId?: string;
@@ -324,27 +59,6 @@ export interface components {
                 text?: string;
                 attachments?: components["schemas"]["SharePromptImage"][];
                 annotations?: components["schemas"]["EngineNodeAnnotation"][];
-            };
-        };
-        EngineNodeTakeoverResult: {
-            /** @enum {string} */
-            status: "taken_over" | "already_manual";
-            runId: string;
-            nodeId: string;
-            iteration: number;
-            /** @enum {string} */
-            mode: "manual";
-            /** @enum {string} */
-            state: "stopping" | "waiting_human";
-        };
-        EngineNodeTakeoverConflict: components["schemas"]["ArtifactError"] & {
-            current: {
-                /** @enum {string} */
-                runStatus: "" | "queued" | "running" | "waiting_human" | "completed" | "failed" | "cancelled";
-                nodeId?: string;
-                iteration?: number;
-                /** @enum {string} */
-                mode?: "auto" | "manual";
             };
         };
         EngineNodeUnavailable: components["schemas"]["ArtifactError"] & {
@@ -449,347 +163,6 @@ export interface components {
             /** Format: double */
             cacheWrite?: number | null;
         } | null;
-        InboxPendingPage: {
-            items: (components["schemas"]["InboxPendingGate"] | components["schemas"]["InboxPendingClarify"])[];
-            total: number;
-            page: number;
-            pageSize: number;
-            hasMore: boolean;
-        };
-        InboxPendingItem: {
-            runId: string;
-            nodeId: string;
-            iteration: number;
-            workflowId: string;
-            workflowName: string;
-            runTitle?: string;
-            /** Format: date-time */
-            requestedAt: string;
-            tags: string[];
-            shareLink?: components["schemas"]["InboxShareLink"];
-        };
-        InboxPendingGate: components["schemas"]["InboxPendingItem"] & {
-            /** @enum {string} */
-            type: "gate";
-            title: string;
-            bodyMd: string;
-            actions: components["schemas"]["InboxGateAction"][] | null;
-            form: components["schemas"]["InboxGateField"][] | null;
-            upstreamNodeId?: string;
-            upstreamIteration?: number;
-            nodeType?: string;
-        };
-        InboxPendingClarify: components["schemas"]["InboxPendingItem"] & {
-            /** @enum {string} */
-            type: "clarify";
-            /** @enum {string} */
-            kind: "clarify" | "review";
-            /**
-             * @description Omitted for a parked, idle conversation.
-             * @enum {string}
-             */
-            state?: "starting" | "replying";
-            label: string;
-            done: boolean;
-            takeover?: boolean;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        /** @description Share status for the Inbox badge. */
-        InboxShareLink: {
-            state: string;
-            ttlTier?: string;
-            permissionPreset?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-            /** Format: int64 */
-            remainingSec?: number;
-            /** Format: date-time */
-            usedAt?: string;
-            /** Format: date-time */
-            revokedAt?: string;
-            canCreate: boolean;
-            canManage: boolean;
-            hasPass: boolean;
-            hasFail: boolean;
-        };
-        InboxGateAction: {
-            id: string;
-            label: string;
-            requireForm?: boolean;
-        };
-        InboxGateField: {
-            key: string;
-            label: string;
-            required?: boolean;
-        };
-        InboxLeftPending: {
-            /** @enum {boolean} */
-            pending: false;
-        };
-        InboxContextBase: {
-            nodes: components["schemas"]["InboxGraphNode"][];
-            edges: components["schemas"]["InboxGraphEdge"][];
-            artifacts: components["schemas"]["InboxContextArtifact"][];
-            /** @description Visit histories by node ID, including each visit's own output snapshot. */
-            nodeExecutions: {
-                [key: string]: components["schemas"]["InboxNodeExecution"][];
-            };
-            /** @description The latest visit of every node that was entered, keyed by node ID. */
-            nodeRuns: {
-                [key: string]: components["schemas"]["InboxNodeVisit"];
-            };
-            /**
-             * Format: int64
-             * @description Generation read immediately before the review-session map.
-             */
-            reviewSessionGeneration?: number;
-            /** @description Live review session snapshots keyed by node ID. Omitted when no review session is present. */
-            reactSessions?: {
-                [key: string]: components["schemas"]["InboxReviewSession"];
-            };
-            dialogueByNode?: {
-                [key: string]: components["schemas"]["InboxDialogueState"];
-            };
-        };
-        InboxGateContext: components["schemas"]["InboxContextBase"] & {
-            /** @enum {string} */
-            type: "gate";
-            gate?: components["schemas"]["InboxContextGate"];
-        };
-        InboxClarifyContext: components["schemas"]["InboxContextBase"] & {
-            /** @enum {string} */
-            type: "clarify";
-            status: string;
-            clarify: components["schemas"]["InboxContextClarify"];
-        };
-        InboxContextGate: {
-            runId: string;
-            nodeId: string;
-            iteration: number;
-            workflowId: string;
-            workflowName: string;
-            title: string;
-            bodyMd: string;
-            actions: components["schemas"]["InboxGateAction"][] | null;
-            form: components["schemas"]["InboxGateField"][] | null;
-            upstreamNodeId: string;
-            upstreamIteration: number;
-            /** Format: date-time */
-            requestedAt: string;
-            reactUpstreamNodeId?: string;
-            reactSessionAlive?: boolean;
-        };
-        InboxContextClarify: {
-            nodeId: string;
-            iteration: number;
-            turns: components["schemas"]["InboxDialogueMessage"][];
-            done: boolean;
-            label: string;
-            previewArtifact?: string;
-            /** @enum {boolean} */
-            starting?: true;
-            firstMessage?: string;
-            /** @enum {boolean} */
-            takeover?: true;
-            task?: string;
-            currentConfigurationId?: string;
-            currentModelId?: string;
-            currentModelSet?: boolean;
-            reasoningEffort?: string;
-            serviceTier?: string;
-            modelNotice?: string;
-        };
-        InboxGraphNode: {
-            id: string;
-            type: string;
-            label: string;
-            position: {
-                x: number;
-                y: number;
-            };
-            config: {
-                [key: string]: unknown;
-            };
-            checkpoint: boolean;
-            caps?: {
-                [key: string]: unknown;
-            };
-            language?: string;
-        };
-        InboxGraphEdge: {
-            id: string;
-            source: string;
-            target: string;
-            sourceHandle?: string;
-            when?: string;
-            label?: string;
-            kind?: string;
-            carry?: string[];
-            maxAttempts?: number;
-        };
-        InboxContextArtifact: {
-            id: string;
-            name: string;
-            kind: string;
-            nodeId: string;
-            runId: string;
-            workflowId: string;
-            workflowName: string;
-            /** Format: int64 */
-            sizeBytes: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt?: string;
-            revision: number;
-            mimeType: string;
-            sha256: string;
-        };
-        InboxNodeExecution: {
-            iteration: number;
-            status: string;
-            outputs: {
-                [key: string]: unknown;
-            } | null;
-        };
-        InboxNodeVisit: {
-            nodeId: string;
-            iteration: number;
-            status: string;
-        };
-        InboxReviewSession: {
-            /** Format: int64 */
-            sessionGeneration: number;
-            /** Format: int64 */
-            revision: number;
-            kind: string;
-            waiting: number;
-            busy: boolean;
-            items: {
-                [key: string]: unknown;
-            }[] | null;
-            activeItem: {
-                [key: string]: unknown;
-            } | null;
-            sandboxBusy?: boolean;
-            sandboxDesynced?: boolean;
-            sandboxSteerable?: boolean;
-            sandboxWaiting?: number;
-            sandboxRunningOpId?: string;
-            sandboxSteerPending?: boolean;
-        };
-        InboxDialogueState: {
-            /** @enum {string} */
-            type: "dialogue";
-            runId: string;
-            nodeId: string;
-            lane?: string;
-            iteration: number;
-            kind?: string;
-            /** Format: int64 */
-            epoch: number;
-            /** Format: int64 */
-            seq: number;
-            mode: string;
-            prefixLen?: number;
-            prefixDigest?: string;
-            rows: components["schemas"]["InboxDialogueRow"][];
-            turns: components["schemas"]["InboxDialogueTurn"][];
-            orphan?: {
-                runningOpId: string;
-                desynced: boolean;
-            };
-            busy: boolean;
-            steerable: boolean;
-            steerPending?: boolean;
-            done: boolean;
-            observe?: boolean;
-        };
-        InboxDialogueRow: components["schemas"]["InboxDialogueMessage"] & {
-            id: string;
-            phase: string;
-            /** Format: int64 */
-            rev: number;
-            thought?: string;
-            streaming?: boolean;
-        };
-        InboxDialogueTurn: {
-            turnId: string;
-            clientMessageId?: string;
-            phase: string;
-            position?: number;
-            outcome?: string;
-            error?: string;
-            code?: string;
-            autoRetryOnResume?: boolean;
-            runningOpId?: string;
-            item?: {
-                [key: string]: unknown;
-            };
-        };
-        InboxDialogueMessage: {
-            role: string;
-            text: string;
-            at: string;
-            clientMessageId?: string;
-            turnId?: string;
-            contextCommand?: string;
-            outcome?: string;
-            failureKind?: string;
-            error?: string;
-            execution?: {
-                [key: string]: unknown;
-            };
-            usage?: {
-                [key: string]: unknown;
-            };
-            usageByModel?: {
-                [key: string]: unknown;
-            };
-            /** Format: int64 */
-            durationMs?: number;
-            previewShared?: boolean;
-            live?: {
-                [key: string]: unknown;
-            };
-            /** Format: date-time */
-            startedAt?: string;
-            /** Format: date-time */
-            endedAt?: string;
-            gateNodeId?: string;
-            narration?: string;
-            interrupted?: boolean;
-            handoff?: boolean;
-            opId?: string;
-            files?: {
-                [key: string]: unknown;
-            }[];
-            images?: {
-                [key: string]: unknown;
-            }[];
-            questions?: {
-                [key: string]: unknown;
-            }[];
-            forms?: {
-                [key: string]: unknown;
-            }[];
-            annotations?: {
-                [key: string]: unknown;
-            }[];
-            references?: {
-                [key: string]: unknown;
-            }[];
-            events?: {
-                [key: string]: unknown;
-            }[];
-            tools?: {
-                [key: string]: unknown;
-            }[];
-            parts?: {
-                [key: string]: unknown;
-            }[];
-        };
         WorkspaceSshGatewayDisabled: {
             /** @enum {boolean} */
             enabled: false;
@@ -803,27 +176,6 @@ export interface components {
             adminsOnly: boolean;
             allowed: boolean;
             hasKey: boolean;
-        };
-        NodeQueueItemInput: {
-            /** @description ID of an item in this queue. */
-            itemId: string;
-        };
-        NodeQueueReorderInput: {
-            /** @description IDs of the waiting items in their complete new order. */
-            itemIds: string[];
-        };
-        NodeQueueResult: {
-            /** @enum {string} */
-            status: "ok";
-            /** @description Upstream producer node ID returned for an approval-gate queue. */
-            producerNodeId?: string;
-        };
-        NodeQueueSteerResult: components["schemas"]["NodeQueueResult"] & {
-            /**
-             * @description The item joined the active turn, became the next turn, or waits at the front until the active turn finishes.
-             * @enum {string}
-             */
-            steer: "joined" | "next" | "queued";
         };
         McpRunRequest: {
             jsonrpc?: string;
@@ -1816,47 +1168,6 @@ export interface components {
             /** @description Plaintext workflow API key returned at creation. Save it before leaving this response. */
             key: string;
         };
-        ShareLinkCreateRequest: {
-            /** @enum {string} */
-            ttlTier?: "1h" | "8h" | "24h" | "72h" | "7d";
-            /** @enum {string} */
-            permissionPreset?: "full" | "react_only";
-        };
-        ShareLinkCreated: {
-            id: string;
-            url: string;
-            /** @enum {string} */
-            ttlTier: "1h" | "8h" | "24h" | "72h" | "7d";
-            /** @enum {string} */
-            permissionPreset: "full" | "react_only";
-            /** Format: date-time */
-            expiresAt: string;
-            state: string;
-        };
-        ShareLinkManagementStatus: {
-            state: string;
-            canCreate: boolean;
-            canManage: boolean;
-            hasPass: boolean;
-            hasFail: boolean;
-            /** @enum {string} */
-            ttlTier?: "1h" | "8h" | "24h" | "72h" | "7d";
-            /** @enum {string} */
-            permissionPreset?: "full" | "react_only";
-            /** Format: date-time */
-            expiresAt?: string;
-            /** Format: int64 */
-            remainingSec?: number;
-            /** Format: date-time */
-            usedAt?: string;
-            /** Format: date-time */
-            revokedAt?: string;
-        };
-        SharePreviewManagementRequest: {
-            port: number;
-            /** @enum {string} */
-            chatMode: "isolated" | "main";
-        };
         EmbedTicket: {
             ticket: string;
             runId: string;
@@ -1879,27 +1190,6 @@ export interface components {
             kind: "session" | "share" | "solo" | "app-preview";
             /** Format: date-time */
             expiresAt: string;
-        };
-        SharePublicStatus: {
-            /** @enum {string} */
-            status: "invalid" | "used" | "revoked" | "expired";
-        };
-        SharePublicAction: {
-            status: string;
-            kind?: string;
-            action?: string;
-            code?: string;
-            message?: string;
-            error?: string;
-            /** @enum {string} */
-            steer?: "joined" | "next";
-            alreadyProcessed?: boolean;
-            params?: {
-                [key: string]: unknown;
-            };
-            live?: {
-                [key: string]: unknown;
-            };
         };
         SharePreviewImage: {
             index: number;
@@ -1988,83 +1278,6 @@ export interface components {
             done: boolean;
             observe?: boolean;
         };
-        ShareRemotePreview: {
-            port: number;
-            label?: string;
-            /** @enum {string} */
-            kind?: "port" | "url";
-            /** @enum {string} */
-            mode: "vnc" | "api";
-            url?: string;
-            directUrl?: string;
-        };
-        SharePublicPreview: {
-            status: string;
-            kind?: string;
-            title?: string;
-            description?: string;
-            visualHtml?: string;
-            visualHtmlHash?: string;
-            structuredHash?: string;
-            nonce?: string;
-            turnsHash?: string;
-            upstreamHash?: string;
-            productKind?: string;
-            productName?: string;
-            nodeType?: string;
-            interaction?: string;
-            /** Format: int64 */
-            remainingSec?: number;
-            /** Format: date-time */
-            expiresAt?: string;
-            /** @enum {string} */
-            permissionPreset?: "full" | "react_only";
-            actions?: {
-                [key: string]: string;
-            };
-            structured?: {
-                [key: string]: unknown;
-            };
-            turns?: components["schemas"]["SharePreviewTurn"][];
-            upstream?: {
-                [key: string]: unknown;
-            };
-            reactSessionAlive?: boolean;
-            sessionBusy?: boolean;
-            waiting?: number;
-            queueItems?: components["schemas"]["SharePreviewQueueItem"][];
-            activeItem?: components["schemas"]["SharePreviewQueueItem"];
-            preview?: components["schemas"]["ShareRemotePreview"];
-            liveEvents?: {
-                kind: string;
-                text?: string;
-                title?: string;
-                status?: string;
-                parts?: {
-                    [key: string]: unknown;
-                }[];
-            }[];
-            dialogue?: components["schemas"]["ShareDialogueState"];
-        };
-        SharePreviewTicket: {
-            /** @enum {string} */
-            status: "active";
-            ticket: string;
-            /** Format: date-time */
-            expiresAt: string;
-            port: number;
-            /** @enum {string} */
-            mode: "vnc" | "api";
-            wsPath?: string;
-            iframePath?: string;
-        };
-        ShareAppPreviewSession: {
-            ticket: string;
-            agentName: string;
-            iframePath: string;
-            /** @enum {string} */
-            chatMode: "isolated" | "main";
-        };
         SharePromptImage: {
             mimeType: string;
             data?: string;
@@ -2073,80 +1286,6 @@ export interface components {
             /** Format: int64 */
             sizeBytes?: number;
             history?: boolean;
-        };
-        ShareAppMainHistory: {
-            rows: {
-                id: string;
-                role: string;
-                text: string;
-                at?: string;
-                contextCommand?: string;
-                thought?: string;
-                startedAt?: string;
-                endedAt?: string;
-                streaming?: boolean;
-                interrupted?: boolean;
-                tools?: {
-                    [key: string]: unknown;
-                }[];
-                parts?: {
-                    [key: string]: unknown;
-                }[];
-                images?: components["schemas"]["SharePromptImage"][];
-                annotations?: components["schemas"]["SharePreviewAnnotation"][];
-                references?: {
-                    [key: string]: unknown;
-                }[];
-                execution?: {
-                    agentName: string;
-                    backend: string;
-                    modelId?: string;
-                    reasoningEffort?: string;
-                    startedAt?: string;
-                };
-                usage?: {
-                    [key: string]: unknown;
-                };
-                usageByModel?: {
-                    [key: string]: components["schemas"]["ModelTokenUsage"];
-                };
-                /** Format: int64 */
-                durationMs?: number;
-            }[];
-            queue: {
-                id: string;
-                text: string;
-                images?: components["schemas"]["SharePromptImage"][];
-                annotations?: components["schemas"]["SharePreviewAnnotation"][];
-            }[];
-            busy: boolean;
-            activeTurnId?: string;
-            model?: components["schemas"]["ShareAppModelChoice"];
-        };
-        VisitModelInput: {
-            /** @description Omit, send null or use an iteration below one to select the first visit. */
-            iteration?: number | null;
-            /** @description Omit or send null to retain the stored choice. An empty string selects the Agent’s bound group. */
-            configurationId?: string | null;
-            /** @description Omit or send null to retain the stored choice. An empty string selects the primary model. */
-            modelId?: string | null;
-            /** @description Omit or send null to retain the stored choice. An empty string clears the selected effort. */
-            reasoningEffort?: string | null;
-            /** @description Omit or send null to retain the stored tier. An empty string selects the standard tier. */
-            serviceTier?: string | null;
-        };
-        ShareAppModelChoice: {
-            runId: string;
-            nodeId: string;
-            iteration: number;
-            currentConfigurationId?: string;
-            currentModelId?: string;
-            currentModelSet: boolean;
-            reasoningEffort?: string;
-            serviceTier: string;
-            serviceTiers: string[];
-            modelNotice?: string;
-            backend?: string;
         };
         GlobalTokenStatsKPI: {
             /** Format: int64 */
@@ -2697,107 +1836,6 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             content: string;
-        };
-        ArtifactSavedContent: {
-            id: string;
-            name: string;
-            kind: string;
-            sizeBytes: number;
-            /** Format: date-time */
-            updatedAt: string;
-            etag: string;
-            nodeId: string;
-            /** @description Normalized content actually stored */
-            content: string;
-        };
-        RunArtifactSave: components["schemas"]["ArtifactSavedContent"] & {
-            revision: number;
-            /** @description False means that the current revision was kept */
-            changed: boolean;
-        };
-        RunArtifactError: components["schemas"]["ArtifactError"] & {
-            /** @description Current revision for an ETag conflict, when known */
-            revision?: number;
-            /** @description Field involved in a validation error, when known */
-            field?: string;
-        };
-        /** @description Provides annotation pins. Package metadata is assigned by the server. */
-        AnnotationArtifactRequest: {
-            annotations?: components["schemas"]["AnnotationArtifactPin"][];
-        };
-        AnnotationArtifactPin: {
-            seq: number;
-            selector: string;
-            comment: string;
-            currentText?: string;
-            /** @description Case-insensitive present or MISSING. Empty selects MISSING. */
-            screenshot?: string;
-            screenshotReason?: string;
-            imageDataUrl?: string;
-            /** @description Empty defaults to click */
-            markKind?: string;
-            bounds?: {
-                left?: number;
-                top?: number;
-                width?: number;
-                height?: number;
-            };
-        };
-        AnnotationArtifactSave: components["schemas"]["ArtifactSavedContent"] & {
-            cleared: boolean;
-        };
-        PublicArtifactReviewList: {
-            /** @enum {string} */
-            status: "active";
-            artifacts: components["schemas"]["PublicArtifactMetadata"][];
-            /** @description Run graph node snapshots when the graph is available */
-            nodes?: components["schemas"]["PublicArtifactNode"][];
-            nodeId?: string;
-            /** @description Latest recorded execution status keyed by node ID */
-            nodeRuns?: {
-                [key: string]: {
-                    nodeId: string;
-                    status: string;
-                    iteration?: number;
-                };
-            };
-        };
-        PublicArtifactNode: {
-            id: string;
-            type: string;
-            label: string;
-            position: {
-                x: number;
-                y: number;
-            };
-            config: {
-                [key: string]: unknown;
-            };
-            checkpoint: boolean;
-            caps?: {
-                [key: string]: unknown;
-            };
-            language?: string;
-        };
-        PublicArtifactMetadata: {
-            id: string;
-            name: string;
-            kind: string;
-            nodeId: string;
-            sizeBytes: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt?: string;
-            revision: number;
-        };
-        PublicArtifactContent: components["schemas"]["PublicArtifactMetadata"] & {
-            content: string;
-            etag: string;
-        };
-        PublicArtifactShareStatus: {
-            /** @enum {string} */
-            status: "invalid" | "used" | "expired" | "revoked";
         };
         V1Error: components["schemas"]["Error"] & {
             /** @description Registered apperr.Code identifier */
@@ -3366,19 +2404,6 @@ export interface components {
             };
             unavailableConfigurationIds: string[];
         };
-        ModelconfigGuestCatalog: {
-            runtime: {
-                models: {
-                    id: string;
-                    name: string;
-                    vendor?: string;
-                    unavailable?: boolean;
-                    reasoningEfforts?: string[];
-                    serviceTiers?: string[];
-                }[];
-                default: string;
-            };
-        };
         RunCurrentNode: {
             id: string;
             name: string;
@@ -3421,6 +2446,14 @@ export interface components {
         };
         RunBrowserDetail: {
             id: string;
+            /** @description Session execution binding and the signed-in member's permissions. Omitted on legacy runs. */
+            workflowSession?: {
+                /** @description Session ID, available after the session is opened. */
+                id?: string;
+                canWrite: boolean;
+                /** @description Current node that the member may confirm and continue. */
+                confirmNodeId?: string;
+            };
             workflowId: string;
             workflowName: string;
             workflowVersion: number;
@@ -3528,29 +2561,6 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        PreviewLiveSession: {
-            sid: string;
-            mode: string;
-            action?: string;
-            prompt?: string;
-            count?: number;
-            selector?: string;
-            summary?: string;
-            url?: string;
-            state: string;
-            file?: string;
-            variants?: {
-                n: number;
-                label?: string;
-            }[];
-            selected?: number;
-            retryAccept?: boolean;
-            error?: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
         RunLaunchInput: {
             inputs?: {
                 [key: string]: unknown;
@@ -3610,12 +2620,6 @@ export interface components {
         };
         RunResumeInput: {
             nodeId?: string;
-        };
-        RunDecisionInput: {
-            action?: string;
-            form?: {
-                [key: string]: unknown;
-            };
         };
         RunTagsResult: {
             tags: string[];
@@ -3688,56 +2692,6 @@ export interface components {
                 };
             };
         };
-        RunConversationChain: {
-            runId: string;
-            status: string;
-            segments: {
-                nodeId: string;
-                iteration: number;
-                name: string;
-                kind: string;
-                mode: string;
-                status: string;
-                /** Format: date-time */
-                startedAt?: string;
-                /** Format: date-time */
-                endedAt?: string;
-                eventCount?: number;
-                decision?: string;
-                task?: string;
-                handoff?: string;
-                handoffSource?: string;
-                boot?: {
-                    status: string;
-                    /** Format: date-time */
-                    readyAt?: string;
-                };
-                turns?: {
-                    role: string;
-                    text: string;
-                    at: string;
-                    questions?: {
-                        [key: string]: unknown;
-                    }[];
-                    tools?: {
-                        [key: string]: unknown;
-                    }[];
-                    parts?: {
-                        [key: string]: unknown;
-                    }[];
-                    forms?: {
-                        [key: string]: unknown;
-                    }[];
-                    files?: {
-                        [key: string]: unknown;
-                    }[];
-                    execution?: {
-                        [key: string]: unknown;
-                    };
-                }[];
-            }[];
-            currentNode?: components["schemas"]["RunCurrentNode"];
-        };
         RunNodeEvents: {
             events: components["schemas"]["RunAgentEvent"][] | null;
             live: boolean;
@@ -3751,15 +2705,6 @@ export interface components {
         };
     };
     responses: {
-        /** @description The request body, session, queued item or requested order was rejected. The application error code identifies the reason. */
-        NodeQueueRejected: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
         /** @description Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable. */
         McpRunUnauthorized: {
             headers: {
@@ -3830,21 +2775,6 @@ export interface components {
         /** @description The feedback service is unavailable (preview_feedback_unavailable). */
         PreviewFeedbackUnavailable: {
             headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The Live request could not proceed. The body carries its existing application error code and message. */
-        PreviewLiveActionError: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
                 [name: string]: unknown;
             };
             content: {
@@ -4291,21 +3221,6 @@ export interface components {
                 "application/json": components["schemas"]["IdentityLoginResponse"];
             };
         };
-        /** @description Public approval shell. The browser exchanges the fragment credential after loading. */
-        SharePublicPage: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content: {
-                "text/html": string;
-            };
-        };
         /** @description Embed shell, with an HTML source text fallback when the compiled web distribution is absent. */
         ShareEmbedPage: {
             headers: {
@@ -4320,161 +3235,6 @@ export interface components {
                 "text/plain": string;
             };
         };
-        /** @description Empty preflight response. Does not advertise CORS origins, methods or headers. */
-        SharePublicPreflight: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content?: never;
-        };
-        /** @description Public share request rate limited (rate_limited). */
-        SharePublicRateLimited: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Same-origin public share request check failed (csrf; legacy csrf). */
-        SharePublicCSRF: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The share or one of its backing services is unavailable; legacy unavailable where provided. */
-        SharePublicUnavailable: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Current share state, accepted action or idempotent repeat. The HTTP 200 body can also carry an error code, such as already_done, session_cold, review_busy or review_validation_failed. */
-        SharePublicActionResult: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["SharePublicAction"];
-            };
-        };
-        /** @description The app preview share is inactive or its sandbox is no longer available (share_link_inactive). */
-        ShareAppInactive: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The link does not share the original conversation (main_chat_private); this status also covers a failed same-origin check (legacy csrf). */
-        ShareAppMainPrivate: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The main conversation, iteration or turn is unavailable or has changed. */
-        ShareAppMainUnavailable: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Stored image bytes, or a JSON link status when the approval share is invalid or inactive. */
-        SharePublicImage: {
-            headers: {
-                "Cache-Control": components["headers"]["SharePublicImageCache"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                "Content-Disposition": components["headers"]["ShareImageDisposition"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["SharePublicStatus"];
-                "application/octet-stream": string;
-                "image/*": string;
-                "*/*": string;
-            };
-        };
-        /** @description Stored image bytes with type and disposition chosen by the server. */
-        ShareAppImage: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareImageCache"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                "Content-Disposition": components["headers"]["ShareImageDisposition"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/octet-stream": string;
-                "image/*": string;
-                "*/*": string;
-            };
-        };
         /** @description WebSocket upgrade. JSON frames after the upgrade are outside the HTTP response. */
         ShareWebSocketHandshake: {
             headers: {
@@ -4482,122 +3242,6 @@ export interface components {
                 [name: string]: unknown;
             };
             content?: never;
-        };
-        /** @description WebSocket upgrade with the selected non-credential subprotocol. */
-        ShareAppWebSocketHandshake: {
-            headers: {
-                Upgrade: components["headers"]["ShareWebSocketUpgrade"];
-                "Sec-WebSocket-Protocol": components["headers"]["ShareWebSocketProtocol"];
-                [name: string]: unknown;
-            };
-            content?: never;
-        };
-        /** @description Missing or invalid WebSocket upgrade headers. */
-        ShareWebSocketBadUpgrade: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "text/plain": string;
-            };
-        };
-        /** @description Empty rejection for the origin, subprotocol, ticket, or chat mode. */
-        ShareAppWebSocketUnauthorized: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content?: never;
-        };
-        /** @description The API preview credential is missing, expired or wrong-purpose (preview_ticket_invalid). */
-        ShareProxyCredentialRejected: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The share link is inactive (share_link_inactive). */
-        ShareProxyLinkInactive: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The selected preview target or port cannot be found. */
-        ShareProxyTargetMissing: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The app preview changed, expired or its sandbox was recycled. */
-        ShareProxyPreviewGone: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Could not connect to the upstream preview. */
-        ShareProxyUpstreamUnavailable: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The preview service is unavailable (preview_unavailable). */
-        ShareProxyServiceUnavailable: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Upstream status and streamed response, with preview security and framing headers applied. */
-        ShareProxyUpstreamResponse: {
-            headers: {
-                "Cache-Control": components["headers"]["ShareNoStore"];
-                Pragma: components["headers"]["ShareNoCache"];
-                "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                [name: string]: unknown;
-            };
-            content: {
-                "*/*": string;
-            };
         };
         /** @description Invalid UTC offset (utc_offset_invalid), timezone (stats_timezone_invalid), window or granularity (stats_window_invalid), or date range (stats_range_invalid). */
         TokenStatsInvalidQuery: {
@@ -4883,72 +3527,6 @@ export interface components {
                 "text/plain": string;
             };
         };
-        /** @description The credential is for a different kind of share (review_share_required, legacy error not_review_share) */
-        ArtifactReviewRequired: {
-            headers: {
-                "Cache-Control": components["headers"]["ArtifactNoStore"];
-                Pragma?: "no-cache";
-                "Referrer-Policy"?: "no-referrer";
-                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                "X-Frame-Options"?: "DENY";
-                "Content-Security-Policy"?: string;
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "review_share_required",
-                 *       "message": "This action requires a review link",
-                 *       "error": "not_review_share"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Review route request rate exceeded (rate_limited) */
-        ArtifactPublicRateLimit: {
-            headers: {
-                "Cache-Control": components["headers"]["ArtifactNoStore"];
-                Pragma?: "no-cache";
-                "Referrer-Policy"?: "no-referrer";
-                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                "X-Frame-Options"?: "DENY";
-                "Content-Security-Policy"?: string;
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "rate_limited",
-                 *       "message": "too many requests",
-                 *       "error": "rate_limited"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Review share service unavailable (share_unavailable, legacy error unavailable) */
-        ArtifactShareUnavailable: {
-            headers: {
-                "Cache-Control": components["headers"]["ArtifactNoStore"];
-                Pragma?: "no-cache";
-                "Referrer-Policy"?: "no-referrer";
-                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                "X-Frame-Options"?: "DENY";
-                "Content-Security-Policy"?: string;
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "share_unavailable",
-                 *       "message": "The sharing service is unavailable",
-                 *       "error": "unavailable"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
         /** @description Complete artifact with the detected or stored media type */
         ArtifactRawBytes: {
             headers: {
@@ -5166,8 +3744,6 @@ export interface components {
         WorkspaceChangesIterationQuery: number;
         ArtifactID: string;
         ArtifactRunID: string;
-        ArtifactNodeID: string;
-        ArtifactName: string;
         /** @description Positive revision number. Omission or an empty value selects the current revision. */
         ArtifactRevision: number;
         ArtifactRange: string;
@@ -5234,28 +3810,14 @@ export interface components {
         IdentityRetryAfter: 60;
         /** @description The response must not be stored. */
         ShareNoStore: "no-store";
-        /** @description The response must not be served from cache. */
-        ShareNoCache: "no-cache";
         /** @description Suppress the Referer header on navigation. */
         ShareNoReferrer: "no-referrer";
         /** @description Disable MIME sniffing. */
         ShareNoSniff: "nosniff";
-        /** @description Deny framing of the public approval page or API. */
-        ShareDenyFrames: "DENY";
         /** @description Framing or sandbox restrictions for this response. */
         ShareContentSecurityPolicy: string;
-        /** @description Store the requested image only in a private cache for one minute. */
-        ShareImageCache: "private, max-age=60";
-        /** @description Private cache for streamed bytes, or no-store when only a share status is returned. */
-        SharePublicImageCache: "private, max-age=60" | "no-store";
-        /** @description Inline disposition with a filename when the attachment has one. */
-        ShareImageDisposition: string;
         /** @description Switch protocols to WebSocket. */
         ShareWebSocketUpgrade: "websocket";
-        /** @description The selected app preview subprotocol; the ticket is not echoed. */
-        ShareWebSocketProtocol: string;
-        /** @description Allow the opaque origin of the sandboxed app iframe. */
-        ShareOpaqueOrigin: "null";
         /** @description Set for responses after the request reaches the workspace changes service. */
         WorkspaceChangesCacheControl: "private, no-store";
         /** @description Weak ETag returned with the JSON content or edit response */

@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-Run Agent turns, prepare their sandbox environments, and restore execution sessions.
+Prepare Agent configuration directories, prompts, handoffs, model bindings, login details and repository credentials for sessions.
 
 ## Owned tables
 
@@ -16,28 +16,23 @@ None.
 
 ## Public API
 
-The [Agent backend seam](api/SEAM.md) defines adapters. Runtime supplies the shared execution and session interfaces.
+The [Agent backend seam](api/SEAM.md) defines adapters. The engine uses the pure `api.Prompt` builder. Session code uses the launch configuration helpers.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `chatcmd`
 - `chatsession`
-- `handoff`
-- `mcp`
 - `modelconfig`
-- `nodereg`
-- `sandbox`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-Model routing and sandbox preparation use the existing run or session context. Recovery preserves the selected backend and execution scope.
+Configuration is derived from the selected Agent and the session inputs. Workflow state belongs to Run and ChatSession.
 
 ## In-process state
 
-A provider manages its live sessions and operations with the existing runtime coordination.
+The adapter registry and Codex login coordination are local to the process. SoloFlow owns sandbox lifecycle and turn execution.
 
 ## Tests
 

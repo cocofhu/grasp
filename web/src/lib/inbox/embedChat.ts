@@ -165,7 +165,8 @@ export function clearAllEmbedSessions(): void {
 
 /** Trade a one-shot ticket for a drawer token. Resolves null when the ticket is spent or unknown. */
 export async function redeemEmbedTicket(ticket: string, runId: string, nodeId: string): Promise<EmbedSession | null> {
-  const res = await fetch('/embed-api/session', {
+  const endpoint = ticket.startsWith('gdt_') ? '/embed-api/drawer/session' : '/embed-api/session'
+  const res = await fetch(endpoint, {
     method: 'POST',
     credentials: 'omit',
     headers: { 'Content-Type': 'application/json', [EMBED_REQUEST_HEADER]: '1', ...acceptLanguage() },

@@ -19,7 +19,6 @@ type (
 
 const (
 	EdgeSuccess     = workflowgraph.EdgeSuccess
-	EdgeFailure     = workflowgraph.EdgeFailure
 	EdgeRollback    = workflowgraph.EdgeRollback
 	MaxNudgeRetries = workflowgraph.MaxNudgeRetries
 )

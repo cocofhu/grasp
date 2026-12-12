@@ -11,8 +11,13 @@ import (
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
 	sid := row.ID
 	model := chatModelID(row)
+	runID := ""
+	if row.RunID != nil {
+		runID = *row.RunID
+	}
 	sb, err := s.sbx.OpenSoloSandbox(ctx, soloflow.SoloSandboxOptions{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
+		RunID: runID, Restart: row.Restarts,
 		Language:               row.Language(),
 		InitialConfigurationID: chatConfigurationID(row),
 		ReasoningEffort:        row.CurrentReasoningEffort,
@@ -35,7 +40,23 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		return err
 	}
 	row.SandboxID = sb.ID
-	if err := s.BindOpeningResident(sid, sb.ID); err != nil {
+	if runID != "" {
+		bound, err := s.BindWorkflowResident(ctx, sid, sb.ID, row.Status)
+		if err != nil || !bound {
+			return err
+		}
+		// A concurrent opener or a restarted process may have reused an
+		// already-running reservation without receiving its ready callback.
+		if current, err := s.sbx.Get(sb.ID); err == nil {
+			switch current.Status {
+			case models.SandboxStatusRunning:
+				s.MarkResidentReady(sid, sb.ID)
+			case models.SandboxStatusError:
+				s.MarkResidentStartFailed(sid, sb.ID, current.Error)
+			default:
+			}
+		}
+	} else if err := s.BindOpeningResident(sid, sb.ID); err != nil {
 		return err
 	}
 	// The new container is born on this model. Later switches compare against it.

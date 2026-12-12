@@ -24,10 +24,13 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 			if err != nil {
 				return soloflow.RestoreTarget{}, err
 			}
-			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID}, nil
+			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID, Workflow: row.RunID != nil}, nil
 		},
-		SessionIDs: s.SessionsUsingSandbox,
-		Settle:     s.SettleInterruptedTurn,
+		SessionIDs:      s.SessionsUsingSandbox,
+		Settle:          s.SettleInterruptedTurn,
+		Workflow:        s.workflowTurns,
+		SettleWorkflow:  s.settleInterruptedWorkflowTurn,
+		RecoverWorkflow: s.canRecoverWorkflowTurn,
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (models.SandboxStatus, error) {
@@ -67,7 +70,7 @@ func (s *SoloService) clearDeferredQueue(id string) {
 
 func (s *SoloService) newChat(id string) *soloChat {
 	c := &soloChat{svc: s, id: id}
-	c.sess, c.stream = soloflow.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), soloflow.QueueHooks{
+	hooks := soloflow.QueueHooks{
 		Execute: c.execute,
 		Publish: c.publish,
 		BeforeTurn: func(q *soloTurn, _ <-chan struct{}) {
@@ -94,7 +97,11 @@ func (s *SoloService) newChat(id string) *soloChat {
 			return sid, running
 		},
 		Backend: func() any { return s.chat },
-	})
+	}
+	if row, err := s.Load(id); err == nil && row.RunID != nil {
+		hooks.Workflow = s.workflowTurns
+	}
+	c.sess, c.stream = soloflow.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), hooks)
 	return c
 }
 

@@ -1,6 +1,9 @@
 package mcp
 
-import s "github.com/cocofhu/grasp/internal/mcp/structured"
+import (
+	"github.com/cocofhu/grasp/internal/lang"
+	s "github.com/cocofhu/grasp/internal/mcp/structured"
+)
 
 // Re-export structured product symbols so existing importers keep working.
 
@@ -34,3 +37,8 @@ var (
 )
 
 const MinimalValidClarifiedRequirementJSON = s.MinimalValidClarifiedRequirementJSON
+
+// PlanCoverageOK judges the test evidence against the plan's leaf items.
+func PlanCoverageOK(l lang.Tag, testJSON, planJSON string) (bool, string) {
+	return s.PlanCoverageOK(l, testJSON, PlanLeafIDs(planJSON))
+}

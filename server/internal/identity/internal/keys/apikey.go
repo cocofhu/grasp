@@ -28,7 +28,7 @@ func NewAPIKeyService(db *gorm.DB, checkWorkflow func(context.Context, string) e
 }
 
 // Create generates a named key for a workflow. Plaintext is returned once.
-func (s *APIKeyService) Create(ctx context.Context, workflowID, name string) (api.CreatedKey, error) {
+func (s *APIKeyService) Create(ctx context.Context, workflowID, name string, creator ...string) (api.CreatedKey, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return api.CreatedKey{}, errors.New("name is required")
@@ -55,6 +55,9 @@ func (s *APIKeyService) Create(ctx context.Context, workflowID, name string) (ap
 		KeyPrefix:  prefix,
 		KeyHash:    string(hash),
 		CreatedAt:  time.Now(),
+	}
+	if len(creator) != 0 {
+		key.CreatedBy = creator[0]
 	}
 	if err := s.db.For(ctx).Create(&key).Error; err != nil {
 		return api.CreatedKey{}, err
@@ -92,19 +95,28 @@ func (s *APIKeyService) Revoke(_ context.Context, workflowID, keyID string) bool
 
 // ValidateBearer checks a plaintext API key and returns the bound workflow ID.
 // Invalid, revoked, or missing keys all return ok=false (caller returns 401).
-func (s *APIKeyService) ValidateBearer(_ context.Context, plain string) (workflowID string, ok bool) {
+func (s *APIKeyService) ValidateBearer(ctx context.Context, plain string) (workflowID string, ok bool) {
+	workflowID, _, ok = s.ValidateBearerWithCreator(ctx, plain)
+	return workflowID, ok
+}
+
+// ValidateBearerWithCreator returns the authenticated workflow and the account
+// that created the key. Keys issued before attribution was added have no owner.
+func (s *APIKeyService) ValidateBearerWithCreator(ctx context.Context, plain string) (workflowID, creator string, ok bool) {
 	plain = strings.TrimSpace(plain)
 	if plain == "" || !strings.HasPrefix(plain, "cf_wf_") {
-		return "", false
+		return "", "", false
 	}
 	var keys []store.WorkflowAPIKey
-	s.db.Connection().Where("revoked_at IS NULL").Find(&keys)
+	if err := s.db.For(ctx).Where("revoked_at IS NULL").Find(&keys).Error; err != nil {
+		return "", "", false
+	}
 	for _, k := range keys {
 		if bcrypt.CompareHashAndPassword([]byte(k.KeyHash), []byte(plain)) == nil {
-			return k.WorkflowID, true
+			return k.WorkflowID, k.CreatedBy, true
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 func generateAPIKeyPlaintext() (string, error) {

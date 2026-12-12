@@ -77,7 +77,7 @@ func (h *Handlers) V1StartRun(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	run, err := h.Eng.StartRunFromPublished(wfID, b.Inputs, b.Trigger, tags, b.Env)
+	run, err := h.Eng.StartRunFromPublished(wfID, b.Inputs, b.Trigger, tags, b.Env, apikey.Creator(c))
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return

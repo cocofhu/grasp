@@ -13,10 +13,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/browser"
-	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	shareapi "github.com/cocofhu/grasp/internal/share/api"
-	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
@@ -68,36 +65,6 @@ func TestVncReadyURLPrefersPageURL(t *testing.T) {
 	}
 	if got := vncReadyURL(ctx, &vncRecPage{url: "x", urlErr: errors.New("gone")}, nav); got != nav {
 		t.Fatalf("error should fall back, got %q", got)
-	}
-}
-
-func TestPublicVncMsgAllowed(t *testing.T) {
-	cases := []struct {
-		m    vncClientMsg
-		want bool
-	}{
-		{vncClientMsg{Type: "inspect", On: true}, true},
-		{vncClientMsg{Type: "clipboard", Text: "example", Paste: true}, false},
-		{vncClientMsg{Type: "clipboard-watch", ID: 1}, false},
-		{vncClientMsg{Type: "clipboard-reset", ID: 1}, false},
-		{vncClientMsg{Type: "clipboard-check", ID: 1}, false},
-		{vncClientMsg{Type: "navigate", Action: "reload"}, true},
-		{vncClientMsg{Type: "navigate", Action: "goto", URL: "http://127.0.0.1:3000/"}, true},
-		{vncClientMsg{Type: "navigate", Action: "goto", URL: "https://localhost/x"}, true},
-		{vncClientMsg{Type: "navigate", Action: "goto", URL: "http://[::1]:8080/"}, true},
-		{vncClientMsg{Type: "navigate", Action: "goto", URL: "https://github.com/"}, false},
-		{vncClientMsg{Type: "navigate", Action: "goto", URL: "file:///etc/passwd"}, false},
-		{vncClientMsg{Type: "navigate", Action: "goto", URL: "about:blank"}, false},
-		{vncClientMsg{Type: "navigate", Action: "goto"}, false},
-		{vncClientMsg{Type: "navigate", URL: "http://127.0.0.1.evil.com/"}, false},
-		{vncClientMsg{Type: "navigate", Action: "open", URL: "http://localhost:3000/"}, true},
-		{vncClientMsg{Type: "navigate", Action: "open", URL: "https://github.com/"}, false},
-		{vncClientMsg{Type: "navigate", Action: "open"}, false},
-	}
-	for _, c := range cases {
-		if got := publicVncMsgAllowed(c.m); got != c.want {
-			t.Errorf("publicVncMsgAllowed(%+v) = %v, want %v", c.m, got, c.want)
-		}
 	}
 }
 
@@ -416,25 +383,6 @@ func TestVncClipboardPastesAfterTextIsSet(t *testing.T) {
 	}
 	if got.err != nil || got.kind != websocket.BinaryMessage || !bytes.Equal(got.data, want) {
 		t.Fatalf("paste frame: %+v", got)
-	}
-}
-
-func TestPublicTicketPurpose(t *testing.T) {
-	cases := []struct {
-		port      gateshare.PublicPreview
-		requested models.PreviewTicketPurpose
-		want      models.PreviewTicketPurpose
-	}{
-		{gateshare.PublicPreview{Kind: "url", URL: "https://x/", DirectURL: "https://x/"}, "vnc", models.PreviewPurposeAPI},
-		{gateshare.PublicPreview{Kind: "port", Port: 3000}, "api", models.PreviewPurposeVNC},
-		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "vnc", models.PreviewPurposeVNC},
-		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "", models.PreviewPurposeVNC},
-		{gateshare.PublicPreview{Kind: "port", Port: 3000, DirectURL: "http://10.0.0.1:3000/"}, "api", models.PreviewPurposeAPI},
-	}
-	for i, c := range cases {
-		if got := publicTicketPurpose(c.port, shareapi.PreviewPurpose(c.requested)); models.PreviewTicketPurpose(got) != c.want {
-			t.Errorf("case %d: got %q, want %q", i, got, c.want)
-		}
 	}
 }
 

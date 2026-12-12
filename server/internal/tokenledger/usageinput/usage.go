@@ -2,9 +2,6 @@
 package usageinput
 
 import (
-	"context"
-	"time"
-
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
 )
@@ -35,17 +32,4 @@ func StatusFromNode(status models.NodeRunStatus) api.Status {
 	default:
 		return api.StatusOK
 	}
-}
-
-// RecordWorkflow submits a workflow usage delta independently of request cancellation.
-func RecordWorkflow(ledger api.Writer, entry api.Entry, usage *models.TokenUsage, byModel models.TokenUsageByModel) {
-	if ledger == nil {
-		return
-	}
-	entry.Source = api.SourceWorkflow
-	if entry.At.IsZero() {
-		entry.At = time.Now()
-	}
-	entry.Usage, entry.ByModel = Measurements(usage, byModel)
-	ledger.Record(context.Background(), entry)
 }

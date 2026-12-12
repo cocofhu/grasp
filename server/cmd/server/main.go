@@ -1,5 +1,5 @@
 // Command server boots the approving backend: config, logging, database +
-// seed, the grasp-tool MCP host, the execution provider, the FSM
+// seed, the grasp-tool MCP host, the workflow scheduler, the session service
 // engine, and the HTTP/WS API.
 package main
 
@@ -26,7 +26,6 @@ import (
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/lifecycle"
@@ -56,7 +55,6 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
@@ -66,28 +64,22 @@ import (
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
-	"github.com/cocofhu/grasp/internal/pagebridge"
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/run/attribution"
-	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
-	"github.com/cocofhu/grasp/internal/run/shareview"
 	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/share"
-	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	soloowner "github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger"
-	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
 	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
 	"github.com/cocofhu/grasp/internal/workspace"
@@ -197,8 +189,12 @@ func main() {
 	artifactModule := artifact.NewWithFileSave(db, cfg.Storage.MaxFileBytes, sandboxops.NewArtifactFileSave(db))
 	artifactModule.Start()
 	artifactSvc := artifactModule.Legacy()
-	artifactStore := mcp.NewArtifactStore(artifactModule.API())
+	workflowProducts := &workflowArtifactWriter{
+		Service: artifactModule.API(), active: soloflow.WorkflowArtifactScope(db), sessions: solo.NewRecords(db),
+	}
+	artifactStore := mcp.NewArtifactStore(workflowProducts)
 	host := mcp.NewHost(artifactStore)
+	workflowProducts.host = host
 	host.Start()
 	// Outcome validation chain is DefaultThenRPC (see mcp.ChainedOutcomeValidator).
 	// NewHost installs DefaultOutcomeValidator; wire business RPC later via
@@ -208,18 +204,6 @@ func main() {
 	runSvc := lifecycle.NewRunService(db)
 	runSvc.Start()
 	host.SetHistoryProvider(runSvc)
-	host.SetReviewPhaseSource(func(runID string) bool {
-		nodeID := host.ActiveNode(runID)
-		if !host.ActiveCaps(runID).ReviewEnabled() {
-			return false
-		}
-		var conv models.ReactConversation
-		if db.Select("done").Where("run_id = ? AND node_id = ?", runID, nodeID).
-			Order("iteration desc, id desc").First(&conv).Error != nil {
-			return false
-		}
-		return !conv.Done
-	})
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
 	// (startup.sh extracts before agent start). Served at /sandbox-inject/:id.
 	injectStore := sandbox.NewBundleStore()
@@ -300,117 +284,18 @@ func main() {
 		LockRun:    runowner.Lock,
 		LockSolo:   soloowner.Lock,
 	})
-	providerRegistry := runtime.NewProviderRegistry(host, runtime.Options{
-		InstallationID: installationID,
-		RecordUsage: func(req runtime.NodeReq, result *sandbox.ChatResult, err error) {
-			phase := req.UsagePhase
-			if phase == models.TokenLedgerPhaseUnset {
-				phase = models.TokenLedgerPhaseProduction
-			}
-			usage, byModel := usageinput.Measurements(result.Usage, result.UsageByModel)
-			ledgerWriter.Record(context.Background(), ledgerapi.Entry{
-				ID: result.OpID, At: result.EndedAt, Source: ledgerapi.SourceWorkflow,
-				Partial: result.StopReason == sandbox.ACPStopUnset || result.UsagePartial, WorkflowID: req.WorkflowID, WorkflowName: req.WorkflowName,
-				RunID: req.RunID, NodeID: req.NodeID, NodeType: req.NodeType, Phase: ledgerapi.Phase(phase), Status: ledgerapi.Status(result.UsageStatus(err)),
-				Usage: usage, ByModel: byModel,
-			})
-		},
-		GatewayURL:           cfg.Sandbox.GatewayURL,
-		GatewayAPIKey:        cfg.Sandbox.GatewayAPIKey,
-		Gateway:              sbxGateway,
-		Env:                  cfg.Sandbox.Env,
-		ChatIdleTimeout:      cfg.ChatIdleTimeout(),
-		NodeHardCap:          cfg.AgentNodeHardCap(),
-		SandboxMaxAttempts:   cfg.Sandbox.MaxAttempts,
-		SandboxRetryBackoff:  cfg.SandboxRetryBackoff(),
-		SandboxCreateTimeout: cfg.SandboxCreateTimeout(),
-		MCPEndpoint:          cfg.Server.MCPAdvertise,
-		InjectStore:          injectStore,
-		Runtime:              runtimeBundle,
-		Blobs:                blobStore,
-		SSHKeyFile:           sshKeyPath,
-		DataPlanePassword:    sandboxToken,
-		ProfilesRoot:         cfg.Engine.ProfilesRoot,
-		SharedAgent: func() runtime.SharedAgentView {
-			cfg := sharedAgentSvc.Get()
-			mcp := make([]runtime.SharedMCPView, 0, len(cfg.MCP))
-			for _, m := range cfg.MCP {
-				mcp = append(mcp, runtime.SharedMCPView{
-					Name: m.Name, URL: m.URL, Headers: m.Headers,
-					Command: m.Command, Args: m.Args, Env: m.Env,
-				})
-			}
-			return runtime.SharedAgentView{
-				AcpBackend: cfg.AcpBackend, ModelBinding: cfg.ModelBinding,
-				MCP: mcp,
-				Env: cfg.Env,
-				Layout: runtime.SharedLayoutView{
-					ConfigRoot: cfg.Layout.ConfigRoot, WorkspaceDir: cfg.Layout.WorkspaceDir,
-				},
-				WorkDir: sharedAgentSvc.WorkDir(),
-			}
-		},
-		CredentialKeys:       credentialSvc.CredentialEnvKeys,
-		CredentialReferences: credentialSvc.ResolveReferences,
-		ModelBinding:         resolveModelBinding,
-		SelectedCredential:   credentialSvc.ResolveSelectedValue,
-		GitCredential:        credentialSvc.ResolveGitValue,
-		Project:              projectLookup,
-		RunSandboxEnvForRun: func(runID string) []models.EnvEntry {
-			var run models.Run
-			if err := db.Select("sandbox_env").First(&run, "id = ?", runID).Error; err != nil {
-				return nil
-			}
-			return run.SandboxEnv
-		},
-		PublicAdvertise: cfg.Server.PublicAdvertise,
-		CodexLogins:     codexLogins,
-	})
-	providerRegistry.Start()
-	var provider runtime.ExecProvider = providerRegistry
 	// Platform settings: DB override layer over the read-only config file for
 	// runtime-tunable scheduling params. Persisted values must be effective
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := workspace.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
-	// Preview feedback is snapshotted into the run when its review resumes.
+	// The authenticated preview drawer records issues against the workflow.
 	issueSvc := preview.NewIssues(db, runSvc, blobStore)
-	eng := engine.New(db, provider, host, artifactStore, maxSandboxes, ledgerWriter, modelConfigurationSvc, projectSvc, workflow.NewLaunchCatalog(db), preview.NewSessions(db), issueSvc)
-	if err := eng.InitDialogueEpoch(); err != nil {
-		log.Fatal().Err(err).Msg("init dialogue epoch")
-	}
+	eng := engine.New(db, host, artifactStore, maxSandboxes, modelconfig.NewSelection(db), projectSvc, workflow.NewLaunchCatalog(db))
 	eng.SetBlobStore(blobStore)
 	eng.SetDefaultVarsLookup(workspaceWorkflows.Variables)
 	eng.SetAuditRecorder(auditSvc.Record)
-	pageHub := pagebridge.NewHub()
-	eng.SetPageHub(pageHub)
-	host.SetPageBridge(&pagebridge.Router{Hub: pageHub, Turns: eng})
-	host.SetLiveUpdater(eng)
-	runShareView := shareview.New(db)
-	shareModule := share.New(db, share.RunReaders{
-		Runs: runShareView, Gates: runShareView, Reviews: runShareView,
-	}, func(entry share.AuditEntry) {
-		auditSvc.Record(auditapi.Record{
-			Actor: audit.ActorFromUsername(entry.ActorUsername), CallerKind: string(entry.CallerKind),
-			Action: entry.Action, ResourceType: "gate_share", ResourceID: entry.NodeID,
-			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: string(models.AuditOutcomeOK),
-			Summary: entry.Summary, Payload: entry.Payload,
-		})
-	})
-	shareModule.Start()
-	gateShareLinks := shareModule.Links()
-	gateShareTickets := shareModule.Tickets()
-	gateShareSessions := gateshare.NewPreviewSessionHub()
-	embedStore := shareModule.Embedding()
-	shareModule.SetInvalidationHook(func(tokenHashes []string) {
-		for _, th := range tokenHashes {
-			gateShareTickets.InvalidateByTokenHash(db.Statement.Context, th)
-		}
-		embedStore.InvalidateShare(db.Statement.Context, tokenHashes...)
-		gateShareSessions.KickMany(tokenHashes)
-		go eng.RetireVisitorLanesForTokenHashes(tokenHashes)
-	})
-	eng.SetShareRevoker(gateShareLinks.Revocations)
+	embedStore := share.EmbeddingFor(db)
 	host.SetAuditHook(func(runID, nodeID, tool string, args map[string]any, resultText string, isError bool) {
 		outcome := models.AuditOutcomeOK
 		if isError {
@@ -488,6 +373,7 @@ func main() {
 		Max:                  maxSandboxes,
 		SharedAgent:          sharedAgentSvc,
 		CredentialReferences: credentialSvc.ResolveReferences,
+		CredentialKeys:       credentialSvc.CredentialEnvKeys,
 		ModelBinding:         resolveModelBinding,
 		SelectedCredential:   credentialSvc.ResolveSelectedValue,
 		GitCredential:        credentialSvc.ResolveGitValue,
@@ -506,6 +392,11 @@ func main() {
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
 	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
+	workflowTools := workflowMCP{Host: host, completion: soloflow.WorkflowCompletionPermission(db), sessions: solo.NewRecords(db)}
+	host.SetOutcomePermissionSource(workflowTools.OutcomePermission)
+	soloSvc.SetWorkflowTools(workflowTools)
+	eng.Sessions = workflowSessions{solo: soloSvc, artifacts: artifactSvc}
+	eng.SessionRecords = runmodule.NewSessionExecution(db)
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Turn capture is bound before the engine dispatches any run.
 	plugins := plugin.NewHost()
@@ -529,7 +420,6 @@ func main() {
 	if _, ok := changesapi.Feature.Get(plugins); ok {
 		captureChanges, changesReader = changes.Bind, changes.Reader()
 	}
-	providerRegistry.SetWorkspaceChanges(captureChanges)
 	sbxSvc.SetWorkspaceChanges(captureChanges)
 	references := refapi.Bind(plugins, refapi.Bindings{})
 	soloSvc.UseReferences(references)
@@ -544,18 +434,9 @@ func main() {
 	soloSvc.SetBackupStore(soloBackups)
 	sbxSvc.SetBackupKeep(cfg.SoloBackup.Keep)
 	log.Info().Str("store", soloBackups.Kind()).Int("keep", cfg.SoloBackup.Keep).Msg("sandbox recovery storage")
-	eng.SetReferencePinner(soloSvc)
-	// Let the exec provider record per-run node sandboxes in the same store so
-	// they show up in the sandbox UI alongside Solo sandboxes.
-	if rr, ok := provider.(runtime.SandboxRegistrar); ok {
-		rr.SetSandboxRegistry(sandboxops.NewRunRegistry(sbxSvc))
-	}
-	if preparer, ok := provider.(runtime.SandboxRecoveryPreparer); ok {
-		sbxSvc.SetRunRecoveryPreparer(sandboxops.NewRunRecovery(sandboxrecovery.New(db), sbxSvc.RunRecoveryAgent, preparer))
-	}
 	// Reconcile DB ↔ gateway on boot and start the idle-TTL sweeper. The
 	// gateway owns image lifecycle now, so there is no local image pre-pull.
-	sbxSvc.ReconcileOnStartup(context.Background(), eng.AdoptedSandboxes())
+	sbxSvc.ReconcileOnStartup(context.Background(), nil)
 	soloSvc.ReconcileSandboxReferences()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
 	sweeper := resident.NewSweeper(sbxSvc)
@@ -590,6 +471,7 @@ func main() {
 	host.SetConversationHistoryProvider(conversationHistory)
 	wireArtifactMCPPersistence(host, db, runSvc, previewSvc)
 	host.SetSoloArtifactPreviewHook(previewSvc.PinSoloArtifact)
+	host.SetWorkflowPreviewScope(workflowProducts.workflowHasPreviewScope)
 	previewExposePolicy := cfg.PreviewExposePolicy()
 	for _, s := range previewExposePolicy.Summaries() {
 		conn := s.ConnID
@@ -625,23 +507,7 @@ func main() {
 	wfSvc.Start()
 
 	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource, sandboxops.NewFileDelivery(db))
-	fileDelivery.CurrentTurn = func(runID, nodeID string) (artifact.Turn, error) {
-		if strings.HasPrefix(runID, models.SoloArtifactRunPrefix) {
-			return soloSvc.CurrentArtifactTurn(runID, nodeID)
-		}
-		turn, err := eng.CurrentArtifactTurn(runID, nodeID)
-		if row, ok := previewSvc.PreviewSandbox(runID, nodeID); ok {
-			turn.SandboxID = row.ID
-		}
-		return turn, err
-	}
-	fileDelivery.Published = func(runID, nodeID string, turn artifact.Turn, file models.ArtifactAttachment) {
-		if turn.SessionID != "" {
-			soloSvc.ArtifactDelivered(runID, nodeID, turn, file)
-		} else {
-			eng.ArtifactDelivered(runID, nodeID, turn, file)
-		}
-	}
+	workflowProducts.bindFileDelivery(fileDelivery, soloSvc, runSvc)
 	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), artifact.LegacyAttachment))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
@@ -657,8 +523,6 @@ func main() {
 		Workspace:       reporting.NewWorkspaceView(workspaceSvc, workspaceWorkflows),
 		Reporting:       reporting.New(db),
 		Runs:            runSvc,
-		Inbox:           inbox.New(runSvc, runSvc),
-		VisitModels:     visitmodel.New(db),
 		Arts:            artifactModule.API(),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:          agentSvc,
@@ -666,7 +530,6 @@ func main() {
 		SharedAgent:     sharedAgentSvc,
 		Dash:            reporting.NewDashboard(db, true),
 		Sbx:             sbxSvc,
-		SandboxGuest:    resident.NewSandboxGuest(sbxSvc),
 		Changes:         changesReader,
 		Plugins:         plugins,
 		Preview:         previewSvc,
@@ -678,6 +541,7 @@ func main() {
 		Eng:                 eng,
 		MCP:                 host,
 		Solo:                soloSvc,
+		WorkflowSessionLink: workflowSessionLink(soloSvc.WorkflowOwner, runSvc.Get),
 		Settings:            settingsSvc,
 		Shutdown:            coord,
 		Auth:                authHTTP,
@@ -689,17 +553,7 @@ func main() {
 		OpenCodeCatalog:     openCodeCatalog,
 		ModelConnections:    modelConnectionSvc,
 		ModelConfigurations: modelConfigurationSvc,
-		GateShare:           gateShareLinks.Gate,
-		ReviewShare:         gateShareLinks.Review,
-		ShareApprovals:      gateShareLinks.Approval,
-		AppPreviewShares:    gateShareLinks.AppPreviews,
-		ShareInbox:          gateShareLinks.Inbox,
-		GateShareNonces:     shareModule.Nonces(),
-		GateShareTickets:    gateShareTickets,
 		Embed:               embedStore,
-		PageBridge:          pageHub,
-		GateShareSessions:   gateShareSessions,
-		GateShareLimiter:    gateshare.NewIPLimiter(),
 		PublicAdvertise:     cfg.Server.PublicAdvertise,
 		PreviewExpose:       previewExposePolicy,
 		FrameAncestors:      frameAncestors,
@@ -738,7 +592,7 @@ func main() {
 	sbxSvc.SetSSHAdminLookup(func(username string) bool {
 		return authModule.Ports.Sessions.IsAdmin(db.Statement.Context, username)
 	})
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, sbxSvc)
+	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, sbxSvc, workflowSSHAudit(sbxSvc.Get, runSvc.Get, auditSvc))
 	if err != nil {
 		log.Fatal().Err(err).Msg("ssh gateway")
 	}
@@ -770,11 +624,6 @@ func main() {
 	// Recovery must not delay workflow resume or shutdown signal handling.
 	soloRecovery := soloflow.NewRecoveryProcess(sbxSvc, soloSvc.RestoreQueuedTurns)
 	soloRecovery.Start(sweeperCtx)
-	// Every provider hook is wired now; continue agent nodes whose sandboxes
-	// survived the previous process.
-	eng.ResumeInterrupted()
-	// Put back dialogue turns that were still queued when it exited.
-	eng.RestoreQueuedTurns()
 
 	sig := <-quit
 	log.Info().Str("signal", sig.String()).Msg("signal received")
@@ -788,7 +637,7 @@ func main() {
 
 	// Sandboxes and ACP connections are left alone on purpose: closing an ACP
 	// client makes the in-flight turn fail and discard its sandbox, while the
-	// next process reattaches running agent sandboxes and resumes their nodes.
+	// next process recovers session receipts and resumes the recorded visits.
 	stopSweeper()
 	soloRecovery.Stop()
 	codexLoginMgr.Stop()
@@ -819,13 +668,11 @@ func main() {
 	sandboxModule.Stop()
 	soloSvc.Records.Stop()
 	agentSvc.Stop()
-	shareModule.Stop()
 	host.Stop()
 	if err := plugins.Stop(context.Background()); err != nil {
 		log.Warn().Err(err).Msg("stop feature plugins")
 	}
 	eng.Stop()
-	providerRegistry.Stop()
 	modelConfigModule.Stop()
 	projectSvc.Stop()
 	credentialSvc.Stop()

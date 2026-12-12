@@ -17,13 +17,8 @@ func fileTools(l lang.Tag) []map[string]any {
 	return NewHost(nil).tools.DescribeGroup(toolapi.Files, l)
 }
 
-func pageTools(l lang.Tag) []map[string]any {
-	return NewHost(nil).tools.DescribeGroup(toolapi.Pages, l)
-}
-
-func liveTools(l lang.Tag) []map[string]any {
-	return NewHost(nil).tools.DescribeGroup(toolapi.Live, l)
-}
+// Solo's negative capability contract also checks the retired tool name.
+const liveUpdateTool = "live_update"
 
 func conversationHistoryTool(l lang.Tag) map[string]any {
 	return NewHost(nil).tools.Describe(toolapi.ToolName(toolNameGetHistory), l)
@@ -37,7 +32,7 @@ func TestProductionToolRegistry(t *testing.T) {
 	registry := NewHost(nil).tools
 	providers := []toolapi.ProviderName{
 		toolapi.Artifacts, toolapi.History, toolapi.Interaction, toolapi.Plans, toolapi.Structured,
-		toolapi.Preview, toolapi.Outcome, toolapi.File, toolapi.Page, toolapi.LiveUpdate,
+		toolapi.Preview, toolapi.Outcome, toolapi.File,
 	}
 	if got := registry.Providers(); !slices.Equal(got, providers) {
 		t.Fatalf("registered providers = %v, want %v", got, providers)
@@ -59,7 +54,7 @@ func TestProductionToolRegistry(t *testing.T) {
 			}
 		})
 	}
-	if listable != 40 || callable != 41 {
+	if listable != 34 || callable != 35 {
 		t.Fatalf("registry contains %d listable and %d callable tools", listable, callable)
 	}
 }

@@ -1,9 +1,5 @@
 {
-  "context_load_failed": "加载运行上下文失败: {{.Detail}}",
-  "driver_panicked": "执行协程异常: {{.Detail}}",
   "no_start_node": "工作流没有可执行节点",
-  "node_missing": "节点不存在: {{.Node}}",
-  "target_missing": "流转目标不在图上: {{.Node}}",
   "title_images": "{{.N}}张图",
   "title_with_images": "{{.Text}} · {{.N}}图"
 }

@@ -148,45 +148,6 @@ func TestErrorLogger5xx(t *testing.T) {
 	}
 }
 
-func TestPublicGateMiddlewareHeadersAndPreflight(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	r.Use(cors(), publicGateMiddleware())
-	r.GET("/public/approvals/preview", func(c *gin.Context) {
-		c.Status(http.StatusOK)
-	})
-	r.OPTIONS("/public/approvals/preview", func(c *gin.Context) {
-		c.Status(http.StatusTeapot)
-	})
-
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/public/approvals/preview", nil))
-	if w.Code != http.StatusOK {
-		t.Fatalf("GET status=%d", w.Code)
-	}
-	for name, want := range map[string]string{
-		"Cache-Control":           "no-store",
-		"Pragma":                  "no-cache",
-		"Referrer-Policy":         "no-referrer",
-		"X-Content-Type-Options":  "nosniff",
-		"X-Frame-Options":         "DENY",
-		"Content-Security-Policy": "frame-ancestors 'none'",
-	} {
-		if got := w.Header().Get(name); !strings.Contains(got, want) {
-			t.Errorf("%s=%q, want to contain %q", name, got, want)
-		}
-	}
-	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "" {
-		t.Fatalf("public route must not expose CORS, got %q", got)
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodOptions, "/public/approvals/preview", nil))
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("OPTIONS status=%d, want 204", w.Code)
-	}
-}
-
 func TestRetiredGatePathsAre404WithoutWildcardCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := New(&handlers.Handlers{}, config.GetConfig)
@@ -215,21 +176,6 @@ func TestRetiredGatePathsAre404WithoutWildcardCORS(t *testing.T) {
 			if got := w.Header().Get("Access-Control-Allow-Origin"); got != "" {
 				t.Fatalf("%s %s CORS=%q", tc.method, tc.path, got)
 			}
-		}
-	}
-}
-
-func TestPublicGateQueuePreflight(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	r := New(&handlers.Handlers{}, config.GetConfig)
-	for _, path := range []string{
-		"/public/approvals/queue/remove",
-		"/public/approvals/queue/reorder",
-	} {
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, httptest.NewRequest(http.MethodOptions, path, nil))
-		if w.Code != http.StatusNoContent {
-			t.Fatalf("OPTIONS %s status=%d, want 204", path, w.Code)
 		}
 	}
 }

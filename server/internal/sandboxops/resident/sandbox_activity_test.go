@@ -137,32 +137,6 @@ func TestFailedSaveCannotOverwriteStillRunningWorkspace(t *testing.T) {
 	}
 }
 
-func TestSharedRunStaysBusyUntilEveryTaskReleases(t *testing.T) {
-	f := newStopFixture(t)
-	row := f.recovery(t)
-	f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Update("purpose", "run")
-	releaseA, err := f.sbx.AcquireRunSandbox(context.Background(), row.Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	releaseB, err := f.sbx.AcquireRunSandbox(context.Background(), row.Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	releaseA()
-	row.Purpose = "run"
-	if !f.sbx.isBusyRow(residentRecord(row)) {
-		t.Fatal("one completing node hid another active task")
-	}
-	if err := f.sbx.Reclaim(context.Background(), row.ID); err == nil {
-		t.Fatal("shared active task was reclaimed")
-	}
-	releaseB()
-	if f.sbx.isBusyRow(residentRecord(row)) {
-		t.Fatal("released tasks stayed busy")
-	}
-}
-
 func TestCancelledWorkflowCleanupResumesAfterRestart(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)

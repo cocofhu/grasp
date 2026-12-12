@@ -89,6 +89,13 @@ func soloSandboxSessionError(row *models.SoloSession) error {
 // message, prepare the sandbox and model, build the prompt, call the Agent and
 // save the result. The bool reports a turn stopped by its context.
 func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
+	if q.Workflow != nil {
+		return c.executeWorkflow(ctx, q)
+	}
+	return c.executeTurn(ctx, q, nil)
+}
+
+func (c *soloChat) executeTurn(ctx context.Context, q *soloTurn, receipt *models.WorkflowTurnResult) (bool, error) {
 	return soloflow.ExecuteTurn(ctx, q, soloflow.ExecutionSteps[soloTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *soloTurn, started time.Time) (soloflow.SavedTurn, error) {
@@ -106,14 +113,21 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 			return c.svc.buildTurnInput(c.id, q, refs, prep)
 		},
 		BeginChanges: c.svc.beginWorkspaceChanges,
-		RunAgent:     c.runAgent,
-		SaveResult: func(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) {
-			c.svc.SaveTurnResult(c.id, turnID, started, solo.TurnResult{
+		RunAgent: func(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput) soloflow.TurnOutput {
+			return c.runAgent(ctx, prep, in, q.Workflow)
+		},
+		SaveResult: func(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) error {
+			err := c.svc.SaveTurnResult(c.id, turnID, started, solo.TurnResult{
 				ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
 				Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
 				Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
-				Failed: out.Err != nil, UsedPreamble: in.UsedPreamble,
+				Failed: out.Err != nil, UsedPreamble: in.UsedPreamble, PersistEmpty: receipt != nil,
 			}, c.svc.deliveredTurnFiles)
+			if receipt == nil {
+				return nil
+			}
+			*receipt = models.WorkflowTurnResult{Text: out.Text, Usage: out.Usage, UsageByModel: out.ByModel, Error: out.ErrorText}
+			return err
 		},
 	})
 }
@@ -179,14 +193,26 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 
 // runAgent sends the prompt (unless building it failed), collects the asks and
 // streamed reply, and classifies how the turn ended.
-func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput) soloflow.TurnOutput {
+func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput, scope *models.WorkflowTurnScope) soloflow.TurnOutput {
+	return c.collectAgentReply(ctx, prep, in, scope,
+		func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+			return c.svc.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
+		})
+}
+
+func (c *soloChat) collectAgentReply(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput, scope *models.WorkflowTurnScope, chat func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)) soloflow.TurnOutput {
 	s := c.svc
+	askRunID, takeAsks := s.soloAskRunID, s.takeSoloAsks
+	if scope != nil && s.workflowTools != nil {
+		askRunID = func(uint) string { return scope.RunID }
+		takeAsks = func(runID string) ([]models.ReactQuestion, []models.ReactForm) {
+			return s.workflowTools.TakePendingQuestions(runID, scope.NodeID), s.workflowTools.TakePendingForms(runID, scope.NodeID)
+		}
+	}
 	return soloflow.RunAgent(ctx, prep.sandboxID, in, soloflow.AgentSteps{
-		AskRunID: s.soloAskRunID,
-		TakeAsks: s.takeSoloAsks,
-		Chat: func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
-			return s.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
-		},
+		AskRunID: askRunID,
+		TakeAsks: takeAsks,
+		Chat:     chat,
 		DrainReply: func() (string, []json.RawMessage) {
 			c.mu.Lock()
 			text, frames := strings.TrimSpace(c.reply.Text()), c.events.Frames()

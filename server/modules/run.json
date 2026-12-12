@@ -1,7 +1,7 @@
 {
   "layer": "domain",
   "context": "工作流与运行",
-  "summary": "运行、节点记录、门禁与运行引用",
+  "summary": "运行、节点记录与运行引用",
   "paths": [
     "internal/run",
     "internal/run/api",
@@ -10,10 +10,7 @@
     "internal/run/schema",
     "internal/run/attribution",
     "internal/run/sandboxrecovery",
-    "internal/run/sharefacts",
-    "internal/run/shareview",
-    "internal/run/workspaceowner",
-    "internal/run/visitselection"
+    "internal/run/workspaceowner"
   ],
   "routes": [
     "/api/runs",

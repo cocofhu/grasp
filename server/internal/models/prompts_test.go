@@ -8,20 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-func TestSchemaContracts(t *testing.T) {
-	for _, l := range lang.Supported {
-		for _, s := range []string{SchemaClarifiedRequirement, SchemaPlan, SchemaResearch, SchemaRootCause,
-			SchemaImplementationResult, SchemaTestResult, SchemaReview, SchemaMergeRequest, SchemaPreflight, SchemaPage} {
-			if strings.TrimSpace(SchemaContract(l, s)) == "" {
-				t.Errorf("%s: schema %s has no contract", l, s)
-			}
-		}
-		if SchemaContract(l, "nope") != "" {
-			t.Errorf("%s: unknown schema must have no contract", l)
-		}
-	}
-}
-
 // A failing verdict marked failed fails the run instead of taking the fail outlet.
 func TestOutcomeContractSeparatesVerdictFromFailure(t *testing.T) {
 	wants := map[lang.Tag][]string{

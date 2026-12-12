@@ -4,7 +4,6 @@ import (
 	"context"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	runmodule "github.com/cocofhu/grasp/internal/run"
@@ -12,7 +11,7 @@ import (
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
-	inboxhttpapi "github.com/cocofhu/grasp/internal/inbox/httpapi"
+	"github.com/cocofhu/grasp/internal/handlers/internal/runview"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/workspace"
 
@@ -39,47 +38,6 @@ func effectiveRunDuration(r models.Run) int {
 	return r.DurationSec
 }
 
-// graphNodesDTO shapes a graph's nodes for the frontend canvas. Global
-// variables are injected into the input node config so the inspector / output
-// panels render them. Shared by the workflow editor and the run detail view so
-// a run renders against the exact graph snapshot it executed.
-//
-// A run snapshot includes the Agent's effective language, including the
-// default for runs stored before language snapshots were introduced.
-func graphNodesDTO(g models.Graph, runSnapshot bool) []gin.H {
-	nodes := make([]gin.H, 0, len(g.Nodes))
-	for _, n := range g.Nodes {
-		cfg := map[string]any{}
-		for k, v := range n.Config {
-			cfg[k] = v
-		}
-		if n.Type == models.NodeTypeInput && len(g.Variables) > 0 {
-			cfg["variables"] = g.Variables
-		}
-		node := gin.H{
-			"id": n.ID, "type": n.Type, "label": n.Label,
-			"position": n.Position, "config": cfg, "checkpoint": n.Checkpoint,
-		}
-		if n.Caps != nil {
-			node["caps"] = n.Caps
-		}
-		if runSnapshot && n.Type == models.NodeTypeAgent {
-			node["language"] = n.EffectiveLanguage()
-		}
-		nodes = append(nodes, node)
-	}
-	return nodes
-}
-
-// graphEdgesDTO is the run graph's transitions. Nil is an empty list so
-// inbox-context always carries an array, including when the graph has none.
-func graphEdgesDTO(g models.Graph) []models.Edge {
-	if len(g.Edges) == 0 {
-		return []models.Edge{}
-	}
-	return g.Edges
-}
-
 // workflowDTO shapes a workflow for the frontend. nodes/edges stay the latest
 // saved head so the editor is unchanged. When published is the row for
 // wf.PublishedVersion, publishedSnapshot carries that version's name,
@@ -92,32 +50,18 @@ func workflowDTO(wf workflowapi.Definition, published ...*workflowapi.Version) g
 		"needsRepo":  wf.NeedsRepo,
 		"showOnHome": wf.ShowOnHome,
 		"updatedAt":  wf.UpdatedAt, "lastRunAt": wf.LastRunAt,
-		"nodes": graphNodesDTO(wf.Graph, false), "edges": wf.Graph.Edges, "variables": wf.Graph.Variables,
+		"nodes": runview.GraphNodes(wf.Graph, false), "edges": wf.Graph.Edges, "variables": wf.Graph.Variables,
 		"language": wf.Graph.Language,
 	}
-	if snap := publishedSnapshotDTO(wf, published); snap != nil {
+	if snap := runview.PublishedSnapshot(wf, published); snap != nil {
 		out["publishedSnapshot"] = snap
 	}
 	return out
 }
 
-func publishedSnapshotDTO(wf workflowapi.Definition, published []*workflowapi.Version) gin.H {
-	if wf.PublishedVersion <= 0 || len(published) == 0 || published[0] == nil {
-		return nil
-	}
-	snap := published[0]
-	if snap.Version != wf.PublishedVersion {
-		return nil
-	}
-	return gin.H{
-		"version": snap.Version, "name": snap.Name, "description": snap.Description,
-		"nodes": graphNodesDTO(snap.Graph, false), "edges": snap.Graph.Edges, "language": snap.Graph.Language,
-	}
-}
-
 func graphDTO(g models.Graph) gin.H {
 	return gin.H{
-		"nodes": graphNodesDTO(g, false), "edges": g.Edges, "variables": g.Variables, "language": g.Language,
+		"nodes": runview.GraphNodes(g, false), "edges": g.Edges, "variables": g.Variables, "language": g.Language,
 	}
 }
 
@@ -140,50 +84,6 @@ func artifactMetaDTO(a api.Artifact) gin.H {
 	return out
 }
 
-// cloneOutputs copies a node execution's output map, including conclusion
-// JSON snapshots. Nil stays nil so clients can tell "no outputs" from {}.
-func cloneOutputs(outputs map[string]any) map[string]any {
-	if outputs == nil {
-		return nil
-	}
-	out := make(map[string]any, len(outputs))
-	for k, v := range outputs {
-		out[k] = v
-	}
-	return out
-}
-
-func reactConversationDTO(conv models.ReactConversation) gin.H {
-	out := gin.H{
-		"nodeId": conv.NodeID, "iteration": conv.Iteration, "turns": models.WithReplyOutcomes(conv.Turns()), "done": conv.Done,
-	}
-	if name := strings.TrimSpace(conv.PreviewArtifact); name != "" {
-		out["previewArtifact"] = name
-	}
-	if conv.Takeover {
-		out["takeover"] = true
-	}
-	putReactModelChoice(out, conv)
-	return out
-}
-
-// putReactModelChoice copies this visit's chat selection onto a conversation
-// DTO. An unset visit omits the fields so the client keeps the primary model.
-func putReactModelChoice(out gin.H, conv models.ReactConversation) {
-	choice := inboxhttpapi.ConversationModelChoice(conv)
-	if choice == nil {
-		return
-	}
-	out["currentConfigurationId"] = choice.ConfigurationID
-	out["currentModelId"] = choice.ModelID
-	out["currentModelSet"] = choice.Set
-	out["reasoningEffort"] = choice.ReasoningEffort
-	out["serviceTier"] = choice.ServiceTier
-	if choice.Notice != "" {
-		out["modelNotice"] = choice.Notice
-	}
-}
-
 func visitKeyOf(nodeID string, iter int) string {
 	if iter < 1 {
 		iter = 1
@@ -192,11 +92,11 @@ func visitKeyOf(nodeID string, iter int) string {
 }
 
 // visitTasks returns the task preview of each Agent visit in want (keyed by
-// visitKeyOf), the single rule shared by the takeover conversation, the run
+// visitKeyOf), the single rule shared by the run
 // detail currentNode, the node events endpoint and #850's chain segments:
 // engine.SegmentTasks (read-only interpolation of node.config.prompt with
 // the visit's vars and the outputs before it, secret vars masked as •••,
-// trimmed, 280 runes + "…"). Gates / non-Agent nodes and blank prompts have
+// trimmed, 280 runes + "…"). Non-Agent nodes and blank prompts have
 // no entry.
 func (h *Handlers) visitTasks(r models.Run, states []models.StateRun, want map[string]bool) map[string]string {
 	if len(want) == 0 || h.Eng == nil {
@@ -219,17 +119,6 @@ func (h *Handlers) visitTasks(r models.Run, states []models.StateRun, want map[s
 		}
 	}
 	return out
-}
-
-// takeoverTasks is visitTasks for every takeover conversation's visit.
-func (h *Handlers) takeoverTasks(r models.Run, states []models.StateRun, convs []models.ReactConversation) map[string]string {
-	want := map[string]bool{}
-	for _, c := range convs {
-		if c.Takeover {
-			want[visitKeyOf(c.NodeID, c.Iteration)] = true
-		}
-	}
-	return h.visitTasks(r, states, want)
 }
 
 // latestVisitTask is the task preview of nodeID's latest visit ("" when the
@@ -270,50 +159,7 @@ func runSummaryDTO(r models.Run, currentNodeLabel string) gin.H {
 // artifacts, vars, trace, git) in the frontend's Run shape.
 func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 	states := h.Runs.States(r.ID)
-	// nodeRuns holds each node's LATEST execution (canvas status / default view);
-	// nodeExecutions holds the full per-node execution history (oldest→newest)
-	// so the UI can offer a "第 N 次执行" switch and every past run's output,
-	// events, and duration stay traceable after loop-backs / gate revises.
-	nodeRuns := gin.H{}
-	nodeExecutions := map[string][]gin.H{}
-	var git gin.H
-	for _, s := range states {
-		nr := gin.H{
-			"nodeId": s.NodeID, "iteration": s.Iteration, "status": s.Status, "outputMd": s.OutputMd,
-			// Keep each execution's *_json conclusion snapshots. The product
-			// store has one live row per name and no iteration, so the panel
-			// can only show the right visit when this payload still carries
-			// that visit's JSON. Log events stay free of those bodies.
-			"outputs": cloneOutputs(s.Outputs), "varsSnapshot": s.VarsSnapshot, "events": previewPromptEvents(s.Events), "mcpCalls": s.McpCalls, "durationSec": s.DurationSec,
-			"mode": stateRunMode(s),
-		}
-		if s.TakenOverAt != nil {
-			nr["takenOverAt"] = s.TakenOverAt
-		}
-		if len(s.Files) > 0 {
-			nr["files"] = s.Files
-		}
-		// Nullable usage: omit when nil so clients treat missing as "—" (not 0).
-		if s.Usage != nil {
-			nr["usage"] = s.Usage
-		}
-		if s.Execution != nil {
-			nr["execution"] = s.Execution
-		}
-		if s.Error != "" {
-			nr["error"] = s.Error
-		}
-		if s.StartedAt != nil {
-			nr["startedAt"] = *s.StartedAt
-		}
-		nodeRuns[s.NodeID] = nr // states are ordered, so the last row wins = latest
-		nodeExecutions[s.NodeID] = append(nodeExecutions[s.NodeID], nr)
-		if s.Outputs != nil {
-			if sha, ok := s.Outputs["pushed_sha"]; ok {
-				git = gin.H{"pushed": true, "pushedSha": sha, "branch": s.Outputs["branch"], "mrUrl": s.Outputs["mr_url"]}
-			}
-		}
-	}
+	nodeRuns, nodeExecutions, git := runview.Visits(states, previewPromptEvents)
 
 	// vars
 	vars := make([]gin.H, 0)
@@ -335,7 +181,7 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		"attempt": r.Attempt, "nodeRuns": nodeRuns, "nodeExecutions": nodeExecutions, "artifacts": arts,
 		"vars": vars, "trace": r.Trace,
 		// Same run-level title as ListRuns (runSummaryDTO). Keep it on the
-		// run object — do not reuse or overwrite the nested gate.title.
+		// run object.
 		"title":      r.Title,
 		"priority":   models.PriorityLabelOf(r.Priority),
 		"tags":       runTagsDTO(r.Tags),
@@ -343,49 +189,13 @@ func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 		// The graph snapshot this run executed (pinned at start). The run detail
 		// canvas renders against this rather than the live workflow definition,
 		// so details survive the workflow being edited, re-published, or deleted.
-		"nodes": graphNodesDTO(r.Graph, true), "edges": r.Graph.Edges,
+		"nodes": runview.GraphNodes(r.Graph, true), "edges": r.Graph.Edges,
 	}
 	if git != nil {
 		out["git"] = git
 	}
 	if len(r.Repos) > 0 {
 		out["repos"] = r.Repos
-	}
-	if g, ok := h.Runs.PendingGateDetail(r.ID); ok {
-		gateDTO := gin.H{
-			"runId": g.RunID, "nodeId": g.NodeID, "iteration": g.Iteration, "workflowId": g.WorkflowID, "workflowName": g.WorkflowName,
-			"title": g.Title, "bodyMd": g.BodyMd, "actions": g.Actions, "form": g.Form,
-			"upstreamNodeId": g.UpstreamNodeID, "upstreamIteration": g.UpstreamIteration,
-			"requestedAt": g.RequestedAt,
-		}
-		// ReAct reject capability: the gate can push annotations back into the
-		// upstream producer's still-alive sandbox session for an in-place edit.
-		if pid, alive := h.Eng.GateReactInfo(r.ID, g.NodeID); pid != "" {
-			gateDTO["reactUpstreamNodeId"] = pid
-			gateDTO["reactSessionAlive"] = alive
-		}
-		out["gate"] = gateDTO
-	}
-	if conv, ok := h.Runs.Conversation(r.ID); ok {
-		out["clarify"] = reactConversationDTO(conv)
-	}
-	// Per-node conversations so each react node renders its own dialogue history
-	// (a run may have several react nodes).
-	clarifyByNode := gin.H{}
-	convs := h.Runs.Conversations(r.ID)
-	takeoverTasks := h.takeoverTasks(r, states, convs)
-	for _, conv := range convs {
-		dto := reactConversationDTO(conv)
-		if t := takeoverTasks[visitKeyOf(conv.NodeID, conv.Iteration)]; t != "" {
-			dto["task"] = t
-		}
-		clarifyByNode[conv.NodeID] = dto
-	}
-	out["clarifyByNode"] = clarifyByNode
-	// Authoritative busy/queue for refresh resume (clarify + review sessions).
-	if h.Eng != nil {
-		projectReviewSessionsDTO(out, h.Eng, r.ID)
-		out["artifactEdit"] = h.Eng.ArtifactEditState(r.ID)
 	}
 	// Lift a Run-level failure reason for any failed run so the Web detail banner
 	// (and clients) can read a human message without opening a node. Successful
@@ -425,12 +235,4 @@ func maskedWorkflowDefaults(d *models.WorkflowDefaults) *models.WorkflowDefaults
 	cp := *d
 	cp.Variables = workspace.MaskedWorkspaceVars(d.Variables)
 	return &cp
-}
-
-// stateRunMode is the visit's auto|manual mode ("" on old rows = auto).
-func stateRunMode(s models.StateRun) models.NodeMode {
-	if s.IsManual() {
-		return models.NodeModeManual
-	}
-	return models.NodeModeAuto
 }

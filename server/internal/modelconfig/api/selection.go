@@ -1,0 +1,132 @@
+package api
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/modelrouting"
+)
+
+// Selection validates a model choice using the workspace catalog, without
+// requiring a running session or persisting a per-visit override.
+type Selection struct {
+	Configuration func(string) (modelrouting.Configuration, error)
+	Connection    func(string) (modelrouting.Connection, error)
+}
+
+// Accept verifies group, model and effort before a workflow enters the queue.
+func (v Selection) Accept(binding *modelrouting.Binding, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend modelrouting.Backend, err error) {
+	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
+		return "", "", "", modelrouting.BackendUnset, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentModelConfigurationInvalid, err.Error(), nil)
+	}
+	id := strings.TrimSpace(configurationID)
+	if id == "" {
+		id = binding.ConfigurationID
+	}
+	if !modelrouting.HasConfiguration(binding, id) {
+		return "", "", "", modelrouting.BackendUnset, apperr.New(http.StatusBadRequest, apperr.ConfigurationNotBound, "model group is not bound to the agent", nil)
+	}
+	configuration, err := v.Configuration(id)
+	if err != nil || configuration.State != modelrouting.RoutingActive {
+		return "", "", "", modelrouting.BackendUnset, apperr.NewConfigurationUnavailable()
+	}
+	modelID = strings.TrimSpace(modelID)
+	if modelID != "" && !modelrouting.AcceptsConfiguredModel(configuration.Binding, modelID) {
+		return "", "", "", modelrouting.BackendUnset, apperr.NewModelNotInConfiguration()
+	}
+	if modelID != "" && configuration.Binding.Kind == modelrouting.BindingConnection {
+		connection, connErr := v.Connection(configuration.Binding.ConnectionID)
+		if connErr != nil || connection.State != modelrouting.RoutingActive || !modelrouting.ModelInCatalog(connection, modelID) {
+			return "", "", "", modelrouting.BackendUnset, apperr.NewModelUnavailable()
+		}
+	}
+	if modelID == strings.TrimSpace(configuration.Binding.ModelID) {
+		modelID = ""
+	}
+	effort = strings.TrimSpace(effort)
+	if err := v.acceptEffort(configuration, modelID, effort); err != nil {
+		return "", "", "", modelrouting.BackendUnset, err
+	}
+	return configuration.ID, modelID, effort, configuration.Backend, nil
+}
+
+func (v Selection) acceptEffort(configuration modelrouting.Configuration, modelID, effort string) error {
+	if effort == "" {
+		return nil
+	}
+	id := modelID
+	if id == "" {
+		id = strings.TrimSpace(configuration.Binding.ModelID)
+	}
+	var connection *modelrouting.Connection
+	if configuration.Binding.Kind == modelrouting.BindingConnection {
+		loaded, err := v.Connection(configuration.Binding.ConnectionID)
+		if err != nil || loaded.State != modelrouting.RoutingActive {
+			return apperr.NewReasoningEffortUnavailable()
+		}
+		connection = &loaded
+	}
+	for _, choice := range modelrouting.ReasoningEfforts(string(configuration.Backend), id, connection) {
+		if choice == effort {
+			return nil
+		}
+	}
+	return apperr.NewReasoningEffortUnavailable()
+}
+
+func serviceTierUnavailable() error {
+	return apperr.New(http.StatusBadRequest, apperr.ServiceTierUnavailable, "the selected model does not support this speed tier", nil)
+}
+
+// ConfiguredServiceTiers never returns nil so API views always carry a list.
+func (v Selection) ConfiguredServiceTiers(configurationID, modelID string) []string {
+	if v.Configuration == nil || strings.TrimSpace(configurationID) == "" {
+		return []string{}
+	}
+	configuration, err := v.Configuration(configurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive {
+		return []string{}
+	}
+	binding := configuration.Binding
+	modelID = strings.TrimSpace(modelID)
+	if modelID == "" {
+		modelID = strings.TrimSpace(binding.ModelID)
+	}
+	if !modelrouting.AcceptsConfiguredModel(binding, modelID) {
+		return []string{}
+	}
+	var connection *modelrouting.Connection
+	switch binding.Kind {
+	case modelrouting.BindingConnection:
+		loaded, err := v.Connection(binding.ConnectionID)
+		if err != nil {
+			return []string{}
+		}
+		connection = &loaded
+	case modelrouting.BindingPlatform:
+	default:
+		return []string{}
+	}
+	if tiers := modelrouting.ServiceTiers(string(configuration.Backend), modelID, connection); tiers != nil {
+		return tiers
+	}
+	return []string{}
+}
+
+// ResolveServiceTier applies an optional request to the stored tier. Nil keeps
+// the stored tier while the model still offers it; empty is the standard tier.
+func ResolveServiceTier(stored string, requested *string, tiers []string) (string, error) {
+	tier := strings.TrimSpace(stored)
+	if requested != nil {
+		tier = strings.TrimSpace(*requested)
+		if tier != "" && !slices.Contains(tiers, tier) {
+			return "", serviceTierUnavailable()
+		}
+	}
+	if !slices.Contains(tiers, tier) {
+		tier = ""
+	}
+	return tier, nil
+}

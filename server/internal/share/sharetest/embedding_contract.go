@@ -17,15 +17,14 @@ func RunEmbeddingContract(t *testing.T, open func(*testing.T) api.Embedding) {
 	t.Helper()
 	t.Run("scope_and_single_exchange", func(t *testing.T) { checkEmbedExchange(t, open(t)) })
 	t.Run("invalid_scope", func(t *testing.T) { checkEmbedInvalidScope(t, open(t)) })
-	t.Run("invalidation_is_scoped_to_share", func(t *testing.T) { checkEmbedInvalidation(t, open(t)) })
 }
 
 func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 	t.Helper()
 	ctx := t.Context()
 	input := api.EmbedClaims{
-		Kind: api.EmbedShare, RunID: " contract-run ", NodeID: " contract-node ",
-		ShareTokenHash: " contract-share ", Lane: " contract-lane ", GraspOrigin: " https://grasp.test/ ",
+		Kind: api.EmbedSolo, RunID: " contract-run ", NodeID: " solo ",
+		Username: " owner ", GraspOrigin: " https://grasp.test/ ",
 		ExpiresAt: time.Unix(0, 0),
 	}
 	before := time.Now()
@@ -35,8 +34,8 @@ func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 		t.Fatalf("IssueTicket expiry %v, error %v", expiresAt, err)
 	}
 	expected := api.EmbedClaims{
-		Kind: api.EmbedShare, RunID: "contract-run", NodeID: "contract-node", ShareTokenHash: "contract-share",
-		Lane: "contract-lane", GraspOrigin: "https://grasp.test", ExpiresAt: expiresAt,
+		Kind: api.EmbedSolo, RunID: "contract-run", NodeID: "solo", Username: "owner",
+		GraspOrigin: "https://grasp.test", ExpiresAt: expiresAt,
 	}
 	for range 2 {
 		claims, found := embedding.PeekTicket(ctx, ticket)
@@ -71,68 +70,15 @@ func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 func checkEmbedInvalidScope(t *testing.T, embedding api.Embedding) {
 	t.Helper()
 	for _, claims := range []api.EmbedClaims{
-		{Kind: api.EmbedSession, RunID: "run", NodeID: "node", ShareTokenHash: "hash", GraspOrigin: "https://grasp.test"},
-		{Kind: api.EmbedSolo, RunID: "run", NodeID: "node", GraspOrigin: "https://grasp.test"},
-		{Kind: api.EmbedShare, RunID: "run", NodeID: "node", Username: "user", GraspOrigin: "https://grasp.test"},
-		{Kind: api.EmbedAppPreview, RunID: "run", NodeID: "node", ShareTokenHash: "hash"},
+		{Kind: api.EmbedSolo, RunID: "run", NodeID: "solo", GraspOrigin: "https://grasp.test"},
+		{Kind: api.EmbedSolo, RunID: "run", NodeID: "node", Username: "user", GraspOrigin: "https://grasp.test"},
+		{Kind: api.EmbedSolo, RunID: "run", NodeID: "solo", Username: "user"},
 	} {
 		ticket, expiresAt, err := embedding.IssueTicket(t.Context(), claims)
 		if ticket != "" || !expiresAt.IsZero() {
 			t.Errorf("IssueTicket for invalid kind scope %s returned a credential", claims.Kind)
 		}
 		requireEmbedError(t, err, http.StatusInternalServerError, apperr.EmbedTicketFailed)
-	}
-}
-
-func checkEmbedInvalidation(t *testing.T, embedding api.Embedding) {
-	t.Helper()
-	ctx := t.Context()
-	issue := func(kind api.EmbedKind, hash, username string) (pending, active string) {
-		t.Helper()
-		claims := api.EmbedClaims{
-			Kind: kind, RunID: "run", NodeID: "node", ShareTokenHash: hash, Username: username,
-			GraspOrigin: "https://grasp.test",
-		}
-		pending, _, err := embedding.IssueTicket(ctx, claims)
-		if err != nil {
-			t.Fatal(err)
-		}
-		redeemable, _, err := embedding.IssueTicket(ctx, claims)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, active, _, err = embedding.ExchangeTicket(ctx, redeemable)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return pending, active
-	}
-
-	shareTicket, shareSession := issue(api.EmbedShare, "share-hash", "")
-	appTicket, appSession := issue(api.EmbedAppPreview, "app-hash", "")
-	userTicket, userSession := issue(api.EmbedSession, "", "user")
-	soloTicket, soloSession := issue(api.EmbedSolo, "", "user")
-
-	embedding.InvalidateShare(ctx, "share-hash")
-	if claims, found := embedding.PeekTicket(ctx, shareTicket); claims != nil || found {
-		t.Error("revoked share still has a pending ticket")
-	}
-	if claims, found := embedding.LookupSession(ctx, shareSession); claims != nil || found {
-		t.Error("revoked share still has a drawer session")
-	}
-	for _, other := range []struct {
-		ticket, token string
-		kind          api.EmbedKind
-	}{
-		{appTicket, appSession, api.EmbedAppPreview},
-		{userTicket, userSession, api.EmbedSession},
-		{soloTicket, soloSession, api.EmbedSolo},
-	} {
-		pending, ticketFound := embedding.PeekTicket(ctx, other.ticket)
-		active, sessionFound := embedding.LookupSession(ctx, other.token)
-		if !ticketFound || pending == nil || pending.Kind != other.kind || !sessionFound || active == nil || active.Kind != other.kind {
-			t.Errorf("revoking the share affected credentials of kind %s", other.kind)
-		}
 	}
 }
 

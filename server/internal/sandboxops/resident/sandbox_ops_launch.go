@@ -2,6 +2,7 @@ package resident
 
 import (
 	"context"
+	"strings"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
@@ -21,6 +22,7 @@ func (a sandboxLaunchAdapter) planner() sandboxops.Launcher {
 	s := a.service
 	return sandboxops.Launcher{
 		Env: s.env, CredentialReferences: s.credentialReferences,
+		CredentialKeys:     s.credentialKeys,
 		SelectedCredential: s.selectedCredential, GitCredential: s.gitCredential,
 		Project: s.project, ModelBinding: s.modelBinding,
 		WorkDir:       s.skills.WorkDir,
@@ -58,13 +60,30 @@ func launchAgentInput(agent agentapi.Agent) sandboxops.LaunchAgent {
 	}
 }
 
+func (a sandboxLaunchAdapter) workflowEnvironment(ctx context.Context, id string) ([]models.EnvEntry, bool, error) {
+	env := a.service.soloResident.workflowEnv
+	if env == nil || id == "" || strings.HasPrefix(id, models.SoloArtifactRunPrefix) {
+		return nil, false, nil
+	}
+	return env(ctx, id)
+}
+
 func (a sandboxLaunchAdapter) Prepare(profile, threadID, runID, sharedToken, name string, platform []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) (*sandboxapi.PreparedLaunch, error) {
+	var runEnv []models.EnvEntry
+	var workflow bool
+	if extra.Resident || extra.Recovering {
+		var err error
+		runEnv, workflow, err = a.workflowEnvironment(context.Background(), runID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return a.planner().Prepare(sandboxops.LaunchRequest{
 		Profile: profile, ThreadID: threadID, RunID: runID, SharedToken: sharedToken, Name: name,
 		PlatformMCP: platform, Agent: launchAgentInput(agent), Repos: extra.Repos, Language: extra.Language,
 		Recovering: extra.Recovering, InitialChatModel: extra.InitialChatModel,
 		InitialChatReasoningEffort: extra.InitialChatReasoningEffort, InitialChatServiceTier: extra.InitialChatServiceTier,
-		OnEnv: extra.OnEnv,
+		OnEnv: extra.OnEnv, RunEnv: runEnv, Workflow: workflow,
 	})
 }
 
@@ -79,10 +98,24 @@ func (a sandboxLaunchAdapter) CreateResident(ctx context.Context, spec sandbox.S
 }
 
 func (a sandboxLaunchAdapter) ReconnectResident(ctx context.Context, target residentReconnectTarget) (*sandbox.Sandbox, *sandbox.ACPClient, error) {
-	return sandboxops.ReconnectResident(ctx, a.service.mgr, a.reconnectRequest(target))
+	request, err := a.resolveReconnect(ctx, target)
+	if err != nil {
+		return nil, nil, err
+	}
+	return sandboxops.ReconnectResident(ctx, a.service.mgr, request)
 }
 
-func (a sandboxLaunchAdapter) reconnectRequest(target residentReconnectTarget) sandboxops.ReconnectRequest {
+func (a sandboxLaunchAdapter) resolveReconnect(ctx context.Context, target residentReconnectTarget) (sandboxops.ReconnectRequest, error) {
+	env, workflow, err := a.workflowEnvironment(ctx, target.RunID)
+	if err != nil {
+		return sandboxops.ReconnectRequest{}, err
+	}
+	request := a.reconnectRequest(target, env...)
+	request.Workflow = workflow
+	return request, nil
+}
+
+func (a sandboxLaunchAdapter) reconnectRequest(target residentReconnectTarget, runEnv ...models.EnvEntry) sandboxops.ReconnectRequest {
 	s := a.service
 	agent := launchAgentInput(target.Agent)
 	return sandboxops.ReconnectRequest{
@@ -92,7 +125,7 @@ func (a sandboxLaunchAdapter) reconnectRequest(target residentReconnectTarget) s
 		WorkDir:              func() string { return s.skills.WorkDir(target.Profile) },
 		SharedWorkDir:        a.sharedWorkDir,
 		Settings: func() (map[string]any, error) {
-			return a.planner().ConfigHomeSettings(agent, target.Profile)
+			return a.planner().ConfigHomeSettings(agent, target.Profile, runEnv...)
 		},
 	}
 }

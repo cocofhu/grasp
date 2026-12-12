@@ -35,6 +35,7 @@ type TurnResult struct {
 	ErrorText    string
 	Failed       bool
 	UsedPreamble bool
+	PersistEmpty bool
 }
 
 type Instruction struct {

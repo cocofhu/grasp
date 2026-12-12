@@ -44,7 +44,6 @@ type SandboxCommands interface {
 // SandboxConnections opens and resolves sandbox data-plane connections.
 type SandboxConnections interface {
 	ACPUpstream(ctx context.Context, id uint) (string, error)
-	ChatModelSettings(ctx context.Context, id uint, chat ...string) (sandboxgw.ChatModelSettings, error)
 	IDEUpstream(ctx context.Context, id uint) (string, error)
 	Manager() *sandboxgw.Manager
 	OpenTerminal(ctx context.Context, id uint) (*sandboxgw.SSHTerminal, error)

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gorilla/websocket"
@@ -50,7 +49,7 @@ func TestRunEventsWS(t *testing.T) {
 func TestRunEventsWSSnapshotIncludesTitle(t *testing.T) {
 	h := newHarness(t)
 	if err := h.db.Create(&models.Run{
-		ID: "rw-title", WorkflowID: "wf-self", WorkflowName: "自我迭代",
+		ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in"}, ID: "rw-title", WorkflowID: "wf-self", WorkflowName: "自我迭代",
 		Title: "这个行高有点高了", Status: "running", StartedAt: time.Now(),
 		Graph: models.Graph{Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}}},
 	}).Error; err != nil {
@@ -85,8 +84,8 @@ func TestRunEventsWSSnapshotIncludesTitle(t *testing.T) {
 	if frame.Run["workflowName"] != "自我迭代" {
 		t.Fatalf("snapshot workflowName=%v", frame.Run["workflowName"])
 	}
-	if _, ok := frame.Run["reviewSessionGeneration"].(float64); !ok {
-		t.Fatalf("idle snapshot omitted its retired-session watermark: %v", frame.Run["reviewSessionGeneration"])
+	if _, ok := frame.Run["workflowSession"].(map[string]any); !ok {
+		t.Fatalf("missing workflow session: %+v", frame.Run)
 	}
 
 	detail := h.do("GET", "/api/runs/rw-title", nil)
@@ -100,75 +99,8 @@ func TestRunEventsWSSnapshotIncludesTitle(t *testing.T) {
 	if got["title"] != frame.Run["title"] {
 		t.Fatalf("GetRun title=%v snapshot title=%v", got["title"], frame.Run["title"])
 	}
-	if _, ok := got["reviewSessionGeneration"].(float64); !ok {
-		t.Fatal("GET run omitted its session watermark")
-	}
-}
-
-// TestRunEventsWSReviewEnqueueError ensures review_chat failures surface as
-// type:"review" event:"request_rejected" without ending another viewer's turn.
-func TestRunEventsWSReviewEnqueueError(t *testing.T) {
-	h := newHarness(t)
-	h.db.Create(&models.Run{ID: "rw-rev", Status: "running", StartedAt: time.Now(), Graph: models.Graph{
-		Nodes: []models.Node{{ID: "research", Type: "agent"}},
-	}})
-	srv := httptest.NewServer(h.r)
-	defer srv.Close()
-
-	c, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, "/api/runs/rw-rev/events"), h.wsHeader())
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer c.Close()
-	c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	_, _, err = c.ReadMessage() // snapshot
-	if err != nil {
-		t.Fatalf("snapshot: %v", err)
-	}
-	observer, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, "/api/runs/rw-rev/events"), h.wsHeader())
-	if err != nil {
-		t.Fatalf("observer dial: %v", err)
-	}
-	defer observer.Close()
-	observer.SetReadDeadline(time.Now().Add(3 * time.Second))
-	if _, _, err := observer.ReadMessage(); err != nil {
-		t.Fatalf("observer snapshot: %v", err)
-	}
-	// Both clients follow the same active turn. Refusing a new request from
-	// one client must not emit a lifecycle error that stops the other viewer.
-	h.h.Eng.Broker().Publish("rw-rev", []byte(`{"type":"review","event":"turn_begin","nodeId":"research","item":{"id":"active","text":"running"}}`))
-	for _, viewer := range []*websocket.Conn{c, observer} {
-		if _, raw, err := viewer.ReadMessage(); err != nil || !strings.Contains(string(raw), `"event":"turn_begin"`) {
-			t.Fatalf("active turn frame: %v %s", err, raw)
-		}
-	}
-	// Empty content is refused before admission; this is not a turn error.
-	if err := c.WriteJSON(map[string]any{
-		"type": "review_chat", "nodeId": "research", "content": "", "clientMessageId": "0f8e2a6c-3b1d-4c7e-9a5f-6d2b8c4e1a70",
-	}); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	saw := false
-	for i := 0; i < 5; i++ {
-		_, msg, err := c.ReadMessage()
-		if err != nil {
-			break
-		}
-		s := string(msg)
-		if strings.Contains(s, `"type":"review"`) && strings.Contains(s, `"event":"request_rejected"`) {
-			if !strings.Contains(s, `"requestType":"review_chat"`) || !strings.Contains(s, `"clientMessageId":"0f8e2a6c-3b1d-4c7e-9a5f-6d2b8c4e1a70"`) {
-				t.Fatalf("rejection lost request identity: %s", s)
-			}
-			saw = true
-			break
-		}
-	}
-	if !saw {
-		t.Fatal("expected request rejection frame for empty enqueue")
-	}
-	h.h.Eng.Broker().Publish("rw-rev", []byte(`{"type":"heartbeat","probe":"after_reject"}`))
-	if _, raw, err := observer.ReadMessage(); err != nil || !strings.Contains(string(raw), `"probe":"after_reject"`) {
-		t.Fatalf("another viewer received the request failure: %v %s", err, raw)
+	if _, ok := got["workflowSession"].(map[string]any); !ok {
+		t.Fatal("GET run omitted workflow session")
 	}
 }
 
@@ -191,91 +123,5 @@ func TestSandboxTerminalWS(t *testing.T) {
 	_, msg, err := c.ReadMessage()
 	if err != nil || !strings.Contains(string(msg), "error") {
 		t.Fatalf("terminal error frame: %v %s", err, msg)
-	}
-}
-
-// TestRunEventsWSClarifyVisitEnded: a WS chat to an ended clarify visit gets
-// the same contract as HTTP 409 (dropped + clientMessageId), on the sending
-// connection only; another subscriber of the run sees nothing.
-func TestRunEventsWSClarifyVisitEnded(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	runID := "rw-clar-ended"
-	h.db.Create(&models.Run{ID: runID, Status: "cancelled", StartedAt: now, Graph: models.Graph{
-		Nodes: []models.Node{{ID: "react", Type: "agent", Caps: testClarifyCaps, Label: "澄清"}},
-	}})
-	h.db.Create(&models.ReactConversation{RunID: runID, NodeID: "react", Iteration: 2, Messages: []models.ReactMessage{{Role: "agent", Text: "q?"}}})
-	h.db.Create(&models.StateRun{RunID: runID, NodeID: "react", Iteration: 2, Status: "cancelled"})
-	srv := httptest.NewServer(h.r)
-	defer srv.Close()
-	c, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, "/api/runs/"+runID+"/events"), h.wsHeader())
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer c.Close()
-	other, _, err := websocket.DefaultDialer.Dial(wsURL(srv.URL, "/api/runs/"+runID+"/events"), h.wsHeader())
-	if err != nil {
-		t.Fatalf("dial other: %v", err)
-	}
-	defer other.Close()
-	c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	if _, _, err := c.ReadMessage(); err != nil {
-		t.Fatalf("snapshot: %v", err)
-	}
-	other.SetReadDeadline(time.Now().Add(3 * time.Second))
-	if _, _, err := other.ReadMessage(); err != nil {
-		t.Fatalf("other snapshot: %v", err)
-	}
-	const cid = "0f8e2a6c-3b1d-4c7e-9a5f-6d2b8c4e1a70"
-	if err := c.WriteJSON(map[string]any{
-		"type": "chat", "nodeId": "react", "content": "我的回答", "clientMessageId": cid,
-		"images":      []map[string]any{{"data": "QUJD", "mimeType": "image/png", "name": "a.png"}},
-		"annotations": []map[string]any{{"selector": "#x", "note": "改这里"}},
-	}); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	var f map[string]any
-	for i := 0; i < 5; i++ {
-		_, msg, err := c.ReadMessage()
-		if err != nil {
-			break
-		}
-		var m map[string]any
-		if json.Unmarshal(msg, &m) == nil && m["event"] == "request_rejected" {
-			f = m
-			break
-		}
-	}
-	if f == nil {
-		t.Fatal("no error frame")
-	}
-	if f["type"] != "review" || f["code"] != "clarify_visit_ended" || f["message"] != engine.ClarifyVisitEndedMessage ||
-		f["autoRetryOnResume"] != false || f["nodeId"] != "react" || f["iteration"] != float64(2) {
-		t.Fatalf("frame=%v", f)
-	}
-	d, _ := f["dropped"].(map[string]any)
-	if d == nil || d["text"] != "我的回答" {
-		t.Fatalf("dropped=%v", f["dropped"])
-	}
-	if a, _ := d["attachments"].([]any); len(a) != 1 || a[0].(map[string]any)["data"] != "QUJD" {
-		t.Fatalf("attachments must echo as sent: %v", d["attachments"])
-	}
-	if a, _ := d["annotations"].([]any); len(a) != 1 || a[0].(map[string]any)["note"] != "改这里" {
-		t.Fatalf("annotations=%v", d["annotations"])
-	}
-	if f["clientMessageId"] != cid {
-		t.Fatalf("clientMessageId=%v want %s", f["clientMessageId"], cid)
-	}
-	// The other subscriber must not receive the reject (it carries the
-	// sender's content). Drain until a short deadline; any error frame fails.
-	other.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-	for {
-		_, msg, err := other.ReadMessage()
-		if err != nil {
-			break // deadline: nothing more arrived
-		}
-		if strings.Contains(string(msg), "clarify_visit_ended") || strings.Contains(string(msg), "我的回答") {
-			t.Fatalf("enqueue reject leaked to another subscriber: %s", msg)
-		}
 	}
 }

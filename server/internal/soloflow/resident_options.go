@@ -10,6 +10,8 @@ import (
 type SoloSandboxOptions struct {
 	Profile   string
 	SessionID string
+	RunID     string
+	Restart   int
 	Language  lang.Tag // SoloSession's frozen Agent language.
 	// Repos is the frozen snapshot, in clone order. Empty starts an empty workspace.
 	Repos []models.SessionRepo

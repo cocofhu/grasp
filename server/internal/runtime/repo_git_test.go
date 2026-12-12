@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -131,59 +130,5 @@ func TestCloneReposAddsProjectAuthorAndCredential(t *testing.T) {
 	}
 	if specs, creds := CloneReposWithProjectAuth(repos, nil, nil); len(specs) != 3 || creds != nil || specs[0].AuthorName != "" {
 		t.Fatalf("without lookup = %+v %+v", specs, creds)
-	}
-}
-
-func TestWorkflowSpecUsesRepositoryCredentials(t *testing.T) {
-	root := writeAgent(t, "dev", `{"acpBackend":"cursor","credentialBindings":{"GITLAB_TOKEN":"gl"},"env":{"GITLAB_URL":"https://unselected","GIT_REPOS":"stale|https://x/y"}}`)
-	project := &projectapi.Project{ID: "p1", CredentialID: "gl", CommitName: "Bot", CommitEmail: "bot@example.com"}
-	p := newACPProvider(mcp.NewHost(newMemStore()), Options{
-		ProfilesRoot: root, GitCredential: repoGitTestValue, ModelBinding: testModelBinding,
-		Project: func(id string) (name, email, credentialID string, ok bool) {
-			return project.CommitName, project.CommitEmail, project.CredentialID, id == "p1"
-		},
-	}).(*acpProvider)
-	req := NodeReq{RunID: "git-run", NodeID: "n", Token: "token", Config: map[string]any{"agent_profile": "dev"},
-		Repos: []models.SessionRepo{{ProjectID: "p1", RepoURL: "https://gitlab.com/team/repo.git", RepoDirName: "repo"}}}
-	spec, err := p.spec(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer removeHome(spec.ConfigHome)
-	if len(spec.GitCredentials) != 1 || spec.GitCredentials[0].ID != "repo:repo" || spec.GitCredentials[0].Scope != "https://gitlab.com/team/repo" {
-		t.Fatalf("catalog = %+v", spec.GitCredentials)
-	}
-	if spec.Env["GITLAB_TOKEN"] != "" || spec.Env["GITLAB_URL"] != "" || spec.Env["GIT_REPOS"] != "repo|https://gitlab.com/team/repo.git" {
-		t.Fatalf("env = %+v", spec.Env)
-	}
-	if authors := sandbox.DecodeRepoAuthors(spec.Env[sandbox.EnvRepoAuthors]); authors["repo"] != [2]string{"Bot", "bot@example.com"} {
-		t.Fatalf("authors = %+v", authors)
-	}
-	project.CredentialID = "gone"
-	if _, err := p.spec(req); err == nil {
-		t.Fatal("a revoked repository credential did not block the sandbox")
-	}
-}
-
-func TestSharedWorkflowReprimesWhenRepositoryCredentialChanges(t *testing.T) {
-	h := newSharedHarness(t, nil)
-	project := &projectapi.Project{ID: "p1", CredentialID: "gh"}
-	h.p.opts.GitCredential = repoGitTestValue
-	h.p.opts.Project = func(id string) (name, email, credentialID string, ok bool) {
-		return project.CommitName, project.CommitEmail, project.CredentialID, id == "p1"
-	}
-	repos := []models.SessionRepo{{ProjectID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
-	req := h.req("first")
-	req.Repos = repos
-	h.run(t, req)
-	project.CredentialID = ""
-	req = h.req("second")
-	req.Repos = repos
-	h.run(t, req)
-	if h.mgr.createCount() != 1 || h.mgr.reprimeCount() != 1 {
-		t.Fatalf("creates=%d reprimes=%d", h.mgr.createCount(), h.mgr.reprimeCount())
-	}
-	if got := h.mgr.reprimes[0]; len(got.GitCredentials) != 0 {
-		t.Fatalf("removed credential survived: %+v", got.GitCredentials)
 	}
 }

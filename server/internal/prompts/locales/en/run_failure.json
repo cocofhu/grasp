@@ -1,10 +1,6 @@
 {
   "default_reason": "The run failed without a recorded reason.",
   "log_degraded": "No sandbox logs available (archiving or pulling live logs failed)",
-  "log_empty": "The containers are gone or their logs are empty, so live logs could not be archived",
-  "log_no_sandbox": "No live sandbox is recorded, so live logs could not be pulled",
-  "log_no_service": "No sandbox service, so live logs could not be pulled",
-  "log_query_failed": "Looking up the sandboxes failed, so live logs could not be pulled",
   "no_sandbox_log": "No sandbox logs available",
   "reason_on_node": "{{.Reason}} (node {{.Node}})"
 }

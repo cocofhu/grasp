@@ -38,7 +38,6 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}
 	s.runResidents = sandboxops.RunResidents{
 		Records: sandboxRows, Runs: runRows, Solo: soloRows,
-		Admit: s.admitSandbox, Activate: s.activateRunSandbox, Deactivate: s.deactivateRunSandbox,
 		MarkActivity: s.MarkModelActivity, CancelTurn: s.Cancel, Destroy: s.Destroy,
 	}
 	s.agentLanguage = func(scope sandboxapi.AgentLanguageScope) lang.Tag {
@@ -67,13 +66,10 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		ArtifactRunID: func(sessionID string) string {
 			return models.SoloArtifactRunPrefix + sanitizeID(sessionID) + "-" + randID()
 		},
-		MCPEndpoint: func() string { return s.mcpEndpoint }, RepositoryURL: firstRepoURL,
-		Admit: s.createSandboxRow,
-		Activate: func(runID string, capabilities *models.AgentCapabilities, language lang.Tag) {
-			if s.soloScope != nil {
-				s.soloScope.ActivateSolo(runID, capabilities.Clone(), language)
-			}
-		},
+		WorkflowToken: runRows.WorkflowMCPToken,
+		MCPEndpoint:   func() string { return s.mcpEndpoint }, RepositoryURL: firstRepoURL,
+		Admit:    s.admitSoloOpening,
+		Activate: routes.Activate,
 		Start: func(start soloflow.ResidentStart) {
 			s.startAgentContainer(start.ID, start.Name, start.Profile, start.SessionID, start.RunID, start.Token, start.MCP, start.Agent, agentContainerExtra{
 				Repos: start.Repos, Language: start.Language, Resident: true, OnEnv: start.OnEnv, OnReady: start.OnReady, OnFail: start.OnFail,
@@ -82,7 +78,8 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		},
 	}
 	s.soloResident = soloResidentPorts{
-		records: soloRows, recovery: recovery, align: routes.Align, open: open.Open, platformMCP: routes.PlatformMCP, reconcile: recovery.Reconcile,
+		records: soloRows, recovery: recovery, align: routes.Align, useAgent: routes.UseAgent, open: open.Open, platformMCP: routes.PlatformMCP, reconcile: recovery.Reconcile,
+		workflowEnv: runRows.WorkflowEnvironment,
 		appliedAgent: func(row *sandboxrecord.Resident, live *liveSandbox, agent agentapi.Agent) (agentapi.Agent, error) {
 			if live != nil {
 				return routes.AppliedAgent(row, live.soloRouteAgent, agent)
@@ -98,8 +95,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}
 	s.startup = sandboxops.StartupReconciler{
 		Records: sandboxRows, Gateway: s.Manager, ReconcileSolo: s.soloResident.reconcile,
-		Activate: func(name string) { s.activateRunSandbox(name, "") },
-		Archive:  s.archiveLog, Cancel: s.CancelSandbox,
+		Archive: s.archiveLog, Cancel: s.CancelSandbox,
 	}
 	s.launcher = sandboxLaunchAdapter{service: s}
 	s.removeResident = (sandboxops.Remover{

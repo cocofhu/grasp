@@ -45,7 +45,7 @@ func TestAllCreateTemplates_BuiltInAgentsDeclareCapabilities(t *testing.T) {
 	}
 }
 
-func TestBuiltInTemplates_ReviewOffExceptClarify(t *testing.T) {
+func TestBuiltInTemplates_AutoExceptClarify(t *testing.T) {
 	for _, r := range TeamEngineerTemplates {
 		tmpl, err := LoadTeamAgentTemplate(r.EmbedName, lang.ZH)
 		if err != nil {
@@ -61,20 +61,20 @@ func TestBuiltInTemplates_ReviewOffExceptClarify(t *testing.T) {
 			}
 			continue
 		}
-		if caps.Review {
-			t.Fatalf("%s: review must default to off", r.ID)
+		if caps.Interaction != models.InteractionAuto {
+			t.Fatalf("%s: must run automatically", r.ID)
 		}
 		ag := Agent{Name: r.ID}
 		if err := ApplyCreateTemplate(r.ID, &ag); err != nil {
 			t.Fatalf("%s: %v", r.ID, err)
 		}
-		if ag.Capabilities == nil || ag.Capabilities.Review {
-			t.Fatalf("%s: created Agent must have review off: %+v", r.ID, ag.Capabilities)
+		if ag.Capabilities == nil || ag.Capabilities.Interaction != models.InteractionAuto {
+			t.Fatalf("%s: created Agent must run automatically: %+v", r.ID, ag.Capabilities)
 		}
 	}
 	for _, r := range AllCreateTemplates() {
-		if r.ID != "clarify" && r.Capabilities != nil && r.Capabilities.Review {
-			t.Fatalf("%s: listed template must have review off", r.ID)
+		if r.ID != "clarify" && r.Capabilities != nil && r.Capabilities.Interaction != models.InteractionAuto {
+			t.Fatalf("%s: listed template must run automatically", r.ID)
 		}
 	}
 }

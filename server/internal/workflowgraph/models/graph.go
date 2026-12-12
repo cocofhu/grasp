@@ -85,16 +85,13 @@ type EdgeKind string
 
 const (
 	EdgeSuccess  EdgeKind = "success"
-	EdgeFailure  EdgeKind = "failure"
 	EdgeRollback EdgeKind = "rollback"
 )
 
 // Edge is an FSM transition between two states.
 //
-// SourceHandle names the source node outlet the edge leaves from. Nodes with
-// named outlets (branch cases, gate agents' pass/fail, human gate actions)
-// report the taken outlet as outputs.action; the engine follows the edge whose
-// SourceHandle equals it. Edges without a handle leave the default outlet.
+// SourceHandle selects an Agent's named verdict outlet. An empty handle is
+// the default for its transition kind. When is decoded for legacy validation.
 type Edge struct {
 	ID           string   `json:"id"`
 	Source       string   `json:"source"`
@@ -115,9 +112,8 @@ func (e Edge) KindOrDefault() EdgeKind {
 	return e.Kind
 }
 
-// Variable is a workflow-level global variable definition. All run state is a
-// global variable: those with Ask=true are collected at run start (the former
-// "input fields"), the rest are engine-seeded working state mutated by set_var.
+// Variable declares a workflow value. Launchers collect values marked Ask
+// and seed the remaining values from the saved definition.
 type Variable struct {
 	Name     string       `json:"name"`
 	Type     VariableType `json:"type"` // string | paragraph | number | bool | select
@@ -171,22 +167,45 @@ func (g Graph) StartNode() *Node {
 	return nil
 }
 
+// ValidateElements also applies to incomplete drafts. Keep the decoder
+// permissive so existing definitions and immutable run snapshots remain readable.
+func (g Graph) ValidateElements() error {
+	for _, n := range g.Nodes {
+		switch n.Type {
+		case NodeTypeInput, NodeTypeAgent, NodeTypeOutput:
+		default:
+			return prompts.NewError(prompts.GraphUnknownNodeType, prompts.Args{"Type": n.Type})
+		}
+	}
+	for _, e := range g.Edges {
+		kind := e.KindOrDefault()
+		if e.When != "" || (kind != EdgeSuccess && kind != EdgeRollback) {
+			return prompts.NewError(prompts.GraphEdgeUnsupported, prompts.Args{"Edge": e.ID})
+		}
+		if kind == EdgeRollback && e.MaxAttempts < 0 {
+			return prompts.NewError(prompts.GraphRollbackLimitInvalid, prompts.Args{"Edge": e.ID})
+		}
+	}
+	return nil
+}
+
 // Validate enforces the structural contract for a runnable workflow: it must
 // have exactly one input node (the start) and at least one output node (the
 // end), with the input having no incoming edges and outputs no outgoing edges,
 // so the workflow always begins at the input and terminates at an output.
 func (g Graph) Validate() error {
+	if err := g.ValidateElements(); err != nil {
+		return err
+	}
 	if len(g.Nodes) == 0 {
 		return prompts.NewError(prompts.GraphEmpty, nil)
 	}
 	var inputs, outputs []Node
 	for _, n := range g.Nodes {
-		switch n.Type {
-		case NodeTypeInput:
+		if n.Type == NodeTypeInput {
 			inputs = append(inputs, n)
-		case NodeTypeOutput:
+		} else if n.Type == NodeTypeOutput {
 			outputs = append(outputs, n)
-		case NodeTypeSetVar, NodeTypeBranch, NodeTypeAgent, NodeTypeHumanGate:
 		}
 	}
 	if len(inputs) == 0 {
@@ -257,15 +276,12 @@ func validateNodeLimits(n Node) error {
 	return nil
 }
 
-// validateSuccessFanout rejects an ambiguous success fan-out: more than one
-// unconditional (no `when` guard) success edge leaving the same outlet. The
-// FSM takes exactly one outgoing edge per node — it never forks — so two
-// guardless edges on one outlet mean only the first ever runs.
+// validateSuccessFanout rejects ambiguous success edges on the same outlet.
 func (g Graph) validateSuccessFanout() error {
 	type outlet struct{ source, handle string }
 	counts := map[outlet]int{}
 	for _, e := range g.Edges {
-		if e.KindOrDefault() != EdgeSuccess || strings.TrimSpace(e.When) != "" {
+		if e.KindOrDefault() != EdgeSuccess {
 			continue
 		}
 		key := outlet{e.Source, e.SourceHandle}

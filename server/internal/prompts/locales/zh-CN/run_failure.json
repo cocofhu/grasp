@@ -1,10 +1,6 @@
 {
   "default_reason": "运行失败，未记录具体错误原因",
   "log_degraded": "无可用沙箱日志（未能归档或拉取 live logs）",
-  "log_empty": "容器已销毁或日志为空，未能归档 live logs",
-  "log_no_sandbox": "无存活沙箱记录，未能拉取 live logs",
-  "log_no_service": "无沙箱服务，未能拉取 live logs",
-  "log_query_failed": "查询沙箱失败，未能拉取 live logs",
   "no_sandbox_log": "无可用沙箱日志",
   "reason_on_node": "{{.Reason}}（节点 {{.Node}}）"
 }

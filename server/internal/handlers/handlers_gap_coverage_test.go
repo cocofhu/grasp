@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/engine"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -75,23 +74,6 @@ func TestRestoreWorkflowVersionHTTP(t *testing.T) {
 	}
 	if w := h.do(http.MethodPost, "/api/workflows/ghost/versions/1/restore", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("missing wf restore: %d", w.Code)
-	}
-}
-
-func TestListGatePrimaryArtifactsEmptyItems(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	h.db.Create(&models.Run{
-		ID: "run-gate-empty", Status: "waiting_human", StartedAt: now,
-		Graph: models.Graph{Nodes: []models.Node{{ID: "gate", Type: "human_gate"}}},
-	})
-	h.db.Create(&models.Gate{RunID: "run-gate-empty", NodeID: "gate", Iteration: 1, RequestedAt: now})
-	w := h.do(http.MethodGet, "/api/runs/run-gate-empty/nodes/gate/primary-artifacts", nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("list primary: %d %s", w.Code, w.Body.String())
-	}
-	if !bytes.Contains(w.Body.Bytes(), []byte(`"items":[]`)) {
-		t.Fatalf("body: %s", w.Body.String())
 	}
 }
 
@@ -204,22 +186,6 @@ func TestNodeEventsEmptyNonPaginated(t *testing.T) {
 	}
 }
 
-func TestResumeGateBadBody(t *testing.T) {
-	h := newHarness(t)
-	w := h.do(http.MethodPost, "/api/runs/r1/nodes/g1/decision", "bad")
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("resume gate bad body: %d", w.Code)
-	}
-}
-
-func TestSaveGateArtifactBadBody(t *testing.T) {
-	h := newHarness(t)
-	w := h.do(http.MethodPut, "/api/runs/r1/nodes/g1/artifacts/x.json", "bad")
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("save gate artifact bad body: %d", w.Code)
-	}
-}
-
 func TestImportAgentValidationBranches(t *testing.T) {
 	h := newHarness(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/agents/import", nil)
@@ -254,16 +220,12 @@ func TestCopyWorkflowInvalidBody(t *testing.T) {
 	}
 }
 
-func TestListGatesBareAndArtifactsPaged(t *testing.T) {
+func TestListArtifactsPaged(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
-	h.db.Create(&models.Run{ID: "run-gate-bare", Status: "waiting_human", WorkflowID: "wf-1", StartedAt: now})
-	h.db.Create(&models.Gate{RunID: "run-gate-bare", NodeID: "gate", Title: "G", RequestedAt: now})
-	h.db.Create(&models.Artifact{ID: "art-page", RunID: "run-gate-bare", Name: "a.md", Kind: "markdown", CreatedAt: now})
+	h.db.Create(&models.Run{ID: "run-artifacts-paged", Status: "waiting_human", WorkflowID: "wf-1", StartedAt: now})
+	h.db.Create(&models.Artifact{ID: "art-page", RunID: "run-artifacts-paged", Name: "a.md", Kind: "markdown", CreatedAt: now})
 
-	if w := h.do(http.MethodGet, "/api/pending-nodes", nil); w.Code != http.StatusOK {
-		t.Fatalf("bare gates: %d %s", w.Code, w.Body.String())
-	}
 	if w := h.do(http.MethodGet, "/api/artifacts?page=1&pageSize=5", nil); w.Code != http.StatusOK {
 		t.Fatalf("paged artifacts: %d %s", w.Code, w.Body.String())
 	}
@@ -304,155 +266,6 @@ func TestSaveWorkflowEmptyName(t *testing.T) {
 	}
 }
 
-func TestResumeGateSuccess(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	runID := "run-gate-resume"
-	h.db.Create(&models.Run{
-		ID: runID, Status: "waiting_human", StartedAt: now,
-		Graph: models.Graph{Nodes: []models.Node{
-			{ID: "upstream", Type: "input"},
-			{ID: "gate", Type: "human_gate", Config: map[string]any{
-				"actions": []any{map[string]any{"id": "approve", "label": "OK"}},
-			}},
-		}},
-	})
-	h.db.Create(&models.StateRun{RunID: runID, NodeID: "upstream", Iteration: 1, Status: "completed"})
-	h.db.Create(&models.Gate{
-		RunID: runID, NodeID: "gate", Iteration: 1, Title: "Review", RequestedAt: now,
-		Actions: []models.GateAction{{ID: "approve", Label: "OK"}},
-	})
-	w := h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/gate/decision", map[string]any{"action": "approve"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("resume gate: %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestReactReplySuccess(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	runID := "run-react-reply"
-	h.db.Create(&models.Run{
-		ID: runID, Status: "waiting_human", StartedAt: now,
-		Graph: models.Graph{Nodes: []models.Node{{ID: "react", Type: "agent", Caps: testClarifyCaps, Label: "澄清"}}},
-	})
-	h.db.Create(&models.ReactConversation{
-		RunID: runID, NodeID: "react", Iteration: 1, Done: false,
-		Messages: []models.ReactMessage{{Role: "agent", Text: "question?", At: now.Format(time.RFC3339)}},
-	})
-	h.db.Create(&models.StateRun{RunID: runID, NodeID: "react", Iteration: 1, Status: "waiting_human"})
-	w := h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"text": "answer"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("react reply: %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestReactReplyRetryLast(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	runID := "run-react-retry"
-	h.db.Create(&models.Run{
-		ID: runID, Status: "waiting_human", StartedAt: now,
-		Graph: models.Graph{Nodes: []models.Node{{ID: "react", Type: "agent", Caps: testClarifyCaps, Label: "澄清"}}},
-	})
-	h.db.Create(&models.ReactConversation{
-		RunID: runID, NodeID: "react", Iteration: 1, Done: false,
-		Messages: []models.ReactMessage{
-			{Role: "human", Text: "做登录", At: now.Format(time.RFC3339)},
-			{Role: "agent", Text: "", At: now.Format(time.RFC3339)},
-		},
-	})
-	h.db.Create(&models.StateRun{RunID: runID, NodeID: "react", Iteration: 1, Status: "waiting_human"})
-	w := h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"retryLast": true})
-	if w.Code != http.StatusOK {
-		t.Fatalf("retryLast: %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestReactReplyClarifyVisitEndedHTTP(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	runID := "run-react-visit-ended"
-	h.db.Create(&models.Run{
-		ID: runID, Status: "cancelled", StartedAt: now,
-		Graph: models.Graph{Nodes: []models.Node{{ID: "react", Type: "agent", Caps: testClarifyCaps, Label: "澄清"}}},
-	})
-	h.db.Create(&models.ReactConversation{
-		RunID: runID, NodeID: "react", Iteration: 1, Done: false,
-		Messages: []models.ReactMessage{{Role: "agent", Text: "question?", At: now.Format(time.RFC3339)}},
-	})
-	// Cancel finalizes the StateRun; clarifyVisitLive must refuse new turns.
-	h.db.Create(&models.StateRun{RunID: runID, NodeID: "react", Iteration: 1, Status: "cancelled"})
-	w := h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{
-		"text":        "answer",
-		"images":      []map[string]any{{"data": "QUJD", "mimeType": "image/png", "name": "a.png"}},
-		"annotations": []map[string]any{{"selector": "#x", "note": "改这里"}},
-	})
-	if w.Code != http.StatusConflict {
-		t.Fatalf("react reply after cancel: %d %s", w.Code, w.Body.String())
-	}
-	body := parseJSON(t, w)
-	if body["code"] != "clarify_visit_ended" {
-		t.Fatalf("code=%v body=%s", body["code"], w.Body.String())
-	}
-	if body["error"] != engine.ClarifyVisitEndedMessage {
-		t.Fatalf("error=%v", body["error"])
-	}
-	if body["autoRetryOnResume"] != false {
-		t.Fatalf("autoRetryOnResume=%v want false", body["autoRetryOnResume"])
-	}
-	if strings.Contains(w.Body.String(), "续跑后") {
-		t.Fatalf("must not embed resume hint: %s", w.Body.String())
-	}
-	d, _ := body["dropped"].(map[string]any)
-	if d == nil || d["text"] != "answer" {
-		t.Fatalf("dropped=%v", body["dropped"])
-	}
-	if a, _ := d["attachments"].([]any); len(a) != 1 || a[0].(map[string]any)["data"] != "QUJD" {
-		t.Fatalf("attachments=%v", d["attachments"])
-	}
-	if a, _ := d["annotations"].([]any); len(a) != 1 || a[0].(map[string]any)["note"] != "改这里" {
-		t.Fatalf("annotations=%v", d["annotations"])
-	}
-	if _, has := body["clientMessageId"]; has {
-		t.Fatalf("no id was sent; clientMessageId must be omitted: %s", w.Body.String())
-	}
-
-	const cid = "5c9d1e7a-2f4b-4a6c-8e3d-1b7f9a2c6e54"
-	w2 := h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"text": "again", "clientMessageId": cid})
-	b2 := parseJSON(t, w2)
-	if w2.Code != http.StatusConflict || b2["clientMessageId"] != cid {
-		t.Fatalf("409 must echo clientMessageId: %d %s", w2.Code, w2.Body.String())
-	}
-	if d2, _ := b2["dropped"].(map[string]any); d2 == nil || d2["text"] != "again" {
-		t.Fatalf("409 keeps dropped: %s", w2.Body.String())
-	}
-	w3 := h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"text": "x", "clientMessageId": "not-a-uuid"})
-	if w3.Code != http.StatusBadRequest {
-		t.Fatalf("invalid clientMessageId: %d %s", w3.Code, w3.Body.String())
-	}
-}
-
-func TestReactReplyRetryLastWithForceRejected(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	runID := "run-react-retry-force"
-	h.db.Create(&models.Run{
-		ID: runID, Status: "waiting_human", StartedAt: now,
-		Graph: models.Graph{Nodes: []models.Node{{ID: "react", Type: "agent", Caps: testClarifyCaps, Label: "澄清"}}},
-	})
-	h.db.Create(&models.ReactConversation{
-		RunID: runID, NodeID: "react", Iteration: 1, Done: false,
-		Messages: []models.ReactMessage{{Role: "human", Text: "x", At: now.Format(time.RFC3339)}},
-	})
-	w := h.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{
-		"retryLast": true, "force": true,
-	})
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d %s", w.Code, w.Body.String())
-	}
-}
-
 func TestImportAgentDefaultMode(t *testing.T) {
 	h := newHarness(t)
 	seedAgent(t, h, "ZipMode")
@@ -483,7 +296,7 @@ func TestResumeRunEngineError(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
 	h.db.Create(&models.Run{
-		ID: "r-running", Status: "running", StartedAt: now,
+		ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in"}, ID: "r-running", Status: "running", StartedAt: now,
 		Graph: models.Graph{Nodes: []models.Node{{ID: "in", Type: "input"}}},
 	})
 	if w := h.do(http.MethodPost, "/api/runs/r-running/resume", map[string]string{"nodeId": "in"}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"resume_status_invalid"`) {

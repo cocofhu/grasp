@@ -911,8 +911,15 @@ export interface NodeTakeoverResult {
   state: 'stopping' | 'waiting_human'
 }
 
+export interface WorkflowRunSession {
+  id?: string
+  canWrite: boolean
+  confirmNodeId?: string
+}
+
 export interface Run {
   id: string
+  workflowSession?: WorkflowRunSession
   workflowId: string
   workflowName: string
   // The published workflow version this run executed against (pinned at start).

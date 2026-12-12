@@ -42,6 +42,7 @@ func CreateResident(ctx context.Context, mgr *sandbox.Manager, spec sandbox.Spec
 
 // ReconnectRequest uses the resident's frozen identity and currently applied Agent.
 type ReconnectRequest struct {
+	Workflow             bool
 	ID                   uint
 	Name, Password       string
 	Agent                LaunchAgent
@@ -113,7 +114,7 @@ func (in ReconnectRequest) BuildConfigHome(specs []sandbox.MCPServerSpec) (strin
 	}
 	return buildResidentConfigHome(residentConfigHome{
 		Backend: in.Agent.Backend, WorkDir: in.WorkDir(), SharedWorkDir: in.SharedWorkDir(),
-		Language: in.Language(), MCP: specs, Settings: settings,
+		Language: in.Language(), MCP: specs, Settings: settings, Workflow: in.Workflow,
 	})
 }
 

@@ -2,7 +2,6 @@ import type { LiveCtx, LiveEvent } from '@/lib/inbox/liveVariants'
 import type { AgentPart, Artifact, ClarifyImage, ClarifyInboxItem, ClarifyTurn, GateInboxItem, GateShareInboxStatus, InboxItem, ReactForm, ReactQuestion } from '@/lib/shared/types'
 import type { EmbedTicket } from '@/lib/inbox/embedChat'
 import type { AgentInteraction, ReferenceInput } from '@/lib/api/apiTypes'
-import type { operations } from '@/lib/api/generated/openapi'
 import { apiErrorCode, apiErrorText } from '@/lib/api/apiErrors'
 import { acceptLanguage } from '@/lib/shared/i18n'
 
@@ -427,8 +426,6 @@ type PublicGateReplyResult = {
   live?: unknown
 }
 
-type PublicLiveDiscardInput = operations['discardPublicLiveSessions']['requestBody']['content']['application/json']
-
 type PublicLiveSessionsResult = {
   status: string
   enabled?: boolean
@@ -581,12 +578,16 @@ export type PublicGatePreviewKnown = {
   issueNonce?: boolean
 }
 
+function approvalScope(token: string): string {
+  return token.trim().startsWith('gdo_') ? '/embed-api/drawer' : '/public/approvals'
+}
+
 /** Unauthenticated public gate APIs. Token goes in header except image URLs for <img src>. */
 export function publicGateImageUrl(token: string, index: number): string {
   const tok = String(token || '').trim()
   const idx = Number(index)
   if (!tok || !Number.isFinite(idx) || idx < 0) return ''
-  return `/public/approvals/images/${Math.floor(idx)}?token=${encodeURIComponent(tok)}&v=${getShareVisitorId()}`
+  return `${approvalScope(tok)}/images/${Math.floor(idx)}?token=${encodeURIComponent(tok)}&v=${getShareVisitorId()}`
 }
 
 /** Map leak-free preview image indexes onto ClarifyImage rows with a token URL. */
@@ -629,8 +630,8 @@ export function mapPublicDialogue(token: string, frame: unknown): unknown {
 }
 
 export const publicGateApi = {
-  eventsWsUrl(): string {
-    return window.location.origin.replace(/^http/, 'ws') + '/public/approvals/events'
+  eventsWsUrl(token = ''): string {
+    return window.location.origin.replace(/^http/, 'ws') + approvalScope(token) + '/events'
   },
   preview(
     token: string,
@@ -648,7 +649,7 @@ export const publicGateApi = {
     if (th) headers['X-Gate-Known-Turns-Hash'] = th
     if (known?.silent) headers['X-Gate-Silent-Poll'] = '1'
     if (known?.issueNonce) headers['X-Gate-Issue-Nonce'] = '1'
-    return fetch('/public/approvals/preview', {
+    return fetch(`${approvalScope(token)}/preview`, {
       method: 'GET',
       credentials: 'omit',
       signal,
@@ -662,7 +663,7 @@ export const publicGateApi = {
     })
   },
   upstream(token: string, signal?: AbortSignal): Promise<PublicGateUpstreamResult> {
-    return fetch('/public/approvals/upstream', {
+    return fetch(`${approvalScope(token)}/upstream`, {
       method: 'GET',
       credentials: 'omit',
       signal,
@@ -720,7 +721,7 @@ export const publicGateApi = {
     /** Echoed in the dialogue state so the page can replace its optimistic row. */
     clientMessageId?: string
   }): Promise<PublicGateReplyResult> {
-    return fetch('/public/approvals/reply', {
+    return fetch(`${approvalScope(payload.token)}/reply`, {
       method: 'POST',
       credentials: 'omit',
       headers: publicShareHeaders(undefined, true),
@@ -734,7 +735,7 @@ export const publicGateApi = {
     })
   },
   liveSessions(token: string): Promise<PublicLiveSessionsResult> {
-    return fetch('/public/approvals/live-sessions', {
+    return fetch(`${approvalScope(token)}/live-sessions`, {
       method: 'GET',
       credentials: 'omit',
       headers: publicShareHeaders(token),
@@ -745,11 +746,11 @@ export const publicGateApi = {
     })
   },
   liveDiscardAll(token: string): Promise<PublicGateReplyResult & { discarding?: number }> {
-    return fetch('/public/approvals/live-discard-all', {
+    return fetch(`${approvalScope(token)}/live-discard-all`, {
       method: 'POST',
       credentials: 'omit',
       headers: publicShareHeaders(undefined, true),
-      body: JSON.stringify({ token } satisfies PublicLiveDiscardInput),
+      body: JSON.stringify({ token }),
     }).then(async (res) => {
       const body = await readJson<PublicGateReplyResult & { discarding?: number }>(res)
       if (!res.ok) {
@@ -759,7 +760,7 @@ export const publicGateApi = {
     })
   },
   cancel(token: string): Promise<PublicGateReplyResult> {
-    return fetch('/public/approvals/cancel', {
+    return fetch(`${approvalScope(token)}/cancel`, {
       method: 'POST',
       credentials: 'omit',
       headers: publicShareHeaders(undefined, true),
@@ -773,7 +774,7 @@ export const publicGateApi = {
     })
   },
   queueRemove(token: string, itemId: string): Promise<PublicGateReplyResult> {
-    return fetch('/public/approvals/queue/remove', {
+    return fetch(`${approvalScope(token)}/queue/remove`, {
       method: 'POST',
       credentials: 'omit',
       headers: publicShareHeaders(undefined, true),
@@ -788,7 +789,7 @@ export const publicGateApi = {
   },
   /** Handle one waiting item now (the link must allow replying and cancelling). */
   queueSteer(token: string, itemId: string): Promise<PublicGateReplyResult> {
-    return fetch('/public/approvals/queue/steer', {
+    return fetch(`${approvalScope(token)}/queue/steer`, {
       method: 'POST',
       credentials: 'omit',
       headers: publicShareHeaders(undefined, true),
@@ -802,7 +803,7 @@ export const publicGateApi = {
     })
   },
   queueReorder(token: string, itemIds: string[]): Promise<PublicGateReplyResult> {
-    return fetch('/public/approvals/queue/reorder', {
+    return fetch(`${approvalScope(token)}/queue/reorder`, {
       method: 'POST',
       credentials: 'omit',
       headers: publicShareHeaders(undefined, true),
@@ -816,7 +817,7 @@ export const publicGateApi = {
     })
   },
   artifacts(token: string, signal?: AbortSignal): Promise<PublicGateArtifactsResult> {
-    return fetch('/public/approvals/artifacts', {
+    return fetch(`${approvalScope(token)}/artifacts`, {
       method: 'GET',
       credentials: 'omit',
       signal,
@@ -835,7 +836,7 @@ export const publicGateApi = {
     signal?: AbortSignal,
   ): Promise<PublicGateArtifactContentResult> {
     const encoded = encodeURIComponent(name)
-    return fetch(`/public/approvals/artifacts/${encoded}/content`, {
+    return fetch(`${approvalScope(token)}/artifacts/${encoded}/content`, {
       method: 'GET',
       credentials: 'omit',
       signal,

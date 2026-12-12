@@ -37,6 +37,8 @@ const (
 	AuditActionGateShareRevoke = "gate.share.revoke"
 	AuditActionGateShareUse    = "gate.share.use"
 	AuditActionRunStart        = "run.start"
+	AuditActionRunSSH          = "run.ssh"
+	AuditActionRunSession      = "run.session"
 	AuditActionRunCancel       = "run.cancel"
 	AuditActionNodeTakeover    = "node.takeover"
 	AuditActionRunCompleted    = "run.completed"

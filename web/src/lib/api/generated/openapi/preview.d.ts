@@ -71,85 +71,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/runs/{id}/nodes/{nodeId}/live-sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Read Live support and sessions for a node
-         * @description Includes completed sessions. Returns up to 50 sessions, most recent first.
-         */
-        get: operations["listRunNodeLiveSessions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/public/approvals/live-sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Live sessions with a public review credential */
-        get: operations["listPublicLiveSessions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        /** Preflight for public Live sessions */
-        options: operations["preflightPublicLiveSessions"];
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/public/approvals/live-discard-all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Queue discard requests for the review's open Live sessions
-         * @description A same-origin request and an active credential with Live permission are required.
-         */
-        post: operations["discardPublicLiveSessions"];
-        delete?: never;
-        /** Preflight for public Live discard requests */
-        options: operations["preflightPublicLiveDiscardAll"];
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/live-overlay.js": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the preview's Live overlay JavaScript */
-        get: operations["getLiveOverlayScript"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/preview/{runId}/{nodeId}/{port}/{path}": {
         parameters: {
             query?: never;
@@ -203,6 +124,23 @@ export interface paths {
          * @description Grasp preserves the upstream response status and media type. Sandbox recovery and proxy errors use the responses below.
          */
         trace: operations["proxyMountedPreviewTrace"];
+    };
+    "/preview-pick.js": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the cooperative script for preview page picking */
+        get: operations["getPreviewPickScript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
 }
 export interface operations {
@@ -323,157 +261,6 @@ export interface operations {
             401: components["responses"]["IdentitySessionUnauthorized"];
             500: components["responses"]["PreviewFeedbackWriteFailed"];
             503: components["responses"]["PreviewFeedbackUnavailable"];
-        };
-    };
-    listRunNodeLiveSessions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Whether Live is enabled and its current sessions. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        enabled: boolean;
-                        sessions: (components["schemas"]["PreviewLiveSession"] & {
-                            runId: string;
-                            nodeId: string;
-                            mountAutoReported?: boolean;
-                        })[];
-                    };
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-        };
-    };
-    listPublicLiveSessions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The share status and, for an active review, sanitized sessions newest first. */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    Pragma: components["headers"]["ShareNoCache"];
-                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "active" | "invalid" | "used" | "revoked" | "expired";
-                        enabled?: boolean;
-                        sessions?: components["schemas"]["PreviewLiveSession"][];
-                    };
-                };
-            };
-            429: components["responses"]["SharePublicRateLimited"];
-            503: components["responses"]["SharePublicUnavailable"];
-        };
-    };
-    preflightPublicLiveSessions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: components["responses"]["SharePublicPreflight"];
-        };
-    };
-    discardPublicLiveSessions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    token?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description The number of discard requests queued, or a share or review status when the action cannot proceed. */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    Pragma: components["headers"]["ShareNoCache"];
-                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                    "X-Frame-Options": components["headers"]["ShareDenyFrames"];
-                    "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SharePublicAction"] & {
-                        discarding?: number;
-                    };
-                };
-            };
-            400: components["responses"]["PreviewLiveActionError"];
-            403: components["responses"]["PreviewLiveActionError"];
-            409: components["responses"]["PreviewLiveActionError"];
-            429: components["responses"]["SharePublicRateLimited"];
-            500: components["responses"]["PreviewLiveActionError"];
-            503: components["responses"]["SharePublicUnavailable"];
-        };
-    };
-    preflightPublicLiveDiscardAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: components["responses"]["SharePublicPreflight"];
-        };
-    };
-    getLiveOverlayScript: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Browser script for the live preview overlay. */
-            200: {
-                headers: {
-                    "Cache-Control"?: "public, max-age=300";
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Cross-Origin-Resource-Policy"?: "cross-origin";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/javascript": string;
-                };
-            };
         };
     };
     proxyMountedPreviewGet: {
@@ -745,6 +532,18 @@ export interface operations {
             502: components["responses"]["PreviewMountedBadGateway"];
             503: components["responses"]["PreviewMountedUnavailable"];
             default: components["responses"]["PreviewMountedUpstream"];
+        };
+    };
+    getPreviewPickScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["PageBridgeScript"];
         };
     };
 }

@@ -13,6 +13,7 @@ import { collectEdgeHandoffs } from '@/components/canvas/composables/edgeHandoff
 import RunGatePanel from '@/components/run/RunGatePanel.vue'
 import RunClarifyPanel from '@/components/run/RunClarifyPanel.vue'
 import RunReviewPanel from '@/components/run/RunReviewPanel.vue'
+import RunWorkflowConversation from '@/components/run/RunWorkflowConversation.vue'
 import RunPreviewPanel from '@/components/run/RunPreviewPanel.vue'
 import RunProductPanel from '@/components/run/RunProductPanel.vue'
 import RunLogPanel from '@/components/run/RunLogPanel.vue'
@@ -241,6 +242,12 @@ const allAgents = ref<Agent[]>([])
 const canvasAgents = computed(() =>
   allAgents.value,
 )
+const workflowPane = ref('conversation')
+const workflowPaneTabs = computed(() => [
+  { id: 'conversation', label: t('pages.conversationWorkspace.conversation') },
+  { id: 'node', label: t('common.buttons.details') },
+])
+const workflowNodeTabs = computed(() => nodeTabs.value.filter(tab => !['gate', 'clarify', 'review'].includes(tab.id)))
 onMounted(() => {
   api
     .listAgents()
@@ -309,7 +316,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             >v{{ run.workflowVersion }}</span>
             <StatusPill data-testid="status-pill" :status="run.status" class="shrink-0" />
             <button
-              v-if="priorityEditable"
+              v-if="priorityEditable && run.workflowSession?.canWrite !== false"
               ref="priorityBadgeRef"
               type="button"
               data-testid="priority-badge"
@@ -359,7 +366,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               {{ t('common.buttons.refresh') }}
             </button>
             <AppButton
-              v-if="canCancelRun"
+              v-if="canCancelRun && run.workflowSession?.canWrite !== false"
               data-testid="cancel-run-btn"
               variant="danger"
               size="sm"
@@ -373,7 +380,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               variant="danger"
               size="sm"
               icon="trash"
-              :disabled="!canDeleteRun || deletingRun"
+              :disabled="!canDeleteRun || deletingRun || run.workflowSession?.canWrite === false"
               :title="deleteRunHint || t('common.buttons.deleteRun')"
               @click="openDeleteConfirm"
             >{{ t('common.buttons.deleteRun') }}</AppButton>
@@ -766,7 +773,11 @@ const toolbar = computed<ConversationToolbarContext>(() => {
           <StatusPill v-if="selStatus" :status="selStatus" size="sm" class="shrink-0" />
           <span v-if="selNode" class="min-w-0 truncate text-[11px] text-txt3">{{ selNodeDisplayLabel }}</span>
         </div>
-        <template v-if="selNode && selRunView">
+        <div v-if="run.workflowSession" class="shrink-0 border-b border-line px-3 pt-2">
+          <AppTabs :tabs="workflowPaneTabs" v-model="workflowPane" />
+        </div>
+        <RunWorkflowConversation v-if="run.workflowSession" v-show="workflowPane === 'conversation'" :run="run" />
+        <template v-if="(!run.workflowSession || workflowPane === 'node') && selNode && selRunView">
           <!-- Per-node execution history: a node re-run by a loop-back / gate
                revise / rollback keeps every past execution. Switch between them
                to trace each run's own output, log, and duration. -->
@@ -784,7 +795,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             </button>
             <span v-if="!viewingLatest" class="ml-1 text-[11px] text-warn">{{ t('pages.runDetail.historicalReadonly') }}</span>
           </div>
-          <div v-if="canResumeSelected" class="flex shrink-0 items-center gap-2 border-b border-line bg-err/5 px-3 py-2">
+          <div v-if="canResumeSelected && run.workflowSession?.canWrite !== false" class="flex shrink-0 items-center gap-2 border-b border-line bg-err/5 px-3 py-2">
             <Icon name="alert" :size="13" class="text-err" />
             <span class="text-[12px] text-txt2">{{ t('pages.runDetail.nodeFailed') }}</span>
             <div class="flex-1" />
@@ -793,7 +804,8 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             </AppButton>
           </div>
           <div class="shrink-0 px-3 pt-2">
-            <AppTabs :tabs="nodeTabs" v-model="nodeTab" @disabled-click="onNodeTabDisabledClick" />
+            <AppTabs v-if="run.workflowSession" :tabs="workflowNodeTabs" v-model="nodeTab" @disabled-click="onNodeTabDisabledClick" />
+            <AppTabs :tabs="nodeTabs" v-model="nodeTab" v-else @disabled-click="onNodeTabDisabledClick" />
           </div>
           <div
             class="relative min-h-0 flex-1"
@@ -806,7 +818,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               :message="t('common.buttons.refreshing')"
             />
             <RunGatePanel
-              v-if="nodeTab === 'gate' && run.gate"
+              v-if="!run.workflowSession && nodeTab === 'gate' && run.gate"
               ref="gateApprovalRef"
               :gate="run.gate"
               :run="run"
@@ -815,7 +827,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               @react-revised="loadRun(false)"
             />
             <RunClarifyPanel
-              v-else-if="nodeTab === 'clarify'"
+              v-else-if="!run.workflowSession && nodeTab === 'clarify'"
               ref="reviewChatRef"
               :sandbox-failed="clarifySandboxFailed"
               :node-label="selNodeDisplayLabel"
@@ -843,7 +855,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               @queue-reorder="onClarifyQueueReorder"
             />
             <RunReviewPanel
-              v-else-if="nodeTab === 'review' && selNode && selRunView"
+              v-else-if="!run.workflowSession && nodeTab === 'review' && selNode && selRunView"
               ref="reviewChatRef"
               :mobile="isMobile"
               :node="selNode"
@@ -906,7 +918,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             <RunOutputPanel v-else :node="selNode!" :node-run="selRunView!" :run="run" />
           </div>
         </template>
-        <EmptyState v-else :title="t('common.empty.selectNode')" :desc="t('common.empty.selectNodeDesc')" />
+        <EmptyState v-else-if="!run.workflowSession || workflowPane === 'node'" :title="t('common.empty.selectNode')" :desc="t('common.empty.selectNodeDesc')" />
       </div>
       </template>
       </div>
@@ -967,7 +979,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               ref="artifactPanelRef"
               :artifacts="run.artifacts"
               :run="run"
-              editable
+              :editable="run.workflowSession?.canWrite !== false"
               @deleted="onArtifactDeleted"
             />
           </Transition>

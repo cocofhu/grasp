@@ -6,9 +6,6 @@ package run
 type CurrentKind string
 
 const (
-	CurrentKindAgent    CurrentKind = "agent"
-	CurrentKindGate     CurrentKind = "gate"
-	CurrentKindClarify  CurrentKind = "clarify"
-	CurrentKindReview   CurrentKind = "review"
-	CurrentKindTakeover CurrentKind = "takeover"
+	CurrentKindAgent   CurrentKind = "agent"
+	CurrentKindClarify CurrentKind = "clarify"
 )

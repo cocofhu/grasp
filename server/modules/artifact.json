@@ -11,12 +11,9 @@
   "routes": [
     "/api/artifacts",
     "/api/runs/:id/artifacts",
-    "/api/runs/:id/nodes/:nodeId/annotation-artifact",
     "/api/runs/:id/nodes/:nodeId/artifacts",
-    "/api/runs/:id/nodes/:nodeId/primary-artifacts",
     "/embed-api/solo/:runId/artifacts",
     "/mcp/runs/:runId/references/:refId",
-    "/public/approvals/artifacts",
     "/v1/artifacts/:id/download",
     "/v1/runs/:id/artifacts"
   ],

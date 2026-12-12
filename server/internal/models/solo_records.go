@@ -24,6 +24,9 @@ type SoloSession struct {
 	UserID    string `gorm:"index" json:"userId"`
 	Title     string `json:"title"`
 	AgentName string `gorm:"index" json:"agentName"`
+	// RunID is set only for workflow sessions. The unique index allows a
+	// single session per run while personal sessions retain a NULL association.
+	RunID *string `gorm:"size:191;uniqueIndex" json:"-"`
 	// AgentLanguage pins the Agent language when the session is created.
 	AgentLanguage string `json:"agentLanguage"`
 	// InitialModelID is the model chosen for this session's first chat.

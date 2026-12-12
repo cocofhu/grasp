@@ -52,19 +52,6 @@ func FindEvents(db *gorm.DB, events *[]Event) error {
 	return nil
 }
 
-func FindReports(db *gorm.DB, reports *[]Report) error {
-	var rows []store.TokenUsageReport
-	if err := db.Find(&rows).Error; err != nil {
-		return err
-	}
-	found := make([]Report, len(rows))
-	for i, row := range rows {
-		found[i] = Report(row)
-	}
-	*reports = found
-	return nil
-}
-
 func CountEvents(db *gorm.DB, count *int64) error {
 	return db.Model(&store.TokenUsageEvent{}).Count(count).Error
 }

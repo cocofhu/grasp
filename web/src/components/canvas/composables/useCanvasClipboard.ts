@@ -1,3 +1,4 @@
+import { unsupportedElements } from '@/lib/workflow/graphValidation'
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 import type { GraphLike } from './useConnectionRules'
 import { newEdgeId, newNodeId, snap } from './graphOps'
@@ -33,6 +34,7 @@ export function pasteSubgraph(
   payload: ClipboardPayload,
   opts: { offset?: number; at?: { x: number; y: number } } = {},
 ): string[] {
+  if (unsupportedElements(payload)) return []
   const hasInput = graph.nodes.some((n) => n.type === 'input')
   const nodes = payload.nodes.filter((n) => !(hasInput && n.type === 'input'))
   if (!nodes.length) return []

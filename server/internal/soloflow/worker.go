@@ -3,6 +3,7 @@ package soloflow
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -23,12 +24,19 @@ const (
 
 // Turn is the persisted payload of one waiting Solo turn.
 type Turn struct {
-	ID            string
-	Text          string
-	Images        []models.PromptImage
-	Annotations   []models.ReactAnnotation `json:",omitempty"`
-	PreviewShared bool                     `json:",omitempty"`
-	Command       chatcmd.Command          `json:",omitzero"`
+	ID              string
+	Text            string
+	Images          []models.PromptImage
+	Annotations     []models.ReactAnnotation  `json:",omitempty"`
+	PreviewShared   bool                      `json:",omitempty"`
+	Command         chatcmd.Command           `json:",omitzero"`
+	Workflow        *models.WorkflowTurnScope `json:",omitempty"`
+	Instruction     string                    `json:",omitempty"`
+	WorkflowCaps    *models.AgentCapabilities `json:",omitempty"`
+	WorkflowLang    lang.Tag                  `json:",omitempty"`
+	AllowCompletion bool                      `json:",omitempty"`
+	// RecoveredAt marks a claimed workflow input that must attach without sending.
+	RecoveredAt time.Time `json:"-"`
 	// References were validated at send time; Solo anchors are pinned when
 	// the turn begins.
 	References []models.MessageReference `json:",omitempty"`
@@ -38,7 +46,7 @@ type Turn struct {
 // can take as is. Commands, references and preview picks are rendered and
 // recorded per turn, so they run as a turn of their own.
 func (q *Turn) joinsRunningTurn() bool {
-	return q.Command.Name == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+	return q.Command.Name == "" && q.Instruction == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
 }
 
 // QueueHooks access the live chat and resident used by the original session.
@@ -49,12 +57,13 @@ type QueueHooks struct {
 	CancelTurn  func()
 	SteerTarget func() (sandboxID uint, running bool)
 	Backend     func() any
+	Workflow    *chatsession.WorkflowTurns
 }
 
 // NewQueue builds the single FIFO and replay stream for a Solo session.
 func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, hooks QueueHooks) (*chatsession.Session[*Turn], *chatsession.Stream) {
 	stream := chatsession.NewFoldingStream(streamBuffer, acpchunk.Folder{})
-	queue := chatsession.New(chatsession.Config[*Turn]{
+	cfg := chatsession.Config[*Turn]{
 		Capacity: queueCapacity,
 		Full:     apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
 		Language: language,
@@ -69,7 +78,7 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 		},
 		BeforeTurn: hooks.BeforeTurn,
 		CancelTurn: hooks.CancelTurn,
-		SteerTurn: func(ctx context.Context, _, q *Turn) chatsession.SteerResult {
+		SteerTurn: func(ctx context.Context, active, q *Turn) chatsession.SteerResult {
 			sid, running := hooks.SteerTarget()
 			// A turn still preparing has not reached the agent yet.
 			if !running {
@@ -78,8 +87,17 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 			if !q.joinsRunningTurn() {
 				return chatsession.SteerRejected
 			}
-			return SteerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images)
+			deliver := func() chatsession.SteerResult {
+				return SteerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images)
+			}
+			if hooks.Workflow != nil {
+				return steerWorkflowTurn(ctx, hooks.Workflow, id, active, q, deliver)
+			}
+			return deliver()
 		},
-	})
-	return queue, stream
+	}
+	if hooks.Workflow != nil {
+		bindWorkflowQueue(id, hooks.Workflow, &cfg)
+	}
+	return chatsession.New(cfg), stream
 }

@@ -1,34 +1,29 @@
 {
   "layer": "app",
   "context": "工作流与运行",
-  "summary": "工作流状态机与人工对话编排",
+  "summary": "工作流状态机与持久化会话调度",
   "paths": [
-    "internal/engine"
+    "internal/engine",
+    "internal/engine/api",
+    "internal/engine/internal/expression",
+    "internal/engine/internal/sessionexec"
   ],
   "routes": [
     "/api/runs/:id/nodes/:nodeId/cancel",
-    "/api/runs/:id/nodes/:nodeId/dialogue",
-    "/api/runs/:id/nodes/:nodeId/reply",
-    "/api/runs/:id/nodes/:nodeId/takeover"
+    "/api/runs/:id/nodes/:nodeId/reply"
   ],
   "tables": [],
   "deps": [
     "agentcatalog",
-    "artifact",
     "audit",
-    "chatcmd",
     "chatsession",
     "mcp",
     "modelconfig",
     "nodereg",
-    "pagebridge",
-    "preview",
     "project",
     "run",
     "runtime",
-    "share",
     "tokenledger",
-    "visitmodel",
     "workflow"
   ]
 }

@@ -31,6 +31,8 @@ type LaunchRequest struct {
 	Profile, ThreadID, RunID, SharedToken, Name        string
 	PlatformMCP                                        []sandbox.MCPServerSpec
 	Agent                                              LaunchAgent
+	Workflow                                           bool
+	RunEnv                                             []models.EnvEntry
 	Repos                                              []models.SessionRepo
 	Language                                           lang.Tag
 	Recovering                                         bool
@@ -43,6 +45,7 @@ type LaunchRequest struct {
 type Launcher struct {
 	Env                  map[string]string
 	CredentialReferences func() map[string]string
+	CredentialKeys       func() map[string]struct{}
 	SelectedCredential   envauth.SelectedCredentialFunc
 	GitCredential        envauth.GitCredentialFunc
 	Project              func(string) (name, email, credentialID string, ok bool)
@@ -66,7 +69,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 	if err != nil {
 		return nil, err
 	}
-	env, err := p.routeEnv(agent, backend, track)
+	env, err := p.routeEnv(agent, backend, in.RunEnv, track)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +87,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 		SharedWorkDir: sharedWorkDir,
 		Language:      in.Language,
 		MCP:           specs,
+		Workflow:      in.Workflow,
 		Settings:      runtime.CodeBuddySettingsForEnv(backend, env),
 	})
 	if err != nil {
@@ -134,9 +138,28 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 	}, nil
 }
 
+func (p Launcher) applyWorkflowEnvironment(dst map[string]string, entries []models.EnvEntry) {
+	if len(entries) == 0 {
+		return
+	}
+	var protected map[string]struct{}
+	if p.CredentialKeys != nil {
+		protected = p.CredentialKeys()
+	}
+	for _, entry := range entries {
+		key := strings.TrimSpace(entry.Key)
+		if _, reserved := protected[key]; reserved {
+			continue
+		}
+		if key != "" && !envauth.IsDeniedRunSandboxEnvKey(key) {
+			dst[key] = entry.Value
+		}
+	}
+}
+
 // routeEnv builds the sandbox environment from the platform and Agent values,
 // credential bindings and the resolved model binding.
-func (p Launcher) routeEnv(agent LaunchAgent, backend modelrouting.Backend, track *envTracker) (map[string]string, error) {
+func (p Launcher) routeEnv(agent LaunchAgent, backend modelrouting.Backend, runEnv []models.EnvEntry, track *envTracker) (map[string]string, error) {
 	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
 	env := map[string]string{}
 	for k, v := range p.Env {
@@ -157,6 +180,7 @@ func (p Launcher) routeEnv(agent LaunchAgent, backend modelrouting.Backend, trac
 	for k, v := range runtime.MergeEnvIntoTemplateVars(nil, agentEnv) {
 		env[k] = v
 	}
+	p.applyWorkflowEnvironment(env, runEnv)
 	track.mark(env, envauth.EnvSourceSystem)
 	creds := map[string]string{}
 	runtime.ApplyCredentialBindings(env, creds, agent.CredentialBindings, p.SelectedCredential)
@@ -182,7 +206,7 @@ func (p Launcher) boundEnv(agent LaunchAgent, backend modelrouting.Backend, env 
 
 // ConfigHomeSettings recomputes the CodeBuddy settings.json overlay that
 // Prepare writes for the same Agent. Other tools have no overlay.
-func (p Launcher) ConfigHomeSettings(agent LaunchAgent, profile string) (map[string]any, error) {
+func (p Launcher) ConfigHomeSettings(agent LaunchAgent, profile string, runEnv ...models.EnvEntry) (map[string]any, error) {
 	backend, err := runtime.ParseBackend(string(agent.Backend))
 	if err != nil {
 		return nil, err
@@ -191,7 +215,7 @@ func (p Launcher) ConfigHomeSettings(agent LaunchAgent, profile string) (map[str
 		return map[string]any{}, nil
 	}
 	track := newEnvTracker()
-	env, err := p.routeEnv(agent, backend, track)
+	env, err := p.routeEnv(agent, backend, runEnv, track)
 	if err != nil {
 		return nil, err
 	}
