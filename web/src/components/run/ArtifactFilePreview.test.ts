@@ -14,8 +14,63 @@ function preview(over: Partial<ArtifactAttachment> = {}) {
     stubs: { HtmlPreview: { props: ['html'], template: '<div data-testid="html">{{ html }}</div>' } },
   } })
 }
+async function previewReference(name: string, source: string, type = 'text/html; charset=utf-8') {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(new Response(null, { headers: { 'Content-Type': type } }))
+    .mockResolvedValueOnce(new Response(source)))
+  const wrapper = preview({ name, kind: undefined, sizeBytes: undefined })
+  await flushPromises()
+  return wrapper
+}
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 describe('versioned file previews', () => {
+  it('reads a reference’s type and size from the pinned revision before fetching bounded Markdown', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': '3000000' } }))
+      .mockResolvedValueOnce(new Response('# Version 2'))
+    vi.stubGlobal('fetch', fetcher)
+    const wrapper = preview({ name: 'design.md', kind: undefined, sizeBytes: undefined })
+    await flushPromises()
+    const raw = expect.stringContaining('/file-id/raw?revision=2')
+    expect(fetcher).toHaveBeenNthCalledWith(1, raw, expect.objectContaining({ method: 'HEAD' }))
+    expect(fetcher).toHaveBeenNthCalledWith(2, raw, expect.objectContaining({ method: 'GET', headers: { Range: 'bytes=0-2097151' } }))
+    expect(wrapper.get('.md-body').text()).toBe('Version 2')
+    expect(wrapper.text()).toContain(pages.pages.artifactFiles.truncated)
+    wrapper.unmount()
+  })
+
+  it.each(['notes.md', 'notes.MARKDOWN'])('renders %s as Markdown when a leading comment is detected as HTML', async (name) => {
+    const wrapper = await previewReference(name, '<!-- notes -->\n\n# Notes\n\n- First item')
+    expect(wrapper.find('[data-testid="html"]').exists()).toBe(false)
+    expect(wrapper.get('.md-body li').text()).toBe('First item')
+    wrapper.unmount()
+  })
+
+  it.each(['build.txt', 'job.LOG', 'README'])('preserves comments and whitespace in %s even when detected as HTML', async (name) => {
+    const source = '<!-- Release notes -->\nStarting job\n  Done\n'
+    const wrapper = await previewReference(name, source)
+    expect(wrapper.get('pre').element.textContent).toBe(source)
+    wrapper.unmount()
+  })
+
+  it.each([['page.html', 'text/html'], ['page.HTM', 'text/plain']])('keeps the HTML preview for %s served as %s', async (name, type) => {
+    const source = '<h1>Release notes</h1>'
+    const wrapper = await previewReference(name, source, type)
+    expect(wrapper.get('[data-testid="html"]').text()).toBe(source)
+    wrapper.unmount()
+  })
+
+  it('keeps an unknown binary reference download-only', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { headers: { 'Content-Type': 'application/octet-stream' } }))
+    vi.stubGlobal('fetch', fetcher)
+    const wrapper = preview({ name: 'archive.zip', kind: undefined, sizeBytes: undefined })
+    await flushPromises()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain(pages.pages.artifactFiles.downloadOnly)
+    expect(wrapper.get('a').attributes('href')).toContain('/file-id/download?revision=2')
+    wrapper.unmount()
+  })
+
   it('frames PDFs from a same-origin blob so embedded previews are not blocked', async () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:pdf-1')
     const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})

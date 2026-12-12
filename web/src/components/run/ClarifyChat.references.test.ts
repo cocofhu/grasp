@@ -62,6 +62,27 @@ async function pickSession(w: VueWrapper<any>, selector: string) {
 }
 
 describe('ClarifyChat @ references', () => {
+  it.skipIf(withoutReference)('closes an out-of-text preview when its artifact or pinned version changes', async () => {
+    const turns = (target: string, anchor: string) => [{
+      role: 'human' as const, text: '请看附件', at: '2026-12-12T10:00:00Z',
+      references: [{ id: 'ref-1', kind: 'artifact' as const, title: 'design.png', target, anchor }],
+    }]
+    const w = mountChat({ turns: turns('image', '3') })
+    const aside = () => w.get('[data-testid="clarify-turn-references"]')
+    const open = () => aside().get('a').trigger('click')
+    const hasDialog = () => aside().find('app-modal-stub').exists()
+    await open()
+    expect(hasDialog()).toBe(true)
+    await w.setProps({ turns: turns('image', '3') })
+    expect(hasDialog()).toBe(true)
+    await w.setProps({ turns: turns('image', '4') })
+    expect(hasDialog()).toBe(false)
+    await open()
+    expect(hasDialog()).toBe(true)
+    await w.setProps({ turns: turns('other', '4') })
+    expect(hasDialog()).toBe(false)
+  })
+
   it('opens the preview pick menu without requiring reference access and preserves the draft', async () => {
     const pick = vi.fn()
     const w = mountChat({ referencesEnabled: false, draft: '保留这段草稿' }, pick)
