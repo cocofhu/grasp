@@ -16,7 +16,6 @@ export const CLARIFY_CAPS: AgentCapabilities = {
 
 export const IMPLEMENT_CAPS: AgentCapabilities = {
   interaction: 'auto',
-  review: true,
   tools: ['set_preview', 'update_plan_status'],
   reads: ['*'],
   writes: [{ schema: 'implementation_result', required: true }],
@@ -24,7 +23,6 @@ export const IMPLEMENT_CAPS: AgentCapabilities = {
 
 export const TEST_REVIEW_CAPS: AgentCapabilities = {
   interaction: 'auto',
-  review: true,
   tools: ['set_preview'],
   reads: ['*'],
   writes: [
@@ -33,7 +31,7 @@ export const TEST_REVIEW_CAPS: AgentCapabilities = {
   ],
 }
 
-/** Plain auto Agent without review or products. */
+/** Auto Agent without declared products. */
 export const AUTO_CAPS: AgentCapabilities = { interaction: 'auto', reads: ['*'] }
 
 /** Auto Agent writing one required schema; `extra` overrides any field. */
@@ -49,16 +47,15 @@ export const ASK_CAPS: AgentCapabilities = {
   writes: [{ schema: 'clarified_requirement', required: true }],
 }
 
-/** Reviewed auto Agent that registers an app preview. */
+/** Auto Agent that registers an app preview. */
 export const PREVIEW_REVIEW_CAPS: AgentCapabilities = {
   interaction: 'auto',
-  review: true,
   tools: ['set_preview'],
   reads: ['*'],
 }
 
-/** Reviewed auto Agent writing the research report. */
-export const RESEARCH_CAPS: AgentCapabilities = writesCaps('research', { review: true })
+/** Auto Agent writing the research report. */
+export const RESEARCH_CAPS: AgentCapabilities = writesCaps('research')
 
-/** Reviewed auto Agent writing a page.html product. */
-export const PAGE_CAPS: AgentCapabilities = writesCaps('page', { review: true, tools: ['set_artifact_preview'] })
+/** Auto Agent writing a page.html product. */
+export const PAGE_CAPS: AgentCapabilities = writesCaps('page', { tools: ['set_artifact_preview'] })

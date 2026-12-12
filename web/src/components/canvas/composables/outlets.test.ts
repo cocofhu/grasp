@@ -7,7 +7,7 @@ const t = (key: string, named?: Record<string, unknown>) => (named ? `${key}(${J
 const agents: CanvasAgent[] = [
   {
     name: 'tester',
-    capabilities: { interaction: 'auto', review: true, tools: ['set_preview'], writes: [{ schema: 'test_result', required: true }] },
+    capabilities: { interaction: 'auto', tools: ['set_preview'], writes: [{ schema: 'test_result', required: true }] },
   },
   { name: 'helper', capabilities: { interaction: 'auto', writes: [{ schema: 'implementation_result' }] } },
   { name: 'clarifier', capabilities: { interaction: 'clarify', tools: ['ask_question'] } },
@@ -54,13 +54,13 @@ describe('canvas outlets', () => {
   })
 
   it('derives capability icons and a one-line summary', () => {
-    expect(capabilityFlags(agents[0]!.capabilities)).toEqual({ ask: false, preview: true, review: true, gate: true })
+    expect(capabilityFlags(agents[0]!.capabilities)).toEqual({ ask: false, preview: true, gate: true })
     expect(capabilityFlags(agents[2]!.capabilities).ask).toBe(true)
-    expect(capabilityFlags(null)).toEqual({ ask: false, preview: false, review: false, gate: false })
+    expect(capabilityFlags(null)).toEqual({ ask: false, preview: false, gate: false })
     expect(capabilitySummary(null, t)).toBe('canvas.caps.undeclared')
     const s = capabilitySummary(agents[0]!.capabilities, t)
     expect(s).toContain('nodes.capabilities.interaction.auto')
-    expect(s).toContain('canvas.caps.review')
+    expect(s).not.toContain('canvas.caps.review')
     expect(s).toContain('canvas.caps.preview')
   })
 })

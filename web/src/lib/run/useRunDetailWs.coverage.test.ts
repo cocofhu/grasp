@@ -156,228 +156,6 @@ describe('useRunDetailWs coverage', () => {
     vi.restoreAllMocks()
   })
 
-  it('restores busy from valid clarify/gate sessions', async () => {
-    const h = harness({
-      sessions: {
-        n1: { busy: true, waiting: 2, items: ['x'], activeItem: 'x' },
-        gateNode: { busy: false },
-        bad: null,
-      },
-      gateNode: 'gateNode',
-      eventPages: { n1: { events: rails } },
-    })
-    await h.api.projectDialogueAfterLoad({ reactSessions: h.run.value.reactSessions })
-    expect(h.liveBusy.n1).toBe(true)
-    h.api.teardownRealtime()
-  })
-
-  it.each([{}, { other: { busy: true, waiting: 0, items: [] } }])(
-    'releases omitted current and gate sessions only for an authoritative map: %j',
-    async (sessions) => {
-      const h = harness({ gateNode: 'producer' })
-      h.liveBusy.n1 = true
-      h.liveBusy.producer = true
-      await h.api.projectDialogueAfterLoad({})
-      expect(h.liveBusy.n1).toBe(true)
-      expect(h.liveBusy.producer).toBe(true)
-
-      await h.api.projectDialogueAfterLoad({ reactSessions: sessions })
-      expect(h.liveBusy.n1).toBe(false)
-      expect(h.liveBusy.producer).toBe(false)
-      if ('other' in sessions) expect(h.liveBusy.other).toBe(true)
-      h.api.teardownRealtime()
-    },
-  )
-
-  it.each([undefined, {}, { other: { busy: true, waiting: 0, items: [] } }])(
-    'refreshes saved dialogue after reconnect omits a finished session: %j',
-    async (sessions) => {
-      const h = harness({
-        sessions: { n1: { busy: true, waiting: 0, items: [], activeItem: { text: '我的选择' } } },
-        eventPages: { n1: { events: rails } },
-      })
-      h.liveBusy.n1 = true
-      h.api.connectWs({ fromReconnect: true })
-      const socket = MockWebSocket.instances.at(-1)!
-      socket.open()
-      await nextTick()
-      await nextTick()
-      expect(h.liveBusy.n1).toBe(true)
-      expect(h.loadRun).not.toHaveBeenCalled()
-
-      socket.message({ type: 'snapshot', run: {} })
-      await nextTick()
-      expect(h.liveBusy.n1).toBe(true)
-      expect(h.loadRun).not.toHaveBeenCalled()
-      socket.message({
-        type: 'snapshot',
-        run: sessions === undefined
-          ? { id: 'run-1', status: 'waiting_human' }
-          : { id: 'run-1', reactSessions: sessions },
-      })
-      if (sessions && 'other' in sessions) {
-        socket.message({ type: 'review', event: 'queue_state', nodeId: 'other', busy: true, waiting: 0 })
-      }
-      await nextTick()
-      await nextTick()
-      await nextTick()
-      expect(h.liveBusy.n1).toBe(false)
-      expect(h.loadRun).toHaveBeenCalledExactlyOnceWith(false, true)
-      h.api.teardownRealtime()
-    },
-  )
-
-  it('keeps live turn boundaries newer than a reconnect snapshot', async () => {
-    const h = harness()
-    h.liveBusy.n1 = true
-    h.api.connectWs({ fromReconnect: true })
-    const socket = MockWebSocket.instances.at(-1)!
-    socket.open()
-    await nextTick()
-    await nextTick()
-    // An empty cached map cannot clear the active turn before the server snapshot.
-    expect(h.liveBusy.n1).toBe(true)
-
-    socket.message({ type: 'snapshot', run: { reactSessions: {} } })
-    socket.message({ type: 'review', event: 'turn_begin', nodeId: 'n1', item: { text: '新消息' } })
-    await nextTick()
-    await nextTick()
-    await nextTick()
-    expect(h.liveBusy.n1).toBe(true)
-    expect(h.loadRun).not.toHaveBeenCalled()
-    h.api.teardownRealtime()
-  })
-
-  it('rejects old server queue snapshots before mutating parent busy state', () => {
-    const h = harness()
-    h.api.connectWs()
-    const socket = MockWebSocket.instances.at(-1)!
-    socket.open()
-    socket.message({ type: 'review', event: 'queue_state', nodeId: 'n1', sessionGeneration: 3, revision: 12,
-      busy: true, waiting: 0, items: [], activeItem: { id: 'c', text: 'current' } })
-    socket.message({ type: 'review', event: 'queue_state', nodeId: 'n1', sessionGeneration: 3, revision: 4,
-      busy: false, waiting: 1, items: [{ id: 'b', text: 'completed earlier' }] })
-    expect(h.liveBusy.n1).toBe(true)
-    socket.message({ type: 'review', event: 'turn_done', nodeId: 'n1', sessionGeneration: 3, revision: 13,
-      item: { id: 'c' }, busy: false, waiting: 0, items: [] })
-    socket.message({ type: 'review', event: 'turn_begin', nodeId: 'n1', sessionGeneration: 3, revision: 8, item: { id: 'b' } })
-    expect(h.liveBusy.n1).toBe(false)
-    h.api.teardownRealtime()
-  })
-
-  it('reconciles an idle REST session despite stale local busy and a healthy heartbeat', async () => {
-    const h = harness({ clarifyBusy: true })
-    h.api.connectWs()
-    const socket = MockWebSocket.instances.at(-1)!
-    socket.open()
-    socket.message({ type: 'review', nodeId: 'n1', event: 'turn_begin', sessionGeneration: 5, revision: 2,
-      item: { id: 'finished', text: '我的选择' }, waiting: 1, items: [{ id: 'sent', text: '后续更正' }] })
-    h.review.isSessionBusy.mockReturnValue(true)
-    socket.message({ type: 'heartbeat' })
-    const capture = h.api.captureReviewSnapshot()
-    await h.api.reconcileReviewSnapshot({ id: 'run-1', reviewSessionGeneration: 5, reactSessions: {} } as Run, capture)
-    expect(h.liveBusy.n1).toBe(false)
-    expect(h.run.value.reactSessions?.n1?.busy).not.toBe(true)
-    h.api.teardownRealtime()
-  })
-
-  it('keeps newer WS turn authority when an older REST session snapshot returns', async () => {
-    const h = harness()
-    h.api.connectWs()
-    const socket = MockWebSocket.instances.at(-1)!
-    socket.open()
-    socket.message({ type: 'review', nodeId: 'n1', event: 'turn_begin', sessionGeneration: 5, revision: 2,
-      item: { id: 'first', text: 'first' }, waiting: 0, items: [] })
-    const capture = h.api.captureReviewSnapshot()
-    socket.message({ type: 'review', nodeId: 'n1', event: 'turn_begin', sessionGeneration: 6, revision: 1,
-      item: { id: 'new', text: 'newer turn' }, waiting: 0, items: [] })
-    await h.api.reconcileReviewSnapshot({ id: 'run-1', reviewSessionGeneration: 5, reactSessions: {} } as Run, capture)
-    expect(h.liveBusy.n1).toBe(true)
-    expect(h.run.value.reactSessions?.n1?.activeItem?.id).toBe('new')
-    h.api.teardownRealtime()
-  })
-
-  it('serializes snapshot and content recovery while live WS ingress remains immediate', async () => {
-    const h = harness()
-    h.api.connectWs()
-    const socket = MockWebSocket.instances.at(-1)!
-    socket.open()
-    const state = { sessionGeneration: 5, revision: 2, busy: true, waiting: 0, items: [], activeItem: { id: 'active', text: 'work' } }
-    socket.message({ type: 'review', nodeId: 'n1', event: 'queue_state', ...state })
-    let releaseSnapshot!: () => void
-    let snapshotPending = true
-    const recovery = h.api.requestReviewRecovery(async () => {
-      await new Promise<void>(resolve => { releaseSnapshot = resolve })
-      snapshotPending = false
-    })
-    h.fetchNodeEvents.mockImplementationOnce(async nodeId => {
-      expect(snapshotPending).toBe(false)
-      h.eventPages[nodeId!] = { events: rails }
-      return true
-    })
-    h.api.reconcileReviewSnapshot({ id: 'run-1', reactSessions: { n1: state } } as Run)
-    expect(h.fetchNodeEvents).not.toHaveBeenCalled()
-    socket.message({ type: 'acp', nodeId: 'n1', events: rails, busy: true })
-    releaseSnapshot()
-    await recovery
-    expect(h.fetchNodeEvents).toHaveBeenCalledTimes(1)
-
-    const beforeVisit = h.api.captureReviewSnapshot()
-    socket.message({ type: 'node_enter', nodeId: 'n1', iteration: 2 })
-    expect(h.api.reconcileReviewSnapshot({ id: 'run-1', reviewSessionGeneration: 5, reactSessions: {} } as Run, beforeVisit)).toBeUndefined()
-    expect(h.liveBusy.n1).toBe(true)
-    h.api.teardownRealtime()
-  })
-
-  it('keeps a newly connected idle view idle when a retired session publishes late', async () => {
-    const h = harness()
-    h.api.connectWs()
-    const socket = MockWebSocket.instances.at(-1)!
-    socket.open()
-    socket.message({ type: 'snapshot', run: {
-      id: 'run-1', reviewSessionGeneration: 7, reactSessions: {},
-    } })
-    await nextTick()
-    await nextTick()
-    await nextTick()
-
-    // This viewer never saw generation 7 finish; its empty snapshot is enough.
-    socket.message({ type: 'review', event: 'queue_state', nodeId: 'n1',
-      sessionGeneration: 7, revision: 2, busy: true, waiting: 1,
-      items: [{ id: 'already-completed', text: 'old request' }],
-    })
-    expect(h.liveBusy.n1).toBe(false)
-
-    // A session created after the snapshot must still be admitted.
-    socket.message({ type: 'review', event: 'turn_begin', nodeId: 'n1',
-      sessionGeneration: 8, revision: 1, busy: true,
-      item: { id: 'new-request', text: 'new request' },
-    })
-    expect(h.liveBusy.n1).toBe(true)
-    h.api.teardownRealtime()
-  })
-
-  it('rebases revisions only on a new socket snapshot after a server restart', async () => {
-    const h = harness()
-    h.api.connectWs()
-    let socket = MockWebSocket.instances.at(-1)!
-    socket.open()
-    socket.message({ type: 'review', event: 'turn_begin', nodeId: 'n1', sessionGeneration: 500, revision: 8, item: { id: 'before-restart' } })
-    h.api.connectWs({ fromReconnect: true })
-    socket = MockWebSocket.instances.at(-1)!
-    socket.open()
-    socket.message({ type: 'snapshot', run: { id: 'run-1', reactSessions: {
-      n1: { sessionGeneration: 1, revision: 1, busy: false, waiting: 0, items: [] },
-    } } })
-    await nextTick()
-    await nextTick()
-    await nextTick()
-    expect(h.liveBusy.n1).toBe(false)
-    socket.message({ type: 'review', event: 'turn_begin', nodeId: 'n1', sessionGeneration: 1, revision: 2, item: { id: 'after-restart' } })
-    expect(h.liveBusy.n1).toBe(true)
-    h.api.teardownRealtime()
-  })
-
   it('connects, reconnects with backoff, ignores stale sockets, and parses snapshots', async () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
@@ -391,9 +169,6 @@ describe('useRunDetailWs coverage', () => {
     first.open()
     expect(h.api.wsConnected).toBe(true)
     first.message('not json')
-    first.message({ type: 'snapshot', run: { reactSessions: { n1: { busy: false } } } })
-    await nextTick()
-    expect(h.run.value.reactSessions).toEqual({ n1: { busy: false, waiting: 0, items: [] } })
 
     first.remoteClose()
     expect(h.api.wsConnected).toBe(false)
@@ -495,7 +270,7 @@ describe('useRunDetailWs coverage', () => {
     h.api.teardownRealtime()
   })
 
-  it('dispatches ACP and review frames to live and dialogue state', async () => {
+  it('receives ACP progress to live and dialogue state', async () => {
     const h = harness({ gateNode: 'n1' })
     h.api.connectWs()
     const socket = MockWebSocket.instances[0]!
@@ -513,47 +288,25 @@ describe('useRunDetailWs coverage', () => {
     expect(h.selected.value).toBe('old')
     expect(h.liveBusy.n2).toBe(false)
 
-    socket.message({ type: 'review', nodeId: 'n1', event: 'turn_begin' })
-    expect(h.liveBusy.n1).toBe(true)
-    socket.message({ type: 'review', nodeId: 'n1', event: 'queue_state', busy: false })
+    socket.message({ type: 'acp', nodeId: 'n1', busy: false, events: [] })
     expect(h.liveBusy.n1).toBe(false)
-    socket.message({ type: 'review', nodeId: 'n1', event: 'turn_done' })
-    socket.message({ type: 'review', nodeId: 'n1', event: 'error' })
-    expect(h.loadRun).toHaveBeenCalledTimes(2)
-
-    h.clarifyNode.value = 'different'
-    socket.message({ type: 'review', nodeId: 'n1', event: 'noop' })
-    h.clarifyNode.value = null
-    socket.message({ type: 'review', nodeId: 'n1', event: 'noop' })
+    expect(h.loadRun).not.toHaveBeenCalled()
 
     h.api.teardownRealtime()
   })
 
-  it('dispatches refresh frames and protects a busy clarify session', () => {
+  it('refreshes the canvas when a new node starts or artifacts change', () => {
     const normal = harness()
     normal.api.connectWs()
     const socket = MockWebSocket.instances[0]!
     socket.open()
-    for (const type of ['trace', 'react', 'artifact_edit'] as const) socket.message({ type })
+    for (const type of ['trace', 'node_enter', 'artifact_edit'] as const) socket.message({ type })
     socket.message({ type: 'status' })
     expect(normal.loadRun).toHaveBeenCalledTimes(4)
     expect(normal.loadRun).toHaveBeenCalledWith(false, true)
     expect(normal.liveNode.value).toBeNull()
     expect(normal.refreshArtifactPreview).toHaveBeenCalledWith(expect.objectContaining({ type: 'artifact_edit' }))
     normal.api.teardownRealtime()
-
-    const busy = harness({ clarifyBusy: true })
-    busy.api.connectWs()
-    const busySocket = MockWebSocket.instances.at(-1)!
-    busySocket.message({ type: 'artifact_edit', previewArtifact: 'preview.png' })
-    busySocket.message({ type: 'status' })
-    expect(busy.refreshArtifactPreview).toHaveBeenCalledWith(
-      expect.objectContaining({ previewArtifact: 'preview.png' }),
-    )
-    expect(busy.patchRunChrome).toHaveBeenCalled()
-    expect(busy.loadRun).not.toHaveBeenCalled()
-    expect(busy.loadRun.mock.calls.every((c) => c[0] !== true)).toBe(true)
-    busy.api.teardownRealtime()
   })
 
   it('initializes selection and covers every polling state', async () => {
@@ -618,8 +371,7 @@ describe('useRunDetailWs coverage', () => {
     })
     expect(focused.selected.value).toBe('kept')
     await vi.advanceTimersByTimeAsync(2000)
-    expect(focused.loadRun).not.toHaveBeenCalled()
-    expect(focused.patchRunChrome).toHaveBeenCalled()
+    expect(focused.loadRun).toHaveBeenCalledWith(false, true)
     focused.api.teardownRealtime()
   })
 

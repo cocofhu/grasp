@@ -5,7 +5,6 @@ import { api, type PreviewPort } from '@/lib/api/api'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import NovncPreviewPanel from './NovncPreviewPanel.vue'
 import DirectPreviewLauncher from './DirectPreviewLauncher.vue'
-import AppPreviewShareButton from './AppPreviewShareButton.vue'
 import ExternalUrlPreviewFrame from './ExternalUrlPreviewFrame.vue'
 import PreviewFeedbackChat from './PreviewFeedbackChat.vue'
 import RefreshStrip from './RefreshStrip.vue'
@@ -204,11 +203,10 @@ onUnmounted(() => {
   loadGen++
 })
 
-function issueDirectTicket() {
-  return props.soloSessionId
-    ? api.soloEmbedTicket(props.soloSessionId)
-    : api.embedTicket(props.runId, props.nodeId)
-}
+const issueDirectTicket = computed(() => {
+  const id = props.soloSessionId
+  return id ? () => api.soloEmbedTicket(id) : undefined
+})
 </script>
 
 <template>
@@ -275,11 +273,6 @@ function issueDirectTicket() {
               compact
               :direct-url="activeDirectUrl"
               :issue-ticket="issueDirectTicket"
-            />
-            <AppPreviewShareButton
-              v-if="activeDirectUrl"
-              :key="`${runId}:${nodeId}:${activePort}`"
-              :scope="{ runId, nodeId, soloSessionId, port: activePort }"
             />
           </template>
         </NovncPreviewPanel>

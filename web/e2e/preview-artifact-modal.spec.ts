@@ -72,7 +72,7 @@ test.describe('Preview Artifact modal (browser)', () => {
     await expect(artifact).toHaveAttribute('aria-expanded', 'true')
     const frame = host.locator('[data-role="artifact-modal"] iframe')
     await expect(frame).toBeAttached()
-    await expect(frame).toHaveAttribute('src', /\/embed\/runs\/run-1\/nodes\/ap1\/artifacts/)
+    await expect(frame).toHaveAttribute('src', /\/embed\/runs\/run-1\/nodes\/solo\/artifacts/)
     // Chat drawer stays open while modal is up.
     await expect(drawer).toBeVisible()
     await expect(chat).toHaveAttribute('aria-expanded', 'true')

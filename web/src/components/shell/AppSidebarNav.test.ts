@@ -161,10 +161,8 @@ vi.mock('@/lib/run/useWorkflowRunLaunch', () => ({
 }))
 
 import enNav from '@/locales/en/nav.json'
-import { endInboxCancelDeparture, inboxCancelDepartureRunId } from '@/lib/inbox/inboxCancelDeparture'
 import { __resetSidebarHandoffForTests, applySidebarEnter, armSidebarHandoff, clearSidebarHandoff, holdSidebarConfirmWindow, noteSidebarHandoffOutcome, noteSidebarRunStatus, releaseSidebarConfirmWindow, SIDEBAR_FLIGHT_MS } from '@/lib/inbox/sidebarHandoff'
 import { __resetSidebarSectionsForTests, toggleSection } from '@/lib/shared/sidebarSections'
-import { knownInboxProcessingLock } from '@/lib/inbox/inboxShareIntent'
 import { useAuth } from '@/lib/composables/useAuth'
 import { useToast } from '@/lib/composables/useToast'
 import AppSidebarNav from './AppSidebarNav.vue'
@@ -177,12 +175,18 @@ function unfinishedRunsFromInbox() {
   const displayed = gateMocks.displayedItems.value as Array<{
     runId?: string
     nodeId?: string
+    label?: string
+    title?: string
+    state?: string
     runTitle?: string
     workflowName?: string
   }>
   const extras = gateMocks.sidebarExtras.value as Array<{
     runId?: string
     nodeId?: string
+    label?: string
+    title?: string
+    state?: string
     runTitle?: string
     workflowName?: string
   }>
@@ -202,6 +206,10 @@ function unfinishedRunsFromInbox() {
       workflowName: typeof it.workflowName === 'string' ? it.workflowName : '',
       title: typeof it.runTitle === 'string' ? it.runTitle : '',
       status: 'waiting_human',
+      currentNode: {
+        id: it.nodeId, name: it.label || it.title || '', kind: 'clarify', mode: 'manual',
+        state: it.state === 'starting' ? 'running' : it.state === 'replying' ? 'busy' : 'waiting_human',
+      },
       trigger: 'manual',
       startedAt: 'T0',
       durationSec: 0,
@@ -227,11 +235,9 @@ beforeEach(() => {
   favMocks.displayItems.value = []
   favMocks.hydrateDisplay.mockResolvedValue(undefined)
   breakpointMocks.isMobile.value = false
-  endInboxCancelDeparture()
   routeState.path = '/dashboard'
   routeState.query = {}
   routeState.meta = {}
-  knownInboxProcessingLock.value = false
   localStorage.clear()
   __resetSidebarSectionsForTests()
   __resetSidebarHandoffForTests()
@@ -288,7 +294,7 @@ describe('AppSidebarNav', () => {
       { type: 'clarify', runId: 'run-y', nodeId: 'clarify', label: '需求澄清', kind: 'clarify', workflowName: 'w', runTitle: '另一个' },
     ]
     gateMocks.activeInboxKey.value = 'run-x:clarify'
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-x/live'
     const wrapper = mountNav()
     await flushPromises()
     expect(apiMocks.listRuns).toHaveBeenCalledWith(expect.objectContaining({ status: 'queued,running,waiting_human' }))
@@ -300,10 +306,11 @@ describe('AppSidebarNav', () => {
     // 确认并流转: the pending item leaves; the row stays in place, running, before any reload.
     let resolveRuns: (v: unknown) => void = () => {}
     apiMocks.listRuns.mockImplementationOnce(() => new Promise((res) => { resolveRuns = res }))
+    document.dispatchEvent(new Event('visibilitychange'))
     gateMocks.displayedItems.value = gateMocks.displayedItems.value.filter((it) => it.runId !== 'run-x')
     await nextTick()
     expect(keys()).toEqual(['run-x', 'run-y'])
-    expect(rowX().attributes('data-motion')).toBe('pulse')
+    expect(rowX().get('icon-stub').attributes('name')).toBe('user-hold')
     expect(rowX().get('.nav-row-title').text()).toBe('把登录做清楚')
     expect(rowX().classes()).toContain('active')
 
@@ -327,7 +334,7 @@ describe('AppSidebarNav', () => {
     expect(rowX().get('.nav-row-title').text()).toBe('把登录做清楚')
     expect(rowX().get('[data-testid="nav-auto-node-name"]').text()).toBe('实现')
     await rowX().trigger('click')
-    expect(routerMocks.push).toHaveBeenLastCalledWith({ path: '/runs/run-x/live', query: { node: 'impl' } })
+    expect(routerMocks.push).toHaveBeenLastCalledWith({ path: '/runs/run-x/live' })
 
     // Next node waits for the user: the row flies back to 正在执行.
     apiMocks.listRuns.mockResolvedValue({
@@ -337,7 +344,7 @@ describe('AppSidebarNav', () => {
       ],
       total: 2,
     })
-    routeState.path = '/board'
+    routeState.path = '/runs'
     await flushPromises()
     expect(wrapper.find('[data-testid="nav-auto-process"]').exists()).toBe(false)
     expect(keys()).toEqual(['run-x', 'run-y'])
@@ -661,7 +668,7 @@ describe('AppSidebarNav', () => {
       { type: 'clarify', runId: 'run-s', nodeId: 'ap', label: '哦哦发哦佛啊', kind: 'clarify', state: 'starting', workflowName: 'w', runTitle: '哦哦发哦佛啊' },
     ]
     gateMocks.activeInboxKey.value = 'run-s:ap'
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-s/live'
     await flushPromises()
     expect(wrapper.get('[data-key="run-s"]').classes()).toContain('active')
     expect(title()).toBe('启动服务 我来指定需求')
@@ -687,7 +694,7 @@ describe('AppSidebarNav', () => {
     const wrapper = mountNav()
     await flushPromises()
     expect(wrapper.find('nav').exists()).toBe(true)
-    expect(gateMocks.refresh).toHaveBeenCalled()
+    expect(apiMocks.listRuns).toHaveBeenCalled()
     wrapper.unmount()
     vi.useRealTimers()
   })
@@ -728,21 +735,20 @@ describe('AppSidebarNav', () => {
     expect(wrapper.find('[data-testid="nav-quick-workflows"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('快捷工作流')
     // Primary workspace nav still present (plan g1.1)
-    expect(wrapper.find('[data-to="/board"]').exists()).toBe(true)
-    expect(wrapper.find('[data-to="/runs"]').exists()).toBe(false)
+    expect(wrapper.find('[data-to="/runs"]').exists()).toBe(true)
     expect(wrapper.find('[data-to="/notifications"]').exists()).toBe(false)
     expect(wrapper.find('[data-to="/settings"]').exists()).toBe(true)
     expect(wrapper.find('[data-to="/dashboard"]').exists()).toBe(true)
     expect(wrapper.find('[data-to="/gates"]').exists()).toBe(false)
     expect(wrapper.find('[data-to="/dashboard"]').text()).toContain('新需求')
-    expect(wrapper.find('[data-to="/board"]').text()).toContain('看板')
+    expect(wrapper.find('[data-to="/runs"]').text()).toContain('运行记录')
     expect(wrapper.text()).not.toContain('待办')
     expect(wrapper.find('[data-to="/stats"]').exists()).toBe(true)
     const workspace = wrapper.find('[data-testid="nav-workspace-chrome"]')
     expect(workspace.exists()).toBe(true)
     expect(workspace.findAll('a.nav-item').map((l) => l.attributes('data-to'))).toEqual([
       '/dashboard',
-      '/board',
+      '/runs',
       '/workflows',
       '/stats',
       '/settings',
@@ -791,7 +797,6 @@ describe('AppSidebarNav', () => {
       '/sandboxes',
       '/settings/projects',
       '/settings/credentials',
-      '/board',
       '/runs',
       '/workflows',
       '/artifacts',
@@ -817,7 +822,7 @@ describe('AppSidebarNav', () => {
     const links = wrapper.find('[data-testid="nav-workspace-chrome"]').findAll('a.nav-item')
     expect(links.map((link) => link.attributes('data-to'))).toEqual([
       '/dashboard',
-      '/board',
+      '/runs',
       '/workflows',
       '/stats',
       '/settings',
@@ -853,7 +858,7 @@ describe('AppSidebarNav', () => {
     expect(wrapper.find('[data-testid="nav-back-home"]').exists()).toBe(false)
     const workflowsLink = wrapper.find('[data-to="/workflows"]')
     expect(workflowsLink.classes()).toContain('active')
-    expect(wrapper.find('[data-to="/board"]').classes()).not.toContain('active')
+    expect(wrapper.find('[data-to="/runs"]').classes()).not.toContain('active')
     wrapper.unmount()
     vi.useRealTimers()
   })
@@ -882,14 +887,13 @@ describe('AppSidebarNav', () => {
   })
 
   it('uses workspace chrome and highlights board for the kanban and run list', async () => {
-    routeState.path = '/board'
+    routeState.path = '/runs'
     const board = mountNav()
     await flushPromises()
     expect(board.find('[data-testid="nav-workspace-chrome"]').exists()).toBe(true)
     expect(board.find('[data-testid="nav-settings-chrome"]').exists()).toBe(false)
-    expect(board.find('[data-to="/board"]').classes()).toContain('active')
+    expect(board.find('[data-to="/runs"]').classes()).toContain('active')
     expect(board.find('[data-to="/dashboard"]').classes()).not.toContain('active')
-    expect(board.find('[data-to="/runs"]').exists()).toBe(false)
     board.unmount()
 
     routeState.path = '/runs'
@@ -897,9 +901,8 @@ describe('AppSidebarNav', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="nav-workspace-chrome"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="nav-settings-chrome"]').exists()).toBe(false)
-    expect(wrapper.find('[data-to="/board"]').classes()).toContain('active')
+    expect(wrapper.find('[data-to="/runs"]').classes()).toContain('active')
     expect(wrapper.find('[data-to="/dashboard"]').classes()).not.toContain('active')
-    expect(wrapper.find('[data-to="/runs"]').exists()).toBe(false)
     wrapper.unmount()
     vi.useRealTimers()
   })
@@ -1262,11 +1265,11 @@ describe('AppSidebarNav', () => {
 
     const chrome = wrapper.find('[data-testid="nav-workspace-chrome"]')
     const dashboard = chrome.find('[data-to="/dashboard"]').element as HTMLElement
-    const board = chrome.find('[data-to="/board"]').element as HTMLElement
+    const board = chrome.find('[data-to="/runs"]').element as HTMLElement
     expect(dashboard.classList.contains('hover-ink-host')).toBe(true)
     expect((dashboard.firstElementChild as HTMLElement | null)?.classList.contains('hover-ink')).toBe(true)
 
-    routeState.path = '/board'
+    routeState.path = '/runs'
     await flushPromises()
     await nextTick()
 
@@ -1320,12 +1323,12 @@ describe('AppSidebarNav', () => {
     expect(rows[0].classes()).not.toContain('active')
 
     gateMocks.activeInboxKey.value = 'run-1:g1'
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-1/live'
     await nextTick()
     expect(rows[0].classes()).toContain('active')
 
     await rows[1].trigger('click')
-    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-2/nodes/c1' })
+    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-2/live' })
     expect(routerMocks.push).toHaveBeenCalledTimes(1)
 
     gateMocks.startFailedKeys.value = ['run-2:c1']
@@ -1334,6 +1337,7 @@ describe('AppSidebarNav', () => {
     expect(rows[1].find('[data-testid="inbox-motion-spin"]').exists()).toBe(false)
 
     gateMocks.displayedItems.value = []
+    document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(wrapper.find('[data-testid="nav-pending-approvals"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="nav-inbox-records"]').exists()).toBe(false)
@@ -1395,7 +1399,7 @@ describe('AppSidebarNav', () => {
 
     expect(rows[0].classes()).not.toContain('active')
     gateMocks.activeInboxKey.value = 'run-1:g1'
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-1/live'
     await nextTick()
     expect(rows[0].classes()).toContain('active')
     expectRowStart(rows[0], 'nav-pending-type-icon')
@@ -1410,7 +1414,7 @@ describe('AppSidebarNav', () => {
     }
 
     await rows[2].trigger('click')
-    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-3/nodes/long' })
+    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-3/live' })
 
     style.remove()
     wrapper.unmount()
@@ -1432,7 +1436,7 @@ describe('AppSidebarNav', () => {
       { type: 'clarify', runId: 'run-1', nodeId: 'c1', label: '需求澄清', kind: 'clarify', state: 'starting', workflowName: 'w' },
     ]
     gateMocks.activeInboxKey.value = 'run-1:c1'
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-1/live'
     const wrapper = mountNav()
     await flushPromises()
 
@@ -1451,12 +1455,12 @@ describe('AppSidebarNav', () => {
 
     routeState.path = '/runs'
     await nextTick()
-    const board = wrapper.get('[data-to="/board"]')
+    const board = wrapper.get('[data-to="/runs"]')
     expect(board.classes()).toContain('active')
     expect(pendingRow.classes()).not.toContain('active')
     expect(getComputedStyle(board.element).fontWeight).toBe('600')
     expect(getComputedStyle(pendingTitle.element).fontWeight).toBe('400')
-    for (const to of ['/dashboard', '/board', '/workflows', '/stats', '/settings']) {
+    for (const to of ['/dashboard', '/runs', '/workflows', '/stats', '/settings']) {
       expect(wrapper.get(`[data-to="${to}"]`).find('.nav-row-title').exists()).toBe(false)
     }
 
@@ -1517,9 +1521,7 @@ describe('AppSidebarNav', () => {
     expect(rows[5].find('.nav-breath-ping').exists()).toBe(false)
 
     expect(rows[2].attributes('data-motion')).toBeUndefined()
-    expect(rows[2].findAll('svg')).toHaveLength(0)
-    expect(rows[2].find('[data-testid="nav-pending-type-icon"]').exists()).toBe(false)
-    expect(rows[2].get('.nav-row-title').element.nextElementSibling).toBeNull()
+    expect(rows[2].get('[data-testid="nav-pending-type-icon"]').exists()).toBe(true)
 
     const expectTypeIcon = (row: (typeof rows)[number], toneClass: string, glyph: string) => {
       expect(row.find('[data-testid="inbox-motion-spin"]').exists()).toBe(false)
@@ -1540,17 +1542,17 @@ describe('AppSidebarNav', () => {
     expect(rows[5].html()).not.toContain('M8 5h8')
 
     gateMocks.activeInboxKey.value = 'run-c:c'
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-c/live'
     await nextTick()
     expect(rows[3].classes()).toContain('active')
     expectTypeIcon(rows[3], 'nav-row-type-icon--hold', 'M3.8 20a6.4')
 
-    gateMocks.activeInboxKey.value = 'run-s:s'
+    routeState.path = '/runs/run-s/live'
     await nextTick()
     expect(rows[0].classes()).toContain('active')
     expectStatusIcon(rows[0], 'arc-spinner', 'nav-row-type-icon--accent', 'M12 3A9 9 0 1 1 3 12')
 
-    gateMocks.activeInboxKey.value = 'run-p:p'
+    routeState.path = '/runs/run-p/live'
     await nextTick()
     expect(rows[1].classes()).toContain('active')
     expectStatusIcon(rows[1], 'breath-dot', 'nav-row-type-icon--accent', 'grasp-heart-ring')
@@ -1598,18 +1600,21 @@ describe('AppSidebarNav', () => {
     composer.focus()
 
     gateMocks.displayedItems.value = [row('run-a', 'n1', '甲', 'replying'), row('run-b', 'n2', '乙')]
-    await nextTick()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
     expect(icon('run-a')).toBe('breath-dot')
     expect(icon('run-b')).toBe('user-hold')
     expect(wrapper.get('[data-key="run-a"]').element).toBe(rowEl)
 
     gateMocks.displayedItems.value = [row('run-a', 'n1', '甲'), row('run-b', 'n2', '乙')]
-    await nextTick()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
     expect(icon('run-a')).toBe('user-hold')
     expect(icon('run-b')).toBe('user-hold')
 
     gateMocks.displayedItems.value = [row('run-a', 'n1', '甲', 'starting'), row('run-b', 'n2', '乙')]
-    await nextTick()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
     expect(icon('run-a')).toBe('arc-spinner')
     expect(icon('run-b')).toBe('user-hold')
 
@@ -1617,7 +1622,7 @@ describe('AppSidebarNav', () => {
       run('run-a', node('n1', 'busy', 'review', 'manual'), 'waiting_human'),
       run('run-b', node('n2', 'waiting_human'), 'waiting_human'),
     ])
-    expect(icon('run-a')).toBe('arc-spinner')
+    expect(icon('run-a')).toBe('breath-dot')
     expect(icon('run-b')).toBe('user-hold')
 
     gateMocks.displayedItems.value = [row('run-a', 'n1', '甲'), row('run-b', 'n2', '乙')]
@@ -1644,7 +1649,7 @@ describe('AppSidebarNav', () => {
       run('run-a', node('other', 'running', 'agent', 'auto'), 'running'),
       run('run-b', node('n2', 'waiting_human'), 'waiting_human'),
     ])
-    expect(icon('run-a')).toBe('user-hold')
+    expect(icon('run-a')).toBe('breath-dot')
     expect(icon('run-b')).toBe('user-hold')
 
     await publish([
@@ -1661,8 +1666,7 @@ describe('AppSidebarNav', () => {
       run('run-e', node('e', 'waiting_human'), 'waiting_human'),
     ])
     expect(icon('run-e')).toBe('user-hold')
-    gateMocks.sidebarExtras.value = [row('run-e', 'e', '占位', 'replying')]
-    await nextTick()
+    await publish([run('run-a', undefined, 'queued'), run('run-b', node('n2', 'waiting_human'), 'waiting_human'), run('run-e', node('e', 'busy', 'clarify', 'manual'), 'waiting_human')])
     expect(icon('run-e')).toBe('breath-dot')
     expect(icon('run-a')).toBe('queue')
     expect(icon('run-b')).toBe('user-hold')
@@ -1726,7 +1730,7 @@ describe('AppSidebarNav', () => {
     expect(rows[0].attributes('data-motion')).toBeUndefined()
     expect(rows[0].get('[data-testid="nav-pending-type-icon"]').attributes('name')).toBe('arc-spinner')
     await rows[1].trigger('click')
-    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-2/nodes/clarify' })
+    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-2/live' })
     expect(enNav.nav.pendingWorkflowView).toBe('Workflow view')
     expect(nav.nav.pendingWorkflowView).toBe('工作流视图')
     expect(enNav.nav.pendingPin).toBe('Pin')
@@ -1843,6 +1847,7 @@ describe('AppSidebarNav', () => {
       { type: 'clarify', runId: 'run-b', nodeId: 'b', label: '需求澄清', kind: 'clarify', workflowName: 'w', runTitle: '第二条' },
     ]
     gateMocks.sidebarExtras.value = []
+    document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(again.find('[data-testid="nav-pending-row"]').attributes('data-key')).not.toBe('run-c')
     gateMocks.displayedItems.value = [
@@ -1977,6 +1982,7 @@ describe('AppSidebarNav', () => {
     expect(wrapper.get('[data-key="run-2"]').find('.nav-row-title').exists()).toBe(false)
 
     gateMocks.displayedItems.value = gateMocks.displayedItems.value.filter((it) => it.nodeId !== 'a' || it.runId !== 'run-2')
+    document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(wrapper.find('[data-testid="nav-pending-rename-input"]').exists()).toBe(false)
     expect(apiMocks.updateRunTitle).toHaveBeenCalledTimes(3)
@@ -2054,220 +2060,6 @@ describe('AppSidebarNav', () => {
     vi.useRealTimers()
   })
 
-  it('adds share approval after pin and rename, and only navigates with a one-shot intent', async () => {
-    expect(enNav.nav.pendingShareStarting).toBe('Starting')
-    expect(enNav.nav.pendingShareLocked).toBe('Processing')
-    expect(enNav.nav.pendingShareUsed).toBe('Link already used')
-    expect(enNav.nav.pendingShareBlocked).toBe('Share approval ({reason})')
-    gateMocks.displayedItems.value = [
-      {
-        type: 'gate',
-        nodeType: 'human_gate',
-        runId: 'run-g',
-        nodeId: 'g',
-        title: '人工门禁',
-        workflowName: 'w',
-        runTitle: '可分享门禁',
-      },
-      {
-        type: 'clarify',
-        kind: 'review',
-        runId: 'run-r',
-        nodeId: 'r',
-        label: '代码评审',
-        workflowName: 'w',
-        runTitle: '可分享复审',
-        shareLink: { state: 'revoked' },
-      },
-      {
-        type: 'clarify',
-        kind: 'clarify',
-        runId: 'run-c',
-        nodeId: 'c',
-        label: '需求澄清',
-        workflowName: 'w',
-        runTitle: '可分享澄清',
-        shareLink: { state: 'expired' },
-      },
-      {
-        type: 'gate',
-        nodeType: 'agent',
-        runId: 'run-x',
-        nodeId: 'x',
-        title: '其他',
-        workflowName: 'w',
-        runTitle: '不可分享',
-      },
-      {
-        type: 'clarify',
-        kind: 'clarify',
-        state: 'starting',
-        runId: 'run-s',
-        nodeId: 's',
-        label: '需求澄清',
-        workflowName: 'w',
-        runTitle: '启动中',
-      },
-      {
-        type: 'gate',
-        nodeType: 'human_gate',
-        runId: 'run-u',
-        nodeId: 'u',
-        title: '人工门禁',
-        workflowName: 'w',
-        runTitle: '已使用',
-        shareLink: { state: 'used' },
-      },
-    ]
-    const wrapper = mountNav(true)
-    await flushPromises()
-
-    const openRow = (key: string, y = 30) => {
-      wrapper.get(`[data-key="${key}"]`).element.dispatchEvent(
-        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: y }),
-      )
-    }
-
-    openRow('run-g')
-    await nextTick()
-    const labels = [...document.querySelectorAll('[data-testid="nav-pending-menu"] [role="menuitem"]')].map(
-      (el) => el.getAttribute('data-testid'),
-    )
-    expect(labels).toEqual([
-      'nav-pending-menu-workflow',
-      'nav-pending-menu-pin',
-      'nav-pending-menu-rename',
-      'nav-pending-menu-share',
-      'nav-pending-menu-cancel',
-    ])
-    const workflow = document.querySelector('[data-testid="nav-pending-menu-workflow"]') as HTMLButtonElement
-    expect(workflow.textContent).toContain('工作流视图')
-    expect(workflow.querySelector('icon-stub')?.getAttribute('name')).toBe('workflow')
-    routerMocks.push.mockClear()
-    workflow.click()
-    await nextTick()
-    expect(document.querySelector('[data-testid="nav-pending-menu"]')).toBeNull()
-    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-g', query: { view: 'canvas' } })
-    expect(routerMocks.replace).not.toHaveBeenCalled()
-
-    routeState.path = '/runs/run-g'
-    routeState.query = { wf: 'nightly' }
-    openRow('run-g')
-    await nextTick()
-    routerMocks.push.mockClear()
-    routerMocks.replace.mockClear()
-    ;(document.querySelector('[data-testid="nav-pending-menu-workflow"]') as HTMLButtonElement).click()
-    await nextTick()
-    expect(document.querySelector('[data-testid="nav-pending-menu"]')).toBeNull()
-    expect(routerMocks.push).not.toHaveBeenCalled()
-    expect(routerMocks.replace).toHaveBeenCalledWith({
-      path: '/runs/run-g',
-      query: { wf: 'nightly', view: 'canvas' },
-    })
-    routeState.path = '/dashboard'
-    routeState.query = {}
-
-    openRow('run-g')
-    await nextTick()
-    const share = document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement
-    expect(share.textContent).toContain('分享审批')
-    expect(share.disabled).toBe(false)
-    expect(share.title).toBe('分享审批')
-
-    routerMocks.push.mockClear()
-    await wrapper.get('[data-key="run-g"]').trigger('click')
-    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-g/nodes/g' })
-
-    openRow('run-g')
-    await nextTick()
-    ;(document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement).click()
-    await nextTick()
-    expect(routerMocks.push).toHaveBeenLastCalledWith({
-      path: '/runs/run-g/nodes/g',
-      query: { share: '1' },
-    })
-    expect(document.querySelector('[data-testid="nav-pending-menu"]')).toBeNull()
-
-    openRow('run-r')
-    await nextTick()
-    expect((document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement).disabled).toBe(false)
-    openRow('run-c')
-    await nextTick()
-    expect((document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement).disabled).toBe(false)
-
-    openRow('run-x')
-    await nextTick()
-    expect(document.querySelector('[data-testid="nav-pending-menu-share"]')).toBeNull()
-    expect([...document.querySelectorAll('[data-testid="nav-pending-menu"] [role="menuitem"]')].map((el) => el.getAttribute('data-testid'))).toEqual([
-      'nav-pending-menu-workflow',
-      'nav-pending-menu-pin',
-      'nav-pending-menu-rename',
-      'nav-pending-menu-cancel',
-    ])
-
-    routerMocks.push.mockClear()
-    openRow('run-s')
-    await nextTick()
-    const starting = document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement
-    expect(starting.disabled).toBe(true)
-    expect(starting.textContent).toContain('分享审批（启动中）')
-    expect(starting.title).toBe('分享审批（启动中）')
-    expect(starting.getAttribute('aria-label')).toBe('分享审批（启动中）')
-    expect(starting.getAttribute('data-reason')).toBe('starting')
-    starting.click()
-    expect(routerMocks.push).not.toHaveBeenCalled()
-
-    openRow('run-u')
-    await nextTick()
-    const used = document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement
-    expect(used.disabled).toBe(true)
-    expect(used.textContent).toContain('分享审批（链接已使用）')
-    expect(used.title).toBe('分享审批（链接已使用）')
-    used.click()
-    expect(routerMocks.push).not.toHaveBeenCalled()
-
-    const previousWidth = window.innerWidth
-    window.innerWidth = 360
-    wrapper.get('[data-key="run-u"]').element.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 340, clientY: 40 }),
-    )
-    await nextTick()
-    const wideMenu = document.querySelector('[data-testid="nav-pending-menu"]') as HTMLElement
-    expect(wideMenu.style.left).toBe('80px')
-    window.innerWidth = previousWidth
-
-    knownInboxProcessingLock.value = true
-    openRow('run-g')
-    await nextTick()
-    const locked = document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement
-    expect(locked.disabled).toBe(true)
-    expect(locked.textContent).toContain('分享审批（正在处理）')
-    expect(locked.title).toBe('分享审批（正在处理）')
-    locked.click()
-    expect(routerMocks.push).not.toHaveBeenCalled()
-    knownInboxProcessingLock.value = false
-
-    const row = wrapper.get('[data-key="run-g"]')
-    await row.trigger('pointerdown', { pointerType: 'touch', clientX: 12, clientY: 40 })
-    await vi.advanceTimersByTimeAsync(500)
-    expect(document.querySelector('[data-testid="nav-pending-menu-share"]')).toBeTruthy()
-
-    expect(window.innerHeight).toBeGreaterThan(200)
-    openRow('run-g', window.innerHeight - 4)
-    await nextTick()
-    const clamped = document.querySelector('[data-testid="nav-pending-menu"]') as HTMLElement
-    expect(clamped.style.top).toBe(`${window.innerHeight - 168}px`)
-    openRow('run-x', window.innerHeight - 4)
-    await nextTick()
-    const shortMenu = document.querySelector('[data-testid="nav-pending-menu"]') as HTMLElement
-    expect(shortMenu.style.top).toBe(`${window.innerHeight - 136}px`)
-
-    wrapper.unmount()
-    vi.useRealTimers()
-  })
-})
-
-describe('AppSidebarNav cancel run', () => {
   function openCancelMenu(wrapper: ReturnType<typeof mountNav>, key = 'run-1') {
     wrapper.get(`[data-key="${key}"]`).element.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 30 }),
@@ -2354,7 +2146,7 @@ describe('AppSidebarNav cancel run', () => {
     openCancelMenu(wrapper, 'run-s')
     await nextTick()
     const share = document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement
-    expect(share.disabled).toBe(true)
+    expect(share).toBeNull()
     const cancelItem = document.querySelector('[data-testid="nav-pending-menu-cancel"]') as HTMLButtonElement
     expect(cancelItem.disabled).toBe(false)
     cancelItem.click()
@@ -2437,7 +2229,7 @@ describe('AppSidebarNav cancel run', () => {
   }
 
   it('opens the new-request page when cancelling the inbox conversation on screen', async () => {
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-1/live'
     routeState.query = { run: 'run-1', node: 'a' }
     gateMocks.displayedItems.value = [
       pendingClarify('run-1', 'a', '把登录做清楚'),
@@ -2448,7 +2240,7 @@ describe('AppSidebarNav cancel run', () => {
     apiMocks.listRuns.mockImplementation(() => {
       if (refreshAfterLeave && !leftBeforeRefreshSettled) {
         leftBeforeRefreshSettled =
-          routerMocks.push.mock.calls.length === 1 && inboxCancelDepartureRunId() === 'run-1'
+          routerMocks.push.mock.calls.length === 1
       }
       const items = unfinishedRunsFromInbox().filter((item) => !refreshAfterLeave || item.id !== 'run-1')
       return Promise.resolve({ items, total: items.length })
@@ -2464,7 +2256,6 @@ describe('AppSidebarNav cancel run', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(useToast().toasts.value.some((item) => item.message === '已取消运行')).toBe(true)
     expect(wrapper.findAll('[data-testid="nav-pending-row"]').map((row) => row.attributes('data-key'))).toEqual(['run-2'])
-    expect(inboxCancelDepartureRunId()).toBeNull()
     expect(wrapper.text()).not.toContain('没有待审批项')
     wrapper.unmount()
     vi.useRealTimers()
@@ -2472,7 +2263,7 @@ describe('AppSidebarNav cancel run', () => {
 
   it('treats a query-less inbox and an array run query as the open conversation', async () => {
     gateMocks.activeInboxKey.value = 'run-1:a'
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-1/live'
     routeState.query = {}
     gateMocks.displayedItems.value = [pendingClarify('run-1', 'a', '把登录做清楚')]
     const wrapper = mountNav(true)
@@ -2493,7 +2284,7 @@ describe('AppSidebarNav cancel run', () => {
   })
 
   it('stays on the conversation and keeps the existing error when cancel fails', async () => {
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-1/live'
     routeState.query = { run: 'run-1', node: 'a' }
     gateMocks.displayedItems.value = [pendingClarify('run-1', 'a', '把登录做清楚')]
     const wrapper = mountNav(true)
@@ -2506,11 +2297,10 @@ describe('AppSidebarNav cancel run', () => {
     ;(document.querySelector('[data-testid="nav-pending-cancel-confirm"]') as HTMLButtonElement).click()
     await flushPromises()
     expect(routerMocks.push).not.toHaveBeenCalled()
-    expect(routeState.path).toBe('/runs/run-1/nodes/a')
+    expect(routeState.path).toBe('/runs/run-1/live')
     expect(routeState.query).toEqual({ run: 'run-1', node: 'a' })
     expect(document.querySelector('[data-testid="nav-pending-cancel-error"]')?.textContent).toContain('当前状态不可取消')
     expect(document.querySelector('[role="dialog"]')).toBeTruthy()
-    expect(inboxCancelDepartureRunId()).toBeNull()
     expect(wrapper.find('[data-key="run-1"]').exists()).toBe(true)
     wrapper.unmount()
     vi.useRealTimers()
@@ -2525,11 +2315,10 @@ describe('AppSidebarNav cancel run', () => {
     await flushPromises()
     const pages: Array<{ path: string; query: Record<string, unknown> }> = [
       { path: '/dashboard', query: {} },
-      { path: '/board', query: {} },
+      { path: '/runs', query: {} },
       { path: '/runs', query: {} },
       { path: '/runs/run-1', query: {} },
-      { path: '/runs/run-1/live', query: { node: 'a' } },
-      { path: '/runs/run-2/nodes/b', query: {} },
+      { path: '/runs/run-2/live', query: {} },
     ]
     for (const page of pages) {
       routerMocks.push.mockClear()
@@ -2547,7 +2336,7 @@ describe('AppSidebarNav cancel run', () => {
   })
 
   it('holds the open conversation until the leave finishes, and does not navigate before success', async () => {
-    routeState.path = '/runs/run-1/nodes/a'
+    routeState.path = '/runs/run-1/live'
     routeState.query = { run: 'run-1', node: 'a' }
     gateMocks.displayedItems.value = [
       pendingClarify('run-1', 'a', '把登录做清楚'),
@@ -2567,12 +2356,10 @@ describe('AppSidebarNav cancel run', () => {
     await nextTick()
     ;(document.querySelector('[data-testid="nav-pending-cancel-confirm"]') as HTMLButtonElement).click()
     await Promise.resolve()
-    expect(inboxCancelDepartureRunId()).toBe('run-1')
     expect(routerMocks.push).not.toHaveBeenCalled()
     resolveCancel({ status: 'cancelled' })
     await flushPromises()
     expect(routerMocks.push).toHaveBeenCalledWith({ path: '/dashboard' })
-    expect(inboxCancelDepartureRunId()).toBeNull()
     wrapper.unmount()
     vi.useRealTimers()
   })
@@ -2846,7 +2633,7 @@ describe('自动过程 grouping and flight', () => {
     expect(wrapper.get('[data-testid="nav-running-rows"]').find('[data-key="run-h"]').exists()).toBe(true)
     routerMocks.push.mockClear()
     await wrapper.get('[data-key="run-x"]').trigger('click')
-    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-x/live', query: { node: 'research' } })
+    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-x/live' })
 
     wrapper.get('[data-key="run-x"]').element.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 40 }),
@@ -2859,7 +2646,7 @@ describe('自动过程 grouping and flight', () => {
 
     routerMocks.push.mockClear()
     await wrapper.get('[data-testid="nav-running-rows"]').get('[data-key="run-h"]').trigger('click')
-    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-h/nodes/clarify' })
+    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-h/live' })
     wrapper.unmount()
     vi.useRealTimers()
   })
@@ -2870,7 +2657,7 @@ describe('自动过程 grouping and flight', () => {
     expect(wrapper.get('[data-testid="nav-auto-rows"]').find('[data-key="run-x"]').exists()).toBe(true)
     routerMocks.push.mockClear()
     await wrapper.get('[data-key="run-x"]').trigger('click')
-    expect(routerMocks.push).toHaveBeenCalledWith('/runs/run-x/live')
+    expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-x/live' })
     wrapper.unmount()
     vi.useRealTimers()
   })
@@ -3002,7 +2789,7 @@ describe('自动过程 grouping and flight', () => {
       maxSandboxes: 1,
     })
     const wrapper = await show([
-      run('short', '看板这里不用显示这个', 'running', auto('impl', '实现')),
+      run('short', '运行记录这里不用显示这个', 'running', auto('impl', '实现')),
       run('long', longTitle, 'running', auto('deliver', '交付')),
       run('wide', '四字节点', 'running', auto('review', '测试评审')),
       run('huge', '长节点名', 'running', auto('custom', longName)),
@@ -3095,6 +2882,7 @@ describe('自动过程 grouping and flight', () => {
       total: 1,
     })
     gateMocks.displayedItems.value = []
+    document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     const row = wrapper.get('[data-key="run-x"]')
     expect(row.attributes('data-section')).toBe('auto')
@@ -3169,6 +2957,7 @@ describe('自动过程 grouping and flight', () => {
       total: 2,
     })
     gateMocks.displayedItems.value = gateMocks.displayedItems.value.filter((it) => it.runId !== 'run-x')
+    document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(wrapper.get('[data-key="run-x"]').attributes('data-section')).toBe('running')
     expect(wrapper.get('[data-key="run-x"]').attributes('data-flight')).toBeUndefined()
@@ -3358,7 +3147,7 @@ describe('自动过程 grouping and flight', () => {
       run('run-x', '登录', 'running', { id: 'impl', name: '实现', iteration: 1, kind: 'agent', mode: 'auto', state: 'starting' }),
       run('run-x', '登录', 'running', { id: 'impl', name: '实现' }),
     ]
-    const paths = ['/board', '/runs', '/stats', '/runs/run-1']
+    const paths = ['/runs', '/runs', '/stats', '/runs/run-1']
     for (let i = 0; i < steps.length; i++) {
       apiMocks.listRuns.mockResolvedValue({ items: [steps[i], other], total: 2 })
       routeState.path = paths[i]
@@ -3414,6 +3203,7 @@ describe('自动过程 grouping and flight', () => {
     let resolveRuns: (value: unknown) => void = () => {}
     apiMocks.listRuns.mockImplementationOnce(() => new Promise((resolve) => { resolveRuns = resolve }))
     gateMocks.displayedItems.value = [clarify('run-y', 'clarify', '等人')]
+    document.dispatchEvent(new Event('visibilitychange'))
     await nextTick()
     expect(wrapper.get('[data-key="run-x"]').attributes('data-section')).toBe('auto')
     expect(wrapper.get('[data-key="run-x"]').get('[data-testid="nav-auto-node-name"]').text()).toBe('实现')
@@ -3436,7 +3226,7 @@ describe('自动过程 grouping and flight', () => {
       ],
       total: 2,
     })
-    routeState.path = '/board'
+    routeState.path = '/runs'
     await flushPromises()
     expect(wrapper.get('[data-key="run-x"]').attributes('data-section')).toBe('auto')
     expect(wrapper.get('[data-key="run-x"]').get('[data-testid="nav-auto-node-name"]').text()).toBe('实现')
@@ -3524,6 +3314,7 @@ describe('自动过程 grouping and flight', () => {
       total: 1,
     })
     gateMocks.displayedItems.value = []
+    document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(wrapper.find('[data-testid="nav-auto-process"]').exists()).toBe(false)
     expect(wrapper.get('[data-key="run-h"]').attributes('data-section')).toBe('running')
@@ -3558,7 +3349,7 @@ describe('自动过程 grouping and flight', () => {
       items: [run('run-x', '登录', 'waiting_human', { id: 'gate', name: '审批', iteration: 1, kind: 'gate', mode: 'manual', state: 'waiting_human' })],
       total: 1,
     })
-    routeState.path = '/board'
+    routeState.path = '/runs'
     await flushPromises()
     expect(wrapper.get('[data-key="run-x"]').attributes('data-section')).toBe('running')
     expect(wrapper.get('[data-key="run-x"]').attributes('data-flight')).toBe('back')
@@ -3603,6 +3394,7 @@ describe('自动过程 grouping and flight', () => {
       total: 1,
     })
     gateMocks.displayedItems.value = []
+    document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(wrapper.get('[data-key="run-x"]').attributes('data-section')).toBe('auto')
     expect(wrapper.get('[data-key="run-x"]').attributes('data-flight')).toBeUndefined()
@@ -3626,6 +3418,7 @@ describe('自动过程 grouping and flight', () => {
       total: 2,
     })
     gateMocks.displayedItems.value = gateMocks.displayedItems.value.filter((it) => it.runId !== 'run-x')
+    document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(wrapper.get('[data-testid="nav-auto-process"] .sidebar-section-count').text()).toBe('1')
     expect(wrapper.get('[data-testid="nav-pending-approvals"] .sidebar-section-count').text()).toBe('1')
@@ -3726,6 +3519,7 @@ describe('自动过程 grouping and flight', () => {
         total: 2,
       })
       gateMocks.displayedItems.value = gateMocks.displayedItems.value.filter((it) => it.runId !== 'run-x')
+      document.dispatchEvent(new Event('visibilitychange'))
       const ghost = await ghostAfterMove()
       const origin = ghost.getBoundingClientRect()
       expect(origin.y).toBe(174)
@@ -3755,7 +3549,7 @@ describe('自动过程 grouping and flight', () => {
         items: [run('run-x', '登录', 'waiting_human', { id: 'gate', name: '审批', iteration: 1, kind: 'gate', mode: 'manual', state: 'waiting_human' })],
         total: 1,
       })
-      routeState.path = '/board'
+      routeState.path = '/runs'
       const ghost = await ghostAfterMove()
       expect(ghost.getBoundingClientRect().y).toBe(344)
       geometry.pump()
@@ -3787,6 +3581,7 @@ describe('自动过程 grouping and flight', () => {
         total: 2,
       })
       gateMocks.displayedItems.value = gateMocks.displayedItems.value.filter((it) => it.runId !== 'run-x')
+      document.dispatchEvent(new Event('visibilitychange'))
       const ghost = await ghostAfterMove()
       expect(ghost.getBoundingClientRect().y).toBe(174)
       geometry.pump()
@@ -3805,7 +3600,7 @@ describe('自动过程 grouping and flight', () => {
     }
   })
 
-  it('keeps pin, rename, cancel and share on an automatic row', async () => {
+  it('keeps pin, rename and cancel on an automatic row', async () => {
     useAuth().setUser({ username: 'alice', expiresAt: '2099-01-01T00:00:00Z' })
     gateMocks.displayedItems.value = [{
       type: 'gate', nodeType: 'human_gate', runId: 'run-a', nodeId: 'g', title: '人工门禁', workflowName: 'w', runTitle: '自动甲',
@@ -3830,7 +3625,6 @@ describe('自动过程 grouping and flight', () => {
       'nav-pending-menu-workflow',
       'nav-pending-menu-pin',
       'nav-pending-menu-rename',
-      'nav-pending-menu-share',
       'nav-pending-menu-cancel',
     ])
     routerMocks.push.mockClear()
@@ -3838,12 +3632,6 @@ describe('自动过程 grouping and flight', () => {
     await nextTick()
     expect(document.querySelector('[data-testid="nav-pending-menu"]')).toBeNull()
     expect(routerMocks.push).toHaveBeenCalledWith({ path: '/runs/run-a', query: { view: 'canvas' } })
-    open('run-a')
-    await nextTick()
-    ;(document.querySelector('[data-testid="nav-pending-menu-share"]') as HTMLButtonElement).click()
-    await nextTick()
-    expect(routerMocks.push).toHaveBeenLastCalledWith({ path: '/runs/run-a/nodes/g', query: { share: '1' } })
-
     open('run-b')
     await nextTick()
     expect([...document.querySelectorAll('[data-testid="nav-pending-menu"] [role="menuitem"]')].map((el) => el.getAttribute('data-testid'))).toEqual([

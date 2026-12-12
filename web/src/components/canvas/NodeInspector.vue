@@ -250,7 +250,6 @@ const hue = computed(() => {
               <dt>{{ t('canvas.inspector.interaction') }}</dt>
               <dd>
                 <span class="insp-chip is-main">{{ t(`nodes.capabilities.interaction.${summary.interaction}`) }}</span>
-                <span v-if="summary.review" class="insp-chip">{{ t('canvas.caps.review') }}</span>
                 <span v-if="summary.gated" class="insp-chip">{{ t('nodes.capabilities.gated') }}</span>
               </dd>
             </div>

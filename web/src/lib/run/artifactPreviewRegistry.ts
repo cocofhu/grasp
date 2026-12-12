@@ -5,7 +5,6 @@ import ArtifactFilePreview from '@/components/run/ArtifactFilePreview.vue'
 import ArtifactJsonPreview from '@/components/run/ArtifactJsonPreview.vue'
 import ArtifactMarkdownPreview from '@/components/run/ArtifactMarkdownPreview.vue'
 import StructuredArtifactView, { isStructuredArtifactName } from '@/components/run/StructuredArtifactView.vue'
-import { inferArtifactKind } from '@/lib/inbox/gateUpstream'
 import { isJsonArtifact } from '@/lib/shared/highlightJson'
 
 const mediaKinds = ['video', 'audio', 'pdf', 'file'] as const
@@ -37,7 +36,7 @@ export function isMediaPreviewKind(kind: unknown): kind is MediaKind {
 }
 
 export function isImagePreviewArtifact(name: string, kind?: string | null): boolean {
-  return kind === 'image' || inferArtifactKind(name) === 'image'
+  return kind === 'image' || /\.(?:png|jpe?g|webp|gif)$/i.test(name)
 }
 
 export const artifactPreviewRegistry = {

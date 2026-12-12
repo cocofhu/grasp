@@ -43,7 +43,6 @@ describe('global loading reduced-motion (g4.4)', () => {
     expect(read('components/ui/StatusFilter.vue')).toMatch(/name="overlay-pop"/)
     expect(read('components/ui/WorkflowFilter.vue')).toMatch(/name="overlay-pop"/)
     expect(read('components/ui/LangSelect.vue')).toMatch(/name="overlay-pop"/)
-    expect(read('components/board/RunBoardCard.vue')).not.toMatch(/translateY\(-1px\)/)
     expect(read('components/ui/AppModal.vue')).toMatch(/var\(--dur-overlay\)/)
     expect(read('components/ui/AppDrawer.vue')).toMatch(/var\(--dur-overlay\)/)
     expect(read('components/ui/ToastHost.vue')).toMatch(/var\(--dur-overlay\)/)

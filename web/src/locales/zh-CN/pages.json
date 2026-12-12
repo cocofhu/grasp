@@ -295,16 +295,6 @@
       "displayNameTooLong": "显示名最多 {max} 个字符，请缩短后再保存。"
     },
     "board": {
-      "title": "运行看板",
-      "subtitle": "跟进正在执行的工作，处理等待人工的任务。",
-      "overview": "当前执行概览",
-      "overviewRecent": "最近完成",
-      "overviewRecords": "共 {n} 条执行记录",
-      "actionsLabel": "看板操作",
-      "refresh": "刷新",
-      "allRuns": "全部运行",
-      "usage": "用量统计",
-      "loading": "加载中…",
       "loadFailed": "看板数据加载失败，请重试",
       "retry": "重试",
       "tokenStats": {
@@ -317,59 +307,6 @@
           "all": "全部历史"
         },
         "workflow": "工作流"
-      },
-      "segments": {
-        "label": "筛选任务状态",
-        "all": "全部",
-        "running": "运行中",
-        "waitingHuman": "等待人工",
-        "completed": "已完成"
-      },
-      "columns": {
-        "running": "运行中",
-        "waitingHuman": "等待人工",
-        "completed": "已完成"
-      },
-      "hints": {
-        "inProgress": "正在执行",
-        "inReview": "需要处理",
-        "doneRecent": "最近 20 条"
-      },
-      "empty": {
-        "running": "没有运行中的需求",
-        "waitingHuman": "没有等待人工的需求",
-        "completed": "暂无已完成需求"
-      },
-      "truncated": {
-        "showingFirst100": "仅显示前 100 条，可前往运行列表查看全部"
-      },
-      "card": {
-        "currentNode": "当前 · {label}",
-        "duration": "耗时 {duration}"
-      },
-      "preview": {
-        "title": "运行摘要",
-        "runId": "Run ID",
-        "currentNode": "当前节点",
-        "progress": "进度",
-        "duration": "耗时",
-        "dismiss": "继续浏览",
-        "openDetail": "进入运行详情"
-      },
-      "statusList": {
-        "subtitle": "当前工作区 · {title} · 共 {total} 条",
-        "subtitleFailed": "{title} · 加载失败，可重试",
-        "range": "已展示 {shown} / {total}",
-        "rangeComplete": "已全部加载 {shown} / {total} · 没有更多",
-        "rangeInitialFailed": "首批未载入",
-        "rangeMoreFailed": "已展示 {shown} / {total} · 下一批失败",
-        "loadMore": "加载更多",
-        "loading": "加载中…",
-        "retry": "重试",
-        "emptyTitle": "该状态暂无运行",
-        "emptyHint": "当前工作区下没有「{title}」的运行。这不是加载失败。",
-        "errorTitle": "加载失败",
-        "errorHint": "无法拉取该状态运行列表。这不是空列表。"
       }
     },
     "onboarding": {
@@ -439,7 +376,6 @@
         "required": "必选",
         "interactionClarify": "多轮对话澄清",
         "interactionAuto": "自动执行",
-        "review": "跑完后人工复审",
         "preview": "可启动应用预览",
         "noPreview": "不启动预览",
         "nameLabel": "名称",
@@ -880,7 +816,7 @@
     "workflowList": {
       "title": "工作流",
       "deleteTitle": "删除工作流 · {name}",
-      "deleteWarning": "此操作不可恢复：将一并删除该工作流的所有历史版本与运行记录（及其产物、门禁等）。",
+      "deleteWarning": "将永久删除该工作流的所有版本、运行记录及关联产物。此操作不可恢复。",
       "deleteConfirm": "确认删除工作流 {name} 吗？",
       "moreActions": "更多操作",
       "emptyHint": "从空白工作流开始，或导入已有配置。",
@@ -977,7 +913,7 @@
         },
         "outputSources": {
           "emptySelected": "未选择任何来源 — 运行时将显示「工作流完成。」",
-          "emptyAvailable": "连接上游节点后可选。将分支、测试/评审门禁或人工门禁连到本输出节点后，可映射的结构化产物会出现在此列表。",
+          "emptyAvailable": "连接上游 Agent 后，可选择其文本输出或结构化产物。",
           "availableSection": "可添加上游来源",
           "alreadyAdded": "已添加",
           "duplicateHint": "同一来源不可重复添加",
@@ -1048,7 +984,6 @@
         "title": "失败原因",
         "codexLoginAction": "去工作区凭据更新 Codex 登录文件"
       },
-      "gateError": "提交失败,请重试",
       "resumeError": "续跑失败,请重试",
       "priorityTitle": "修改优先级",
       "priorityEditTrigger": "点击修改优先级",
@@ -1067,7 +1002,7 @@
       "cancelErrorNotCancellable": "当前状态不可取消（可能已完成）",
       "cancelErrorGeneric": "取消失败",
       "deleteTitle": "确认删除该次运行？",
-      "deleteWarning": "将永久删除该次运行及关联数据（产物、门禁记录、运行变量、会话等）。此操作不可恢复，且不会删除工作流定义。",
+      "deleteWarning": "将永久删除该次运行及关联数据（产物、运行变量、会话等）。此操作不可恢复，且不会删除工作流定义。",
       "deleteConfirm": "仅清理这一次 Run；删除后将返回运行列表。",
       "deleteSuccess": "已删除运行",
       "deleteHintActive": "请先取消或等待运行结束后再删除",
@@ -1076,7 +1011,6 @@
       "deleteErrorGeneric": "删除失败",
       "clarifyFinishPrompt": "请基于目前已确认的信息给出最终结论并结束澄清(如声明了产物请写入),无需再提问。",
       "tabs": {
-        "gate": "门禁审批",
         "clarify": "Agent交互",
         "review": "复审",
         "appPreview": "应用预览",
@@ -1098,7 +1032,6 @@
         "plain": "明文",
         "secretBadge": "密钥"
       },
-      "gateRemoved": "Gate 已移除",
       "clarifyFailed": {
         "subtitle": "需求澄清 · {id}",
         "errorTitle": "执行失败 · 完整错误原文",
@@ -1888,8 +1821,6 @@
           "auto": "自主跑完一次,中途不问人",
           "clarify": "与人多轮对话,人确认后结束"
         },
-        "reviewDesc": "跑完后进入人工复审,会话保持在线,可按批注继续修改。保存后节点下次开跑即生效(含续跑),已在复审中的不受影响",
-        "reviewDisabledClarify": "多轮澄清本身由人确认结束,不能再开启复审",
         "toolsTitle": "工具",
         "toolsDesc": "写产物用的 set_* 工具由「写入产物」自动授予,这里只列可额外授权的平台工具。",
         "readsTitle": "读取产物",
@@ -2249,12 +2180,6 @@
       "observeStopTitle": "停止自动执行，本节点转为人工接管"
     },
     "reviewComposer": {
-      "sendClarify": "发送回复",
-      "send": "发送",
-      "gateHint": "划选正文点「添加到聊天 / Add to Chat」，或悬停字段点「⤴」，或开启 HTML「取点标注」建立引用；可附图后发送就地改，满意后确认并流转。",
-      "thresholdHint": "发送门槛：文字 ∪ 引用 ∪ 配图 任一非空即可。仅标注或仅配图也可发送。",
-      "openIssuesSendHint": "已有待处理意见时可继续发送就地改；补充草稿、引用或配图为可选。",
-      "openIssuesConfirmHint": "仍有待处理意见时不可确认并流转，请先发送修改或关闭意见。",
       "alreadyAdded": "已添加",
       "chipField": "整字段",
       "chipQuote": "段落摘录",
@@ -2305,39 +2230,6 @@
       "versionMenu": "选择版本"
     },
     "appPreview": {
-      "share": {
-        "copy": "复制分享链接",
-        "title": "分享应用预览",
-        "intro": "知道链接的人无需登录，即可打开当前应用和聊天。请选择访客进入的会话。",
-        "choose": "访客会话类型",
-        "isolated": "独立会话",
-        "main": "主会话",
-        "recommended": "推荐",
-        "isolatedHint": "访客从空白对话开始，仍在当前工作区协作。访客消息不会进入主会话。",
-        "mainHint": "访客可以查看主会话的对话历史、思考和工具调用，并在同一个会话中发送消息、停止回复和切换模型。停止 Solo 或评审回复会清空所有人的排队消息，澄清会话保留队列。思考中可能包含文件路径或代码片段。",
-        "duration": "链接有效期为 24 小时。再次生成同类型链接会替换上一个。",
-        "copied": "链接已复制，可以发给访客。",
-        "manual": "请手动复制下方链接。",
-        "revoke": "撤销此类链接",
-        "revoked": "此类分享链接已撤销。",
-        "failed": "操作未成功，请重试。",
-        "mainUnavailable": "当前节点没有可分享的主会话，可以改用独立会话。",
-        "isolatedGuestHint": "这是本页的独立对话。你和其他访客查看的是同一个应用，刷新页面会开启新的独立对话。",
-        "mainGuestHint": "你正在使用主会话。发送消息、停止回复和切换模型会影响其他参与者。停止 Solo 或评审回复会清空所有人的排队消息，澄清会话保留队列。",
-        "emptyChat": "可以从一条修改建议开始。",
-        "message": "输入消息",
-        "messageTooLong": "请缩短消息或移除部分取点。",
-        "attachmentLimit": "最多可添加 16 个附件，总大小不超过 50 MiB。",
-        "chatUnavailable": "聊天暂时未连接。",
-        "sendFailed": "这条消息未完成，请重试。",
-        "cancelFailed": "停止失败，请重试。",
-        "cancelChanged": "当前回复已结束或变化，请查看最新状态后再停止。",
-        "loading": "正在打开共享预览…",
-        "inactive": "此分享链接已失效，请向分享者索取新链接。",
-        "directUnavailable": "应用暂时无法直连，请稍后再试。",
-        "network": "暂时无法打开共享预览。",
-        "loopback": "当前地址只在本机可用。发给其他人前，请从对方能访问的 Grasp 地址打开再复制。"
-      },
       "loading": "加载预览…",
       "noPorts": "Agent 的沙箱还没启动，暂时没有可看的桌面",
       "loadFailed": "端口列表加载失败，可重试。",
@@ -2446,24 +2338,7 @@
       "directPopupBlocked": "浏览器拦截了新标签，请点这里打开预览。"
     },
     "gateApproval": {
-      "reactRevise": {
-        "placeholder": "描述要修改的地方（可附图），发回上游生产节点就地重写产物…",
-        "failed": "打回修改失败",
-        "issueSavedReviseFailed": "意见已记入但打回未成功，可重试打回",
-        "annotationOnly": "（标注打回）",
-        "annotationSummary": "标注：{summary}"
-      },
-      "approveSuccess": "已批准",
-      "rejectSuccess": "已驳回",
-      "subtitle": "人工门禁 · 工作流已在此挂起 (waiting_human)",
       "loadingArtifact": "加载产物中…",
-      "loadingPreviewIssues": "正在获取预览问题，请稍候…",
-      "loadPreviewIssuesFailed": "获取预览问题失败，请切换 Tab 或刷新页面后重试",
-      "formPlaceholder": "请输入{label}",
-      "submitMissing": "请先填写「{label}」再提交",
-      "submitted": "已提交决策:{label}",
-      "reviewingUpstream": "审阅上游第 {n} 次",
-      "reviewingUpstreamFallback": "快照未命中，已回落产物库",
       "upstreamContext": "上游上下文",
       "upstreamEnlarge": "放大上游上下文",
       "upstreamReadonlyFooter": "只读对照 · 不改变审批对象",
@@ -2472,49 +2347,6 @@
       "upstreamViewStructured": "结构化",
       "upstreamViewRaw": "原始 JSON",
       "upstreamBarHint": "本工作流已有澄清需求文档，可对照审阅当前主产物",
-      "primaryBadge": "主产物",
-      "readonlyBadge": "只读",
-      "readonlyHint": "非文本产物 · 只读引用",
-      "readonlyImageHint": "不提供文本编辑；按 artifact 引用加载；禁止 companion / 内联双写。",
-      "paneImageReadonly": "图片 · 只读引用",
-      "imageLoadFailed": "图片加载失败",
-      "excludedTitle": "不在可编辑列表：",
-      "excludedHint": "（仅 upstream produces、模板未引用）— 不是该门禁的主产物，不可编辑",
-      "modeEdit": "编辑",
-      "modePreview": "预览",
-      "save": "保存",
-      "dirtyHint": "有未保存修改",
-      "previewSavedOnly": "预览仅含已保存内容",
-      "saveOk": "已保存「{name}」。预览已刷新；批准仍需单独操作。",
-      "externalChangeTitle": "主产物已被其他会话更新",
-      "externalChangeBody": "检测到外部变更。请刷新加载最新内容后再继续编辑，避免不知情覆盖。",
-      "externalChangeRefresh": "刷新",
-      "paneStructuredEdit": "结构化 JSON · 编辑",
-      "paneStructuredPreview": "结构化 JSON · 预览",
-      "paneHtmlEdit": "HTML · 源码编辑",
-      "paneHtmlPreview": "HTML · 渲染预览",
-      "paneHtmlLoading": "HTML · 产物加载",
-      "previewEmptyTitle": "内容为空",
-      "previewEmptyBody": "主产物 HTML 正文为空，无可渲染预览。可切换到「编辑」查看源码。",
-      "previewLoadFailedTitle": "加载失败",
-      "previewLoadFailedBody": "无法拉取主产物内容。请重试，无需整页刷新。",
-      "previewRetry": "重试",
-      "paneTextEdit": "文本 · 编辑",
-      "paneTextPreview": "文本 · 预览",
-      "structForm": "表单",
-      "structJson": "原始 JSON",
-      "formSubsetHint": "表单为可保存字段子集；完整字段请切换「原始 JSON」。保存时执行与 Agent 同等校验。",
-      "discardSwitchConfirm": "当前产物有未保存修改，切换将丢弃草稿。确定切换？",
-      "discardConfirmApprove": "当前有未保存的编辑草稿。确定将丢弃草稿并执行「{label}」；取消则返回继续编辑。（批准不会自动保存未提交缓冲）",
-      "discardConfirmRevise": "当前有未保存的编辑草稿。确定将丢弃草稿并执行「{label}」退回 Agent；取消则返回继续编辑。",
-      "helpApproveDetail": "审稿式微调，保存 → 预览确认 → 确认并流转，下游见改定稿。",
-      "helpCold": "查看产物后确认并流转。",
-      "helpColdWithEdit": "查看产物后确认并流转。如需修改内容，可使用手动编辑产物。",
-      "helpReviseDetail": "需 Agent 按反馈就地修改时使用，不必先保存草稿。",
-      "helpReviseDetailNoIssues": "填写非空评审意见后可发送就地改，不必先保存草稿。",
-      "helpReviseDetailNoIssuesNoForm": "可确认并流转；若需修改，请先发送评审意见就地改。",
-      "helpReviseWithIssuesDetail": "可继续发送就地改；确认并流转已禁用，直至意见处理完毕。",
-      "helpReviseWithIssuesColdDetail": "已记录待处理意见，可点击下方按钮一并退回处理；意见清空后再确认并流转。",
       "commentPins": {
         "inspectTitle": "检查 / 标注此元素",
         "placeholder": "评论此元素…",
@@ -2611,7 +2443,7 @@
       "chosenAction": "所选动作",
       "reviewer": "审批人",
       "form": "表单",
-      "waitingApproval": "等待人工审批…",
+      "noRecordedDecision": "没有记录审批结果。",
       "notYetInApproval": "尚未进入审批",
       "routeResult": "路由结果",
       "matchedBranch": "命中分支",
@@ -2753,7 +2585,7 @@
     "stateTrace": {
       "header": "状态轨迹 · {n} 个事件(进入/离开/转移/回滚)",
       "empty": "暂无轨迹",
-      "iterationTitle": "该节点的重复执行(循环回边 / 门禁退回)",
+      "iterationTitle": "此节点执行过多次，可选择一次执行查看结果。",
       "event": {
         "enter": "进入",
         "exit": "离开",
@@ -2767,7 +2599,7 @@
     "executionTimeline": {
       "header": "执行时间线 · {n} 次执行(按时间顺序,含重复执行)",
       "empty": "暂无执行记录",
-      "iterationTitle": "该节点的重复执行(循环回边 / 门禁退回)",
+      "iterationTitle": "此节点执行过多次，可选择一次执行查看结果。",
       "duration": "耗时 {time}",
       "tokensEmpty": "tokens —",
       "partInput": "输入",
@@ -2852,7 +2684,7 @@
       "monthDay": "{month} 月 {day} 日"
     },
     "variablesPanel": {
-      "header": "全局变量 · 运行期共享(随 set_var / 回滚变化)",
+      "header": "工作流变量",
       "empty": "未定义全局变量"
     },
     "structuredProduct": {
@@ -2863,7 +2695,7 @@
       "executedEmptyTitle": "已执行但暂无产物",
       "executedEmpty": "该节点已执行，但当前没有可展示的结构化产物。",
       "loadFailedTitle": "无法加载产物",
-      "loadFailed": "审批上下文缺少产物数据或加载失败。请点击重试重新加载审批上下文。",
+      "loadFailed": "产物缺失或加载失败。点击「重试」重新加载。",
       "retry": "重试",
       "retrying": "重试中…",
       "noPage": "该节点尚未生成网页(page.html)",
@@ -3174,76 +3006,7 @@
       "connecting": "正在连接 Grasp 对话…",
       "expiredTitle": "对话已断开",
       "expiredHint": "请从 Grasp 重新打开预览，以继续对话。",
-      "networkError": "无法连接 Grasp，请检查网络后重试。",
-      "coldHint": "Agent 会话已结束，请回到 Grasp 继续处理。",
-      "pageCollaboration": "页面协作",
-      "language": "语言",
-      "pageControl": {
-        "shortLabel": "页面操作",
-        "toggle": "允许 Agent 操作页面",
-        "privacy": "开启后，Agent 读取到的页面内容会出现在本会话中，其他参与者也能看到。建议使用测试账号。",
-        "unsupported": "预览页脚本版本过旧，重启预览后可用。",
-        "status": {
-          "online": "页面操作：已连接",
-          "transferred": "页面操作：控制已转到另一个标签页",
-          "paused": "页面操作：已暂停（预览页不在前台）",
-          "offline": "页面操作：未连接"
-        }
-      },
-      "live": {
-        "candidateMode": "页面候选",
-        "candidateShortLabel": "页面候选",
-        "candidateIntro": "发送需求后，在页面展示 3 个方案，选好再采用。",
-        "candidateHint": "开启后发送需求，在预览生成 3 个候选，选择后再采用。已有候选时继续细化或采用当前版本；停在原版时发送会放弃当前候选并重新生成；关闭不会删除候选。",
-        "pendingCandidates": "已有候选正在生成、等待恢复或尚未显示。请等待，或先恢复／放弃现有候选。",
-        "candidatesBusy": "候选正在处理中，请稍候再发送。",
-        "promptTooLong": "页面候选需求最多 2000 字，请精简后重试。",
-        "previewUnavailable": "预览的 Live 设计工具不可用，请重新打开预览后重试。",
-        "heads": {
-          "generate": "为{target}出 {n} 个候选",
-          "insert": "在{target}旁边插入 {n} 个候选",
-          "steer": "整页调整",
-          "refine": "继续改候选 {n}",
-          "refineMore": "再来几个候选",
-          "accept": "采用候选 {n}",
-          "discard": "放弃候选，恢复原样",
-          "mount_failed": "候选没有显示在页面上",
-          "page": "页面"
-        },
-        "states": {
-          "generating": "生成中…",
-          "ready": "可以挑选",
-          "refining": "修改中…",
-          "accepting": "正在写入代码…",
-          "discarding": "正在恢复原样…",
-          "accepted": "已写入代码",
-          "discarded": "已恢复原样",
-          "failed": "没有完成",
-          "done": "已完成",
-          "unknown": "状态未知"
-        },
-        "original": "原版",
-        "gotoOriginal": "切到原版对比",
-        "selected": "最终采用了候选 {n}",
-        "variantCount": "{n} 个候选",
-        "prev": "上一个",
-        "next": "下一个",
-        "compare": "并排看",
-        "inplace": "原位看",
-        "accept": "采用",
-        "discard": "放弃",
-        "retry": "重试",
-        "dismissSteer": "关闭失败请求",
-        "retryAccept": "重试采用",
-        "steerPartial": "关闭失败请求会保留已有改动。",
-        "goto": "跳到候选 {n}",
-        "readOnlyHint": "在预览页切换、采用或放弃候选",
-        "discardAll": "全部放弃",
-        "cleanupAll": "清理未完成请求",
-        "discardAllDone": "已请求清理 {n} 个 Live 请求",
-        "openSessions": "还有 {n} 个未完成的 Live 请求",
-        "failed": "没有完成：{error}"
-      }
+      "networkError": "无法连接 Grasp，请检查网络后重试。"
     },
     "embedArtifacts": {
       "connecting": "正在加载产物…",
@@ -3307,15 +3070,7 @@
     },
     "runLive": {
       "loading": "加载运行…",
-      "loadFailed": "加载运行失败",
-      "takeoverFailed": "停止失败：{msg}",
-      "not_auto_node": "该节点不是自动执行节点，无法停止",
-      "node_not_current": "节点已不在执行，已刷新",
-      "node_finishing": "节点正在结束，已刷新",
-      "run_not_running": "运行已不在执行中（{status}），已刷新",
-      "server_halting": "服务正在停机，请稍后重试",
-      "run_not_found": "运行不存在",
-      "node_not_found": "节点不存在"
+      "loadFailed": "加载运行失败"
     },
     "chatMessageInfo": {
       "title": "统计信息",

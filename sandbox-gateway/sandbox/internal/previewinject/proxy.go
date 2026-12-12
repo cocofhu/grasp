@@ -21,12 +21,6 @@ import (
 //go:embed preview-pick.js
 var pickScript []byte
 
-//go:embed page-control.js
-var pageControlScript []byte
-
-//go:embed live-overlay.js
-var liveOverlayScript []byte
-
 var errUnsupportedEncoding = errors.New("unsupported content-encoding")
 
 var cspAuthority = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]{1,5})?$`)
@@ -78,14 +72,6 @@ func NewSwitchableHandler(upstream *url.URL, upstreamFile, scriptURL string, emb
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == ScriptPath {
 			serveScript(w, pickScript)
-			return
-		}
-		if r.URL.Path == PageControlPath {
-			serveScript(w, pageControlScript)
-			return
-		}
-		if r.URL.Path == LiveOverlayPath {
-			serveScript(w, liveOverlayScript)
 			return
 		}
 		if r.URL.Path == EmbedOriginPath {

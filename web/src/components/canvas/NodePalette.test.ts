@@ -52,7 +52,8 @@ describe('NodePalette', () => {
     const w = mountPalette()
     const text = w.find('[data-testid="palette-item-agent:测试评审"]').text()
     expect(text).toContain('测试评审')
-    expect(text).toContain(t('canvas.caps.review'))
+    expect(text).toContain(t('canvas.caps.preview'))
+    expect(text).not.toContain('人工复审')
   })
 
   it('filters by search and shows the empty state', async () => {

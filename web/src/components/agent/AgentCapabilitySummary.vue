@@ -27,9 +27,6 @@ const summary = computed(() => summarizeCapabilities(props.caps))
         <span class="chip" data-testid="capability-summary-interaction">
           {{ t(`nodes.capabilities.interaction.${summary.interaction}`) }}
         </span>
-        <span v-if="summary.review" class="chip" data-testid="capability-summary-review">
-          {{ t('nodes.capabilities.review') }}
-        </span>
         <span v-if="summary.gated" class="chip border-ok/40 text-ok" data-testid="capability-summary-gated">
           {{ t('nodes.capabilities.gated') }}
         </span>

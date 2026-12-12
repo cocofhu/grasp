@@ -7,7 +7,6 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
-import AppSwitch from '@/components/ui/AppSwitch.vue'
 import type { AgentCapabilities, AgentInteraction } from '@/lib/api/apiTypes'
 import type { AgentStudioDraft } from '@/lib/agent/agentStudioDraft'
 import {
@@ -30,7 +29,6 @@ const issueText = computed(() =>
   issue.value ? t(capabilityIssueKey(issue.value), { value: issue.value.value ?? '' }) : '',
 )
 const gated = computed(() => isGated(caps.value))
-const isClarify = computed(() => caps.value?.interaction === 'clarify')
 
 function declare() {
   props.draft.capabilities = { interaction: 'auto', reads: [READ_ALL] }
@@ -44,15 +42,8 @@ function setInteraction(v: AgentInteraction) {
   edit((c) => {
     c.interaction = v
     if (v === 'clarify') {
-      c.review = false
       if (!c.tools?.includes('ask_question')) c.tools = [...(c.tools || []), 'ask_question']
     }
-  })
-}
-
-function setReview(on: boolean) {
-  edit((c) => {
-    c.review = on && c.interaction !== 'clarify'
   })
 }
 
@@ -182,21 +173,6 @@ function onMaxRounds(raw: string) {
             <span class="block text-[12px] font-medium text-txt">{{ t(`nodes.capabilities.interaction.${mode}`) }}</span>
             <span class="mt-0.5 block text-[11px] leading-5 text-txt3">{{ t(`pages.agentStudio.capabilities.interactionDesc.${mode}`) }}</span>
           </button>
-        </div>
-        <div class="mt-4 flex items-start justify-between gap-4">
-          <div>
-            <p class="text-[12px] font-medium text-txt2">{{ t('nodes.capabilities.review') }}</p>
-            <p class="mt-0.5 text-[11px] leading-5 text-txt3">
-              {{ isClarify ? t('pages.agentStudio.capabilities.reviewDisabledClarify') : t('pages.agentStudio.capabilities.reviewDesc') }}
-            </p>
-          </div>
-          <AppSwitch
-            :model-value="!!caps.review && !isClarify"
-            :disabled="isClarify"
-            :aria-label="t('nodes.capabilities.review')"
-            data-testid="caps-review"
-            @update:model-value="setReview"
-          />
         </div>
       </section>
 

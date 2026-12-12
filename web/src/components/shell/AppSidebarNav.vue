@@ -6,24 +6,12 @@ import Icon from '../ui/Icon.vue'
 import AppButton from '../ui/AppButton.vue'
 import AppModal from '../ui/AppModal.vue'
 import InboxMotionMark from '@/components/inbox/InboxMotionMark.vue'
-import { isBoardSectionPath, isHomeSectionPath, sidebarNavGroups } from '@/data/sidebarNav'
-import { isNodeConversationPath, nodeConversationPath, nodeConversationRunId } from '@/lib/run/nodeConversation'
-import { isReplyingInboxItem, isStartingInboxItem, sidebarRunTitle } from '@/lib/inbox/inboxDisplay'
-import { isShareableInboxItem } from '@/lib/inbox/gateShareLink'
-import {
-  beginInboxCancelDeparture,
-  endInboxCancelDeparture,
-} from '@/lib/inbox/inboxCancelDeparture'
-import {
-  INBOX_SHARE_INTENT_QUERY,
-  INBOX_SHARE_INTENT_VALUE,
-  knownInboxProcessingLock,
-} from '@/lib/inbox/inboxShareIntent'
+import { isRunSectionPath, isHomeSectionPath, sidebarNavGroups } from '@/data/sidebarNav'
 import { orderWithPins, useSidebarPins } from '@/lib/inbox/sidebarPins'
 import { api } from '@/lib/api/api'
 import { displayRunTitle, RUN_TITLE_MAX } from '@/lib/run/runTitle'
-import type { InboxItem, Run } from '@/lib/shared/types'
-import { isAutoProcessNode, keepRowOrder, mergeRunRows, pinRunId, RUNNING_RUN_STATUSES, sidebarAutoNodeName, sidebarLandedOnHuman, sidebarRunGroup } from '@/lib/inbox/sidebarRunRows'
+import type { Run } from '@/lib/shared/types'
+import { isAutoProcessNode, keepRowOrder, runRowFromRun, type SidebarRunRow, pinRunId, RUNNING_RUN_STATUSES, sidebarAutoNodeName, sidebarLandedOnHuman, sidebarRunGroup } from '@/lib/inbox/sidebarRunRows'
 import {
   clearSidebarHandoff,
   consumeSidebarHandoff,
@@ -36,10 +24,9 @@ import {
   sidebarTrackedRunIds,
   type SidebarRunGroup,
 } from '@/lib/inbox/sidebarHandoff'
-import { onRecentActivity, recentCurrentNode, recentRunActive, recentRunMark, recentRunTarget, runDetailPath, runLivePath } from '@/lib/run/recentRuns'
+import { onRecentActivity, recentRunActive, recentRunMark, recentRunTarget, runDetailPath, runLivePath } from '@/lib/run/recentRuns'
 import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
 import { settingsItemActive, settingsNavItems } from '@/data/settingsNav'
-import { usePendingGates } from '@/lib/inbox/usePendingGates'
 import { useRunTerminalNotifications } from '@/lib/run/useRunTerminalNotifications'
 import { useToast } from '@/lib/composables/useToast'
 import { SOLO_TITLE_MAX, useSoloSessions } from '@/lib/solo/useSoloSessions'
@@ -57,17 +44,6 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 
-// Shared singleton source so approving a gate elsewhere updates the lists immediately.
-const {
-  displayedItems,
-  sidebarExtras,
-  startFailedKeys,
-  activeInboxKey,
-  peek,
-  refresh,
-  itemKey,
-  patchRunTitle,
-} = usePendingGates()
 const { pins, pin: pinRow, unpin: unpinRow } = useSidebarPins()
 // Same unreadCount singleton as shell chrome bell — keep the settings notification badge in sync.
 const { unreadCount } = useRunTerminalNotifications()
@@ -83,52 +59,25 @@ function badgeFor(to: string): number {
   return 0
 }
 
-function pendingNodeLabel(it: InboxItem): string {
-  return it.type === 'gate' ? it.title : it.label
-}
-
-function pendingTooltip(it: InboxItem): string {
+function pendingTooltip(it: SidebarRunRow): string {
   const name = rowTitle(it)
-  const node = pendingNodeLabel(it).trim()
+  const node = it.label.trim()
   return node ? `${name} · ${node}` : name
 }
 
-const pendingItems = computed(() => {
-  const shown = new Set(displayedItems.value.map(itemKey))
-  const extras = sidebarExtras.value.filter((it) => !shown.has(itemKey(it)))
-  return [...extras, ...displayedItems.value]
-})
-const pendingRunIds = computed(() => new Set(pendingItems.value.map((it) => it.runId)))
 
 /** Unfinished runs (queued / running / waiting_human) for「正在执行」「自动过程」「排队中」. */
 const runningRuns = ref<Run[]>([])
 const runningById = computed(() => new Map(runningRuns.value.map((r) => [r.id, r])))
-/** A row is named after its run: the run's own title wins over whatever the pending item carries. */
-function rowRunTitle(it: InboxItem): string | undefined {
-  const run = runningById.value.get(it.runId)
-  return run?.title?.trim() ? run.title : it.runTitle
+function rowTitle(it: SidebarRunRow): string {
+  return displayRunTitle(it.runTitle) || it.workflowName?.trim() || ''
 }
-function rowTitle(it: InboxItem): string {
-  const run = runningById.value.get(it.runId)
-  return sidebarRunTitle({ runTitle: rowRunTitle(it), workflowName: run?.workflowName || it.workflowName })
-}
-/**
- * A run whose pending item just left (hand-off confirmed) can stay in place
- * until the next unfinished-run read, but only if that run was already in the
- * previous unfinished list. A read that is aborted, skipped, or fails drops
- * these placeholders instead of leaving them in the count.
- */
-const carriedRows = ref<InboxItem[]>([])
 let runningRequest: AbortController | null = null
 /** An activity notice arrived while a list read was still in flight. */
 let runningFollowUp = false
 let navAlive = true
 const { workspace, ensureLoaded: ensureWorkspaceLoaded } = useWorkspaceContext()
 const workspaceReady = computed(() => !!workspace.value)
-
-function dropCarriedRows(controller: AbortController) {
-  if (runningRequest === controller) carriedRows.value = []
-}
 
 async function loadRunningRuns(opts?: { follow?: boolean }) {
   // Execution pages notify about every 300ms. Aborting the read already on
@@ -144,7 +93,6 @@ async function loadRunningRuns(opts?: { follow?: boolean }) {
   runningRequest = controller
   try {
     if (!(await ensureWorkspaceLoaded()) || runningRequest !== controller) {
-      dropCarriedRows(controller)
       return
     }
     // Solo sessions are resident sandboxes, but active ones belong in the
@@ -159,15 +107,11 @@ async function loadRunningRuns(opts?: { follow?: boolean }) {
       signal: controller.signal,
     })
     if (runningRequest !== controller || !Array.isArray(result?.items)) {
-      dropCarriedRows(controller)
       return
     }
     runningRuns.value = result.items
-    carriedRows.value = []
   } catch {
-    // Keep the last unfinished list. Placeholders from a read that did not
-    // land must not stay in the count; the next poll retries.
-    dropCarriedRows(controller)
+    // Keep the last complete run list until the next poll.
   } finally {
     if (runningRequest === controller) {
       runningRequest = null
@@ -184,41 +128,10 @@ let shownRunOrder: string[] = []
 /** Group last painted for each run. A confirm window freezes a row that was in 正在执行. */
 let paintedGroups = new Map<string, SidebarRunGroup>()
 const pendingRows = computed(() => {
-  const rows = mergeRunRows(pendingItems.value, runningRuns.value, activeInboxKey.value)
-  const listed = new Set(rows.map((r) => r.runId))
-  const unfinished = new Set(runningRuns.value.map((r) => r.id))
-  const merged = [
-    ...rows,
-    ...carriedRows.value.filter((c) => !listed.has(c.runId) && unfinished.has(c.runId)),
-  ]
-  const ordered = keepRowOrder(merged, shownRunOrder)
+  const ordered = keepRowOrder(runningRuns.value.map(runRowFromRun), shownRunOrder)
   shownRunOrder = ordered.map((r) => r.runId)
   return ordered
 })
-watch(pendingItems, (next, prev) => {
-  const still = new Set(next.map((it) => it.runId))
-  const unfinished = new Set(runningRuns.value.map((r) => r.id))
-  const left = (prev ?? []).filter(
-    (it, i, arr) =>
-      !still.has(it.runId) &&
-      unfinished.has(it.runId) &&
-      arr.findIndex((x) => x.runId === it.runId) === i,
-  )
-  if (!left.length) return
-  const carried = carriedRows.value.slice()
-  for (const it of left) {
-    if (startFailedKeys.value.includes(itemKey(it)) || carried.some((c) => c.runId === it.runId)) continue
-    carried.push({ ...it, state: undefined } as InboxItem)
-  }
-  carriedRows.value = carried
-  void loadRunningRuns()
-})
-
-/** Row with no pending item: a run that is executing on its own (or just handed off). */
-function isRunOnlyRow(it: InboxItem): boolean {
-  return !pendingRunIds.value.has(it.runId)
-}
-
 const pendingRunTitles = computed(() => {
   const titles: Record<string, string> = {}
   for (const item of pendingRows.value) {
@@ -229,7 +142,7 @@ const pendingRunTitles = computed(() => {
 
 const runPins = computed(() => pins.value.filter((p) => !p.itemKey.startsWith('solo:')).map((p) => ({ ...p, itemKey: pinRunId(p.itemKey) })))
 const soloPins = computed(() => pins.value.filter((p) => p.itemKey.startsWith('solo:')))
-const isRowPinned = (it: InboxItem) => runPins.value.some((p) => p.itemKey === it.runId)
+const isRowPinned = (it: SidebarRunRow) => runPins.value.some((p) => p.itemKey === it.runId)
 type RowGroup = 'running' | 'auto' | 'queued' | 'left'
 function rowGroup(runId: string): RowGroup {
   if (isSidebarRunDismissed(runId)) return 'left'
@@ -247,7 +160,7 @@ const rowGroups = computed(() => {
   for (const it of pendingRows.value) groups.set(it.runId, rowGroup(it.runId))
   return groups
 })
-function autoNodeName(it: InboxItem): string {
+function autoNodeName(it: SidebarRunRow): string {
   if (rowGroup(it.runId) !== 'auto') return ''
   return sidebarAutoNodeName(runningById.value.get(it.runId), readSidebarHandoff(it.runId))
 }
@@ -271,9 +184,9 @@ const orderedSoloRows = computed(() => orderWithPins(soloRows.value, soloRowKey,
 const runningSectionCount = computed(() => orderedHumanRows.value.length + orderedSoloRows.value.length)
 
 type SidebarSectionEntry =
-  | { kind: 'run'; key: string; row: InboxItem }
+  | { kind: 'run'; key: string; row: SidebarRunRow }
   | { kind: 'solo'; key: string; session: SoloSession }
-const runEntry = (row: InboxItem): SidebarSectionEntry => ({ kind: 'run', key: row.runId, row })
+const runEntry = (row: SidebarRunRow): SidebarSectionEntry => ({ kind: 'run', key: row.runId, row })
 const soloEntry = (session: SoloSession): SidebarSectionEntry => ({ kind: 'solo', key: soloRowKey(session), session })
 /** One pin order across workflow and Solo rows, so a pinned row of either kind sits above every unpinned one. */
 const runningEntries = computed(() => orderWithPins(
@@ -377,9 +290,6 @@ function onSoloRow(session: SoloSession) {
 const LONG_PRESS_MS = 500
 const LONG_PRESS_MOVE_PX = 8
 const MENU_WIDTH = 184
-/** Blocked share copy is longer than the two-item menu, so the clamp must follow it. */
-const MENU_WIDTH_BLOCKED = 280
-/** 8px of menu padding plus 32px per row (workflow view, pin, rename, cancel, optional share). */
 const MENU_CHROME = 8
 const MENU_ROW_HEIGHT = 32
 const MENU_MARGIN = 8
@@ -426,30 +336,10 @@ function closeMenu() {
   menu.value = null
 }
 
-function shareLinkState(it: InboxItem): string | undefined {
-  if (!('shareLink' in it) || !it.shareLink) return undefined
-  return it.shareLink.state
-}
-
-/** Missing shareLink is not "used". A missing lock is not a lock. */
-function shareBlockReason(it: InboxItem): 'starting' | 'locked' | 'used' | null {
-  if (!isShareableInboxItem(it)) return null
-  if (isStartingInboxItem(it)) return 'starting'
-  if (knownInboxProcessingLock.value) return 'locked'
-  if (shareLinkState(it) === 'used') return 'used'
-  return null
-}
-
-function pendingMenuHeight(it: InboxItem): number {
-  const shareRow = !isRunOnlyRow(it) && isShareableInboxItem(it) ? 1 : 0
-  const rows = 4 + shareRow
-  return MENU_CHROME + rows * MENU_ROW_HEIGHT
-}
-
-function openMenu(it: InboxItem, x: number, y: number) {
+function openMenu(it: SidebarRunRow, x: number, y: number) {
   if (editingKey.value) return
-  const height = pendingMenuHeight(it)
-  const width = !isRunOnlyRow(it) && shareBlockReason(it) ? MENU_WIDTH_BLOCKED : MENU_WIDTH
+  const height = MENU_CHROME + 4 * MENU_ROW_HEIGHT
+  const width = MENU_WIDTH
   const left = Math.max(MENU_MARGIN, Math.min(x, window.innerWidth - width))
   const top = Math.max(MENU_MARGIN, Math.min(y, window.innerHeight - height))
   menu.value = { kind: 'run', key: it.runId, x: left, y: top }
@@ -463,24 +353,6 @@ function openSoloMenu(session: SoloSession, x: number, y: number) {
   const top = Math.max(MENU_MARGIN, Math.min(y, window.innerHeight - height))
   menu.value = { kind: 'solo', key: soloRowKey(session), x: left, y: top }
 }
-
-const menuShareVisible = computed(
-  () => !!menuItem.value && !isRunOnlyRow(menuItem.value) && isShareableInboxItem(menuItem.value),
-)
-const menuShareReason = computed(() => (menuItem.value ? shareBlockReason(menuItem.value) : null))
-const menuShareDisabled = computed(() => menuShareReason.value !== null)
-const menuShareLabel = computed(() => {
-  if (menuShareReason.value === 'starting') {
-    return t('nav.pendingShareBlocked', { reason: t('nav.pendingShareStarting') })
-  }
-  if (menuShareReason.value === 'locked') {
-    return t('nav.pendingShareBlocked', { reason: t('nav.pendingShareLocked') })
-  }
-  if (menuShareReason.value === 'used') {
-    return t('nav.pendingShareBlocked', { reason: t('nav.pendingShareUsed') })
-  }
-  return t('pages.gatesInbox.share.shareApproval')
-})
 
 function clearRowPress() {
   if (!rowPress) return
@@ -526,7 +398,7 @@ function startRowPress(event: PointerEvent, key: string, open: (x: number, y: nu
   window.addEventListener('pointercancel', onRowPressEnd)
 }
 
-function onPendingPointerDown(event: PointerEvent, it: InboxItem) {
+function onPendingPointerDown(event: PointerEvent, it: SidebarRunRow) {
   const key = it.runId
   startRowPress(event, key, (x, y) => {
     const row = pendingRows.value.find((item) => item.runId === key)
@@ -542,7 +414,7 @@ function onSoloPointerDown(event: PointerEvent, session: SoloSession) {
   })
 }
 
-function onPendingContextMenu(event: MouseEvent, it: InboxItem) {
+function onPendingContextMenu(event: MouseEvent, it: SidebarRunRow) {
   event.preventDefault()
   event.stopPropagation()
   if (editingKey.value) return
@@ -576,11 +448,11 @@ function cancelEdit() {
   renameDraft.value = ''
 }
 
-async function beginRename(it: InboxItem) {
+async function beginRename(it: SidebarRunRow) {
   if (saving.value) return
   closeMenu()
   editingKey.value = it.runId
-  renameDraft.value = displayRunTitle(rowRunTitle(it))
+  renameDraft.value = displayRunTitle(it.runTitle)
   await nextTick()
   const el = renameInput.value
   if (!el) return
@@ -595,14 +467,14 @@ function refocusRename() {
   })
 }
 
-async function commitRename(it: InboxItem) {
+async function commitRename(it: SidebarRunRow) {
   if (saving.value || editingKey.value !== it.runId) return
   if (!pendingRows.value.some((row) => row.runId === it.runId)) {
     cancelEdit()
     return
   }
   const next = renameDraft.value.trim()
-  const prev = displayRunTitle(rowRunTitle(it))
+  const prev = displayRunTitle(it.runTitle)
   if (next === prev) {
     cancelEdit()
     return
@@ -623,9 +495,7 @@ async function commitRename(it: InboxItem) {
   try {
     const saved = await api.updateRunTitle(runId, next)
     const title = saved.title?.trim() || next
-    patchRunTitle(runId, title)
     runningRuns.value = runningRuns.value.map((r) => (r.id === runId ? { ...r, title } : r))
-    carriedRows.value = carriedRows.value.map((r) => (r.runId === runId ? { ...r, runTitle: title } : r))
     if (epoch !== editEpoch.value) return
     editingKey.value = null
     renameDraft.value = ''
@@ -643,7 +513,7 @@ function onRenameEscape() {
   cancelEdit()
 }
 
-function onRenameBlur(it: InboxItem) {
+function onRenameBlur(it: SidebarRunRow) {
   const key = it.runId
   window.setTimeout(() => {
     if (saving.value || editingKey.value !== key) return
@@ -741,21 +611,7 @@ function onMenuWorkflowView() {
   onNavigate()
 }
 
-function pushConversation(runId: string, nodeId?: string, extra?: Record<string, string>) {
-  const query = { ...preservedListFilters(), ...(extra ?? {}) }
-  const path = nodeConversationPath(runId, nodeId)
-  void router.push(Object.keys(query).length ? { path, query } : { path })
-}
-
-function onMenuShare() {
-  const it = menuItem.value
-  if (!it || !isShareableInboxItem(it) || shareBlockReason(it)) return
-  closeMenu()
-  pushConversation(it.runId, it.nodeId, { [INBOX_SHARE_INTENT_QUERY]: INBOX_SHARE_INTENT_VALUE })
-  onNavigate()
-}
-
-const cancelTarget = ref<InboxItem | null>(null)
+const cancelTarget = ref<SidebarRunRow | null>(null)
 const soloCloseTarget = ref<SoloSession | null>(null)
 const cancellingRun = ref(false)
 const cancelRunError = ref('')
@@ -839,23 +695,11 @@ function mapCancelRunError(e: unknown): string {
   return msg || t('pages.runDetail.cancelErrorGeneric')
 }
 
-/** The main area is this run's node conversation, not another page or another run. */
-function isCurrentInboxConversation(it: InboxItem): boolean {
-  if (!isNodeConversationPath(route.path)) return false
-  const runId = nodeConversationRunId(route.path)
-  if (runId) return runId === it.runId
-  return !!activeInboxKey.value?.startsWith(`${it.runId}:`)
-}
-
 async function confirmCancelRun() {
   const target = cancelTarget.value
   if (!target || cancellingRun.value) return
   cancellingRun.value = true
   cancelRunError.value = ''
-  const leavingInbox = isCurrentInboxConversation(target)
-  // Hold the open conversation for the whole request, so a list refresh that
-  // lands before the response cannot paint the empty inbox or open the next row.
-  if (leavingInbox) beginInboxCancelDeparture(target.runId)
   let cancelled = false
   try {
     await api.cancelRun(target.runId)
@@ -864,26 +708,21 @@ async function confirmCancelRun() {
     cancelRunError.value = mapCancelRunError(e)
   }
   if (!cancelled) {
-    if (leavingInbox) endInboxCancelDeparture(target.runId)
     cancellingRun.value = false
     return
   }
   cancelTarget.value = null
   toast.success(t('pages.runDetail.cancelSuccess'))
-  // Leave the conversation before the running-list refresh settles. A later refresh must
-  // not pull the new-request page back onto the empty inbox, and must not open
-  // another running row in its place.
-  if (leavingInbox) {
+  if (route.path === runLivePath(target.runId)) {
     try {
       await router.push({ path: '/dashboard' })
     } catch {
-      /* navigation aborted; the hold ends after the list refresh */
+      // Refresh the list even if a navigation guard cancelled the transition.
     }
   }
   try {
     await loadRunningRuns()
   } finally {
-    if (leavingInbox) endInboxCancelDeparture(target.runId)
     cancellingRun.value = false
   }
 }
@@ -908,74 +747,44 @@ watch(soloRows, (rows) => {
   saving.value = false
 })
 
-function rowMotion(it: InboxItem): 'spin' | 'pulse' | null {
-  if (!isRunOnlyRow(it)) return null
+function rowMotion(it: SidebarRunRow): 'spin' | 'pulse' | null {
   const run = runningById.value.get(it.runId)
   if (!run) return null
   const mark = recentRunMark(run)
-  if (!mark) {
-    const handingOff = carriedRows.value.some((row) => row.runId === it.runId)
-    return run.status === 'running' || handingOff ? 'pulse' : null
-  }
-  return null
+  return !mark && run.status === 'running' ? 'pulse' : null
 }
 
-const ARC_MARK = { name: 'arc-spinner', toneClass: 'nav-row-type-icon--accent' }
-const BREATH_MARK = { name: 'breath-dot', toneClass: 'nav-row-type-icon--accent' }
 const HOLD_MARK = { name: 'user-hold', toneClass: 'nav-row-type-icon--hold' }
 const QUEUE_MARK = { name: 'queue', toneClass: 'text-txt3' }
 
-/**
- * One icon decision for every executing row. Inbox starting still wins. A
- * current node counts only when this row is that node (or the row has no
- * pending item); a newer waiting item is not painted with the previous node's mark.
- */
-function pendingTypeMarks(it: InboxItem): Array<{ name: string; toneClass: string }> {
-  const pending = !isRunOnlyRow(it)
-  if (pending && startFailedKeys.value.includes(itemKey(it))) return []
-  if (isStartingInboxItem(it)) return [ARC_MARK]
+function pendingTypeMarks(it: SidebarRunRow): Array<{ name: string; toneClass: string }> {
   const run = runningById.value.get(it.runId)
-  const node = run ? recentCurrentNode(run) : null
-  const sameNode = !pending || !node || node.id === it.nodeId
-  const mark = run && sameNode ? recentRunMark(run) : null
-  if (mark?.icon.name === 'arc-spinner') return [mark.icon]
-  if (isReplyingInboxItem(it) || mark?.icon.name === 'breath-dot') return [BREATH_MARK]
+  const mark = run && recentRunMark(run)
+  if (mark) return [mark.icon]
   if (run?.status === 'queued') return [QUEUE_MARK]
-  if (mark || run?.status === 'waiting_human' || pending) return [HOLD_MARK]
+  if (run?.status === 'waiting_human') return [HOLD_MARK]
   return []
 }
 
-function isPendingActive(it: InboxItem): boolean {
-  if (isNodeConversationPath(route.path) && activeInboxKey.value?.startsWith(`${it.runId}:`)) return true
+function isPendingActive(it: SidebarRunRow): boolean {
   const run = runningById.value.get(it.runId)
-  return isRunOnlyRow(it) && !!run && recentRunActive(run, route)
+  return !!run && recentRunActive(run, route)
 }
 
-function onPendingRow(it: InboxItem) {
+function onPendingRow(it: SidebarRunRow) {
   if (editingKey.value) return
   if (suppressPendingClick.value) {
     suppressPendingClick.value = false
     return
   }
-  // 「自动过程」always opens the live conversation, including a visit that has
-  // not started and a confirmed handoff the snapshot has not caught up to.
-  // 「正在执行」still opens that node's own chat. Right-click stays on the menu.
-  const auto = rowGroup(it.runId) === 'auto'
-  if (auto || isRunOnlyRow(it)) {
-    const run = runningById.value.get(it.runId)
-    if (run) void router.push(recentRunTarget(run, preservedListFilters(), auto ? { awaitAuto: true } : undefined))
-    else if (auto) void router.push(runLivePath(it.runId))
-    else pushConversation(it.runId)
-  } else {
-    pushConversation(it.runId, it.nodeId)
-  }
+  const run = runningById.value.get(it.runId)
+  if (run) void router.push(recentRunTarget(run, preservedListFilters()))
   onNavigate()
 }
 function pollRefresh() {
   if (!document.hidden) {
     void loadRunningRuns()
   }
-  return peek({ source: 'sidebar-poll' })
 }
 function onDocumentVisibility() {
   if (!document.hidden) void loadRunningRuns()
@@ -988,7 +797,6 @@ watch(workspaceReady, (ready) => {
   if (ready) void loadRunningRuns()
 })
 onMounted(() => {
-  refresh({ source: 'mount' })
   void loadRunningRuns()
   timer = window.setInterval(pollRefresh, 15000)
   chromeHasMounted.value = true
@@ -1010,18 +818,16 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocKeydown)
   document.removeEventListener('visibilitychange', onDocumentVisibility)
 })
-// Refresh promptly when navigating (e.g. right after approving a gate).
 watch(
   () => route.path,
   () => {
-    refresh({ source: 'navigate' })
     void loadRunningRuns()
   },
 )
 
 function isActive(to: string) {
   if (to === '/dashboard') return isHomeSectionPath(route.path)
-  if (to === '/board') return isBoardSectionPath(route.path)
+  if (to === '/runs') return isRunSectionPath(route.path)
   return route.path === to || route.path.startsWith(to + '/')
 }
 
@@ -1598,21 +1404,6 @@ const primaryItems = computed(() => props.rail
       >
         <Icon name="edit" :size="14" />
         <span>{{ t('nav.pendingRename') }}</span>
-      </button>
-      <button
-        v-if="menuShareVisible && menuItem"
-        type="button"
-        role="menuitem"
-        class="pending-row-menu__item"
-        data-testid="nav-pending-menu-share"
-        :data-reason="menuShareReason || undefined"
-        :disabled="menuShareDisabled"
-        :title="menuShareLabel"
-        :aria-label="menuShareLabel"
-        @click="onMenuShare"
-      >
-        <Icon name="copy" :size="14" />
-        <span>{{ menuShareLabel }}</span>
       </button>
       <button
         v-if="menuKeepAliveVisible"

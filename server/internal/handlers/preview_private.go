@@ -55,7 +55,7 @@ func privatePreviewUpstreamHeader(header http.Header) string {
 
 func privatePreviewRuntimePath(path string) bool {
 	switch path {
-	case "/__grasp/preview-pick.js", "/__grasp/page-control.js", "/__grasp/live-overlay.js", "/__grasp/embed-origin":
+	case "/__grasp/preview-pick.js", "/__grasp/embed-origin":
 		return true
 	}
 	return false

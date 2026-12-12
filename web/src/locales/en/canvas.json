@@ -19,13 +19,11 @@
     },
     "caps": {
       "undeclared": "No capabilities declared",
-      "review": "Review",
       "preview": "Preview",
       "writes": "Writes {list}",
       "listSep": ", ",
       "ask": "Asks people questions",
       "previewFull": "Can start an app preview",
-      "reviewFull": "Parks for human review after the run",
       "gateFull": "Leaves through Pass or Fail by verdict"
     },
     "node": {

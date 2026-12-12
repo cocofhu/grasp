@@ -10,7 +10,6 @@ import pages from '@/locales/zh-CN/pages.json'
 import commonEn from '@/locales/en/common.json'
 import pagesEn from '@/locales/en/pages.json'
 import ClarifyThinkingRow from './ClarifyThinkingRow.vue'
-import GateReactStreamPanel from './GateReactStreamPanel.vue'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -28,18 +27,6 @@ function mountRow(props: Record<string, unknown> = {}, locale: 'zh-CN' | 'en' = 
     },
   })
   return mount(ClarifyThinkingRow, { props, global: { plugins: [i18n] } })
-}
-
-function mountGate(props: Record<string, unknown> = {}, locale: 'zh-CN' | 'en' = 'zh-CN') {
-  const i18n = createI18n({
-    legacy: false,
-    locale,
-    messages: {
-      'zh-CN': { ...common, ...pages },
-      en: { ...commonEn, ...pagesEn },
-    },
-  })
-  return mount(GateReactStreamPanel, { props, global: { plugins: [i18n], stubs: { Icon: true } } })
 }
 
 function expectThinkingCue(root: ReturnType<typeof mountRow>, copy: string) {
@@ -110,43 +97,6 @@ describe('ThinkingBusyCue', () => {
     expect(shared).not.toMatch(/gap:\s*6px/)
   })
 
-  it('gate message streaming keeps the thinking lamp, including after a later tool', async () => {
-    const waiting = mountGate({ thinking: true })
-    expectThinkingCue(waiting, '思考中…')
-    expect(waiting.find('[data-testid="inbox-motion-pulse"]').exists()).toBe(false)
-
-    await waiting.setProps({ streamThought: '先看边界' })
-    const thinking = waiting.get('[data-testid="gate-busy-status"]')
-    expect(thinking.text()).toBe('思考中…')
-    expectThinkingCue(waiting, '思考中…')
-
-    await waiting.setProps({ streamText: '正文开始了' })
-    const streaming = waiting.get('[data-testid="gate-busy-status"]')
-    expect(streaming.text()).toBe('思考中…')
-    expectThinkingCue(waiting, '思考中…')
-    expect(waiting.get('[data-testid="gate-react-message"]').text()).toContain('正文开始了')
-    expect(waiting.get('[data-testid="gate-stream-caret"]').exists()).toBe(true)
-    expect(waiting.get('[data-testid="gate-react-thought"]').attributes('open')).toBeUndefined()
-    expect(waiting.text()).not.toContain('输出中')
-    expect(readSrc('GateReactStreamPanel.vue')).not.toMatch(/pages\.clarify\.outputting/)
-
-    await waiting.setProps({
-      streamThought: '先看边界\n再查调用',
-      streamTools: [{ title: 'Read', status: 'running' }],
-    })
-    expect(waiting.get('[data-testid="gate-busy-status"]').text()).toBe('思考中…')
-    expect(waiting.get('[data-testid="thinking-lamp"]').exists()).toBe(true)
-    expect(waiting.get('[data-testid="gate-react-message"]').text()).toContain('正文开始了')
-    expect(waiting.text()).not.toContain('输出中')
-
-    const english = mountGate({ thinking: true, streamText: 'Hello' }, 'en')
-    expect(english.get('[data-testid="gate-busy-status"]').text()).toBe('Thinking…')
-    expectThinkingCue(english, 'Thinking…')
-    expect(english.get('[data-testid="gate-busy-status"]').text()).not.toContain('Writing')
-    waiting.unmount()
-    english.unmount()
-  })
-
   it('sizes the core at 4px, keeps the halo within 10px, and cycles at 0.8s / 1s', () => {
     const css = readSrc('ThinkingBusyCue.vue')
     const lamp = css.slice(css.indexOf('.thinking-lamp {'), css.indexOf('.thinking-lamp-core,'))
@@ -203,11 +153,6 @@ describe('ThinkingBusyCue', () => {
     expect(motion).toMatch(/@keyframes iconBusyRing \{ 0% \{ transform: scale\(1\); opacity: \.5; \} 100% \{ transform: scale\(2\.1\); opacity: 0; \} \}/)
 
     const row = readSrc('ClarifyThinkingRow.vue')
-    const gate = readSrc('GateReactStreamPanel.vue')
-    const chat = readFileSync(join(here, 'ClarifyChat.vue'), 'utf8')
     expect(row).not.toMatch(/breath-dot|iconBusyCore|InboxMotionMark/)
-    expect(gate).not.toMatch(/InboxMotionMark|kind="pulse"|breath-dot/)
-    expect(chat).toMatch(/name="breath-dot"[\s\S]{0,200}pages\.clarify\.thinking'\)/)
-    expect(chat).not.toMatch(/pages\.clarify\.thinkingBusy/)
   })
 })

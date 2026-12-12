@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import { replyTail } from '@/lib/run/replyTail'
-import { reactQueueActions } from '@/lib/run/reactQueueActions'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import ClarifyChat from '../ClarifyChat.vue'
 import ClarifyMessageThread from '../ClarifyMessageThread.vue'
 import ChatMessageRail from '@/components/chat/ChatMessageRail.vue'
 import { currentAnchorId, priorRailItems, revealRailTarget, turnRailItems } from '../clarifyChatAnchors'
@@ -12,8 +9,7 @@ import { buildLlmTranscript, carryInflight } from '@/lib/run/llmTranscript'
 import { llmTranscriptThread } from '@/lib/run/llmTranscriptThread'
 import { resolveNodeDisplayLabel } from '@/lib/run/resolveNodeDisplayLabel'
 import { bootKey as makeBootKey, getBootRecord } from '@/lib/run/bootRecord'
-import type { AcpEvent, ClarifyImage, ReactAnnotation, Run, WFNode } from '@/lib/shared/types'
-import type { ReferenceInput } from '@/lib/api/apiTypes'
+import type { AcpEvent, Run, WFNode } from '@/lib/shared/types'
 import { useI18n } from 'vue-i18n'
 
 const POLL_MS = 4000
@@ -32,19 +28,6 @@ defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
-
-const chatRef = ref<{
-  applyRequestRejected?: (frame: Record<string, unknown>) => void
-  isSessionBusy?: () => boolean
-  discardLastQueued?: (clientMessageId?: string) => void
-} | null>(null)
-
-defineExpose({
-  getNodeId: () => thread.value.conversational ? thread.value.current?.nodeId || '' : '',
-  isChatReady: () => !!chatRef.value,
-  applyRequestRejected: (frame: Record<string, unknown>) => chatRef.value?.applyRequestRejected?.(frame),
-  isSessionBusy: () => !!chatRef.value?.isSessionBusy?.(),
-})
 
 const transcript = ref<LlmTranscriptResponse | null>(null)
 const loading = ref(false)
@@ -128,7 +111,7 @@ const items = computed(() => {
   void locale.value
   return buildLlmTranscript({ run: props.run, transcript: transcript.value, liveEvents: props.liveEvents, nodeInfo })
 })
-const thread = computed(() => llmTranscriptThread(props.run, items.value))
+const thread = computed(() => llmTranscriptThread(items.value))
 
 const bootRecordKey = computed(() => {
   const current = thread.value.current
@@ -153,7 +136,7 @@ const contentSignature = computed(() => {
   return `${thread.value.priors.length}|${turns.length}|${last?.text?.length || 0}|${last?.parts?.length || 0}`
 })
 watch(contentSignature, async () => {
-  if (thread.value.conversational || !nearBottom.value) return
+  if (!nearBottom.value) return
   await nextTick()
   const el = scroller.value
   if (el) el.scrollTop = el.scrollHeight
@@ -173,78 +156,11 @@ function onMessageNavigate(id: string) {
   revealRailTarget(scroller.value, id)
 }
 
-async function sendRequest(text: string, images: ClarifyImage[], annotations: ReactAnnotation[], clientMessageId?: string, references: ReferenceInput[] = []) {
-  const current = thread.value.current
-  if (!current) return false
-  try {
-    const tail = replyTail(clientMessageId, references)
-    if (tail.length) await api.reactReply(props.run.id, current.nodeId, text, images, false, annotations, false, false, ...tail)
-    else await api.reactReply(props.run.id, current.nodeId, text, images, false, annotations)
-    return true
-  } catch {
-    return false
-  }
-}
-async function onFinish() {
-  const current = thread.value.current
-  if (!current) return
-  await api.reactReply(props.run.id, current.nodeId, '', [], true, [])
-}
-
-async function onSend(text: string, images: ClarifyImage[], annotations: ReactAnnotation[], clientMessageId?: string, references: ReferenceInput[] = []) {
-  if (!await sendRequest(text, images, annotations, clientMessageId, references)) chatRef.value?.discardLastQueued?.(clientMessageId)
-}
-
-async function onCancel() {
-  const current = thread.value.current
-  if (current) await api.reactCancel(props.run.id, current.nodeId)
-}
-
-async function onRetryLast() {
-  const current = thread.value.current
-  if (current) await api.reactReply(props.run.id, current.nodeId, '', [], false, [], true)
-}
-
-const { queueRemove: onQueueRemove, queueSteer: onQueueSteer, queueReorder: onQueueReorder } = reactQueueActions(() => {
-  const current = thread.value.current
-  return current ? { runId: props.run.id, nodeId: current.nodeId } : null
-})
 </script>
 
 <template>
   <div class="chat-thread flex h-full min-h-0 min-w-0 w-full flex-col bg-surface" data-testid="run-llm-transcript">
-    <template v-if="thread.conversational && thread.current">
-      <ClarifyMessageThread
-        v-if="loadError"
-        class="shrink-0 px-6 pt-3"
-        :run-id="run.id"
-        :load-error="true"
-        @retry="load"
-      />
-      <ClarifyChat
-        ref="chatRef"
-        class="min-h-0 flex-1"
-        :run-id="run.id"
-        :node-id="thread.current.nodeId"
-        :iteration="thread.current.iteration"
-        :turns="thread.currentTurns"
-        :prior-segments="thread.priors"
-        :system-notes="thread.currentNotes"
-        :node-label="thread.current.label"
-        :active="true"
-        :done="false"
-        :review-mode="run.currentNode?.kind === 'review'"
-        :send-request="sendRequest"
-        @send="onSend"
-        @cancel="onCancel"
-        @retry-last="onRetryLast"
-        @queue-remove="onQueueRemove"
-        @queue-steer="onQueueSteer"
-        @queue-reorder="onQueueReorder"
-        @finish="onFinish"
-      />
-    </template>
-    <div v-else class="relative flex min-h-0 flex-1 flex-col">
+    <div class="relative flex min-h-0 flex-1 flex-col">
     <ChatMessageRail
       :items="railItems"
       :scroller="scroller"

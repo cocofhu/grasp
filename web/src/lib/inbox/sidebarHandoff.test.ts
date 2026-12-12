@@ -18,7 +18,6 @@ import {
   readSidebarHandoff,
   releaseHeldSidebarHandoffs,
   releaseSidebarConfirmWindow,
-  sidebarChainHandoff,
 } from './sidebarHandoff'
 
 afterEach(() => {
@@ -191,22 +190,11 @@ describe('sidebar handoff mark', () => {
     const nodes = [
       { id: 'clarify', type: 'agent' },
       { id: 'impl', type: 'agent' },
-      { id: 'gate', type: 'human_gate' },
     ]
     armSidebarHandoff('run-1', 'clarify', 1_000, { nodeId: 'impl', name: '实现' })
     applySidebarEnter('run-1', { nodeId: 'clarify', name: '澄清', mode: 'manual', kind: 'clarify' }, nodes, 1_100)
     applySidebarEnter('run-1', { nodeId: 'impl', name: '实现', mode: 'manual', kind: 'agent' }, nodes, 1_200)
     applySidebarEnter('run-1', { nodeId: 'impl', name: '实现', mode: 'starting' }, nodes, 1_300)
-    expect(sidebarChainHandoff(
-      { status: 'running', current: { id: 'impl', name: '实现', mode: 'manual', kind: 'agent' } },
-      'clarify',
-      nodes,
-    )).toBeNull()
-    expect(sidebarChainHandoff(
-      { status: 'running', current: { id: 'impl', name: '实现', mode: 'starting' } },
-      'clarify',
-      nodes,
-    )).toBeNull()
     expect(readSidebarHandoff('run-1', 1_300)).toMatchObject({
       confirmedAuto: true,
       autoNodeId: 'impl',
@@ -225,20 +213,14 @@ describe('sidebar handoff mark', () => {
     const nodes = [
       { id: 'clarify', type: 'agent' },
       { id: 'impl', type: 'agent' },
-      { id: 'gate', type: 'human_gate' },
+      { id: 'second', type: 'agent' },
     ]
     armSidebarHandoff('run-1', 'clarify', 1_000, { nodeId: 'impl', name: '实现' })
-    const human = sidebarChainHandoff(
-      { status: 'waiting_human', current: { id: 'gate', name: '审批', mode: 'manual' } },
-      'clarify',
-      nodes,
-    )
-    expect(human).toEqual({ outcome: 'human' })
     noteSidebarHandoffOutcome('run-1', 'human', undefined, 1_100)
     expect(readSidebarHandoff('run-1', 1_100)).toBeNull()
 
     armSidebarHandoff('run-1', 'clarify', 1_200, { nodeId: 'impl', name: '实现' })
-    applySidebarEnter('run-1', { nodeId: 'gate', name: '审批', mode: 'manual', kind: 'gate' }, nodes, 1_300)
+    applySidebarEnter('run-1', { nodeId: 'second', name: '确认', mode: 'manual', kind: 'clarify' }, nodes, 1_300)
     expect(readSidebarHandoff('run-1', 1_300)).toBeNull()
 
     armSidebarHandoff('run-1', 'clarify', 1_400, { nodeId: 'impl', name: '实现' })
@@ -287,44 +269,5 @@ describe('sidebar handoff mark', () => {
     expect(readSidebarHandoff('run-1', 1_100)).toMatchObject({ confirmedAuto: false })
     noteSidebarHandoffOutcome('run-1', 'auto', { nodeId: 'impl', name: '实现' }, 1_200)
     expect(readSidebarHandoff('run-1', 1_200)).toMatchObject({ confirmedAuto: true, autoNodeId: 'impl', autoNodeName: '实现' })
-  })
-})
-
-describe('sidebar chain snapshot', () => {
-  const nodes = [
-    { id: 'clarify', type: 'agent' },
-    { id: 'out', type: 'output' },
-    { id: 'impl', type: 'agent' },
-  ]
-
-  it('does not treat a plumbing node as the automatic destination', () => {
-    expect(sidebarChainHandoff(
-      { status: 'running', current: { id: 'out', name: '输出', mode: 'auto' } },
-      'clarify',
-      nodes,
-    )).toBeNull()
-    expect(sidebarChainHandoff(
-      { status: 'running', current: { id: 'impl', name: '实现', mode: 'auto' } },
-      'clarify',
-      nodes,
-    )).toEqual({ outcome: 'auto', target: { nodeId: 'impl', name: '实现' } })
-  })
-
-  it('does not negate a click that is still on the same node, and ends the run when the chain does', () => {
-    expect(sidebarChainHandoff(
-      { status: 'running', current: { id: 'clarify', name: '澄清', mode: 'manual' } },
-      'clarify',
-      nodes,
-    )).toBeNull()
-    expect(sidebarChainHandoff(
-      { status: 'completed', current: { id: 'out', name: '输出', mode: 'auto' } },
-      'clarify',
-      nodes,
-    )).toEqual({ outcome: 'ended' })
-    expect(sidebarChainHandoff(
-      { status: 'waiting_human', current: { id: 'gate', name: '审批', mode: 'manual' } },
-      'clarify',
-      nodes,
-    )).toEqual({ outcome: 'human' })
   })
 })

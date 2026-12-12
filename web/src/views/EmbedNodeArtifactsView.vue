@@ -14,14 +14,12 @@ import {
   redeemEmbedTicket,
   saveEmbedSession,
 } from '@/lib/inbox/embedChat'
-import { publicGateApi, type PublicGatePreview } from '@/lib/inbox/gateShareLink'
 import { isAbortError } from '@/lib/run/liveLogRehydrate'
 import { isFeedbackArtifactName } from '@/lib/run/reactArtifactPreview'
 import { setThemeOverride } from '@/lib/shared/theme'
 import { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
-import type { Artifact, NodeType, Run } from '@/lib/shared/types'
+import type { Artifact } from '@/lib/shared/types'
 
-const PUBLIC_SHARE_RUN_ID = 'public-share'
 const POLL_MS = 4000
 
 const { t } = useI18n()
@@ -32,24 +30,15 @@ const nodeId = String(route.params.nodeId || '')
 const phase = ref<'connecting' | 'ready' | 'expired' | 'network'>('connecting')
 const connectionError = ref('')
 const token = ref('')
-const solo = ref(false)
-const preview = ref<PublicGatePreview | null>(null)
 const artifacts = ref<Artifact[]>([])
-const runGraph = ref<Run | null>(null)
 const loadErr = ref('')
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
-let artifactsAbort: AbortController | null = null
 let previewAbort: AbortController | null = null
 
 /** Preview Artifacts window: workflow products only — drop feedback.* / feedback_index.json. */
 const stageArtifacts = computed(() => artifacts.value.filter((a) => !isFeedbackArtifactName(a.name)))
-const previewPin = computed(() => {
-  const pin = preview.value?.productName || preview.value?.structured?.name || ''
-  if (pin && stageArtifacts.value.some((a) => a.name === pin)) return pin
-  // Never fall back to a feedback file when nothing is pinned.
-  return stageArtifacts.value[0]?.name || ''
-})
+const previewPin = computed(() => stageArtifacts.value[0]?.name || '')
 
 function takeHash(): string {
   const hash = window.location.hash
@@ -69,7 +58,6 @@ async function connect() {
       const s = await redeemEmbedTicket(ticket, runId, nodeId)
       if (s) {
         saveEmbedSession(runId, nodeId, s)
-        solo.value = s.kind === 'solo'
         token.value = s.token
         phase.value = 'ready'
         await refresh({ silent: false })
@@ -86,7 +74,6 @@ async function connect() {
   }
   const stored = loadEmbedSession(runId, nodeId)
   if (stored) {
-    solo.value = stored.kind === 'solo'
     token.value = stored.token
     phase.value = 'ready'
     await refresh({ silent: false })
@@ -105,12 +92,11 @@ function stopPoll() {
 
 function startPoll() {
   stopPoll()
+  if (phase.value !== 'ready') return
   pollTimer = setInterval(() => void refresh({ silent: true }), POLL_MS)
 }
 
 function abortLoads() {
-  artifactsAbort?.abort()
-  artifactsAbort = null
   previewAbort?.abort()
   previewAbort = null
 }
@@ -127,92 +113,13 @@ async function refresh(opts: { silent: boolean }) {
   previewAbort?.abort()
   previewAbort = new AbortController()
   const previewSignal = previewAbort.signal
-  if (solo.value) {
-    try {
-      const res = await soloEmbedClient(runId, token.value, expire).listArtifacts(previewSignal)
-      if (previewSignal.aborted) return
-      artifacts.value = res.artifacts || []
-      loadErr.value = ''
-    } catch (e) {
-      if (!isAbortError(e) && !previewSignal.aborted && !opts.silent) loadErr.value = t('pages.embedArtifacts.loadError')
-    }
-    return
-  }
   try {
-    const next = await publicGateApi.preview(token.value, previewSignal, { silent: opts.silent })
+    const res = await soloEmbedClient(runId, token.value, expire).listArtifacts(previewSignal)
     if (previewSignal.aborted) return
-    if (next.status === 'invalid' || next.status === 'expired' || next.status === 'revoked' || next.status === 'used') {
-      expire()
-      return
-    }
-    preview.value = next
-  } catch (e) {
-    if (isAbortError(e) || previewSignal.aborted) return
-    if (!opts.silent) {
-      loadErr.value = t('pages.embedArtifacts.loadError')
-    }
-  }
-
-  if (!token.value) return
-  artifactsAbort?.abort()
-  artifactsAbort = new AbortController()
-  const signal = artifactsAbort.signal
-  try {
-    const res = await publicGateApi.artifacts(token.value, signal)
-    if (signal.aborted) return
-    if (res.status !== 'active') {
-      if (!opts.silent) artifacts.value = []
-      return
-    }
-    artifacts.value = (res.artifacts || []).map((a) => ({
-      id: a.id,
-      name: a.name,
-      kind: a.kind,
-      nodeId: a.nodeId,
-      runId: PUBLIC_SHARE_RUN_ID,
-      workflowName: '',
-      sizeBytes: a.sizeBytes,
-      createdAt: a.createdAt,
-      updatedAt: a.updatedAt,
-      revision: a.revision,
-    }))
-    if (res.nodes?.length) {
-      runGraph.value = {
-        id: PUBLIC_SHARE_RUN_ID,
-        workflowId: '',
-        workflowName: '',
-        status: 'waiting_human',
-        trigger: '',
-        startedAt: '',
-        durationSec: 0,
-        progress: 0,
-        branch: '',
-        nodeRuns: {},
-        nodes: res.nodes.map((n) => ({
-          id: n.id,
-          type: n.type as NodeType,
-          label: n.label || n.id,
-          position: { x: 0, y: 0 },
-          config: n.config || {},
-        })),
-        edges: [],
-        artifacts: artifacts.value.filter((a) => !isFeedbackArtifactName(a.name)),
-        vars: [],
-        trace: [],
-        priority: 'normal',
-        tags: [],
-      }
-    } else {
-      runGraph.value = null
-    }
+    artifacts.value = res.artifacts || []
     loadErr.value = ''
   } catch (e) {
-    if (isAbortError(e) || signal.aborted) return
-    if (!opts.silent) {
-      loadErr.value = t('pages.embedArtifacts.loadError')
-      artifacts.value = []
-      runGraph.value = null
-    }
+    if (!isAbortError(e) && !previewSignal.aborted && !opts.silent) loadErr.value = t('pages.embedArtifacts.loadError')
   }
 }
 
@@ -243,12 +150,10 @@ onUnmounted(() => {
       class="min-h-0 flex-1"
       :artifacts="stageArtifacts"
       :preview-artifact="previewPin"
-      :run="runGraph"
       :node-id="nodeId"
       remote-kind="off"
       hide-app-preview
-      :token="solo ? '' : token"
-      :inline-content="solo"
+      inline-content
       :annotatable="false"
     />
     <div

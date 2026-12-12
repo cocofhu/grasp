@@ -1,4 +1,4 @@
-import type { ClarifyPriorSegment } from './ClarifyChat.vue'
+import type { ChatMessageMetadata, ClarifyTurn } from '@/lib/shared/types'
 import type { ClarifyNodeAsk } from './ClarifyHandoffBubble.vue'
 
 /**
@@ -49,4 +49,32 @@ function earliestUserText(list: readonly ClarifyPriorSegment[], index: number, n
 export function priorAsk(list: readonly ClarifyPriorSegment[], nodeId: string, iteration: number): ClarifyNodeAsk | null {
   const i = list.findIndex((s) => s.nodeId === nodeId && s.iteration === iteration)
   return i < 1 ? null : nodeAsk(list, i, list[i]?.task, list[i]?.nodeId)
+}
+
+export type ClarifyPriorSegment = {
+  nodeId: string
+  iteration: number
+  label: string
+  kind: 'chat' | 'auto' | 'gate'
+  status: string
+  at: string
+  /** Ended segments only; preferred meta time. */
+  endedAt?: string
+  turns: ClarifyTurn[]
+  /** Gate segments (#850 follow-up): approve / reject outcome, when the backend sends one. */
+  decision?: string
+  /** What this node does (chain task), asked when no note was handed to it. */
+  task?: string
+  /** The note this node left for the next one (outputs.handoff). */
+  handoff?: string
+  handoffSource?: 'agent' | 'platform'
+  /** Ended auto segments: run info of their single reply. */
+  reply?: ChatMessageMetadata
+  open: boolean
+  /** Consecutive auto nodes folded into one row (Linear-style grouping): their labels. */
+  group?: string[]
+  /** Folded auto nodes, each still addressable for its own execution record. */
+  members?: { nodeId: string; iteration: number; label: string; at?: string; endedAt?: string; reply?: ChatMessageMetadata }[]
+  /** LLM process rows that belong with this visit (流转 / 等人 / 退回 / 结束). */
+  notes?: { key: string; event: string; nodeLabel: string; toLabel?: string; edgeKind?: string; afterTurn?: number }[]
 }

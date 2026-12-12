@@ -1,9 +1,10 @@
 import '../src/styles/global.css'
-import { createApp, defineComponent, h, nextTick, onMounted, ref } from 'vue'
+import { createApp, defineComponent, h, ref } from 'vue'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
-import ClarifyChat from '../src/components/run/ClarifyChat.vue'
+import ClarifyFormCard from '../src/components/run/ClarifyFormCard.vue'
+import { useFormDraft } from '../src/lib/inbox/clarifyAnswers'
 import PreflightView from '../src/components/run/product/PreflightView.vue'
 import type { ClarifyTurn } from '../src/lib/shared/types'
 
@@ -67,26 +68,14 @@ const App = defineComponent({
       unresolved: [],
     }
 
-    onMounted(async () => {
-      await nextTick()
-    })
+    const forms = ref(turns.value[0].forms!)
+    const draft = useFormDraft(forms)
 
     return () =>
       h('div', { class: 'min-h-screen p-4 max-w-3xl mx-auto space-y-8', 'data-testid': 'preflight-ux-root' }, [
         h('section', { 'data-testid': 'preflight-form-section' }, [
           h('h2', { class: 'mb-2 text-sm text-txt2' }, 'FormCard (preflight)'),
-          h(ClarifyChat, {
-            runId: 'run-preflight-e2e',
-            nodeId: 'preflight_1',
-            iteration: 1,
-            turns: turns.value,
-            done: false,
-            active: true,
-            reviewMode: false,
-            annotateEnabled: false,
-            hideFinish: true,
-            sendLabel: '提交环境信息',
-          }),
+          h(ClarifyFormCard, { forms: forms.value, draft }),
         ]),
         h('section', { 'data-testid': 'preflight-product-section', class: 'rounded-lg border border-line p-4' }, [
           h('h2', { class: 'mb-2 text-sm text-txt2' }, 'PreflightView plaintext'),

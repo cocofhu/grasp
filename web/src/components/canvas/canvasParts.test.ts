@@ -79,7 +79,7 @@ function nodeData(over: Partial<CanvasNodeData> = {}): CanvasNodeData {
     typeLabel: 'Agent',
     icon: 'robot',
     agentName: '测试评审',
-    flags: { ask: false, preview: true, review: true, gate: true },
+    flags: { ask: false, preview: true, gate: true },
     goal: '跑测试并评审',
     outlets: [
       { id: 'pass', label: '通过', tone: 'ok' },
@@ -98,7 +98,6 @@ describe('AgentNode', () => {
     expect(w.find('[data-testid="canvas-node-goal"]').text()).toBe('跑测试并评审')
     expect(w.findAll('[data-testid^="canvas-cap-"]').map((c) => c.attributes('data-testid'))).toEqual([
       'canvas-cap-preview',
-      'canvas-cap-review',
       'canvas-cap-gate',
     ])
     expect(w.find('[data-testid="canvas-outlet-pass"]').classes()).toContain('tone-ok')

@@ -5,12 +5,10 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { useToast } from '@/lib/composables/useToast'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { isProductNode } from '@/lib/run/productNodeArtifacts'
 import { isAppPreviewRemoteNode } from '@/lib/run/reactArtifactPreview'
 import { resolveOutputFocusNodeId } from '@/lib/run/runOutputSelection'
-import { isClarifyNode } from '@/lib/shared/clarifyInteractive'
 import type { NodeRunStatus, Run, WFNode, Workflow } from '@/lib/shared/types'
 
 export function useRunDetailSelection(opts: {
@@ -20,41 +18,14 @@ export function useRunDetailSelection(opts: {
   manual: Ref<boolean>
   selNode: ComputedRef<WFNode | null>
   selStatus: ComputedRef<NodeRunStatus>
-  selRun: ComputedRef<{ error?: string } | null>
   runLoading: Ref<boolean>
 }) {
   const { t } = useI18n()
-  const toast = useToast()
   const route = useRoute()
   const { isMobile } = useBreakpoint()
-  const { run, wf, selected, manual, selNode, selStatus, selRun, runLoading } = opts
+  const { run, wf, selected, manual, selNode, selStatus, runLoading } = opts
 
   // The right panel is scoped to the selected node with node-relevant tabs.
-  // Gate/clarify nodes add their interaction tab; agent-like nodes (sandbox
-  // execution) add the ACP execution-log tab.
-  const gateActive = computed(() => !!run.value.gate && selected.value === run.value.gate.nodeId)
-  // A clarify Agent IS the clarify node — surface its tab as soon as the node is
-  // selected, even before the first turn has finished generating (the conversation
-  // row is only created after ReactOpen returns). The panel then shows a loading
-  // state until the dialogue is available.
-  const clarifyActive = computed(() => isClarifyNode(selNode.value))
-  // The selected clarify node's own conversation (per-node), falling back to the
-  // run's current clarify when it matches this node.
-  const selClarify = computed(() => {
-    const id = selected.value
-    if (!id) return null
-    return run.value.clarifyByNode?.[id] || (run.value.clarify?.nodeId === id ? run.value.clarify : null) || null
-  })
-  // The clarify chat only accepts replies while the run is live AND this node is
-  // genuinely waiting for human input (not a sandbox infrastructure failure).
-  const clarifyInputActive = computed(
-    () => ['queued', 'running', 'waiting_human'].includes(run.value.status) && selStatus.value === 'waiting_human',
-  )
-  // Clarify node failed during sandbox setup — show error-box instead of chat/loader.
-  const clarifySandboxFailed = computed(
-    () => isClarifyNode(selNode.value) && selStatus.value === 'failed' && !!selRun.value?.error,
-  )
-
   // Agent nodes run the in-container Cursor agent, so they get both the ACP
   // 执行日志 and 沙箱日志 tabs.
   const hasLog = computed(() => selNode.value?.type === 'agent')
@@ -66,21 +37,8 @@ export function useRunDetailSelection(opts: {
 
   const hasAppPreview = computed(() => isAppPreviewRemoteNode(selNode.value))
 
-  // Post-run ReAct review: a non-clarify producer node that has an open review
-  // conversation (the backend only seeds one for review-capable producers). The
-  // combined review tab shows the product view (annotatable) + the ReAct chat.
-  const reviewActive = computed(() => {
-    const n = selNode.value
-    if (!n || isClarifyNode(n)) return false
-    const conv = selClarify.value
-    return !!conv && !conv.done
-  })
-
   const nodeTabs = computed(() => {
     const tabs: { id: string; label: string; ghosted?: boolean; disabled?: boolean }[] = []
-    if (gateActive.value) tabs.push({ id: 'gate', label: t('pages.runDetail.tabs.gate') })
-    if (clarifyActive.value) tabs.push({ id: 'clarify', label: t('pages.runDetail.tabs.clarify') })
-    if (reviewActive.value) tabs.push({ id: 'review', label: t('pages.runDetail.tabs.review') })
     if (hasAppPreview.value) tabs.push({ id: 'preview', label: t('pages.runDetail.tabs.appPreview') })
     if (hasProduct.value) tabs.push({ id: 'product', label: t('pages.runDetail.tabs.product') })
     tabs.push({ id: 'output', label: t('pages.runDetail.tabs.output') })
@@ -89,9 +47,6 @@ export function useRunDetailSelection(opts: {
     return tabs
   })
 
-  function onNodeTabDisabledClick(id: string) {
-    if (id === 'gate') toast.warn(t('pages.runDetail.gateRemoved'))
-  }
   const nodeTab = ref('output')
   /** When set, watch(selected) must not steal tab=output (deep link / live complete). */
   const outputFocusLock = ref(false)
@@ -170,10 +125,7 @@ export function useRunDetailSelection(opts: {
         nodeTab.value = 'output'
         return
       }
-      if (gateActive.value) nodeTab.value = 'gate'
-      else if (clarifyActive.value && !run.value.clarify?.done) nodeTab.value = 'clarify'
-      else if (reviewActive.value) nodeTab.value = 'review'
-      else if (hasProduct.value && nodeCompleted.value) nodeTab.value = 'product'
+      if (hasProduct.value && nodeCompleted.value) nodeTab.value = 'product'
       else if (hasLog.value) nodeTab.value = 'log'
       else nodeTab.value = 'output'
     },
@@ -202,29 +154,15 @@ export function useRunDetailSelection(opts: {
   )
 
   watch(
-    () => run.value.gate?.nodeId,
-    (gateNodeId) => {
-      if (isMobile.value && gateNodeId && run.value.status === 'waiting_human') {
-        manual.value = false
-        selected.value = gateNodeId
-        nodeTab.value = 'gate'
-        mobileMainPanel.value = 'detail'
-      }
-    },
-    { immediate: true },
-  )
-
-  // waiting_human without a gate (e.g. review/clarify): still prefer detail panel once.
-  watch(
     () => run.value.status,
     (st, prev) => {
       if (!isMobile.value) return
-      if (st === 'waiting_human' && prev !== 'waiting_human' && !run.value.gate?.nodeId) {
+      if (st === 'waiting_human' && prev !== 'waiting_human') {
         mobileMainPanel.value = 'detail'
       }
     },
   )
-  // If the current tab disappears (e.g. clarify resolved), fall back gracefully.
+  // If the current tab disappears, fall back gracefully.
   // Ghosted/disabled tabs are never a valid active selection.
   watch(nodeTabs, (tabs) => {
     const cur = tabs.find((t) => t.id === nodeTab.value)
@@ -242,16 +180,11 @@ export function useRunDetailSelection(opts: {
 
   return {
     isMobile,
-    selClarify,
-    clarifyInputActive,
-    clarifySandboxFailed,
     hasLog,
     hasProduct,
     nodeCompleted,
     hasAppPreview,
-    reviewActive,
     nodeTabs,
-    onNodeTabDisabledClick,
     nodeTab,
     outputFocusLock,
     queryParam,

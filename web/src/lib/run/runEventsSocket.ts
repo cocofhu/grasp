@@ -1,5 +1,4 @@
 import { api } from '@/lib/api/api'
-import { refreshRunLive } from '@/lib/run/runLiveCards'
 
 type Heartbeat = { start(): void; touch(): void; stop(): void }
 type Reconnect = { markConnecting(): void; markOpened(): void; onClose(): unknown }
@@ -12,8 +11,6 @@ export type RunEventsSocketOptions<F> = {
   isCurrent: (socket: WebSocket) => boolean
   /** Store the socket before its heartbeat starts. */
   adopt: (socket: WebSocket) => void
-  /** This socket replaces a dropped one: re-read the Live snapshot once it opens. */
-  catchUp: boolean
   onCreateFailed?: () => void
   onOpen?: () => void
   /** Parsed frame from the current socket; malformed frames are dropped. */
@@ -24,8 +21,7 @@ export type RunEventsSocketOptions<F> = {
 
 /**
  * Open WS /runs/:id/events with the lifecycle every run page shares: reconnect
- * bookkeeping, heartbeat, superseded-socket guards and the Live catch-up after
- * a reconnect. Frame handling stays with the page.
+ * bookkeeping, heartbeat, superseded-socket guards and current-socket checks. Frame handling stays with the page.
  */
 export function openRunEventsSocket<F>(o: RunEventsSocketOptions<F>): WebSocket | null {
   o.reconnect.markConnecting()
@@ -44,7 +40,6 @@ export function openRunEventsSocket<F>(o: RunEventsSocketOptions<F>): WebSocket 
     o.onOpen?.()
     o.reconnect.markOpened()
     o.heartbeat.touch()
-    if (o.catchUp) void refreshRunLive(o.runId)
   }
   socket.onmessage = (ev) => {
     if (!o.isCurrent(socket)) return

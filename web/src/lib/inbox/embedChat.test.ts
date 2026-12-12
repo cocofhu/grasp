@@ -61,18 +61,18 @@ describe('embedChat', () => {
 
   it('keeps the drawer token per run/node and drops it once expired', () => {
     const now = Date.parse('2026-09-01T00:00:00Z')
-    saveEmbedSession('r', 'n', { token: 'gse_x', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r', 'n', { kind: 'solo', token: 'gse_x', expiresAt: '2026-09-01T01:00:00Z' })
     expect(loadEmbedSession('r', 'n', now)?.token).toBe('gse_x')
     expect(loadEmbedSession('r', 'other', now)).toBeNull()
     expect(loadEmbedSession('r', 'n', Date.parse('2026-09-01T02:00:00Z'))).toBeNull()
     expect(localStorage.length).toBe(0)
 
-    saveEmbedSession('r', 'n', { token: 'gse_y', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r', 'n', { kind: 'solo', token: 'gse_y', expiresAt: '2026-09-01T01:00:00Z' })
     clearEmbedSession('r', 'n')
     expect(loadEmbedSession('r', 'n', now)).toBeNull()
 
-    saveEmbedSession('r', 'n', { token: 'gse_z', expiresAt: '2026-09-01T01:00:00Z' })
-    saveEmbedSession('r2', 'n2', { token: 'gse_w', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r', 'n', { kind: 'solo', token: 'gse_z', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r2', 'n2', { kind: 'solo', token: 'gse_w', expiresAt: '2026-09-01T01:00:00Z' })
     localStorage.setItem('unrelated', 'keep')
     clearAllEmbedSessions()
     expect(loadEmbedSession('r', 'n', now)).toBeNull()
@@ -82,10 +82,10 @@ describe('embedChat', () => {
 
   it('redeems with the embed header and rejects a session for another node', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ token: 'gse_z', runId: 'r', nodeId: 'n', expiresAt: '2026-09-01T12:00:00Z' })),
+      new Response(JSON.stringify({ kind: 'solo', token: 'gse_z', runId: 'r', nodeId: 'n', expiresAt: '2026-09-01T12:00:00Z' })),
     )
     vi.stubGlobal('fetch', fetchMock)
-    await expect(redeemEmbedTicket('tk', 'r', 'n')).resolves.toEqual({ token: 'gse_z', expiresAt: '2026-09-01T12:00:00Z' })
+    await expect(redeemEmbedTicket('tk', 'r', 'n')).resolves.toEqual({ kind: 'solo', token: 'gse_z', expiresAt: '2026-09-01T12:00:00Z' })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/embed-api/session')
     expect(init.credentials).toBe('omit')
@@ -93,7 +93,7 @@ describe('embedChat', () => {
     expect(JSON.parse(init.body)).toEqual({ ticket: 'tk' })
 
     fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ token: 'gse_z', runId: 'r', nodeId: 'other', expiresAt: '2026-09-01T12:00:00Z' })),
+      new Response(JSON.stringify({ kind: 'solo', token: 'gse_z', runId: 'r', nodeId: 'other', expiresAt: '2026-09-01T12:00:00Z' })),
     )
     await expect(redeemEmbedTicket('tk', 'r', 'n')).resolves.toBeNull()
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 }))
@@ -102,19 +102,13 @@ describe('embedChat', () => {
     await expect(redeemEmbedTicket('tk', 'r', 'n')).rejects.toThrow('502')
   })
 
-  it('keeps anonymous drawer sessions separate from saved owner sessions', () => {
-    const now = Date.parse('2026-09-01T00:00:00Z')
-    const expiresAt = '2026-09-01T01:00:00Z'
-    saveEmbedSession('r', 'n', { token: 'owner', expiresAt, kind: 'solo' })
-    expect(loadEmbedSession('r', 'n', now, true)).toBeNull()
-    saveEmbedSession('r', 'n', { token: 'guest', expiresAt, kind: 'app-preview', locale: 'zh-CN' })
-    expect(loadEmbedSession('r', 'n', now, true)?.token).toBe('guest')
-    expect(loadEmbedSession('r', 'n', now, true)?.locale).toBe('zh-CN')
-    expect(loadEmbedSession('r', 'other', now, true)).toBeNull()
-    expect(loadEmbedSession('r', 'n', now)?.token).toBe('owner')
-    clearEmbedSession('r', 'n', true)
-    expect(loadEmbedSession('r', 'n', now, true)).toBeNull()
-    expect(loadEmbedSession('r', 'n', now)?.token).toBe('owner')
+  it.each(['share', 'app-preview', 'session', undefined])('rejects stored and redeemed credentials of kind %s', async (kind) => {
+    const data = { kind, token: 'retired', expiresAt: '2099-01-01T01:00:00Z', runId: 'r', nodeId: 'n' }
+    localStorage.setItem('grasp.embed.r.n', JSON.stringify(data))
+    expect(loadEmbedSession('r', 'n')).toBeNull()
+    expect(localStorage.getItem('grasp.embed.r.n')).toBeNull()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(data))))
+    await expect(redeemEmbedTicket('tk', 'r', 'n')).resolves.toBeNull()
   })
 
   it('accepts only well-formed pick messages', () => {

@@ -22,11 +22,10 @@ import { renderMarkdown } from '@/lib/shared/markdown'
 import { isJsonArtifact, parseJsonState } from '@/lib/shared/highlightJson'
 import { fmtTime } from '@/lib/shared/format'
 import { api } from '@/lib/api/api'
-import { publicGateApi } from '@/lib/inbox/gateShareLink'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
 import { useToast } from '@/lib/composables/useToast'
 import { exportStructuredArtifact, type StructuredExportFormat } from '@/lib/run/exportStructuredArtifact'
-import type { Artifact, Run, RunArtifactEditState } from '@/lib/shared/types'
+import type { Artifact } from '@/lib/shared/types'
 
 export interface ArtifactPreviewProps {
   artifact: Artifact | null
@@ -34,7 +33,6 @@ export interface ArtifactPreviewProps {
   emptyHint?: string
   artifacts?: Artifact[]
   runId?: string
-  run?: Run | null
   hideDelete?: boolean
   hideCopy?: boolean
   hideZoom?: boolean
@@ -43,42 +41,20 @@ export interface ArtifactPreviewProps {
   /** Hosts whose tab already names the artifact skip the name / meta row. */
   hideFileRow?: boolean
   annotatable?: boolean
-  /** When set, load content via public review-share token instead of session API. */
-  shareToken?: string
   /**
    * False while this preview's tab is not the selected one (the pane stays mounted).
    * The HTML frame reloads once the tab is shown again.
    */
   previewActive?: boolean
-  /** Logged-in hosts that allow editing run artifacts pass true. */
-  editable?: boolean
-  /** Whether the run accepts edits right now; derived from `run` when omitted. */
-  editState?: RunArtifactEditState | null
-  /** Open straight into edit mode (stage card quick edit). */
-  startInEdit?: boolean
-}
-
-export interface ArtifactSavedPayload {
-  name: string
-  revision: number
-  changed: boolean
 }
 
 export type ArtifactPreviewEmit = {
   (e: 'deleted', id: string): void
-  (e: 'saved', payload: ArtifactSavedPayload): void
-  (e: 'edit-start', name: string): void
-}
-
-interface ArtifactPreviewOptions {
-  /** True while the editor is open: annotation is off. */
-  annotateSuspended?: () => boolean
 }
 
 export function useArtifactPreview(
   props: ArtifactPreviewProps,
   emit: ArtifactPreviewEmit,
-  opts: ArtifactPreviewOptions = {},
 ) {
 
 const { t } = useI18n()
@@ -118,7 +94,7 @@ const selectedVersionIndex = ref<number | null>(null)
 
 const versionChoices = computed(() => versions.choicesFor(props.artifact))
 const showVersionChip = computed(
-  () => !props.hideVersionChip && !props.shareToken && versionChoices.value.length >= 2,
+  () => !props.hideVersionChip && versionChoices.value.length >= 2,
 )
 
 const selectedChoice = computed((): ArtifactVersionChoice | null => {
@@ -166,7 +142,7 @@ watch(
   () => {
     selectedVersionIndex.value = null
     const id = props.artifact?.id
-    if (!id || props.shareToken) return
+    if (!id) return
     void versions.ensureVersions(id, undefined, true).then(() => {
       const choices = versions.choicesFor(props.artifact)
       const latest = choices[choices.length - 1]
@@ -227,8 +203,7 @@ const canAnnotate = computed(
   () =>
     !!props.annotatable &&
     !!annotateChannel?.enabled &&
-    !viewingHistorical.value &&
-    !opts.annotateSuspended?.(),
+    !viewingHistorical.value,
 )
 const quoteAnnotate = computed(
   () => canAnnotate.value && !isImageBranch.value && previewBranch.value.kind !== 'html',
@@ -294,20 +269,10 @@ async function loadImageDownload(a: Artifact) {
   imageDownloadError.value = false
   imageDownloadLoading.value = true
   try {
-    let blob: Blob
-    if (props.shareToken) {
-      const full = await publicGateApi.artifactContent(props.shareToken, a.name, abort.signal)
-      const raw = full.content ?? ''
-      const binary = atob(raw.replace(/\s/g, ''))
-      const bytes = new Uint8Array(binary.length)
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-      blob = new Blob([bytes], { type: a.kind === 'image' ? 'image/png' : 'application/octet-stream' })
-    } else {
-      const url = viewingHistorical.value ? api.artifactDownloadUrl(a.id, selectedChoice.value!.revision) : api.artifactDownloadUrl(a.id)
-      const res = await fetch(url, { credentials: 'include', signal: abort.signal })
-      if (!res.ok) throw new Error(String(res.status))
-      blob = await res.blob()
-    }
+    const download = viewingHistorical.value ? api.artifactDownloadUrl(a.id, selectedChoice.value!.revision) : api.artifactDownloadUrl(a.id)
+    const res = await fetch(download, { credentials: 'include', signal: abort.signal })
+    if (!res.ok) throw new Error(String(res.status))
+    const blob = await res.blob()
     if (gen !== imageLoadGen) return
     const url = URL.createObjectURL(blob)
     imageBlobUrl = url
@@ -349,9 +314,7 @@ async function loadContent(a: Artifact, opts?: { force?: boolean; silent?: boole
   loading.value = !opts?.silent
   loadErr.value = ''
   try {
-    const full = props.shareToken
-      ? await publicGateApi.artifactContent(props.shareToken, a.name, contentLoadAbort.signal)
-      : await api.artifactContent(a.id, { signal: contentLoadAbort.signal })
+    const full = await api.artifactContent(a.id, { signal: contentLoadAbort.signal })
     if (gen !== contentLoadGen) return
     contentCache.value[a.id] = full.content ?? ''
   } catch (e: any) {

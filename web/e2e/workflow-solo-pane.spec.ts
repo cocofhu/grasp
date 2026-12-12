@@ -17,17 +17,20 @@ async function fixture(page: Page, canWrite: boolean) {
     currentModelSet: true, currentModelId: 'workflow-primary', currentConfigurationId: 'workflow-models',
   }
   const models = [{ id: 'workflow-primary', name: 'Primary model' }, { id: 'workflow-secondary', name: 'Secondary model' }]
-  await page.route(url => url.pathname === '/api/agents', route => route.fulfill({ json: [
-    { name: 'Clarify', acpBackend: 'deepseek_harness', modelBinding: { kind: 'configuration', configurationId: 'workflow-models' } },
-  ] }))
-  await page.route(url => url.pathname === '/api/workspace/model-configurations', route => route.fulfill({ json: { items: [
-    { id: 'workflow-models', name: 'Workflow models', backend: 'deepseek_harness', state: 'active',
-      binding: { kind: 'connection', connectionId: 'workflow-service', modelId: 'workflow-primary', auxiliaryModelIds: ['workflow-secondary'] } },
-  ] } }))
-  await page.route(url => url.pathname === '/api/workspace/model-connections', route => route.fulfill({ json: { items: [
-    { id: 'workflow-service', name: 'Workflow models', protocol: 'openai-chat-completions', state: 'active',
-      credentialId: 'workflow-credential', baseUrl: 'https://workflow.example/v1', models },
-  ] } }))
+  const catalog = {
+    agent: { name: 'Clarify', acpBackend: 'deepseek_harness', modelBinding: { kind: 'configuration', configurationId: 'workflow-models' } },
+    configurations: [
+      { id: 'workflow-models', name: 'Workflow models', backend: 'deepseek_harness', state: 'active',
+        binding: { kind: 'connection', connectionId: 'workflow-service', modelId: 'workflow-primary', auxiliaryModelIds: ['workflow-secondary'] } },
+    ],
+    connections: [
+      { id: 'workflow-service', name: 'Workflow models', protocol: 'openai-chat-completions', state: 'active',
+        credentialId: 'workflow-credential', baseUrl: 'https://workflow.example/v1', models },
+    ],
+  }
+  await page.route(url => url.pathname === '/api/agents', route => route.fulfill({ json: [catalog.agent] }))
+  await page.route(url => url.pathname === '/api/workspace/model-configurations', route => route.fulfill({ json: { items: catalog.configurations } }))
+  await page.route(url => url.pathname === '/api/workspace/model-connections', route => route.fulfill({ json: { items: catalog.connections } }))
   await page.route(url => url.pathname === '/api/workspace/credentials', route => route.fulfill({ json: { items: [
     { id: 'workflow-credential', name: 'Workflow credential', purpose: 'model_api', configured: true, enabled: true },
   ] } }))
@@ -64,7 +67,7 @@ async function fixture(page: Page, canWrite: boolean) {
       questions: [{ id: 'scope', prompt: 'Which scope should I use?', options: [{ id: 'existing', label: 'Existing workspace' }] }] },
   ] }))
   await page.route(url => url.pathname === `${sessionPath}/resources`, route => route.fulfill({ json: { runId, artifacts: [] } }))
-  return { confirmed: () => confirmed }
+  return { session, catalog, confirmed: () => confirmed }
 }
 
 test('a workflow uses the Solo pane in both run pages and confirms through its composer', async ({ page }, testInfo) => {
@@ -97,4 +100,88 @@ test('a read-only member sees the same transcript and question without submittin
   await expect(pane.getByTestId('workflow-session-confirm')).toHaveCount(0)
   await expect(pane.getByTestId('clarify-submit-choices')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('workflow-solo-reader.png') })
+})
+
+test('the signed-in workflow drawer submits a picked element without public approval routes', async ({ page, context, baseURL }, testInfo) => {
+  const { session, catalog } = await fixture(page, true)
+  const origin = new URL(baseURL!).origin
+  const direct = new URL(origin)
+  direct.port = direct.port === '8899' ? '8900' : '8899'
+  const preview = { runId, nodeId: 'solo', kind: 'port', port: Number(direct.port), mode: 'direct', directUrl: direct.origin + '/app', healthy: true }
+  const binding = { runId, nodeId: 'solo', kind: 'solo', expiresAt: '2099-01-01T00:00:00Z' }
+  const ticket = 'workflow-drawer-ticket'
+  const token = 'workflow-drawer-token'
+  const api = origin + '/embed-api/solo/' + runId
+  const publicRequests: string[] = []
+  await context.route(url => url.pathname.startsWith('/public/approvals'), route => {
+    publicRequests.push(new URL(route.request().url()).pathname)
+    return route.abort()
+  })
+  await page.route('**' + sessionPath, route => route.fulfill({ json: { ...session, sandboxId: 42 } }))
+  await page.route('**' + sessionPath + '/resources', route => route.fulfill({ json: { runId, artifacts: [], preview } }))
+  await page.route('**' + sessionPath + '/embed-ticket', route => {
+    expect(route.request().method()).toBe('POST')
+    return route.fulfill({ json: { ...binding, ticket } })
+  })
+  await page.routeWebSocket('**/sandbox-vnc/42/ws', ws => ws.send(JSON.stringify({ type: 'ready', url: preview.directUrl })))
+  await context.route(preview.directUrl, route => route.fulfill({
+    contentType: 'text/html',
+    body: `<h1 id="headline">Product update</h1><script defer src="/__grasp/preview-pick.js"></script>`,
+  }))
+  await context.route(direct.origin + '/__grasp/preview-pick.js', async route => {
+    await route.fulfill({ response: await route.fetch({ url: origin + '/preview-pick.js' }) })
+  })
+  await context.route(direct.origin + '/__grasp/embed-origin?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('ticket')).toBe(ticket)
+    return route.fulfill({ json: { ...binding, origin } })
+  })
+  await context.route(`${origin}/embed/runs/${runId}/nodes/solo/chat`, async route => {
+    await route.fulfill({ response: await route.fetch({ url: origin + '/live-entry-chat.html' }) })
+  })
+  await context.route(origin + '/embed-api/session', route => {
+    expect(route.request().postDataJSON()).toEqual({ ticket })
+    return route.fulfill({ json: { ...binding, token } })
+  })
+  await context.route(api + '**', route => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${token}`)
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/messages')) return route.fulfill({ json: [
+      { id: 'request', sessionId, role: 'user', content: 'Plan a workflow feature.', createdAt: now },
+    ] })
+    if (path.endsWith('/model-catalog')) return route.fulfill({ json: catalog })
+    if (path.endsWith('/turns')) return route.fulfill({ json: { waiting: 1 } })
+    return route.fulfill({ json: session })
+  })
+  await context.routeWebSocket(`**/embed-api/solo/${runId}/chat*`, ws => {
+    ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] }))
+  })
+
+  await page.setViewportSize({ width: 1440, height: 950 })
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
+  await page.getByTestId('conversation-resource-toggle').click()
+  await page.getByTestId('react-artifact-card-app').click()
+  await expect(page.getByTestId('app-preview-share')).toHaveCount(0)
+  const opened = page.waitForEvent('popup')
+  await page.getByTestId('app-preview-direct-open').click()
+  const app = await opened
+  const toolbar = app.locator('grasp-preview-pick')
+  const drawer = toolbar.frameLocator('[data-role="drawer"] iframe')
+  await expect(drawer.getByTestId('solo-transcript')).toContainText('Plan a workflow feature.')
+  await drawer.getByTestId('solo-input').fill('Shorten the heading')
+  await drawer.getByTestId('solo-plus').click()
+  await drawer.getByTestId('solo-plus-pick').click()
+  await expect(toolbar.locator('[data-role="drawer"]')).toBeHidden()
+  await app.getByRole('heading', { name: 'Product update' }).click()
+  await expect(drawer.getByTestId('solo-preview-pick')).toContainText('#headline')
+  await app.screenshot({ path: testInfo.outputPath('workflow-drawer-pick.png') })
+  await expect(drawer.getByTestId('solo-send')).toBeEnabled()
+  const submitted = app.waitForResponse(api + '/turns')
+  await drawer.getByTestId('solo-send').click()
+  const response = await submitted
+  expect(response.ok()).toBe(true)
+  expect(response.request().method()).toBe('POST')
+  expect(response.request().postDataJSON()).toMatchObject({
+    text: 'Shorten the heading', annotations: [expect.objectContaining({ selector: '#headline' })],
+  })
+  expect(publicRequests).toEqual([])
 })

@@ -17,6 +17,7 @@ function buildRun(status: string) {
     id: RUN_ID,
     workflowId: WF_ID,
     workflowName: '删除验收工作流',
+    workflowSession: { id: 'session-delete', canWrite: true },
     workflowVersion: 1,
     status,
     trigger: 'manual',

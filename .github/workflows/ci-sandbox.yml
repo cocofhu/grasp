@@ -126,9 +126,9 @@ jobs:
           test -x out/x/bin/preview-inject
           test -f out/x/share/backend/web/index.html
           for s in startup preview-inject vnc-preview services claude-env; do test -x "out/x/scripts/$s.sh"; done
-          cmp web/public/live-overlay.js sandbox-gateway/sandbox/internal/previewinject/live-overlay.js
+          cmp web/public/preview-pick.js sandbox-gateway/sandbox/internal/previewinject/preview-pick.js
           python3 -c 'import sys; sys.exit(open(sys.argv[1],"rb").read() not in open(sys.argv[2],"rb").read())' \
-            web/public/live-overlay.js out/x/bin/preview-inject
+            web/public/preview-pick.js out/x/bin/preview-inject
       - uses: actions/upload-artifact@v7
         with:
           name: sandbox-runtime

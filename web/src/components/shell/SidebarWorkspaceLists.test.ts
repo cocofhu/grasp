@@ -83,7 +83,7 @@ describe('sidebar workspace lists without a workflow directory', () => {
     expect(rows[0].text()).toBe('运行 0')
     expect(rows[19].attributes('data-run-id')).toBe('r19')
     expect(wrapper.find('[data-run-id="r20"]').exists()).toBe(false)
-    expect(rows[0].attributes('href')).toBe('/runs/r0')
+    expect(rows[0].attributes('href')).toBe('/runs/r0/live')
     expect(rows[0].classes()).toContain('is-active')
     expect(rows[0].attributes('aria-current')).toBe('page')
     expect(rows[0].find('[data-icon="history"]').exists()).toBe(false)

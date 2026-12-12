@@ -1,8 +1,6 @@
-import type { InboxItem } from '../../shared/types'
 import { req, rootWsUrl } from '../httpCore'
 import type {
   HealthResponse,
-  PaginatedResponse,
   PlatformStatusMetrics,
 } from '../apiTypes'
 import type { components } from '../generated/openapi'
@@ -18,23 +16,6 @@ export const settingsClient = {
   /** Sound of that desktop: raw PCM frames (see lib/shared/desktopAudio). */
   sandboxAudioWsUrl: (sandboxId: number) =>
     rootWsUrl(`/sandbox-audio/${sandboxId}/ws`),
-  listGates: (params?: {
-    page?: number
-    pageSize?: number
-    wf?: string
-    tag?: string
-    signal?: AbortSignal
-  }) => {
-    const qs = new URLSearchParams()
-    if (params?.page != null) qs.set('page', String(params.page))
-    if (params?.pageSize != null) qs.set('pageSize', String(params.pageSize))
-    if (params?.wf) qs.set('wf', params.wf)
-    if (params?.tag) qs.set('tag', params.tag)
-    const q = qs.toString()
-    const path = q ? `/pending-nodes?${q}` : '/pending-nodes'
-    const init = params?.signal ? { signal: params.signal } : undefined
-    return req<PaginatedResponse<InboxItem>>(path, init)
-  },
   platformStatus: (params?: { timezone?: string; utcOffsetMinutes?: number }) => {
     const q = new URLSearchParams()
     if (params?.timezone) q.set('timezone', params.timezone)

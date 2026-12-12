@@ -15,12 +15,6 @@
       "[附件]"
     ]
   },
-  "components/run/LiveVariantCard.vue": {
-    "reason": "Recognizes the server's page-scope Live summary in either Agent language.",
-    "literals": [
-      "页面候选"
-    ]
-  },
   "components/run/PlanView.vue": {
     "reason": "Recognizes the Chinese not-applicable value Agents write in plans, beside N/A.",
     "literals": [
@@ -59,26 +53,6 @@
       "腾讯混元 / TokenHub"
     ]
   },
-  "lib/inbox/clarifyEmptyFail.ts": {
-    "reason": "Recognizes clarify failure banners in transcripts saved before replies carried failureKind, in both languages.",
-    "literals": [
-      "/^\\((澄清回复失败|澄清会话已失效|复审修改失败|Clarification reply failed|Clarification session expired|Review edit failed):([\\s\\S]*)\\)$/"
-    ]
-  },
-  "lib/inbox/clarifyReplyText.ts": {
-    "reason": "Prefixes of the Chinese clarify reply protocol the server also recognizes; the English prefixes sit beside them.",
-    "literals": [
-      "回答已跳过",
-      "我的填写:",
-      "我的选择:"
-    ]
-  },
-  "lib/inbox/useGatesInbox.ts": {
-    "reason": "Recognizes failure wording in run trace details written in either run language.",
-    "literals": [
-      "/fail|失败/i"
-    ]
-  },
   "lib/onboarding/onboardingWizard.ts": {
     "reason": "Chinese names of the default workflow and built-in Agents, mirroring the server so existing ones are found again; the English names sit beside them.",
     "literals": [
@@ -106,12 +80,6 @@
     "reason": "The Chinese language option is named in Chinese.",
     "literals": [
       "中文"
-    ]
-  },
-  "liveoverlay/i18n.ts": {
-    "reason": "The Live overlay runs inside the preview page without vue-i18n and carries its own zh-CN and en strings.",
-    "literals": [
-      "*"
     ]
   },
   "views/TokenAnalyticsView.vue": {
