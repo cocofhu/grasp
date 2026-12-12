@@ -141,6 +141,19 @@ func (s *AgentService) ImportZIPReader(archive io.ReaderAt, size int64, targetNa
 	return s.applyAgentExport(export, files, targetName, mode)
 }
 
+// agentZIPEntryName selects the same files for preflight and extraction.
+func agentZIPEntryName(raw, prefix string) (string, bool) {
+	name := strings.TrimPrefix(filepath.ToSlash(raw), "./")
+	if strings.HasSuffix(name, "/") {
+		return "", false
+	}
+	if prefix != "" {
+		return strings.CutPrefix(name, prefix)
+	}
+	// A single-agent import skips entries belonging to a workspace bundle.
+	return name, !strings.HasPrefix(name, "agents/")
+}
+
 // parseZipAgent reads agent.json + workspace files from a ZIP, optionally under prefix.
 // maxFileBytes > 0 enforces a per-file workspace size cap.
 func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int, budget *agentZIPBudget) (agentExportJSON, []AgentFile, error) {
@@ -148,12 +161,14 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int, b
 	if err != nil {
 		return agentExportJSON{}, nil, errZIPInvalid(err)
 	}
-	if budget != nil && len(zr.File) > budget.maxEntries {
-		return agentExportJSON{}, nil, ErrAgentZIPBudget
-	}
 	prefix = strings.TrimPrefix(filepath.ToSlash(prefix), "./")
 	if prefix != "" && !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
+	}
+	if budget != nil {
+		if err := budget.checkDirectory(zr.File, prefix); err != nil {
+			return agentExportJSON{}, nil, err
+		}
 	}
 
 	var export agentExportJSON
@@ -161,18 +176,8 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int, b
 	foundMeta := false
 
 	for _, f := range zr.File {
-		name := filepath.ToSlash(f.Name)
-		name = strings.TrimPrefix(name, "./")
-		if strings.HasSuffix(name, "/") {
-			continue
-		}
-		if prefix != "" {
-			if !strings.HasPrefix(name, prefix) {
-				continue
-			}
-			name = strings.TrimPrefix(name, prefix)
-		} else if strings.HasPrefix(name, "agents/") {
-			// Single-agent ZIP must not be confused with workspace package entries.
+		name, include := agentZIPEntryName(f.Name, prefix)
+		if !include {
 			continue
 		}
 		if name == "agent.json" {

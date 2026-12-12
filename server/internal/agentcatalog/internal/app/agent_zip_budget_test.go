@@ -71,14 +71,35 @@ func TestParseAgentZIPBudgets(t *testing.T) {
 		{name: "entry count", budget: agentZIPBudget{maxEntries: 2, remaining: expanded}, wantErr: ErrAgentZIPBudget},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			before := tc.budget.remaining
 			_, files, err := parseZipAgent(bytes.NewReader(archive.Bytes()), int64(archive.Len()), "", 0, &tc.budget)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("parse error = %v, want %v", err, tc.wantErr)
+			}
+			if tc.wantErr != nil && tc.budget.remaining != before {
+				t.Fatalf("over-budget ZIP consumed %d bytes before rejection", before-tc.budget.remaining)
 			}
 			if tc.wantErr == nil && (tc.budget.remaining != 0 || len(files) != 2) {
 				t.Fatalf("remaining budget = %d, files = %d", tc.budget.remaining, len(files))
 			}
 		})
+	}
+}
+
+func TestAgentZIPDirectoryChecksOnlySelectedContent(t *testing.T) {
+	budget := agentZIPBudget{maxEntries: 3, remaining: maxAgentExpandedBytes}
+	meta := &zip.File{FileHeader: zip.FileHeader{Name: "./agent.json", UncompressedSize64: maxAgentZIPMetadataBytes}}
+	entries := []*zip.File{
+		{FileHeader: zip.FileHeader{Name: "./agents/other/file", UncompressedSize64: maxAgentExpandedBytes}},
+		{FileHeader: zip.FileHeader{Name: "notes.md", UncompressedSize64: 1}},
+		meta,
+	}
+	if err := budget.checkDirectory(entries, ""); err != nil {
+		t.Fatalf("skipped bundle content consumed the single-agent budget: %v", err)
+	}
+	meta.UncompressedSize64++
+	if err := budget.checkDirectory(entries, ""); !errors.Is(err, ErrAgentZIPBudget) {
+		t.Fatalf("oversized trailing metadata: %v", err)
 	}
 }
 

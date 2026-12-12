@@ -26,6 +26,27 @@ type agentZIPBudget struct {
 	remaining  int64
 }
 
+// checkDirectory rejects oversized archives before opening any entry.
+// The reader still enforces the budget against the actual bytes returned.
+func (b agentZIPBudget) checkDirectory(files []*zip.File, prefix string) error {
+	if len(files) > b.maxEntries {
+		return ErrAgentZIPBudget
+	}
+	remaining := uint64(b.remaining)
+	for _, file := range files {
+		name, include := agentZIPEntryName(file.Name, prefix)
+		if !include {
+			continue
+		}
+		size := file.UncompressedSize64
+		if size > remaining || (name == "agent.json" && size > maxAgentZIPMetadataBytes) {
+			return ErrAgentZIPBudget
+		}
+		remaining -= size
+	}
+	return nil
+}
+
 func readAgentZIPFile(file *zip.File, name string, maxFileBytes int, budget *agentZIPBudget) ([]byte, error) {
 	limit := int64(math.MaxInt64 - 1)
 	if maxFileBytes > 0 {
