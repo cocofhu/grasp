@@ -530,7 +530,6 @@ func main() {
 		SharedAgent:     sharedAgentSvc,
 		Dash:            reporting.NewDashboard(db, true),
 		Sbx:             sbxSvc,
-		SandboxGuest:    resident.NewSandboxGuest(sbxSvc),
 		Changes:         changesReader,
 		Plugins:         plugins,
 		Preview:         previewSvc,

@@ -1,6 +1,5 @@
 {
   "caps_clarify_needs_tool": "clarify 交互必须授予 {{.Tool}}",
-  "caps_clarify_review": "clarify 交互本身由人确认结束,不能再开启复审",
   "caps_interaction_invalid": "交互方式 \"{{.Interaction}}\" 无效(可选 auto / clarify)",
   "caps_invalid": "Agent {{.Agent}} {{.Detail}}",
   "caps_missing": "未声明能力",

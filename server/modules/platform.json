@@ -31,7 +31,6 @@
     "internal/logging",
     "internal/mcp/mermaidvalidate",
     "internal/models",
-    "internal/models/nodereg",
     "internal/nodetype",
     "internal/opencodecatalog",
     "internal/plugin",

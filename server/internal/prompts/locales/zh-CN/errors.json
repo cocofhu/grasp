@@ -2,7 +2,6 @@
   "agent_model_configuration_invalid": "该 Agent 没有可用的模型组，请在 Agent Studio 中选择模型组",
   "bindings_stale_model": "模型或凭据已变更或尚未同步，请重新打开沙箱",
   "bindings_stale_repo": "仓库凭据已变更或尚未同步，请重新打开沙箱",
-  "node_agent_deleted": "节点「{{.Node}}」的 Agent「{{.Agent}}」不可用：已删除",
   "sandbox_bridge_not_ready": "沙箱已启动但会话服务尚未就绪：{{.Detail}}",
   "sandbox_destroy_busy": "沙箱正在执行任务，无法销毁",
   "sandbox_limit": "已达到沙箱总上限（{{.Max}}），请等待空闲沙箱回收或停止不用的环境",

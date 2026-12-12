@@ -183,7 +183,6 @@ func newHarness(t *testing.T) *harness {
 		SharedAgent:     sharedAgent,
 		Dash:            reporting.NewDashboard(db, true),
 		Sbx:             sbx,
-		SandboxGuest:    resident.NewSandboxGuest(sbx),
 		Eng:             eng,
 		MCP:             host,
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {

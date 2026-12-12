@@ -10,7 +10,6 @@
   "deps": [
     "agentcatalog",
     "artifact",
-    "chatcmd",
     "mcp",
     "modelconfig",
     "run",

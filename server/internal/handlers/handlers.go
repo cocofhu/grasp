@@ -22,7 +22,6 @@ import (
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
-	"github.com/cocofhu/grasp/internal/sandboxops"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
@@ -46,7 +45,6 @@ type Handlers struct {
 	SharedAgent         agentapi.SharedSettings
 	Dash                reportinghttp.Dashboard
 	Sbx                 ports.Sandbox
-	SandboxGuest        sandboxops.GuestChat
 	Changes             changesapi.Reader
 	Plugins             *plugin.Host // the router serves the routes the selected plugins register
 	Eng                 ports.Engine

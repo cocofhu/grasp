@@ -1,14 +1,5 @@
 {
-  "annotation_hard_scope": "Change only the marked areas; ask before going beyond them",
   "confirm_and_continue": "Confirm & continue",
-  "page_session": "Page session_id for this turn: {{.ID}} (pass it unchanged to page_* tools; do not write it into files or replies)\n\n{{.Prompt}}",
-  "preview_issue_images": "({{.N}} screenshots attached)",
-  "preview_issue_selected": "[selected: {{.Selector}}] ",
-  "review_opening": "{{.Body}}\n\n---\nPlease review the products above: annotate fields/elements and say what to change, and I will edit them in place in the same sandbox; when everything is right, click \"Confirm & continue\" to end the review.",
-  "review_page_ready": "The visual page {{.Page}} is generated. Pick and annotate the elements to adjust in the preview, or describe the changes directly.",
-  "review_preview_hint": "If a preview service is running, pick and annotate the problem elements in the preview, or say in the conversation what to change.",
-  "review_products_ready": "This node's products are generated.",
-  "review_waiting": "Waiting for human review (ReAct)…",
   "session_agent_failed": "The Agent reported that the step failed.",
   "session_auto": "Complete this workflow step in the current workspace. Write the required products, then call node_complete with the result and a handoff for the next step.",
   "session_cleanup": "The previous session is still closing. Try again once it has closed.",
@@ -21,13 +12,5 @@
   "session_queue_full": "The message queue is full. Wait for a message to finish before sending another.",
   "session_resume_agent": "Resume this step from the current workspace. Check which work and external actions already succeeded before repeating any action. For delivery, find and reuse the pull request for the current branch if it already exists. Save the required products and call node_complete.",
   "session_rollback": "The workflow returned to the previous step. {{.Detail}}",
-  "session_visit_changed": "The workflow has changed steps. Refresh to continue on the current step.",
-  "verdict_failed": "Checks failed: {{.Reason}}",
-  "verdict_failed_appendix": "\n\n---\n**Checks failed**: {{.Reason}}",
-  "verdict_passed": "all checks passed",
-  "visitor_history": "## Earlier conversation on this node (excerpt)",
-  "visitor_intro": "# Visitor conversation\nYou are talking one-on-one with a visitor who opened a temporary approval link. Every other visitor has a separate conversation you cannot see; the workspace and artifacts are shared with this node, so you can revise them as the visitor asks. The visitor confirms or rejects on the page; do not end the conversation yourself.\n",
-  "visitor_own": "## Your earlier conversation with this visitor",
-  "visitor_product": "## Current artifacts",
-  "visitor_task": "## Node task"
+  "session_visit_changed": "The workflow has changed steps. Refresh to continue on the current step."
 }

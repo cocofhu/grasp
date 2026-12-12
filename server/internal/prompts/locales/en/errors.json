@@ -2,7 +2,6 @@
   "agent_model_configuration_invalid": "This Agent has no usable model group. Choose one in Agent Studio.",
   "bindings_stale_model": "The model or credential changed or has not synced yet. Reopen the sandbox.",
   "bindings_stale_repo": "A repository credential changed or has not synced yet. Reopen the sandbox.",
-  "node_agent_deleted": "Agent \"{{.Agent}}\" of node \"{{.Node}}\" is unavailable: it was deleted.",
   "sandbox_bridge_not_ready": "The sandbox started but its session service is not ready yet: {{.Detail}}",
   "sandbox_destroy_busy": "The sandbox is running a task and cannot be destroyed.",
   "sandbox_limit": "The sandbox limit ({{.Max}}) is reached. Wait for idle sandboxes to be reclaimed or stop an unused environment.",

@@ -23,13 +23,12 @@ Agent Studio 的版本历史只记录 `workspace/`。向导切换语言时会更
 
 ```sh
 go test ./internal/prompts -run '^TestTranslationsTrackChineseSource$' -update
-go test ./internal/runtime -run '^TestRuntimePromptsMatchGolden$' -update
 go test ./internal/soloflow/session -run '^TestSoloContextTextMatchesGolden$' -update
 go test ./internal/mcp -run '^TestHistoryToolsMatchGolden$' -update
 go test ./internal/mcp -run '^TestToolSchemasMatchGolden$' -update-tools
 ```
 
-快照在各包的 `testdata/prompts`、`testdata/solo_context`、`testdata/history_tools`、`testdata/tool_schemas`，中英文分别存放。去掉更新标志再运行即可校验。工具 schema 的测试还会比较两种语言的字段结构。
+快照在各包的 `testdata/solo_context`、`testdata/history_tools`、`testdata/tool_schemas`，中英文分别存放。去掉更新标志再运行即可校验。工具 schema 的测试还会比较两种语言的字段结构。
 
 ## 错误码、日志和存储
 

@@ -5,7 +5,6 @@
   "paths": [
     "internal/preview",
     "internal/preview/api",
-    "internal/preview/internal/fixture",
     "internal/preview/internal/store",
     "internal/preview/schema"
   ],

@@ -1,8 +1,0 @@
-P
-
-## Completion contract (mandatory)
-Before ending this node you **must** call `node_complete` to mark the result: `status` is `success` or `failed`; `summary` / `error` / `outputs` / `checks` are optional. `failed` only means this node could not do its work (an environment, tool or dependency failure). Failing tests, review rejections and the like are verdicts: write the verdict product and still mark `success`, and the platform takes the fail outlet from it. Call it after writing the products (`set_*` / `write_artifact`). A node that is not marked is judged failed. The platform runs its default checks (products, gates and so on) first and only then possibly a business RPC check. If you need to start a long-running service (a web app, the app under test and so on), put it in its own session with `setsid`/`nohup` and redirect its logs; never hold the Agent turn with a foreground or undetached command, and do not kill these processes to wrap up.
-
-
-## Time limits
-- 7 minutes in a row without any output, CPU or disk activity counts as stuck and is terminated; do not run foreground commands that can wait forever (watch / serve / waiting for input), and give long commands a timeout or run them in the background.
