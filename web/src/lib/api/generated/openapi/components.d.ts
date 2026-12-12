@@ -3817,6 +3817,15 @@ export interface components {
                 "application/json": components["schemas"]["ArtifactError"];
             };
         };
+        /** @description The feedback run does not exist (run_not_found). */
+        PreviewFeedbackRunMissing: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
         /** @description Could not read attachments or persist the requested feedback change. */
         PreviewFeedbackWriteFailed: {
             headers: {

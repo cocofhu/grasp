@@ -20,6 +20,7 @@
     "agent_rename_rollback_failed": "Agent 重命名失败，且无法回滚。",
     "agent_service_unavailable": "Agent 服务暂不可用。",
     "agent_target_name_required": "请输入导入后的 Agent 名称。",
+    "agent_zip_budget_exceeded": "Agent ZIP 超过导入限制（压缩后 64 MiB、解包后 128 MiB、元数据 2 MiB 或 4,096 个条目）。",
     "alias_taken": "这一类里已经有别名「{alias}」，请使用其他名称。",
     "already_done": "会话已结束",
     "annotation_field_required": "annotations[{index}].{field} 不能为空",

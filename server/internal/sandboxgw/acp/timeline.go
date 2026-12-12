@@ -63,9 +63,10 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 		return
 	}
 	var ev struct {
-		Text      string   `json:"text"`
-		FileNames []string `json:"fileNames"`
-		ImageURLs []string `json:"imageURLs"`
+		Text        string               `json:"text"`
+		FileNames   []string             `json:"fileNames"`
+		ImageURLs   []string             `json:"imageURLs"`
+		Attachments []models.PromptImage `json:"steerAttachments"`
 	}
 	if json.Unmarshal(data, &ev) != nil {
 		return
@@ -73,6 +74,7 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 	if text := models.SteerText(r.language, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
 		r.Timeline = append(r.Timeline, ChatStep{Kind: models.AcpPartSteer, Text: text, ImageURLs: append([]string(nil), ev.ImageURLs...)})
 		r.Steers = append(r.Steers, text)
+		r.SteerItems = append(r.SteerItems, models.SteerItem{Text: ev.Text, Attachments: steerImageMetadata(ev.Attachments)})
 		r.paragraph = true
 	}
 }
