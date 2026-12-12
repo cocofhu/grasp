@@ -27,6 +27,11 @@ func NewWorkflowTurns(db *gorm.DB) *WorkflowTurns {
 	return &WorkflowTurns{db: database.NewHandle(db)}
 }
 
+// DeleteForRuns removes the run-scoped receipts inside the caller's transaction.
+func (s *WorkflowTurns) DeleteForRuns(ctx context.Context, runIDs []string) error {
+	return s.db.For(ctx).Where("run_id IN ?", runIDs).Delete(&models.WorkflowTurn{}).Error
+}
+
 // Accept stores the request before the session's pump can see it. A duplicate
 // request keeps the original input and its place in the queue.
 func (s *WorkflowTurns) Accept(ctx context.Context, receipt WorkflowReceipt) (bool, error) {

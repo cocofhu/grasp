@@ -43,6 +43,14 @@ func workflowSessionLink(load func(string) (string, string, error), getRun func(
 	}
 }
 
+func (s workflowSessions) ValidateInput(agent string, in engineapi.Turn) error {
+	return s.solo.ValidateWorkflowInput(agent, soloapi.WorkflowInput(in))
+}
+
+func (s workflowSession) SubmittedID(ctx context.Context, requestID string) (string, error) {
+	return s.solo.SubmittedWorkflowID(ctx, s.id, s.runID, requestID)
+}
+
 func (s workflowSessions) Open(ctx context.Context, in engineapi.SessionSpec) (engineapi.Session, error) {
 	id, err := s.solo.OpenWorkflow(ctx, soloapi.WorkflowOpen(in))
 	if err != nil {
@@ -91,6 +99,7 @@ func (s workflowSession) Result(ctx context.Context, turnID string) (*engineapi.
 	if !row.Status.Terminal() {
 		return result, nil
 	}
+	result.SettledAt = row.UpdatedAt
 	revisions, err := s.artifacts.WorkflowRevisions(ctx, row.RunID, row.ID)
 	if err != nil {
 		return nil, err

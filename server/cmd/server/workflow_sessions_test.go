@@ -58,6 +58,14 @@ func TestWorkflowSessionResultQueriesExactArtifactVersions(t *testing.T) {
 	}
 	for i, id := range []string{"first-review", "second-review"} {
 		assertReviewResult(t, session, runID, id, i+1, 2-i)
+		receipt, err := turns.Find(ctx, sessionID, id)
+		if err != nil || receipt == nil || receipt.UpdatedAt.IsZero() {
+			t.Fatalf("missing persisted timestamp: %v", err)
+		}
+		result, err := session.Result(ctx, id)
+		if err != nil || result == nil || !result.SettledAt.Equal(receipt.UpdatedAt) {
+			t.Fatalf("lost terminal timestamp: %v", err)
+		}
 	}
 	if _, err := writer.Save(ctx, runID, "review", "test_result.json", "json", "{}"); err == nil {
 		t.Fatal("a later write without an active receipt was accepted")

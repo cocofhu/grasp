@@ -1,6 +1,8 @@
 {
   "confirm_and_continue": "确认并流转",
   "session_agent_failed": "Agent 报告此步骤失败。",
+  "session_step": "执行当前工作流步骤。",
+  "session_invalid_input": "这条消息未能发送。请检查命令和附件后重新发送。",
   "session_auto": "在当前工作区完成此步骤。写入必需产物，然后调用 node_complete，报告结果和给下一步的交接摘要。",
   "session_cleanup": "上一次会话仍在关闭，请在关闭后重试。",
   "session_confirm": "用户已选择确认并流转。根据这段对话和现有产物完成此步骤，补齐必需产物，并在本轮调用 node_complete。无需继续提问。",

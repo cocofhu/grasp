@@ -21,6 +21,7 @@ type WorkflowOpen struct {
 type WorkflowInput struct {
 	RunID, NodeID, RequestID string
 	Instruction              string
+	InstructionImages        []conversationwire.Image
 	AllowCompletion          bool
 	Capabilities             *agentcapabilities.AgentCapabilities
 	Language                 lang.Tag

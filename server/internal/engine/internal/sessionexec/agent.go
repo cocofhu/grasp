@@ -33,14 +33,8 @@ func (e Engine) stepAgent(ctx context.Context, run models.Run, visit models.Stat
 			return true, nil
 		})
 	}
-	if expired(visit, node, time.Now()) {
-		if err := session.Cancel(ctx); err != nil {
-			return true, err
-		}
-		return false, e.withVisit(ctx, run, visit, func(r *models.Run, v *models.StateRun) (bool, error) {
-			advance(r, v, node, "", prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowDeadline, nil), false)
-			return true, nil
-		})
+	if limit := deadline(visit, node); !limit.IsZero() && !time.Now().Before(limit) {
+		return e.atDeadline(ctx, run, visit, node, session)
 	}
 	if !run.SessionFlow.AgentReady {
 		if err := session.UseAgent(ctx, models.AgentProfile(node.Config)); err != nil {
@@ -128,15 +122,12 @@ func (e Engine) beginAgent(ctx context.Context, run models.Run, visit models.Sta
 		if err != nil {
 			return err
 		}
-		kind := models.RunSessionTurnAutomatic
 		if node.Caps.Clarify() {
-			kind = models.RunSessionTurnOpening
+			first = initialTurn(visit.ID, models.RunSessionTurnOpening, *run.FirstMessage)
+		} else {
+			first = initialTurn(visit.ID, models.RunSessionTurnAutomatic, stepMessage(node))
 		}
-		first = initialTurn(visit.ID, kind, input)
-		if kind == models.RunSessionTurnOpening {
-			first.Instruction = input.Text
-			first.Input = run.FirstMessage
-		}
+		first.Instruction, first.InstructionImages = input.Text, input.Images
 	}
 	return e.withVisit(ctx, run, visit, func(r *models.Run, v *models.StateRun) (bool, error) {
 		if r.SessionFlow.AgentReady {
@@ -153,6 +144,10 @@ func (e Engine) beginAgent(ctx context.Context, run models.Run, visit models.Sta
 		}
 		return true, nil
 	})
+}
+
+func stepMessage(node *models.Node) models.CompositeText {
+	return models.CompositeText{Text: prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowStep, nil)}
 }
 
 func initialTurn(visitID uint, kind models.RunSessionTurnKind, input models.CompositeText) *models.RunSessionTurn {
@@ -178,22 +173,35 @@ func (e Engine) submit(ctx context.Context, run models.Run, visit models.StateRu
 	if queued.Input == nil {
 		return fmt.Errorf("workflow request %q has no input", queued.RequestID)
 	}
+	// Older outboxes held the full interpolated prompt in their first automatic message.
+	if queued.Kind == models.RunSessionTurnAutomatic && queued.Instruction == "" && queued.RequestID == run.SessionFlow.Turns[0].RequestID {
+		queued.Instruction, queued.InstructionImages = queued.Input.Text, queued.Input.Images
+		visible := stepMessage(node)
+		queued.Input = &visible
+	}
 	id, err := session.Submit(ctx, api.Turn{
 		RunID: run.ID, NodeID: visit.NodeID, StateRunID: visit.ID, RequestID: queued.RequestID,
-		Message: *queued.Input, Instruction: queued.Instruction, Annotations: queued.Annotations,
+		Message: *queued.Input, Instruction: queued.Instruction, InstructionImages: queued.InstructionImages, Annotations: queued.Annotations,
 		Capabilities: node.Caps, Language: node.EffectiveLanguage(),
 		AllowCompletion: queued.Kind == models.RunSessionTurnConfirm || queued.Kind == models.RunSessionTurnAutomatic,
 	})
 	if err != nil {
+		if invalidInput(err) {
+			return e.rejectInput(ctx, run, visit, node, queued)
+		}
 		return err
 	}
+	return e.acknowledge(ctx, run, visit, queued.RequestID, id)
+}
+
+func (e Engine) acknowledge(ctx context.Context, run models.Run, visit models.StateRun, requestID, id string) error {
 	return e.withVisit(ctx, run, visit, func(r *models.Run, _ *models.StateRun) (bool, error) {
-		turn := findTurn(r.SessionFlow, queued.RequestID)
+		turn := findTurn(r.SessionFlow, requestID)
 		if turn == nil || turn.TurnID != "" {
 			return false, nil
 		}
 		turn.TurnID = id
-		turn.Input, turn.Annotations, turn.Instruction = nil, nil, ""
+		clearInput(turn)
 		if turn.Kind == models.RunSessionTurnOpening {
 			now := time.Now()
 			r.FirstMessageDeliveredAt = &now
@@ -223,13 +231,4 @@ func (e Engine) park(ctx context.Context, run models.Run, visit models.StateRun)
 		trace(r, models.TraceEntry{NodeID: v.NodeID, Event: models.TraceEventPause, Iteration: v.Iteration}, now)
 		return true, nil
 	})
-}
-
-func expired(visit models.StateRun, node *models.Node, now time.Time) bool {
-	minutes, _ := node.Config["timeout"].(float64)
-	if value, ok := node.Config["timeout"].(int); ok {
-		minutes = float64(value)
-	}
-	return !node.Caps.Clarify() && minutes > 0 && visit.StartedAt != nil &&
-		now.Sub(*visit.StartedAt).Minutes() >= minutes
 }

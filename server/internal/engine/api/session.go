@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -25,6 +26,7 @@ type SessionSpec struct {
 type Turn struct {
 	RunID, NodeID, RequestID string
 	Instruction              string
+	InstructionImages        []conversationwire.Image
 	AllowCompletion          bool
 	Capabilities             *agentcapabilities.AgentCapabilities
 	Language                 lang.Tag
@@ -51,6 +53,8 @@ type TurnReply struct {
 }
 
 type TurnResult struct {
+	// SettledAt is the persisted terminal transition, independent of when the engine polled.
+	SettledAt  time.Time
 	Scope      TurnScope
 	Status     string
 	Reply      *TurnReply
@@ -68,6 +72,7 @@ var ErrSessionCapacity = errors.New("workflow session capacity unavailable")
 // Sessions is implemented by the session layer and bound at the server entry
 // point. Open is idempotent by run, including across server restarts.
 type Sessions interface {
+	ValidateInput(agent string, input Turn) error
 	Open(context.Context, SessionSpec) (Session, error)
 	Get(ctx context.Context, id string) (Session, error)
 }
@@ -82,6 +87,11 @@ type Session interface {
 	Events(ctx context.Context, after int) (<-chan Event, func(), error)
 	Cancel(context.Context) error
 	Close(context.Context) error
+}
+
+// RequestSession resolves a lost submission acknowledgement without sending new work.
+type RequestSession interface {
+	SubmittedID(ctx context.Context, requestID string) (string, error)
 }
 
 type ReopenableSession interface {

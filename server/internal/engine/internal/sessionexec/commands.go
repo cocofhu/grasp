@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -33,22 +34,33 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 	if node == nil || !node.Caps.Clarify() {
 		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
-	var instruction string
-	if len(before.SessionFlow.Turns) == 0 {
-		prompt, err := e.Prepare(before, node)
+	if reply.ClientID != "" && !reply.Confirm && findTurn(before.SessionFlow, replyID(visit.ID, reply.ClientID)) != nil {
+		return nil
+	}
+	if e.Sessions != nil {
+		if err := e.Sessions.ValidateInput(models.AgentProfile(node.Config), api.Turn{Message: reply.Input, Annotations: reply.Annotations}); err != nil {
+			return err
+		}
+	}
+	var prompt models.CompositeText
+	if needsInstruction(before.SessionFlow.Turns) {
+		prompt, err = e.Prepare(before, node)
 		if err != nil {
 			return err
 		}
-		instruction = prompt.Text
-	}
-	if reply.Confirm {
-		instruction = prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
 	}
 	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, v *models.StateRun) (bool, error) {
 		if v.ID != visit.ID || !canReply(r, v, node) {
 			return false, prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 		}
-		command := makeReply(v.ID, len(r.SessionFlow.Turns), reply, instruction)
+		// A concurrent reply may already have claimed the initial instruction.
+		if !needsInstruction(r.SessionFlow.Turns) {
+			prompt = models.CompositeText{}
+		}
+		command := makeReply(v.ID, len(r.SessionFlow.Turns), reply, prompt)
+		if reply.Confirm {
+			command.Instruction = confirmInstruction(node, command.Instruction)
+		}
 		return enqueueReply(r, v, command)
 	})
 	if err == nil && changed {
@@ -63,7 +75,27 @@ func canReply(run *models.Run, visit *models.StateRun, node *models.Node) bool {
 		node.Caps.Clarify()
 }
 
-func makeReply(visitID uint, index int, reply Reply, instruction string) models.RunSessionTurn {
+func needsInstruction(turns []models.RunSessionTurn) bool {
+	for _, turn := range turns {
+		if turn.Failure == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func confirmInstruction(node *models.Node, instruction string) string {
+	if instruction != "" {
+		instruction += "\n\n"
+	}
+	return instruction + prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
+}
+
+func replyID(visitID uint, key string) string {
+	return fmt.Sprintf("visit-%d-user-%s", visitID, key)
+}
+
+func makeReply(visitID uint, index int, reply Reply, instruction models.CompositeText) models.RunSessionTurn {
 	key := reply.ClientID
 	if key == "" {
 		key = uuid.NewString()
@@ -74,9 +106,9 @@ func makeReply(visitID uint, index int, reply Reply, instruction string) models.
 		kind = models.RunSessionTurnConfirm
 	}
 	return models.RunSessionTurn{
-		RequestID: fmt.Sprintf("visit-%d-user-%s", visitID, key),
+		RequestID: replyID(visitID, key),
 		Kind:      kind, Input: &reply.Input, Annotations: reply.Annotations,
-		Instruction: instruction, Abort: reply.Confirm && reply.Abort,
+		Instruction: instruction.Text, InstructionImages: instruction.Images, Abort: reply.Confirm && reply.Abort,
 	}
 }
 
@@ -100,9 +132,6 @@ func enqueueReply(run *models.Run, visit *models.StateRun, command models.RunSes
 	}
 	if pending >= pendingReplyLimit {
 		return false, prompts.NewError(prompts.SessionFlowQueueFull, nil)
-	}
-	if len(flow.Turns) != 0 && command.Kind == models.RunSessionTurnReply {
-		command.Instruction = ""
 	}
 	flow.Turns = append(flow.Turns, command)
 	if command.Kind == models.RunSessionTurnConfirm {
