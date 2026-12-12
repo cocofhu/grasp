@@ -30,6 +30,7 @@ const (
 	AgentRenameRollbackFailed      Code = "agent_rename_rollback_failed"
 	AgentServiceUnavailable        Code = "agent_service_unavailable"
 	AgentTargetNameRequired        Code = "agent_target_name_required"
+	AgentZIPBudgetExceeded         Code = "agent_zip_budget_exceeded"
 	AliasTaken                     Code = "alias_taken"
 	AlreadyDone                    Code = "already_done"
 	AnnotationFieldRequired        Code = "annotation_field_required"
@@ -545,6 +546,7 @@ var codes = []Code{
 	AgentRenameRollbackFailed,
 	AgentServiceUnavailable,
 	AgentTargetNameRequired,
+	AgentZIPBudgetExceeded,
 	AliasTaken,
 	AlreadyDone,
 	AnnotationFieldRequired,

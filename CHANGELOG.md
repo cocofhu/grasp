@@ -5,6 +5,8 @@ All notable public-release changes are documented here.
 ## Unreleased
 - 审计、MCP 摘要和 Agent 时间线遮蔽更多凭据格式。审计保留 Token 用量和作者字段，中文及 emoji 在摘要边界处完整显示。
 
+- 单 Agent ZIP 导入限制上传和解包资源。超限时返回可翻译的错误，并保留原工作区内容。
+
 - Codex 模型组可选择 GPT-6.3 Astra（`gpt-6.3-astra`），默认推理档位为 `low`，支持常规推理档位和 Fast。配置同一模型的 OpenAI 官方 Responses API 连接也可启用 Fast。此模型需要沙箱内的 Codex CLI 为 0.177.0 或更新版本。使用旧镜像时，请用包含新版 CLI 的镜像创建沙箱。
 - Go 构建与沙箱工具链升级到 1.26.12，服务端、沙箱网关和沙箱运行时更新 `golang.org/x/net` 到 v0.64.0，修复 HTTP 与 MIME 相关安全问题。
 

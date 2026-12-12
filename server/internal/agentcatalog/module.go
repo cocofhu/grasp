@@ -25,6 +25,7 @@ const (
 	OnboardingSoloAgentName       = app.OnboardingSoloAgentName
 	WorkDirName                   = app.WorkDirName
 	WorkspaceAgentsBundleMaxBytes = app.WorkspaceAgentsBundleMaxBytes
+	AgentZIPMaxRequestBytes       = app.AgentZIPMaxRequestBytes
 )
 
 var (
@@ -35,6 +36,7 @@ var (
 	ErrProtectedOnboardingAgent = app.ErrProtectedOnboardingAgent
 	ErrWorkspaceBundleNestedZip = app.ErrWorkspaceBundleNestedZip
 	ErrWorkspaceBundleTooLarge  = app.ErrWorkspaceBundleTooLarge
+	ErrAgentZIPBudget           = app.ErrAgentZIPBudget
 	ErrWorkspaceImportMode      = app.ErrWorkspaceImportMode
 )
 
