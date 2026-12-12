@@ -31,6 +31,17 @@ describe('versioned file previews', () => {
     wrapper.unmount()
   })
 
+  it.each(['notes.md', 'notes.MARKDOWN'])('renders %s as Markdown when a leading comment is detected as HTML', async (name) => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(null, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+      .mockResolvedValueOnce(new Response('<!-- notes -->\n\n# Notes\n\n- First item')))
+    const wrapper = preview({ name, kind: undefined, sizeBytes: undefined })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="html"]').exists()).toBe(false)
+    expect(wrapper.get('.md-body li').text()).toBe('First item')
+    wrapper.unmount()
+  })
+
   it('keeps an unknown binary reference download-only', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(null, { headers: { 'Content-Type': 'application/octet-stream' } }))
     vi.stubGlobal('fetch', fetcher)

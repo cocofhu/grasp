@@ -20,6 +20,25 @@ test('an inline artifact opens its pinned image in a dialog without leaving the 
   await expect(link).toBeFocused()
 })
 
+test.describe('Artifact preview on a narrow touchscreen', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+
+  test('a long filename leaves the close button visible and tappable', async ({ page }) => {
+    const name = 'screenshot_2026-12-12_224815_release_preview_final_v1.png'
+    await page.route('**/api/artifacts/art-long/raw?revision=1', route => route.fulfill({
+      path: fileURLToPath(new URL('../../media/yume-mark.png', import.meta.url)), contentType: 'image/png',
+    }))
+    await page.goto('/reference-drag.html')
+    await page.getByRole('link', { name }).tap()
+    const dialog = page.getByRole('dialog', { name })
+    await expect(dialog).toBeVisible()
+    const close = dialog.getByRole('button', { name: 'Close' })
+    await expect(close).toBeInViewport({ ratio: 1 })
+    await close.tap()
+    await expect(dialog).toHaveCount(0)
+  })
+})
+
 test.describe('Drag a session or an artifact into a composer', () => {
   test('dropped references land in the text and send with the artifact revision', async ({ page }) => {
     await page.goto('/reference-drag.html')

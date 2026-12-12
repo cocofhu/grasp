@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
@@ -26,6 +26,9 @@ const href = computed(() => {
 })
 const external = computed(() => props.reference.kind !== 'solo')
 const previewOpen = ref(false)
+// A reused chip must never switch an open preview to a different file or revision.
+watch(href, () => { previewOpen.value = false })
+
 function previewArtifact(event: MouseEvent) {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   event.preventDefault()
@@ -86,7 +89,10 @@ function onDragStart(e: DragEvent) {
       @mousedown.prevent
       @click.stop.prevent="emit('remove')"
     ><Icon name="close" :size="10" /></button>
-    <AppModal v-if="previewOpen && href" open :title="label" :width="960" close-on-esc trap-focus @close="previewOpen = false">
+    <AppModal v-if="previewOpen && href" open :width="960" close-on-esc trap-focus @close="previewOpen = false">
+      <template #header>
+        <span class="min-w-0 truncate text-[15px] font-semibold text-txt" :title="label">{{ label }}</span>
+      </template>
       <ArtifactFilePreview :file="{ artifactId: reference.target, revision: Number(reference.anchor), name: label }" />
     </AppModal>
   </component>
