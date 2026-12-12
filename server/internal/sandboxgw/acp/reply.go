@@ -42,6 +42,11 @@ func (p *Reply) Steers() []string {
 	return append([]string(nil), p.r.Steers...)
 }
 
+// SteerItems returns the input and attachment metadata in delivery order.
+func (p *Reply) SteerItems() []models.SteerItem {
+	return append([]models.SteerItem(nil), p.r.SteerItems...)
+}
+
 // Tools lists the tool calls in the order they started.
 func (p *Reply) Tools() []ReplyTool {
 	out := make([]ReplyTool, len(p.r.ToolCalls))

@@ -16,6 +16,7 @@ All notable public-release changes are documented here.
 - Solo 的 Agent 自动重建遇到临时故障后，下一次发送会尝试恢复原会话。
 
 - 修复 Solo 沙箱首次启动与断线重连后配置不一致的问题。Solo 现在从一开始就加载平台的 grasp-tool 规则，包括切换模型组或编码工具后用 `get_history` 接续任务的说明，规则中不再提及仅工作流可用的 `node_complete`、`list_run_history` 和 `get_history_detail`。重连时重建的配置目录也会包含共享 Agent 目录中的规则和技能，并保留 CodeBuddy staging 的路由设置。
+- Solo 的 `get_history` 返回回合内补充消息的图片附件引用，模型或编码工具切换后可以继续读取近期图片。
 
 ## 5.1.0 — 2026-12-10
 

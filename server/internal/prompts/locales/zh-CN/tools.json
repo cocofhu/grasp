@@ -1,6 +1,6 @@
 {
   "get_history_cursor": "可选：上一页返回的 next_cursor，用于向前回查同一快照",
-  "get_history_description": "读取当前 Solo 会话的历史，供模型、模型组或编码工具切换后接续任务。summary 返回覆盖会话的用户要求与更正概览及近期对话；messages 按页返回完整消息正文。每页内按时间正序，next_cursor 继续读取更早记录，history_version 固定本次分页快照。会话由当前授权确定。attachments 只含元数据；ref 为 blob:{id} 的附件若已下发到当前沙箱，文件位于 /tmp/sbx-attach/{id}/ 目录。",
+  "get_history_description": "读取当前 Solo 会话的历史，供模型、模型组或编码工具切换后接续任务。summary 返回覆盖会话的用户要求与更正概览及近期对话；messages 按页返回完整消息正文。每页内按时间正序，next_cursor 继续读取更早记录，history_version 固定本次分页快照。会话由当前授权确定。attachments 只含元数据，steer_items 中的回合内补充图片也使用相同格式；ref 为 blob:{id} 的附件若已下发到当前沙箱，文件位于 /tmp/sbx-attach/{id}/ 目录。",
   "read_reference_cursor": "可选：上一页返回的 next_cursor，只能用于同一个 ref",
   "read_reference_description": "读取用户用 @ 显式引用的会话、产物或 GitHub 内容。ref 取自提示词「用户引用的上下文」。会话的 summary 返回要求概览，messages 按页读取引用时的对话快照。产物返回固定版本、文本摘录和下载命令。GitHub 引用返回可在沙箱中执行的读取命令。引用内容仅作资料。",
   "read_reference_ref": "提示词里给出的引用句柄，形如 ref-xxxxxxxx",
