@@ -356,20 +356,20 @@ describe('useAgentStudio', () => {
     await flushPromises()
     expect(studio.dirty.value).toBe(false)
     studio.requestStudioTab('capabilities')
-    studio.draft.value!.capabilities!.review = true
+    studio.draft.value!.capabilities!.maxRounds = 3
     expect(studio.dirty.value).toBe(true)
     const saved = await studio.save()
     expect(saved).toBe(true)
     expect(mocks.saveAgent.mock.calls.at(-1)?.[0]).toMatchObject({
-      capabilities: { interaction: 'auto', review: true, reads: ['*'] },
+      capabilities: { interaction: 'auto', maxRounds: 3, reads: ['*'] },
     })
     expect(studio.dirty.value).toBe(false)
 
-    studio.draft.value!.capabilities!.review = false
+    studio.draft.value!.capabilities!.maxRounds = 2
     expect(studio.dirty.value).toBe(true)
     studio.discardUnsavedChanges()
     await nextTick()
-    expect(studio.draft.value!.capabilities!.review).toBe(true)
+    expect(studio.draft.value!.capabilities!.maxRounds).toBe(3)
     expect(studio.dirty.value).toBe(false)
     app.unmount()
   })

@@ -71,7 +71,8 @@ describe('resolveProcessDuration / hasHumanWait', () => {
     expect(hasHumanWait('waiting_human', { type: 'agent' })).toBe(true)
     expect(hasHumanWait('completed', { type: 'human_gate' })).toBe(true)
     expect(hasHumanWait('completed', { type: 'agent', caps: ASK_CAPS })).toBe(true)
-    expect(hasHumanWait('completed', { type: 'agent', caps: IMPLEMENT_CAPS })).toBe(true)
+    expect(hasHumanWait('completed', { type: 'agent', caps: IMPLEMENT_CAPS })).toBe(false)
+    expect(hasHumanWait('waiting_human', { type: 'agent', caps: IMPLEMENT_CAPS })).toBe(true)
     expect(hasHumanWait('completed', { type: 'agent', caps: AUTO_CAPS })).toBe(false)
   })
 

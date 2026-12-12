@@ -1,7 +1,6 @@
-import type { ClarifyPriorSegment } from '@/components/run/ClarifyChat.vue'
+import type { ClarifyPriorSegment } from '@/components/run/clarifyPrior'
 import type { LlmAnswer, LlmTranscriptItem, LlmTurn } from '@/lib/run/llmTranscript'
-import { isObservableNode, recentCurrentNode } from '@/lib/run/recentRuns'
-import type { AgentPart, ClarifyTurn, Run } from '@/lib/shared/types'
+import type { AgentPart, ClarifyTurn } from '@/lib/shared/types'
 
 interface LlmThreadCurrent {
   nodeId: string
@@ -16,7 +15,6 @@ interface LlmThreadModel {
   currentTurns: ClarifyTurn[]
   current: LlmThreadCurrent | null
   currentNotes: LlmSystemNote[]
-  conversational: boolean
 }
 
 type NodeItem = Extract<LlmTranscriptItem, { type: 'node' }>
@@ -215,25 +213,12 @@ function toSegment(group: ExecGroup): ClarifyPriorSegment {
   }
 }
 
-/**
- * The current node is one the conversation page would put a composer on:
- * clarify / review / takeover, waiting for the person or busy in a manual turn.
- * An auto node being watched is not that.
- */
-function llmNodeConversational(run: Run, nodeId: string, iteration: number): boolean {
-  const current = recentCurrentNode(run)
-  if (!current || current.id !== nodeId) return false
-  if ((current.iteration || 1) !== iteration) return false
-  if (isObservableNode(current)) return false
-  return current.kind === 'clarify' || current.kind === 'review' || current.kind === 'takeover'
-}
-
 /** Earlier nodes fold; the latest execution stays the open conversation. */
-export function llmTranscriptThread(run: Run, items: LlmTranscriptItem[]): LlmThreadModel {
+export function llmTranscriptThread(items: LlmTranscriptItem[]): LlmThreadModel {
   const groups = groupItems(items)
   const last = groups[groups.length - 1]
   const priors = groups.slice(0, -1).map(toSegment)
-  if (!last) return { priors, currentTurns: [], current: null, currentNotes: [], conversational: false }
+  if (!last) return { priors, currentTurns: [], current: null, currentNotes: [] }
   const { turns: currentTurns, notes, llmTurns } = materialize(last)
   const current: LlmThreadCurrent = {
     nodeId: last.node.nodeId,
@@ -247,6 +232,5 @@ export function llmTranscriptThread(run: Run, items: LlmTranscriptItem[]): LlmTh
     currentTurns,
     current,
     currentNotes: notes,
-    conversational: llmNodeConversational(run, current.nodeId, current.iteration),
   }
 }

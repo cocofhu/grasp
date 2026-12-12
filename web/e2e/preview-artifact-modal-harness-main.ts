@@ -114,7 +114,7 @@ async function mountPickBar() {
     const url = String(input)
     if (url.includes('/__grasp/embed-origin')) {
       return new Response(
-        JSON.stringify({ origin: GRASP, runId: 'run-1', nodeId: 'ap1' }),
+        JSON.stringify({ origin: GRASP, runId: 'run-1', nodeId: 'solo', kind: 'solo' }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )
     }
@@ -124,7 +124,7 @@ async function mountPickBar() {
   history.replaceState(
     null,
     '',
-    location.pathname + location.search + '#__grasp_embed&run=run-1&node=ap1&ticket=tk1',
+    location.pathname + location.search + '#__grasp_embed&run=run-1&node=solo&ticket=tk1',
   )
   await new Promise<void>((resolve, reject) => {
     const s = document.createElement('script')

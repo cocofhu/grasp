@@ -59,7 +59,7 @@ function structuredOutputOptions(
   return opts
 }
 
-/** Build selectable output source options for an output / human_gate node. */
+/** Build selectable output source options for an output node. */
 export function buildOutputSourceOptions(
   allNodes: WFNode[],
   edges: WFEdge[],

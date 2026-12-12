@@ -70,21 +70,6 @@ async function mockApis(page: Page, capture: { runRequests: Request[] }) {
       return
     }
 
-    if (method === 'GET' && (path === '/api/pending-nodes' || path.endsWith('/api/pending-nodes'))) {
-      const tag = url.searchParams.get('tag')
-      const items = filterByTags(ALL_RUNS, tag).map((r) => ({
-        runId: r.id,
-        nodeId: 'hg-1',
-        workflowName: r.workflowName,
-        title: r.title,
-        bodyMd: '请审批',
-        actions: [{ id: 'approve', label: '通过' }],
-        requestedAt: r.createdAt,
-        tags: r.tags,
-      }))
-      await route.fulfill({ json: { items, total: items.length } })
-      return
-    }
 
     if (path.endsWith('/api/workflows') || path === '/api/workflows') {
       await route.fulfill({
@@ -220,22 +205,4 @@ test.describe('TagFilter UX acceptance', () => {
     })
   })
 
-  test('node conversation keeps the tag query and loads the inbox', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 })
-    const pendingTags: Array<string | null> = []
-    page.on('request', (req) => {
-      const url = new URL(req.url())
-      if (req.method() === 'GET' && url.pathname === '/api/pending-nodes') {
-        pendingTags.push(url.searchParams.get('tag'))
-      }
-    })
-    await openPage(page, 'page=gates&tag=hotfix')
-    await expect(page.getByTestId('gates-inbox-view')).toBeVisible({ timeout: 20_000 })
-    await expect.poll(() => hashQuery(page).get('tag')).toBe('hotfix')
-    await expect.poll(() => pendingTags.includes('hotfix')).toBe(true)
-    await page.screenshot({
-      path: '/tmp/tag-filter-screenshots/08-node-conversation-tag.png',
-      fullPage: true,
-    })
-  })
 })

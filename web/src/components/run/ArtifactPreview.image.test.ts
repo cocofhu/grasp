@@ -164,19 +164,7 @@ describe('ArtifactPreview image preview UI', () => {
     expect(signals[0].aborted).toBe(true)
   })
 
-  it('aborts a pending shared image read when the preview unmounts', async () => {
-    const signals: AbortSignal[] = []
-    shareMocks.artifactContent.mockImplementation((_token: string, _name: string, signal?: AbortSignal) => {
-      signals.push(signal!)
-      return new Promise(() => {})
-    })
-    const wrapper = mountPreview('share-token')
-    await flushPromises()
-    const latest = signals.at(-1)!
-    expect(latest.aborted).toBe(false)
-    wrapper.unmount()
-    expect(signals.every((signal) => signal.aborted)).toBe(true)
-  })
+
 
   it('aborts the previous image download when switching artifacts', async () => {
     const signals: AbortSignal[] = []

@@ -93,7 +93,7 @@ describe('llmTranscriptThread', () => {
       'trace:pause',
     ])
 
-    const thread = llmTranscriptThread(run, items)
+    const thread = llmTranscriptThread(items)
     const prior = thread.priors[0]!
     expect(prior.notes?.map((note) => `${note.event}:${note.afterTurn}`)).toEqual([
       'pause:1',

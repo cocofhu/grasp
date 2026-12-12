@@ -34,12 +34,6 @@ func newPreviewCSP(scriptURL, origin, framePath, nonce string) previewCSP {
 	if scriptOrigin != "" && u.User == nil && u.Opaque == "" && !strings.HasPrefix(scriptURL, "//") &&
 		strings.HasPrefix(path, "/") && !strings.HasSuffix(path, "/") && !strings.ContainsAny(path, ",;") {
 		csp.scripts = append(csp.scripts, scriptOrigin+path)
-		if path == ScriptPath {
-			csp.scripts = append(csp.scripts, scriptOrigin+PageControlPath, scriptOrigin+LiveOverlayPath)
-		} else if strings.HasSuffix(path, "/preview-pick.js") {
-			dir := strings.TrimSuffix(path, "preview-pick.js")
-			csp.scripts = append(csp.scripts, scriptOrigin+dir+"page-control.js", scriptOrigin+dir+"live-overlay.js")
-		}
 	}
 	return csp
 }

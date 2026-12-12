@@ -1,5 +1,5 @@
 import { NODE_DEFS, nodeColor } from '@/data/nodeRegistry'
-import { isInteractiveNode } from '@/lib/shared/clarifyInteractive'
+import { isClarifyNode } from '@/lib/shared/clarifyInteractive'
 import {
   mergeTokenUsage,
   summarizeMultiRunUsage,
@@ -112,9 +112,9 @@ export function sharePct(durationSec: number, denominatorSec: number): number | 
   return Math.round((durationSec / Math.max(denominatorSec, 1)) * 100)
 }
 
-/** Interactive Agents (clarify / review caps) pause for human input too. */
+/** Count clarification, explicit waits and historical gate visits. */
 export function hasHumanWait(status: NodeRunStatus, node: Pick<WFNode, 'type' | 'caps'>): boolean {
-  return status === 'waiting_human' || HUMAN_WAIT_TYPES.has(node.type) || isInteractiveNode(node)
+  return status === 'waiting_human' || HUMAN_WAIT_TYPES.has(node.type) || isClarifyNode(node)
 }
 
 /**

@@ -577,29 +577,6 @@ export interface Artifact {
   content?: string
 }
 
-/** Why a run's artifacts are read-only right now ('' when editable). */
-export type ArtifactEditReason = '' | 'run_running' | 'run_ended' | 'session_busy'
-
-/** GET /api/runs/:id artifactEdit: whether humans may edit run artifacts now. */
-export interface RunArtifactEditState {
-  editable: boolean
-  reason: ArtifactEditReason
-}
-
-/** PUT /api/runs/:id/artifacts/:name response. changed=false keeps the current revision. */
-export interface RunArtifactSaveResult {
-  id: string
-  name: string
-  kind: Artifact['kind']
-  sizeBytes: number
-  updatedAt: string
-  etag: string
-  nodeId: string
-  content: string
-  revision: number
-  changed: boolean
-}
-
 export type { ArtifactTree, ArtifactTreeWorkflow } from '../api/apiTypes'
 
 export interface ClarifyImage {
@@ -764,98 +741,6 @@ export interface AgentTool {
   durationMs?: number
 }
 
-export interface Gate {
-  runId: string
-  nodeId: string
-  // 该门禁对应节点的第几次执行(1 起);回退重开会递增,用于取上游那次执行的产物。
-  iteration?: number
-  workflowId?: string
-  workflowName: string
-  /** Engine-computed run title (first ask variable); absent when empty. */
-  runTitle?: string
-  title: string
-  bodyMd: string
-  actions: { id: string; label: string; requireForm?: boolean }[]
-  form?: { key: string; label: string; required?: boolean }[]
-  /** Upstream execution bound at gate create (page preferred). Absent when the template has no upstream product. */
-  upstreamNodeId?: string
-  upstreamIteration?: number
-  // The upstream producer node whose still-alive review session a ReAct reject
-  // edits, and whether that session is live. Present only when the backend can
-  // offer the in-place ReAct reject entry (else the UI shows plain approve/reject).
-  reactUpstreamNodeId?: string
-  reactSessionAlive?: boolean
-  requestedAt: string
-  tags?: string[]
-}
-
-/** Leak-free human_gate share-link chip (no plaintext token). */
-export interface GateShareInboxStatus {
-  state: 'none' | 'active' | 'used' | 'revoked' | 'expired' | string
-  ttlTier?: string
-  /** Link-level capability; absent only when no link exists (state none). */
-  permissionPreset?: 'full' | 'react_only'
-  expiresAt?: string
-  remainingSec?: number
-  usedAt?: string
-  revokedAt?: string
-  canCreate?: boolean
-  canManage?: boolean
-  hasPass?: boolean
-  hasFail?: boolean
-}
-
-export interface GateInboxItem extends Gate {
-  type: 'gate'
-  /** Graph node type. Share entry only for human_gate. */
-  nodeType?: string
-  shareLink?: GateShareInboxStatus
-}
-
-/** Generic share-panel target (human_gate or inbox review). */
-export type ShareLinkTarget = {
-  runId: string
-  nodeId: string
-  iteration?: number
-  shareLink?: GateShareInboxStatus
-  kind?: 'human_gate' | 'review' | string
-}
-
-export interface ClarifyInboxItem {
-  type: 'clarify'
-  /**
-   * Badge semantic for list rendering. Channel remains `type: 'clarify'`.
-   * `clarify` = clarify Agent dialogue; `review` = auto Agent post-run review.
-   */
-  kind?: 'clarify' | 'review'
-  /**
-   * `starting` = the node's sandbox is still booting: no transcript yet and no
-   * reply accepted, so the card renders as a loading row.
-   * `replying` = parked at waiting_human and the review/clarify session is busy
-   * (sessionBusy / queue waiting>0). Absent = parked and idle.
-   * starting takes priority over replying.
-   */
-  state?: 'starting' | 'replying'
-  runId: string
-  nodeId: string
-  iteration?: number
-  workflowId?: string
-  workflowName: string
-  /** Engine-computed run title (first ask variable); absent when empty. */
-  runTitle?: string
-  label: string
-  done: boolean
-  requestedAt: string
-  updatedAt: string
-  tags?: string[]
-  /** Present on kind=review only (leak-free chip, no plaintext token). */
-  shareLink?: GateShareInboxStatus
-  /** kind=review raised by a user takeover of an auto node (POST …/takeover). */
-  takeover?: boolean
-}
-
-export type InboxItem = GateInboxItem | ClarifyInboxItem
-
 // FSM 状态轨迹:进入/离开状态、触发的转移、回滚事件
 export interface StateTraceEntry {
   at: string
@@ -899,16 +784,6 @@ export interface RunCurrentNode {
    * ≤280 chars + 「…」). Omitted when empty or not an Agent node.
    */
   task?: string
-}
-
-/** POST /api/runs/:id/nodes/:nodeId/takeover 200 body (idempotent). */
-export interface NodeTakeoverResult {
-  status: 'taken_over' | 'already_manual'
-  runId: string
-  nodeId: string
-  iteration: number
-  mode: 'manual'
-  state: 'stopping' | 'waiting_human'
 }
 
 export interface WorkflowRunSession {
@@ -961,9 +836,6 @@ export interface Run {
   // 每个节点的「全部执行历史」(由旧到新),用于「第 N 次执行」切换与追溯。
   nodeExecutions?: Record<string, NodeRun[]>
   artifacts: Artifact[]
-  /** Detail only: whether run artifacts can be edited by a human now. */
-  artifactEdit?: RunArtifactEditState
-  gate?: Gate
   clarify?: {
     nodeId: string
     iteration?: number
@@ -986,35 +858,6 @@ export interface Run {
   clarifyByNode?: Record<
     string,
     { nodeId: string; iteration?: number; turns: ClarifyTurn[]; done: boolean; previewArtifact?: string; takeover?: boolean; task?: string; firstMessage?: string; currentConfigurationId?: string; currentModelId?: string; currentModelSet?: boolean; reasoningEffort?: string; serviceTier?: string; serviceTiers?: string[]; modelNotice?: string }
-  >
-  /** Server dialogue state per node (same as the WebSocket `dialogue` full frame). */
-  dialogueByNode?: Record<string, unknown>
-  /** Authoritative busy/queue snapshots for refresh-resume (clarify + review). */
-  reviewSessionGeneration?: number
-  reactSessions?: Record<
-    string,
-    {
-      kind?: string
-      sessionGeneration?: number
-      revision?: number
-      waiting?: number
-      busy?: boolean
-      /** Bridge view, same keys as a live queue_state frame. Absent when the bridge has no session. */
-      sandboxBusy?: boolean
-      sandboxDesynced?: boolean
-      sandboxSteerable?: boolean
-      /** A turn runs but the bridge has no session yet: steer capability unknown. */
-      sandboxSteerPending?: boolean
-      sandboxRunningOpId?: string
-      items?: { id?: string; clientMessageId?: string; text?: string }[]
-      activeItem?: {
-        id?: string
-        clientMessageId?: string
-        text?: string
-        images?: ClarifyImage[]
-        annotations?: ReactAnnotation[]
-      }
-    }
   >
   git?: { pushed: boolean; pushedSha?: string; branch?: string; mrUrl?: string } | null
   trace?: StateTraceEntry[]

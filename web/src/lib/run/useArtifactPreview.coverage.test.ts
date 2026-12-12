@@ -143,25 +143,7 @@ describe('useArtifactPreview coverage', () => {
     app.unmount()
   })
 
-  it('uses the public artifact endpoint and ignores abort-style failures', async () => {
-    const { preview, app } = mountPreview({
-      artifact: artifact({ id: 'public', name: 'public.txt', content: undefined }),
-      shareToken: 'share-token',
-    })
-    await flushPromises()
-    expect(mocks.publicArtifactContent).toHaveBeenCalledWith(
-      'share-token',
-      'public.txt',
-      expect.any(AbortSignal),
-    )
-    expect(preview.activeContent.value).toBe('cHVibGlj')
 
-    const aborted = artifact({ id: 'aborted', content: undefined })
-    mocks.publicArtifactContent.mockRejectedValueOnce(new DOMException('aborted', 'AbortError'))
-    await preview.loadContent(aborted, { force: true })
-    expect(preview.contentCache.value.aborted).toBeUndefined()
-    app.unmount()
-  })
 
   it('copies content with success/failure feedback and a re-entry guard', async () => {
     const { preview, app } = mountPreview()
@@ -178,42 +160,7 @@ describe('useArtifactPreview coverage', () => {
     app.unmount()
   })
 
-  it('loads private and public images, retries, and handles decode/download errors', async () => {
-    const { preview, props, app } = mountPreview({
-      artifact: artifact({ id: 'img', name: 'screen.png', kind: 'image', content: undefined }),
-    })
-    await flushPromises()
-    expect(fetch).toHaveBeenCalledWith('/api/artifacts/img/download', {
-      credentials: 'include',
-      signal: expect.any(AbortSignal),
-    })
-    expect(preview.imageSrc.value).toBe('blob:preview')
-    expect(preview.imageDownloadLoading.value).toBe(false)
 
-    ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(new Response('', { status: 500 }))
-    await preview.loadImageDownload(props.artifact!)
-    expect(preview.imageDownloadError.value).toBe(true)
-    preview.retryImageDownload()
-    await flushPromises()
-    expect(fetch).toHaveBeenCalled()
-    await preview.loadImageDownload(props.artifact!)
-    expect(preview.imageSrc.value).toBe('blob:preview')
-    preview.handleImageLoadError()
-    expect(preview.imageSrc.value).toBeNull()
-    expect(preview.imageDownloadError.value).toBe(true)
-    preview.resetImageDownloadState()
-    expect(preview.imageDownloadError.value).toBe(false)
-    app.unmount()
-
-    const pub = mountPreview({
-      artifact: artifact({ id: 'pub-img', name: 'public.png', kind: 'image', content: undefined }),
-      shareToken: 'token',
-    })
-    await flushPromises()
-    expect(mocks.publicArtifactContent).toHaveBeenCalledWith('token', 'public.png', expect.any(AbortSignal))
-    expect(pub.preview.imageSrc.value).toBe('blob:preview')
-    pub.app.unmount()
-  })
 
   it('annotates allowed content and blocks annotations for images or disabled state', async () => {
     const { preview, props, app } = mountPreview()

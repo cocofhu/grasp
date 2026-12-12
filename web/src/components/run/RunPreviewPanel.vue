@@ -7,11 +7,12 @@ import AppPreviewPanel from '@/components/run/AppPreviewPanel.vue'
 defineProps<{
   runId: string
   nodeId: string
+  soloSessionId?: string
 }>()
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col p-4">
-    <AppPreviewPanel :run-id="runId" :node-id="nodeId" fill />
+    <AppPreviewPanel :solo-session-id="soloSessionId" :run-id="runId" :node-id="nodeId" fill />
   </div>
 </template>

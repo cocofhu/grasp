@@ -12,10 +12,11 @@ const nodes = [
   { id: 'agent', type: 'agent', label: '执行', position: { x: 180, y: 0 }, config: {} },
 ]
 
-function buildRun(status: string) {
+function buildRun(status: string, role: 'owner' | 'member' | 'historical' = 'owner') {
   return {
     id: RUN_ID,
     workflowId: WF_ID,
+    workflowSession: role === 'historical' ? undefined : { canWrite: role === 'owner', id: status === 'queued' ? undefined : 'wf-session' },
     workflowName: '取消验收工作流',
     workflowVersion: 1,
     status,
@@ -64,7 +65,7 @@ function buildRun(status: string) {
 async function openRunDetail(
   page: Page,
   status: string,
-  opts?: { onCancel?: () => void; afterCancelStatus?: string; slowCancel?: boolean },
+  opts?: { onCancel?: () => void; afterCancelStatus?: string; slowCancel?: boolean; role?: 'member' | 'historical' },
 ) {
   await page.setViewportSize({ width: 1280, height: 900 })
   let currentStatus = status
@@ -97,11 +98,11 @@ async function openRunDetail(
       return
     }
     if (path === `/api/runs/${RUN_ID}`) {
-      await route.fulfill({ json: buildRun(currentStatus) })
+      await route.fulfill({ json: buildRun(currentStatus, opts?.role) })
       return
     }
     if (path === '/api/runs' || path.startsWith('/api/runs')) {
-      await route.fulfill({ json: { items: [buildRun(currentStatus)], total: 1 } })
+      await route.fulfill({ json: { items: [buildRun(currentStatus, opts?.role)], total: 1 } })
       return
     }
     await route.fulfill({ status: 404, json: { error: 'not mocked' } })
@@ -112,6 +113,14 @@ async function openRunDetail(
 }
 
 test.describe('CancelRun UI acceptance', () => {
+  for (const role of ['member', 'historical'] as const) {
+    test(role + ' cannot cancel a workflow', async ({ page }) => {
+      await openRunDetail(page, 'running', { role })
+      await expect(page.getByText('取消验收工作流').first()).toBeVisible()
+      await expect(page.getByTestId('cancel-run-btn')).toHaveCount(0)
+    })
+  }
+
   test('queued: cancel visible, confirm copy distinguishes stop from delete, success stays on detail', async ({
     page,
   }) => {

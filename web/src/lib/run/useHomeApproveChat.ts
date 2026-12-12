@@ -8,7 +8,6 @@ import { workflowCatalogRevision } from '@/lib/api/workflowCatalogEvents'
 import { useToast } from '@/lib/composables/useToast'
 import { useImageAttachments } from '@/lib/composables/useImageAttachments'
 import {
-  clarifyFirstNodeId,
   isClarifyFirstWorkflow,
   isPublishedClarifyFirst,
   publishedClarifyFirstAgentName,
@@ -22,8 +21,7 @@ import {
   loadHomeComposerDraft,
   saveHomeComposerDraft,
 } from '@/lib/run/homeComposerDraft'
-import { setHomeApproveHandoff } from '@/lib/run/homeApproveHandoff'
-import { nodeConversationPath } from '@/lib/run/nodeConversation'
+import { runLivePath } from '@/lib/run/recentRuns'
 import { runTitleFromDraft } from '@/lib/run/runTitle'
 import { missingRequiredAskField, seedAskLaunchFields } from '@/lib/run/useWorkflowAskInputs'
 import type { ClarifyImage, Workflow } from '@/lib/shared/types'
@@ -483,21 +481,6 @@ export function useHomeApproveChat() {
     launchOpen.value = false
   }
 
-  function goGates(runId: string, nodeId?: string) {
-    return router.push({ path: nodeConversationPath(runId, nodeId) })
-  }
-
-  /**
-   * The message travels with startRun and is delivered into the sandbox by the
-   * engine once the approve node parks, so all we do here is hand the optimistic
-   * bubble to the inbox and navigate.
-   */
-  async function afterStart(runId: string, text: string, images: ClarifyImage[], wf: Workflow | null) {
-    const knownNodeId = wf ? clarifyFirstNodeId(wf, agentsByName.value) || '' : ''
-    setHomeApproveHandoff({ runId, nodeId: knownNodeId, text, images })
-    await goGates(runId, knownNodeId || undefined)
-  }
-
   /** References come from the composer's @ tokens; their labels are already in the draft. */
   async function send(references: ReferenceInput[] = []) {
     const wf = selected.value
@@ -549,7 +532,7 @@ export function useHomeApproveChat() {
       attach.clearAttachments()
       clearComposerDraftNow()
       suppressSave = false
-      await afterStart(res.id, text, images, wf)
+      await router.push({ path: runLivePath(res.id) })
     } catch (e: any) {
       const msg = String(e?.message || e)
       if (e?.code === 'run_input_required') {
@@ -564,10 +547,7 @@ export function useHomeApproveChat() {
   }
 
   async function onLaunchStarted(runId: string) {
-    const wf = launchTarget.value || selected.value
     launchOpen.value = false
-    const text = pendingText.value
-    const images = pendingImages.value.map((im) => ({ ...im }))
     sending.value = true
     try {
       // RunLaunch completed startRun — clear composer + draft (plan g2.3).
@@ -576,7 +556,7 @@ export function useHomeApproveChat() {
       attach.clearAttachments()
       clearComposerDraftNow()
       suppressSave = false
-      await afterStart(runId, text, images, wf)
+      await router.push({ path: runLivePath(runId) })
     } finally {
       sending.value = false
     }

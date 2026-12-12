@@ -166,8 +166,6 @@ export interface ProductWrite {
 /** What an Agent may do and must deliver when a workflow node runs it (agent.json `capabilities`). */
 export interface AgentCapabilities {
   interaction: AgentInteraction
-  /** auto only: park for human review after the run. */
-  review?: boolean
   tools?: string[]
   /** Readable artifact names; "*" reads all. */
   reads?: string[]

@@ -14,7 +14,7 @@ vi.mock('@novnc/novnc/lib/rfb.js', () => ({
 
 const apiMocks = vi.hoisted(() => ({
   nodePreview: vi.fn(),
-  embedTicket: vi.fn(),
+  soloEmbedTicket: vi.fn(),
   getRunNodeSandbox: vi.fn(),
 }))
 
@@ -25,7 +25,7 @@ vi.mock('@/lib/api/api', async () => {
     api: {
       ...actual.api,
       nodePreview: apiMocks.nodePreview,
-      embedTicket: apiMocks.embedTicket,
+      soloEmbedTicket: apiMocks.soloEmbedTicket,
       getRunNodeSandbox: apiMocks.getRunNodeSandbox,
     },
   }
@@ -178,7 +178,7 @@ describe('AppPreviewPanel', () => {
         directUrl: 'http://127.0.0.1:18081/',
       },
     })
-    const wrapper = mountPanel()
+    const wrapper = mountPanel({ soloSessionId: 'session-1' })
     await flushPromises()
     const novnc = wrapper.get('[data-testid="novnc-stub"]')
     expect(novnc.attributes('data-target-port')).toBe('18081')
@@ -187,11 +187,11 @@ describe('AppPreviewPanel', () => {
 
     const tab = { opener: {} as unknown, closed: false, location: { href: '' } }
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
-    apiMocks.embedTicket.mockResolvedValue({ ticket: 'tk', runId: 'run-1', nodeId: 'preview-1', expiresAt: '' })
+    apiMocks.soloEmbedTicket.mockResolvedValue({ ticket: 'tk', runId: 'run-1', nodeId: 'preview-1', expiresAt: '' })
     await wrapper.get('[data-testid="app-preview-direct-open"]').trigger('click')
     await flushPromises()
     expect(openSpy).toHaveBeenCalledWith('about:blank', '_blank')
-    expect(apiMocks.embedTicket).toHaveBeenCalledWith('run-1', 'preview-1')
+    expect(apiMocks.soloEmbedTicket).toHaveBeenCalledWith('session-1')
     expect(tab.opener).toBeNull()
     expect(tab.location.href).toBe(`http://127.0.0.1:18081/#__grasp_embed&run=run-1&node=preview-1&ticket=tk&theme=dark&lang=${locale.value}`)
     openSpy.mockRestore()

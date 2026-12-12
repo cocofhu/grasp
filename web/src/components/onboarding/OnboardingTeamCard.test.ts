@@ -31,7 +31,7 @@ function mountCard(templateId: 'clarify' | 'test_review', locale: 'zh-CN' | 'en'
               tools: ['ask_question', 'set_preview'],
               writes: [{ schema: 'plan', required: true }, { schema: 'research' }],
             }
-          : { interaction: 'auto', review: true, writes: [{ schema: 'test_result', required: true }] },
+          : { interaction: 'auto', writes: [{ schema: 'test_result', required: true }] },
       modelConfigurations: [
         {
           id: 'model-review',
@@ -73,7 +73,7 @@ describe('OnboardingTeamCard', () => {
       'A new Solo Agent uses the selected model and wizard language for independent conversations.',
     )
     expect(en.text()).toContain('Test & review')
-    expect(en.text()).toContain('Human review')
+    expect(en.text()).not.toContain('Human review')
     expect(en.text()).toContain('No preview')
     expect(en.text()).toContain('Stage 3')
   })

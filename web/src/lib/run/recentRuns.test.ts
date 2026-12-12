@@ -40,37 +40,37 @@ describe('recentRunMark uses the status primitives', () => {
 
 describe('recentRunTarget goes straight into the chat', () => {
   it('auto node → live stream; waiting/taken-over → inbox chat; finished → read-only conversation', () => {
-    expect(recentRunTarget(run(cur('agent', 'running')))).toEqual({ path: '/runs/r1/live', query: { node: 'n1' } })
-    expect(recentRunTarget(run(cur('takeover', 'waiting_human', 'manual'), 'waiting_human'))).toEqual({ path: '/runs/r1/nodes/n1' })
-    expect(recentRunTarget(run(cur('agent', 'running', 'manual')))).toEqual({ path: '/runs/r1/nodes/n1' })
-    expect(recentRunTarget(run(undefined, 'completed'))).toBe('/runs/r1/live')
+    expect(recentRunTarget(run(cur('agent', 'running')))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(cur('takeover', 'waiting_human', 'manual'), 'waiting_human'))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(cur('agent', 'running', 'manual')))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(undefined, 'completed'))).toEqual({ path: '/runs/r1/live' })
     // Just taken over, auto call still unwinding: keep the stream (the chat opens once it waits).
-    expect(recentRunTarget(run(cur('takeover', 'stopping', 'manual')))).toEqual({ path: '/runs/r1/live', query: { node: 'n1' } })
+    expect(recentRunTarget(run(cur('takeover', 'stopping', 'manual')))).toEqual({ path: '/runs/r1/live' })
     // Chosen but not started: the live conversation, on any width. Not run detail.
-    expect(recentRunTarget(run(cur('agent', 'entering'), 'waiting_human'))).toEqual({ path: '/runs/r1/live', query: { node: 'n1' } })
-    expect(recentRunTarget(run(cur('agent', 'entering'), 'running'))).toEqual({ path: '/runs/r1/live', query: { node: 'n1' } })
+    expect(recentRunTarget(run(cur('agent', 'entering'), 'waiting_human'))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(cur('agent', 'entering'), 'running'))).toEqual({ path: '/runs/r1/live' })
     expect(recentRunMark(run(cur('agent', 'entering'), 'waiting_human'))).toEqual({
       icon: { name: 'breath-dot', toneClass: 'nav-row-type-icon--accent' },
     })
     // A person waiting still opens that node's chat.
-    expect(recentRunTarget(run(cur('clarify', 'waiting_human', 'manual'), 'waiting_human'))).toEqual({ path: '/runs/r1/nodes/n1' })
+    expect(recentRunTarget(run(cur('clarify', 'waiting_human', 'manual'), 'waiting_human'))).toEqual({ path: '/runs/r1/live' })
     // Confirmed automatic, snapshot has no watchable node: still the conversation.
-    expect(recentRunTarget(run(undefined, 'waiting_human'), undefined, { awaitAuto: true })).toBe('/runs/r1/live')
-    expect(recentRunTarget(run(undefined, 'running'), undefined, { awaitAuto: true })).toBe('/runs/r1/live')
+    expect(recentRunTarget(run(undefined, 'waiting_human'))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(undefined, 'running'))).toEqual({ path: '/runs/r1/live' })
     // The same gap outside「自动过程」still opens run detail.
-    expect(recentRunTarget(run(undefined, 'waiting_human'))).toBe('/runs/r1')
+    expect(recentRunTarget(run(undefined, 'waiting_human'))).toEqual({ path: '/runs/r1/live' })
     // Finished runs open their read-only conversation, even with a stale entering node or an auto-row hint.
-    expect(recentRunTarget(run(cur('agent', 'entering'), 'completed'))).toBe('/runs/r1/live')
-    expect(recentRunTarget(run(cur('agent', 'entering'), 'failed'))).toBe('/runs/r1/live')
-    expect(recentRunTarget(run(cur('agent', 'entering'), 'cancelled'))).toBe('/runs/r1/live')
-    expect(recentRunTarget(run(undefined, 'failed'), undefined, { awaitAuto: true })).toBe('/runs/r1/live')
-    expect(recentRunTarget(run(undefined, 'cancelled'), undefined, { awaitAuto: true })).toBe('/runs/r1/live')
+    expect(recentRunTarget(run(cur('agent', 'entering'), 'completed'))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(cur('agent', 'entering'), 'failed'))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(cur('agent', 'entering'), 'cancelled'))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(undefined, 'failed'))).toEqual({ path: '/runs/r1/live' })
+    expect(recentRunTarget(run(undefined, 'cancelled'))).toEqual({ path: '/runs/r1/live' })
   })
   it('marks the row active on its detail, live and chat pages', () => {
     const r = run(undefined)
     expect(recentRunActive(r, { path: '/runs/r1', query: {} })).toBe(true)
     expect(recentRunActive(r, { path: '/runs/r1/live', query: {} })).toBe(true)
-    expect(recentRunActive(r, { path: '/runs/r1/nodes/n1', query: {} })).toBe(true)
+    expect(recentRunActive(r, { path: '/runs/r1/live', query: {} })).toBe(true)
     expect(recentRunActive(r, { path: '/runs/r2/nodes/n1', query: {} })).toBe(false)
   })
 })

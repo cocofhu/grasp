@@ -14,11 +14,8 @@ function read(...parts: string[]) {
 /** Entry + panel shells + orchestration composables (Demo「入口只装配」拆分后的源码图). */
 const viewSrc = read('views/RunDetailView.vue')
 const viewModeSwitcherSrc = read('components/run/RunViewModeSwitcher.vue')
-const gatePanelSrc = read('components/run/RunGatePanel.vue')
 const logPanelSrc = read('components/run/RunLogPanel.vue')
 const sandboxPanelSrc = read('components/run/RunSandboxPanel.vue')
-const reviewPanelSrc = read('components/run/RunReviewPanel.vue')
-const clarifyPanelSrc = read('components/run/RunClarifyPanel.vue')
 const liveLogSrc = read('lib/run/useRunDetailLiveLog.ts')
 const wsSrc = read('lib/run/useRunDetailWs.ts')
 const selectionSrc = read('lib/run/useRunDetailSelection.ts')
@@ -28,11 +25,8 @@ const src = [
   viewSrc,
   viewModeSwitcherSrc,
   detailOrchestrationSrc,
-  gatePanelSrc,
   logPanelSrc,
   sandboxPanelSrc,
-  reviewPanelSrc,
-  clarifyPanelSrc,
   liveLogSrc,
   wsSrc,
   selectionSrc,
@@ -88,21 +82,6 @@ describe('RunDetailView cancel run', () => {
     expect(confirmFn).toContain("toast.success(t('pages.runDetail.cancelSuccess'))")
     expect(confirmFn).toContain('await loadRun(false)')
     expect(confirmFn).not.toContain('router.push')
-  })
-})
-
-describe('RunDetailView GateApproval fill-preview', () => {
-  it('always passes fill-preview=true (desktop content-fit), not isMobile', () => {
-    expect(gatePanelSrc).toMatch(/<GateApproval[\s\S]*?:fill-preview="true"/)
-    expect(src).not.toMatch(/:fill-preview="isMobile"/)
-    expect(src).not.toMatch(/fit-visual-preview/)
-    expect(src).not.toMatch(/fitVisualPreview/)
-  })
-
-  it('passes mobile-fill-remaining for Run-detail visual layout isolation', () => {
-    expect(gatePanelSrc).toMatch(/<GateApproval[\s\S]*?:mobile-fill-remaining="true"/)
-    expect(viewSrc).toMatch(/data-testid="run-detail-right-panel"/)
-    expect(viewSrc).toMatch(/min-h-0 flex-1/)
   })
 })
 
@@ -212,8 +191,7 @@ describe('RunDetailView live-log boot timeout persistence', () => {
     expect(src).toMatch(/pages\.sandboxConsole\.logRefreshing/)
     expect(src).toMatch(/common\.buttons\.cancelling/)
     expect(src).toMatch(/cancellingRun/)
-    expect(src).toMatch(/gateSubmitting/)
-    expect(src).toMatch(/panelSwitching && !\(nodeTab === 'gate' && run\.gate\)/)
+    expect(src).toMatch(/panelSwitching/)
   })
 
   it('maps sandbox-log six states (empty / live / live-empty / archived / error)', () => {
@@ -251,40 +229,7 @@ describe('RunDetailView ACP log rehydrate state machine', () => {
     expect(src).toMatch(/force: !!opts\?\.force/)
   })
 
-  it('keeps session snapshot cache across hard remount and WS does not clear error', () => {
-    expect(src).toMatch(/from '@\/lib\/run\/liveLogSnapshotCache'/)
-    expect(src).toMatch(/from '@\/lib\/run\/applyLiveWsAcpPage'/)
-    expect(src).toMatch(/from '@\/lib\/run\/pendingAcpBuffer'/)
-    expect(src).toMatch(/restoreEventPagesFromCache/)
-    expect(src).toMatch(/clearLiveLogSnapshotsExceptRun/)
-    expect(src).toMatch(/syncEventPageToCache/)
-    expect(src).toMatch(/selMcpCalls/)
-    // Hard remount restores cache after clearing reactive pages.
-    expect(src).toMatch(/clearReactiveRecord\(eventPages\)[\s\S]*restoreEventPagesFromCache\(id\)/)
-    // Empty WS frames must not rewrite timeline / sync empty cache.
-    expect(src).toMatch(/applyLiveWsAcpPage\(eventPages\[m\.nodeId\], wsEvents\)|applyLiveWsAcpPage\(eventPages\[nodeId\], wsEvents\)/)
-    expect(src).toMatch(/if \(mergedPage\)/)
-    // WS merge must not promote rehydrate / clear soft warn.
-    expect(src).toMatch(/WS only merges into the snapshot/)
-    expect(src).not.toMatch(/rehydrateByNode\[m\.nodeId\]\s*=\s*['"]ready['"]/)
-    // Seed-then-live: busy restore seeds dialogue ACP; hard-load buffers when chat gone.
-    expect(src).toMatch(/seedDialogueAcpAfterRestore/)
-    expect(src).toMatch(/applyOrBufferDialogueAcp/)
-    expect(src).toMatch(/pendingDialogueAcp/)
-    expect(src).toMatch(/projectDialogueAfterLoad/)
-    expect(src).toMatch(/deliverOrBufferGateAcp/)
-    // The clarify chat draws the server dialogue; ACP goes only to the gate.
-    expect(src).not.toMatch(/chat\?\.applyAcpEvents/)
-    // Gate apply must honor boolean return (not constant true) — g1.4.
-    expect(src).toMatch(/return gateApprovalRef\.value\.applyAcpEvents\(evs\) !== false/)
-    // Busy seed retry + WS reconnect re-seed (g3/g4).
-    expect(src).toMatch(/runBusySeedRetry/)
-    expect(src).toMatch(/createWsReconnectController/)
-    expect(src).toMatch(/fromReconnect/)
-    expect(src).toMatch(/projectDialogueAfterLoad/)
-  })
 })
-
 
 describe('RunDetailView desktop outer sash layout (all node tabs)', () => {
   it('enables outer sash on desktop for every node tab with bound width', () => {
@@ -327,9 +272,6 @@ describe('RunDetailView desktop outer sash layout (all node tabs)', () => {
   })
 
   it('keys the node conversation by execution and delegates optional products to the shared shell', () => {
-    expect(reviewPanelSrc).toMatch(/:scope-key="`run-review:\$\{run.id\}:\$\{clarify\?\.nodeId \|\| node.id\}:\$\{clarify\?\.iteration \?\? 1\}`"/)
-    expect(reviewPanelSrc).toMatch(/:run-id="run.id"/)
-    expect(reviewPanelSrc).not.toMatch(/sidebar-width|storage-key|card-panes/)
   })
 
   it('does not bind REVIEW_CANVAS_MIN as drag canvas minWidth; canvas may go to 0', () => {
@@ -449,7 +391,6 @@ describe('RunDetailView mobile timeline view contract', () => {
     expect(src).toMatch(/prev !== 'running' && prev !== 'waiting_human'/)
     expect(src).toMatch(/if \(runLoading\.value\) return/)
     expect(src).toMatch(/hasProduct\.value && nodeCompleted\.value\) nodeTab\.value = 'product'/)
-    expect(src).toMatch(/:mobile-fill-remaining="true"/)
   })
 
   it('does not toast on run completed (g5.3)', () => {
@@ -473,50 +414,8 @@ describe('RunDetailView load failure split', () => {
   })
 })
 
-describe('RunDetailView clarify session narrow update (g3.2)', () => {
-  it('skips react/status/trace/artifact_edit/focus loadRun while clarify session busy', () => {
-    expect(src).toMatch(/function isClarifySessionBusy\(/)
-    expect(src).toMatch(/function patchRunChrome\(/)
-    // All four event types share one busy gate — chrome patch, not hard load.
-    expect(src).toMatch(
-      /m\.type === 'trace'[\s\S]*?m\.type === 'status'[\s\S]*?m\.type === 'react'[\s\S]*?m\.type === 'artifact_edit'[\s\S]*?if \(isClarifySessionBusy\(\)/,
-    )
-    expect(src).toMatch(/if \(m\.type === 'artifact_edit'\) refreshArtifactPreview/)
-    expect(src).toMatch(/void patchRunChrome/)
-    expect(src).toMatch(/loadRun\(false, true\)/)
-    expect(wsSrc).toMatch(/createReviewSessionState/)
-    expect(wsSrc).toMatch(/reviewState\.acceptServer\(m\)/)
-    expect(wsSrc).toMatch(/reviewState\.session\(m\.nodeId\)/)
-  })
-})
-
-describe('RunDetailView react artifact stage', () => {
-  it('keeps clarify annotations on the panel and stage annotatable while input is active', () => {
-    expect(viewSrc).toMatch(/v-model:annotations="clarifyAnnotations"/)
-    expect(clarifyPanelSrc).toMatch(/:annotatable="inputActive"/)
-    expect(clarifyPanelSrc).toMatch(/:node-id="nodeId"/)
-    expect(clarifyPanelSrc).toMatch(/:node="graphNode"/)
-    expect(clarifyPanelSrc).toMatch(/annotate-enabled/)
-    expect(clarifyPanelSrc).toMatch(/v-model:annotations="annotations"/)
-    expect(clarifyPanelSrc).toMatch(/ReactArtifactStage/)
-    expect(clarifyPanelSrc).toMatch(/@pick="onRemotePick"/)
-  })
-
-  it('uses the same artifact stage for review, not StructuredProductPanel', () => {
-    expect(reviewPanelSrc).toMatch(/ReactArtifactStage/)
-    expect(reviewPanelSrc).toMatch(/:remote-kind="remoteKind"/)
-    expect(reviewPanelSrc).toMatch(/:run="run"/)
-    expect(reviewPanelSrc).toMatch(/:node-id="node.id"/)
-    expect(reviewPanelSrc).toMatch(/:node="node"/)
-    expect(reviewPanelSrc).not.toMatch(/StructuredProductPanel/)
-    expect(reviewPanelSrc).not.toMatch(/AppPreviewPanel/)
-    expect(gatePanelSrc).toMatch(/GateApproval/)
-  })
-})
-
 describe('RunDetailView entry assembly (g4)', () => {
   it('assembles major panels via Run*Panel shells and useRunDetail* orchestration', () => {
-    expect(viewSrc).toMatch(/RunGatePanel/)
     expect(viewSrc).toMatch(/RunOutputPanel/)
     expect(viewSrc).toMatch(/RunLogPanel/)
     expect(viewSrc).toMatch(/RunSandboxPanel/)
@@ -526,13 +425,12 @@ describe('RunDetailView entry assembly (g4)', () => {
     expect(viewSrc).toMatch(/<AppTabs :tabs="nodeTabs" v-model="nodeTab"/)
   })
 
-  it('keeps Demo main-path nodeTab switching for gate/log/sandbox/output', () => {
+  it('keeps Demo main-path nodeTab switching for log/sandbox/output', () => {
     expect(selectionSrc).toMatch(/nodeTabs/)
     expect(selectionSrc).toMatch(/nodeTab/)
-    expect(viewSrc).toMatch(/nodeTab === 'gate'/)
+    expect(viewSrc).not.toMatch(/nodeTab === 'gate'/)
     expect(viewSrc).toMatch(/nodeTab === 'log'/)
     expect(viewSrc).toMatch(/nodeTab === 'sandbox'/)
     expect(viewSrc).toMatch(/RunOutputPanel/)
-    expect(gatePanelSrc).toMatch(/GateApproval/)
   })
 })

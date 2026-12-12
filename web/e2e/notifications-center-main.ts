@@ -390,12 +390,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       headers: { 'Content-Type': 'application/json' },
     })
   }
-  if (url.includes('/pending-nodes')) {
-    return new Response(
-      JSON.stringify({ items: [], total: 0, page: 1, pageSize: 20, hasMore: false }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
-    )
-  }
   if (path === '/api/workflows/catalog') {
     return new Response(JSON.stringify([]), {
       status: 200,
@@ -475,12 +469,6 @@ async function bootstrap() {
     },
   })
 
-  const GatesPage = defineComponent({
-    setup() {
-      return () => h('div', { 'data-testid': 'shell-main-gates' }, '待审批')
-    },
-  })
-
   const DummyPage = defineComponent({
     setup() {
       return () => h('div', { 'data-testid': 'shell-main-dummy' }, 'ok')
@@ -513,7 +501,6 @@ async function bootstrap() {
       { path: '/', redirect: '/dashboard' },
       { path: '/dashboard', name: 'dashboard', component: DashboardPage, meta: { titleKey: 'route.dashboard' } },
       { path: '/runs', name: 'runs', component: RunsPage, meta: { titleKey: 'route.runs' } },
-      { path: '/runs/:runId/nodes/:nodeId', name: 'node-conversation', component: GatesPage, meta: { titleKey: 'route.gates' } },
       { path: '/runs/:id', name: 'run-detail', component: RunDetailPage, meta: { titleKey: 'route.runs' } },
       {
         path: '/notifications',

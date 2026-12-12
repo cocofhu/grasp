@@ -16,11 +16,11 @@ const panel = (name: string) => defineComponent({ name, props: ['workspace'], se
   return () => h('div', { 'data-panel': name, 'data-workspace-name': props.workspace?.name })
 } })
 async function setup(path: string) {
-  const specs = [['/board', 'board'], ['/settings/credentials', 'credentials'], ['/settings/audit', 'audit']] as const
+  const specs = [['/settings/credentials', 'credentials'], ['/settings/audit', 'audit']] as const
   const router = createRouter({ history: createMemoryHistory(), routes: specs.map(([route, tool]) => ({ path: route, component: WorkspaceToolView, meta: { workspaceTool: tool, workspaceTitle: `nav.${tool}` } })) })
   await router.push(path)
   const stubs: Record<string, any> = { WorkspacePage: { template: '<section class="h-full min-h-0 flex flex-col"><slot name="actions"/><slot/></section>' } }
-  for (const name of ['BoardView', 'WorkspaceCredentialsPanel', 'WorkspaceAuditPanel']) stubs[name] = panel(name)
+  for (const name of ['WorkspaceCredentialsPanel', 'WorkspaceAuditPanel']) stubs[name] = panel(name)
   const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': nav } })
   const wrapper = mount({ render: () => h(RouterView) }, { global: { plugins: [router, i18n], directives: { 'hover-ink': {} }, stubs } })
   await flushPromises()
@@ -29,7 +29,6 @@ async function setup(path: string) {
 beforeEach(() => { mocks.workspace.value = { name: 'Studio' } })
 describe('every workspace tool page', () => {
   it.each([
-    ['/board', 'BoardView'],
     ['/settings/credentials', 'WorkspaceCredentialsPanel'],
     ['/settings/audit', 'WorkspaceAuditPanel'],
   ])('%s mounts only %s without workspace props', async (path, component) => {
@@ -41,7 +40,7 @@ describe('every workspace tool page', () => {
   })
   it('renders nothing until the workspace is loaded', async () => {
     mocks.workspace.value = null
-    const { wrapper } = await setup('/board')
+    const { wrapper } = await setup('/settings/credentials')
     expect(wrapper.find('[data-testid^="workspace-tool-"]').exists()).toBe(false)
     wrapper.unmount()
   })

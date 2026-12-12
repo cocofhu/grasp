@@ -887,7 +887,7 @@ describe('DashboardView home composer', () => {
       publishedSnapshot: true,
     })
     expect(mocks.reactReply).not.toHaveBeenCalled()
-    expect(mocks.push).toHaveBeenCalledWith({ path: '/runs/run-9/nodes/ap' })
+    expect(mocks.push).toHaveBeenCalledWith({ path: '/runs/run-9/live' })
     wrapper.unmount()
   })
 
@@ -1124,7 +1124,7 @@ describe('DashboardView home composer', () => {
       },
     })
     expect(mocks.reactReply).not.toHaveBeenCalled()
-    expect(mocks.push).toHaveBeenCalledWith({ path: '/runs/run-9/nodes/ap' })
+    expect(mocks.push).toHaveBeenCalledWith({ path: '/runs/run-9/live' })
     wrapper.unmount()
     vi.unstubAllGlobals()
   })

@@ -153,9 +153,6 @@ describe('Icon geometry and compatibility', () => {
       'server/internal/handlers/preview-pick.js',
       'sandbox-gateway/sandbox/internal/previewinject/preview-pick.js',
       'sandbox-gateway/sandbox/web/static/js/ui/icons.js',
-      'web/public/live-overlay.js',
-      'server/internal/handlers/live-overlay.js',
-      'sandbox-gateway/sandbox/internal/previewinject/live-overlay.js',
     ]
     for (const file of copies) {
       const src = readFileSync(join(repo, file), 'utf8')

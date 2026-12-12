@@ -322,7 +322,7 @@ function fileStatusClass(s: string): string {
         <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2">
           <Icon name="dashboard" :size="13" :style="{ color: hex }" /> {{ t('pages.nodeOutput.appPreview') }}
         </div>
-        <AppPreviewPanel :run-id="run.id" :node-id="node.id" compact />
+        <AppPreviewPanel :solo-session-id="run.workflowSession?.id" :run-id="run.id" :node-id="node.id" compact />
       </div>
       <div v-if="gateAction" class="mt-3 border-t border-line pt-2 text-[12px]">
         <span class="text-txt3">{{ t('pages.nodeOutput.chosenAction') }}</span>

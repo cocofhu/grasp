@@ -8,8 +8,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript(value => localStorage.setItem('grasp-theme', value), preference)
     // Leave the production HTML on screen: the application cannot fix its colors.
     await page.route('**/src/main.ts', route => route.abort())
-    await page.route('**/embed/runs/boot-theme/nodes/*/shared-chat', route => route.fulfill({ contentType: 'text/html', body: html }))
-    await page.goto(`/embed/runs/boot-theme/nodes/solo/shared-chat#theme=${theme}`)
+    await page.route('**/embed/runs/boot-theme/nodes/*/chat', route => route.fulfill({ contentType: 'text/html', body: html }))
+    await page.goto(`/embed/runs/boot-theme/nodes/solo/chat#theme=${theme}`)
     const shell = page.locator('[data-boot-shell]')
     await expect(shell).toBeVisible()
     const color = theme === 'light' ? 'rgb(250, 250, 251)' : 'rgb(10, 10, 11)'
@@ -22,7 +22,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('body')).toHaveCSS('background-color', color)
     await expect(page.locator('html')).toHaveCSS('color-scheme', theme)
     expect(await page.evaluate(() => localStorage.getItem('grasp-theme'))).toBe(preference)
-    await page.goto('/embed/runs/boot-theme/nodes/other/shared-chat')
+    await page.goto('/embed/runs/boot-theme/nodes/other/chat')
     const fallback = preference === 'light' ? 'rgb(250, 250, 251)' : 'rgb(10, 10, 11)'
     await expect(page.locator('body')).toHaveCSS('background-color', fallback)
   })
