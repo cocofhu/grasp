@@ -816,7 +816,7 @@
     "workflowList": {
       "title": "工作流",
       "deleteTitle": "删除工作流 · {name}",
-      "deleteWarning": "将永久删除该工作流的所有版本、运行记录及关联产物。此操作不可恢复。",
+      "deleteWarning": "将永久删除该工作流的所有版本、会话版运行及其产物。旧引擎的只读运行记录及产物会保留。此操作不可恢复。",
       "deleteConfirm": "确认删除工作流 {name} 吗？",
       "moreActions": "更多操作",
       "emptyHint": "从空白工作流开始，或导入已有配置。",

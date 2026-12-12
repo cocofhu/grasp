@@ -816,7 +816,7 @@
     "workflowList": {
       "title": "Workflows",
       "deleteTitle": "Delete workflow · {name}",
-      "deleteWarning": "This permanently deletes all versions, runs and associated artifacts for this workflow. This cannot be undone.",
+      "deleteWarning": "This permanently deletes all versions of the workflow, its session-based runs and their artifacts. Read-only runs from the old engine and their artifacts are retained. This cannot be undone.",
       "deleteConfirm": "Delete workflow {name}?",
       "moreActions": "More actions",
       "emptyHint": "Start with a blank workflow or import a configuration.",
