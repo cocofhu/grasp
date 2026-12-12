@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 )
@@ -48,21 +47,8 @@ type ChatHTTPError struct {
 
 func (e *ChatHTTPError) Error() string { return fmt.Sprintf("%s: status %d", e.op, e.StatusCode) }
 
-func chatQuery(chat string) string {
-	chat = strings.TrimSpace(chat)
-	if chat == "" {
-		chat = "default"
-	}
-	return url.QueryEscape(chat)
-}
-
 func GetChatModelSettings(ctx context.Context, host string, port int, password string) (ChatModelSettings, error) {
-	return GetChatModelSettingsFor(ctx, host, port, password, "default")
-}
-
-// GetChatModelSettingsFor reads one bridge chat. Empty chat is the default chat.
-func GetChatModelSettingsFor(ctx context.Context, host string, port int, password, chat string) (ChatModelSettings, error) {
-	resp, err := chatRequest(ctx, http.MethodGet, host, port, password, "/api/models?chat="+chatQuery(chat), nil)
+	resp, err := chatRequest(ctx, http.MethodGet, host, port, password, "/api/models?chat="+defaultChatID, nil)
 	if err != nil {
 		return ChatModelSettings{}, err
 	}
@@ -86,75 +72,33 @@ func GetChatModelSettingsFor(ctx context.Context, host string, port int, passwor
 	return settings, nil
 }
 
-// SetIndependentModelSettings changes only the non-default chat this client owns.
-// A nil tier keeps the chat's current speed tier. It reports whether the chat
-// had to restart its coding agent.
-func (c *ACPClient) SetIndependentModelSettings(ctx context.Context, model, effort string, tier *string) (bool, error) {
-	if c.chatID == "" || c.chatID == defaultChatID {
-		return false, fmt.Errorf("independent chat required")
-	}
-	settings, err := GetChatModelSettingsFor(ctx, c.host, c.port, c.password, c.chatID)
-	if err != nil {
-		return false, err
-	}
-	if model != "" {
-		selectable := false
-		for _, option := range settings.Models {
-			selectable = selectable || option.ID == model && !option.Unavailable
-		}
-		if !settings.Configured || !selectable {
-			return false, fmt.Errorf("model is outside the active preview configuration")
-		}
-	}
-	tierMatches := true
-	if tier != nil {
-		want := strings.TrimSpace(*tier)
-		if settings.ServiceTier == nil && want != "" {
-			return false, fmt.Errorf("runtime does not support service tiers")
-		}
-		tierMatches = settings.ServiceTier == nil || *settings.ServiceTier == want
-		tier = &want
-	}
-	if settings.Selected == model && settings.ReasoningEffort != nil && *settings.ReasoningEffort == effort && tierMatches {
-		return false, nil
-	}
-	_, err = SetChatModelSettingsFor(ctx, c.host, c.port, c.password, c.chatID, model, effort, tier)
-	return true, err
-}
-
 // SetChatModel selects the default chat's model and restarts that chat's
 // coding agent. Empty restores the primary model. The caller must not invoke
 // this while a turn is still generating. resumed reports that the restarted
 // agent continues its native conversation.
 func SetChatModel(ctx context.Context, host string, port int, password, model string) (resumed bool, err error) {
-	return setChatSettings(ctx, host, port, password, "/api/model?chat="+chatQuery("default"), map[string]any{"model": strings.TrimSpace(model)})
+	return setChatSettings(ctx, host, port, password, map[string]any{"model": strings.TrimSpace(model)})
 }
 
 // SetChatModelSettings applies the settings through one runtime restart.
 // A nil tier preserves the chat's current speed tier.
 func SetChatModelSettings(ctx context.Context, host string, port int, password, model, effort string, tier *string) (resumed bool, err error) {
-	return SetChatModelSettingsFor(ctx, host, port, password, "default", model, effort, tier)
-}
-
-// SetChatModelSettingsFor applies the settings to one bridge chat. Empty chat
-// is the default chat. Empty model restores that chat's primary model.
-func SetChatModelSettingsFor(ctx context.Context, host string, port int, password, chat, model, effort string, tier *string) (resumed bool, err error) {
 	settings := map[string]any{"model": strings.TrimSpace(model), "reasoningEffort": strings.TrimSpace(effort)}
 	if tier != nil {
 		settings["serviceTier"] = strings.TrimSpace(*tier)
 	}
-	return setChatSettings(ctx, host, port, password, "/api/model?chat="+chatQuery(chat), settings)
+	return setChatSettings(ctx, host, port, password, settings)
 }
 
 // setChatSettings posts the settings. A runtime that predates native resume
 // omits "resumed", which reads as a fresh conversation; an unreadable answer
 // is an error, since the agent may have resumed either way.
-func setChatSettings(ctx context.Context, host string, port int, password, path string, settings map[string]any) (bool, error) {
+func setChatSettings(ctx context.Context, host string, port int, password string, settings map[string]any) (bool, error) {
 	body, err := json.Marshal(settings)
 	if err != nil {
 		return false, err
 	}
-	resp, err := chatRequestTimeout(ctx, http.MethodPost, host, port, password, path, body, chatModelTimeout)
+	resp, err := chatRequestTimeout(ctx, http.MethodPost, host, port, password, "/api/model?chat="+defaultChatID, body, chatModelTimeout)
 	if err != nil {
 		return false, err
 	}

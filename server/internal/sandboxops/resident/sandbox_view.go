@@ -79,13 +79,10 @@ func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, stri
 	return host, port, password, nil
 }
 
-func (s *Service) ChatModelSettings(ctx context.Context, id uint, chat ...string) (sandbox.ChatModelSettings, error) {
+func (s *Service) ChatModelSettings(ctx context.Context, id uint) (sandbox.ChatModelSettings, error) {
 	host, port, password, err := s.acpConnection(ctx, id)
 	if err != nil {
 		return sandbox.ChatModelSettings{}, err
-	}
-	if len(chat) > 0 {
-		return sandbox.GetChatModelSettingsFor(ctx, host, port, password, chat[0])
 	}
 	return sandbox.GetChatModelSettings(ctx, host, port, password)
 }
