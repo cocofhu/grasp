@@ -328,3 +328,37 @@ func TestCancelClarifyTurnKeepsPendingMessagesAndRejectsStaleVisits(t *testing.T
 		t.Fatalf("cancel requests cleared a queue or affected another visit: %v", sessions.cancelled)
 	}
 }
+
+// A reference-only home message must reach the session before the first reply.
+// The session pins it at turn start, using the original sender's identity.
+func TestFirstMessageReferencesReachTheClarifyTurn(t *testing.T) {
+	eng, db := setupEngineGraph(t, defaultWorkflowGraph(t))
+	sessions := newSessionExecutionFixture()
+	eng.Sessions = sessions
+	eng.SessionRecords = runmodule.NewSessionExecution(db)
+	ref := models.MessageReference{ID: "ref-1", Kind: models.ReferenceKindSolo, Target: "s1", Title: "Login changes", UserID: "alice"}
+	msg := &models.CompositeText{References: []models.MessageReference{ref}}
+	run, err := eng.StartRunFromPublishedWithFirstMessage("wf", nil, string(models.TriggerManual), "", nil, nil, "", msg, LaunchChoice{Owner: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRunStatus(t, db, run.ID, string(models.RunStatusWaitingHuman))
+	var stored models.Run
+	if err := db.First(&stored, "id = ?", run.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.Title != "@"+ref.Title || stored.FirstMessage == nil || stored.FirstMessage.ReferenceUser != ref.UserID || len(stored.FirstMessage.References) != 1 || stored.FirstMessageDeliveredAt == nil {
+		t.Fatalf("reference-only opening title %q, message %+v, delivered %v", stored.Title, stored.FirstMessage, stored.FirstMessageDeliveredAt)
+	}
+	sessions.mu.Lock()
+	defer sessions.mu.Unlock()
+	if len(sessions.deliveries) != 1 || sessions.deliveries[0].NodeID != "clarify" {
+		t.Fatalf("expected one clarification turn, got %+v", sessions.deliveries)
+	}
+	first := sessions.deliveries[0].Message
+	// MessageReference.UserID is intentionally absent from JSON. The saved
+	// envelope carries the sender across the database round trip.
+	if first.ReferenceUser != ref.UserID || len(first.References) != 1 || first.References[0].Target != ref.Target || first.References[0].ID != ref.ID || first.References[0].Kind != ref.Kind || first.References[0].UserID != "" {
+		t.Fatalf("first turn references: %+v", first)
+	}
+}

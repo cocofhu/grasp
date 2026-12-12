@@ -8,3 +8,4 @@
 - 验证包括 `TestWorkflowSessionSandboxBoundary`、`TestRecoverWorkflowTurnWaitsForItsOwnOperationWithoutResubmitting`、`TestWorkflowFileExportRequiresMatchingResidentAndRunningTurn`、`TestPreUpgradePublicCredentialsCannotAuthorizeADrawer` 和 `TestRestartReattachOnboardingContract`。重启用例分别覆盖零次重试与默认重试的运行中任务和排队任务。
 - 交接目标只包含由成功或回退连线直接到达的 Agent，保留不同判定出口并去重。删除旧分支、赋值、审批转发遍历和重启 Compose 的空环境项。历史读取仍能识别旧审批记录。用 TestHandoffTargetsFollowSuccessAndRollback、TestHandoffTargetsKeepDistinctVerdictOutlets 和原有 node_complete 用例验证。
 - 公开链接下线后，混合契约测试中仍适用的 Solo 登录预览票据、用户绑定、有效期、跨站拒绝和重复兑换断言由 `TestSoloEmbedHTTPContracts` 继续执行，复用原始快照。清理只属于旧对话、门禁和访客接口的八份孤立样本。工作流抽屉另由 `TestWorkflowDrawerBindsTheOwnerAndAuditsTheOperator` 验证。
+- `.github/workflows/ci.yml` 的异步回归继续执行 20 轮竞争检查。旧对话和人工编辑已删除，改为覆盖会话首条引用、重复投递、结果恢复、取消、回退、空闲唤醒和在途回合重连。原有会话崩溃恢复检查保留，九项各通过 20 次。引用发送人通过持久化信封传递，单条引用里的临时用户字段不进 JSON。
