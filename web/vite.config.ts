@@ -1,7 +1,12 @@
+import { normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import { pluginCoverageGlobs } from './vite-plugins/pluginCoverage'
 import { stripNovncSecureContext } from './vite-plugins/stripNovncSecureContext'
+
+const pluginRoot = normalizePath(fileURLToPath(new URL('../plugins', import.meta.url)))
+const pluginCoverage = pluginCoverageGlobs(pluginRoot)
 
 // The app is served at root "/" everywhere. Under a approving preview sandbox it
 // is reverse-proxied at /preview/<runId>/<nodeId>/<port>/, but the platform's
@@ -28,6 +33,7 @@ export default defineConfig(({ command }) => {
       setupFiles: ['./src/test/vitest-window-stubs.ts', './vitest.setup.ts'],
       coverage: {
         provider: 'v8',
+        allowExternal: true,
         reporter: ['text', 'text-summary', 'cobertura', 'json-summary'],
         reportsDirectory: './coverage',
         // Lines 硬门禁：不达标时 vitest 非零退出（ci-web 的 npm test -- --coverage）。
@@ -43,11 +49,13 @@ export default defineConfig(({ command }) => {
           'src/data/**/*.{ts,vue}',
           'src/App.vue',
           'src/main.ts',
+          pluginCoverage.include,
         ],
         exclude: [
           'src/views/**',
           'src/router/**',
           'src/**/*.test.ts',
+          pluginCoverage.exclude,
           'e2e/**',
           '**/*.{css,scss,sass}',
           '**/tailwind.config.*',
@@ -65,7 +73,7 @@ export default defineConfig(({ command }) => {
         allow: [
           fileURLToPath(new URL('.', import.meta.url)),
           fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url)),
-          fileURLToPath(new URL('../plugins', import.meta.url)),
+          pluginRoot,
         ],
       },
       // host: true binds 0.0.0.0 so the platform preview proxy (which dials the
