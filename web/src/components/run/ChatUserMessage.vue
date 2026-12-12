@@ -65,27 +65,28 @@ const html = computed(() => {
   return renderChatMarkdown(src).replace(/\uE000(\d+)\uE001/g, '<span class="chat-ref-slot" data-ref-slot="$1"></span>')
 })
 
-let mounted: HTMLElement[] = []
-function unmountChips() {
-  for (const el of mounted) render(null, el)
-  mounted = []
-}
+let mounted = new Set<HTMLElement>()
 watch(
   [html, inline, () => props.defaultRepo, prose],
   () => {
-    unmountChips()
+    // History refreshes replace reference objects. Patch surviving slots so an open preview stays open.
+    const next = new Set<HTMLElement>()
     prose.value?.querySelectorAll<HTMLElement>('[data-ref-slot]').forEach((el) => {
       const token = inline.value[Number(el.dataset.refSlot)]
       if (!token) return
       const vnode = h(ReferenceChip, { reference: token.ref, defaultRepo: props.defaultRepo, link: true })
       vnode.appContext = appContext
       render(vnode, el)
-      mounted.push(el)
+      next.add(el)
     })
+    for (const el of mounted) if (!next.has(el)) render(null, el)
+    mounted = next
   },
   { flush: 'post' },
 )
-onBeforeUnmount(unmountChips)
+onBeforeUnmount(() => {
+  for (const el of mounted) render(null, el)
+})
 </script>
 
 <template>

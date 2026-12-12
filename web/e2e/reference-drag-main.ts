@@ -3,6 +3,7 @@ import { createApp, defineComponent, h, ref } from 'vue'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
+import ChatUserMessage from '../src/components/run/ChatUserMessage.vue'
 import ChatComposer from '../src/components/chat/ChatComposer.vue'
 import { useChatComposerDraft } from '../src/lib/chat/useChatComposerDraft'
 import ArtifactFileAttachments from '../src/components/chat/ArtifactFileAttachments.vue'
@@ -25,6 +26,14 @@ const App = defineComponent({
     }
     return () =>
       h('div', { class: 'min-h-screen p-4 max-w-3xl mx-auto' }, [
+        h(ChatUserMessage, {
+          text: '请以 @原始三视图.png 为准',
+          references: [{ kind: 'artifact', target: 'art-image', title: '原始三视图.png', anchor: '3' }],
+        }),
+        h(ReferenceChip, {
+          link: true,
+          reference: { kind: 'artifact', target: 'art-long', title: 'screenshot_2026-12-12_224815_release_preview_final_v1.png', anchor: '1' },
+        }),
         h('section', { class: 'mb-3 flex flex-wrap items-center gap-2', 'data-testid': 'drag-sources' }, [
           h(ArtifactFileAttachments, {
             files: [{ artifactId: 'art-1', revision: 2, kind: 'markdown', name: 'design.md', sizeBytes: 48 }],
