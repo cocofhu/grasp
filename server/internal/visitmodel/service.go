@@ -62,7 +62,7 @@ func visitResponseError(err error) error {
 	case ErrVisitNotStarted:
 		return apperr.New(http.StatusNotFound, apperr.VisitNotStarted, "visit has no conversation yet", nil)
 	case ErrVisitEnded:
-		return apperr.NewVisitSelectionEnded()
+		return apperr.NewVisitEnded("visit has ended")
 	default:
 		return err
 	}

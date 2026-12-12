@@ -1,0 +1,41 @@
+name: ci-flake-report
+
+on:
+  workflow_run:
+    workflows: [ci, ci-server, ci-gateway, ci-sandbox, ci-web, ci-docs, ci-agent-e2e, e2e-restart, security, fuzz]
+    types: [completed]
+  schedule:
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  report:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.run_attempt > 1 && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Check report classification
+        run: python3 .github/scripts/test-ci-flakes.py
+      - name: Report suspected flakes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GRASP_COMPLETED_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ -n "$GRASP_COMPLETED_RUN" ]]; then
+            args=(--run-id "$GRASP_COMPLETED_RUN")
+          fi
+          python3 .github/scripts/ci_flakes.py "${args[@]}" | tee "$RUNNER_TEMP/ci-flake-summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-flake-summary
+          path: ${{ runner.temp }}/ci-flake-summary.md
+          retention-days: 30

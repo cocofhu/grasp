@@ -174,6 +174,7 @@ var catalog = map[string][]Model{
 		{ID: "doubao-seed-code", Name: "Doubao Seed Code", Vendor: "bytedance", Tags: []string{"vision", "fast"}, Context: 256},
 	},
 	"codex": {
+		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Vendor: "openai", Tags: []string{"vision", "reasoning"}, Context: 272, Recommended: true, Efforts: []string{"low", "medium", "high", "xhigh", "max", "ultra"}, DefaultEffort: "low", ServiceTiers: []string{"fast"}},
 		{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", Vendor: "openai", Tags: []string{"vision", "reasoning"}, Context: 500, Recommended: true, Efforts: []string{"low", "medium", "high", "xhigh", "max", "ultra"}, ServiceTiers: []string{"fast"}},
 		{ID: "gpt-6.2-astra", Name: "GPT-6.2 Astra", Vendor: "openai", Tags: []string{"vision", "reasoning"}, Context: 272, Recommended: true, Efforts: []string{"low", "medium", "high", "xhigh", "max", "ultra"}, ServiceTiers: []string{"fast"}},
 		{ID: "gpt-6.1-terra", Name: "GPT-6.1 Terra", Vendor: "openai", Tags: []string{"vision", "reasoning"}, Context: 500, Efforts: []string{"low", "medium", "high", "xhigh", "max", "ultra"}, ServiceTiers: []string{"fast"}},
