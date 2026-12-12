@@ -610,6 +610,29 @@
       "source": "Shipped Codex models_cache.json picker entries with list visibility",
       "models": [
         {
+          "id": "gpt-6.3-astra",
+          "name": "GPT-6.3 Astra",
+          "vendor": "openai",
+          "tags": [
+            "vision",
+            "reasoning"
+          ],
+          "context": 272,
+          "recommended": true,
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ],
+          "defaultEffort": "low",
+          "serviceTiers": [
+            "fast"
+          ]
+        },
+        {
           "id": "gpt-6.2-sol",
           "name": "GPT-6.2 Sol",
           "vendor": "openai",
