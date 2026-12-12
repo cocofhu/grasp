@@ -205,10 +205,13 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 		ids = append(ids, r.ID)
 	}
 	exempt := h.Sbx.RunsIdleReclaimExempt(ids)
+	actor := sessionUsername(c)
+	admin := h.isWorkflowAdmin(c, actor)
 	items := make([]gin.H, 0, len(runs))
 	for _, r := range runs {
 		cn, ok := current[r.ID]
 		item := runSummaryDTO(r, cn.Name)
+		addRunSession(item, r, actor, admin)
 		item["lastActivityAt"] = runmodule.RunLastActivity(r)
 		if ok {
 			item["currentNode"] = cn

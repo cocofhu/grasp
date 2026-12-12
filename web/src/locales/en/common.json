@@ -169,10 +169,6 @@
       "noMatchingWorkflows": "No matching workflows",
       "noMatchingAgents": "No matching Agents",
       "noMatchingOptions": "No matching options",
-      "noPendingGates": "Nothing pending",
-      "noPendingGatesForWorkflow": "No pending items for this workflow",
-      "noPendingGatesDesc": "Items appear here when a workflow reaches a human gate or clarify node",
-      "noPendingGatesWorkflowDesc": "Try another workflow or view all workflows",
       "selectNode": "Select a node",
       "selectNodeDesc": "Click a node on the canvas to view output and logs"
     },

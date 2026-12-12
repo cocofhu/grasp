@@ -36,9 +36,6 @@ func (r *WorkflowRemoval) RemoveWorkflow(ctx context.Context, workflowID string)
 			if err := r.artifacts.DeleteWorkflowArtifacts(txCtx, runIDs); err != nil {
 				return err
 			}
-			if err := r.runs.DeleteGatesAndConversations(txCtx, runIDs); err != nil {
-				return err
-			}
 			if err := r.runs.DeleteRunsForWorkflow(txCtx, workflowID); err != nil {
 				return err
 			}

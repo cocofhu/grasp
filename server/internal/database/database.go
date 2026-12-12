@@ -31,14 +31,15 @@ import (
 type Schema struct {
 	tables             []any
 	afterWorkspace     func(*gorm.DB) error
+	upgrade            func(*gorm.DB) error
 	sqliteTemplateOnce sync.Once
 	sqliteTemplate     []byte
 	sqliteTemplateErr  error
 }
 
-// NewSchema captures tables in migration order and the seed after the workspace.
-func NewSchema(tables []any, afterWorkspace func(*gorm.DB) error) *Schema {
-	return &Schema{tables: slices.Clone(tables), afterWorkspace: afterWorkspace}
+// NewSchema captures table order and separate fresh-install and existing-install hooks.
+func NewSchema(tables []any, afterWorkspace, upgrade func(*gorm.DB) error) *Schema {
+	return &Schema{tables: slices.Clone(tables), afterWorkspace: afterWorkspace, upgrade: upgrade}
 }
 
 // Open opens the configured database and file store.

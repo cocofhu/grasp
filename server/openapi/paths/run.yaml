@@ -109,6 +109,12 @@
             example: { code: request_invalid, message: Bad Request, error: Bad Request }
       '401':
         $ref: '#/components/responses/V1Unauthorized'
+      '403':
+        description: Historical runs from the retired engine are read-only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V1Error'
       '404':
         $ref: '#/components/responses/V1RunNotFound'
 
@@ -120,7 +126,7 @@
     summary: List workflow runs
     security:
     - WorkspaceSession: []
-    description: Status values match any value; workflow and tags narrow the result.
+    description: Status values match any value. Workflow and tags narrow the result. Only the initiator and administrators can control the session. Legacy runs are read-only.
     parameters:
     - name: status
       in: query

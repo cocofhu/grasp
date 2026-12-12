@@ -182,10 +182,12 @@ const deletingRun = ref(false)
 const deleteRunError = ref('')
 
 function canCancelRun(r: Run) {
+  if (!r.workflowSession?.canWrite) return false
   return r.status === 'queued' || r.status === 'running' || r.status === 'waiting_human'
 }
 
 function canDeleteRun(r: Run) {
+  if (!r.workflowSession?.canWrite) return false
   return r.status === 'completed' || r.status === 'failed' || r.status === 'cancelled'
 }
 

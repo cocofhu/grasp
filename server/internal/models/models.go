@@ -10,7 +10,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -70,14 +69,9 @@ type Run struct {
 	// SessionFlow is the dispatch cursor and durable turn outbox of a session run.
 	SessionFlow *RunSessionFlow `gorm:"serializer:json" json:"-"`
 	// Priority is the admission weight: high=3, normal=2, low=1 (default 2).
-	// API/frontend expose string labels; claim sorts by Priority DESC then
-	// remaining-human_gate then FIFO (see engine.claimNextQueued). List UI order
-	// is independent and must not follow the claim secondary key.
+	// List sorting is independent of admission order.
 	Priority int `gorm:"not null;default:2;index" json:"-"`
-	// McpToken is the run-scoped grasp-tool MCP token, persisted so a run
-	// paused for human input (gate / react) can be resumed after a server
-	// restart: loadCtx re-registers it with the MCP host from here instead of
-	// failing every subsequent artifact write with ErrUnauthorized.
+	// McpToken is the persisted run-scoped credential for artifact tools.
 	McpToken string `json:"-"`
 	// SandboxEnv is the immutable run-scoped sandbox OS env snapshot taken at
 	// StartRun (optional). Injected into this Run's workflow node sandboxes
@@ -365,92 +359,6 @@ type ArtifactVersion struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// Gate is a pending human decision (set when a human_gate node pauses).
-// Iteration is the per-node execution index this gate belongs to, so a run that
-// loops back onto the same gate opens a fresh decision each time (each visit is
-// re-approvable) rather than being blocked by the previous resolution.
-type Gate struct {
-	ID           uint         `gorm:"primaryKey" json:"-"`
-	RunID        string       `gorm:"index" json:"runId"`
-	NodeID       string       `json:"nodeId"`
-	Iteration    int          `json:"iteration"`
-	WorkflowID   string       `gorm:"index" json:"workflowId"`
-	WorkflowName string       `json:"workflowName"`
-	Title        string       `json:"title"`
-	BodyMd       string       `gorm:"serializer:filetext" json:"bodyMd"`
-	Actions      []GateAction `gorm:"serializer:json" json:"actions"`
-	Form         []GateField  `gorm:"serializer:json" json:"form"`
-	// UpstreamNodeID + UpstreamIteration bind the gate preview to the upstream
-	// execution that was current when the gate opened (page/page.html ref
-	// preferred). Empty on gates with no body_template refs.
-	UpstreamNodeID    string    `json:"upstreamNodeId,omitempty"`
-	UpstreamIteration int       `json:"upstreamIteration,omitempty"`
-	Resolved          bool      `json:"resolved"`
-	RequestedAt       time.Time `json:"requestedAt"`
-}
-
-// GateAction is a button on a human gate. Choosing it routes the run along the
-// edge whose sourceHandle equals ID. RequireForm, when set, forces every gate
-// form field to be filled before this action can be submitted (e.g. a "reject"
-// action that mandates a comment).
-type GateAction struct {
-	ID          string `json:"id"`
-	Label       string `json:"label"`
-	RequireForm bool   `json:"requireForm,omitempty"`
-}
-
-// GateField is a form field on a human gate.
-type GateField struct {
-	Key      string `json:"key"`
-	Label    string `json:"label"`
-	Required bool   `json:"required,omitempty"`
-}
-
-// ReactConversation persists a react node's platform-native multi-turn
-// dialogue (replaces auto-coder's host @bot mechanism).
-type ReactConversation struct {
-	HasFileDeliveries bool   `gorm:"->" json:"-"`
-	ID                uint   `gorm:"primaryKey" json:"-"`
-	RunID             string `gorm:"index" json:"runId"`
-	NodeID            string `json:"nodeId"`
-	// Iteration is the per-node execution index this dialogue belongs to, so a
-	// loop-back onto the same react node opens a fresh conversation each visit.
-	Iteration int            `json:"iteration"`
-	Done      bool           `json:"done"`
-	Messages  []ReactMessage `gorm:"serializer:filejson" json:"turns"`
-	// PreviewArtifact is the artifact name pinned by set_artifact_preview for the ReAct UI.
-	PreviewArtifact string `json:"previewArtifact,omitempty"`
-	// Takeover marks a manual session opened by interrupting an auto visit;
-	// it is driven through the review path regardless of the node's caps.
-	Takeover bool `json:"takeover,omitempty"`
-	// Current* is the model this visit's later chat turns should use.
-	// Empty model follows the node Agent's primary model. CurrentModelSet
-	// distinguishes an explicit choice from a visit that never switched.
-	// These fields are not the Agent binding and are not the workflow definition.
-	CurrentConfigurationID string `json:"currentConfigurationId,omitempty"`
-	CurrentModelID         string `json:"currentModelId,omitempty"`
-	CurrentModelSet        bool   `json:"currentModelSet,omitempty"`
-	CurrentReasoningEffort string `json:"reasoningEffort,omitempty"`
-	CurrentServiceTier     string `json:"serviceTier"`
-	// Applied* is the route last given to the sandbox chat. It is not part of
-	// the API. AppliedModelSet false means the sandbox still has the visit default.
-	AppliedConfigurationID string `json:"-"`
-	AppliedModelID         string `json:"-"`
-	AppliedModelSet        bool   `json:"-"`
-	AppliedReasoningEffort string `json:"-"`
-	AppliedServiceTier     string `json:"-"`
-	// ModelNotice is a stable code shown after a switch is rolled back.
-	ModelNotice apperr.Code `json:"modelNotice,omitempty"`
-}
-
-// Turns returns the transcript as a non-nil slice so JSON clients always get [].
-func (c ReactConversation) Turns() []ReactMessage {
-	if c.Messages == nil {
-		return []ReactMessage{}
-	}
-	return c.Messages
-}
-
 const (
 	// ContextCommandNew starts a new context in the current conversation.
 	ContextCommandNew = "new"
@@ -458,121 +366,7 @@ const (
 	ContextCommandCompact = "compact"
 )
 
-// ReactMessage is one turn in a react conversation.
-type ReactMessage struct {
-	Files []ArtifactAttachment `json:"files,omitempty"`
-	Role  ReactMessageRole     `json:"role"` // agent | human
-	Text  string               `json:"text"`
-	At    string               `json:"at"`
-	// ClientMessageID groups this human request with all of its agent segments.
-	// Older messages and requests without a sender id keep it absent.
-	ClientMessageID string `json:"clientMessageId,omitempty"`
-	// TurnID is the platform queue item that produced this row; a human row
-	// and its replies share it. Absent on rows written before it existed.
-	TurnID string `json:"turnId,omitempty"`
-	// ContextCommand marks a platform command and its acknowledgment in the
-	// visible transcript. Only ordinary dialogue is replayed to the Agent.
-	ContextCommand string `json:"contextCommand,omitempty"`
-	// Outcome is how this reply's turn ended (ReplyOutcome); agent rows only.
-	// Older rows leave it empty and ReplyOutcome derives it.
-	Outcome ReplyOutcome `json:"outcome,omitempty"`
-	// FailureKind records a platform reply failure independently of its text.
-	FailureKind ReplyFailureKind `json:"failureKind,omitempty"`
-	// Error is the failure detail when Outcome is failed.
-	Error string `json:"error,omitempty"`
-	// ReplyMetadata belongs to this reply only; visit-wide StateRun totals
-	// must never be copied onto every historical assistant message.
-	ReplyMetadata
-	// Images are optional base64 attachments the human sent with this turn.
-	// Persisted so the run detail can re-render thumbnails after a refresh.
-	Images []PromptImage `json:"images,omitempty"`
-	// PreviewShared permits attachment replay through the main preview share.
-	PreviewShared bool `json:"previewShared,omitempty"`
-	// Questions are structured multiple-choice questions the agent raised this
-	// turn via the ask_question MCP tool (clarify-only). Persisted so the UI can
-	// render selectable choices and re-render them after a refresh. Empty on a
-	// turn where the agent asked nothing structured — an agent turn with no
-	// questions signals the clarification is finished.
-	Questions []ReactQuestion `json:"questions,omitempty"`
-	// Forms are plaintext env-collection forms raised via ask_form (preflight).
-	// Persisted like Questions so the inbox can re-render after refresh. A turn
-	// with Forms (or Questions) keeps the dialogue paused for human input.
-	Forms []ReactForm `json:"forms,omitempty"`
-	// Annotations are the precise references a human attached to this turn
-	// during a post-run ReAct review: a JSON path into a structured product
-	// (e.g. functional_requirements[f3].priority) or a DOM CSS selector into a
-	// visual page, each with an optional note. Rendered into the review prompt
-	// so the agent edits exactly the cited spot. Persisted for re-render.
-	Annotations []ReactAnnotation `json:"annotations,omitempty"`
-	// References are the @ contexts (Solo sessions, GitHub issues / PRs) the
-	// human attached to this turn, pinned when the turn began.
-	References []MessageReference `json:"references,omitempty"`
-	// Events is the aggregated ACP timeline (thinking, tool calls, messages)
-	// behind this turn when the platform has it. Today only the opening turn
-	// of a takeover conversation carries it: the interrupted auto phase's
-	// timeline, so the chat continues it instead of showing bare narration.
-	Events []AcpEvent `json:"events,omitempty"`
-	// StartedAt / EndedAt bound the activity behind this turn when known.
-	// Today only a takeover's opening turn sets them: the interrupted auto
-	// phase's start (the visit's start) and end (when the takeover settled).
-	StartedAt *time.Time `json:"startedAt,omitempty"`
-	EndedAt   *time.Time `json:"endedAt,omitempty"`
-	// GateNodeID marks a turn of a ReAct discussion opened from a pending
-	// human_gate (gate hot-revise). The turn is stored on the upstream
-	// producer's conversation; this tag lets read views attribute it to the
-	// gate instead.
-	GateNodeID string `json:"gateNodeId,omitempty"`
-	// Narration is the interrupted auto phase's final agent message, set only
-	// on a takeover's opening turn when it is not already prepended to Text
-	// (i.e. when Events carry the auto phase). Public share / embed previews
-	// show it instead of the raw events.
-	Narration string `json:"narration,omitempty"`
-	// Interrupted marks an agent turn that was stopped mid-stream by 轮级 Cancel.
-	// Partial narration is retained; the session stays parked for further edits.
-	Interrupted bool `json:"interrupted,omitempty"`
-	// Handoff marks an agent row that was sealed when the same user message
-	// continued once. It keeps its text and does not show a completion footnote.
-	Handoff bool `json:"handoff,omitempty"`
-	// OpID is the sandbox turn id (g- + 12 hex) of this assistant reply.
-	// Refresh replay uses it to tell a finished turn from a different one
-	// the bridge still reports (plan g1.1).
-	OpID string `json:"opId,omitempty"`
-	// Tools are the tool calls the agent made this turn (name + final status
-	// only, never input/output), so the chat keeps the folded tool row after
-	// the live stream is replaced by the persisted transcript.
-	Tools []ReactTool `json:"tools,omitempty"`
-	// Parts keep the agent turn's thought, tool and message steps in order
-	// so the chat shows the same timeline after a refresh.
-	Parts []AcpPart `json:"parts,omitempty"`
-}
-
-// ReactTool is one tool call summarised on a persisted agent turn.
-type ReactTool struct {
-	Title  string         `json:"title"`
-	Status ToolCallStatus `json:"status,omitempty"`
-}
-
-// MaxReactTools caps how many tool calls one persisted agent turn keeps.
-const MaxReactTools = 50
-
-// ToolsFromEvents extracts this reply's tool_call rows in order (capped at
-// MaxReactTools), excluding any earlier snapshot history. Returns nil when the
-// reply used no tools. The full event transcript remains unchanged.
-func ToolsFromEvents(events []AcpEvent) []ReactTool {
-	var out []ReactTool
-	for _, ev := range eventsForReply(events) {
-		if ev.Kind != AcpKindToolCall || ev.Title == "" {
-			continue
-		}
-		if len(out) == MaxReactTools {
-			break
-		}
-		out = append(out, ReactTool{Title: ev.Title, Status: ev.Status})
-	}
-	return out
-}
-
-// ReactAnnotation is one precise reference a human attached to a review turn.
+// ReactAnnotation is one precise reference a user attached to a chat turn.
 // JSONPath (structured product field), Selector (visual DOM element), and/or
 // Quote (paragraph excerpt from a text selection) may be set; Note carries the
 // human's instruction for that spot. Truncated marks soft-capped quotes.
@@ -957,7 +751,7 @@ func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables,
 		&Workspace{},
 	}, workflowTables, []any{
 		&Run{}, &StateRun{},
-		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &Gate{}, &ReactConversation{},
+		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{},
 	}, runReferenceTables, sandboxTables, []any{
 		&Setting{},
 	}, identityTables, workspaceChangeTables, []any{

@@ -275,7 +275,6 @@
   "server/internal/mcp/mcp_more_test.go#083ffcc24535a202d204be5a8a9dd7d40c54e0e7a72b75a7f46352c9566c43f0": "1: Existing Chinese Go comment.",
   "server/internal/models/graph.go#01073c104dd1c52bf6143664fb3990cc138299aa6e1311921e03cd550e0c634d": "1: Existing Chinese Go comment.",
   "server/internal/models/models.go#028074e329d909be8167f8836fad14d125cc3347a2cc6ea94472de206e774543": "1: Existing Chinese Go comment.",
-  "server/internal/models/models.go#ad8905acf3c4ccee7fad5c4916fd9b48a13245c3ce01df7069de2c705dcea682": "1: Existing Chinese Go comment.",
   "server/internal/models/models.go#cdba78b8fb3e7b88704cea82590adc66811f1a09110653aa58ae5fde382af9e8": "1: Existing Chinese Go comment.",
   "server/internal/models/models.go#fa6a1c6187f9703fb365b34713103f06d790d38fc016ef90747c5bc5f5e762c7": "1: Existing Chinese Go comment.",
   "server/internal/reporting/workspace_token_stats.go#56858379729cd7b65239428b9c5c38c5e642ae74be3de457a9f52a200f454596": "1: Existing Chinese Go comment.",

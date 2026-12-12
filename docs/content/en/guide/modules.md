@@ -48,12 +48,11 @@ The code lives in `web/`, built with Vue 3, Vue Router, Pinia, vue-i18n, Vue Flo
 
 | Directory | Responsibility |
 | --- | --- |
-| `src/views/` | Pages behind each route: home, Solo, workflow list and editor, run detail and live view, gate inbox, artifacts, Agent Studio, sandbox console, token analytics, settings, plus public approval pages and embedded views |
+| `src/views/` | Pages behind each route: home, Solo, workflow list and editor, run detail and live view, artifacts, Agent Studio, sandbox console, token analytics, settings, plus public approval pages and embedded views |
 | `src/components/` | Components by domain, such as `canvas` (workflow canvas), `run`, `solo`, `chat`, `agent`, `sandbox`, `changes`, `settings`, `shell` (frame and navigation) and shared `ui` |
 | `src/lib/` | Non-view logic: `api` wraps backend requests; `run`, `inbox`, `chat`, `solo`, `agent`, `workspace` and others hold state and transforms per domain; `composables` holds reusable composition functions |
 | `src/data/` | Static data such as the node manifest, sidebar and settings navigation, and MCP presets |
-| `src/liveoverlay/`, `src/pagecontrol/` | Scripts injected into app previews: the live-variant overlay and the executor that runs agent page operations once the user allows it |
-| `src/router/` | Route table. Public approval pages and embedded views are marked as not requiring a login |
+| `src/router/` | Registers page routes. Embedded previews use short-lived tickets bound to the signed-in session |
 | `src/locales/` | `zh-CN` and `en` copy |
 
 ## Server {#server}
@@ -64,27 +63,26 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 
 | Package | Responsibility |
 | --- | --- |
-| `router` | Registers every HTTP route: the `/api` session API, the external `/v1` API, `/mcp/runs/:runId`, sandbox proxies and public approval routes |
+| `router` | Registers `/api`, `/v1`, `/mcp/runs/:runId`, sandbox proxies and the preview drawer routes |
 | `handlers` | REST and WebSocket handlers that bind services and the workflow engine to HTTP. Response shapes mirror the front-end types |
 | `auth`, `auth/apikey` | Database accounts, installation codes and server-side sessions; workflow API key authentication for `/v1` |
-| `gateshare` | Public share links for gates: permission presets (reply, cancel, decide, live), one-time nonces, preview tickets and public event streams |
-| `embed` | Credentials for the preview-page chat drawer: short-lived, single-use tickets redeemable only from the Grasp origin for a session bound to one run node |
+| `share` | Issues one-time tickets for the signed-in preview drawer and manages embedded sessions |
 | `sshgateway` | SSH entry for local IDEs. The `sbx-<id>` user name selects the sandbox and registered public keys authenticate |
 | `browser` | Sandbox desktop preview: dials the sandbox CDP (`9222`) for pick and navigate, and streams websockify (`6080`) to the UI through noVNC |
 | `previewexpose` | Decides per gateway connection how app previews reach browsers: direct, wildcard-subdomain reverse proxy, or off |
-| `pagebridge` | Relays agent page operations to the preview drawer the user opened and carries results back. Commands only go to the user who started that turn |
 
 ### Orchestration and sessions {#server-orchestration}
 
 | Package | Responsibility |
 | --- | --- |
-| `engine` | Workflow finite-state machine: runs nodes, evaluates `when` guards, persists each node's execution and the run trace, and rolls back to a checkpoint with error context on failure |
+| `engine` | Records workflow progress and handles success and rollback transitions. Submits turns and reads their results through the session interface |
 | `nodereg` | Single source of truth for node types and agent artifact schemas: how each node executes, how each artifact renders, and which artifacts carry a pass/fail verdict |
 | `chatsession` | Controller shared by every agent conversation: one queue of pending turns, a single worker, cancellation, and the control frames clients use to rebuild dialogue state after reconnecting. A browser disconnect never fails a turn |
 | `handoff` | Hands a saved dialogue to a new agent session after a lost native session, an invalid resume pointer or a compacted context. Bounded by a token budget; whatever does not fit is named explicitly |
 | `chatcmd` | Platform agent chat commands |
-| `runtime` | Runs agent nodes: picks the backend from the agent's `acpBackend`; all backends share one ACP execution path |
-| `sandboxops` | Connects Runtime's workflow sandbox operations to the Sandbox service and reads live or archived sandbox logs |
+| `runtime` | Builds launch configuration, prompts and handoffs, resolves model bindings and prepares Codex and repository credentials |
+| `soloflow` | Runs Solo and workflow sessions, coordinates agent changes with the message queue and reuses the resident sandbox |
+| `sandboxops` | Starts, reconnects and reclaims session sandboxes and reads live or archived logs |
 | `modelrouting` | Tool-independent model connections and bindings. It does not store secrets or run CLIs |
 | `clicatalog`, `opencodecatalog`, `codexoauth` | Model selection helpers: common model lists per CLI, the OpenCode catalog from models.dev, and ChatGPT sign-in and refresh for Codex |
 | `mcp` | The built-in `grasp-tool` MCP server. Each run or session gets its own endpoint and token, and every read and write stays inside that run's namespace |
@@ -115,12 +113,12 @@ The gateway client lives in `internal/sandboxgw`.
 
 | Package | Responsibility |
 | --- | --- |
-| `services` | Query and persistence helpers between handlers, the database, and the engine, organized by domain (sandboxes, Solo, workflows, and related areas) |
-| `models` | GORM data models: agent profiles, workflow graphs, dialogues, artifact delivery, gate share links, model connections, SSH keys, token usage and more |
+| `workflow`, `run` | Store workflow definitions, published versions, run progress, node visits and turn receipts |
+| `models` | GORM data models: agent profiles, workflow graphs, dialogues, artifact delivery, embedded sessions, model connections, SSH keys, token usage and more |
 | `database` | Opens the configured database (SQLite, MySQL or PostgreSQL), runs migrations and seeds the single workspace |
 | `filestore`, `blob` | File storage outside the database. `filestore` owns content-addressed references; `blob` stores attachments behind `blob:{id}` references. A reference is never an authorization credential |
 | `crypto`, `envauth` | Encrypted credential storage keyed by `security.secrets_key`; the credential environment variable names for each coding tool |
-| `tokenledger` | Append-only token usage ledger read by analytics, the board and the top bar |
+| `tokenledger` | Append-only token usage ledger read by analytics and the top bar |
 | `config` | Single YAML configuration file with hot reload. Precedence: environment, then file, then code defaults |
 | `logging`, `shutdown`, `textutil`, `version` | Single-line JSON logs; drain state for Kubernetes SIGTERM; redaction and truncation; the version string |
 

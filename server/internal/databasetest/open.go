@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var migratedSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+var migratedSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.Upgrade)
 
 // OpenSQLiteTest clones the production schema for a test.
 func OpenSQLiteTest(path string) (*gorm.DB, error) {

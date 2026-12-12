@@ -32,7 +32,7 @@ func TestWorkflowRemovalRollsBackOriginalCascade(t *testing.T) {
 	} {
 		t.Run(string(fixture.driver), func(t *testing.T) {
 			db := openWorkflowRemovalDatabase(t, fixture.driver, fixture.dsn)
-			removal := workflowtest.NewRemoval(db)
+			removal := workflowtest.NewSessionRemoval(db)
 			actual := replayWorkflowRemoval(t, db, workflow.New(db, nil, nil, nil, removal.RemoveWorkflow).Delete)
 			expected := expectedWorkflowRemovalSQL(fixture.driver)
 			if !slices.Equal(actual.withRuns, expected.withRuns) {
@@ -58,7 +58,7 @@ func expectedWorkflowRemovalSQL(driver config.DatabaseDriver) workflowRemovalSta
 	identifier := func(name string) string { return identifierQuote + name + identifierQuote }
 	value := func(text string) string { return valueQuote + text + valueQuote }
 	selectRun := func(workflowID string) string {
-		return "SELECT " + identifier("id") + " FROM " + identifier("runs") + " WHERE workflow_id = " + value(workflowID)
+		return "SELECT " + identifier("id") + " FROM " + identifier("runs") + " WHERE workflow_id = " + value(workflowID) + " AND execution_version = 1"
 	}
 	deleteWhere := func(table, predicate string) string {
 		return "DELETE FROM " + identifier(table) + " WHERE " + predicate
@@ -71,9 +71,7 @@ func expectedWorkflowRemovalSQL(driver config.DatabaseDriver) workflowRemovalSta
 			deleteWhere("state_runs", byRun),
 			deleteWhere("run_variables", byRun),
 			deleteWhere("artifacts", byRun),
-			deleteWhere("gates", byRun),
-			deleteWhere("react_conversations", byRun),
-			deleteWhere("runs", byWorkflow),
+			deleteWhere("runs", byWorkflow+" AND execution_version = 1"),
 			deleteWhere("workflow_versions", byWorkflow),
 			deleteWhere("workflow_defs", "id = "+value("workflow")),
 		},
@@ -111,12 +109,10 @@ func replayWorkflowRemoval(t *testing.T, db *gorm.DB, remove func(string) error)
 	rows := []any{
 		&workflowtest.Definition{ID: workflowID, Name: "Transaction workflow"},
 		&workflowtest.Version{WorkflowID: workflowID, Version: 1},
-		&models.Run{ID: runID, WorkflowID: workflowID, Status: models.RunStatusCompleted, StartedAt: now},
+		&models.Run{ID: runID, WorkflowID: workflowID, ExecutionVersion: models.RunExecutionSession, Status: models.RunStatusCompleted, StartedAt: now},
 		&models.StateRun{RunID: runID, NodeID: "state"},
 		&models.RunVariable{RunID: runID, Name: "value"},
 		&models.Artifact{ID: artifactID, RunID: runID, Name: "draft"},
-		&models.Gate{RunID: runID, NodeID: "gate", RequestedAt: now},
-		&models.ReactConversation{RunID: runID, NodeID: "dialogue"},
 	}
 	artifactVersion := &models.ArtifactVersion{ArtifactID: artifactID, RunID: runID, Revision: 1}
 	artifactDelivery := &models.ArtifactDelivery{ID: "delivery", RunID: runID}
@@ -171,7 +167,7 @@ func replayWorkflowRemoval(t *testing.T, db *gorm.DB, remove func(string) error)
 		t.Fatal(err)
 	}
 
-	wantDeletes := []string{"state_runs", "run_variables", "artifacts", "gates", "react_conversations", "runs", "workflow_versions", "workflow_defs"}
+	wantDeletes := []string{"state_runs", "run_variables", "artifacts", "runs", "workflow_versions", "workflow_defs"}
 	if err := remove(workflowID); !errors.Is(err, injected) {
 		t.Fatalf("delete error = %v, want %v", err, injected)
 	}

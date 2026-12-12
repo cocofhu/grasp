@@ -53,7 +53,7 @@ func (r RunRemoval) RemoveRun(ctx context.Context, runID string) error {
 		if err := r.artifacts.DeleteCurrentArtifactsForRun(txCtx, runID); err != nil {
 			return err
 		}
-		if err := r.runs.DeleteGatesConversationsAndReferencesForRun(txCtx, runID); err != nil {
+		if err := r.runs.DeleteReferencesForRun(txCtx, runID); err != nil {
 			return err
 		}
 		if err := r.previews.DeletePreviewRecordsForRun(txCtx, runID); err != nil {

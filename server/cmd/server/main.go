@@ -136,7 +136,7 @@ func main() {
 	if !cfg.SoloBackup.S3.Enabled() {
 		freshDirs = append(freshDirs, cfg.SoloBackup.LocalDir)
 	}
-	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
+	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.Upgrade).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
 	if err != nil {
 		log.Fatal().Err(err).Msg("open database failed")
 	}
@@ -499,7 +499,7 @@ func main() {
 
 	workflowRemoval := lifecycle.NewWorkflowRemoval(
 		db,
-		runmodule.NewWorkflowRunDeletion(db),
+		runmodule.NewWorkflowRunDeletion(db, true),
 		artifact.NewWorkflowArtifactDeletion(db),
 		workflow.NewDefinitionDeletion(db),
 	)

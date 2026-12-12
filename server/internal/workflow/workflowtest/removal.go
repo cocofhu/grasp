@@ -8,11 +8,20 @@ import (
 	"gorm.io/gorm"
 )
 
-// NewRemoval wires the production workflow removal work unit for tests.
+// NewRemoval wires an unrestricted cascade, including historical runs.
 func NewRemoval(db *gorm.DB) *lifecycle.WorkflowRemoval {
+	return newRemoval(db, false)
+}
+
+// NewSessionRemoval mirrors the history-preserving cascade exposed by the server.
+func NewSessionRemoval(db *gorm.DB) *lifecycle.WorkflowRemoval {
+	return newRemoval(db, true)
+}
+
+func newRemoval(db *gorm.DB, sessionOnly bool) *lifecycle.WorkflowRemoval {
 	return lifecycle.NewWorkflowRemoval(
 		db,
-		run.NewWorkflowRunDeletion(db),
+		run.NewWorkflowRunDeletion(db, sessionOnly),
 		artifact.NewWorkflowArtifactDeletion(db),
 		workflow.NewDefinitionDeletion(db),
 	)

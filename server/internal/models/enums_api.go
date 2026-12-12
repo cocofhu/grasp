@@ -1,19 +1,5 @@
 package models
 
-// GateActionKeyword identifies a reserved action understood by shared gate workflows.
-//
-//grasp:enum
-type GateActionKeyword string
-
-const (
-	GateActionKeywordApprove GateActionKeyword = "approve"
-	GateActionKeywordConfirm GateActionKeyword = "confirm"
-	GateActionKeywordReject  GateActionKeyword = "reject"
-	GateActionKeywordPass    GateActionKeyword = "pass"
-	GateActionKeywordFail    GateActionKeyword = "fail"
-	GateActionKeywordRevise  GateActionKeyword = "revise"
-)
-
 // ConversationHistoryView selects the shape of a reply history response.
 //
 //grasp:enum

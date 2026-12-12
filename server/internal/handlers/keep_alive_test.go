@@ -47,7 +47,7 @@ func TestSoloKeepAliveEndpoint(t *testing.T) {
 
 func TestRunKeepAliveEndpoint(t *testing.T) {
 	hn := newHarness(t)
-	if err := hn.db.Create(&models.Run{ID: "run-1", Status: "waiting_human"}).Error; err != nil {
+	if err := hn.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "run-1", Status: "waiting_human"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if res := hn.do(http.MethodPut, "/api/runs/run-1/keep-alive", map[string]bool{"keepAlive": true}); res.Code != http.StatusOK {

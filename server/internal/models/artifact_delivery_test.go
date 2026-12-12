@@ -19,7 +19,7 @@ func TestDeliveredFilesRehydrateTheOriginalTurnAndVisit(t *testing.T) {
 	if err = filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&models.StateRun{}, &models.ArtifactDelivery{}); err != nil {
+	if err = db.AutoMigrate(&models.StateRun{}, &models.ArtifactDelivery{}, &models.SoloMessage{}); err != nil {
 		t.Fatal(err)
 	}
 	sr := models.StateRun{RunID: "run", NodeID: "node", Iteration: 2}
@@ -53,7 +53,20 @@ func TestDeliveredFilesRehydrateTheOriginalTurnAndVisit(t *testing.T) {
 			t.Fatalf("turn %s files=%+v (%v)", turn, files, err)
 		}
 	}
-	if models.ReplyOutcomeOf(models.ReactMessage{Role: "agent", TurnID: "second", Files: state.Files[1:]}) != models.OutcomeOK {
-		t.Fatal("file-only reply was empty")
+	message := models.SoloMessage{
+		ID: "delivery", SessionID: "session", TurnID: "second",
+		Role: models.SoloMessageRoleAssistant, Status: models.SoloMessageStatusOK,
+		Files: state.Files[1:],
+	}
+	if err := db.Create(&message).Error; err != nil {
+		t.Fatal(err)
+	}
+	var reply models.SoloMessage
+	if err := db.First(&reply, "id = ?", message.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if reply.Status != models.SoloMessageStatusOK || reply.Content != "" || reply.TurnID != message.TurnID ||
+		len(reply.Files) != 1 || reply.Files[0] != state.Files[1] {
+		t.Fatalf("file-only reply lost its outcome or revision: %+v", reply)
 	}
 }

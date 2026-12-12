@@ -2,6 +2,11 @@
 
 This guide accompanies the `release/modules` review for [Discussion #1466](https://github.com/cocofhu/grasp/discussions/1466). The maintainer requested a same-database upgrade rehearsal and three-dialect end-to-end evidence before the aggregate PR. Record the exact HEAD and test results in the review PR and in the discussion. [Maintainer review](https://github.com/cocofhu/grasp/discussions/1466#discussioncomment-20237911)
 
+The fixtures in `scripts/release-acceptance.py` exercise the historical
+`release/modules` revisions, including their public approval endpoints.
+Use the [workflow session upgrade guide](workflow-session-upgrade.md) when
+moving from that release to the session-only workflow engine.
+
 ## Review the module boundaries
 
 Use [the module manifests](../../server/modules/) and [architecture manifest](../../server/architecture.json) for layer, route, table and dependency ownership. The [module guide](../content/guide/modules.md) describes where new code belongs. Follow existing contracts from these module notes.

@@ -246,12 +246,10 @@ func TestWorkflowDeleteCascades(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Seed a run and dependent records.
-	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", Status: "completed"})
+	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", ExecutionVersion: models.RunExecutionSession, Status: "completed"})
 	db.Create(&models.StateRun{RunID: "r1", NodeID: "n"})
 	db.Create(&models.RunVariable{RunID: "r1", Name: "x"})
 	db.Create(&models.Artifact{ID: "a1", RunID: "r1", Name: "doc"})
-	db.Create(&models.Gate{RunID: "r1", NodeID: "g"})
-	db.Create(&models.ReactConversation{RunID: "r1", NodeID: "c"})
 
 	if err := s.Delete("wf"); err != nil {
 		t.Fatalf("delete: %v", err)

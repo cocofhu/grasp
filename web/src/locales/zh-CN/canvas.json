@@ -41,7 +41,7 @@
       },
       "status": {
         "running": "运行中",
-        "waiting_human": "等待回复",
+        "waiting_human": "等你回复",
         "completed": "已完成",
         "failed": "失败",
         "skipped": "已跳过",
