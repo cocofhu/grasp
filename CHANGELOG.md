@@ -18,6 +18,8 @@ All notable public-release changes are documented here.
 - 修复 Solo 沙箱首次启动与断线重连后配置不一致的问题。Solo 现在从一开始就加载平台的 grasp-tool 规则，包括切换模型组或编码工具后用 `get_history` 接续任务的说明，规则中不再提及仅工作流可用的 `node_complete`、`list_run_history` 和 `get_history_detail`。重连时重建的配置目录也会包含共享 Agent 目录中的规则和技能，并保留 CodeBuddy staging 的路由设置。
 - Solo 的 `get_history` 返回回合内补充消息的图片附件引用，模型或编码工具切换后可以继续读取近期图片。
 
+- 澄清待办遇到已缺失的节点时继续处理其余条目。
+
 ## 5.1.0 — 2026-12-10
 
 - 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。

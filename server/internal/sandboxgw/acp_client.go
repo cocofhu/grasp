@@ -63,10 +63,6 @@ func NewACPClient(host string, port int) *ACPClient {
 	return acp.NewACPClient(host, port)
 }
 
-func WithUserChatCommand(ctx context.Context) context.Context {
-	return acp.WithUserChatCommand(ctx)
-}
-
 func WithSoloChat(ctx context.Context) context.Context {
 	return acp.WithSoloChat(ctx)
 }
@@ -132,10 +128,6 @@ func AggregateLastTurnFrames(l lang.Tag, frames []json.RawMessage) []models.AcpE
 	return acp.AggregateLastTurnFrames(l, frames)
 }
 
-func FramesAfterLastPromptBegin(frames []json.RawMessage) []json.RawMessage {
-	return acp.FramesAfterLastPromptBegin(frames)
-}
-
 func SplitFramesByPromptBegin(frames []json.RawMessage) [][]json.RawMessage {
 	return acp.SplitFramesByPromptBegin(frames)
 }
@@ -150,8 +142,4 @@ func MergeAttemptUsage(previous, current *ChatResult) *ChatResult {
 
 func NewReply(l lang.Tag) *Reply {
 	return acp.NewReply(l)
-}
-
-func ToolSummary(raw json.RawMessage) string {
-	return acp.ToolSummary(raw)
 }
