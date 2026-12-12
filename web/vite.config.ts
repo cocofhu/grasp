@@ -2,9 +2,11 @@ import { normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import { pluginCoverageGlobs } from './vite-plugins/pluginCoverage'
 import { stripNovncSecureContext } from './vite-plugins/stripNovncSecureContext'
 
 const pluginRoot = normalizePath(fileURLToPath(new URL('../plugins', import.meta.url)))
+const pluginCoverage = pluginCoverageGlobs(pluginRoot)
 
 // The app is served at root "/" everywhere. Under a approving preview sandbox it
 // is reverse-proxied at /preview/<runId>/<nodeId>/<port>/, but the platform's
@@ -47,14 +49,13 @@ export default defineConfig(({ command }) => {
           'src/data/**/*.{ts,vue}',
           'src/App.vue',
           'src/main.ts',
-          // Vitest matches normalized absolute source paths in coverage.
-          `${pluginRoot}/*/web/**/*.{ts,vue}`,
+          pluginCoverage.include,
         ],
         exclude: [
           'src/views/**',
           'src/router/**',
           'src/**/*.test.ts',
-          `${pluginRoot}/*/web/**/*.test.ts`,
+          pluginCoverage.exclude,
           'e2e/**',
           '**/*.{css,scss,sass}',
           '**/tailwind.config.*',
