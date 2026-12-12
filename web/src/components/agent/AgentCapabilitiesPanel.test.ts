@@ -35,11 +35,11 @@ describe('AgentCapabilitiesPanel', () => {
     expect(wrapper.find('[data-testid="caps-interaction-auto"]').attributes('aria-checked')).toBe('true')
   })
 
-  it('switching to clarify grants ask_question and turns review off', async () => {
-    const { wrapper, draft } = mountPanel({ interaction: 'auto', review: true, reads: ['*'] })
+  it('switching to clarify grants ask_question without a manual review option', async () => {
+    const { wrapper, draft } = mountPanel({ interaction: 'auto', reads: ['*'] })
     await wrapper.get('[data-testid="caps-interaction-clarify"]').trigger('click')
-    expect(draft.capabilities).toMatchObject({ interaction: 'clarify', review: false, tools: ['ask_question'] })
-    expect(wrapper.get('[data-testid="caps-review"]').attributes('disabled')).toBeDefined()
+    expect(draft.capabilities).toMatchObject({ interaction: 'clarify', tools: ['ask_question'] })
+    expect(wrapper.find('[data-testid="caps-review"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="caps-error"]').exists()).toBe(false)
   })
 
@@ -49,17 +49,14 @@ describe('AgentCapabilitiesPanel', () => {
     expect(wrapper.get('[data-testid="caps-error"]').text()).toContain('ask_question')
   })
 
-  it('rejects duplicate writes and flags clarify + review', () => {
+  it('rejects duplicate writes', () => {
     const dup = mountPanel({ interaction: 'auto', writes: [{ schema: 'plan' }, { schema: 'plan' }] })
     expect(dup.wrapper.get('[data-testid="caps-error"]').text()).toContain('plan')
-    const rev = mountPanel({ interaction: 'clarify', review: true, tools: ['ask_question'] })
-    expect(rev.wrapper.get('[data-testid="caps-error"]').text()).toContain('复审')
   })
 
-  it('edits review, tools, reads, writes and maxRounds', async () => {
+  it('edits tools, reads, writes and maxRounds', async () => {
     const { wrapper, draft } = mountPanel({ interaction: 'auto', reads: ['*'] })
-    await wrapper.get('[data-testid="caps-review"]').trigger('click')
-    expect(draft.capabilities?.review).toBe(true)
+    expect(wrapper.find('[data-testid="caps-review"]').exists()).toBe(false)
 
     await check(wrapper, 'caps-tool-set_preview', true)
     expect(draft.capabilities?.tools).toEqual(['set_preview'])

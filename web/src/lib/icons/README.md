@@ -26,8 +26,8 @@ focus and can replay after leaving. A nested control owns its own feedback.
 
 `runtime.ts` is the native DOM adapter for sandbox and injected pages. It uses
 the same geometry and CSS, with delegated interaction handling. Its generated
-copies are refreshed by `npm run build:live-overlay`; edit the source and run
-that command instead of editing generated copies.
+copies are refreshed by `npm run build:preview-icons`. Edit the source and run
+that command to regenerate them.
 
 Provider logos retain their source geometry. Their enclosing controls
 may highlight; the marks do not morph. Mascots, charts and the explicit flow

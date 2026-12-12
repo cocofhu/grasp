@@ -42,7 +42,7 @@
     },
     "agent": {
       "label": "Agent",
-      "desc": "Run the chosen Agent toward a goal; tools, products, interaction and review come from the Agent's capabilities",
+      "desc": "Run the selected Agent toward a goal using its declared tools, products and interaction mode.",
       "fields": {
         "agent_profile": {
           "label": "Agent"
@@ -78,83 +78,16 @@
           "desc": "Diff summary (files / +/- lines)"
         }
       },
-      "help": "### Agent node (agent)\n\nA node only sets three things: which Agent, the goal and a timeout.\n\n**Capabilities belong to the Agent**: interaction (multi-turn clarify / one autonomous run), post-run human review, granted tools and readable/writable products are declared on the Agent Studio **Capabilities** tab. Every node using the same Agent has the same capabilities; nodes differ only by goal.\n\n**Outlets**: when the Agent writes a verdict product (test result, review verdict) the node has **Pass** and **Fail** outlets; otherwise a single outlet.\n\n**Products**: every product the Agent declares appears in the node outputs (rendered Markdown and raw JSON)."
+      "help": "### Agent node (agent)\n\nA node only sets three things: which Agent, the goal and a timeout.\n\n**Capabilities belong to the Agent**: interaction (multi-turn clarify / one autonomous run), granted tools and readable/writable products are declared on the Agent Studio **Capabilities** tab. Every node using the same Agent has the same capabilities; nodes differ only by goal.\n\n**Outlets**: when the Agent writes a verdict product (test result, review verdict) the node has **Pass** and **Fail** outlets; otherwise a single outlet.\n\n**Products**: every product the Agent declares appears in the node outputs (rendered Markdown and raw JSON)."
     },
     "human_gate": {
-      "label": "Human gate",
-      "desc": "Inbox entry · await human confirmation (Confirm & continue)",
-      "fields": {
-        "title": {
-          "label": "Title",
-          "placeholder": "Design review"
-        },
-        "body_template": {
-          "label": "Display content",
-          "help": "Primary whitelist: editable artifacts must use {'{{nodes.*.outputs.*}}'} or artifact(\"name\"); unreferenced produces are not editable; non-text are read-only"
-        },
-        "actions": {
-          "label": "Action buttons (one outlet per action)"
-        },
-        "output_var": {
-          "label": "Output variable (selected action id → global var)",
-          "placeholder": "action"
-        },
-        "form": {
-          "label": "Form fields"
-        },
-        "timeout": {
-          "label": "Timeout"
-        }
-      },
-      "outputs": {
-        "action": {
-          "desc": "Selected action id (also stored in output_var global)"
-        },
-        "form": {
-          "desc": "Form field values"
-        },
-        "reviewer_id": {
-          "desc": "Reviewer"
-        },
-        "preview_issues": {
-          "desc": "Preview send-back issues (selector and screenshot)"
-        }
-      },
-      "help": "### Human gate (human_gate)\n\nSuspends at the orchestrator and appears in the **Pending approvals** inbox. Review the content and pick an action to continue. The same approval UI can also open from run detail.\n\n**Outlets**: each action is one outlet on the node; connect it to the node that action should lead to.\n\n**Display content / primary whitelist**\n\n- `body_template` controls which primary artifacts appear in the gate editor\n- Reference with `{'{{nodes.*.outputs.*}}'}` or `artifact(\"name\")`\n- **Any artifact humans must edit must be listed in body_template**; other artifacts are not editable\n- Non-text primaries (e.g. images) show as read-only tabs and cannot be saved\n\n**Output variable**\n\n- The selected action id is written to the output variable (default `action`) for downstream nodes and branches",
-      "defaults": {
-        "title": "Human review",
-        "approve": "Approve",
-        "revise": "Request changes",
-        "comment": "Review comments"
-      }
+      "label": "Human gate"
     },
     "branch": {
-      "label": "Branch",
-      "desc": "if/else-if/else routing: the first true case wins; one outlet per case, else when none match",
-      "fields": {
-        "cases": {
-          "label": "Cases (IF / ELSE IF; ELSE when none match)"
-        }
-      },
-      "outputs": {
-        "matched": {
-          "desc": "Matched case id (or else)"
-        }
-      }
+      "label": "Branch"
     },
     "set_var": {
-      "label": "Set variable",
-      "desc": "Assign/increment global variables (shared runtime state)",
-      "fields": {
-        "assignments": {
-          "label": "Assignments (variable = expression)"
-        }
-      },
-      "outputs": {
-        "vars": {
-          "desc": "Updated global variable snapshot"
-        }
-      }
+      "label": "Set variable"
     },
     "outlets": {
       "default": "Next",
@@ -218,7 +151,6 @@
         "auto": "Autonomous run",
         "clarify": "Multi-turn clarify"
       },
-      "review": "Human review after run",
       "tools": {
         "ask_question": {
           "label": "Ask questions",
@@ -250,7 +182,6 @@
         "interaction": "Invalid interaction \"{value}\" (auto / clarify)",
         "tool": "Tool \"{value}\" cannot be granted",
         "clarifyNeedsAskQuestion": "Clarify interaction must grant the ask_question tool",
-        "clarifyReview": "Clarify ends when the human confirms; review cannot be enabled",
         "maxRounds": "Max rounds cannot be negative",
         "unknownSchema": "Unknown product \"{value}\"",
         "duplicateSchema": "Product \"{value}\" declared twice"

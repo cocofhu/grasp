@@ -321,16 +321,7 @@ describe('NovncPreviewPanel', () => {
     }
   })
 
-  it('does not expose the clipboard on public sharing tickets', async () => {
-    const wrapper = mountNovnc({ wsUrl: 'wss://example.test/vnc?ticket=public' })
-    try {
-      await flushPromises()
-      await controlButton(wrapper).trigger('click')
-      expect(wrapper.find('[data-testid="novnc-clipboard-toggle"]').exists()).toBe(false)
-    } finally {
-      wrapper.unmount()
-    }
-  })
+
 
   it('hides the toolbar clipboard when the server denies clipboard writes', async () => {
     MockWebSocket.holdServer = true
@@ -397,15 +388,7 @@ describe('NovncPreviewPanel', () => {
     }
   })
 
-  it('has no sound button for public share tickets', async () => {
-    const wrapper = mountNovnc({ wsUrl: 'wss://example.test/public/approvals/preview-vnc/ws?ticket=t', sandboxId: undefined })
-    try {
-      await flushPromises()
-      expect(wrapper.find('[data-testid="novnc-audio-toggle"]').exists()).toBe(false)
-    } finally {
-      wrapper.unmount()
-    }
-  })
+
 
   it('sets aria-busy while connecting', async () => {
     const wrapper = mountNovnc()
@@ -870,7 +853,7 @@ describe('NovncPreviewPanel', () => {
     wrapper.unmount()
   })
 
-  it('desktop image: hiding the page returns control; public share tickets never poll', async () => {
+  it('desktop image: hiding the page returns control', async () => {
     apiMocks.sandboxDesktop.mockResolvedValue({ ...browserStatus, mode: 'desktop', shellReady: false })
     const wrapper = mountNovnc({ computer: true })
     await flushPromises()
@@ -885,13 +868,6 @@ describe('NovncPreviewPanel', () => {
     expect(apiMocks.setSandboxDesktopControl).toHaveBeenLastCalledWith(1, 'agent', expect.any(String), undefined)
     window.dispatchEvent(new Event('pagehide'))
     wrapper.unmount()
-
-    apiMocks.sandboxDesktop.mockClear()
-    const shared = mountNovnc({ sandboxId: undefined, wsUrl: 'wss://x/public/vnc', computer: true })
-    await flushPromises()
-    expect(apiMocks.sandboxDesktop).not.toHaveBeenCalled()
-    expect(shared.find('[data-testid="desktop-status-bar"]').exists()).toBe(false)
-    shared.unmount()
   })
 
   it('cancelling inspect keeps a take over that was already on', async () => {
@@ -1130,29 +1106,7 @@ describe('NovncPreviewPanel', () => {
     wrapper.unmount()
   })
 
-  it('public wsUrl reconnect emits reconnect-request instead of reusing ticket', async () => {
-    const before = MockWebSocket.instances.length
-    const wrapper = mountNovnc({
-      wsUrl: 'wss://example.test/public/approvals/preview-vnc/ws?ticket=old',
-      sandboxId: undefined,
-    })
-    await flushPromises()
-    expect(apiMocks.sandboxVncWsUrl).not.toHaveBeenCalled()
-    expect(MockWebSocket.instances.length).toBeGreaterThan(before)
 
-    // Force error banner with reconnect button.
-    const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1]!
-    ws.onmessage?.({ data: JSON.stringify({ type: 'error', message: 'ticket expired' }) })
-    await flushPromises()
-    const btn = wrapper.findAll('button').find((b) => b.text().includes('重新连接') || b.text().includes('reconnect'))
-    expect(btn).toBeTruthy()
-    const socketsBeforeClick = MockWebSocket.instances.length
-    await btn!.trigger('click')
-    await flushPromises()
-    expect(wrapper.emitted('reconnect-request')?.length).toBe(1)
-    expect(MockWebSocket.instances.length).toBe(socketsBeforeClick)
-    wrapper.unmount()
-  })
 
   it('not-ready clears sticky inspect and shows Demo intercept tip (g3.1/S2)', async () => {
     const wrapper = mountNovnc()

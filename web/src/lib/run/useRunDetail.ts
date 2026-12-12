@@ -1,14 +1,10 @@
 /**
  * Run detail view orchestration (WS/live log/selection composed here).
  */
-import { replyTail } from '@/lib/run/replyTail'
-import { reactQueueActions } from '@/lib/run/reactQueueActions'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
-import { isSandboxBusyError } from '@/lib/api/httpCore'
-import { beginClarifySend, failClarifySend, handleClarifyVisitEnded } from '@/lib/inbox/clarifyVisitEnded'
 import { useToast } from '@/lib/composables/useToast'
 import {
   applyOuterSashMem,
@@ -21,29 +17,18 @@ import {
   reviewDefaultRightPx,
   writeSharedOuterSashMem,
 } from '@/lib/inbox/reviewLayoutBudget'
-import { addClarifyAnnotation, useClarifyDraft } from '@/lib/inbox/useClarifyDraft'
-import { previewPickAnnotation, type AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import { resolveNodeDisplayLabelFromNode } from '@/lib/run/resolveNodeDisplayLabel'
-import { applyPreviewArtifactName } from '@/lib/run/reactArtifactPreview'
 import {
-  applyPersistedClarify,
   artifactsListFingerprint,
-  clarifyStreamAheadOfServer,
-  clarifyTurnsFingerprint,
-  runChromeFingerprint,
   runSnapshotUnchanged,
 } from '@/lib/run/mergeRunChrome'
 import { fmtTime, fmtDuration, formatTrigger } from '@/lib/shared/format'
 import { pickDefaultTimelineNodeId } from '@/lib/run/runStats'
 import { useRunDetailLiveLog } from '@/lib/run/useRunDetailLiveLog'
+import { notifyRecentActivity } from '@/lib/run/recentRuns'
 import { useRunDetailWs } from '@/lib/run/useRunDetailWs'
 import { useRunDetailSelection } from '@/lib/run/useRunDetailSelection'
-import { playConfirmFlowCeremony } from '@/lib/inbox/confirmFlowCeremony'
-import { armSidebarHandoff, clearSidebarHandoff, readSidebarHandoff, sidebarHandoffEpoch } from '@/lib/inbox/sidebarHandoff'
-import { resolveHandoffProcessAuto, sidebarAutoTarget } from '@/lib/inbox/sidebarRunRows'
-import { notifyRecentActivity } from '@/lib/run/recentRuns'
-import type { AcpEvent, NodeRun, NodeRunStatus, Run, Workflow } from '@/lib/shared/types'
-import { ingestDialogues } from '@/lib/chat/dialogueStore'
+import type { NodeRun, NodeRunStatus, Run, Workflow } from '@/lib/shared/types'
 import type { RunPriority } from '@/components/ui/PrioritySegmented.vue'
 
 type RunLoadErrorKind = 'not_found' | 'network_or_server'
@@ -58,6 +43,7 @@ export type RunViewMode = 'canvas' | 'timeline' | 'stats' | 'llm'
 
 /** Re-read interval while an accepted resume is still failed or cancelled. */
 export const RESUME_STATUS_FOLLOW_MS = 250
+export const RUN_READ_TIMEOUT_MS = 60_000
 const RESUME_STATUS_FOLLOW_TRIES = 40
 
 export function useRunDetail() {
@@ -103,31 +89,6 @@ const loadError = ref(false)
 const loadErrorKind = ref<RunLoadErrorKind | null>(null)
 const refreshing = ref(false)
 const manual = ref(false)
-
-/** ClarifyChat / ReviewComposer surface for review WS frames (queue/stream/Cancel). */
-const reviewChatRef = ref<{
-  applyRequestRejected?: (frame: any) => void
-  discardLastQueued?: (clientMessageId?: string) => void
-  releaseConfirmPending?: () => void
-  restoreUnsentQueued?: import('@/lib/inbox/clarifyVisitEnded').RestoreUnsent
-  isSessionBusy?: () => boolean
-  isChatReady?: () => boolean
-  playConfirmCeremony?: () => Promise<void>
-} | null>(null)
-
-/** Conversational LLM view. It is not the node-panel chat, so frames must be delivered here too. */
-const llmTranscriptRef = ref<{
-  getNodeId?: () => string
-  isChatReady?: () => boolean
-  applyRequestRejected?: (frame: any) => void
-  isSessionBusy?: () => boolean
-} | null>(null)
-
-const gateApprovalRef = ref<{
-  applyReviewFrame?: (frame: any) => void
-  applyAcpEvents?: (events: AcpEvent[] | undefined) => boolean | void
-  playConfirmCeremony?: () => Promise<void>
-} | null>(null)
 
 const ACTIVE = ['queued', 'running', 'waiting_human']
 
@@ -180,7 +141,7 @@ const selNodeDisplayLabel = computed(() =>
 )
 
 // The selected node's execution history (oldest→newest). A node that ran
-// several times (loop-back / gate revise / rollback retry) has one entry per
+// several times (rollback) has one entry per
 // execution. Falls back to the single latest run for older runs / live nodes.
 const selExecutions = computed<NodeRun[]>(() => {
   const id = selected.value
@@ -231,19 +192,12 @@ const selection = useRunDetailSelection({
   manual,
   selNode,
   selStatus,
-  selRun,
   runLoading,
 })
 const {
   isMobile,
-  selClarify,
-  clarifyInputActive,
-  clarifySandboxFailed,
   hasLog,
-  hasAppPreview,
-  reviewActive,
   nodeTabs,
-  onNodeTabDisabledClick,
   nodeTab,
   outputFocusLock,
   queryParam,
@@ -268,41 +222,6 @@ const runFailureCredentialsRoute = computed(() => {
   if (!showRunFailureBanner.value || !run.value.failureNeedsCredentials) return null
   return { path: '/settings/credentials' }
 })
-const { draft: clarifyDraft, attachments: clarifyAttachments, annotations: clarifyAnnotations } = useClarifyDraft(() => runId.value, () => selected.value)
-
-/** VNC pick on the app-preview review stage → same ReAct annotation chips as structured ⤴. */
-const lastStagedAppPreviewPick = ref<AppPreviewPickPayload | null>(null)
-
-function onAppPreviewStagedPick(payload: AppPreviewPickPayload | null) {
-  lastStagedAppPreviewPick.value = payload
-}
-
-function onAppPreviewReviewPick(payload: AppPreviewPickPayload) {
-  const rid = run.value?.id
-  const nid = selNode.value?.id
-  if (!rid || !nid) return
-  const result = addClarifyAnnotation(rid, nid, previewPickAnnotation(payload))
-  if (result === 'duplicate') toast.warn(t('pages.reviewComposer.alreadyAdded'))
-  // Added to pending chips — clear staged so send won't double-attach.
-  lastStagedAppPreviewPick.value = null
-}
-
-function mergeStagedAppPreviewPick(
-  annotations: import('@/lib/shared/types').ReactAnnotation[],
-): import('@/lib/shared/types').ReactAnnotation[] {
-  const staged = lastStagedAppPreviewPick.value
-  if (!staged?.selector) return annotations
-  const url = (staged.url || '').trim()
-  if (
-    annotations.some(
-      (a) => a.selector === staged.selector && (a.url || '').trim() === url,
-    )
-  ) {
-    return annotations
-  }
-  return [...annotations, previewPickAnnotation(staged)]
-}
-
 const live = useRunDetailLiveLog({
   runId,
   run,
@@ -347,28 +266,11 @@ const {
   mergeLiveWsAcpPage,
 } = live
 
-/** Clarify/review session in-flight: skip full-page loadRun (g3.2 / review v1). */
-function isClarifySessionBusy(): boolean {
-  const nodeId = selClarify.value?.nodeId
-  if (!nodeId) return false
-  if (liveBusy[nodeId] === true) return true
-  if (!!(run.value as any)?.reactSessions?.[nodeId]?.busy) return true
-  if (reviewChatRef.value?.isSessionBusy?.()) return true
-  if (llmTranscriptRef.value?.isSessionBusy?.()) return true
-  return false
-}
-
 async function refreshArtifactPreviewState(
-  frame?: { previewArtifact?: string },
   generation = runLoadGeneration,
 ) {
   const id = runId.value
   const isCurrent = () => generation === runLoadGeneration && runId.value === id
-  const name = String(frame?.previewArtifact || '').trim()
-  const nodeId = selClarify.value?.nodeId || selected.value
-  if (name && nodeId) {
-    run.value = applyPreviewArtifactName(run.value, nodeId, name)
-  }
   try {
     const arts = await api.runArtifacts(id)
     if (!isCurrent() || !Array.isArray(arts)) return
@@ -377,41 +279,6 @@ async function refreshArtifactPreviewState(
   } catch {
     /* keep last known artifacts */
   }
-}
-
-/** Read-only REST catch-up for chrome, persisted dialogue and session authority. */
-async function patchRunChrome() {
-  if (runLoading.value || loadError.value) return
-  return wsApi.requestReviewRecovery(async (_checkpoint, signal) => {
-    const id = runId.value
-    const generation = runLoadGeneration
-    if (runLoading.value || loadError.value || !id || isClearlyInvalidRunRouteId(id)) return
-    const reviewCapture = wsApi.captureReviewSnapshot()
-    try {
-      const incoming = await api.getRun(id, { signal })
-      if (signal.aborted || generation !== runLoadGeneration || runId.value !== id) return
-      ingestDialogues(incoming.dialogueByNode, id)
-      const snapshot = wsApi.reconcileReviewSnapshot(incoming, reviewCapture, false)
-      if (!snapshot) return
-      const prev = run.value
-      // Keeps in-progress streaming bubbles; adopts clarify once the server copy
-      // is more complete and the session is no longer ahead (plan g1.3).
-      const merged = applyPersistedClarify(prev, snapshot)
-      const artsChanged =
-        artifactsListFingerprint(prev.artifacts) !== artifactsListFingerprint(merged.artifacts)
-      const chromeChanged = runChromeFingerprint(prev) !== runChromeFingerprint(merged)
-      const turnsChanged = clarifyTurnsFingerprint(prev) !== clarifyTurnsFingerprint(merged)
-      if (chromeChanged || turnsChanged) {
-        run.value = merged
-      }
-      if (artsChanged) {
-        void refreshArtifactPreviewState(undefined, generation)
-      }
-      await wsApi.recoverDialogueProgress(signal)
-    } catch {
-      /* keep last known chrome */
-    }
-  })
 }
 
 const wsApi = useRunDetailWs({
@@ -423,26 +290,18 @@ const wsApi = useRunDetailWs({
   liveNode,
   eventPages,
   nodeTab,
-  reviewChatRef,
-  llmTranscriptRef,
-  gateApprovalRef,
-  selClarify,
   fetchNodeEvents,
   mergeLiveWsAcpPage,
   rehydrateByNode,
   rehydrateNodeEvents,
   fetchSandboxLog,
   maybePollSandboxForBoot,
-  isClarifySessionBusy,
   loadRun: (hard = false, silent = false) => loadRun(hard, silent),
-  patchRunChrome,
-  refreshArtifactPreview: (frame) => {
-    void refreshArtifactPreviewState(frame)
+  refreshArtifactPreview: () => {
+    void refreshArtifactPreviewState()
   },
 })
 const {
-  projectDialogueAfterLoad,
-  resetDialogueState,
   teardownRealtime,
   initAfterLoadSuccess,
 } = wsApi
@@ -455,12 +314,7 @@ function resetRunState(id: string) {
   unknownAliasLoaded = false
   selected.value = null
   manual.value = false
-  gateError.value = null
-  clarifyConfirmError.value = null
-  clarifyConfirmCanAbort.value = false
-  clearClarifyFlowHandoff()
   resumeError.value = null
-  resetDialogueState()
 }
 
 function classifyRunLoadError(err: unknown): RunLoadErrorKind {
@@ -476,13 +330,23 @@ function classifyRunLoadError(err: unknown): RunLoadErrorKind {
   return 'network_or_server'
 }
 
-async function fetchRunData(generation = ++runLoadGeneration): Promise<true | RunLoadErrorKind> {
-  let result: true | RunLoadErrorKind = 'network_or_server'
-  await wsApi.requestReviewRecovery(async (_checkpoint, signal) => {
-    const next = await readRunData(generation, signal)
-    if (!signal.aborted) result = next
+let currentRead: AbortController | undefined
+async function fetchRunData(generation = ++runLoadGeneration) {
+  currentRead?.abort()
+  const controller = new AbortController()
+  currentRead = controller
+  // A timed-out fetch can complete after a retry, even when the transport
+  // ignores abort. Fence its result as well as cancelling the network read.
+  const timer = window.setTimeout(() => controller.abort(), RUN_READ_TIMEOUT_MS)
+  const expired = new Promise<RunLoadErrorKind>(resolve => {
+    controller.signal.addEventListener('abort', () => resolve('network_or_server'), { once: true })
   })
-  return result
+  try {
+    return await Promise.race([readRunData(generation, controller.signal), expired])
+  } finally {
+    window.clearTimeout(timer)
+    if (currentRead === controller) currentRead = undefined
+  }
 }
 
 async function readRunData(generation: number, signal: AbortSignal): Promise<true | RunLoadErrorKind> {
@@ -492,30 +356,11 @@ async function readRunData(generation: number, signal: AbortSignal): Promise<tru
   if (!id || isClearlyInvalidRunRouteId(id)) {
     return 'not_found'
   }
-  const reviewCapture = wsApi.captureReviewSnapshot()
   try {
-    const incoming = await api.getRun(id, { signal })
+    const r = await api.getRun(id, { signal })
     if (!isCurrent()) return true
-    ingestDialogues(incoming.dialogueByNode, id)
-    const r = wsApi.reconcileReviewSnapshot(incoming, reviewCapture, false)
-    if (!r) return true
     if (run.value.id === r.id && runSnapshotUnchanged(run.value, r)) {
       await loadUnknownModelDisplayName()
-      if (isCurrent()) await wsApi.recoverDialogueProgress(signal)
-      return true
-    }
-    // Turn fingerprint changed, but a local stream is still ahead of a shorter
-    // server snapshot: keep those bubbles and only take safe chrome (plan g1.2).
-    if (run.value.id === r.id && clarifyStreamAheadOfServer(run.value, r)) {
-      const merged = applyPersistedClarify(run.value, r)
-      if (
-        runChromeFingerprint(run.value) !== runChromeFingerprint(merged) ||
-        clarifyTurnsFingerprint(run.value) !== clarifyTurnsFingerprint(merged)
-      ) {
-        run.value = merged
-      }
-      await loadUnknownModelDisplayName()
-      if (isCurrent()) await wsApi.recoverDialogueProgress(signal)
       return true
     }
     run.value = r
@@ -534,9 +379,6 @@ async function readRunData(generation: number, signal: AbortSignal): Promise<tru
     }
     await loadUnknownModelDisplayName()
     if (!isCurrent()) return true
-    // Refresh-resume: wait for dialogue surfaces to mount, then project busy/queue.
-    void projectDialogueAfterLoad(r, isCurrent)
-    await wsApi.recoverDialogueProgress(signal)
     return true
   } catch (err) {
     if (!isCurrent()) return true
@@ -598,11 +440,6 @@ onMounted(async () => {
 })
 function onFocusRefresh() {
   if (runLoading.value || loadError.value) return
-  // Auto / visibility: never hard load (g1.3). Busy → chrome patch only (g1.2).
-  if (isClarifySessionBusy()) {
-    void patchRunChrome()
-    return
-  }
   void loadRun(false, true)
 }
 function onVisible() {
@@ -617,6 +454,7 @@ watch(
 )
 onUnmounted(() => {
   runLoadGeneration++
+  currentRead?.abort()
   if (clock) window.clearInterval(clock)
   abortSandboxFetches()
   document.removeEventListener('visibilitychange', onVisible)
@@ -628,248 +466,6 @@ function onArtifactDeleted(id: string) {
   run.value.artifacts = run.value.artifacts.filter((a) => a.id !== id)
 }
 
-const gateError = ref<string | null>(null)
-const gateSubmitting = ref(false)
-const clarifyConfirmError = ref<string | null>(null)
-const clarifyConfirmCanAbort = ref(false)
-/**
- * Boot-gate three-state for the confirm still on screen.
- * targetAuto true / false / absent = automatic / not automatic / still unknown.
- * Phase stays pending until this visit is done, so the local hand-off row does not flip early.
- */
-const clarifyFlowHandoff = ref<{ phase: 'pending' | 'done'; at: string; targetAuto?: boolean } | null>(null)
-const clarifyFlowNodeId = ref('')
-/** Graph did not settle the successor; a later sidebar outcome may. */
-let clarifyFlowAwaiting = false
-
-function clearClarifyFlowHandoff() {
-  clarifyFlowAwaiting = false
-  clarifyFlowNodeId.value = ''
-  clarifyFlowHandoff.value = null
-}
-
-function beginClarifyFlowHandoff(nodeId: string) {
-  const nodes = run.value.nodes?.length ? run.value.nodes : wf.value.nodes
-  const edges = run.value.nodes?.length ? run.value.edges : wf.value.edges
-  const current = run.value.currentNode
-  const auto = resolveHandoffProcessAuto({
-    nodes,
-    edges,
-    fromNodeId: nodeId,
-    current: current?.id && current.id !== nodeId ? current : null,
-  })
-  clarifyFlowNodeId.value = nodeId
-  clarifyFlowAwaiting = auto == null
-  clarifyFlowHandoff.value = {
-    phase: 'pending',
-    at: new Date().toISOString(),
-    ...(typeof auto === 'boolean' ? { targetAuto: auto } : {}),
-  }
-}
-
-watch(sidebarHandoffEpoch, () => {
-  const h = clarifyFlowHandoff.value
-  if (!h || !clarifyFlowAwaiting || typeof h.targetAuto === 'boolean') return
-  const mark = readSidebarHandoff(runId.value)
-  if (mark?.confirmedAuto) {
-    clarifyFlowAwaiting = false
-    clarifyFlowHandoff.value = { ...h, targetAuto: true }
-    return
-  }
-  // Human or ended removed the mark. A failed confirm clears the handoff first, so this is an outcome.
-  if (!mark) {
-    clarifyFlowAwaiting = false
-    clarifyFlowHandoff.value = { ...h, targetAuto: false }
-  }
-})
-watch(
-  () => [selClarify.value?.nodeId ?? '', !!selClarify.value?.done] as const,
-  ([id, done]) => {
-    const h = clarifyFlowHandoff.value
-    if (!h) return
-    // A refresh can drop the conversation row for a moment. Only a different node ends this handoff.
-    if (id && id !== clarifyFlowNodeId.value) {
-      clearClarifyFlowHandoff()
-      return
-    }
-    if (id && done && h.phase !== 'done') {
-      clarifyFlowHandoff.value = { ...h, phase: 'done', at: new Date().toISOString() }
-    }
-  },
-)
-// True while reactReply(force) has not returned. A parallel ordinary reply
-// must not surface "react already done" and unlock 确认并流转.
-let clarifyForceInFlight = false
-async function onGateResolve(action: string, form: Record<string, any> = {}) {
-  if (!run.value.gate || gateSubmitting.value) return
-  gateSubmitting.value = true
-  gateError.value = null
-  const positive = action === 'pass' || action === 'approve'
-  // Click intent: play overlay before resume returns (plan g1.1).
-  if (positive) void playConfirmFlowCeremony(gateApprovalRef.value)
-  // The click does not know the next mode. Arm before the request so a poll
-  // that arrives while it is in flight can still fly; clear if it fails.
-  const handoffRunId = runId.value
-  const handoffNodeId = run.value.gate.nodeId
-  if (positive && handoffRunId && handoffNodeId) {
-    const nodes = run.value.nodes?.length ? run.value.nodes : wf.value.nodes
-    const edges = run.value.nodes?.length ? run.value.edges : wf.value.edges
-    armSidebarHandoff(handoffRunId, handoffNodeId, Date.now(), sidebarAutoTarget(nodes, edges, handoffNodeId, action))
-  }
-  let resumed = false
-  try {
-    await api.resumeGate(handoffRunId, handoffNodeId, action, form)
-    resumed = true
-    toast.success(positive ? t('pages.gateApproval.approveSuccess') : t('pages.gateApproval.rejectSuccess'))
-  } catch (e: any) {
-    if (positive && handoffRunId) clearSidebarHandoff(handoffRunId)
-    // Surface the backend rejection (e.g. a required form field, or the run
-    // having ended while paused) instead of silently swallowing it and leaving
-    // the gate showing an optimistic "已提交".
-    gateError.value = e?.message || t('pages.runDetail.gateError')
-  } finally {
-    gateSubmitting.value = false
-  }
-  if (resumed && positive && handoffRunId) notifyRecentActivity()
-  await loadRun(false)
-}
-async function onClarifySend(
-  text: string,
-  images: import('@/lib/shared/types').ClarifyImage[] = [],
-  annotations: import('@/lib/shared/types').ReactAnnotation[] = [],
-  force = false,
-  retryLast = false,
-  abortRunning = false,
-  sentClientMessageId?: string,
-  references: import('@/lib/api/apiTypes').ReferenceInput[] = [],
-) {
-  const conv = selClarify.value
-  if (!conv || conv.done) {
-    if (force) reviewChatRef.value?.releaseConfirmPending?.()
-    return
-  }
-  const nodeId = conv.nodeId
-  clarifyConfirmError.value = null
-  if (!abortRunning) clarifyConfirmCanAbort.value = false
-  // Demo: send may attach the latest staged pick even if user skipped「添加到聊天」.
-  const anns =
-    hasAppPreview.value && !force && !retryLast
-      ? mergeStagedAppPreviewPick(annotations)
-      : annotations
-  if (anns !== annotations) lastStagedAppPreviewPick.value = null
-  // Click intent: play overlay before wrap-up HTTP (plan g1.1); never wait for forceOk/done.
-  // 确认并流转: progress is the inline hand-off row in ClarifyChat (no overlay).
-  const clientMessageId = beginClarifySend(runId.value, nodeId, { text, images, annotations: anns }, { force, retryLast, clientMessageId: sentClientMessageId })
-  if (force) clarifyForceInFlight = true
-  // Same as the inbox: arm 确认并流转 before the request, drop it if the request fails.
-  if (force && runId.value) {
-    const nodes = run.value.nodes?.length ? run.value.nodes : wf.value.nodes
-    const edges = run.value.nodes?.length ? run.value.edges : wf.value.edges
-    beginClarifyFlowHandoff(nodeId)
-    armSidebarHandoff(runId.value, nodeId, Date.now(), sidebarAutoTarget(nodes, edges, nodeId))
-  }
-  let sent = false
-  try {
-    if (retryLast) {
-      await api.reactReply(runId.value, nodeId, text, images, force, anns, true)
-    } else {
-      await api.reactReply(
-        runId.value,
-        nodeId,
-        text,
-        images,
-        force,
-        anns,
-        false,
-        abortRunning,
-        ...replyTail(clientMessageId, references),
-      )
-    }
-    sent = true
-  } catch (e: any) {
-    if (force && runId.value) {
-      clearClarifyFlowHandoff()
-      clearSidebarHandoff(runId.value)
-    }
-    // Re-sync below so the UI reflects the real state (e.g. the dialogue has
-    // already completed) instead of leaving the input enabled to re-click.
-    console.warn('reactReply failed', e?.message || e)
-    const msg = e?.message || t('pages.runDetail.gateError')
-    // Run/visit already ended: the reply was never sent. Hand it back to the
-    // composer with a notice instead of an error reply (no confirm-error bar).
-    const visitEnded = force
-      ? null
-      : handleClarifyVisitEnded(e, t, {
-          chat: reviewChatRef.value,
-          runId: runId.value,
-          nodeId,
-          sent: { text, images, annotations: anns },
-          retryLast,
-          clientMessageId,
-        })
-    if (visitEnded) {
-      if (!visitEnded.shownInChat) toast.warn(visitEnded.notice)
-      return
-    }
-    failClarifySend(runId.value, nodeId, clientMessageId)
-    // Non-force: roll back optimistic pending-send row so FR4 / send lock is not stuck.
-    if (!force && !retryLast) reviewChatRef.value?.discardLastQueued?.(clientMessageId)
-    if (!force && clarifyForceInFlight) return
-    if (force && isSandboxBusyError(e)) {
-      clarifyConfirmCanAbort.value = true
-      clarifyConfirmError.value = t('pages.clarify.sandboxBusy')
-    } else {
-      clarifyConfirmError.value = msg
-    }
-    if (force) reviewChatRef.value?.releaseConfirmPending?.()
-  } finally {
-    if (force) clarifyForceInFlight = false
-  }
-  // Enqueue returns before the turn finishes — avoid wiping live bubbles.
-  // Force finish still needs a snapshot refresh.
-  if (force && sent && runId.value) notifyRecentActivity()
-  if (force) {
-    lastStagedAppPreviewPick.value = null
-    await loadRun(false)
-  }
-}
-
-/** Cover-this-turn retry: re-run last human without a new bubble (plan g2.1). */
-async function onClarifyRetryLast() {
-  await onClarifySend('', [], [], false, true)
-}
-async function onClarifyCancel() {
-  const conv = selClarify.value
-  if (!conv || conv.done) return
-  try {
-    await api.reactCancel(runId.value, conv.nodeId)
-  } catch (e: any) {
-    console.warn('reactCancel failed', e?.message || e)
-  }
-}
-
-const {
-  queueRemove: onClarifyQueueRemove,
-  queueSteer: onClarifyQueueSteer,
-  queueReorder: onClarifyQueueReorder,
-} = reactQueueActions(() => {
-  const conv = selClarify.value
-  return conv && !conv.done ? { runId: runId.value, nodeId: conv.nodeId } : null
-})
-// Clarify: finish early. Review: confirm product & advance (different prompt).
-function onClarifyFinish() {
-  const prompt = reviewActive.value
-    ? t('pages.clarify.confirmFlowPrompt')
-    : t('pages.runDetail.clarifyFinishPrompt')
-  onClarifySend(prompt, [], [], true)
-}
-
-function onClarifyFinishAbort() {
-  const prompt = reviewActive.value
-    ? t('pages.clarify.confirmFlowPrompt')
-    : t('pages.runDetail.clarifyFinishPrompt')
-  onClarifySend(prompt, [], [], true, false, true)
-}
 const canCancelRun = computed(() => {
   const s = run.value?.status
   return s === 'queued' || s === 'running' || s === 'waiting_human'
@@ -1559,9 +1155,6 @@ function locateExecution(nodeId: string, idx: number) {
   loadErrorKind,
   refreshing,
   manual,
-  reviewChatRef,
-  llmTranscriptRef,
-  gateApprovalRef,
   nowMs,
   elapsedSec,
   progressFrac,
@@ -1581,14 +1174,8 @@ function locateExecution(nodeId: string, idx: number) {
   runFailureReason,
   showRunFailureBanner,
   runFailureCredentialsRoute,
-  lastStagedAppPreviewPick,
-  onAppPreviewStagedPick,
-  onAppPreviewReviewPick,
-  mergeStagedAppPreviewPick,
   live,
-  isClarifySessionBusy,
   refreshArtifactPreviewState,
-  patchRunChrome,
   wsApi,
   classifyRunLoadError,
   fetchRunData,
@@ -1596,20 +1183,6 @@ function locateExecution(nodeId: string, idx: number) {
   onFocusRefresh,
   onVisible,
   onArtifactDeleted,
-  gateError,
-  gateSubmitting,
-  clarifyConfirmError,
-  clarifyConfirmCanAbort,
-  clarifyFlowHandoff,
-  onGateResolve,
-  onClarifySend,
-  onClarifyRetryLast,
-  onClarifyCancel,
-  onClarifyQueueRemove,
-  onClarifyQueueSteer,
-  onClarifyQueueReorder,
-  onClarifyFinish,
-  onClarifyFinishAbort,
   canCancelRun,
   showCancelConfirm,
   cancellingRun,
@@ -1701,13 +1274,6 @@ function locateExecution(nodeId: string, idx: number) {
   selectNode,
   nodeTab,
   nodeTabs,
-  onNodeTabDisabledClick,
-  clarifyDraft,
-  clarifyAttachments,
-  clarifyAnnotations,
-  clarifyInputActive,
-  clarifySandboxFailed,
-  selClarify,
   sandboxLookup,
   sbxLogLoading,
   sbxLog,

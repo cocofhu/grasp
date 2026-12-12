@@ -19,13 +19,11 @@
     },
     "caps": {
       "undeclared": "未声明能力",
-      "review": "复审",
       "preview": "预览",
       "writes": "写 {list}",
       "listSep": "、",
       "ask": "会向人提问",
       "previewFull": "可以启动应用预览",
-      "reviewFull": "跑完后进入人工复审",
       "gateFull": "按判定走「通过」或「不通过」出口"
     },
     "node": {

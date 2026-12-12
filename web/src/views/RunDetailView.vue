@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import StatusPill from '@/components/ui/StatusPill.vue'
@@ -10,9 +10,6 @@ import PrioritySegmented from '@/components/ui/PrioritySegmented.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
 import WorkflowCanvas from '@/components/canvas/WorkflowCanvas.vue'
 import { collectEdgeHandoffs } from '@/components/canvas/composables/edgeHandoffs'
-import RunGatePanel from '@/components/run/RunGatePanel.vue'
-import RunClarifyPanel from '@/components/run/RunClarifyPanel.vue'
-import RunReviewPanel from '@/components/run/RunReviewPanel.vue'
 import RunWorkflowConversation from '@/components/run/RunWorkflowConversation.vue'
 import RunPreviewPanel from '@/components/run/RunPreviewPanel.vue'
 import RunProductPanel from '@/components/run/RunProductPanel.vue'
@@ -22,7 +19,6 @@ import RunOutputPanel from '@/components/run/RunOutputPanel.vue'
 import StateTracePanel from '@/components/run/StateTracePanel.vue'
 import VariablesPanel from '@/components/run/VariablesPanel.vue'
 import ArtifactPanel from '@/components/run/ArtifactPanel.vue'
-import { useArtifactEditor } from '@/lib/run/useArtifactEditor'
 import RunSandboxEnvPanel from '@/components/run/RunSandboxEnvPanel.vue'
 import ExecutionTimeline from '@/components/run/ExecutionTimeline.vue'
 import ExecutionStatsPanel from '@/components/run/ExecutionStatsPanel.vue'
@@ -53,9 +49,6 @@ const {
   loadError,
   loadErrorKind,
   refreshing,
-  reviewChatRef,
-  llmTranscriptRef,
-  gateApprovalRef,
   nowMs,
   elapsedSec,
   progressFrac,
@@ -72,24 +65,8 @@ const {
   runFailureReason,
   showRunFailureBanner,
   runFailureCredentialsRoute,
-  onAppPreviewStagedPick,
-  onAppPreviewReviewPick,
-  live,
   loadRun,
   onArtifactDeleted,
-  gateError,
-  clarifyConfirmError,
-  clarifyConfirmCanAbort,
-  clarifyFlowHandoff,
-  onGateResolve,
-  onClarifySend,
-  onClarifyRetryLast,
-  onClarifyCancel,
-  onClarifyQueueRemove,
-  onClarifyQueueSteer,
-  onClarifyQueueReorder,
-  onClarifyFinish,
-  onClarifyFinishAbort,
   canCancelRun,
   showCancelConfirm,
   cancellingRun,
@@ -166,13 +143,6 @@ const {
   selectNode,
   nodeTab,
   nodeTabs,
-  onNodeTabDisabledClick,
-  clarifyDraft,
-  clarifyAttachments,
-  clarifyAnnotations,
-  clarifyInputActive,
-  clarifySandboxFailed,
-  selClarify,
   sandboxLookup,
   sbxLogLoading,
   sbxLog,
@@ -192,26 +162,15 @@ const {
   onLiveLogBootSession,
 } = useRunDetail()
 
-const artifactPanelRef = ref<InstanceType<typeof ArtifactPanel> | null>(null)
-const artifactEditor = useArtifactEditor(() => run.value?.id)
-
-function releaseArtifactDraft(): boolean {
-  return artifactPanelRef.value?.releaseActive() ?? true
-}
-
 function selectDetailTab(tab: string) {
   if (tab === detailTab.value) return
-  if (detailTab.value === 'artifacts' && !releaseArtifactDraft()) return
   detailTab.value = tab
 }
 
 function closeDetailDrawer() {
-  if (detailTab.value === 'artifacts' && !releaseArtifactDraft()) return
   showDetail.value = false
 }
 
-onBeforeRouteLeave(() => artifactEditor.confirmLeave())
-onBeforeRouteUpdate((to, from) => to.path === from.path || artifactEditor.confirmLeave())
 
 const followCanvas = ref(true)
 const runRepos = computed(() => formatRepoNames((run.value.repos ?? []).map((repo) => repo.name)))
@@ -247,7 +206,6 @@ const workflowPaneTabs = computed(() => [
   { id: 'conversation', label: t('pages.conversationWorkspace.conversation') },
   { id: 'node', label: t('common.buttons.details') },
 ])
-const workflowNodeTabs = computed(() => nodeTabs.value.filter(tab => !['gate', 'clarify', 'review'].includes(tab.id)))
 onMounted(() => {
   api
     .listAgents()
@@ -316,7 +274,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             >v{{ run.workflowVersion }}</span>
             <StatusPill data-testid="status-pill" :status="run.status" class="shrink-0" />
             <button
-              v-if="priorityEditable && run.workflowSession?.canWrite !== false"
+              v-if="priorityEditable && run.workflowSession?.canWrite === true"
               ref="priorityBadgeRef"
               type="button"
               data-testid="priority-badge"
@@ -366,7 +324,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               {{ t('common.buttons.refresh') }}
             </button>
             <AppButton
-              v-if="canCancelRun && run.workflowSession?.canWrite !== false"
+              v-if="canCancelRun && run.workflowSession?.canWrite === true"
               data-testid="cancel-run-btn"
               variant="danger"
               size="sm"
@@ -380,7 +338,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               variant="danger"
               size="sm"
               icon="trash"
-              :disabled="!canDeleteRun || deletingRun || run.workflowSession?.canWrite === false"
+              :disabled="!canDeleteRun || deletingRun || !run.workflowSession?.canWrite"
               :title="deleteRunHint || t('common.buttons.deleteRun')"
               @click="openDeleteConfirm"
             >{{ t('common.buttons.deleteRun') }}</AppButton>
@@ -517,7 +475,6 @@ const toolbar = computed<ConversationToolbarContext>(() => {
         class="relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col md:pt-12"
       >
         <RunLlmTranscript
-          ref="llmTranscriptRef"
           :run="run"
           :nodes="wf.nodes"
           :live-events="liveEvents"
@@ -795,7 +752,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             </button>
             <span v-if="!viewingLatest" class="ml-1 text-[11px] text-warn">{{ t('pages.runDetail.historicalReadonly') }}</span>
           </div>
-          <div v-if="canResumeSelected && run.workflowSession?.canWrite !== false" class="flex shrink-0 items-center gap-2 border-b border-line bg-err/5 px-3 py-2">
+          <div v-if="canResumeSelected && run.workflowSession?.canWrite === true" class="flex shrink-0 items-center gap-2 border-b border-line bg-err/5 px-3 py-2">
             <Icon name="alert" :size="13" class="text-err" />
             <span class="text-[12px] text-txt2">{{ t('pages.runDetail.nodeFailed') }}</span>
             <div class="flex-1" />
@@ -804,8 +761,7 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             </AppButton>
           </div>
           <div class="shrink-0 px-3 pt-2">
-            <AppTabs v-if="run.workflowSession" :tabs="workflowNodeTabs" v-model="nodeTab" @disabled-click="onNodeTabDisabledClick" />
-            <AppTabs :tabs="nodeTabs" v-model="nodeTab" v-else @disabled-click="onNodeTabDisabledClick" />
+            <AppTabs :tabs="nodeTabs" v-model="nodeTab" />
           </div>
           <div
             class="relative min-h-0 flex-1"
@@ -813,75 +769,11 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             :aria-busy="panelSwitching || sbxLogLoading ? 'true' : 'false'"
           >
             <RefreshStrip
-              v-if="panelSwitching && !(nodeTab === 'gate' && run.gate)"
+              v-if="panelSwitching"
               data-testid="run-detail-panel-switching"
               :message="t('common.buttons.refreshing')"
             />
-            <RunGatePanel
-              v-if="!run.workflowSession && nodeTab === 'gate' && run.gate"
-              ref="gateApprovalRef"
-              :gate="run.gate"
-              :run="run"
-              :submit-error="gateError"
-              @resolve="onGateResolve"
-              @react-revised="loadRun(false)"
-            />
-            <RunClarifyPanel
-              v-else-if="!run.workflowSession && nodeTab === 'clarify'"
-              ref="reviewChatRef"
-              :sandbox-failed="clarifySandboxFailed"
-              :node-label="selNodeDisplayLabel"
-              :node-id="selNode!.id"
-              :node-error="selRun?.error"
-              :clarify="selClarify"
-              :run-id="run.id"
-              :run="run"
-              :mobile="isMobile"
-              v-model:draft="clarifyDraft"
-              v-model:attachments="clarifyAttachments"
-              v-model:annotations="clarifyAnnotations"
-              :input-active="clarifyInputActive"
-              :confirm-error="clarifyConfirmError"
-              :confirm-can-abort="clarifyConfirmCanAbort"
-              :handoff="clarifyFlowHandoff"
-              :sel-status="selStatus"
-              @send="(text, images, anns, clientMessageId, references) => onClarifySend(text, images, anns, false, false, false, clientMessageId, references)"
-              @retry-last="onClarifyRetryLast"
-              @finish="onClarifyFinish"
-              @finish-abort="onClarifyFinishAbort"
-              @cancel="onClarifyCancel"
-              @queue-remove="(itemId) => onClarifyQueueRemove(itemId)"
-              @queue-steer="(itemId) => onClarifyQueueSteer(itemId)"
-              @queue-reorder="onClarifyQueueReorder"
-            />
-            <RunReviewPanel
-              v-else-if="!run.workflowSession && nodeTab === 'review' && selNode && selRunView"
-              ref="reviewChatRef"
-              :mobile="isMobile"
-              :node="selNode"
-              :node-run="selRunView"
-              :run="run"
-              :clarify="selClarify"
-              v-model:draft="clarifyDraft"
-              v-model:attachments="clarifyAttachments"
-              v-model:annotations="clarifyAnnotations"
-              :input-active="clarifyInputActive"
-              :confirm-error="clarifyConfirmError"
-              :confirm-can-abort="clarifyConfirmCanAbort"
-              :handoff="clarifyFlowHandoff"
-              :sel-status="selStatus"
-              @send="(text, images, anns, clientMessageId, references) => onClarifySend(text, images, anns, false, false, false, clientMessageId, references)"
-              @retry-last="onClarifyRetryLast"
-              @finish="onClarifyFinish"
-              @finish-abort="onClarifyFinishAbort"
-              @cancel="onClarifyCancel"
-              @queue-remove="(itemId) => onClarifyQueueRemove(itemId)"
-              @queue-steer="(itemId) => onClarifyQueueSteer(itemId)"
-              @queue-reorder="onClarifyQueueReorder"
-              @pick="onAppPreviewReviewPick"
-              @staged-pick="onAppPreviewStagedPick"
-            />
-            <RunPreviewPanel v-else-if="nodeTab === 'preview' && selNode" :run-id="runId" :node-id="selNode.id" />
+            <RunPreviewPanel :solo-session-id="run.workflowSession?.id" v-if="nodeTab === 'preview' && selNode" :run-id="runId" :node-id="selNode.id" />
             <RunProductPanel v-else-if="nodeTab === 'product'" :node="selNode!" :node-run="selRunView!" :run="run" />
             <!-- Keep both panels mounted across log ↔ sandbox so boot timeout dwell survives CTA. -->
             <div v-else-if="nodeTab === 'log' || nodeTab === 'sandbox'" class="flex h-full min-h-0 flex-col">
@@ -976,10 +868,8 @@ const toolbar = computed<ConversationToolbarContext>(() => {
             <ArtifactPanel
               v-else-if="detailTab === 'artifacts'"
               key="artifacts"
-              ref="artifactPanelRef"
               :artifacts="run.artifacts"
               :run="run"
-              :editable="run.workflowSession?.canWrite !== false"
               @deleted="onArtifactDeleted"
             />
           </Transition>

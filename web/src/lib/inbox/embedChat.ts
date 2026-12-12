@@ -1,7 +1,6 @@
-import { readErrorBody, responseError } from '@/lib/api/apiErrors'
+import { apiErrorText, readErrorBody, responseError } from '@/lib/api/apiErrors'
 import type { components } from '@/lib/api/generated/openapi'
 import { acceptLanguage } from '@/lib/shared/i18n'
-import { isLoopbackHostname, publicShareErrorText } from '@/lib/inbox/gateShareLink'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import type { ThemeName } from '@/lib/shared/theme'
 import type { AppLocale } from '@/lib/shared/locale'
@@ -31,24 +30,20 @@ export const EMBED_IMAGE_MESSAGE = 'grasp-embed:image'
 export const EMBED_DEMO_MESSAGE = 'grasp-embed:demo'
 /** Drawer → page: `{ok:false}` when the drawer session is invalid, expired or revoked. */
 export const EMBED_SESSION_MESSAGE = 'grasp-embed:session'
-/** Page ↔ drawer: capability announce / stop (page → drawer), toggle state (drawer → page). */
-export const EMBED_CONTROL_MESSAGE = 'grasp-embed:control'
-/** Drawer → page: run a page command. */
-export const EMBED_CMD_MESSAGE = 'grasp-embed:cmd'
-/** Page → drawer: result of a page command. */
-export const EMBED_CMD_RESULT_MESSAGE = 'grasp-embed:cmd-result'
-export const PAGE_CONTROL_CAP = 'page-control'
-
 export type EmbedTicket = components['schemas']['EmbedTicket']
 
 export type EmbedSession = {
   token: string
   expiresAt: string
-  kind?: 'solo' | 'app-preview' | 'session' | 'share'
-  locale?: AppLocale
+  kind: 'solo'
 }
 
 type RedeemResponse = Omit<EmbedSession, 'kind'> & { kind?: string; runId?: string; nodeId?: string; error?: string }
+
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1'
+}
 
 /**
  * Host the reviewer's browser can open. Docker publishes the preview on every
@@ -72,11 +67,10 @@ export function directPreviewReachableUrl(directUrl: string, pageHost?: string):
 }
 
 /** Direct preview URL carrying a drawer ticket for the in-page pick script (preview-pick.js). */
-export function directPreviewEmbedUrl(directUrl: string, t: EmbedTicket, theme: ThemeName, lang?: string, shared = false): string {
+export function directPreviewEmbedUrl(directUrl: string, t: EmbedTicket, theme: ThemeName, lang?: string): string {
   const base = directPreviewReachableUrl(directUrl).split('#')[0]
   const q = new URLSearchParams({ run: t.runId, node: t.nodeId, ticket: t.ticket, theme })
   if (lang) q.set('lang', lang)
-  if (shared) q.set('shared', '1')
   return `${base}#__grasp_embed&${q.toString()}`
 }
 
@@ -111,21 +105,19 @@ function storageKey(runId: string, nodeId: string): string {
   return `${STORAGE_PREFIX}${runId}.${nodeId}`
 }
 
-export function loadEmbedSession(runId: string, nodeId: string, now = Date.now(), shared = false): EmbedSession | null {
+export function loadEmbedSession(runId: string, nodeId: string, now = Date.now()): EmbedSession | null {
   try {
     // localStorage, not sessionStorage: a new tab at the same preview address
     // reuses the drawer session instead of needing a fresh ticket.
-    const raw = (shared ? sessionStorage : localStorage).getItem(storageKey(runId, nodeId))
+    const raw = localStorage.getItem(storageKey(runId, nodeId))
     if (!raw) return null
     const s = JSON.parse(raw) as Partial<EmbedSession>
     if (typeof s.token !== 'string' || !s.token || typeof s.expiresAt !== 'string') return null
-    if (Date.parse(s.expiresAt) <= now) {
-      clearEmbedSession(runId, nodeId, shared)
+    if (s.kind !== 'solo' || !(Date.parse(s.expiresAt) > now)) {
+      clearEmbedSession(runId, nodeId)
       return null
     }
-    if (shared !== (s.kind === 'app-preview')) return null
-    return { token: s.token, expiresAt: s.expiresAt, ...embedKind(s.kind),
-      ...(s.locale === 'zh-CN' || s.locale === 'en' ? { locale: s.locale } : {}) }
+    return { token: s.token, expiresAt: s.expiresAt, kind: s.kind }
   } catch {
     return null
   }
@@ -133,17 +125,15 @@ export function loadEmbedSession(runId: string, nodeId: string, now = Date.now()
 
 export function saveEmbedSession(runId: string, nodeId: string, s: EmbedSession): void {
   try {
-    const storage = s.kind === 'app-preview' ? sessionStorage : localStorage
-    storage.setItem(storageKey(runId, nodeId), JSON.stringify(s))
+    localStorage.setItem(storageKey(runId, nodeId), JSON.stringify(s))
   } catch {
     // Storage blocked (third-party iframe policy): the session lasts until reload.
   }
 }
 
-export function clearEmbedSession(runId: string, nodeId: string, shared = false): void {
+export function clearEmbedSession(runId: string, nodeId: string): void {
   try {
-    const storage = shared ? sessionStorage : localStorage
-    storage.removeItem(storageKey(runId, nodeId))
+    localStorage.removeItem(storageKey(runId, nodeId))
   } catch {
     // ignore
   }
@@ -165,8 +155,7 @@ export function clearAllEmbedSessions(): void {
 
 /** Trade a one-shot ticket for a drawer token. Resolves null when the ticket is spent or unknown. */
 export async function redeemEmbedTicket(ticket: string, runId: string, nodeId: string): Promise<EmbedSession | null> {
-  const endpoint = ticket.startsWith('gdt_') ? '/embed-api/drawer/session' : '/embed-api/session'
-  const res = await fetch(endpoint, {
+  const res = await fetch('/embed-api/session', {
     method: 'POST',
     credentials: 'omit',
     headers: { 'Content-Type': 'application/json', [EMBED_REQUEST_HEADER]: '1', ...acceptLanguage() },
@@ -175,77 +164,10 @@ export async function redeemEmbedTicket(ticket: string, runId: string, nodeId: s
   if (res.status === 401) return null
   if (!res.ok) throw await responseError(res, String(res.status))
   const body = (await res.json()) as RedeemResponse
-  if (!body.token || body.runId !== runId || body.nodeId !== nodeId) return null
-  return { token: body.token, expiresAt: body.expiresAt, ...embedKind(body.kind) }
+  if (body.kind !== 'solo' || !body.token || !Number.isFinite(Date.parse(body.expiresAt)) || body.runId !== runId || body.nodeId !== nodeId) return null
+  return { token: body.token, expiresAt: body.expiresAt, kind: body.kind }
 }
 
-function embedKind(kind?: string): Pick<EmbedSession, 'kind'> {
-  return kind === 'solo' || kind === 'app-preview' || kind === 'session' || kind === 'share' ? { kind } : {}
-}
-
-export type EmbedControlMessage = { caps?: string[]; tab?: string; stop?: boolean }
-
-export function parseEmbedControlMessage(data: unknown): EmbedControlMessage | null {
-  if (!data || typeof data !== 'object') return null
-  const m = data as { type?: unknown; caps?: unknown; tab?: unknown; stop?: unknown }
-  if (m.type !== EMBED_CONTROL_MESSAGE) return null
-  const out: EmbedControlMessage = {}
-  if (Array.isArray(m.caps)) out.caps = m.caps.filter((c): c is string => typeof c === 'string')
-  if (typeof m.tab === 'string') out.tab = m.tab
-  if (m.stop === true) out.stop = true
-  return out
-}
-
-export type EmbedCmdResult = {
-  nonce: string
-  ok: boolean
-  code?: string
-  params?: Record<string, unknown>
-  error?: string
-  note?: string
-  state?: Record<string, unknown>
-}
-
-export function parseEmbedCmdResult(data: unknown): EmbedCmdResult | null {
-  if (!data || typeof data !== 'object') return null
-  const m = data as Record<string, unknown>
-  if (m.type !== EMBED_CMD_RESULT_MESSAGE || typeof m.nonce !== 'string' || !m.nonce) return null
-  const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
-  const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined)
-  return { nonce: m.nonce, ok: m.ok === true, code: str(m.code), params: record(m.params), error: str(m.error), note: str(m.note), state: record(m.state) }
-}
-
-function pageControlKey(runId: string, nodeId: string): string {
-  return `${STORAGE_PREFIX}pagectl.${runId}.${nodeId}`
-}
-
-/**
- * Toggle is kept per browser tab: tab is the page's per-tab id, so a tab that
- * inherited a copy of sessionStorage (window.open) starts with control off.
- */
-export function loadPageControl(runId: string, nodeId: string, tab: string): boolean {
-  try {
-    const raw = sessionStorage.getItem(pageControlKey(runId, nodeId))
-    if (!raw) return false
-    const s = JSON.parse(raw) as { on?: unknown; tab?: unknown }
-    if (s.on === true && typeof s.tab === 'string' && s.tab && s.tab === tab) return true
-    sessionStorage.removeItem(pageControlKey(runId, nodeId))
-    return false
-  } catch {
-    return false
-  }
-}
-
-export function savePageControl(runId: string, nodeId: string, tab: string, on: boolean): void {
-  try {
-    if (on && tab) sessionStorage.setItem(pageControlKey(runId, nodeId), JSON.stringify({ on: true, tab }))
-    else sessionStorage.removeItem(pageControlKey(runId, nodeId))
-  } catch {
-    // Storage blocked: the toggle lasts until reload.
-  }
-}
-
-/** Validate a pick relayed by the preview page before it becomes an annotation. */
 export function parseEmbedPickMessage(data: unknown): AppPreviewPickPayload | null {
   if (!data || typeof data !== 'object') return null
   const m = data as { type?: unknown; payload?: unknown }
@@ -272,7 +194,7 @@ export function previewSessionRequest(base: string, token: string, onExpired?: (
     if (res.status === 401) onExpired?.()
     if (!res.ok) {
       const body = await readErrorBody(res)
-      throw Object.assign(new Error(publicShareErrorText(body ?? {}, String(res.status))), {
+      throw Object.assign(new Error(apiErrorText({ ...body, code: body?.code ?? body?.error }, String(res.status))), {
         status: res.status,
         code: body?.code,
         params: body?.params,

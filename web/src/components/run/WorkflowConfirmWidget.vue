@@ -4,11 +4,16 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import { api } from '@/lib/api/api'
 import { codedErrorMessage } from '@/lib/api/apiErrors'
+import { armSidebarHandoff, clearSidebarHandoff } from '@/lib/inbox/sidebarHandoff'
+import { notifyRecentActivity } from '@/lib/run/recentRuns'
 import { workflowSessionRun } from './workflowSessionContext'
 
 const run = inject(workflowSessionRun, undefined)
 const { t } = useI18n()
-const confirmNode = computed(() => run?.value.workflowSession?.confirmNodeId)
+const confirmNode = computed(() => {
+  const session = run?.value.workflowSession
+  return session?.canWrite ? session.confirmNodeId : undefined
+})
 const busy = ref(false)
 const error = ref('')
 
@@ -19,8 +24,11 @@ async function confirm() {
   busy.value = true
   error.value = ''
   try {
-    await api.reactReply(runId, node, '', [], true)
+    armSidebarHandoff(runId, node)
+    await api.confirmWorkflowNode(runId, node)
+    notifyRecentActivity()
   } catch (e) {
+    clearSidebarHandoff(runId)
     error.value = codedErrorMessage(e)
   } finally {
     busy.value = false

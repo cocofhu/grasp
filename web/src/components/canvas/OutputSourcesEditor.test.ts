@@ -8,7 +8,7 @@ import type { WFEdge, WFNode } from '@/lib/shared/types'
 import OutputSourcesEditor from './OutputSourcesEditor.vue'
 
 const EMPTY_AVAILABLE =
-  '连接上游节点后可选。将分支、测试/评审门禁或人工门禁连到本输出节点后，可映射的结构化产物会出现在此列表。'
+  '连接上游 Agent 后，可选择其文本输出或结构化产物。'
 
 function mountEditor(opts?: { withUpstream?: boolean; results?: string[] }) {
   const node: WFNode = {

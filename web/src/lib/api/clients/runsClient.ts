@@ -3,17 +3,9 @@ import { toReferenceInput } from './referenceInput'
 import type {
   Run,
   Artifact,
-  RunArtifactSaveResult,
-  GateShareInboxStatus,
   ClarifyImage,
-  ReactAnnotation,
-  NodeTakeoverResult,
 } from '../../shared/types'
-import type { DialogueState } from '../../chat/dialogueState'
 import type { operations } from '../generated/openapi'
-import type { InboxContextResponse, InboxLeftPending } from '../../inbox/inboxContext'
-import type { RunChainResponse } from '../../inbox/runConversationChain'
-import type { EmbedTicket } from '../../inbox/embedChat'
 import { apiState, BASE, origin, req, wsUrl } from '../httpCore'
 import { acceptLanguage } from '../../shared/i18n'
 import type {
@@ -34,23 +26,8 @@ import type {
   SandboxView,
 } from '../apiTypes'
 
-export type VisitModelChoice = Partial<NonNullable<Run['clarify']>> & { backend?: string; runId?: string }
 type PreviewIssueInput = operations['createRunNodePreviewIssue']['requestBody']['content']['application/json']
 type PreviewIssueDeleteResult = operations['deleteRunNodePreviewIssue']['responses'][200]['content']['application/json']
-type RunNodeLiveSessions = { enabled: boolean; sessions: unknown[] }
-type NodeQueueResult = { status: 'ok'; producerNodeId?: string }
-type NodeQueueSteerResult = NodeQueueResult & { steer: 'joined' | 'next' | 'queued' }
-
-type SharePermissionPreset = NonNullable<GateShareInboxStatus['permissionPreset']>
-type ShareLinkResult = {
-  id: string
-  url: string
-  ttlTier: string
-  permissionPreset: SharePermissionPreset
-  expiresAt: string
-  state: string
-}
-
 /** Body fragment for the home composer's launch model. Absent means "do not send". */
 function startRunLaunchModel(
   model?: { configurationId?: string; modelId?: string; reasoningEffort?: string; serviceTier?: string } | null,
@@ -116,25 +93,7 @@ export const runsClient = {
   },
   getRun: (id: string, opts?: { signal?: AbortSignal }) =>
     req<Run>(`/runs/${id}`, opts?.signal ? { signal: opts.signal } : undefined),
-  /**
-   * Slim per-node conversation chain of a run, in execution order (#850).
-   * Callers fall back to getRun only on 404 (unknown run / older backend).
-   */
-  runConversationChain: (id: string, init?: { signal?: AbortSignal }) =>
-    req<RunChainResponse>(`/runs/${id}/conversation-chain`, init),
   runArtifacts: (id: string) => req<Artifact[]>(`/runs/${id}/artifacts`),
-  nodeDialogue: (runId: string, nodeId: string) =>
-    req<DialogueState>(`/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/dialogue`),
-  inboxContext: (
-    runId: string,
-    nodeId: string,
-    iteration: number,
-    opts?: { signal?: AbortSignal },
-  ) =>
-    req<InboxContextResponse | InboxLeftPending>(
-      `/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/context?iteration=${iteration}`,
-      opts?.signal ? { signal: opts.signal } : undefined,
-    ),
   listRunTags: () =>
     req<RunTagsResult>(`/workspace/run-tags`),
   startRun: (
@@ -201,225 +160,11 @@ export const runsClient = {
       body: JSON.stringify({ nodeId }),
     }),
   runEventsWsUrl: (id: string) => wsUrl(`/runs/${id}/events`),
-  /**
-   * Interrupt an auto node and hand it to a person (idempotent 200; 409 carries
-   * {error, message, current}). iteration guards stale clicks.
-   */
-  takeoverNode: (runId: string, nodeId: string, iteration?: number) =>
-    req<NodeTakeoverResult>(`/runs/${runId}/nodes/${nodeId}/takeover`, {
+  confirmWorkflowNode: (runId: string, nodeId: string) =>
+    req<{ status: string }>(`/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/reply`, {
       method: 'POST',
-      body: JSON.stringify(iteration != null && iteration >= 0 ? { iteration } : {}),
+      body: JSON.stringify({ text: '', force: true }),
     }),
-  resumeGate: (runId: string, nodeId: string, action: string, form: Record<string, any> = {}) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/decision`, {
-      method: 'POST',
-      body: JSON.stringify({ action, form }),
-    }),
-  createGateShareLink: (runId: string, nodeId: string, ttlTier = '24h', permissionPreset: SharePermissionPreset = 'full') =>
-    req<ShareLinkResult>(
-      `/runs/${runId}/nodes/${nodeId}/share-link`,
-      { method: 'POST', body: JSON.stringify({ ttlTier, permissionPreset }) },
-    ),
-  regenGateShareLink: (runId: string, nodeId: string) =>
-    req<ShareLinkResult>(
-      `/runs/${runId}/nodes/${nodeId}/share-link/regen`,
-      { method: 'POST' },
-    ),
-  revokeGateShareLink: (runId: string, nodeId: string) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/share-link/revoke`, { method: 'POST' }),
-  createReviewShareLink: (runId: string, nodeId: string, ttlTier = '24h', permissionPreset: SharePermissionPreset = 'full') =>
-    req<ShareLinkResult>(
-      `/runs/${runId}/nodes/${nodeId}/share-link`,
-      { method: 'POST', body: JSON.stringify({ ttlTier, permissionPreset }) },
-    ),
-  regenReviewShareLink: (runId: string, nodeId: string) =>
-    req<ShareLinkResult>(
-      `/runs/${runId}/nodes/${nodeId}/share-link/regen`,
-      { method: 'POST' },
-    ),
-  revokeReviewShareLink: (runId: string, nodeId: string) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/share-link/revoke`, { method: 'POST' }),
-  listGatePrimaryArtifacts: (runId: string, nodeId: string) =>
-    req<{
-      items: {
-        name: string
-        kind: string
-        readonly: boolean
-        nodeId?: string
-        outputKey?: string
-      }[]
-    }>(`/runs/${runId}/nodes/${nodeId}/primary-artifacts`),
-  saveGateArtifact: (
-    runId: string,
-    nodeId: string,
-    name: string,
-    content: string,
-    ifMatch?: string,
-  ) => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (ifMatch) headers['If-Match'] = ifMatch
-    return req<{
-      id: string
-      name: string
-      kind: string
-      sizeBytes: number
-      updatedAt: string
-      etag: string
-      nodeId: string
-      content: string
-    }>(`/runs/${runId}/nodes/${nodeId}/artifacts/${encodeURIComponent(name)}`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ content }),
-    })
-  },
-  /** Human edit of any text artifact in a paused / failed run; errors carry code (+ revision / field). */
-  saveRunArtifact: (runId: string, name: string, content: string, ifMatch?: string) => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (ifMatch) headers['If-Match'] = ifMatch
-    return req<RunArtifactSaveResult>(`/runs/${runId}/artifacts/${encodeURIComponent(name)}`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ content }),
-    })
-  },
-  /** Explicit CommentPin package write (preview_annotations.json); not primary whitelist. */
-  saveAnnotationArtifact: (
-    runId: string,
-    nodeId: string,
-    body: {
-      kind?: string
-      consumer?: string
-      route?: string
-      count?: number
-      annotations: Array<{
-        seq: number
-        selector: string
-        comment: string
-        currentText?: string
-        screenshot: 'present' | 'MISSING'
-        imageDataUrl?: string
-        markKind?: string
-        bounds?: { left: number; top: number; width: number; height: number }
-      }>
-    },
-  ) =>
-    req<{
-      id: string
-      name: string
-      kind: string
-      sizeBytes: number
-      updatedAt: string
-      etag: string
-      nodeId: string
-      content: string
-      cleared?: boolean
-    }>(`/runs/${runId}/nodes/${nodeId}/annotation-artifact`, {
-      method: 'PUT',
-      body: JSON.stringify(body),
-    }),
-  getVisitModel: (runId: string, nodeId: string, iteration = 1) =>
-    req<VisitModelChoice>(`/runs/${runId}/nodes/${nodeId}/model?iteration=${iteration}`),
-  setVisitModel: (
-    runId: string,
-    nodeId: string,
-    body: { iteration?: number; configurationId?: string; modelId?: string; reasoningEffort?: string; serviceTier?: string },
-  ) =>
-    req<VisitModelChoice>(`/runs/${runId}/nodes/${nodeId}/model`, {
-      method: 'POST',
-      body: JSON.stringify({
-        iteration: body.iteration ?? 1,
-        ...(body.configurationId === undefined ? {} : { configurationId: body.configurationId }),
-        ...(body.modelId === undefined ? {} : { modelId: body.modelId }),
-        ...(body.reasoningEffort === undefined ? {} : { reasoningEffort: body.reasoningEffort }),
-        ...(body.serviceTier === undefined ? {} : { serviceTier: body.serviceTier }),
-      }),
-    }),
-  reactReply: (
-    runId: string,
-    nodeId: string,
-    text: string,
-    images: ClarifyImage[] = [],
-    force = false,
-    annotations: ReactAnnotation[] = [],
-    retryLast = false,
-    abortRunning = false,
-    /** Per-send id echoed by clarify_visit_ended (409 and WS) to match this tab's outbox. */
-    clientMessageId?: string,
-    references: ReferenceInput[] = [],
-  ) =>
-    req<{ status: string; waiting?: number }>(`/runs/${runId}/nodes/${nodeId}/reply`, {
-      method: 'POST',
-      body: JSON.stringify({
-        text,
-        images,
-        force,
-        annotations,
-        retryLast,
-        abortRunning,
-        ...(clientMessageId ? { clientMessageId } : {}),
-        ...referenceBody(references),
-      }),
-    }),
-  /** 轮级 Cancel for node-inline review (clears FIFO + aborts active ACP turn). */
-  reactCancel: (runId: string, nodeId: string) =>
-    req<{ status: string }>(`/runs/${runId}/nodes/${nodeId}/cancel`, { method: 'POST' }),
-  /** Remove one waiting queue item by server id. */
-  reactQueueRemove: (runId: string, nodeId: string, itemId: string) =>
-    req<NodeQueueResult>(`/runs/${runId}/nodes/${nodeId}/queue/remove`, {
-      method: 'POST',
-      body: JSON.stringify({ itemId }),
-    }),
-  /**
-   * Handle one waiting item now; works for node and gate queues alike. joined:
-   * the running turn took it; next: that turn was interrupted and it runs next.
-   */
-  reactQueueSteer: (runId: string, nodeId: string, itemId: string) =>
-    req<NodeQueueSteerResult>(`/runs/${runId}/nodes/${nodeId}/queue/steer`, {
-      method: 'POST',
-      body: JSON.stringify({ itemId }),
-    }),
-  /** Reorder waiting queue items (authoritative ids). */
-  reactQueueReorder: (runId: string, nodeId: string, itemIds: string[]) =>
-    req<NodeQueueResult>(`/runs/${runId}/nodes/${nodeId}/queue/reorder`, {
-      method: 'POST',
-      body: JSON.stringify({ itemIds }),
-    }),
-  // Approval-gate ReAct reject: send annotations/text/images to the gate's
-  // upstream producer's still-alive session for an in-place edit; the gate stays
-  // pending. Requires gate.reactSessionAlive.
-  gateReactRevise: (
-    runId: string,
-    nodeId: string,
-    text: string,
-    images: ClarifyImage[] = [],
-    annotations: ReactAnnotation[] = [],
-    references: ReferenceInput[] = [],
-  ) =>
-    req<{ status: string; waiting?: number; producerNodeId?: string }>(
-      `/runs/${runId}/nodes/${nodeId}/reply`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ text, images, annotations, ...referenceBody(references) }),
-      },
-    ),
-  /** 轮级 Cancel for gate hot-revise (upstream producer session). */
-  gateReactCancel: (runId: string, nodeId: string) =>
-    req<{ status: string; producerNodeId?: string }>(
-      `/runs/${runId}/nodes/${nodeId}/cancel`,
-      { method: 'POST' },
-    ),
-  gateReactQueueRemove: (runId: string, nodeId: string, itemId: string) =>
-    req<NodeQueueResult>(
-      `/runs/${runId}/nodes/${nodeId}/queue/remove`,
-      { method: 'POST', body: JSON.stringify({ itemId }) },
-    ),
-  gateReactQueueReorder: (runId: string, nodeId: string, itemIds: string[]) =>
-    req<NodeQueueResult>(
-      `/runs/${runId}/nodes/${nodeId}/queue/reorder`,
-      { method: 'POST', body: JSON.stringify({ itemIds }) },
-    ),
-
   exportRunLogsUrl: (id: string) => `${origin()}/api/runs/${id}/logs/export`,
   // Every node execution with full prompts (run detail only carries previews).
   llmTranscript: (runId: string, opts?: { signal?: AbortSignal }) =>
@@ -494,10 +239,4 @@ export const runsClient = {
     req<PreviewIssueDeleteResult>(`/runs/${runId}/nodes/${nodeId}/preview-issues/${issueId}`, {
       method: 'DELETE',
     }),
-  /** Node Live variant sessions (newest first); raw sessions, parse with parseLiveSession. */
-  liveSessions: (runId: string, nodeId: string) =>
-    req<RunNodeLiveSessions>(`/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/live-sessions`),
-  /** One-shot ticket for the direct-preview chat drawer (see lib/inbox/embedChat). */
-  embedTicket: (runId: string, nodeId: string) =>
-    req<EmbedTicket>(`/runs/${runId}/nodes/${nodeId}/embed-ticket`, { method: 'POST' }),
 }

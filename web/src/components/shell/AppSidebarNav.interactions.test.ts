@@ -6,7 +6,8 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import nav from '@/locales/zh-CN/nav.json'
 
-const route = { path: '/dashboard', query: {} as any, meta: {} as any }
+import { reactive } from 'vue'
+const route = reactive({ path: '/dashboard', query: {} as any, meta: {} as any })
 vi.mock('vue-router', () => ({
   useRoute: () => route,
   useRouter: () => ({ push: vi.fn() }),
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => {
   const { ref } = require('vue') as typeof import('vue')
   return {
     count: ref(3), unread: ref(5), items: ref<any[]>([]), mobile: ref(false),
-    peek: vi.fn(), refresh: vi.fn(), hydrate: vi.fn(), unfavorite: vi.fn(),
+    listRuns: vi.fn().mockResolvedValue({ items: [] }), peek: vi.fn(), refresh: vi.fn(), hydrate: vi.fn(), unfavorite: vi.fn(),
     getWorkflow: vi.fn(), reorder: vi.fn(), launch: vi.fn(), toastError: vi.fn(),
     displayedItems: ref<any[]>([]),
     sidebarExtras: ref<any[]>([]),
@@ -25,13 +26,10 @@ const mocks = vi.hoisted(() => {
     activeInboxKey: ref<string | null>(null),
   }
 })
-vi.mock('@/lib/inbox/usePendingGates', () => ({ usePendingGates: () => ({
-  count: mocks.count, peek: mocks.peek, refresh: mocks.refresh,
-  displayedItems: mocks.displayedItems,
-  sidebarExtras: mocks.sidebarExtras, startFailedKeys: mocks.startFailedKeys,
-  activeInboxKey: mocks.activeInboxKey,
-  itemKey: (it: { runId: string; nodeId: string }) => `${it.runId}:${it.nodeId}`,
-}) }))
+vi.mock('@/lib/composables/useWorkspaceContext', () => ({
+  useWorkspaceContext: () => ({ workspace: mocks.items, ensureLoaded: async () => true }),
+}))
+vi.mock('@/lib/api/api', () => ({ api: { listRuns: mocks.listRuns } }))
 vi.mock('@/lib/run/useRunTerminalNotifications', () => ({ useRunTerminalNotifications: () => ({ unreadCount: mocks.unread }) }))
 vi.mock('@/lib/run/useWorkflowFavorites', () => ({ useWorkflowFavorites: () => ({
   displayItems: mocks.items, hydrateDisplay: mocks.hydrate, unfavorite: mocks.unfavorite,
@@ -65,12 +63,14 @@ describe('AppSidebarNav interactions', () => {
     const w = mountNav()
     await flushPromises()
     vi.advanceTimersByTime(15000)
-    expect(mocks.peek).toHaveBeenCalledWith({ source: 'sidebar-poll' })
-    await w.find('[data-to="/board"]').trigger('click')
+    await flushPromises()
+    expect(mocks.listRuns).toHaveBeenCalledTimes(2)
+    await w.find('[data-to="/runs"]').trigger('click')
     expect(w.emitted('navigate')).toBeTruthy()
     route.path = '/runs'
     await w.vm.$nextTick()
-    expect(mocks.refresh).toHaveBeenCalledWith({ source: 'mount' })
+    await flushPromises()
+    expect(mocks.listRuns).toHaveBeenCalledTimes(3)
     w.unmount()
   })
 

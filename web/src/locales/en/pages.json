@@ -295,16 +295,6 @@
       "displayNameTooLong": "The display name can be at most {max} characters. Shorten it and save again."
     },
     "board": {
-      "title": "Run board",
-      "subtitle": "Follow active work and handle tasks waiting for human input.",
-      "overview": "Current activity",
-      "overviewRecent": "Recently completed",
-      "overviewRecords": "{n} execution records",
-      "actionsLabel": "Board actions",
-      "refresh": "Refresh",
-      "allRuns": "All runs",
-      "usage": "Usage",
-      "loading": "Loading…",
       "loadFailed": "Failed to load board data. Please retry.",
       "retry": "Retry",
       "tokenStats": {
@@ -317,59 +307,6 @@
           "all": "All time"
         },
         "workflow": "Workflow"
-      },
-      "segments": {
-        "label": "Filter by status",
-        "all": "All",
-        "running": "Running",
-        "waitingHuman": "Waiting for human",
-        "completed": "Completed"
-      },
-      "columns": {
-        "running": "Running",
-        "waitingHuman": "Waiting for human",
-        "completed": "Completed"
-      },
-      "hints": {
-        "inProgress": "In progress",
-        "inReview": "Needs attention",
-        "doneRecent": "Recent 20"
-      },
-      "empty": {
-        "running": "No running requirements",
-        "waitingHuman": "No requirements waiting for human",
-        "completed": "No completed requirements yet"
-      },
-      "truncated": {
-        "showingFirst100": "Showing the first 100 — open the run list for the full set"
-      },
-      "card": {
-        "currentNode": "Current · {label}",
-        "duration": "Duration {duration}"
-      },
-      "preview": {
-        "title": "Run summary",
-        "runId": "Run ID",
-        "currentNode": "Current node",
-        "progress": "Progress",
-        "duration": "Duration",
-        "dismiss": "Keep browsing",
-        "openDetail": "Open run detail"
-      },
-      "statusList": {
-        "subtitle": "This workspace · {title} · {total} total",
-        "subtitleFailed": "{title} · Failed to load — retry available",
-        "range": "Showing {shown} / {total}",
-        "rangeComplete": "All loaded {shown} / {total} · no more",
-        "rangeInitialFailed": "First page not loaded",
-        "rangeMoreFailed": "Showing {shown} / {total} · next page failed",
-        "loadMore": "Load more",
-        "loading": "Loading…",
-        "retry": "Retry",
-        "emptyTitle": "No runs in this status",
-        "emptyHint": "There are no \"{title}\" runs in this workspace. This is not a load failure.",
-        "errorTitle": "Failed to load",
-        "errorHint": "Could not fetch runs for this status. This is not an empty list."
       }
     },
     "onboarding": {
@@ -439,7 +376,6 @@
         "required": "Required",
         "interactionClarify": "Multi-turn chat",
         "interactionAuto": "Runs on its own",
-        "review": "Human review",
         "preview": "App preview",
         "noPreview": "No preview",
         "nameLabel": "Name",
@@ -880,7 +816,7 @@
     "workflowList": {
       "title": "Workflows",
       "deleteTitle": "Delete workflow · {name}",
-      "deleteWarning": "This cannot be undone: deletes all versions, runs, artifacts, and gates for this workflow.",
+      "deleteWarning": "This permanently deletes all versions, runs and associated artifacts for this workflow. This cannot be undone.",
       "deleteConfirm": "Delete workflow {name}?",
       "moreActions": "More actions",
       "emptyHint": "Start with a blank workflow or import a configuration.",
@@ -977,7 +913,7 @@
         },
         "outputSources": {
           "emptySelected": "No sources selected — runtime will show \"Workflow complete.\"",
-          "emptyAvailable": "Connect upstream nodes first. After linking a branch, test/review gate, or human gate to this output node, mappable structured artifacts will appear in this list.",
+          "emptyAvailable": "Connect an upstream agent to choose its text output or a structured artifact.",
           "availableSection": "Available upstream sources",
           "alreadyAdded": "Added",
           "duplicateHint": "Each source can only be added once",
@@ -1048,7 +984,6 @@
         "title": "Failure reason",
         "codexLoginAction": "Update the Codex login file in workspace credentials"
       },
-      "gateError": "Submit failed; try again",
       "resumeError": "Resume failed; try again",
       "priorityTitle": "Change priority",
       "priorityEditTrigger": "Click to change priority",
@@ -1067,7 +1002,7 @@
       "cancelErrorNotCancellable": "This run status cannot be cancelled (it may already be finished)",
       "cancelErrorGeneric": "Failed to cancel run",
       "deleteTitle": "Delete this run?",
-      "deleteWarning": "This permanently deletes the run and its associated data (artifacts, gates, variables, conversations, etc.). This cannot be undone and does not delete the workflow definition.",
+      "deleteWarning": "This permanently deletes the run and its associated data, including artifacts, variables and conversations. This cannot be undone and does not delete the workflow definition.",
       "deleteConfirm": "Only this run is removed; you will return to the run list.",
       "deleteSuccess": "Run deleted",
       "deleteHintActive": "Cancel or wait until the run ends before deleting",
@@ -1076,7 +1011,6 @@
       "deleteErrorGeneric": "Failed to delete run",
       "clarifyFinishPrompt": "Based on confirmed information so far, provide final conclusions and finish clarification (write artifacts if declared). No further questions.",
       "tabs": {
-        "gate": "Gate approval",
         "clarify": "Agent Interaction",
         "review": "Review",
         "appPreview": "App preview",
@@ -1098,7 +1032,6 @@
         "plain": "Plain",
         "secretBadge": "Secret"
       },
-      "gateRemoved": "Gate has been removed",
       "clarifyFailed": {
         "subtitle": "Clarify · {id}",
         "errorTitle": "Execution failed · full error",
@@ -1888,8 +1821,6 @@
           "auto": "Runs once on its own without asking the human",
           "clarify": "Multi-turn dialogue with the human; ends when the human confirms"
         },
-        "reviewDesc": "After the run, park for human review; the session stays online to revise from annotations. Applies the next time a node starts (including continued runs); a review already open is not affected",
-        "reviewDisabledClarify": "Clarify ends when the human confirms; review cannot be enabled",
         "toolsTitle": "Tools",
         "toolsDesc": "set_* product tools come from Writes; only the extra grantable platform tools are listed here.",
         "readsTitle": "Reads",
@@ -2249,12 +2180,6 @@
       "observeStopTitle": "Stop the automatic run and take this node over"
     },
     "reviewComposer": {
-      "sendClarify": "Send reply",
-      "send": "Send",
-      "gateHint": "Select text → Add to Chat, hover a field and click ⤴, or enable HTML pick-to-annotate; attach images, then Send for in-place edits, or Confirm & continue when ready.",
-      "thresholdHint": "Send when any of text ∪ annotation ∪ image is set. Annotation-only or image-only is OK.",
-      "openIssuesSendHint": "With open issues you can keep Sending for in-place edits; draft text, annotations, or images are optional.",
-      "openIssuesConfirmHint": "Confirm & continue is blocked while issues remain open — Send changes or close issues first.",
       "alreadyAdded": "Already added",
       "chipField": "Whole field",
       "chipQuote": "Excerpt",
@@ -2305,39 +2230,6 @@
       "versionMenu": "Choose version"
     },
     "appPreview": {
-      "share": {
-        "copy": "Copy share link",
-        "title": "Share app preview",
-        "intro": "Anyone with the link can open this app and chat without signing in. Choose which conversation visitors enter.",
-        "choose": "Visitor conversation type",
-        "isolated": "Separate conversation",
-        "main": "Main conversation",
-        "recommended": "Recommended",
-        "isolatedHint": "Visitors start with a blank chat in this workspace. Their messages stay out of the main conversation.",
-        "mainHint": "Visitors can read the main conversation’s history, thoughts and tool calls, and send messages, stop replies and change models in that conversation. Stopping Solo or review clears everyone's queued messages; clarification keeps the queue. Thoughts may include file paths or code snippets.",
-        "duration": "Links are valid for 24 hours. Creating another link of the same type replaces the previous one.",
-        "copied": "Link copied. You can send it to your visitors.",
-        "manual": "Copy the link below manually.",
-        "revoke": "Revoke this link type",
-        "revoked": "This type of share link has been revoked.",
-        "failed": "The operation failed. Try again.",
-        "mainUnavailable": "This node has no shareable main conversation. Choose a separate conversation.",
-        "isolatedGuestHint": "This page has its own chat. Visitors see the same app. Reloading starts a new separate conversation.",
-        "mainGuestHint": "You are in the main conversation. Messages, stopping replies and model changes affect other participants. Stopping Solo or review clears everyone's queued messages; clarification keeps the queue.",
-        "emptyChat": "Start with a change you would like to see.",
-        "message": "Enter a message",
-        "messageTooLong": "Shorten the message or remove a selected element.",
-        "attachmentLimit": "Attach up to 16 files with a combined size of 50 MiB.",
-        "chatUnavailable": "Chat is currently disconnected.",
-        "sendFailed": "The message could not be completed. Try again.",
-        "cancelFailed": "Could not stop the reply. Try again.",
-        "cancelChanged": "That reply has ended or changed. Review the current conversation before stopping again.",
-        "loading": "Opening the shared preview…",
-        "inactive": "This share link is inactive. Ask the owner for a new link.",
-        "directUnavailable": "The app is not available at its direct preview address right now.",
-        "network": "The shared preview could not be opened.",
-        "loopback": "This address is local to this machine. Open Grasp at an address your recipient can reach before copying."
-      },
       "loading": "Loading preview…",
       "noPorts": "The Agent's sandbox has not started yet; no desktop to watch",
       "loadFailed": "Failed to load the preview. Retry available.",
@@ -2446,24 +2338,7 @@
       "directPopupBlocked": "The browser blocked the new tab. Click here to open the preview."
     },
     "gateApproval": {
-      "reactRevise": {
-        "placeholder": "Describe what to change (attach images optional); sent to the upstream producer to edit its product in place…",
-        "failed": "ReAct revise failed",
-        "issueSavedReviseFailed": "Feedback was saved but reject failed — you can retry",
-        "annotationOnly": "(annotation reject)",
-        "annotationSummary": "Annotations: {summary}"
-      },
-      "approveSuccess": "Approved",
-      "rejectSuccess": "Rejected",
-      "subtitle": "Human gate · workflow paused (waiting_human)",
       "loadingArtifact": "Loading artifact…",
-      "loadingPreviewIssues": "Loading preview issues, please wait…",
-      "loadPreviewIssuesFailed": "Failed to load preview issues. Switch tabs or refresh the page to retry.",
-      "formPlaceholder": "Enter {label}",
-      "submitMissing": "Fill \"{label}\" before submitting",
-      "submitted": "Submitted: {label}",
-      "reviewingUpstream": "Reviewing upstream attempt {n}",
-      "reviewingUpstreamFallback": "Snapshot miss; showing run artifact store",
       "upstreamContext": "Upstream context",
       "upstreamEnlarge": "Enlarge upstream context",
       "upstreamReadonlyFooter": "Read-only reference · does not change the approval target",
@@ -2472,49 +2347,6 @@
       "upstreamViewStructured": "Structured",
       "upstreamViewRaw": "Raw JSON",
       "upstreamBarHint": "This workflow has a clarified requirement — open it to review against the current product",
-      "primaryBadge": "Primary",
-      "readonlyBadge": "Read-only",
-      "readonlyHint": "Non-text artifact · read-only reference",
-      "readonlyImageHint": "No text editing; loaded by artifact reference; no companion / inline duplicate.",
-      "paneImageReadonly": "Image · read-only reference",
-      "imageLoadFailed": "Failed to load image",
-      "excludedTitle": "Not in editable list:",
-      "excludedHint": "(upstream produces only, not in template) — not a primary product of this gate; not editable",
-      "modeEdit": "Edit",
-      "modePreview": "Preview",
-      "save": "Save",
-      "dirtyHint": "Unsaved changes",
-      "previewSavedOnly": "Preview shows last saved content only",
-      "saveOk": "Saved \"{name}\". Preview refreshed; approve still required separately.",
-      "externalChangeTitle": "Primary artifact was updated elsewhere",
-      "externalChangeBody": "External change detected. Refresh to load the latest content before continuing.",
-      "externalChangeRefresh": "Refresh",
-      "paneStructuredEdit": "Structured JSON · Edit",
-      "paneStructuredPreview": "Structured JSON · Preview",
-      "paneHtmlEdit": "HTML · Source edit",
-      "paneHtmlPreview": "HTML · Rendered preview",
-      "paneHtmlLoading": "HTML · Loading artifact",
-      "previewEmptyTitle": "Content empty",
-      "previewEmptyBody": "Primary HTML body is empty; nothing to render. Switch to Edit to inspect the source.",
-      "previewLoadFailedTitle": "Load failed",
-      "previewLoadFailedBody": "Could not fetch the primary artifact. Retry without refreshing the page.",
-      "previewRetry": "Retry",
-      "paneTextEdit": "Text · Edit",
-      "paneTextPreview": "Text · Preview",
-      "structForm": "Form",
-      "structJson": "Raw JSON",
-      "formSubsetHint": "Form covers a savable field subset; use Raw JSON for the full document. Save runs the same validation as Agent writes.",
-      "discardSwitchConfirm": "This artifact has unsaved changes. Switch and discard the draft?",
-      "discardConfirmApprove": "You have unsaved edit drafts. OK discards them and runs {label}; Cancel returns to editing. (Approve does not auto-save the draft.)",
-      "discardConfirmRevise": "You have unsaved edit drafts. OK discards them and runs {label} (revise to Agent); Cancel returns to editing.",
-      "helpApproveDetail": "small fixes — save, preview, then Confirm & continue; downstream sees the revision.",
-      "helpCold": "Review the artifacts, then Confirm & continue.",
-      "helpColdWithEdit": "Review the artifacts, then Confirm & continue. To change content, use Edit product.",
-      "helpReviseDetail": "use when the Agent should revise in place; no need to save the draft first.",
-      "helpReviseDetailNoIssues": "send a non-empty review comment to revise in place; no need to save the draft first.",
-      "helpReviseDetailNoIssuesNoForm": "You can Confirm & continue; to request changes, send review feedback first.",
-      "helpReviseWithIssuesDetail": "keep sending to revise in place; Confirm & continue stays disabled until open feedback is cleared.",
-      "helpReviseWithIssuesColdDetail": "Feedback has been recorded — use the button below to send it back together with the recorded issues; once cleared you can Confirm & continue.",
       "commentPins": {
         "inspectTitle": "Inspect / annotate element",
         "placeholder": "Comment on this element…",
@@ -2611,7 +2443,7 @@
       "chosenAction": "Chosen action",
       "reviewer": "Reviewer",
       "form": "Form",
-      "waitingApproval": "Waiting for human approval…",
+      "noRecordedDecision": "No approval decision was recorded.",
       "notYetInApproval": "Not yet in approval",
       "routeResult": "Routing result",
       "matchedBranch": "Matched branch",
@@ -2753,7 +2585,7 @@
     "stateTrace": {
       "header": "State trace · {n} events (enter/exit/transition/rollback)",
       "empty": "No trace yet",
-      "iterationTitle": "Repeated execution of this node (loop-back / gate revise)",
+      "iterationTitle": "This node ran more than once. Open a visit to inspect its results.",
       "event": {
         "enter": "Enter",
         "exit": "Exit",
@@ -2767,7 +2599,7 @@
     "executionTimeline": {
       "header": "Execution timeline · {n} runs (chronological, incl. repeats)",
       "empty": "No executions yet",
-      "iterationTitle": "Repeated execution of this node (loop-back / gate revise)",
+      "iterationTitle": "This node ran more than once. Open a visit to inspect its results.",
       "duration": "Duration {time}",
       "tokensEmpty": "tokens —",
       "partInput": "Input",
@@ -2852,7 +2684,7 @@
       "monthDay": "{monthName} {day}"
     },
     "variablesPanel": {
-      "header": "Global variables · shared at runtime (set_var / rollback)",
+      "header": "Workflow variables",
       "empty": "No global variables defined"
     },
     "structuredProduct": {
@@ -2863,7 +2695,7 @@
       "executedEmptyTitle": "Executed but no artifact",
       "executedEmpty": "This node has run, but there is no structured artifact to show.",
       "loadFailedTitle": "Unable to load artifact",
-      "loadFailed": "Approval context is missing product data or failed to load. Click Retry to reload the approval context.",
+      "loadFailed": "The artifact is missing or could not be loaded. Select Retry to load it again.",
       "retry": "Retry",
       "retrying": "Retrying…",
       "noPage": "No web page generated yet (page.html)",
@@ -3174,76 +3006,7 @@
       "connecting": "Connecting to the Grasp chat…",
       "expiredTitle": "This chat has disconnected",
       "expiredHint": "Reopen the preview from Grasp to continue the conversation.",
-      "networkError": "Could not reach Grasp. Check the connection and try again.",
-      "coldHint": "The agent session has ended. Continue the review in Grasp.",
-      "pageCollaboration": "Page collaboration",
-      "language": "Language",
-      "pageControl": {
-        "shortLabel": "Page control",
-        "toggle": "Let the agent operate this page",
-        "privacy": "While on, page content the agent reads appears in this conversation and other participants can see it. Use a test account.",
-        "unsupported": "The preview page script is out of date. Restart the preview to use this.",
-        "status": {
-          "online": "Page control: connected",
-          "transferred": "Page control: moved to another tab",
-          "paused": "Page control: paused (preview page is in the background)",
-          "offline": "Page control: not connected"
-        }
-      },
-      "live": {
-        "candidateMode": "Page candidates",
-        "candidateShortLabel": "Candidates",
-        "candidateIntro": "Show 3 options on the page after you send a request. Choose one to keep.",
-        "candidateHint": "Send a request to generate 3 preview candidates, then choose and accept. Open candidates use Chat to refine or accept the current version. Sending while the original is shown discards the current candidates and generates new ones. Turning this off keeps candidates.",
-        "pendingCandidates": "An existing candidate set is working, needs recovery or is not visible. Wait, or recover/discard it first.",
-        "candidatesBusy": "Candidates are still being processed. Wait a moment, then send again.",
-        "promptTooLong": "Page candidate requests are limited to 2000 characters. Shorten the request and retry.",
-        "previewUnavailable": "Live design tools in the preview are unavailable. Reopen the preview and retry.",
-        "heads": {
-          "generate": "{n} candidates for {target}",
-          "insert": "Insert {n} candidates next to {target}",
-          "steer": "Adjust the whole page",
-          "refine": "Refine candidate {n}",
-          "refineMore": "More candidates",
-          "accept": "Use candidate {n}",
-          "discard": "Discard candidates, restore the original",
-          "mount_failed": "Candidates did not show up on the page",
-          "page": "the page"
-        },
-        "states": {
-          "generating": "Generating…",
-          "ready": "Ready to pick",
-          "refining": "Updating…",
-          "accepting": "Writing to code…",
-          "discarding": "Restoring…",
-          "accepted": "Written to code",
-          "discarded": "Restored",
-          "failed": "Not finished",
-          "done": "Done",
-          "unknown": "Unknown"
-        },
-        "original": "Original",
-        "gotoOriginal": "Show the original to compare",
-        "selected": "Candidate {n} was used",
-        "variantCount": "{n} candidates",
-        "prev": "Previous",
-        "next": "Next",
-        "compare": "Side by side",
-        "inplace": "In place",
-        "accept": "Accept",
-        "discard": "Discard",
-        "retry": "Retry",
-        "dismissSteer": "Dismiss failed adjustment",
-        "retryAccept": "Retry adoption",
-        "steerPartial": "Dismiss clears the failure; any page changes already made are kept.",
-        "goto": "Go to candidate {n}",
-        "readOnlyHint": "Switch, accept or discard candidates on the preview page",
-        "discardAll": "Discard all",
-        "cleanupAll": "Clear unfinished requests",
-        "discardAllDone": "Requested cleanup of {n} Live request(s)",
-        "openSessions": "{n} Live requests are unfinished",
-        "failed": "Not finished: {error}"
-      }
+      "networkError": "Could not reach Grasp. Check the connection and try again."
     },
     "embedArtifacts": {
       "connecting": "Loading artifacts…",
@@ -3307,15 +3070,7 @@
     },
     "runLive": {
       "loading": "Loading run…",
-      "loadFailed": "Failed to load run",
-      "takeoverFailed": "Stop failed: {msg}",
-      "not_auto_node": "This node is not an automatic node and cannot be stopped",
-      "node_not_current": "The node is no longer running; refreshed",
-      "node_finishing": "The node is finishing; refreshed",
-      "run_not_running": "The run is no longer running ({status}); refreshed",
-      "server_halting": "The server is shutting down. Try again later",
-      "run_not_found": "Run not found",
-      "node_not_found": "Node not found"
+      "loadFailed": "Failed to load run"
     },
     "chatMessageInfo": {
       "title": "Statistics",

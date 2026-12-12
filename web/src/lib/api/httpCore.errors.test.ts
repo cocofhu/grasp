@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/lib/shared/i18n'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
-import { isClarifyVisitEndedError, req } from './httpCore'
+import { req } from './httpCore'
 
 afterEach(() => {
   i18n.global.locale.value = 'zh-CN'
@@ -96,20 +96,8 @@ describe('req error mapping', () => {
     await expect(req('/solo/sessions/s-1')).rejects.toMatchObject({ status: 500, message })
   })
 
-  it.each([true, false])('passes clarify_visit_ended autoRetryOnResume=%s through', async (autoRetryOnResume) => {
-    respond(409, { error: '运行已结束，这条消息没有发送', code: 'clarify_visit_ended', autoRetryOnResume })
-    const err = await req('/runs/r/nodes/n/reply', { method: 'POST', body: '{}' }).catch((e) => e)
-    expect(err).toMatchObject({ status: 409, code: 'clarify_visit_ended', autoRetryOnResume })
-    expect(err.message).toBe('运行已结束，这条消息没有发送')
-    expect(isClarifyVisitEndedError(err)).toBe(true)
-  })
-
-  it('leaves autoRetryOnResume off other errors', async () => {
-    respond(409, { error: 'busy', code: 'sandbox_busy', runningOpId: 'op-1' })
-    const err = await req('/x', { method: 'POST', body: '{}' }).catch((e) => e)
-    expect(err).toMatchObject({ code: 'sandbox_busy', runningOpId: 'op-1' })
-    expect('autoRetryOnResume' in err).toBe(false)
-    expect(isClarifyVisitEndedError(err)).toBe(false)
-    expect(isClarifyVisitEndedError(null)).toBe(false)
+  it('keeps the session busy error code', async () => {
+    respond(409, { code: 'sandbox_busy', message: 'workflow session has unfinished turns' })
+    await expect(req('/x', { method: 'POST', body: '{}' })).rejects.toMatchObject({ status: 409, code: 'sandbox_busy' })
   })
 })
