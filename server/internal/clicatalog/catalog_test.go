@@ -189,6 +189,7 @@ func TestNonCursorCatalogSnapshots(t *testing.T) {
 			"claude-opus-4-1\tClaude Opus 4.1\tanthropic\tvision,reasoning\t200\tfalse\t",
 		},
 		"codex": {
+			"gpt-6.3-astra\tGPT-6.3 Astra\topenai\tvision,reasoning\t272\ttrue\tlow,medium,high,xhigh,max,ultra",
 			"gpt-6.2-sol\tGPT-6.2 Sol\topenai\tvision,reasoning\t500\ttrue\tlow,medium,high,xhigh,max,ultra",
 			"gpt-6.2-astra\tGPT-6.2 Astra\topenai\tvision,reasoning\t272\ttrue\tlow,medium,high,xhigh,max,ultra",
 			"gpt-6.1-terra\tGPT-6.1 Terra\topenai\tvision,reasoning\t500\tfalse\tlow,medium,high,xhigh,max,ultra",
