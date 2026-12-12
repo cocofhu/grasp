@@ -787,6 +787,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The ZIP exceeds the upload, extraction, metadata, or entry budget (agent_zip_budget_exceeded). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
         };
     };
 }

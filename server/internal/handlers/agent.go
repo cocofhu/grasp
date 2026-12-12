@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 
@@ -234,8 +233,14 @@ func (h *Handlers) ExportAgent(c *gin.Context) {
 
 // ImportAgent accepts a multipart ZIP and creates or overwrites an agent.
 func (h *Handlers) ImportAgent(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, agentcatalog.AgentZIPMaxRequestBytes)
 	file, err := c.FormFile("file")
 	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(c, agentcatalog.ErrAgentZIPBudget)
+			return
+		}
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.UploadFileRequired, "file is required", nil))
 		return
 	}
@@ -263,14 +268,8 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	raw, err := io.ReadAll(f)
-	_ = f.Close()
-	if err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
-		return
-	}
-
-	agent, err := h.AgentWorkspace.ImportZIP(raw, targetName, mode)
+	defer func() { _ = f.Close() }()
+	agent, err := h.AgentWorkspace.ImportZIPReader(f, file.Size, targetName, mode)
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return

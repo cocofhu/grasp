@@ -3,9 +3,11 @@ package app
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -124,7 +126,7 @@ func TestMaskAuditPayloadValueHeuristics(t *testing.T) {
 func TestMaskAuditPayloadRetainsSmallMCPSummary(t *testing.T) {
 	rows := make([]any, 8)
 	for i := range rows {
-		rows[i] = strings.Repeat("x", 3000)
+		rows[i] = strings.Repeat("界", 1000)
 	}
 	payload := MaskAuditPayload(map[string]any{
 		"arguments":  rows,
@@ -133,5 +135,54 @@ func TestMaskAuditPayloadRetainsSmallMCPSummary(t *testing.T) {
 	summary, ok := payload["mcpSummary"].(map[string]any)
 	if payload["_truncated"] != true || !ok || summary["detail"] != "plan.json" {
 		t.Fatalf("truncated payload lost its display metadata")
+	}
+	if preview := payload["preview"].(string); !utf8.ValidString(preview) || !strings.HasSuffix(preview, "…") {
+		t.Fatal("payload preview must end at a UTF-8 boundary")
+	}
+	if keys := payload["keys"].([]string); !slices.Equal(keys, []string{"arguments", "mcpSummary"}) {
+		t.Fatalf("summary keys = %v, want arguments then mcpSummary", keys)
+	}
+}
+
+func TestMaskAuditPayloadKeyBoundaries(t *testing.T) {
+	masked := MaskAuditPayload(map[string]any{
+		"input_tokens": 4, "max-tokens": 100, "tokenCount": 6,
+		"author": "alice", "authority": "registry",
+		"APIKey": "private", "gitAccessToken": "private", "APP__SECRET": "private",
+		"sandboxEnv": map[string]any{"example": "private"},
+		"text":       strings.Repeat("x", 3999) + "🙂",
+	})
+	for key, want := range map[string]any{"input_tokens": 4, "max-tokens": 100, "tokenCount": 6, "author": "alice", "authority": "registry"} {
+		if got := masked[key]; got != want {
+			t.Errorf("%s = %v, want %v", key, got, want)
+		}
+	}
+	for _, key := range []string{"APIKey", "gitAccessToken", "APP__SECRET", "sandboxEnv"} {
+		if got := masked[key]; got != textutil.SecretMask {
+			t.Errorf("sensitive field %s has no mask", key)
+		}
+	}
+	if body := masked["text"].(string); !utf8.ValidString(body) || body != strings.Repeat("x", 3999)+"…" {
+		t.Fatal("field preview must end at a UTF-8 boundary")
+	}
+}
+
+func BenchmarkMaskAuditPayload(b *testing.B) {
+	payload := map[string]any{
+		"actor": "alice", "sandboxId": 21, "inputTokens": 345, "path": "docs/plan.md",
+		"arguments":  map[string]any{"content": "Update the project plan and check the current milestone."},
+		"mcpSummary": map[string]any{"action": "write_artifact", "detail": "plan.md"},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		MaskAuditPayload(payload)
+	}
+}
+
+func TestMaskAuditPayloadCompactCredentialKeys(t *testing.T) {
+	for _, key := range []string{"accesstoken", "REFRESHTOKEN", "CLIENTSECRET", "dbpassword", "oauth", "X-Auth-Token"} {
+		if got := MaskAuditPayload(map[string]any{key: "private"})[key]; got != textutil.SecretMask {
+			t.Errorf("unmasked credential field %q", key)
+		}
 	}
 }

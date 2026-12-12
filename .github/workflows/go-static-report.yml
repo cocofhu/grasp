@@ -1,0 +1,50 @@
+name: go-static-report
+
+on:
+  schedule:
+    - cron: "19 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    env:
+      GOMAXPROCS: "2"
+      GOMEMLIMIT: "2500MiB"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.12"
+          cache-dependency-path: server/go.sum
+      - name: Install pinned analysis tools
+        run: |
+          export GOBIN="$RUNNER_TEMP/grasp-analysis"
+          go install golang.org/x/tools/cmd/deadcode@v0.49.0
+          go install go.uber.org/nilaway/cmd/nilaway@v0.0.0-20261207123437-be94db5d41cc
+      - name: Report unreachable functions
+        run: |
+          "$RUNNER_TEMP/grasp-analysis/deadcode" -test -filter '^github.com/cocofhu/grasp/' ./... |
+            tee "$RUNNER_TEMP/deadcode.txt"
+      - name: Report possible nil dereferences in run
+        run: |
+          status=0
+          "$RUNNER_TEMP/grasp-analysis/nilaway" -test=false ./internal/run >"$RUNNER_TEMP/nilaway.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/nilaway.txt"
+          # Exit 3 is the standalone analyzer's diagnostics exit status.
+          if [[ "$status" != 0 && "$status" != 3 ]]; then exit "$status"; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: go-static-analysis
+          path: |
+            ${{ runner.temp }}/deadcode.txt
+            ${{ runner.temp }}/nilaway.txt
+          if-no-files-found: ignore

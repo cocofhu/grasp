@@ -2,6 +2,7 @@ package agents
 
 import (
 	"os"
+	"strconv"
 	"strings"
 
 	"backend/internal/envutil"
@@ -14,6 +15,8 @@ const (
 	envTraeRegion   = "ACP_TRAE_REGION"
 	envTraeCLIHost  = "TRAECLI_HOST"
 	traeIntlHost    = "https://www.trae.ai"
+	traeV2Marker    = "/etc/grasp-trae-acp-v2"
+	traePATMethod   = "trae-tob-pat"
 )
 
 // traeProvider spawns `traecli acp serve`; unlike the other ACP CLIs Trae takes
@@ -26,12 +29,34 @@ func traeProvider() provider.Provider {
 		Bin:        provider.TraeBinary,
 		ArgsFn:     traeArgs,
 		AuthEnvFn:  traeAuthEnv,
+		AuthMethodFn: func(env []string) string {
+			return traeAuthMethod(env, traeV2Installed())
+		},
 	})
 }
 
 func traeArgs(model string) []string {
+	return traeCommand(model, traeV2Installed())
+}
+
+func traeV2Installed() bool {
+	_, err := os.Stat(traeV2Marker)
+	return err == nil
+}
+
+func traeAuthMethod(env []string, v2 bool) string {
+	if v2 && envutil.Get(env, envTraeCLIToken) != "" {
+		return traePATMethod
+	}
+	return ""
+}
+
+func traeCommand(model string, v2 bool) []string {
 	if model == "" {
 		model = "auto"
+	}
+	if v2 {
+		return []string{"-c", "model=" + strconv.Quote(model), "acp", "serve"}
 	}
 	return []string{"acp", "serve", "--model", model}
 }

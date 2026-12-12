@@ -417,3 +417,8 @@
         description: Invalid ZIP, name, or agent.json without a valid acpBackend
       '401':
         description: Unauthenticated
+      '413':
+        description: The ZIP exceeds the upload, extraction, metadata, or entry budget (agent_zip_budget_exceeded).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}

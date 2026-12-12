@@ -4,7 +4,7 @@
 # 承载业务二进制 + 前端静态产物;运行时配置由环境变量 + ConfigMap 挂载的
 # CONFIG_PATH 提供,镜像内不 COPY 任何配置 / 密钥。
 #
-# 需要 CGO(go-sqlite3)。运行阶段用 node:20-bookworm-slim:既有 glibc/SQLite
+# 需要 CGO(go-sqlite3)。运行阶段用 node:24-bookworm-slim:既有 glibc/SQLite
 # 运行时依赖,也提供 node 供 set_plan 做 Mermaid 11.x 语法校验。
 
 # --- 构建时选择 ---
@@ -35,7 +35,7 @@ RUN mkdir -p internal/envauth internal/modelrouting internal/runtime \
 
 # --- Web (Vite) 构建 ---
 # Node 24 与 ci-web 对齐。commander 15 要求 >=22.12；js-beautify 2 带上的
-# nopt 10 要求 ^24.15，浮动标签 node:24 当前满足。运行阶段仍是 Node 20。
+# nopt 10 要求 ^24.15，浮动标签 node:24 当前满足。
 FROM node:24-bookworm-slim AS web-builder
 # Keep repo-relative layout: web build runs ../scripts/assert-no-approving-brand.mjs
 # which walks its parent as the project root. WORKDIR /web would put that parent
@@ -57,7 +57,7 @@ COPY --from=feature-selection /src/web/src/data/codingtools.generated.json ./src
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
 # Sibling of /src/web, matching the frontend import of the Go effort catalog.
 COPY server/internal/modelrouting/provider_efforts.json /src/server/internal/modelrouting/provider_efforts.json
-RUN npm run build
+RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # --- 沙箱运行时包 ---
 # backend / preview-inject 与 startup.sh 等脚本打成 sandbox-runtime.tgz，随服务端下发给
@@ -109,7 +109,10 @@ RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/grasp ./cmd/doctor
 # --- 运行 ---
 # 使用 node bookworm-slim 作为运行底包,使 set_plan 的 Mermaid 11.x 语法校验
 # (node + 内嵌 bundle.mjs)在镜像内可用,并与 web-builder 同 glibc。
-FROM node:20-bookworm-slim
+FROM node:24.24.0-bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends --only-upgrade libgnutls30 perl-base && \
+    rm -rf /var/lib/apt/lists/*
 # 后端不再直连 Docker:沙箱由 sandbox-gateway 经 REST 创建、数据面走 SSH,
 # 因此运行镜像无需 docker CLI / dockerd,只需 CA 证书(HTTPS 连网关 / git)。
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

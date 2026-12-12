@@ -20,6 +20,7 @@
     "agent_rename_rollback_failed": "The Agent rename failed and could not be rolled back.",
     "agent_service_unavailable": "The Agent service is unavailable.",
     "agent_target_name_required": "Enter a name for the imported Agent.",
+    "agent_zip_budget_exceeded": "The Agent ZIP exceeds the import limit (64 MiB compressed, 128 MiB unpacked, 2 MiB metadata, or 4,096 entries).",
     "alias_taken": "This kind already has an alias “{alias}”. Use a different name.",
     "already_done": "This session has already ended.",
     "annotation_field_required": "annotations[{index}].{field} is required.",

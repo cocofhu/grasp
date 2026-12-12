@@ -19,6 +19,7 @@
   "agent_rename_rollback_failed",
   "agent_service_unavailable",
   "agent_target_name_required",
+  "agent_zip_budget_exceeded",
   "alias_taken",
   "already_done",
   "annotation_field_required",

@@ -79,6 +79,9 @@ type Bridge struct {
 
 	// EnsureAgent 与启动时拉起串行，避免并发双起子进程
 	ensureMu sync.Mutex
+	// pendingRebuild lets the next prompt resume after a failed restart.
+	// Guarded by ensureMu.
+	pendingRebuild *openSpec
 
 	// 最近一次 session/new 使用的 MCP 列表（JSON），重启 Agent 时复用
 	lastMCP json.RawMessage
