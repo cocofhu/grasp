@@ -56,17 +56,20 @@ func TestChatToolsStayOnIndividualRepliesAfterHistoryReload(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			eng, db, fake := setupEngineGraphP(t, reactOnlyGraph())
 			workflowID, nodeID := "wf", "clarify"
+			start := eng.StartRun
 			if mode == "review" {
 				eng, db, fake = setupReviewEngine(t)
 				workflowID, nodeID = "review-wf", "prop"
+				start = eng.StartRun
 			} else if mode == "gate revise" {
 				eng, db, fake = setupGateReactEngine(t)
 				workflowID, nodeID = "gate-react-wf", "prop"
+				start = eng.seedLegacyQueue
 			}
 			fake.reactPending = 10
 			provider := &replyToolSnapshotProvider{fakeProvider: fake}
 			eng.provider = provider
-			run, err := eng.StartRun(workflowID, map[string]any{"idea": "test"}, "test")
+			run, err := start(workflowID, map[string]any{"idea": "test"}, "test")
 			if err != nil {
 				t.Fatal(err)
 			}

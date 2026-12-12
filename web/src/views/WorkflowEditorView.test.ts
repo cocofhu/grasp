@@ -466,16 +466,16 @@ describe('WorkflowEditorView', () => {
   it('enters placement mode on palette click instead of adding a node', async () => {
     const { wrapper } = await mountEditor()
     const before = canvasSpy.editor!.graph.nodes.length
-    const item = wrapper.get('[data-testid="palette-item-type:human_gate"]')
+    const item = wrapper.get('[data-testid="palette-item-type:output"]')
     await item.trigger('click')
     expect(canvasSpy.editor!.graph.nodes).toHaveLength(before)
-    expect(canvasSpy.editor!.placing.value).toEqual({ type: 'human_gate' })
+    expect(canvasSpy.editor!.placing.value).toEqual({ type: 'output' })
     expect(item.attributes('data-placing')).toBe('true')
     await item.trigger('click')
     expect(canvasSpy.editor!.placing.value).toBeNull()
     await item.trigger('keydown', { key: 'Enter' })
     expect(canvasSpy.editor!.graph.nodes).toHaveLength(before + 1)
-    expect(canvasSpy.editor!.graph.nodes.at(-1)!.type).toBe('human_gate')
+    expect(canvasSpy.editor!.graph.nodes.at(-1)!.type).toBe('output')
   })
 
   it('has no blank Agent in the palette', async () => {

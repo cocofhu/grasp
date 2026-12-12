@@ -69,7 +69,7 @@ func TestReviewReplySyncsOutputsAndBodyMd(t *testing.T) {
 	eng.Start()
 	cleanupEngineDB(t, eng, db)
 
-	run, err := eng.StartRun("vr-sync", nil, "test")
+	run, err := eng.seedLegacyQueue("vr-sync", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

@@ -9,9 +9,9 @@ import (
 )
 
 const (
-	maxRollbacks = 3
-	passOutlet   = "pass"
-	failOutlet   = "fail"
+	defaultMaxRollbacks = 3
+	passOutlet          = "pass"
+	failOutlet          = "fail"
 )
 
 func trace(run *models.Run, entry models.TraceEntry, at time.Time) {
@@ -67,7 +67,11 @@ func rollbackEdge(run *models.Run, node *models.Node, outlet, failure string, no
 	}
 	flow := run.SessionFlow
 	key := edge.Source + ":" + edge.Target
-	if flow.Rollbacks[key] >= maxRollbacks {
+	limit := edge.MaxAttempts
+	if limit == 0 {
+		limit = defaultMaxRollbacks
+	}
+	if flow.Rollbacks[key] >= limit {
 		return nil
 	}
 	if flow.Rollbacks == nil {

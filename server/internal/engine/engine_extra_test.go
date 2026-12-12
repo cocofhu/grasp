@@ -165,7 +165,7 @@ func TestFailureEdgeRoutes(t *testing.T) {
 	}
 	eng, db, p := setupEngineGraphP(t, g)
 	p.failLeft = map[string]int{"risky": 99} // always fail
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	waitRunStatus(t, db, run.ID, "completed")
 	var sr models.StateRun
 	if err := db.Where("run_id = ? AND node_id = ?", run.ID, "onfail").First(&sr).Error; err != nil {
@@ -217,7 +217,7 @@ func TestSetVarAndBranch(t *testing.T) {
 		},
 	}
 	eng, db, _ := setupEngineGraphP(t, g)
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	waitRunStatus(t, db, run.ID, "completed")
 	if err := db.Where("run_id = ? AND node_id = ?", run.ID, "high").First(&models.StateRun{}).Error; err != nil {
 		t.Fatalf("branch did not route to high: %v", err)
@@ -240,7 +240,7 @@ func TestBranchNoMatch(t *testing.T) {
 		Edges: []models.Edge{{ID: "e1", Source: "input", Target: "branch"}},
 	}
 	eng, db, _ := setupEngineGraphP(t, g)
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	// No case matched and no outgoing edge => run completes at branch.
 	waitRunStatus(t, db, run.ID, "completed")
 }
@@ -286,7 +286,7 @@ func TestGateFormValidation(t *testing.T) {
 		},
 	}
 	eng, db, _ := setupEngineGraphP(t, g)
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	waitGatePending(t, db, run.ID, "gate")
 
 	if err := eng.ResumeGate(run.ID, "gate", "approve", map[string]any{}); err == nil {
@@ -319,7 +319,7 @@ func TestGateRejectsUnknownAction(t *testing.T) {
 		},
 	}
 	eng, db, _ := setupEngineGraphP(t, g)
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	waitGatePending(t, db, run.ID, "gate")
 
 	for _, action := range []string{"not-a-configured-action", ""} {

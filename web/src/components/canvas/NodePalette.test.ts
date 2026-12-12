@@ -31,18 +31,21 @@ function mountPalette(props: { items?: PaletteItem[]; agentsLoading?: boolean; p
 describe('NodePalette', () => {
   beforeEach(() => localStorage.clear())
 
-  it('groups workspace agents, control and collaboration nodes', () => {
+  it('groups workspace agents, and input/output controls', () => {
     const w = mountPalette()
     const agent = w.find('[data-testid="palette-group-agent"]')
     expect(agent.find('[data-testid="palette-item-agent:测试评审"]').exists()).toBe(true)
     expect(agent.findAll('[data-testid^="palette-item-"]')).toHaveLength(1)
     expect(agent.find('[data-testid="palette-from-template"]').exists()).toBe(true)
     const control = w.find('[data-testid="palette-group-control"]')
-    for (const type of ['input', 'output', 'set_var', 'branch']) {
+    for (const type of ['input', 'output']) {
       expect(control.find(`[data-testid="palette-item-type:${type}"]`).exists()).toBe(true)
     }
-    const collab = w.find('[data-testid="palette-group-collab"]')
-    expect(collab.findAll('[data-testid^="palette-item-"]').map((i) => i.attributes('data-testid'))).toEqual(['palette-item-type:human_gate'])
+    expect(w.find('[data-testid="palette-group-collab"]').exists()).toBe(false)
+    expect(control.findAll('[data-testid^="palette-item-"]')).toHaveLength(2)
+    for (const type of ['branch', 'set_var', 'human_gate']) {
+      expect(decodePaletteDrag(JSON.stringify({ type }))).toBeNull()
+    }
   })
 
   it('shows a one-line capability summary for agents', () => {
@@ -54,8 +57,8 @@ describe('NodePalette', () => {
 
   it('filters by search and shows the empty state', async () => {
     const w = mountPalette()
-    await w.find('[data-testid="palette-search"]').setValue('branch')
-    expect(w.find('[data-testid="palette-item-type:branch"]').exists()).toBe(true)
+    await w.find('[data-testid="palette-search"]').setValue('output')
+    expect(w.find('[data-testid="palette-item-type:output"]').exists()).toBe(true)
     expect(w.find('[data-testid="palette-item-type:input"]').exists()).toBe(false)
     expect(w.find('[data-testid="palette-group-agent"]').exists()).toBe(false)
     await w.find('[data-testid="palette-search"]').setValue('xyz-not-found')
@@ -72,8 +75,8 @@ describe('NodePalette', () => {
   })
 
   it('highlights the item being placed', async () => {
-    const w = mountPalette({ placingKey: 'type:branch' })
-    const item = w.find('[data-testid="palette-item-type:branch"]')
+    const w = mountPalette({ placingKey: 'type:output' })
+    const item = w.find('[data-testid="palette-item-type:output"]')
     expect(item.attributes('data-placing')).toBe('true')
     expect(item.attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-testid="palette-item-type:input"]').attributes('data-placing')).toBeUndefined()
@@ -83,8 +86,8 @@ describe('NodePalette', () => {
     const w = mountPalette()
     const data = new Map<string, string>()
     const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), effectAllowed: '' }
-    await w.find('[data-testid="palette-item-type:human_gate"]').trigger('dragstart', { dataTransfer })
-    expect(decodePaletteDrag(data.get(PALETTE_MIME))).toEqual({ type: 'human_gate', agentProfile: undefined })
+    await w.find('[data-testid="palette-item-type:input"]').trigger('dragstart', { dataTransfer })
+    expect(decodePaletteDrag(data.get(PALETTE_MIME))).toEqual({ type: 'input', agentProfile: undefined })
     expect(dataTransfer.effectAllowed).toBe('copy')
   })
 

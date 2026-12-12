@@ -293,16 +293,18 @@ describe('FlowEdge', () => {
 
 describe('EdgeLabelEditor', () => {
   const edge: WFEdge = { id: 'e1', source: 'a', target: 'b', when: 'x', kind: 'rollback', label: 'n' }
-  it('edits condition, kind and note and closes on Enter / Esc / outside click', async () => {
+  it('edits rollback limit, kind and note and closes on Enter / Esc / outside click', async () => {
     const w = mountWith(EdgeLabelEditor, { edge, x: 100, y: 100, bounds: { width: 800, height: 600 } }, null)
     await new Promise((r) => setTimeout(r))
-    expect(document.activeElement).toBe(w.find('[data-testid="edge-when-input"]').element)
+    expect(w.find('[data-testid="edge-when-input"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="edge-kind-select"]').element)
+    expect(w.findAll('option').map((o) => o.attributes('value'))).toEqual(['success', 'rollback'])
     expect((w.find('[data-testid="edge-kind-select"]').element as HTMLSelectElement).value).toBe('rollback')
-    await w.find('[data-testid="edge-when-input"]').setValue('y > 2')
-    await w.find('[data-testid="edge-kind-select"]').setValue('failure')
+    await w.find('[data-testid="edge-limit-input"]').setValue('2')
+    await w.find('[data-testid="edge-kind-select"]').setValue('success')
     await w.find('[data-testid="edge-note-input"]').setValue('备注')
-    expect(w.emitted('update')).toEqual([[{ when: 'y > 2' }], [{ kind: 'failure' }], [{ label: '备注' }]])
-    await w.find('[data-testid="edge-when-input"]').trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('update')).toEqual([[{ maxAttempts: 2 }], [{ kind: 'success' }], [{ label: '备注' }]])
+    await w.find('[data-testid="edge-note-input"]').trigger('keydown', { key: 'Enter' })
     await w.find('[data-testid="edge-label-editor"]').trigger('keydown', { key: 'Escape' })
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     expect(w.emitted('close')).toHaveLength(3)

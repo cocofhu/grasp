@@ -10,7 +10,7 @@
       "nodeMenu": "节点操作",
       "insertNode": "在这条连线中间插入节点",
       "deleteEdge": "删除连线",
-      "editCondition": "编辑连线条件",
+      "editCondition": "编辑连线",
       "palette": "节点面板",
       "inspector": "节点检查器"
     },
@@ -60,9 +60,8 @@
       }
     },
     "edge": {
-      "editorTitle": "连线条件",
-      "when": "条件(when)",
-      "whenPlaceholder": "例如 vars.attempt < 3,留空表示总是走这条线",
+      "editorTitle": "编辑连线",
+      "limit": "最多回退次数",
       "kind": "类型",
       "note": "备注",
       "notePlaceholder": "显示在连线上的说明",
@@ -73,7 +72,6 @@
       "search": "搜索节点或 Agent",
       "agents": "Agent",
       "control": "控制",
-      "collab": "协作",
       "fromTemplate": "从模板新建",
       "noAgents": "工作区里还没有 Agent",
       "noMatch": "没有匹配的节点",

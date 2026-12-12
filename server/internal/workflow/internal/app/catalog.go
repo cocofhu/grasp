@@ -297,6 +297,9 @@ func (s *Service) Publish(id string) (api.Definition, error) {
 	if err != nil {
 		return wf, api.ErrWorkflowNotFound
 	}
+	if err := wf.Graph.ValidateElements(); err != nil {
+		return wf, err
+	}
 	if wf.PublishedVersion == wf.Version {
 		return wf, nil
 	}
@@ -358,6 +361,9 @@ func (s *Service) Restore(id string, version int) (api.Definition, error) {
 	snap, err := s.store.Version(id, version)
 	if err != nil {
 		return wf, api.ErrWorkflowVersionNotFound
+	}
+	if err := snap.Graph.ValidateElements(); err != nil {
+		return wf, err
 	}
 	name := snap.Name
 	if strings.TrimSpace(name) == "" {
@@ -491,6 +497,9 @@ func (s *Service) Delete(id string) error {
 // prepareWorkflowGraph validates the override and keeps run-only language
 // snapshots out of definitions and their version history.
 func prepareWorkflowGraph(graph *workflowgraph.Graph) error {
+	if err := graph.ValidateElements(); err != nil {
+		return err
+	}
 	if _, err := lang.Parse(graph.Language); err != nil {
 		return apperr.Wrap(api.ErrInvalidWorkflowLanguage, http.StatusBadRequest, apperr.WorkflowLanguageInvalid, err.Error(), map[string]any{"language": graph.Language})
 	}

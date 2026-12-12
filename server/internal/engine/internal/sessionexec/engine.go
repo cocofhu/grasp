@@ -39,23 +39,8 @@ type Engine struct {
 
 const resultPollInterval = 250 * time.Millisecond
 
-// Compatible reports whether the frozen graph can be dispatched by this
-// path. During rollout, control nodes and conditional edges use the old path.
-func Compatible(graph models.Graph) bool {
-	for _, node := range graph.Nodes {
-		switch node.Type {
-		case models.NodeTypeInput, models.NodeTypeAgent, models.NodeTypeOutput:
-		default:
-			return false
-		}
-	}
-	for _, edge := range graph.Edges {
-		if edge.When != "" || (edge.KindOrDefault() != models.EdgeSuccess && edge.KindOrDefault() != models.EdgeRollback) {
-			return false
-		}
-	}
-	return true
-}
+// Compatible matches the graph elements accepted by the editor and launcher.
+func Compatible(graph models.Graph) bool { return graph.ValidateElements() == nil }
 
 // Drive runs until it reaches a human wait, a terminal state or shutdown.
 // Each step reads the stored cursor. A receipt is always queried by id, even

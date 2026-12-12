@@ -10,7 +10,7 @@
       "nodeMenu": "Node actions",
       "insertNode": "Insert a node on this connection",
       "deleteEdge": "Delete connection",
-      "editCondition": "Edit connection condition",
+      "editCondition": "Edit connection",
       "palette": "Node panel",
       "inspector": "Node inspector"
     },
@@ -60,9 +60,8 @@
       }
     },
     "edge": {
-      "editorTitle": "Connection condition",
-      "when": "Condition (when)",
-      "whenPlaceholder": "e.g. vars.attempt < 3; empty means always",
+      "editorTitle": "Edit connection",
+      "limit": "Maximum rollbacks",
       "kind": "Kind",
       "note": "Note",
       "notePlaceholder": "Shown on the connection",
@@ -73,7 +72,6 @@
       "search": "Search nodes or Agents",
       "agents": "Agents",
       "control": "Control",
-      "collab": "Collaboration",
       "fromTemplate": "New from template",
       "noAgents": "No Agents in this workspace yet",
       "noMatch": "No matching nodes",

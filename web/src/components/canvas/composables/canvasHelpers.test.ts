@@ -690,7 +690,7 @@ describe('graph issues', () => {
   })
 
   it('flags stale outlets, duplicate fan-out and misplaced edges', () => {
-    const nodes = [node('in', 'input'), node('in2', 'input'), node('b', 'branch', { cases: [{ id: 'c1', when: 'x' }] }), node('out', 'output')]
+    const nodes = [node('in', 'input'), node('in2', 'input'), node('b', 'agent', { agent_profile: 'tester' }), node('out', 'output')]
     const edges: WFEdge[] = [
       { id: 'e0', source: 'in', target: 'b' },
       { id: 'e1', source: 'b', sourceHandle: 'gone', target: 'out' },
@@ -723,9 +723,6 @@ describe('avatars and palette items', () => {
       'agent:impl',
       'type:input',
       'type:output',
-      'type:set_var',
-      'type:branch',
-      'type:human_gate',
     ])
     expect(filterPaletteItems(items, 'IMPL').map((i) => i.key)).toEqual(['agent:impl'])
     expect(filterPaletteItems(items, '  ')).toBe(items)

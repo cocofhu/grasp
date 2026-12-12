@@ -378,7 +378,7 @@ func setupGateReactEngine(t *testing.T) (*Engine, *gorm.DB, *fakeProvider) {
 func TestGateReactReviseInPlace(t *testing.T) {
 	eng, db, provider := setupGateReactEngine(t)
 
-	run, err := eng.StartRun("gate-react-wf", map[string]any{"idea": "登录"}, "test")
+	run, err := eng.seedLegacyQueue("gate-react-wf", map[string]any{"idea": "登录"}, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -594,7 +594,7 @@ func TestGateReactReviseFlushesTokenUsage(t *testing.T) {
 	provider.agentUsage = &models.TokenUsage{InputTokens: 30, OutputTokens: 10}
 	provider.reviseUsage = &models.TokenUsage{InputTokens: 5, OutputTokens: 2}
 
-	run, err := eng.StartRun("gate-react-wf", map[string]any{"idea": "登录"}, "test")
+	run, err := eng.seedLegacyQueue("gate-react-wf", map[string]any{"idea": "登录"}, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

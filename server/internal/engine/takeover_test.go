@@ -325,7 +325,7 @@ func TestTakeoverConfirmFailsOnMissingProductsStaysManual(t *testing.T) {
 // loop-back onto the same node opens a new visit that runs in auto again.
 func TestTakeoverNextVisitIsAuto(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverLoopGraph())
-	run, err := env.eng.StartRun("wf", nil, "test")
+	run, err := env.eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
