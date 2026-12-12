@@ -25,8 +25,7 @@ const runStartSortTime = "CASE WHEN status = ? THEN created_at ELSE started_at E
 
 // defaultRunListOrder is the production default: hybrid time DESC + id DESC.
 // Queued runs use created_at; all others use started_at.
-// Claim order (Priority → remaining human_gate → FIFO) is independent — do not
-// change this clause to mirror claim (Demo s4 / clarified f7).
+// The dispatcher has an independent priority order.
 const defaultRunListOrder = runStartSortTime + " DESC, id DESC"
 
 // runListOrderBy maps whitelist sort/order to a fixed ORDER BY clause.

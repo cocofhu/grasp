@@ -14,7 +14,7 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	hn := newHarness(t)
 	stamp := time.Date(2025, time.January, 2, 12, 0, 0, 0, time.UTC)
 	const run = "m4-preview"
-	seedM4HTTPRows(t, hn, &models.Run{ID: run, WorkflowID: "wf-preview", WorkflowName: "Preview fixture", Status: models.RunStatusRunning})
+	seedM4HTTPRows(t, hn, &models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: run, WorkflowID: "wf-preview", WorkflowName: "Preview fixture", Status: models.RunStatusRunning})
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)

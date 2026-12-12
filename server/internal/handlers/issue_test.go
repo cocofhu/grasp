@@ -19,7 +19,7 @@ func TestDeletePreviewIssueNilService(t *testing.T) {
 
 func TestPreviewIssueHandlers(t *testing.T) {
 	hn := newHarness(t)
-	run := models.Run{ID: "run-iss", WorkflowID: "wf", WorkflowName: "W", Status: "running"}
+	run := models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "run-iss", WorkflowID: "wf", WorkflowName: "W", Status: "running"}
 	if err := hn.db.Create(&run).Error; err != nil {
 		t.Fatal(err)
 	}

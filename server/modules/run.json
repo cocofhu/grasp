@@ -20,8 +20,6 @@
     "/v1/workflows/:id/runs"
   ],
   "tables": [
-    "Gate",
-    "ReactConversation",
     "Run",
     "RunReference",
     "RunVariable",

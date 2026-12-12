@@ -72,7 +72,7 @@ export interface paths {
         };
         /**
          * List workflow runs
-         * @description Status values match any value; workflow and tags narrow the result.
+         * @description Status values match any value. Workflow and tags narrow the result. Only the initiator and administrators can control the session. Legacy runs are read-only.
          */
         get: operations["listRuns"];
         put?: never;
@@ -475,6 +475,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["V1Unauthorized"];
+            /** @description Historical runs from the retired engine are read-only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V1Error"];
+                };
+            };
             404: components["responses"]["V1RunNotFound"];
         };
     };

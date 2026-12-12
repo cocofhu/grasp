@@ -32,6 +32,6 @@ Once the reply arrives, inspect the run metadata next to the message to verify t
 
 ## Verify a workflow {#workflow}
 
-Open **Workflows → Default workflow**, click **Run**, enter a short request, and confirm the target repositories and branches. Pick a scoped, low-risk task (for example, adding a note to a README and verifying links). Review clarification prompts, reviews, or human gates in the inbox, then open the run details to inspect artifacts and results. Continue with [Workflows](/en/guide/workflows/).
+Open **Workflows → Default workflow** and select **Run**. Describe a small task, such as checking the links in a README, and confirm the repositories and branches. Reply to questions in the run conversation. Once the plan is clear, select **Confirm & continue**. Follow progress on the canvas and open the artifacts in the conversation or run details. See [Workflows](/en/guide/workflows/).
 
 If a model is unavailable, cloning fails, or a sandbox stays stuck preparing, check [Troubleshooting](/en/help/troubleshooting/) for the failing stage.

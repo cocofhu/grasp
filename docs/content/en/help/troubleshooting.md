@@ -9,7 +9,7 @@ keywords: [401, 403, 404, clone failed, timeout, capacity, OOM, failed, model un
 
 ## Identify the failing stage {#diagnose}
 
-Open the run detail, inbox, or Solo sandbox info panel and record the first failing stage, exact error text, active agent and model group, sandbox gateway backend, and whether the sandbox was freshly created or restored. Preserve surrounding log context while redacting secrets and credentials, then follow the matching row below:
+Open run details or the Solo sandbox info panel and record the first failing stage, exact error text, active agent and model group, sandbox gateway backend, and whether the sandbox was freshly created or restored. Preserve surrounding log context while redacting secrets and credentials, then follow the matching row below:
 
 | Symptom | Check first | Next step |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Open the run detail, inbox, or Solo sandbox info panel and record the first fail
 
 ## A turn stalls or ends early {#timeouts}
 
-Check run details to distinguish sandbox provisioning waits, agent inactivity timeouts, node hard duration caps, and human gates. Active builds and shell commands generate CPU and disk I/O that count toward agent activity. If a turn has ended, save the relevant logs and artifacts before re-running a minimal step in a healthy sandbox. See [Deployment configuration](/en/help/configuration/#time-limits) for all four limits.
+Open run details. If the session is waiting for your reply, answer in the conversation. Otherwise, check sandbox provisioning, agent inactivity and the node time limit. Active builds and shell commands generate CPU and disk I/O that count toward agent activity. If a turn has ended, save the relevant logs and artifacts before re-running a minimal step in a healthy sandbox. See [Deployment configuration](/en/help/configuration/#time-limits) for all four limits.
 
 ## Check idle reclaim and restore {#restore}
 

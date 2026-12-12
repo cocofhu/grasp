@@ -416,7 +416,7 @@ func dropOnboardingAgentNode(g *models.Graph, nodeID string) {
 				incoming = append(incoming, e)
 			}
 		case e.Source == nodeID && e.Target != nodeID:
-			if e.KindOrDefault() == models.EdgeSuccess && (e.SourceHandle == "" || e.SourceHandle == string(models.GateActionKeywordPass)) {
+			if e.KindOrDefault() == models.EdgeSuccess {
 				outgoing = append(outgoing, e)
 			}
 		case e.Source == nodeID || e.Target == nodeID:

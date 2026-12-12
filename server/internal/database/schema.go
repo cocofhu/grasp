@@ -57,7 +57,7 @@ func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
 		return fmt.Errorf("apply Grasp schema: %w", err)
 	}
 	if ready {
-		return nil
+		return s.upgrade(db)
 	}
 	if err := ensureWorkspace(db); err != nil {
 		return err

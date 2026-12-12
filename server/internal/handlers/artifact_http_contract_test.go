@@ -115,7 +115,7 @@ func TestArtifactNativeContracts(t *testing.T) {
 	stamp := artifactContractStamp
 	requireArtifactContract(t, hn.do(http.MethodGet, "/api/artifacts/tree", nil), "tree_empty", http.StatusOK)
 	seedArtifactContractRows(t, hn,
-		&models.Run{ID: "artifact-contract-run", Title: "Contract Run", WorkflowID: "wf-art", Status: models.RunStatusCompleted, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "artifact-contract-run", Title: "Contract Run", WorkflowID: "wf-art", Status: models.RunStatusCompleted, StartedAt: stamp},
 		&models.Artifact{ID: "contract-report", RunID: "artifact-contract-run", NodeID: "source", WorkflowID: "wf-art", WorkflowName: "Contract Workflow", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: "%PDF-1.7\n", MimeType: "application/pdf", SizeBytes: 9, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour), Revision: 2},
 		&models.Artifact{ID: "contract-notes", RunID: "solo-contract", SessionID: "fixture-session", NodeID: "solo", Name: "notes.txt", Kind: models.ArtifactKindText, Content: "notes", SizeBytes: 5, CreatedAt: stamp.Add(time.Second), UpdatedAt: stamp.Add(time.Second)},
 		&models.ArtifactVersion{ArtifactID: "contract-report", RunID: "artifact-contract-run", NodeID: "prior", Revision: 1, Kind: models.ArtifactKindPDF, Content: "%PDF-1.5\n", SizeBytes: 9, CreatedAt: stamp},

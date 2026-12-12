@@ -1095,7 +1095,7 @@ schemas:
         type: array
         items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
       force: {type: boolean, description: Confirms the dialogue and continues the workflow.}
-      abortRunning: {type: boolean, description: Stops an orphan sandbox turn before a forced confirmation.}
+      abortRunning: {type: boolean, description: Interrupts the active session turn before submitting the reply.}
       clientMessageId: {type: string, maxLength: 64, description: Empty or a client-generated UUID.}
       references:
         type: array
@@ -1112,26 +1112,6 @@ schemas:
     required: [status]
     properties:
       status: {type: string, enum: [ok]}
-  EngineNodeReplyConflict:
-    allOf:
-      - {$ref: '#/components/schemas/ArtifactError'}
-      - type: object
-        properties:
-          runningOpId: {type: string}
-          desynced: {type: boolean}
-          autoRetryOnResume: {type: boolean}
-          clientMessageId: {type: string}
-          dropped:
-            type: object
-            description: A reply that never started because the clarification visit ended.
-            properties:
-              text: {type: string}
-              attachments:
-                type: array
-                items: {$ref: '#/components/schemas/SharePromptImage'}
-              annotations:
-                type: array
-                items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
   EngineNodeUnavailable:
     allOf:
       - {$ref: '#/components/schemas/ArtifactError'}
@@ -1345,7 +1325,7 @@ schemas:
         edges:
           type: array
           items:
-            $ref: '#/components/schemas/PortableWorkflowEdge'
+            $ref: '#/components/schemas/StoredWorkflowEdge'
           nullable: true
         variables:
           type: array
@@ -1381,12 +1361,13 @@ schemas:
       edges:
         type: array
         items:
-          $ref: '#/components/schemas/PortableWorkflowEdge'
+          $ref: '#/components/schemas/StoredWorkflowEdge'
         nullable: true
       language:
         type: string
   WorkflowSaveInput:
     type: object
+    description: Only input, agent and output nodes and success or rollback edges are accepted. Conditional edges are rejected on save, publish and launch.
     required:
     - name
     properties:
@@ -1461,7 +1442,7 @@ schemas:
       edges:
         type: array
         items:
-          $ref: '#/components/schemas/PortableWorkflowEdge'
+          $ref: '#/components/schemas/StoredWorkflowEdge'
         nullable: true
       variables:
         type: array
@@ -1669,7 +1650,6 @@ schemas:
     required: [interaction]
     properties:
       interaction: {type: string}
-      review: {type: boolean}
       tools: {type: array, items: {type: string}}
       reads: {type: array, items: {type: string}}
       writes:
@@ -2470,7 +2450,6 @@ schemas:
     required: [interaction]
     properties:
       interaction: {type: string, enum: [clarify, auto]}
-      review: {type: boolean}
       tools: {type: array, items: {type: string}}
       reads: {type: array, items: {type: string}}
       writes:
@@ -2912,7 +2891,7 @@ schemas:
       origin: {type: string}
       runId: {type: string}
       nodeId: {type: string}
-      kind: {type: string, enum: [session, share, solo, app-preview]}
+      kind: {type: string, enum: [solo]}
   ShareEmbedSession:
     type: object
     required: [token, kind, runId, nodeId, expiresAt]
@@ -2920,117 +2899,8 @@ schemas:
       token: {type: string}
       runId: {type: string}
       nodeId: {type: string}
-      kind: {type: string, enum: [session, share, solo, app-preview]}
+      kind: {type: string, enum: [solo]}
       expiresAt: {type: string, format: date-time}
-  SharePreviewImage:
-    type: object
-    required: [index]
-    properties:
-      index: {type: integer}
-      mimeType: {type: string}
-      name: {type: string}
-      sizeBytes: {type: integer, format: int64}
-  SharePreviewAnnotation:
-    type: object
-    properties:
-      selector: {type: string}
-      jsonPath: {type: string}
-      label: {type: string}
-      note: {type: string}
-      quote: {type: string}
-  SharePreviewQueueItem:
-    type: object
-    properties:
-      id: {type: string}
-      text: {type: string}
-      images:
-        type: array
-        items: {$ref: '#/components/schemas/SharePreviewImage'}
-      annotations:
-        type: array
-        items: {$ref: '#/components/schemas/SharePreviewAnnotation'}
-  SharePreviewTurn:
-    type: object
-    required: [role]
-    properties:
-      role: {type: string}
-      text: {type: string}
-      at: {type: string}
-      contextCommand: {type: string}
-      narration: {type: string}
-      interrupted: {type: boolean}
-      images:
-        type: array
-        items: {$ref: '#/components/schemas/SharePreviewImage'}
-      annotations:
-        type: array
-        items: {$ref: '#/components/schemas/SharePreviewAnnotation'}
-      questions:
-        type: array
-        items: {type: object, additionalProperties: true}
-      forms:
-        type: array
-        items: {type: object, additionalProperties: true}
-      live: {type: object, additionalProperties: true}
-      tools:
-        type: array
-        items: {type: object, additionalProperties: true}
-      parts:
-        type: array
-        items: {type: object, additionalProperties: true}
-  ShareDialogueRow:
-    allOf:
-    - {$ref: '#/components/schemas/SharePreviewTurn'}
-    - type: object
-      required: [id, phase, rev]
-      properties:
-        id: {type: string}
-        phase: {type: string}
-        turnId: {type: string}
-        clientMessageId: {type: string}
-        outcome: {type: string}
-        thought: {type: string}
-        rev: {type: integer, format: int64, minimum: 0}
-        handoff: {type: boolean}
-        streaming: {type: boolean}
-  ShareDialogueTurn:
-    type: object
-    required: [turnId, phase]
-    properties:
-      turnId: {type: string}
-      phase: {type: string}
-      clientMessageId: {type: string}
-      outcome: {type: string}
-      code: {type: string}
-      position: {type: integer}
-      autoRetryOnResume: {type: boolean}
-      item: {$ref: '#/components/schemas/SharePreviewQueueItem'}
-  ShareDialogueState:
-    type: object
-    required: [type, nodeId, iteration, epoch, seq, mode, rows, turns, busy, steerable, done]
-    properties:
-      type: {type: string}
-      nodeId: {type: string}
-      mode: {type: string}
-      iteration: {type: integer}
-      epoch: {type: integer, format: int64}
-      seq: {type: integer, format: int64, minimum: 0}
-      rows:
-        type: array
-        items: {$ref: '#/components/schemas/ShareDialogueRow'}
-      turns:
-        type: array
-        items: {$ref: '#/components/schemas/ShareDialogueTurn'}
-      orphan:
-        type: object
-        required: [desynced]
-        properties:
-          desynced: {type: boolean}
-      busy: {type: boolean}
-      steerable: {type: boolean}
-      steerPending: {type: boolean}
-      done: {type: boolean}
-      observe: {type: boolean}
   SharePromptImage:
     type: object
     required: [mimeType]
@@ -3678,7 +3548,8 @@ schemas:
       run_id: { type: string }
       status:
         type: string
-        description: Stored run status. Current codes are queued, running, waiting_human, completed, failed and cancelled.
+        description: The status waiting_human means the workflow is waiting for your reply or confirmation in the run conversation. Poll until completed, failed or cancelled.
+        enum: [queued, running, waiting_human, completed, failed, cancelled]
       trigger:
         type: string
         description: Stored run trigger. Current codes are manual and api.
@@ -3796,6 +3667,7 @@ schemas:
         type: string
       type:
         type: string
+        enum: [input, agent, output]
       label:
         type: string
       position:
@@ -3815,7 +3687,8 @@ schemas:
         type: string
       caps:
         $ref: '#/components/schemas/SoloAgentCapabilities'
-  PortableWorkflowEdge:
+  StoredWorkflowEdge:
+    description: A saved edge may contain unsupported settings from an older installation. Edit the canvas before starting the workflow.
     type: object
     required:
     - id
@@ -3836,9 +3709,34 @@ schemas:
         type: string
       kind:
         type: string
+      carry:
+        type: array
+        items:
+          type: string
+      maxAttempts:
+        type: integer
+  PortableWorkflowEdge:
+    description: An omitted kind means success. Conditions (when) are unsupported.
+    type: object
+    required:
+    - id
+    - source
+    - target
+    properties:
+      id:
+        type: string
+      source:
+        type: string
+      sourceHandle:
+        type: string
+      target:
+        type: string
+      label:
+        type: string
+      kind:
+        type: string
         enum:
         - success
-        - failure
         - rollback
       carry:
         type: array
@@ -3947,7 +3845,7 @@ schemas:
       edges:
         type: array
         items:
-          $ref: '#/components/schemas/PortableWorkflowEdge'
+          $ref: '#/components/schemas/StoredWorkflowEdge'
       variables:
         type: array
         items:
@@ -4305,7 +4203,7 @@ schemas:
     type: object
     description: |
       Shared pagination envelope used by GET /api/artifacts, GET /api/runs,
-      GET /api/pending-nodes and GET /api/workspace/audit (see pagination.go).
+      and GET /api/workspace/audit (see pagination.go).
     properties:
       total:
         type: integer
@@ -4915,9 +4813,24 @@ schemas:
     - kind
     - mode
     - state
+  WorkflowRunSession:
+    type: object
+    description: Session execution binding and the signed-in member's permissions. Omitted on legacy runs.
+    required: [canWrite]
+    properties:
+      id:
+        type: string
+        description: Session ID, available after the session is opened.
+      canWrite:
+        type: boolean
+      confirmNodeId:
+        type: string
+        description: Current node that the member may confirm and continue.
   RunBrowserSummary:
     type: object
     properties:
+      workflowSession:
+        $ref: '#/components/schemas/WorkflowRunSession'
       id:
         type: string
       workflowId:
@@ -5005,18 +4918,7 @@ schemas:
       id:
         type: string
       workflowSession:
-        type: object
-        description: Session execution binding and the signed-in member's permissions. Omitted on legacy runs.
-        required: [canWrite]
-        properties:
-          id:
-            type: string
-            description: Session ID, available after the session is opened.
-          canWrite:
-            type: boolean
-          confirmNodeId:
-            type: string
-            description: Current node that the member may confirm and continue.
+        $ref: '#/components/schemas/WorkflowRunSession'
       workflowId:
         type: string
       workflowName:
@@ -5107,38 +5009,6 @@ schemas:
       git:
         type: object
         additionalProperties: true
-      gate:
-        type: object
-        additionalProperties: true
-      clarify:
-        type: object
-        additionalProperties: true
-      clarifyByNode:
-        type: object
-        additionalProperties:
-          type: object
-          additionalProperties: true
-      artifactEdit:
-        type: object
-        properties:
-          editable:
-            type: boolean
-          reason:
-            type: string
-        required:
-        - editable
-        - reason
-      reactSessions:
-        type: object
-        additionalProperties:
-          type: object
-          additionalProperties: true
-      dialogueByNode:
-        type: object
-        additionalProperties:
-          $ref: '#/components/schemas/ShareDialogueState'
-      reviewSessionGeneration:
-        type: integer
       error:
         type: string
       failedReason:
@@ -5177,7 +5047,6 @@ schemas:
     - sandboxEnv
     - nodes
     - edges
-    - clarifyByNode
   RunNodePreview:
     type: object
     nullable: true

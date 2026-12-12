@@ -1,19 +1,19 @@
 ---
 title: Grasp core concepts
 navTitle: Core concepts
-description: Understand agents, model groups, workflows, human gates, sandboxes, workspace diffs, and @ references.
+description: Understand agents, model groups, workflows, sandboxes, workspace diffs, and @ references.
 section: start
 order: 30
-keywords: [FSM, agent, Solo, gate, sandbox, artifact, MCP]
+keywords: [FSM, agent, Solo, rollback, sandbox, artifact, MCP]
 ---
 
 ## Agents and model groups {#agents}
 
 An agent defines the instructions, capability boundaries, and tools for a task, while a model group selects the coding tool, authorization credential, and upstream model that execute it. An agent can bind multiple model groups or inherit workspace defaults. Git credentials are configured separately per repository. See [Model groups and agents](/en/help/agents-models/).
 
-## Workflows, runs, and human gates {#workflows}
+## Workflows and runs {#workflows}
 
-A workflow is a finite-state machine composed of nodes and conditional transitions, published in versioned releases before running. Each run persists its inputs, active node, transcripts, and structured artifacts. A human gate pauses execution until a reviewer makes a decision, then advances along the matching outlet edge. Run details, the inbox, and the artifact library keep the full audit trail visible.
+Publish a workflow to start runs from that version. The canvas connects input, agent and output nodes with success and rollback edges. Each run has one conversation and one sandbox. Use the conversation to clarify the request and check artifacts. The canvas shows progress and any returns to an earlier agent for repairs.
 
 ## Solo and sandboxes {#sandboxes}
 
@@ -53,7 +53,7 @@ Each message accepts up to 5 references. Each one appears as a chip right where 
 Workflows support the same reference picker:
 
 - **Home page Workflow composer**: Select a workflow, then type `@` or use **+**. GitHub search scopes to the workflow's bound repositories; sessions and artifacts remain searchable even without bound repositories. You can launch a run with references alone (the first reference becomes the run title). Switching workflows or returning to Solo clears picked references while keeping your text.
-- **Clarification, review, and gate hot-revision chats**: GitHub search scopes to the repositories cloned for that run. The active node's agent reads sessions and artifacts via `read_reference` and GitHub items inside the sandbox (re-selecting the target repository's credential when rereading discussions). References are unavailable when the node is finished, inactive, or locked, and are omitted on anonymous shared approval pages.
+- **Run conversation** — GitHub search covers repositories cloned for the run. The active agent can read referenced sessions and artifacts with `read_reference` and inspect GitHub items in the sandbox. Add references while the composer is available.
 
 ## Artifacts and built-in tools {#artifacts}
 

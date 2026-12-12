@@ -177,98 +177,6 @@ table "embed_tickets"
   index "idx_embed_tickets_run_id" ("run_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "gate_share_links"
-  column "created_at" type="datetime(3)" nullable=true default=none
-  column "created_by" type="varchar(128)" nullable=true default=none
-  column "expires_at" type="datetime(3)" nullable=true default=none
-  column "gate_id" type="bigint unsigned" nullable=true default=none
-  column "id" type="varchar(40)" nullable=false default=none
-  column "iteration" type="bigint" nullable=true default=none
-  column "kind" type="varchar(32)" nullable=false default=none
-  column "node_id" type="varchar(128)" nullable=true default=none
-  column "permission_preset" type="varchar(32)" nullable=false default=none
-  column "preview_chat_mode" type="varchar(16)" nullable=true default=none
-  column "preview_port" type="bigint" nullable=true default=none
-  column "preview_sandbox_id" type="bigint unsigned" nullable=true default=none
-  column "revoked_at" type="datetime(3)" nullable=true default=none
-  column "run_id" type="varchar(64)" nullable=true default=none
-  column "token_hash" type="varchar(64)" nullable=false default=none
-  column "ttl_tier" type="varchar(8)" nullable=true default=none
-  column "used_action" type="varchar(64)" nullable=true default=none
-  column "used_at" type="datetime(3)" nullable=true default=none
-  column "used_lane" type="varchar(16)" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
-  index "idx_gate_share_links_expires_at" ("expires_at") unique=false
-  index "idx_gate_share_links_gate_id" ("gate_id") unique=false
-  index "idx_gate_share_links_run_id" ("run_id") unique=false
-  index "idx_gate_share_links_token_hash" ("token_hash") unique=true
-  index "idx_gsl_instance" ("run_id", "node_id", "iteration") unique=false
-  index "idx_gsl_kind_instance" ("kind", "run_id", "node_id", "iteration") unique=false
-
-table "gate_share_nonces"
-  column "created_at" type="datetime(3)" nullable=true default=none
-  column "expires_at" type="datetime(3)" nullable=true default=none
-  column "id" type="bigint unsigned" nullable=false default=none
-  column "nonce" type="varchar(64)" nullable=false default=none
-  column "token_hash" type="varchar(64)" nullable=false default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
-  index "idx_gate_share_nonces_expires_at" ("expires_at") unique=false
-  index "idx_gsn_token_hash" ("token_hash") unique=false
-
-table "gate_share_preview_tickets"
-  column "created_at" type="datetime(3)" nullable=true default=none
-  column "expires_at" type="datetime(3)" nullable=true default=none
-  column "id" type="bigint unsigned" nullable=false default=none
-  column "node_id" type="varchar(128)" nullable=false default=none
-  column "port" type="bigint" nullable=false default=none
-  column "purpose" type="varchar(16)" nullable=false default=none
-  column "run_id" type="varchar(64)" nullable=false default=none
-  column "ticket" type="varchar(64)" nullable=false default=none
-  column "token_hash" type="varchar(64)" nullable=false default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
-  index "idx_gate_share_preview_tickets_expires_at" ("expires_at") unique=false
-  index "idx_gate_share_preview_tickets_ticket" ("ticket") unique=true
-  index "idx_gspt_token_hash" ("token_hash") unique=false
-
-table "gate_share_visitor_conversations"
-  column "chat_id" type="varchar(64)" nullable=true default=none
-  column "created_at" type="datetime(3)" nullable=true default=none
-  column "history_len" type="bigint" nullable=true default=none
-  column "id" type="bigint unsigned" nullable=false default=none
-  column "lane" type="varchar(16)" nullable=false default=none
-  column "last_active_at" type="datetime(3)" nullable=true default=none
-  column "link_id" type="varchar(40)" nullable=false default=none
-  column "messages" type="longtext" nullable=true default=none
-  column "node_id" type="varchar(128)" nullable=true default=none
-  column "run_id" type="varchar(64)" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
-  index "idx_gate_share_visitor_conversations_run_id" ("run_id") unique=false
-  index "idx_gsvc_link_lane" ("link_id", "lane") unique=true
-
-table "gates"
-  column "actions" type="longtext" nullable=true default=none
-  column "body_md" type="longtext" nullable=true default=none
-  column "form" type="longtext" nullable=true default=none
-  column "id" type="bigint unsigned" nullable=false default=none
-  column "iteration" type="bigint" nullable=true default=none
-  column "node_id" type="longtext" nullable=true default=none
-  column "requested_at" type="datetime(3)" nullable=true default=none
-  column "resolved" type="tinyint(1)" nullable=true default=none
-  column "run_id" type="varchar(191)" nullable=true default=none
-  column "title" type="longtext" nullable=true default=none
-  column "upstream_iteration" type="bigint" nullable=true default=none
-  column "upstream_node_id" type="longtext" nullable=true default=none
-  column "workflow_id" type="varchar(191)" nullable=true default=none
-  column "workflow_name" type="longtext" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
-  index "idx_gates_run_id" ("run_id") unique=false
-  index "idx_gates_workflow_id" ("workflow_id") unique=false
-
 table "grasp_schema_v1"
   column "id" type="bigint unsigned" nullable=false default=none
   primary key ("id")
@@ -391,31 +299,6 @@ table "projects"
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_projects_name" ("name") unique=true
-
-table "react_conversations"
-  column "applied_configuration_id" type="longtext" nullable=true default=none
-  column "applied_model_id" type="longtext" nullable=true default=none
-  column "applied_model_set" type="tinyint(1)" nullable=true default=none
-  column "applied_reasoning_effort" type="longtext" nullable=true default=none
-  column "applied_service_tier" type="longtext" nullable=true default=none
-  column "current_configuration_id" type="longtext" nullable=true default=none
-  column "current_model_id" type="longtext" nullable=true default=none
-  column "current_model_set" type="tinyint(1)" nullable=true default=none
-  column "current_reasoning_effort" type="longtext" nullable=true default=none
-  column "current_service_tier" type="longtext" nullable=true default=none
-  column "done" type="tinyint(1)" nullable=true default=none
-  column "has_file_deliveries" type="tinyint(1)" nullable=true default=none
-  column "id" type="bigint unsigned" nullable=false default=none
-  column "iteration" type="bigint" nullable=true default=none
-  column "messages" type="longtext" nullable=true default=none
-  column "model_notice" type="longtext" nullable=true default=none
-  column "node_id" type="longtext" nullable=true default=none
-  column "preview_artifact" type="longtext" nullable=true default=none
-  column "run_id" type="varchar(191)" nullable=true default=none
-  column "takeover" type="tinyint(1)" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
-  index "idx_react_conversations_run_id" ("run_id") unique=false
 
 table "run_preview_ports"
   column "expose_key" type="varchar(191)" nullable=true default=none

@@ -105,7 +105,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EngineNodeReplyConflict"];
+                    "application/json": components["schemas"]["ArtifactError"];
                 };
             };
             /** @description A supplied reference could not be resolved because of a server error. */
@@ -149,7 +149,7 @@ export interface operations {
                     "application/json": components["schemas"]["EngineNodeTurnAcknowledged"];
                 };
             };
-            /** @description The upstream review session is unavailable or the session rejected cancellation. */
+            /** @description The active workflow session is unavailable or refused cancellation. */
             400: {
                 headers: {
                     [name: string]: unknown;

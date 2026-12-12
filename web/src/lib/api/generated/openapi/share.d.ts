@@ -136,8 +136,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Redeem a Solo or share embed ticket
-         * @description Successful redemption consumes the supplied ticket. Workflow node drawer tickets use /embed-api/drawer/session.
+         * Redeem an authenticated preview drawer ticket
+         * @description Consumes a one-time ticket for a Solo session, including the session attached to a workflow run. Public approval and preview credentials are invalid.
          */
         post: operations["redeemShareEmbedTicket"];
         delete?: never;

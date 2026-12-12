@@ -41,7 +41,7 @@
       },
       "status": {
         "running": "Running",
-        "waiting_human": "Waiting for reply",
+        "waiting_human": "Waiting for your reply",
         "completed": "Completed",
         "failed": "Failed",
         "skipped": "Skipped",

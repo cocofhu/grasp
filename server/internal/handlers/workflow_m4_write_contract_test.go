@@ -154,15 +154,13 @@ func TestM4WorkflowDeleteRollbackContract(t *testing.T) {
 	seedM4HTTPRows(t, hn,
 		&workflowtest.Definition{ID: id, Name: "Delete", Version: 1, PublishedVersion: 1, Graph: graph, CreatedAt: stamp, UpdatedAt: stamp},
 		&workflowtest.Version{WorkflowID: id, Version: 1, Name: "Delete", Graph: graph, NodeCount: len(graph.Nodes), Source: workflowapi.VersionSourceSave, CreatedAt: stamp},
-		&models.Run{ID: "delete-running", WorkflowID: id, Status: models.RunStatusRunning, StartedAt: stamp},
-		&models.Run{ID: "delete-completed", WorkflowID: id, Status: models.RunStatusCompleted, StartedAt: stamp},
+		&models.Run{ID: "delete-running", WorkflowID: id, ExecutionVersion: models.RunExecutionSession, Status: models.RunStatusRunning, StartedAt: stamp},
+		&models.Run{ID: "delete-completed", WorkflowID: id, ExecutionVersion: models.RunExecutionSession, Status: models.RunStatusCompleted, StartedAt: stamp},
 		&models.Run{ID: "keep-run", WorkflowID: "other", Status: models.RunStatusRunning, StartedAt: stamp},
 		&models.StateRun{RunID: "delete-running", NodeID: "node"},
 		&models.StateRun{RunID: "keep-run", NodeID: "node"},
 		&models.RunVariable{RunID: "delete-running", Name: "FLAG"},
 		&models.Artifact{ID: "delete-artifact", RunID: "delete-completed", Name: "artifact"},
-		&models.Gate{RunID: "delete-running", NodeID: "node", RequestedAt: stamp},
-		&models.ReactConversation{RunID: "delete-completed", NodeID: "node"},
 		&models.PreviewIssue{ID: "keep-preview", RunID: "delete-completed", NodeID: "node"},
 	)
 	if reply := hn.do(http.MethodPost, path+"/api-keys", map[string]string{"name": "Retained key"}); reply.Code != http.StatusCreated {
@@ -180,8 +178,6 @@ func TestM4WorkflowDeleteRollbackContract(t *testing.T) {
 			{"state_runs", "run_id = 'delete-running'", 1},
 			{"run_variables", "run_id = 'delete-running'", 1},
 			{"artifacts", "run_id = 'delete-completed'", 1},
-			{"gates", "run_id = 'delete-running'", 1},
-			{"react_conversations", "run_id = 'delete-completed'", 1},
 		}
 		for _, row := range cascaded {
 			want := row.initial

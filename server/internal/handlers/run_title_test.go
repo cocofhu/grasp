@@ -125,7 +125,7 @@ func TestUpdateRunTitleHTTP(t *testing.T) {
 	graph := minimalGraph()
 	seed := func(id string, status models.RunStatus, title string) {
 		t.Helper()
-		if err := h.db.Create(&models.Run{
+		if err := h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"},
 			ID: id, Status: status, Title: title, StartedAt: now, Graph: graph,
 		}).Error; err != nil {
 			t.Fatalf("seed %s: %v", id, err)

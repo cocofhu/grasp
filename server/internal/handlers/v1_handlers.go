@@ -180,6 +180,10 @@ func (h *Handlers) V1CancelRun(c *gin.Context) {
 		writeError(c, errRunNotFound)
 		return
 	}
+	if run.ExecutionVersion != models.RunExecutionSession {
+		writeError(c, apperr.New(http.StatusForbidden, apperr.AccessDenied, "historical runs are read-only", nil))
+		return
+	}
 	if err := h.Eng.Cancel(runID); err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return

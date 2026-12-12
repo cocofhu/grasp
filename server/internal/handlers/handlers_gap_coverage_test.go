@@ -101,8 +101,8 @@ func TestStartRunInvalidJSON(t *testing.T) {
 func TestUpdateRunPriorityHTTP(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
-	h.db.Create(&models.Run{ID: "rp-live", Status: "running", StartedAt: now, Graph: minimalGraph()})
-	h.db.Create(&models.Run{ID: "rp-done", Status: "completed", StartedAt: now, Graph: minimalGraph()})
+	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "rp-live", Status: "running", StartedAt: now, Graph: minimalGraph()})
+	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "rp-done", Status: "completed", StartedAt: now, Graph: minimalGraph()})
 
 	w := h.do(http.MethodPatch, "/api/runs/rp-live/priority", map[string]string{"priority": "high"})
 	if w.Code != http.StatusOK {

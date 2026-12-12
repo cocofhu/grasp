@@ -5,9 +5,9 @@
   <img src="media/logo-light.svg" alt="Grasp" width="420" />
 </picture>
 
-<h3>一句话需求，到一个审批通过的 PR。</h3>
+<h3>从一句需求，到可供审查的拉取请求。</h3>
 
-<p>自托管的 Coding Agent 工作区：Agent 在沙箱里按看得见的工作流干活，<br/>先澄清再动手，交付前必须经过人工审批。</p>
+<p>自托管的 Coding Agent 工作区。先和 Agent 澄清需求，在画布上跟进进度，<br/>在同一场对话里查看实现、测试结果和交付产物。</p>
 
 [![Release](https://img.shields.io/github/v/release/cocofhu/grasp?style=flat-square)](https://github.com/cocofhu/grasp/releases)
 [![License](https://img.shields.io/github/license/cocofhu/grasp?style=flat-square)](LICENSE)
@@ -35,15 +35,9 @@
 
 </div>
 
-<p align="center">
-  <a href="media/grasp-readme-video.mp4"><img src="media/grasp-readme-video-poster.webp" alt="播放 Grasp 产品演示" width="100%" /></a>
-</p>
+**Grasp** 是用 Coding Agent 交付软件的自托管工作区。重复交付可以用**工作流**编排需求澄清、实现、测试评审和交付。探索、排查问题或快速修改时，可以开 **Solo 会话**。两种方式都支持提问卡片、结构化产物和可交互的页面预览。
 
-<p align="center"><sub>产品演示（1:06，1080p 60fps，无声）：一句话需求进来，工作流依次澄清、实现，测试失败就回滚，最后等你审批；任意编码 Agent 跑在独立沙箱里；还有 Solo、产物和 Token 成本。</sub></p>
-
-**Grasp** 是一个自托管的工作区，用 Coding Agent 交付软件。一句话描述任务，选择用**工作流**来跑（FSM 画布上编排好的多步流程：需求澄清、实现、测试和人工门禁），或者用 **Solo 会话**来跑（在独立沙箱里与单个 Agent 对话）。两种方式下，Agent 都用可点选的卡片提问，交回结构化产物和可交互的页面预览，而不是一大段文字。
-
-真正干活的是各家 Coding Agent CLI：**Cursor、Claude Code、Codex、CodeBuddy、Trae、OpenCode、DeepSeek Harness、Kimi Code**。Grasp 在它们外面补上画布、沙箱（Docker、Kubernetes 或 E2B）、审批和运行记录，全部跑在你自己的基础设施上，MIT 协议开源。
+真正干活的是各家 Coding Agent CLI：**Cursor、Claude Code、Codex、CodeBuddy、Trae、OpenCode、DeepSeek Harness、Kimi Code**。Grasp 提供画布、沙箱环境（Docker、Kubernetes 或 E2B）和运行记录，全部跑在你自己的基础设施上，MIT 协议开源。
 
 <p align="center">
   <img src="media/screenshots/home-zh.webp" alt="Grasp 首页：一句话描述任务，以工作流或 Solo 会话运行" width="100%" />
@@ -55,9 +49,9 @@
 
 | | **跑工作流** | **开 Solo 会话** |
 | --- | --- | --- |
-| 适合 | 阶段固定、要测试和签字确认的重复交付 | 探索、排查问题、一次性改动 |
-| 怎么运行 | FSM 引擎沿着显式的 `success` / `failure` / `rollback` 边，依次执行 Agent、分支和人工门禁节点；同一次运行的节点共用一个沙箱 | 单个 Agent 在独立沙箱里工作，带 IDE、终端和浏览器；空闲沙箱自动保存，下次发消息时恢复 |
-| 你如何掌控 | 回答澄清卡片；在门禁处审批或打回；给没有账号的人发一次性审阅链接 | 回答 Agent 的提问卡片；回合进行中可把排队消息「立即引导」进当前回合（Codex、Claude Code、CodeBuddy、OpenCode、Pi 原生并入，其他 Agent 先中断再接着处理） |
+| 适合 | 有固定阶段和复验要求的重复交付 | 探索、排查问题、一次性改动 |
+| 怎么运行 | 一次运行共用一个对话和沙箱工作区。Agent 按画布顺序接手，测试失败可回到实现 | 单个 Agent 在独立沙箱里工作，带 IDE、终端和浏览器。空闲沙箱自动保存，下次发消息时恢复 |
+| 你如何掌控 | 回答澄清问题，为预览添加标注，准备好后点「确认并流转」。在同一运行页查看后续产物 | 回答 Agent 的提问卡片，或把排队消息「立即引导」进当前回合（Codex、Claude Code、CodeBuddy、OpenCode、Pi 原生并入，其他 Agent 先中断再接着处理） |
 | 交付什么 | 规格、计划、页面原型、测试结果、评审意见和 PR / MR | 代码改动，以及侧边面板里的产物和预览 |
 
 两种方式共用同一套 Agent、凭据、产物面板和 Token 统计。
@@ -67,8 +61,8 @@
 近两年我用 Coding Agent 做了 150 多个个人项目，一直卡在两个问题上：**多项目切换**（哪个 IDE 在跑什么、停在哪一步？）和**读不懂 Agent 输出**（关键改动和待确认的问题淹没在大段对话里）。Grasp 就是我想要的那个工作区：
 
 - **先澄清，再写代码。** 澄清 Agent 一次只问一题并给出推荐答案，然后写出规格、计划和可点击、可批注的 `page.html` 页面原型。
-- **显式、可版本化的流程。** 每一步、每一条流转都画在画布上。测试失败退回实现，是因为有一条边这么定义，而不是靠模型自觉。
-- **人始终在环。** 流程停在门禁处，等人看完产物后批准或打回。
+- **显式、可版本化的流程。** 每个阶段和流转都在画布上。回滚边决定测试失败后退回哪一步。
+- **由你确认需求。** 在同一场对话里回答问题、给页面预览加标注并确认需求。交付后可以打开 Git 平台上的拉取请求，按仓库的规则审查和合并。
 - **结构化产出，而非长篇大论。** 规格、计划、测试结果、评审和 HTML 预览都是有版本的产物；节点不交齐声明的必填产物就无法完成。
 - **你的技术栈，你的服务器。** 8 种 Agent CLI，按仓库独立配置 Git 凭据，沙箱可选 Docker、Kubernetes 或 E2B；凭据保存在工作区，按次注入。
 
@@ -110,8 +104,8 @@ cd grasp
    <img src="media/screenshots/setup-wizard.webp" alt="首次安装向导：预览默认工作流" width="100%" />
 
 2. **发起运行：** 在首页输入一句需求，或切到 **Solo**。
-3. **回答澄清卡片**，确认规格和页面原型。
-4. **在门禁处审查：** 看测试结果、评审意见和代码改动，批准或打回。
+3. **澄清需求。** 回答提问卡片，可在预览中标注。准备好后点「确认并流转」开始实现。
+4. **查看交付。** 在运行页查看测试结果、评审和改动。配置了 Git 凭据时，可在 Git 平台打开 Agent 创建的拉取请求。
 
 <details>
 <summary><b>更多配置说明</b>：凭据、常用命令、预置角色</summary>
@@ -137,47 +131,34 @@ cd grasp
 
 ## 工作流如何运转
 
-工作流就是一台有限状态机。Agent 和人在同一次运行里协作，每一次流转都是一条看得见的边：
+默认工作流先澄清需求，再实现和测试评审。确认需求后，Agent 在同一场对话和沙箱工作区中依次接手。配置 Git 凭据后，交付阶段会创建拉取请求。
 
 ```mermaid
 flowchart LR
-    R([需求]) --> C[需求澄清]
-    C --> SR{{规格评审<br/>门禁}}
-    SR -- 批准 --> I[代码实现]
-    SR -. 回滚 .-> C
+    R([输入]) --> C[需求澄清]
+    C -- 确认并流转 --> I[实现]
     I --> T[测试评审]
-    T -- 失败 --> I
-    T -- 成功 --> H{{人工确认<br/>门禁}}
-    H -. 回滚 .-> I
-    H -- 批准 --> D[交付]
-    D --> PR([PR / MR])
+    T -- success --> D[交付]
+    T -. rollback .-> I
+    D --> O([输出])
 ```
-
-<p align="center">
-  <img src="media/screenshots/workflow-canvas.webp" alt="FSM 画布上的需求交付工作流" width="100%" />
-</p>
-
-<p align="center"><sub>同一个工作流在画布上的样子。每个 Agent 节点选择一个角色；失败边和回滚边把工作退回之前的步骤。</sub></p>
 
 | 节点 | 作用 |
 | --- | --- |
-| **输入 / 输出** | 需求进入、结果离开工作流的位置。 |
-| **Agent** | 在沙箱里运行一个角色（后端、模型、`AGENTS.md` 规则和技能），负责澄清、实现、测试、评审或交付。 |
-| **人工门禁** | 暂停运行，等人检查产物后批准，或把工作打回。 |
-| **分支** | 按运行变量上的条件选择去向。 |
-| **赋值** | 写入变量，供后续的 `when` 条件和提示词读取。 |
+| **输入 / 输出** | 接收运行输入并汇总交付产物。 |
+| **Agent** | 用指定角色、模型和规则完成一个阶段。 |
 
-边分为 `success`、`failure`、`rollback` 三种，都可以加 `when` 条件守卫。回滚时会恢复检查点节点保存的运行变量、带上错误上下文，并计入重试次数上限。同一次运行的所有节点共用一个沙箱，工作目录和未提交的改动都会延续下去。工作流支持版本管理，在画布上直接发布。
+成功连线进入下一阶段。回滚连线把评审结果交回实现 Agent。达到回滚次数上限时，运行以失败结束，发起人可以从运行记录中查看原因。工作流在画布上编辑和发布，每次运行保留对应版本。
 
 ## 功能一览
 
 | 方面 | 能力 |
 | --- | --- |
 | **可视化澄清** | 一次一题的选项卡片，附推荐答案；结构化规格和计划；可切换桌面 / 手机的 `page.html` 原型，可圈选元素写批注发回给 Agent。 |
-| **FSM 画布** | 输入、输出、赋值、分支、Agent、人工门禁六种节点；成功 / 失败 / 回滚三种边、`when` 守卫、检查点、版本历史与发布。 |
+| **FSM 画布** | 输入、Agent、输出三种节点，支持成功和回滚连线、版本历史与发布。运行时展示每个节点的进度。 |
 | **Solo 会话** | 带独立沙箱、IDE、终端和浏览器的一次性 Agent 会话，提问卡片和产物面板与工作流一致。输入 `@` 可引用其他会话、GitHub Issue、PR、Discussion 或工作区产物。 |
 | **结构化产物** | 规格、计划、测试结果、评审和 HTML 预览通过 Artifact MCP 提交，按运行分版本保存；未交齐必填产物的节点无法完成。 |
-| **人工门禁** | 在运行页面批准或打回；没有账号的审阅者可以用一次性链接参与。 |
+| **运行对话** | 工作流沿用 Solo 的对话、预览和产物面板。节点切换时延续同一个沙箱工作区。 |
 | **Git 交付** | Agent 通过 `gh`、`glab` 或 SSH 推送分支、创建 PR / MR，每个仓库可配置独立凭据。 |
 | **Agent Studio** | 可复用的角色（后端、模型、规则、技能），组成团队并在多个工作流间共享。 |
 | **观测与成本** | 状态时间线、节点交接说明、沙箱日志，以及按工作流、来源和模型统计的 Token 用量与成本。 |
@@ -241,7 +222,7 @@ flowchart LR
 
 - API Key 与 Git 凭据只在工作区凭据设置中配置，切勿提交到代码仓库。
 - 通过 digest 固定镜像版本，参见 [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke)。
-- 使用反向代理时保留原始 `Host` 请求头，非默认端口也要保留（nginx：`proxy_set_header Host $http_host`）。临时审批链接和登录请求的来源校验都依赖它，详见 [SECURITY.md](SECURITY.md)。
+- 使用反向代理时保留原始 Host 请求头及非默认端口（nginx 设置见 [SECURITY.md](SECURITY.md)）。登录与预览抽屉的来源校验会使用它。
 - 工作区页面默认禁止被 iframe 嵌入。需要嵌入门户时，把门户来源写进 `GRASP_FRAME_ANCESTORS`，详见 [server/CONFIGURATION.md](server/CONFIGURATION.md)。
 - 成套备份 SQLite（`./.localdata/db`）、附件（`./.localdata/app-data`）、gateway 状态（`./.localdata/gateway`）和原 `GRASP_SECRETS_KEY` / 部署配置。`start.sh` 部署的密钥在 `.env` 中。沙箱工作目录不在这些目录内，需单独备份。
 
@@ -256,13 +237,13 @@ flowchart LR
 不用。向导里跳过 Git 这一步，Agent 就在沙箱里工作。想让 Agent 推送分支、创建 PR / MR 时，再添加仓库和凭据。
 
 **用工作流还是 Solo？**
-探索、排查或小改动用 Solo。希望每个任务都走同样的阶段、有澄清、测试和签字确认时，把它做成工作流。
+探索、排查或小改动用 Solo。希望每个任务都经过同样的澄清、实现、测试评审和交付阶段时，使用工作流。
 
 **和直接用 Cursor、Claude Code、Codex 有什么区别？**
-Grasp 不替代它们，而是调度它们。每个 Agent 节点、每轮 Solo 对话背后都是这些 CLI 中的一个，在沙箱里运行。Grasp 补上的是周边的事：哪个角色做什么、按什么顺序、过哪些检查、谁来签字，以及每份产物的完整记录。
+每个 Agent 节点和每轮 Solo 对话都在沙箱里运行这些 CLI 之一。Grasp 负责角色和阶段编排、测试评审回滚，以及产物的版本记录。
 
 **和 Dify、n8n、Flowise 有什么区别？**
-它们是通用的 AI / 自动化流程搭建工具。Grasp 专为**用 Coding Agent 交付软件**而做：带真实仓库的沙箱、带页面原型的需求澄清、测试评审回路、人工门禁和 Git 交付。
+Grasp 面向用 Coding Agent 交付软件的团队，提供真实代码仓库的沙箱、带页面原型的需求澄清、测试评审回路和 Git 交付。
 
 **可以直接暴露到公网吗？**
 默认配置下不行。先创建管理员、加上 HTTPS，并阅读 [SECURITY.md](SECURITY.md)。安全漏洞请按安全策略私下报告。

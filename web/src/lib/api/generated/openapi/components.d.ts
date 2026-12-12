@@ -34,7 +34,7 @@ export interface components {
             annotations?: components["schemas"]["EngineNodeAnnotation"][];
             /** @description Confirms the dialogue and continues the workflow. */
             force?: boolean;
-            /** @description Stops an orphan sandbox turn before a forced confirmation. */
+            /** @description Interrupts the active session turn before submitting the reply. */
             abortRunning?: boolean;
             /** @description Empty or a client-generated UUID. */
             clientMessageId?: string;
@@ -48,18 +48,6 @@ export interface components {
         EngineNodeTurnAcknowledged: {
             /** @enum {string} */
             status: "ok";
-        };
-        EngineNodeReplyConflict: components["schemas"]["ArtifactError"] & {
-            runningOpId?: string;
-            desynced?: boolean;
-            autoRetryOnResume?: boolean;
-            clientMessageId?: string;
-            /** @description A reply that never started because the clarification visit ended. */
-            dropped?: {
-                text?: string;
-                attachments?: components["schemas"]["SharePromptImage"][];
-                annotations?: components["schemas"]["EngineNodeAnnotation"][];
-            };
         };
         EngineNodeUnavailable: components["schemas"]["ArtifactError"] & {
             /** @enum {string} */
@@ -214,7 +202,7 @@ export interface components {
         };
         WorkflowView: components["schemas"]["WorkflowCatalogItem"] & {
             nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["PortableWorkflowEdge"][] | null;
+            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
             variables: components["schemas"]["PortableWorkflowVariable"][] | null;
             language: string;
             defaults: components["schemas"]["PortableWorkflowDefaults"];
@@ -225,9 +213,10 @@ export interface components {
             name: string;
             description: string;
             nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["PortableWorkflowEdge"][] | null;
+            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
             language: string;
         };
+        /** @description Only input, agent and output nodes and success or rollback edges are accepted. Conditional edges are rejected on save, publish and launch. */
         WorkflowSaveInput: {
             nodes?: components["schemas"]["PortableWorkflowNode"][] | null;
             edges?: components["schemas"]["PortableWorkflowEdge"][] | null;
@@ -253,7 +242,7 @@ export interface components {
         };
         WorkflowSavedGraph: {
             nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["PortableWorkflowEdge"][] | null;
+            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
             variables: components["schemas"]["PortableWorkflowVariable"][] | null;
             language: string;
         };
@@ -396,7 +385,6 @@ export interface components {
         };
         AgentCatalogCapabilities: {
             interaction: string;
-            review?: boolean;
             tools?: string[];
             reads?: string[];
             writes?: {
@@ -830,7 +818,6 @@ export interface components {
         SoloAgentCapabilities: {
             /** @enum {string} */
             interaction: "clarify" | "auto";
-            review?: boolean;
             tools?: string[];
             reads?: string[];
             writes?: {
@@ -1180,103 +1167,16 @@ export interface components {
             runId: string;
             nodeId: string;
             /** @enum {string} */
-            kind: "session" | "share" | "solo" | "app-preview";
+            kind: "solo";
         };
         ShareEmbedSession: {
             token: string;
             runId: string;
             nodeId: string;
             /** @enum {string} */
-            kind: "session" | "share" | "solo" | "app-preview";
+            kind: "solo";
             /** Format: date-time */
             expiresAt: string;
-        };
-        SharePreviewImage: {
-            index: number;
-            mimeType?: string;
-            name?: string;
-            /** Format: int64 */
-            sizeBytes?: number;
-        };
-        SharePreviewAnnotation: {
-            selector?: string;
-            jsonPath?: string;
-            label?: string;
-            note?: string;
-            quote?: string;
-        };
-        SharePreviewQueueItem: {
-            id?: string;
-            text?: string;
-            images?: components["schemas"]["SharePreviewImage"][];
-            annotations?: components["schemas"]["SharePreviewAnnotation"][];
-        };
-        SharePreviewTurn: {
-            role: string;
-            text?: string;
-            at?: string;
-            contextCommand?: string;
-            narration?: string;
-            interrupted?: boolean;
-            images?: components["schemas"]["SharePreviewImage"][];
-            annotations?: components["schemas"]["SharePreviewAnnotation"][];
-            questions?: {
-                [key: string]: unknown;
-            }[];
-            forms?: {
-                [key: string]: unknown;
-            }[];
-            live?: {
-                [key: string]: unknown;
-            };
-            tools?: {
-                [key: string]: unknown;
-            }[];
-            parts?: {
-                [key: string]: unknown;
-            }[];
-        };
-        ShareDialogueRow: components["schemas"]["SharePreviewTurn"] & {
-            id: string;
-            phase: string;
-            turnId?: string;
-            clientMessageId?: string;
-            outcome?: string;
-            thought?: string;
-            /** Format: int64 */
-            rev: number;
-            handoff?: boolean;
-            streaming?: boolean;
-        };
-        ShareDialogueTurn: {
-            turnId: string;
-            phase: string;
-            clientMessageId?: string;
-            outcome?: string;
-            code?: string;
-            position?: number;
-            autoRetryOnResume?: boolean;
-            item?: components["schemas"]["SharePreviewQueueItem"];
-        };
-        ShareDialogueState: {
-            type: string;
-            nodeId: string;
-            mode: string;
-            iteration: number;
-            /** Format: int64 */
-            epoch: number;
-            /** Format: int64 */
-            seq: number;
-            rows: components["schemas"]["ShareDialogueRow"][];
-            turns: components["schemas"]["ShareDialogueTurn"][];
-            orphan?: {
-                desynced: boolean;
-            };
-            busy: boolean;
-            steerable: boolean;
-            steerPending?: boolean;
-            done: boolean;
-            observe?: boolean;
         };
         SharePromptImage: {
             mimeType: string;
@@ -1874,8 +1774,11 @@ export interface components {
         };
         V1Run: {
             run_id: string;
-            /** @description Stored run status. Current codes are queued, running, waiting_human, completed, failed and cancelled. */
-            status: string;
+            /**
+             * @description The status waiting_human means the workflow is waiting for your reply or confirmation in the run conversation. Poll until completed, failed or cancelled.
+             * @enum {string}
+             */
+            status: "queued" | "running" | "waiting_human" | "completed" | "failed" | "cancelled";
             /** @description Stored run trigger. Current codes are manual and api. */
             trigger: string;
             /** @description Run-scoped environment, with secrets masked and an empty array when absent */
@@ -1937,7 +1840,8 @@ export interface components {
         };
         PortableWorkflowNode: {
             id: string;
-            type: string;
+            /** @enum {string} */
+            type: "input" | "agent" | "output";
             label?: string;
             position?: {
                 x?: number;
@@ -1950,15 +1854,27 @@ export interface components {
             language?: string;
             caps?: components["schemas"]["SoloAgentCapabilities"];
         };
-        PortableWorkflowEdge: {
+        /** @description A saved edge may contain unsupported settings from an older installation. Edit the canvas before starting the workflow. */
+        StoredWorkflowEdge: {
             id: string;
             source: string;
             sourceHandle?: string;
             target: string;
             when?: string;
             label?: string;
+            kind?: string;
+            carry?: string[];
+            maxAttempts?: number;
+        };
+        /** @description An omitted kind means success. Conditions (when) are unsupported. */
+        PortableWorkflowEdge: {
+            id: string;
+            source: string;
+            sourceHandle?: string;
+            target: string;
+            label?: string;
             /** @enum {string} */
-            kind?: "success" | "failure" | "rollback";
+            kind?: "success" | "rollback";
             carry?: string[];
             maxAttempts?: number;
         };
@@ -1997,7 +1913,7 @@ export interface components {
             /** Format: date-time */
             lastRunAt: string | null;
             nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["PortableWorkflowEdge"][];
+            edges: components["schemas"]["StoredWorkflowEdge"][];
             variables: components["schemas"]["PortableWorkflowVariable"][] | null;
             language: string;
         };
@@ -2175,7 +2091,7 @@ export interface components {
         };
         /**
          * @description Shared pagination envelope used by GET /api/artifacts, GET /api/runs,
-         *     GET /api/pending-nodes and GET /api/workspace/audit (see pagination.go).
+         *     and GET /api/workspace/audit (see pagination.go).
          */
         PaginatedResponseBase: {
             /** @description Total matching rows before paging */
@@ -2413,7 +2329,16 @@ export interface components {
             state: string;
             task?: string;
         };
+        /** @description Session execution binding and the signed-in member's permissions. Omitted on legacy runs. */
+        WorkflowRunSession: {
+            /** @description Session ID, available after the session is opened. */
+            id?: string;
+            canWrite: boolean;
+            /** @description Current node that the member may confirm and continue. */
+            confirmNodeId?: string;
+        };
         RunBrowserSummary: {
+            workflowSession?: components["schemas"]["WorkflowRunSession"];
             id: string;
             workflowId: string;
             workflowName: string;
@@ -2446,14 +2371,7 @@ export interface components {
         };
         RunBrowserDetail: {
             id: string;
-            /** @description Session execution binding and the signed-in member's permissions. Omitted on legacy runs. */
-            workflowSession?: {
-                /** @description Session ID, available after the session is opened. */
-                id?: string;
-                canWrite: boolean;
-                /** @description Current node that the member may confirm and continue. */
-                confirmNodeId?: string;
-            };
+            workflowSession?: components["schemas"]["WorkflowRunSession"];
             workflowId: string;
             workflowName: string;
             workflowVersion: number;
@@ -2500,30 +2418,6 @@ export interface components {
             git?: {
                 [key: string]: unknown;
             };
-            gate?: {
-                [key: string]: unknown;
-            };
-            clarify?: {
-                [key: string]: unknown;
-            };
-            clarifyByNode: {
-                [key: string]: {
-                    [key: string]: unknown;
-                };
-            };
-            artifactEdit?: {
-                editable: boolean;
-                reason: string;
-            };
-            reactSessions?: {
-                [key: string]: {
-                    [key: string]: unknown;
-                };
-            };
-            dialogueByNode?: {
-                [key: string]: components["schemas"]["ShareDialogueState"];
-            };
-            reviewSessionGeneration?: number;
             error?: string;
             failedReason?: string;
             failedNode?: string;

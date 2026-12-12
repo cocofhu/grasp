@@ -84,7 +84,12 @@ func (h *Handlers) authorizeWorkflowRunWrite(c *gin.Context, runID string) {
 		return
 	}
 	run, ok := h.Runs.Get(runID)
-	if !ok || run.ExecutionVersion != models.RunExecutionSession || run.SessionFlow == nil {
+	if !ok {
+		return
+	}
+	if run.ExecutionVersion != models.RunExecutionSession || run.SessionFlow == nil {
+		writeError(c, apperr.New(http.StatusForbidden, apperr.AccessDenied, "historical runs are read-only", nil))
+		c.Abort()
 		return
 	}
 	actor, ok := h.sessionUser(c)
@@ -143,9 +148,13 @@ func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, 
 
 func (h *Handlers) runDetailForCaller(c *gin.Context, run models.Run) gin.H {
 	out := h.runDetailDTO(run)
-	if run.ExecutionVersion == models.RunExecutionSession && run.SessionFlow != nil {
-		actor := sessionUsername(c)
-		out["workflowSession"] = workflowchat.Summary(run, actor == run.SessionFlow.Owner || h.isWorkflowAdmin(c, actor))
-	}
+	actor := sessionUsername(c)
+	addRunSession(out, run, actor, h.isWorkflowAdmin(c, actor))
 	return out
+}
+
+func addRunSession(out gin.H, run models.Run, actor string, admin bool) {
+	if run.ExecutionVersion == models.RunExecutionSession && run.SessionFlow != nil {
+		out["workflowSession"] = workflowchat.Summary(run, admin || (actor != "" && actor == run.SessionFlow.Owner))
+	}
 }

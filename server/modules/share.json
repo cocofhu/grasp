@@ -18,11 +18,7 @@
   ],
   "tables": [
     "EmbedSession",
-    "EmbedTicket",
-    "GateShareLink",
-    "GateShareNonce",
-    "GateSharePreviewTicket",
-    "GateShareVisitorConversation"
+    "EmbedTicket"
   ],
   "deps": []
 }

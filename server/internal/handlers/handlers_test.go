@@ -164,7 +164,7 @@ func newHarness(t *testing.T) *harness {
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := workspace.New(db)
 	runSvc := lifecycle.NewRunService(db)
-	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
+	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewSessionRemoval(db).RemoveWorkflow)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)
@@ -489,10 +489,10 @@ func TestRunPriorityEndpoints(t *testing.T) {
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 	}
 	h.db.Create(&workflowtest.Definition{ID: "wf-pri", Name: "pri", Version: 1, PublishedVersion: 1, Graph: g})
-	h.db.Create(&models.Run{
+	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"},
 		ID: "rp-q", Status: "queued", Priority: models.PriorityNormal, StartedAt: now, Graph: g,
 	})
-	h.db.Create(&models.Run{
+	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"},
 		ID: "rp-done", Status: "completed", Priority: models.PriorityHigh, StartedAt: now, Graph: g,
 	})
 
@@ -557,7 +557,7 @@ func TestDeleteRun(t *testing.T) {
 	for _, status := range []string{"queued", "running", "waiting_human"} {
 		id := "del-blocked-" + status
 
-		h.db.Create(&models.Run{ID: id, WorkflowID: "wf-del", Status: models.RunStatus(status), StartedAt: now})
+		h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: id, WorkflowID: "wf-del", Status: models.RunStatus(status), StartedAt: now})
 		w := h.do(http.MethodDelete, "/api/runs/"+id, nil)
 		if w.Code != http.StatusConflict {
 			t.Fatalf("status %s: %d %s", status, w.Code, w.Body)
@@ -570,7 +570,7 @@ func TestDeleteRun(t *testing.T) {
 	for _, status := range []string{"completed", "failed", "cancelled"} {
 		id := "del-ok-" + status
 
-		h.db.Create(&models.Run{ID: id, WorkflowID: "wf-del", Status: models.RunStatus(status), StartedAt: now})
+		h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: id, WorkflowID: "wf-del", Status: models.RunStatus(status), StartedAt: now})
 		h.db.Create(&models.Artifact{ID: "art-" + id, RunID: id, Name: "doc", Content: "x", CreatedAt: now})
 		h.db.Create(&models.PreviewIssue{ID: "pi-" + id, RunID: id, NodeID: "p", Body: "x"})
 
@@ -621,7 +621,7 @@ func TestDeleteArtifact(t *testing.T) {
 	for _, status := range []string{"completed", "failed", "cancelled"} {
 		runID := "run-" + status
 		artID := "art-" + status
-		h.db.Create(&models.Run{ID: runID, Status: models.RunStatus(status), StartedAt: now})
+		h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: runID, Status: models.RunStatus(status), StartedAt: now})
 		h.db.Create(&models.Artifact{
 			ID: artID, RunID: runID, Name: "doc.md", Content: "x-" + status, Kind: "markdown", CreatedAt: now,
 		})

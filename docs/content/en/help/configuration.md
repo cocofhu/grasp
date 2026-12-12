@@ -17,7 +17,7 @@ keywords: [configuration, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, pr
 | Capacity, idle reclaim, memory override, and agent inactivity | Settings → General | Applied after saving; see [General settings](/en/help/settings/) for per-field timing. |
 | Ports, database, auth, and gateway connections | Grasp YAML or server environment variables | Restart the affected service after changes. |
 | Images, templates, CPU, memory, disk, and networking | Backend-specific gateway YAML | Restart the gateway and verify with a new sandbox. |
-| Node instructions, hard duration caps, and human gates | Workflow canvas | Save and publish for subsequent runs. |
+| Node instructions, time limits and rollback limits | Workflow canvas | Save and publish changes for new runs. |
 
 Grasp reads its YAML file from `CONFIG_PATH` (default `config.yaml`), while the sandbox gateway reads `-config` or `SBGW_CONFIG`. Every deployment pairs one Grasp server configuration with one backend-specific gateway configuration.
 
@@ -62,7 +62,6 @@ Production deployments require explicit admin accounts, a persisted `GRASP_SECRE
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `engine.node_auto_retry_max` / `GRASP_NODE_AUTO_RETRY` | `3` | Automatic retries when a workflow node encounters a retryable failure |
-| `engine.session_runs` / `GRASP_SESSION_RUNS` | `false` | Enable session execution for new runs of workflows with only input, agent and output nodes and success and rollback edges |
 | `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds` (`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`) | `3` / `2` s | Attempt count and base backoff for retryable sandbox faults |
 | `sandbox.env` / `GRASP_SANDBOX_ENV` | empty | Shared environment variables injected into every sandbox (`K=V,K2=V2` in env form); keep secrets in Credentials instead |
 | `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode model catalog URL; point to an internal mirror when egress is restricted |

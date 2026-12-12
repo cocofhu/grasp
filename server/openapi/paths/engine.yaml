@@ -36,7 +36,7 @@
         description: The visit or its session cannot accept the requested turn in its current state.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/EngineNodeReplyConflict'}
+            schema: {$ref: '#/components/schemas/ArtifactError'}
       '500':
         description: A supplied reference could not be resolved because of a server error.
         content:
@@ -63,7 +63,7 @@
           application/json:
             schema: {$ref: '#/components/schemas/EngineNodeTurnAcknowledged'}
       '400':
-        description: The upstream review session is unavailable or the session rejected cancellation.
+        description: The active workflow session is unavailable or refused cancellation.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}

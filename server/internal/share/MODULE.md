@@ -13,13 +13,9 @@ Share issues single-use preview tickets and bearer credentials for authenticated
 <!-- BEGIN GENERATED: owned tables -->
 - `EmbedSession`
 - `EmbedTicket`
-- `GateShareLink`
-- `GateShareNonce`
-- `GateSharePreviewTicket`
-- `GateShareVisitorConversation`
 <!-- END GENERATED: owned tables -->
 
-The schema registry also recognizes historical sharing records until the upgrade migration removes them.
+The upgrade removes the four retired public access tables after unfinished legacy runs have been cancelled.
 
 ## Public API
 

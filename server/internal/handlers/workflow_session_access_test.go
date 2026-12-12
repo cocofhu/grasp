@@ -68,6 +68,18 @@ func TestWorkflowRunSessionReaderAndAdministrator(t *testing.T) {
 				ConfirmNode string `json:"confirmNodeId"`
 			} `json:"workflowSession"`
 		}
+		var page struct {
+			Items []struct {
+				Session struct {
+					ID       string `json:"id"`
+					CanWrite bool   `json:"canWrite"`
+				} `json:"workflowSession"`
+			} `json:"items"`
+		}
+		list := hn.doWithCookie(http.MethodGet, "/api/runs?wf="+workflowID, nil, test.cookie)
+		if err := json.Unmarshal(list.Body.Bytes(), &page); err != nil || list.Code != http.StatusOK || len(page.Items) != 1 || page.Items[0].Session.ID != sessionID || page.Items[0].Session.CanWrite != test.write {
+			t.Fatalf("run list (%t): %d %s", test.write, list.Code, list.Body.String())
+		}
 		if err := json.Unmarshal(w.Body.Bytes(), &dto); err != nil || w.Code != http.StatusOK || dto.Session.ID != sessionID || dto.Session.CanWrite != test.write || (dto.Session.ConfirmNode == "clarify") != test.write {
 			t.Fatalf("run details (%t): %d %s", test.write, w.Code, w.Body.String())
 		}
