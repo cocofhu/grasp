@@ -14,6 +14,14 @@ function preview(over: Partial<ArtifactAttachment> = {}) {
     stubs: { HtmlPreview: { props: ['html'], template: '<div data-testid="html">{{ html }}</div>' } },
   } })
 }
+async function previewReference(name: string, source: string, type = 'text/html; charset=utf-8') {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(new Response(null, { headers: { 'Content-Type': type } }))
+    .mockResolvedValueOnce(new Response(source)))
+  const wrapper = preview({ name, kind: undefined, sizeBytes: undefined })
+  await flushPromises()
+  return wrapper
+}
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 describe('versioned file previews', () => {
   it('reads a reference’s type and size from the pinned revision before fetching bounded Markdown', async () => {
@@ -32,13 +40,23 @@ describe('versioned file previews', () => {
   })
 
   it.each(['notes.md', 'notes.MARKDOWN'])('renders %s as Markdown when a leading comment is detected as HTML', async (name) => {
-    vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(new Response(null, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
-      .mockResolvedValueOnce(new Response('<!-- notes -->\n\n# Notes\n\n- First item')))
-    const wrapper = preview({ name, kind: undefined, sizeBytes: undefined })
-    await flushPromises()
+    const wrapper = await previewReference(name, '<!-- notes -->\n\n# Notes\n\n- First item')
     expect(wrapper.find('[data-testid="html"]').exists()).toBe(false)
     expect(wrapper.get('.md-body li').text()).toBe('First item')
+    wrapper.unmount()
+  })
+
+  it.each(['build.txt', 'job.LOG', 'README'])('preserves comments and whitespace in %s even when detected as HTML', async (name) => {
+    const source = '<!-- Release notes -->\nStarting job\n  Done\n'
+    const wrapper = await previewReference(name, source)
+    expect(wrapper.get('pre').element.textContent).toBe(source)
+    wrapper.unmount()
+  })
+
+  it.each([['page.html', 'text/html'], ['page.HTM', 'text/plain']])('keeps the HTML preview for %s served as %s', async (name, type) => {
+    const source = '<h1>Release notes</h1>'
+    const wrapper = await previewReference(name, source, type)
+    expect(wrapper.get('[data-testid="html"]').text()).toBe(source)
     wrapper.unmount()
   })
 

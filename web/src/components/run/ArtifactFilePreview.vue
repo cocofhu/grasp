@@ -30,9 +30,9 @@ function previewKind(name: string, contentType: string | null): ArtifactKind {
   const mimeType = contentType?.split(';')[0]?.trim().toLowerCase()
   if (mimeType === 'application/pdf') return 'pdf'
   if (mimeType?.startsWith('text/') || mimeType === 'application/json' || mimeType === 'application/yaml') {
-    // A leading HTML comment can make the server detect Markdown as text/html.
+    // A leading comment can make plain text or Markdown look like HTML. Only render HTML files as pages.
     if (/\.(md|markdown)$/i.test(name) || mimeType === 'text/markdown') return 'markdown'
-    if (mimeType === 'text/html' || (mimeType === 'text/plain' && /\.html?$/i.test(name))) return 'html'
+    if ((mimeType === 'text/html' || mimeType === 'text/plain') && /\.html?$/i.test(name)) return 'html'
     return 'text'
   }
   return attachmentKind({ name, mimeType })
