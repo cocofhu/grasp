@@ -7,6 +7,9 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
+// HandoffMaxRunes limits a single downstream instruction.
+const HandoffMaxRunes = 2000
+
 // HandoffTarget is one downstream consumer of a node's handoff. Outlet is the
 // source handle (pass / fail / gate action) or edge kind the path leaves by.
 type HandoffTarget struct {

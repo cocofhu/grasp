@@ -16,7 +16,6 @@ type StartupReconciler struct {
 
 	Gateway       func() *sandbox.Manager
 	ReconcileSolo func(context.Context, *sandboxrecord.Resident, map[string]bool, map[string]bool)
-	Activate      func(string)
 	Archive       func(context.Context, string)
 	Cancel        func(context.Context, uint) error
 }
@@ -26,11 +25,9 @@ type StartupReconciler struct {
 // always Destroy()s the gateway instance first so sandbox_gateway.sandboxes
 // (and the workload it protects) cannot outlive the platform list.
 //
-// adopted names run sandboxes the engine will reattach: they stay in use with
-// no destroy deadline. Run sandboxes are never Attach()ed here, because Attach
-// pushes a newer runtime bundle and restarts an idle bridge, which would drop
-// the agent session the engine is about to reconnect to.
-func (s StartupReconciler) ReconcileOnStartup(ctx context.Context, adopted map[string]bool) {
+// Solo sessions recover their own active turns. Historical workflow
+// sandboxes can supply diagnostic logs, but no new work is sent to them.
+func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
 	rows, err := s.Records.StartupResidents()
 	if err != nil {
 		return
@@ -54,7 +51,7 @@ func (s StartupReconciler) ReconcileOnStartup(ctx context.Context, adopted map[s
 			continue
 		}
 		if row.Purpose == models.SandboxPurposeRun {
-			s.reconcileRunSandbox(ctx, row, adopted[row.Name], tracked)
+			s.reconcileRunSandbox(ctx, row, tracked)
 			continue
 		}
 		s.ReconcileSolo(ctx, row, tracked, protectedCorr)
@@ -78,10 +75,8 @@ func (s StartupReconciler) ReconcileOnStartup(ctx context.Context, adopted map[s
 	}
 }
 
-// reconcileRunSandbox keeps a live per-run node sandbox across a restart. An
-// adopted one is marked in use for the reattaching driver; other live rows
-// start the shared idle interval. Missing rows remain available for diagnosis.
-func (s StartupReconciler) reconcileRunSandbox(ctx context.Context, row *sandboxrecord.Resident, adopted bool, tracked map[string]bool) {
+// reconcileRunSandbox preserves the existing idle interval on historical rows.
+func (s StartupReconciler) reconcileRunSandbox(ctx context.Context, row *sandboxrecord.Resident, tracked map[string]bool) {
 	status, err := s.Gateway().ProbeStatus(ctx, row.Name)
 	if sandbox.GatewayRecordMissing(err) {
 		status, err = "not_found", nil
@@ -96,10 +91,6 @@ func (s StartupReconciler) reconcileRunSandbox(ctx context.Context, row *sandbox
 		return
 	}
 	tracked[row.Name] = true
-	if adopted {
-		s.Activate(row.Name)
-		return
-	}
 	// The persisted model interval continues; a restart is not model activity.
 	s.Archive(ctx, row.Name)
 }

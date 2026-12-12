@@ -61,7 +61,6 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 	registerMCPAndEmbedRoutes(r, h, plugins)
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
-	registerPublicApprovalRoutes(r, h, plugins)
 	plugins.requireMounted()
 
 	// SPA fallback: serve index.html for unknown non-API paths so vue-router
@@ -203,8 +202,6 @@ func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *plu
 	session.GET("/changes/:snapshotId/files/:fileId", h.SoloWorkspaceChanges)
 	session.GET("/task-info", h.GetSoloTaskInfo)
 	session.POST("/embed-ticket", h.CreateSoloEmbedTicket)
-	session.POST("/preview-share", h.ManageAppPreviewShare)
-	session.DELETE("/preview-share", h.ManageAppPreviewShare)
 	session.GET("/env", h.GetSoloEnv)
 	plugins.claim(session, http.MethodGet, "/references/search", h.SoloReferenceScope)
 	session.POST("/model", h.SetSoloSessionModel)
@@ -246,7 +243,6 @@ func registerRunRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *plug
 	run.GET("/changes", h.RunWorkspaceChanges)
 	run.POST("/changes/refresh", h.RunWorkspaceChanges)
 	run.GET("/changes/:snapshotId/files/:fileId", h.RunWorkspaceChanges)
-	run.GET("/conversation-chain", h.ConversationChain)
 	run.DELETE("", h.DeleteRun)
 	run.POST("/cancel", h.CancelRun)
 	run.POST("/resume", h.ResumeRun)
@@ -258,40 +254,19 @@ func registerRunRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *plug
 	run.GET("/logs/export", h.ExportRunLogs)
 	run.GET("/llm-transcript", h.RunLlmTranscript)
 	run.GET("/nodes/:nodeId/events", h.NodeEvents)
-	run.GET("/nodes/:nodeId/dialogue", h.NodeDialogue)
 	plugins.claim(run, http.MethodGet, "/nodes/:nodeId/references/search", h.RunNodeReferenceScope)
 	run.GET("/nodes/:nodeId/sandbox-log", h.NodeSandboxLog)
 	run.GET("/nodes/:nodeId/sandbox", h.RunNodeSandbox)
-	run.POST("/nodes/:nodeId/takeover", h.TakeoverNode)
 	run.GET("/nodes/:nodeId/preview", h.GetNodePreview)
-	run.POST("/nodes/:nodeId/embed-ticket", h.CreateEmbedTicket)
-	run.POST("/nodes/:nodeId/preview-share", h.ManageAppPreviewShare)
-	run.DELETE("/nodes/:nodeId/preview-share", h.ManageAppPreviewShare)
-	run.GET("/nodes/:nodeId/live-sessions", h.LiveSessions)
 	run.GET("/nodes/:nodeId/preview-issues", h.ListPreviewIssues)
 	run.POST("/nodes/:nodeId/preview-issues", h.CreatePreviewIssue)
 	run.DELETE("/nodes/:nodeId/preview-issues/:issueId", h.DeletePreviewIssue)
-	run.POST("/nodes/:nodeId/decision", h.ResumeGate)
-	run.POST("/nodes/:nodeId/share-link", h.NodeCreateShareLink)
-	run.GET("/nodes/:nodeId/share-link", h.NodeGetShareLink)
-	run.POST("/nodes/:nodeId/share-link/regen", h.NodeRegenShareLink)
-	run.POST("/nodes/:nodeId/share-link/revoke", h.NodeRevokeShareLink)
-	run.GET("/nodes/:nodeId/model", h.GetVisitModel)
-	run.POST("/nodes/:nodeId/model", h.SetVisitModel)
 	run.POST("/nodes/:nodeId/reply", h.NodeReply)
 	run.POST("/nodes/:nodeId/cancel", h.NodeCancel)
-	run.POST("/nodes/:nodeId/queue/remove", h.NodeQueueRemove)
-	run.POST("/nodes/:nodeId/queue/reorder", h.NodeQueueReorder)
-	run.POST("/nodes/:nodeId/queue/steer", h.NodeQueueSteer)
-	run.GET("/nodes/:nodeId/primary-artifacts", h.ListGatePrimaryArtifacts)
-	run.PUT("/nodes/:nodeId/artifacts/:name", h.SaveGateArtifact)
-	run.PUT("/nodes/:nodeId/annotation-artifact", h.SaveAnnotationArtifact)
-	run.GET("/nodes/:nodeId/context", h.RunInboxContext)
 	run.GET("/events", h.RunEvents)
 }
 
 func registerCatalogRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
-	api.GET("/pending-nodes", h.ListGates)
 	httpapi.RegisterArtifactCatalog(api, h.ArtifactRouteConfig())
 	api.GET("/blobs/:id", h.GetBlob)
 	api.HEAD("/blobs/:id", h.GetBlob)
@@ -337,7 +312,6 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	// no cf_session, which a cross-site iframe never carries). The ticket is
 	// exchanged for a bearer scoped to the drawer's run and conversation.
 	r.GET("/embed/runs/:runId/nodes/:nodeId/chat", h.EmbedChatPage)
-	r.GET("/embed/runs/:runId/nodes/:nodeId/shared-chat", h.EmbedChatPage)
 	r.GET("/embed/runs/:runId/nodes/:nodeId/artifacts", h.EmbedChatPage)
 	r.GET("/embed/runs/:runId/nodes/:nodeId/image", h.EmbedChatPage)
 	r.GET("/embed/runs/:runId/nodes/:nodeId/demo", h.EmbedChatPage)
@@ -357,29 +331,6 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	soloEmbed.GET("/artifacts", h.SoloEmbedArtifacts)
 	soloEmbed.POST("/turns", h.StartSoloTurn)
 	soloEmbed.POST("/turns/cancel", h.CancelSoloTurn)
-	embedVisit := r.Group("/embed-api/runs/:id/nodes/:nodeId", h.AuthorizeEmbedNode)
-	embedVisit.GET("/model-catalog", h.EmbedVisitModelCatalog)
-	embedVisit.GET("/model", h.GetVisitModel)
-	embedVisit.POST("/model", h.SetVisitModel)
-	plugins.claim(embedVisit, http.MethodGet, "/references/search", h.RunNodeReferenceScope)
-	registerDrawerRoutes(r.Group(handlers.DrawerRoutePrefix), h)
-}
-
-func registerDrawerRoutes(drawer *gin.RouterGroup, h *handlers.Handlers) {
-	drawer.POST("/session", h.RedeemEmbedSession)
-	drawer.GET("/preview", h.PublicGatePreview)
-	drawer.GET("/upstream", h.PublicGateUpstream)
-	drawer.GET("/events", h.DrawerEvents)
-	drawer.GET("/artifacts", h.PublicGateArtifacts)
-	drawer.GET("/artifacts/:name/content", h.PublicGateArtifactContent)
-	drawer.GET("/images/:index", h.PublicGateImage)
-	drawer.POST("/reply", h.PublicGateReply)
-	drawer.POST("/cancel", h.PublicGateCancel)
-	drawer.POST("/queue/remove", h.PublicGateQueueRemove)
-	drawer.POST("/queue/reorder", h.PublicGateQueueReorder)
-	drawer.POST("/queue/steer", h.PublicGateQueueSteer)
-	drawer.GET("/live-sessions", h.PublicLiveSessions)
-	drawer.POST("/live-discard-all", h.PublicLiveDiscardAll)
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
@@ -424,70 +375,12 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 
 	// Cooperative pick.js for IP-direct iframe preview (public static).
 	r.GET("/preview-pick.js", h.PreviewPickScript)
-	r.GET("/page-control.js", h.PageControlScript)
-	r.GET("/live-overlay.js", h.LiveOverlayScript)
 
 	// The one VNC address of a sandbox desktop (WebSocket): noVNC RFB proxy +
 	// CDP Pick/navigate control. App ports are pages on this desktop.
 	r.GET("/sandbox-vnc/:sandboxId/ws", h.WorkflowSandboxAccess, h.SandboxVNC)
 	// Sound of that desktop (raw PCM over WebSocket), opened next to the VNC socket.
 	r.GET("/sandbox-audio/:sandboxId/ws", h.WorkflowSandboxAccess, h.SandboxAudio)
-}
-
-func registerPublicApprovalRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
-	// Public approval page + API (no session). Security headers + no ACAO.
-	pub := r.Group("/public/approvals")
-	pub.Use(publicGateMiddleware())
-	{
-		pub.GET("", h.PublicGateApprovalPage)
-		pub.GET("/", h.PublicGateApprovalPage)
-		pub.GET("/app", h.PublicGateApprovalPage)
-		pub.POST("/app/open", h.PublicAppPreviewOpen)
-		pub.POST("/app/session", h.PublicAppPreviewSession)
-		pub.GET("/app/model-catalog", h.PublicAppPreviewModelCatalog)
-		pub.GET("/app/model", h.PublicAppPreviewModel)
-		pub.POST("/app/model", h.PublicAppPreviewModel)
-		pub.GET("/app/main-chat", h.PublicAppPreviewMainChat)
-		pub.GET("/app/main-events", h.PublicAppPreviewMainEvents)
-		plugins.claim(pub, http.MethodGet, "/app/references/search", h.PublicAppPreviewReferenceScope)
-		pub.GET("/app/images/:messageId/:index", h.PublicAppPreviewImage)
-		pub.POST("/app/main-chat", h.PublicAppPreviewMainChat)
-		pub.POST("/app/main-chat/cancel", h.PublicAppPreviewMainCancel)
-		pub.GET("/app/guest-chat", h.PublicAppPreviewGuestChat)
-		pub.GET("/preview", h.PublicGatePreview)
-		pub.GET("/images/:index", h.PublicGateImage)
-		pub.GET("/artifacts", h.PublicGateArtifacts)
-		pub.GET("/artifacts/:name/content", h.PublicGateArtifactContent)
-		pub.GET("/upstream", h.PublicGateUpstream)
-		pub.GET("/events", h.PublicGateEvents)
-		pub.POST("/preview-ticket", h.PublicPreviewTicket)
-		pub.POST("/embed-ticket", h.PublicEmbedTicket)
-		pub.GET("/preview-vnc/ws", h.PublicPreviewVNC)
-		pub.Any("/preview-api/:ticket/*path", h.PublicPreviewAPIProxy)
-		pub.POST("/decide", h.PublicGateDecide)
-		pub.POST("/reply", h.PublicGateReply)
-		pub.GET("/live-sessions", h.PublicLiveSessions)
-		pub.POST("/live-discard-all", h.PublicLiveDiscardAll)
-		pub.POST("/cancel", h.PublicGateCancel)
-		pub.POST("/queue/remove", h.PublicGateQueueRemove)
-		pub.POST("/queue/reorder", h.PublicGateQueueReorder)
-		pub.POST("/queue/steer", h.PublicGateQueueSteer)
-		pub.OPTIONS("/preview", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/images/:index", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/artifacts", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/artifacts/:name/content", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/upstream", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/preview-ticket", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/embed-ticket", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/decide", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/reply", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/live-sessions", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/live-discard-all", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/cancel", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/queue/remove", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/queue/reorder", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/queue/steer", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-	}
 }
 
 // workspaceFramingMeta tells the SPA that a framed workspace page is allowed;
@@ -574,29 +467,6 @@ func cors() gin.HandlerFunc {
 		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(204)
-			return
-		}
-		c.Next()
-	}
-}
-
-func publicGateMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		c.Header("Pragma", "no-cache")
-		c.Header("Referrer-Policy", "no-referrer")
-		c.Header("X-Content-Type-Options", "nosniff")
-		// Opaque preview-api reverse-proxy is framed by the public page (same origin).
-		// Do not apply DENY / frame-ancestors 'none' on that path.
-		if !strings.Contains(c.Request.URL.Path, "/preview-api/") {
-			c.Header("X-Frame-Options", "DENY")
-			c.Header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
-		}
-		c.Writer.Header().Del("Access-Control-Allow-Origin")
-		c.Writer.Header().Del("Access-Control-Allow-Methods")
-		c.Writer.Header().Del("Access-Control-Allow-Headers")
-		if c.Request.Method == http.MethodOptions && !strings.Contains(c.Request.URL.Path, "/preview-api/") {
-			c.AbortWithStatus(http.StatusNoContent)
 			return
 		}
 		c.Next()

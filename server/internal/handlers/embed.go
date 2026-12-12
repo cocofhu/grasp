@@ -9,9 +9,6 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/handlers/internal/previewrouting"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/run/sharefacts"
-	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 
 	"github.com/cocofhu/grasp/internal/share"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
@@ -58,51 +55,14 @@ func (h *Handlers) embedGraspOrigin(c *gin.Context) string {
 	if o := originOf(c.GetHeader("Origin")); o != "" {
 		return o
 	}
-	return h.shareOrigin(c)
-}
-
-func (h *Handlers) embedTargetReady(runID, nodeID string) *apperr.Error {
-	run, ok := h.Runs.Get(runID)
-	if !ok {
-		return apperr.New(http.StatusNotFound, apperr.RunNotFound, "run not found", nil)
+	scheme := "http"
+	if c.Request.TLS != nil {
+		scheme = "https"
 	}
-	if run.Status.IsTerminal() {
-		return apperr.New(http.StatusConflict, apperr.RunEnded, "run finished", nil)
+	if fwd := strings.ToLower(strings.TrimSpace(c.GetHeader("X-Forwarded-Proto"))); fwd == httpSchemeHTTP || fwd == httpSchemeHTTPS {
+		scheme = fwd
 	}
-	n := h.Runs.EffectiveNode(run, nodeID)
-	if n == nil || !models.PreviewCapableNode(n.Caps) || !sharefacts.IsShareableReviewSession(n) {
-		return apperr.New(http.StatusBadRequest, apperr.NodePreviewChatUnsupported, "node has no preview chat", nil)
-	}
-	if h.directPreviewOrigin(runID, nodeID) == "" {
-		return apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no direct preview", nil)
-	}
-	return nil
-}
-
-// CreateEmbedTicket mints a drawer ticket for the logged-in user.
-// POST /api/runs/:id/nodes/:nodeId/embed-ticket
-func (h *Handlers) CreateEmbedTicket(c *gin.Context) {
-	if h.Embed == nil {
-		writeError(c, errEmbedUnavailable)
-		return
-	}
-	runID, nodeID := c.Param("id"), c.Param("nodeId")
-	if err := h.embedTargetReady(runID, nodeID); err != nil {
-		writeError(c, err)
-		return
-	}
-	user := strings.TrimSpace(c.GetString("auth_username"))
-	if user == "" {
-		writeError(c, errAuthenticationRequired)
-		return
-	}
-	h.issueEmbedTicket(c, shareapi.EmbedClaims{
-		Kind:        shareapi.EmbedSession,
-		RunID:       runID,
-		NodeID:      nodeID,
-		Username:    user,
-		GraspOrigin: h.embedGraspOrigin(c),
-	})
+	return originOf(scheme + "://" + c.Request.Host)
 }
 
 func (h *Handlers) issueEmbedTicket(c *gin.Context, claims shareapi.EmbedClaims) {
@@ -112,74 +72,6 @@ func (h *Handlers) issueEmbedTicket(c *gin.Context, claims shareapi.EmbedClaims)
 		return
 	}
 	c.JSON(http.StatusOK, embedTicketResponse{Ticket: ticket, RunID: claims.RunID, NodeID: claims.NodeID, ExpiresAt: exp})
-}
-
-// PublicEmbedTicket mints a drawer ticket for a review share link.
-// POST /public/approvals/embed-ticket (share token in X-Gate-Share-Token)
-func (h *Handlers) PublicEmbedTicket(c *gin.Context) {
-	applyPublicSecurityHeaders(c)
-	if !h.publicRateLimit(c, gateshare.RateBucketTicket) {
-		return
-	}
-	if h.ShareApprovals == nil || h.Embed == nil {
-		writeLegacyError(c, apperr.New(http.StatusServiceUnavailable, apperr.EmbedUnavailable, "The embedded preview service is unavailable", nil), "unavailable", nil)
-		return
-	}
-	if !h.checkPublicCSRF(c) {
-		writePublicError(c, errPublicCSRF, nil)
-		return
-	}
-	token := strings.TrimSpace(c.GetHeader(headerShareToken))
-	// Share tokens only: a drawer token must not mint further credentials.
-	if token == "" || !gateshare.ValidTokenShape(token) {
-		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
-		return
-	}
-	lookup, st, err := h.ShareApprovals.LookupByToken(c.Request.Context(), token)
-	if err != nil || lookup == nil || st == shareapi.StateNone {
-		c.JSON(http.StatusOK, gin.H{"status": "invalid"})
-		return
-	}
-	if st != shareapi.StateActive {
-		c.JSON(http.StatusOK, gin.H{"status": st})
-		return
-	}
-	if lookup.Kind != shareapi.KindReview || lookup.Node == nil || !models.PreviewCapableNode(lookup.Node.Caps) {
-		writePublicError(c, apperr.New(http.StatusForbidden, apperr.ShareChatUnsupported, "this share link does not support preview page chat", nil), nil)
-		return
-	}
-	if !gateshare.Allow(lookup.Link.PermissionPreset, gateshare.ActionReply) {
-		writePublicError(c, errPublicReplyDenied, nil)
-		return
-	}
-	lane, ok := h.requestLane(c, token, lookup)
-	if !ok {
-		return
-	}
-	runID, nodeID := lookup.Link.RunID, lookup.Link.NodeID
-	if h.directPreviewOrigin(runID, nodeID) == "" {
-		writeError(c, errDirectPreviewUnavailable)
-		return
-	}
-	ticket, exp, err := h.Embed.IssueTicket(c.Request.Context(), shareapi.EmbedClaims{
-		Kind:           shareapi.EmbedShare,
-		RunID:          runID,
-		NodeID:         nodeID,
-		ShareTokenHash: lookup.Link.TokenHash,
-		Lane:           lane,
-		GraspOrigin:    h.embedGraspOrigin(c),
-	})
-	if err != nil {
-		writeError(c, errEmbedTicketFailed)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"status":    shareapi.StateActive,
-		"ticket":    ticket,
-		"runId":     runID,
-		"nodeId":    nodeID,
-		"expiresAt": exp,
-	})
 }
 
 var sameOriginRequest = previewrouting.SameOriginRequest
@@ -205,7 +97,7 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
 		return
 	}
-	if !previewrouting.TicketInRealm(c.Request.Context(), h.Embed, body.Ticket, isDrawer(c)) {
+	if !previewrouting.TicketInRealm(c.Request.Context(), h.Embed, body.Ticket) {
 		writeLegacyError(c, errInvalidRedeem, "invalid_ticket", nil)
 		return
 	}

@@ -15,10 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Issues persists human-reported preview issues. Humans submit problems
-// from the preview UI via REST; the engine snapshots them into a run
-// variable (preview_issues) at gate resume so a downstream node can consume
-// them via {{vars.preview_issues}}.
+// Issues persists human feedback from the authenticated preview UI.
 type Issues struct {
 	db    *gorm.DB
 	blobs blob.Store
@@ -65,14 +62,6 @@ func (s *Issues) ListByRunNode(runID, nodeID string) []previewapi.Issue {
 	return issueValues(rows)
 }
 
-// OpenByRunNode returns only unresolved issues in the same order as ListByRunNode.
-func (s *Issues) OpenByRunNode(runID, nodeID string) ([]previewapi.Issue, error) {
-	var rows []models.PreviewIssue
-	err := s.db.Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, models.PreviewIssueStatusOpen).
-		Order("created_at asc").Find(&rows).Error
-	return issueValues(rows), err
-}
-
 func issueValues(rows []models.PreviewIssue) []previewapi.Issue {
 	if rows == nil {
 		return nil
@@ -105,13 +94,4 @@ func issueValue(row models.PreviewIssue) previewapi.Issue {
 func (s *Issues) Delete(runID, nodeID, id string) error {
 	return s.db.Where("run_id = ? AND node_id = ? AND id = ?", runID, nodeID, id).
 		Delete(&models.PreviewIssue{}).Error
-}
-
-// MarkResolvedByNode bulk-updates open PreviewIssues for this run+node to
-// resolved. Scope is strictly this node; other nodes and already-resolved rows
-// are left untouched. Records are retained for List/chat history.
-func (s *Issues) MarkResolvedByNode(runID, nodeID string) error {
-	return s.db.Model(&models.PreviewIssue{}).
-		Where("run_id = ? AND node_id = ? AND status = ?", runID, nodeID, models.PreviewIssueStatusOpen).
-		Update("status", models.PreviewIssueStatusResolved).Error
 }

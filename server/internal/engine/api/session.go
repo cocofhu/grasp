@@ -59,7 +59,6 @@ type TurnResult struct {
 }
 
 type Event = chatsession.Event
-type SteerOutcome = chatsession.SteerOutcome
 
 // ErrSessionCapacity indicates that the session is waiting for an available
 // execution environment. The scheduler can retry admission without retrying
@@ -89,10 +88,7 @@ type ReopenableSession interface {
 	Reopen(context.Context) error
 }
 
-// QueueSession uses the same pending items as the attached Solo conversation.
+// QueueSession can stop a single turn independently from ending the run.
 type QueueSession interface {
-	RemoveQueued(turnID string) error
-	ReorderQueued(turnIDs []string) error
-	SteerQueued(ctx context.Context, turnID string) (SteerOutcome, error)
 	CancelTurn(ctx context.Context, clearQueue bool) error
 }

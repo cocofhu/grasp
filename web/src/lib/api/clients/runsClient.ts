@@ -10,7 +10,7 @@ import type {
   NodeTakeoverResult,
 } from '../../shared/types'
 import type { DialogueState } from '../../chat/dialogueState'
-import type { components, operations } from '../generated/openapi'
+import type { operations } from '../generated/openapi'
 import type { InboxContextResponse, InboxLeftPending } from '../../inbox/inboxContext'
 import type { RunChainResponse } from '../../inbox/runConversationChain'
 import type { EmbedTicket } from '../../inbox/embedChat'
@@ -34,15 +34,12 @@ import type {
   SandboxView,
 } from '../apiTypes'
 
-export type VisitModelChoice = Partial<components['schemas']['ShareAppModelChoice']>
-type VisitModelInput = components['schemas']['VisitModelInput']
+export type VisitModelChoice = Partial<NonNullable<Run['clarify']>> & { backend?: string; runId?: string }
 type PreviewIssueInput = operations['createRunNodePreviewIssue']['requestBody']['content']['application/json']
 type PreviewIssueDeleteResult = operations['deleteRunNodePreviewIssue']['responses'][200]['content']['application/json']
-type RunNodeLiveSessions = operations['listRunNodeLiveSessions']['responses'][200]['content']['application/json']
-type NodeQueueItemInput = components['schemas']['NodeQueueItemInput']
-type NodeQueueReorderInput = components['schemas']['NodeQueueReorderInput']
-type NodeQueueResult = components['schemas']['NodeQueueResult']
-type NodeQueueSteerResult = components['schemas']['NodeQueueSteerResult']
+type RunNodeLiveSessions = { enabled: boolean; sessions: unknown[] }
+type NodeQueueResult = { status: 'ok'; producerNodeId?: string }
+type NodeQueueSteerResult = NodeQueueResult & { steer: 'joined' | 'next' | 'queued' }
 
 type SharePermissionPreset = NonNullable<GateShareInboxStatus['permissionPreset']>
 type ShareLinkResult = {
@@ -336,7 +333,7 @@ export const runsClient = {
         ...(body.modelId === undefined ? {} : { modelId: body.modelId }),
         ...(body.reasoningEffort === undefined ? {} : { reasoningEffort: body.reasoningEffort }),
         ...(body.serviceTier === undefined ? {} : { serviceTier: body.serviceTier }),
-      } satisfies VisitModelInput),
+      }),
     }),
   reactReply: (
     runId: string,
@@ -371,7 +368,7 @@ export const runsClient = {
   reactQueueRemove: (runId: string, nodeId: string, itemId: string) =>
     req<NodeQueueResult>(`/runs/${runId}/nodes/${nodeId}/queue/remove`, {
       method: 'POST',
-      body: JSON.stringify({ itemId } satisfies NodeQueueItemInput),
+      body: JSON.stringify({ itemId }),
     }),
   /**
    * Handle one waiting item now; works for node and gate queues alike. joined:
@@ -380,13 +377,13 @@ export const runsClient = {
   reactQueueSteer: (runId: string, nodeId: string, itemId: string) =>
     req<NodeQueueSteerResult>(`/runs/${runId}/nodes/${nodeId}/queue/steer`, {
       method: 'POST',
-      body: JSON.stringify({ itemId } satisfies NodeQueueItemInput),
+      body: JSON.stringify({ itemId }),
     }),
   /** Reorder waiting queue items (authoritative ids). */
   reactQueueReorder: (runId: string, nodeId: string, itemIds: string[]) =>
     req<NodeQueueResult>(`/runs/${runId}/nodes/${nodeId}/queue/reorder`, {
       method: 'POST',
-      body: JSON.stringify({ itemIds } satisfies NodeQueueReorderInput),
+      body: JSON.stringify({ itemIds }),
     }),
   // Approval-gate ReAct reject: send annotations/text/images to the gate's
   // upstream producer's still-alive session for an in-place edit; the gate stays
@@ -415,12 +412,12 @@ export const runsClient = {
   gateReactQueueRemove: (runId: string, nodeId: string, itemId: string) =>
     req<NodeQueueResult>(
       `/runs/${runId}/nodes/${nodeId}/queue/remove`,
-      { method: 'POST', body: JSON.stringify({ itemId } satisfies NodeQueueItemInput) },
+      { method: 'POST', body: JSON.stringify({ itemId }) },
     ),
   gateReactQueueReorder: (runId: string, nodeId: string, itemIds: string[]) =>
     req<NodeQueueResult>(
       `/runs/${runId}/nodes/${nodeId}/queue/reorder`,
-      { method: 'POST', body: JSON.stringify({ itemIds } satisfies NodeQueueReorderInput) },
+      { method: 'POST', body: JSON.stringify({ itemIds }) },
     ),
 
   exportRunLogsUrl: (id: string) => `${origin()}/api/runs/${id}/logs/export`,

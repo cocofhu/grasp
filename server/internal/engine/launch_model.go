@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/visitmodel"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -71,19 +71,19 @@ func (e *Engine) normalizeLaunchModel(graph *models.Graph, launch LaunchChoice) 
 	}); ok {
 		agent = catalog.Effective(agent)
 	}
-	cfg, modelID, effort, _, err := visitmodel.New(e.db).Accept(agent, launch.ConfigurationID, launch.ModelID, launch.ReasoningEffort)
+	cfg, modelID, effort, _, err := e.modelsForLaunch.Accept(agent.ModelBinding, launch.ConfigurationID, launch.ModelID, launch.ReasoningEffort)
 	if err != nil {
 		return LaunchChoice{}, err
 	}
 	tier := strings.TrimSpace(launch.ServiceTier)
-	if err := visitmodel.AcceptServiceTier(e.db, cfg, modelID, tier); err != nil {
+	if _, err := modelconfigapi.ResolveServiceTier("", &tier, e.modelsForLaunch.ConfiguredServiceTiers(cfg, modelID)); err != nil {
 		return LaunchChoice{}, err
 	}
 	return LaunchChoice{Set: true, ConfigurationID: cfg, ModelID: modelID, ReasoningEffort: effort, ServiceTier: tier}, nil
 }
 
 // firstClarifySuccessNode is the clarify Agent on the input node's success
-// path: the first unguarded success edge, or the only success edge.
+// path.
 func firstClarifySuccessNode(graph *models.Graph) *models.Node {
 	if graph == nil {
 		return nil
@@ -98,94 +98,15 @@ func firstClarifySuccessNode(graph *models.Graph) *models.Node {
 	if inputID == "" {
 		return nil
 	}
-	var success []models.Edge
+	var node *models.Node
 	for _, edge := range graph.Edges {
 		if edge.Source == inputID && edge.KindOrDefault() == models.EdgeSuccess {
-			success = append(success, edge)
-		}
-	}
-	if len(success) == 0 {
-		return nil
-	}
-	picked := -1
-	for i := range success {
-		if strings.TrimSpace(success[i].When) == "" {
-			picked = i
+			node = graph.FindNode(edge.Target)
 			break
 		}
 	}
-	if picked < 0 {
-		if len(success) != 1 {
-			return nil
-		}
-		picked = 0
-	}
-	node := graph.FindNode(success[picked].Target)
 	if node == nil || !node.Caps.Clarify() {
 		return nil
 	}
 	return node
-}
-
-func hasHumanMessages(msgs []models.ReactMessage) bool {
-	for _, msg := range msgs {
-		if msg.Role == models.ReactMessageRoleHuman {
-			return true
-		}
-	}
-	return false
-}
-
-// applyVisitLaunchModel writes the run's launch choice onto a brand-new
-// clarify visit that has no human turn yet. A carried dialogue keeps the
-// model it already had. rememberTurnRoute must run first: opening the sandbox
-// still resets to the Agent primary, and that record must not clear this write.
-func (e *Engine) applyVisitLaunchModel(conv *models.ReactConversation, run *models.Run, node *models.Node, iter int, msgs []models.ReactMessage) {
-	if conv == nil || run == nil || node == nil {
-		return
-	}
-	if hasHumanMessages(msgs) {
-		if prev, ok := e.previousOpenConversation(run.ID, node.ID, iter); ok && prev.CurrentModelSet {
-			conv.CurrentConfigurationID = prev.CurrentConfigurationID
-			conv.CurrentModelID = prev.CurrentModelID
-			conv.CurrentModelSet = true
-			conv.CurrentReasoningEffort = prev.CurrentReasoningEffort
-			conv.CurrentServiceTier = prev.CurrentServiceTier
-		}
-		return
-	}
-	if !run.LaunchModelSet || !node.Caps.Clarify() {
-		return
-	}
-	target := firstClarifySuccessNode(&run.Graph)
-	if target == nil || target.ID != node.ID {
-		return
-	}
-	conv.CurrentConfigurationID = run.LaunchConfigurationID
-	conv.CurrentModelID = run.LaunchModelID
-	conv.CurrentModelSet = true
-	conv.CurrentReasoningEffort = run.LaunchReasoningEffort
-	conv.CurrentServiceTier = run.LaunchServiceTier
-	var noNotice apperr.Code
-	conv.ModelNotice = noNotice
-}
-
-// previousOpenConversation is the dialogue carried into this visit when the
-// previous one was cancelled or failed before it finished.
-func (e *Engine) previousOpenConversation(runID, nodeID string, iter int) (models.ReactConversation, bool) {
-	var prev models.StateRun
-	if err := e.db.Select("iteration", "status").
-		Where("run_id = ? AND node_id = ? AND iteration < ?", runID, nodeID, iter).
-		Order("iteration desc, id desc").First(&prev).Error; err != nil {
-		return models.ReactConversation{}, false
-	}
-	if prev.Status != models.NodeRunStatusFailed && prev.Status != models.NodeRunStatusCancelled {
-		return models.ReactConversation{}, false
-	}
-	var conv models.ReactConversation
-	if err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, prev.Iteration).
-		Order("id desc").First(&conv).Error; err != nil || conv.Done {
-		return models.ReactConversation{}, false
-	}
-	return conv, true
 }

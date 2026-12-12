@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
@@ -84,4 +85,8 @@ func TestStartRunSnapshotsBoundRepos(t *testing.T) {
 	if repos := stored(t, all.ID); len(repos) != 2 {
 		t.Fatal("a started run lost its snapshot")
 	}
+}
+func hasCode(err error, code apperr.Code) bool {
+	var coded *apperr.Error
+	return errors.As(err, &coded) && coded.Code == code
 }

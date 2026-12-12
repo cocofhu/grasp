@@ -9,7 +9,6 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	runmodule "github.com/cocofhu/grasp/internal/run"
 	"gorm.io/gorm"
 )
 
@@ -27,108 +26,12 @@ func defaultWorkflowGraph(t *testing.T) models.Graph {
 	// built-in capabilities the engine would resolve at launch.
 	for _, role := range agentcatalog.AllCreateTemplates() {
 		node := workflow.Graph.FindNode(role.ID)
-		if node == nil || agentProfile(node) != role.RoleLabelZH || role.Capabilities == nil {
+		if node == nil || models.AgentProfile(node.Config) != role.RoleLabelZH || role.Capabilities == nil {
 			t.Fatalf("default node and Agent template disagree for %s", role.ID)
 		}
 		node.Caps = role.Capabilities
 	}
 	return workflow.Graph
-}
-
-func defaultWorkflowReviewProducts(graph models.Graph, failures int, recheckSummary string) []string {
-	var failedReviewProducts, passedReviewProducts []string
-	for _, write := range graph.FindNode("test_review").Caps.Writes {
-		_, body := fakeStructured(write.Schema)
-		failed, passed := body, body
-		if write.Schema == models.SchemaTestResult {
-			failed = `{"summary":"implementation test failed","passed":0,"failed":1,"cases":[{"name":"smoke","status":"failed"}]}`
-			passed = `{"summary":"` + recheckSummary + `","passed":1,"failed":0,"cases":[{"name":"smoke","status":"passed"}],` +
-				`"plan_coverage":[{"plan_id":"g1","passed":true,"evidence":"smoke passed","cases":["smoke"]}]}`
-		}
-		failedReviewProducts = append(failedReviewProducts, failed)
-		passedReviewProducts = append(passedReviewProducts, passed)
-	}
-	return append(slices.Repeat(failedReviewProducts, failures), passedReviewProducts...)
-}
-
-func TestDefaultWorkflowReviewAndDelivery(t *testing.T) {
-	graph := defaultWorkflowGraph(t)
-	const recheckSummary = "healthcheck passed"
-	for _, tc := range []struct {
-		name          string
-		failedReviews int
-		rollbacks     int
-		status        models.RunStatus
-	}{
-		{name: "repair and deliver", failedReviews: 1, rollbacks: 1, status: models.RunStatusCompleted},
-		{name: "exhaust rollback", failedReviews: 4, rollbacks: 3, status: models.RunStatusFailed},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			eng, db, provider := setupEngineGraphP(t, graph)
-			provider.reactPending = 1
-			products := defaultWorkflowReviewProducts(graph, tc.failedReviews, recheckSummary)
-			provider.structuredBodySeq = map[string][]string{"test_review": products}
-
-			runID := confirmDefaultWorkflow(t, eng, db)
-			waitRunStatus(t, db, runID, string(tc.status))
-			waitAdmissionUntil(t, func() bool { return !eng.isExecuting(runID) }, waitPollTimeout)
-
-			var stored models.Run
-			if err := db.Take(&stored, "id = ?", runID).Error; err != nil {
-				t.Fatal(err)
-			}
-			if stored.Attempt != tc.rollbacks {
-				t.Fatalf("recorded %d rollbacks, want %d", stored.Attempt, tc.rollbacks)
-			}
-			visits := assertDefaultWorkflowVisits(t, db, runID, tc.failedReviews, tc.rollbacks, tc.status)
-			if tc.status == models.RunStatusCompleted {
-				assertDefaultWorkflowOutput(t, visits[len(visits)-1], recheckSummary)
-			}
-			if tc.status == models.RunStatusFailed {
-				if _, ok := eng.store.Get(runID, runmodule.RunErrorArtifactName); !ok {
-					t.Fatal("terminal failure did not write the run error artifact")
-				}
-			}
-		})
-	}
-}
-
-func confirmDefaultWorkflow(t *testing.T, eng *Engine, db *gorm.DB) string {
-	t.Helper()
-	const request = "Add a health check"
-	run, err := eng.StartRunWithFirstMessage("wf", nil, string(models.TriggerManual), "", nil, nil, "", &models.CompositeText{Text: request}, LaunchChoice{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitApproveReady(t, eng, db, run.ID, "clarify")
-	var conversation models.ReactConversation
-	if err := db.Where("run_id = ? AND node_id = ?", run.ID, "clarify").Take(&conversation).Error; err != nil {
-		t.Fatal(err)
-	}
-	if len(conversation.Messages) != 2 || conversation.Messages[0].Role != models.ReactMessageRoleHuman ||
-		conversation.Messages[0].Text != request || len(conversation.Messages[1].Questions) == 0 {
-		t.Fatalf("want the opening message followed by a clarification question, got %+v", conversation.Messages)
-	}
-	if err := eng.ReactReply(run.ID, "clarify", "Return OK on /healthz", nil, nil, false); err != nil {
-		t.Fatal(err)
-	}
-	waitApproveReady(t, eng, db, run.ID, "clarify")
-	for _, name := range []string{mcp.ClarifiedRequirementArtifactName, mcp.PlanArtifactName} {
-		if _, ok := eng.store.Get(run.ID, name); !ok {
-			t.Fatalf("clarification did not write %s before confirmation", name)
-		}
-	}
-	var implementVisits int64
-	if err := db.Model(&models.StateRun{}).Where("run_id = ? AND node_id = ?", run.ID, "implement").Count(&implementVisits).Error; err != nil {
-		t.Fatal(err)
-	}
-	if implementVisits != 0 {
-		t.Fatal("implementation started before the user confirmed clarification")
-	}
-	if err := eng.ReactReply(run.ID, "clarify", "Proceed with the plan", nil, nil, true); err != nil {
-		t.Fatal(err)
-	}
-	return run.ID
 }
 
 func assertDefaultWorkflowVisits(t *testing.T, db *gorm.DB, runID string, failedReviews, rollbacks int, status models.RunStatus) []models.StateRun {
@@ -186,3 +89,29 @@ func assertDefaultWorkflowOutput(t *testing.T, output models.StateRun, recheckSu
 		}
 	}
 }
+
+func fakeStructured(schema string) (name, body string) {
+	switch schema {
+	case models.SchemaPlan:
+		return mcp.PlanArtifactName, `{"goals":[{"id":"g1","title":"目标","status":"done"}]}`
+	case models.SchemaImplementationResult:
+		return mcp.ImplementationResultArtifactName, `{"summary":"done"}`
+	case models.SchemaResearch:
+		return mcp.ResearchArtifactName, `{"summary":"researched","findings":[{"id":"r1","title":"f"}]}`
+	case models.SchemaTestResult:
+		return mcp.TestResultArtifactName, `{"summary":"tested","passed":1,"failed":0,"skipped":0}`
+	case models.SchemaReview:
+		return mcp.ReviewArtifactName, `{"summary":"reviewed","verdict":"approve"}`
+	case models.SchemaMergeRequest:
+		return mcp.MergeRequestArtifactName, `{"summary":"delivered","items":[{"repo":"app","sourceBranch":"feature/impl","targetBranch":"main","url":"https://example.com/app/pull/1","provider":"github","state":"created"}]}`
+	}
+	return "", ""
+}
+
+const fakePageHTML = "<!doctype html><html><head><style>body{color:red}</style></head><body><h1>demo</h1></body></html>"
+
+// --- runtime.ReviewProvider (post-run ReAct review phase) --------------------
+// The fake keeps a parked "session" per node id (a bool) so HasLiveSession is
+// meaningful. ReviseInPlace re-writes the node's reserved structured product
+// (like the agent rewriting it via set_*) and stays non-Done, mirroring the
+// real provider's keep-editing turn.

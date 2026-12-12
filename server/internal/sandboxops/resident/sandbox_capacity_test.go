@@ -7,11 +7,12 @@ import (
 	"sync"
 	"testing"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
@@ -189,7 +190,7 @@ func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	if !errors.As(err, &limit) {
 		t.Fatalf("admitted while recovery is unconfirmed: %v", err)
 	}
-	if !errors.Is(err, runtime.ErrSandboxCapacity) {
+	if !errors.Is(err, sandboxapi.ErrCapacity) {
 		t.Fatalf("capacity rejection does not match the runtime sentinel: %v", err)
 	}
 }

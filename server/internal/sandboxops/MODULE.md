@@ -53,7 +53,6 @@ dialogue.
 - `solo`
 - `soloflow`
 - `tokenledger`
-- `visitmodel`
 - `workspace`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -15,12 +14,13 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
 	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	lang "github.com/cocofhu/grasp/internal/lang"
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
@@ -38,7 +38,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/audit"
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
@@ -47,7 +46,6 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/inbox"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
@@ -59,12 +57,9 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/run/shareview"
-	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/share"
-	gateshare "github.com/cocofhu/grasp/internal/share/presentation"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -76,20 +71,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
-
-// fakeProvider is a deterministic, Docker-free ExecProvider for handler tests.
-type fakeProvider struct{}
-
-func (fakeProvider) Name() string { return "fake" }
-func (fakeProvider) RunAgent(ctx context.Context, req runtime.NodeReq) (runtime.NodeResult, error) {
-	return runtime.NodeResult{OutputMd: "done", Outputs: map[string]any{}}, nil
-}
-func (fakeProvider) ReactOpen(ctx context.Context, req runtime.NodeReq) runtime.ReactTurn {
-	return runtime.ReactTurn{Done: true, Result: runtime.NodeResult{Outputs: map[string]any{}}}
-}
-func (fakeProvider) ReactReply(ctx context.Context, req runtime.NodeReq, history []models.ReactMessage, human string, images []models.PromptImage, force bool) runtime.ReactTurn {
-	return runtime.ReactTurn{Done: true, Result: runtime.NodeResult{Outputs: map[string]any{}}}
-}
 
 type harness struct {
 	r                     http.Handler
@@ -136,7 +117,7 @@ func newPreviewFixture(db *gorm.DB, mgr *sandbox.Manager) *preview.Service {
 	return previewtest.New(db, mgr, preview.Options{})
 }
 
-func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
+func newHarness(t *testing.T) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dbDir := t.TempDir()
@@ -167,39 +148,13 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 			return modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
 		},
 	}, ledgertest.Writer(db))
-	var provider runtime.ExecProvider = fakeProvider{}
-	if len(providers) > 0 {
-		provider = providers[0]
-	}
 	issues := previewtest.NewIssues(db, nil)
-	eng := engine.New(db, provider, host, artifactStore, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), issues)
+	eng := engine.New(db, host, artifactStore, 5, modelconfig.NewSelection(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db))
+	eng.SessionRecords = runmodule.NewSessionExecution(db)
 	eng.Start()
 	auditSvc := audit.New(db)
 	eng.SetAuditRecorder(auditSvc.Record)
-	runShareView := shareview.New(db)
-	shareModule := share.New(db, share.RunReaders{
-		Runs: runShareView, Gates: runShareView, Reviews: runShareView,
-	}, func(entry share.AuditEntry) {
-		auditSvc.Record(auditapi.Record{
-			Actor: audit.ActorFromUsername(entry.ActorUsername), CallerKind: string(entry.CallerKind),
-			Action: entry.Action, ResourceType: "gate_share", ResourceID: entry.NodeID,
-			RunID: entry.RunID, NodeID: entry.NodeID, Outcome: string(models.AuditOutcomeOK),
-			Summary: entry.Summary, Payload: entry.Payload,
-		})
-	})
-	gateShareLinks := shareModule.Links()
-	gateShareTickets := shareModule.Tickets()
-	gateShareSessions := gateshare.NewPreviewSessionHub()
-	embedStore := shareModule.Embedding()
-	shareModule.SetInvalidationHook(func(tokenHashes []string) {
-		for _, th := range tokenHashes {
-			gateShareTickets.InvalidateByTokenHash(db.Statement.Context, th)
-		}
-		embedStore.InvalidateShare(db.Statement.Context, tokenHashes...)
-		gateShareSessions.KickMany(tokenHashes)
-		eng.RetireVisitorLanesForTokenHashes(tokenHashes)
-	})
-	eng.SetShareRevoker(gateShareLinks.Revocations)
+	embedStore := share.EmbeddingFor(db)
 	t.Cleanup(func() {
 		eng.Close()
 		_ = database.Close(db)
@@ -221,8 +176,6 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		Workspace:       reporting.NewWorkspaceView(workspaceSvc, workspaceview.New(db)),
 		Reporting:       reporting.New(db),
 		Runs:            runSvc,
-		Inbox:           inbox.New(runSvc, runSvc),
-		VisitModels:     visitmodel.New(db),
 		Arts:            artifactModule.API(),
 		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
 		Agents:          skills,
@@ -236,23 +189,13 @@ func newHarness(t *testing.T, providers ...runtime.ExecProvider) *harness {
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
 			return sandboxops.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
 		},
-		Auth:              authSvc,
-		Issues:            issues,
-		Audit:             auditSvc,
-		Onboarding:        onboarding.New(skills, sharedAgent, wfSvc, wfSvc, onboardingModels, onboardingProjects),
-		GateShare:         gateShareLinks.Gate,
-		ReviewShare:       gateShareLinks.Review,
-		ShareApprovals:    gateShareLinks.Approval,
-		AppPreviewShares:  gateShareLinks.AppPreviews,
-		ShareInbox:        gateShareLinks.Inbox,
-		GateShareNonces:   shareModule.Nonces(),
-		GateShareTickets:  gateShareTickets,
-		GateShareSessions: gateShareSessions,
-		GateShareLimiter:  gateshare.NewIPLimiter(),
-		DrawerReview:      shareModule.DrawerReview,
-		Embed:             embedStore,
-		PreviewExpose:     exposePolicy,
-		Plugins:           plugintest.Host(t, db),
+		Auth:          authSvc,
+		Issues:        issues,
+		Audit:         auditSvc,
+		Onboarding:    onboarding.New(skills, sharedAgent, wfSvc, wfSvc, onboardingModels, onboardingProjects),
+		Embed:         embedStore,
+		PreviewExpose: exposePolicy,
+		Plugins:       plugintest.Host(t, db),
 	}
 	hn := &harness{
 		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
@@ -470,7 +413,7 @@ func TestRunEndpoints(t *testing.T) {
 	h := newHarness(t)
 	// Seed a run + dependents directly.
 	now := time.Now()
-	h.db.Create(&models.Run{ID: "r1", Status: "completed", StartedAt: now, Graph: models.Graph{
+	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in"}, ID: "r1", Status: "completed", StartedAt: now, Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 	}})
 	h.db.Create(&models.StateRun{RunID: "r1", NodeID: "in", Iteration: 1, Status: "completed", Events: []models.AcpEvent{{Kind: "message", Text: "hi"}}})
@@ -495,41 +438,42 @@ func TestRunEndpoints(t *testing.T) {
 		}
 	}
 
-	// completed stays rejected; cancelled/failed accept idempotent heal (200).
+	// completed stays rejected; cancelled/failed accept idempotent cancellation (200).
 	if w := h.do("POST", "/api/runs/r1/cancel", nil); w.Code != 400 {
 		t.Fatalf("cancel completed run: %d, want 400", w.Code)
 	}
-	h.db.Create(&models.Run{ID: "r2", Status: "running", StartedAt: now, Graph: models.Graph{
+	active := models.StateRun{RunID: "r2", NodeID: "in", Iteration: 1, Status: models.NodeRunStatusRunning}
+	if err := h.db.Create(&active).Error; err != nil {
+		t.Fatal(err)
+	}
+	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in", VisitID: active.ID}, ID: "r2", Status: "running", StartedAt: now, Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
 	}})
 	if w := h.do("POST", "/api/runs/r2/cancel", nil); w.Code != 200 {
 		t.Fatalf("cancel running run: %d", w.Code)
 	}
-	// Re-cancel after cancelled is a heal (clears sticky StateRuns / zombie slot).
+	// Re-cancel after cancelled preserves the terminal status.
 	if w := h.do("POST", "/api/runs/r2/cancel", nil); w.Code != 200 {
-		t.Fatalf("cancel heal on cancelled run: %d, want 200", w.Code)
+		t.Fatalf("idempotent cancel on cancelled run: %d, want 200", w.Code)
 	}
-	h.db.Create(&models.Run{ID: "r-failed", Status: "failed", StartedAt: now, Graph: models.Graph{
+	var visits []models.StateRun
+	if err := h.db.Where("run_id = ?", "r2").Find(&visits).Error; err != nil || len(visits) != 1 || visits[0].ID != active.ID || visits[0].Status != models.NodeRunStatusCancelled {
+		t.Fatalf("repeated cancellation did not close exactly the current visit: %+v (%v)", visits, err)
+	}
+	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in"}, ID: "r-failed", Status: "failed", StartedAt: now, Graph: models.Graph{
 		Nodes: []models.Node{{ID: "in", Type: "input"}},
 	}})
-	h.db.Create(&models.StateRun{RunID: "r-failed", NodeID: "in", Iteration: 1, Status: "running"})
+	h.db.Create(&models.StateRun{RunID: "r-failed", NodeID: "in", Iteration: 1, Status: "failed"})
 	if w := h.do("POST", "/api/runs/r-failed/cancel", nil); w.Code != 200 {
-		t.Fatalf("cancel heal on failed run: %d, want 200", w.Code)
+		t.Fatalf("idempotent cancel on failed run: %d, want 200", w.Code)
 	}
 	var sr models.StateRun
 	h.db.Where("run_id = ? AND node_id = ?", "r-failed", "in").First(&sr)
 	if sr.Status != "failed" {
-		t.Fatalf("heal StateRun status = %q, want failed", sr.Status)
+		t.Fatalf("retained StateRun status = %q, want failed", sr.Status)
 	}
 	if w := h.do("POST", "/api/runs/ghost/cancel", nil); w.Code != 404 {
 		t.Fatalf("cancel unknown run: %d", w.Code)
-	}
-	// Resume gate: bad body, then unknown run.
-	if w := h.do("POST", "/api/runs/r1/nodes/g/decision", "bad"); w.Code != 400 {
-		t.Fatalf("resume bad body: %d", w.Code)
-	}
-	if w := h.do("POST", "/api/runs/ghost/nodes/g/decision", map[string]any{"action": "approve"}); w.Code != 400 {
-		t.Fatalf("resume unknown: %d", w.Code)
 	}
 	if w := h.do("POST", "/api/runs/r1/nodes/n/reply", "bad"); w.Code != 400 {
 		t.Fatalf("react bad body: %d", w.Code)
@@ -600,71 +544,6 @@ func TestRunPriorityEndpoints(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &detail)
 	if detail["priority"] != "high" {
 		t.Fatalf("detail priority = %v, want high", detail["priority"])
-	}
-}
-
-func TestGateAndArtifactEndpoints(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	h.db.Create(&models.Run{
-		ID: "r1", WorkflowID: "wf1", WorkflowName: "WF", Status: "waiting_human",
-		StartedAt: now, Graph: models.Graph{
-			Nodes: []models.Node{{ID: "react", Type: "agent", Caps: testClarifyCaps, Label: "需求澄清"}},
-		},
-	})
-	h.db.Create(&models.Gate{RunID: "r1", NodeID: "g", Resolved: false, RequestedAt: now})
-	h.db.Create(&models.StateRun{RunID: "r1", NodeID: "g", Iteration: 0, Status: "waiting_human"})
-	h.db.Create(&models.ReactConversation{
-		RunID: "r1", NodeID: "react", Iteration: 1, Done: false,
-		Messages: []models.ReactMessage{{Role: "agent", Text: "hi", At: now.Format(time.RFC3339)}},
-	})
-	h.db.Create(&models.StateRun{RunID: "r1", NodeID: "react", Iteration: 1, Status: "waiting_human"})
-	h.db.Create(&models.Artifact{ID: "art1", RunID: "r1", Name: "doc", Content: "hello", Kind: "markdown"})
-
-	w := h.do("GET", "/api/pending-nodes", nil)
-	if w.Code != 200 {
-		t.Fatalf("gates: %d", w.Code)
-	}
-	var items []map[string]any
-	if err := decodePageItems(w.Body.Bytes(), &items); err != nil {
-		t.Fatalf("decode gates: %v", err)
-	}
-	if len(items) != 2 {
-		t.Fatalf("expected gate+clarify union, got %d items", len(items))
-	}
-	types := map[string]bool{}
-	for _, it := range items {
-		types[it["type"].(string)] = true
-	}
-	if !types["gate"] || !types["clarify"] {
-		t.Fatalf("missing union types: %+v", items)
-	}
-	if w := h.do("GET", "/api/artifacts", nil); w.Code != 200 {
-		t.Fatalf("artifacts: %d", w.Code)
-	}
-	if w := h.do("GET", "/api/artifacts/art1/content", nil); w.Code != 200 {
-		t.Fatalf("art content: %d", w.Code)
-	}
-	if w := h.do("GET", "/api/artifacts/ghost/content", nil); w.Code != 404 {
-		t.Fatalf("art content missing: %d", w.Code)
-	}
-	w = h.do("GET", "/api/artifacts/art1/download", nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "hello") {
-		t.Fatalf("download: %d %s", w.Code, w.Body)
-	}
-	if w := h.do("GET", "/api/artifacts/ghost/download", nil); w.Code != 404 {
-		t.Fatalf("download missing: %d", w.Code)
-	}
-	// Non-terminal run refuses delete (409) and keeps the record.
-	w = h.do(http.MethodDelete, "/api/artifacts/art1", nil)
-	if w.Code != http.StatusConflict {
-		t.Fatalf("delete non-terminal: %d %s", w.Code, w.Body)
-	}
-	if !strings.Contains(w.Body.String(), "has not ended") {
-		t.Fatalf("409 body should mention run not ended: %s", w.Body)
-	}
-	if w := h.do("GET", "/api/artifacts/art1/content", nil); w.Code != 200 {
-		t.Fatalf("art1 should still exist after 409: %d", w.Code)
 	}
 }
 
@@ -1294,12 +1173,10 @@ func TestListRunsCurrentNodeLabel(t *testing.T) {
 	h.engine().Halt()
 	graph := models.Graph{Nodes: []models.Node{
 		{ID: "impl", Label: "实现"},
-		{ID: "gate", Label: "方案评审门禁"},
 		{ID: "react", Label: "澄清"},
 		{ID: "blank", Label: "   "},
 	}}
 	h.db.Create(&models.Run{ID: "run-running", Status: "running", WorkflowID: "wf-1", Graph: graph})
-	h.db.Create(&models.Run{ID: "run-gate", Status: "waiting_human", WorkflowID: "wf-1", Graph: graph})
 	h.db.Create(&models.Run{ID: "run-react", Status: "waiting_human", WorkflowID: "wf-1", Graph: graph})
 	h.db.Create(&models.Run{ID: "run-blank", Status: "running", WorkflowID: "wf-1", Graph: graph})
 	h.db.Create(&models.Run{ID: "run-sandbox-fail", Status: "running", WorkflowID: "wf-1", Graph: graph})
@@ -1307,7 +1184,6 @@ func TestListRunsCurrentNodeLabel(t *testing.T) {
 	h.db.Create(&models.Run{ID: "run-queued", Status: "queued", WorkflowID: "wf-1", Graph: graph})
 
 	h.db.Create(&models.StateRun{RunID: "run-running", NodeID: "impl", Iteration: 1, Status: "running"})
-	h.db.Create(&models.Gate{RunID: "run-gate", NodeID: "gate", Title: "审批"})
 	h.db.Create(&models.StateRun{RunID: "run-react", NodeID: "react", Iteration: 1, Status: "waiting_human"})
 	h.db.Create(&models.StateRun{RunID: "run-blank", NodeID: "blank", Iteration: 1, Status: "running"})
 	h.db.Create(&models.StateRun{RunID: "run-sandbox-fail", NodeID: "impl", Iteration: 1, Status: "failed",
@@ -1345,7 +1221,6 @@ func TestListRunsCurrentNodeLabel(t *testing.T) {
 	}
 
 	assertLabel("run-running", "实现")
-	assertLabel("run-gate", "方案评审门禁")
 	assertLabel("run-react", "澄清")
 	assertLabel("run-blank", "")
 	assertLabel("run-sandbox-fail", "")
@@ -1410,32 +1285,24 @@ func uintToStr(u uint) string {
 	return strconv.FormatUint(uint64(u), 10)
 }
 
-// TestRunDetailRichBranches exercises runDetailDTO's git / gate / clarify
-// branches and the live effectiveRunDuration path.
+// TestRunDetailRichBranches checks Git delivery, failures and duration.
 func TestRunDetailRichBranches(t *testing.T) {
 	h := newHarness(t)
 	h.db.Create(&models.Run{ID: "rd", Status: "waiting_human", StartedAt: time.Now().Add(-time.Minute), Graph: models.Graph{
-		Nodes: []models.Node{{ID: "impl", Type: "agent", Caps: testAutoCaps}, {ID: "gate", Type: "human_gate"}},
+		Nodes: []models.Node{{ID: "impl", Type: "agent", Caps: testAutoCaps}, {ID: "verify", Type: "agent", Caps: testAutoCaps}},
 	}})
 	// A node execution carrying git push info -> git block.
 	h.db.Create(&models.StateRun{RunID: "rd", NodeID: "impl", Iteration: 1, Status: "completed",
 		Outputs: map[string]any{"pushed_sha": "abc123", "branch": "feature/x", "mr_url": "http://mr/1"}})
 	// Failed node with error text -> nodeRuns.error.
-	h.db.Create(&models.StateRun{RunID: "rd", NodeID: "gate", Iteration: 1, Status: "failed",
+	h.db.Create(&models.StateRun{RunID: "rd", NodeID: "verify", Iteration: 1, Status: "failed",
 		Error: "sandbox setup failed: docker pull registry.example/sandbox:latest: exit status 1"})
-	// A pending gate -> gate block.
-	h.db.Create(&models.Gate{RunID: "rd", NodeID: "gate", Title: "审批", RequestedAt: time.Now()})
-	// A react conversation -> clarify + clarifyByNode blocks.
-	h.db.Create(&models.ReactConversation{RunID: "rd", NodeID: "impl", Iteration: 1,
-		PreviewArtifact: "page.html",
-		Messages:        []models.ReactMessage{{Role: "human", Text: "hi"}}})
-
 	w := h.do("GET", "/api/runs/rd", nil)
 	if w.Code != 200 {
 		t.Fatalf("get run: %d", w.Code)
 	}
 	body := w.Body.String()
-	for _, want := range []string{`"git"`, "abc123", `"gate"`, `"clarify"`, `"clarifyByNode"`, "docker pull registry.example", `"previewArtifact":"page.html"`} {
+	for _, want := range []string{`"git"`, "abc123", "docker pull registry.example"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("run detail missing %q", want)
 		}
@@ -1845,27 +1712,6 @@ func TestListArtifactsGroupByRun(t *testing.T) {
 	}
 }
 
-func TestListGatesPagination(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	h.db.Create(&models.Run{ID: "run-g1", Status: "waiting_human", WorkflowID: "wf-1", StartedAt: now})
-	h.db.Create(&models.Gate{RunID: "run-g1", NodeID: "gate1", Title: "G1", RequestedAt: now})
-	h.db.Create(&models.StateRun{RunID: "run-g1", NodeID: "gate1", Iteration: 0, Status: "waiting_human"})
-	h.db.Create(&models.Run{ID: "run-g2", Status: "waiting_human", WorkflowID: "wf-1", StartedAt: now})
-	h.db.Create(&models.Gate{RunID: "run-g2", NodeID: "gate2", Title: "G2", RequestedAt: now.Add(time.Second)})
-	h.db.Create(&models.StateRun{RunID: "run-g2", NodeID: "gate2", Iteration: 0, Status: "waiting_human"})
-
-	w := h.do("GET", "/api/pending-nodes?page=1&pageSize=1", nil)
-	if w.Code != 200 {
-		t.Fatalf("paged gates: %d", w.Code)
-	}
-	var body map[string]any
-	json.Unmarshal(w.Body.Bytes(), &body)
-	if int(body["total"].(float64)) != 2 {
-		t.Fatalf("gates total want 2, got %v", body["total"])
-	}
-}
-
 func TestNodeEventsPaginationPersisted(t *testing.T) {
 	h := newHarness(t)
 	events := make([]models.AcpEvent, 25)
@@ -1893,65 +1739,6 @@ func TestNodeEventsPaginationPersisted(t *testing.T) {
 	if w.Code != 400 {
 		t.Fatalf("oversize limit: %d", w.Code)
 	}
-}
-
-// liveReadFailProvider simulates a registered live sandbox whose bridge read
-// fails — NodeEvents must surface HTTP 200 {unavailable, error, live:false},
-// not a fake empty page and not 502 (avoids DevTools Failed to load resource).
-type liveReadFailProvider struct{ fakeProvider }
-
-func (liveReadFailProvider) LiveNodeEvents(ctx context.Context, runID, nodeID string) ([]models.AcpEvent, bool, error) {
-	return nil, false, errors.New("bridge unreachable")
-}
-
-func (liveReadFailProvider) LiveNodeEventsPage(ctx context.Context, runID, nodeID, cursor string, limit int) ([]models.AcpEvent, string, bool, bool, error) {
-	return nil, "", false, false, errors.New("bridge unreachable")
-}
-
-func TestNodeEventsLiveReadFailureReturnsSoftFail(t *testing.T) {
-	h := newHarness(t)
-	h.db.Create(&models.Run{ID: "run-live-fail", Status: "running", StartedAt: time.Now()})
-
-	old := h.h.Eng
-	eng := engine.New(h.db, liveReadFailProvider{}, h.host, h.artifactStore, 5, ledgertest.Writer(h.db), modelconfig.NewConfigurations(h.db), project.New(h.db, nil, nil), workflow.NewLaunchCatalog(h.db), preview.NewSessions(h.db), previewtest.NewIssues(h.db, nil))
-	eng.Start()
-	h.h.Eng = eng
-	t.Cleanup(func() {
-		eng.Close()
-		h.h.Eng = old
-	})
-
-	assertSoftFail := func(path string, paginated bool) {
-		t.Helper()
-		w := h.do(http.MethodGet, path, nil)
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s status = %d, want 200; body=%s", path, w.Code, w.Body.String())
-		}
-		var body map[string]any
-		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-			t.Fatalf("%s json: %v body=%s", path, err, w.Body.String())
-		}
-		if body["error"] == nil || body["error"] == "" {
-			t.Fatalf("%s missing error: %v", path, body)
-		}
-		if body["live"] != false {
-			t.Fatalf("%s live = %v, want false", path, body["live"])
-		}
-		if body["unavailable"] != true {
-			t.Fatalf("%s unavailable = %v, want true", path, body["unavailable"])
-		}
-		if paginated {
-			if _, ok := body["nextCursor"]; !ok {
-				t.Fatalf("%s missing nextCursor: %v", path, body)
-			}
-			if _, ok := body["hasMore"]; !ok {
-				t.Fatalf("%s missing hasMore: %v", path, body)
-			}
-		}
-	}
-
-	assertSoftFail("/api/runs/run-live-fail/nodes/n1/events", false)
-	assertSoftFail("/api/runs/run-live-fail/nodes/n1/events?limit=20", true)
 }
 
 func TestDoctorArtifactSessionIsLoopbackAndTokenProtected(t *testing.T) {
@@ -2033,4 +1820,15 @@ func (hn *harness) seedWorkspace(body any) *httptest.ResponseRecorder {
 		return w
 	}
 	return hn.do(http.MethodGet, "/api/workspace", nil)
+}
+
+const publicHost = "example.test"
+
+func parseJSON(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatalf("json: %v body=%s", err, w.Body.String())
+	}
+	return m
 }

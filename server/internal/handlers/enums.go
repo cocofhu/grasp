@@ -24,27 +24,6 @@ const (
 	previewNavigateActionOpen previewNavigateAction = "open"
 )
 
-// pageBridgeMessage identifies the page bridge message being acknowledged.
-//
-//grasp:enum
-type pageBridgeMessage string
-
-const (
-	pageBridgeMessagePageControl pageBridgeMessage = "page_control"
-	pageBridgeMessagePageResult  pageBridgeMessage = "page_result"
-)
-
-// runChatClientMessage identifies review and chat requests sent over a run socket.
-//
-//grasp:enum
-type runChatClientMessage string
-
-const (
-	runChatClientMessageReviewCancel runChatClientMessage = "review_cancel"
-	runChatClientMessageReviewChat   runChatClientMessage = "review_chat"
-	runChatClientMessageChat         runChatClientMessage = "chat"
-)
-
 // terminalClientMessage identifies terminal input or a window resize from the browser.
 //
 //grasp:enum
@@ -67,9 +46,6 @@ const (
 )
 
 const (
-	// soloClientMessage identifies messages handled on a Solo chat socket.
-	soloClientMessageCancel = "cancel"
-
 	// deletionResult is the acknowledgment returned by a resource deletion endpoint.
 	deletionResultDeleted = "deleted"
 )

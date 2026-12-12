@@ -3,8 +3,6 @@ package engine
 import (
 	"math"
 	"testing"
-
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestMaxConcurrentAndSema(t *testing.T) {
@@ -63,15 +61,4 @@ func TestSetAutoRetryMaxInt64Bounds(t *testing.T) {
 	if e.AutoRetryMax() != math.MaxInt {
 		t.Fatalf("MaxInt: got %d", e.AutoRetryMax())
 	}
-}
-
-func TestDefaultAppPreviewHelpersRemoved(t *testing.T) {
-	// Preview review agents create no Gate actions/form; helpers were retired with
-	// the Gate shell. Keep a compile-time reminder that parseActions still works
-	// for human_gate.
-	acts := parseActions(nil)
-	if len(acts) != 0 {
-		t.Fatalf("empty actions: %+v", acts)
-	}
-	_ = models.GateField{}
 }

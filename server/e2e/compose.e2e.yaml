@@ -6,7 +6,6 @@ services:
       - e2e-gateway:/data
   grasp:
     environment:
-      GRASP_SESSION_RUNS: ${GRASP_SESSION_RUNS:-}
     volumes:
       - e2e-db:/data
       - e2e-app-data:/app/data

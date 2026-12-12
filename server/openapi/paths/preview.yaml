@@ -94,123 +94,6 @@
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
       '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
-/runs/{id}/nodes/{nodeId}/live-sessions:
-  parameters:
-    - {name: id, in: path, required: true, schema: {type: string}}
-    - {name: nodeId, in: path, required: true, schema: {type: string}}
-  get:
-    operationId: listRunNodeLiveSessions
-    tags: [preview]
-    summary: Read Live support and sessions for a node
-    description: Includes completed sessions. Returns up to 50 sessions, most recent first.
-    security: [{WorkspaceSession: []}]
-    responses:
-      '200':
-        description: Whether Live is enabled and its current sessions.
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [enabled, sessions]
-              properties:
-                enabled: {type: boolean}
-                sessions:
-                  type: array
-                  items:
-                    allOf:
-                      - {$ref: '#/components/schemas/PreviewLiveSession'}
-                      - type: object
-                        required: [runId, nodeId]
-                        properties:
-                          runId: {type: string}
-                          nodeId: {type: string}
-                          mountAutoReported: {type: boolean}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-/public/approvals/live-sessions:
-  servers: [{url: /}]
-  get:
-    operationId: listPublicLiveSessions
-    tags: [preview]
-    summary: Read Live sessions with a public review credential
-    security: [{ReviewShareToken: []}, {}]
-    responses:
-      '200':
-        description: The share status and, for an active review, sanitized sessions newest first.
-        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {$ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [status]
-              properties:
-                status: {type: string, enum: [active, invalid, used, revoked, expired]}
-                enabled: {type: boolean}
-                sessions:
-                  type: array
-                  items: {$ref: '#/components/schemas/PreviewLiveSession'}
-      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
-      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
-  options:
-    operationId: preflightPublicLiveSessions
-    tags: [preview]
-    summary: Preflight for public Live sessions
-    responses:
-      '204': {$ref: '#/components/responses/SharePublicPreflight'}
-/public/approvals/live-discard-all:
-  servers: [{url: /}]
-  post:
-    operationId: discardPublicLiveSessions
-    tags: [preview]
-    summary: Queue discard requests for the review's open Live sessions
-    description: A same-origin request and an active credential with Live permission are required.
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              token: {type: string}
-    responses:
-      '200':
-        description: The number of discard requests queued, or a share or review status when the action cannot proceed.
-        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {$ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-        content:
-          application/json:
-            schema:
-              allOf:
-                - {$ref: '#/components/schemas/SharePublicAction'}
-                - type: object
-                  properties:
-                    discarding: {type: integer, minimum: 0}
-      '400': {$ref: '#/components/responses/PreviewLiveActionError'}
-      '403': {$ref: '#/components/responses/PreviewLiveActionError'}
-      '409': {$ref: '#/components/responses/PreviewLiveActionError'}
-      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
-      '500': {$ref: '#/components/responses/PreviewLiveActionError'}
-      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
-  options:
-    operationId: preflightPublicLiveDiscardAll
-    tags: [preview]
-    summary: Preflight for public Live discard requests
-    responses:
-      '204': {$ref: '#/components/responses/SharePublicPreflight'}
-/live-overlay.js:
-  servers: [{url: /}]
-  get:
-    operationId: getLiveOverlayScript
-    tags: [preview]
-    summary: Read the preview's Live overlay JavaScript
-    responses:
-      '200':
-        description: Browser script for the live preview overlay.
-        headers:
-          Cache-Control: {schema: {type: string, enum: ['public, max-age=300']}}
-          Access-Control-Allow-Origin: {schema: {type: string, enum: ['*']}}
-          Cross-Origin-Resource-Policy: {schema: {type: string, enum: [cross-origin]}}
-        content:
-          application/javascript:
-            schema: {type: string}
 /preview/{runId}/{nodeId}/{port}/{path}:
   servers: [{url: /}]
   parameters:
@@ -379,61 +262,11 @@
           $ref: '#/components/responses/PreviewMountedBadGateway'
         '503':
           $ref: '#/components/responses/PreviewMountedUnavailable'
-/embed-api/drawer/live-sessions:
+/preview-pick.js:
   servers: [{url: /}]
   get:
-    operationId: listDrawerLiveSessions
+    operationId: getPreviewPickScript
     tags: [preview]
-    summary: Read Live sessions in the signed-in drawer
-    description: Requires a drawer credential from the workflow preview ticket exchange.
-    security: [{DrawerCredential: []}]
+    summary: Read the cooperative script for preview page picking
     responses:
-      '200':
-        description: The drawer credential status and, for an active review, sanitized sessions newest first.
-        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {$ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [status]
-              properties:
-                status: {type: string, enum: [active, invalid, used, revoked, expired]}
-                enabled: {type: boolean}
-                sessions:
-                  type: array
-                  items: {$ref: '#/components/schemas/PreviewLiveSession'}
-      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
-      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
-/embed-api/drawer/live-discard-all:
-  servers: [{url: /}]
-  post:
-    operationId: discardDrawerLiveSessions
-    tags: [preview]
-    summary: Queue discard requests for the drawer’s open Live sessions
-    description: The JSON token is the signed-in drawer credential. A same-origin request and Live permission are required.
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              token: {type: string}
-    responses:
-      '200':
-        description: The number of discard requests queued, or a share or review status when the action cannot proceed.
-        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Pragma: {$ref: '#/components/headers/ShareNoCache'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'}, X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, X-Frame-Options: {$ref: '#/components/headers/ShareDenyFrames'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-        content:
-          application/json:
-            schema:
-              allOf:
-                - {$ref: '#/components/schemas/SharePublicAction'}
-                - type: object
-                  properties:
-                    discarding: {type: integer, minimum: 0}
-      '400': {$ref: '#/components/responses/PreviewLiveActionError'}
-      '403': {$ref: '#/components/responses/PreviewLiveActionError'}
-      '409': {$ref: '#/components/responses/PreviewLiveActionError'}
-      '429': {$ref: '#/components/responses/SharePublicRateLimited'}
-      '500': {$ref: '#/components/responses/PreviewLiveActionError'}
-      '503': {$ref: '#/components/responses/SharePublicUnavailable'}
+      '200': {$ref: '#/components/responses/PageBridgeScript'}

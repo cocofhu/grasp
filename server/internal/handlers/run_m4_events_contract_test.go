@@ -29,12 +29,6 @@ func TestM4RunEventReadContracts(t *testing.T) {
 	)
 	contract := newM4HTTPContract(t, hn)
 	const run = "/api/runs/m4-reads"
-	contract.request("chain_full", http.MethodGet, run+"/conversation-chain", nil, http.StatusOK)
-	contract.request("chain_first_visit", http.MethodGet, run+"/conversation-chain?until=input&iteration=1", nil, http.StatusOK)
-	contract.request("chain_iteration_requires_until", http.MethodGet, run+"/conversation-chain?iteration=1", nil, http.StatusBadRequest)
-	contract.request("chain_bad_iteration", http.MethodGet, run+"/conversation-chain?until=input&iteration=bad", nil, http.StatusBadRequest)
-	contract.request("chain_unknown_visit", http.MethodGet, run+"/conversation-chain?until=missing", nil, http.StatusBadRequest)
-	contract.request("chain_missing_run", http.MethodGet, "/api/runs/missing/conversation-chain?iteration=bad", nil, http.StatusNotFound)
 	contract.request("transcript", http.MethodGet, run+"/llm-transcript", nil, http.StatusOK)
 	contract.request("transcript_missing", http.MethodGet, "/api/runs/missing/llm-transcript", nil, http.StatusNotFound)
 	contract.request("variables_unknown_run", http.MethodGet, "/api/runs/missing/variables", nil, http.StatusOK)

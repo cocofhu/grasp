@@ -105,7 +105,7 @@ func targetEdge(graph models.Graph, nodeID string, kind models.EdgeKind, outlet 
 
 func resetVisit(flow *models.RunSessionFlow, nodeID string) {
 	flow.VisitID, flow.NodeID = 0, nodeID
-	flow.AgentReady, flow.ReviewReady = false, false
+	flow.AgentReady = false
 	flow.Turns, flow.Products = nil, nil
 	flow.Nudges, flow.Retries = 0, 0
 }

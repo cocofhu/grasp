@@ -277,7 +277,7 @@ type idleSweeper interface {
 }
 
 type startupReconciler interface {
-	ReconcileOnStartup(context.Context, map[string]bool)
+	ReconcileOnStartup(context.Context)
 	Drop(context.Context, *sandboxrecord.Resident)
 }
 
@@ -297,8 +297,8 @@ func (s *Service) sweepRows(ctx context.Context, rows []sandboxrecord.Resident) 
 	s.idleSweep.SweepRows(ctx, rows)
 }
 
-func (s *Service) ReconcileOnStartup(ctx context.Context, adopted map[string]bool) {
-	s.startup.ReconcileOnStartup(ctx, adopted)
+func (s *Service) ReconcileOnStartup(ctx context.Context, _ map[string]bool) {
+	s.startup.ReconcileOnStartup(ctx)
 }
 
 func (s *Service) destroyLocalSandbox(ctx context.Context, row *sandboxrecord.Resident) {
@@ -308,10 +308,8 @@ func (s *Service) destroyLocalSandbox(ctx context.Context, row *sandboxrecord.Re
 func (s *Service) isBusyRow(row *sandboxrecord.Resident) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ls := s.live[row.ID]; ls != nil && (ls.busy || ls.switching) {
-		return true
-	}
-	return row.Purpose == models.SandboxPurposeRun && (s.runActive[row.Name] || s.runTasks[row.Name] > 0)
+	ls := s.live[row.ID]
+	return ls != nil && (ls.busy || ls.switching)
 }
 
 func (s *Service) teardownLive(id uint) {

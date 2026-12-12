@@ -3,11 +3,8 @@ package handlers_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
-
-	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -99,47 +96,6 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	contract.request("issue_create_no_service", http.MethodPost, issues, map[string]string{"body": "note"}, http.StatusServiceUnavailable)
 	contract.request("issue_delete_no_service", http.MethodDelete, issues+"/gone", nil, http.StatusServiceUnavailable)
 	contract.assertGolden("preview_m4_registry_issues_contract.json")
-}
-
-func TestM4PreviewLiveRead(t *testing.T) {
-	hn := newHarness(t)
-	seedInboxReview(t, hn, "m4-preview-live", "review", true)
-	stamp := time.Date(2025, time.January, 2, 12, 0, 0, 0, time.UTC)
-	seedM4HTTPRows(t, hn, &previewtest.LiveSession{
-		ID: "m4-live-older", RunID: "m4-preview-live", NodeID: "review", Owner: "fixture-owner",
-		Mode: "replace", Prompt: "first", State: models.LiveStateReady, CreatedAt: stamp, UpdatedAt: stamp,
-	}, &previewtest.LiveSession{
-		ID: "m4-live-newer", RunID: "m4-preview-live", NodeID: "review", Owner: "fixture-owner",
-		Mode: "replace", Prompt: "second", State: models.LiveStateDiscarded, CreatedAt: stamp.Add(time.Minute), UpdatedAt: stamp.Add(time.Minute),
-	})
-	contract := newM4HTTPContract(t, hn)
-	const node = "/api/runs/m4-preview-live/nodes/review"
-	const list = "/public/approvals/live-sessions"
-	const discard = "/public/approvals/live-discard-all"
-	contract.request("private_live_all", http.MethodGet, node+"/live-sessions", nil, http.StatusOK)
-	contract.request("private_live_missing", http.MethodGet, "/api/runs/unknown/nodes/review/live-sessions", nil, http.StatusOK)
-	tokenFor := func(permission string) string {
-		t.Helper()
-		resp := hn.do(http.MethodPost, node+"/share-link", map[string]string{"permissionPreset": permission, "ttlTier": "24h"})
-		if resp.Code != http.StatusOK {
-			t.Fatalf("create share %q = %d: %s", permission, resp.Code, resp.Body.String())
-		}
-		share := parseJSON(t, resp)
-		addr, _ := share["url"].(string)
-		_, token, ok := strings.Cut(addr, "#t=")
-		if !ok || token == "" {
-			t.Fatalf("share response omitted the credential")
-		}
-		return token
-	}
-	token := tokenFor("full")
-	contract.record("public_live_invalid", hn.doPublic(http.MethodGet, list, nil, map[string]string{headerShareToken: "invalid"}), http.StatusOK)
-	contract.record("public_live_full", hn.doPublic(http.MethodGet, list, nil, map[string]string{headerShareToken: token}), http.StatusOK)
-	contract.record("public_live_csrf", hn.doPublic(http.MethodPost, discard, map[string]string{"token": token}, nil), http.StatusForbidden)
-	headers := map[string]string{headerShareRequest: "1", "Origin": "http://" + publicHost}
-	contract.record("public_live_bad_body", hn.doPublic(http.MethodPost, discard, "invalid object", headers), http.StatusBadRequest)
-	contract.record("public_live_discard_disabled_with_existing", hn.doPublic(http.MethodPost, discard, map[string]string{"token": token}, headers), http.StatusBadRequest)
-	contract.assertGolden("preview_m4_live_read_contract.json")
 }
 
 func TestM4PreviewProxyMethods(t *testing.T) {

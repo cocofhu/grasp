@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/repository"
+
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 
 	"github.com/google/uuid"
@@ -182,7 +185,7 @@ type RepoSpec struct {
 
 // EnvRepoAuthors carries per-repository commit authors to startup.sh as a JSON
 // array of {"name","userName","userEmail"} keyed by clone directory.
-const EnvRepoAuthors = "GIT_REPO_AUTHORS"
+const EnvRepoAuthors = envauth.EnvRepoAuthors
 
 type repoAuthor struct {
 	Name      string `json:"name"`
@@ -234,17 +237,7 @@ func ApplyRepoEnv(env map[string]string, repos []RepoSpec) {
 
 // RepoNameFromURL derives a workspace subdir name from a clone URL: the last
 // path segment without a trailing ".git". Empty when it can't be derived.
-func RepoNameFromURL(raw string) string {
-	raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), "/"))
-	if raw == "" {
-		return ""
-	}
-	seg := raw
-	if i := strings.LastIndexAny(seg, "/:"); i >= 0 {
-		seg = seg[i+1:]
-	}
-	return strings.TrimSpace(strings.TrimSuffix(seg, ".git"))
-}
+func RepoNameFromURL(raw string) string { return repository.RepoNameFromURL(raw) }
 
 // EncodeRepos serializes repos into the GIT_REPOS env var consumed by the
 // sandbox startup script: comma-separated "name|url|branch" entries.

@@ -1,7 +1,7 @@
 {
   "layer": "domain",
   "context": "产物、预览与工具",
-  "summary": "应用预览、问题与实时会话",
+  "summary": "应用预览、取点标注与问题反馈",
   "paths": [
     "internal/preview",
     "internal/preview/api",
@@ -10,15 +10,10 @@
     "internal/preview/schema"
   ],
   "routes": [
-    "/api/runs/:id/nodes/:nodeId/live-sessions",
     "/api/runs/:id/nodes/:nodeId/preview",
     "/api/runs/:id/nodes/:nodeId/preview-issues",
-    "/live-overlay.js",
     "/preview/:runId/:nodeId/:port",
-    "/public/approvals/live-discard-all",
-    "/public/approvals/live-sessions",
-    "/embed-api/drawer/live-discard-all",
-    "/embed-api/drawer/live-sessions"
+    "/preview-pick.js"
   ],
   "tables": [
     "LiveSession",

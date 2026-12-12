@@ -132,9 +132,9 @@ func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, 
 			return
 		}
 	}
-	if err := h.Eng.ReactReplyLiveCtxWithIDAs(sessionTurnOwner(c), access.Run.ID, access.Run.SessionFlow.NodeID,
-		key, body.Text, body.Images, body.Annotations, nil, refs...); err != nil {
-		writeReactReplyError(c, err)
+	if err := h.Eng.Reply(access.Run.ID, access.Run.SessionFlow.NodeID,
+		key, body.Text, body.Images, body.Annotations, refs, false, false); err != nil {
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"waiting": 0})

@@ -5,9 +5,6 @@
   "paths": [
     "internal/chatsession"
   ],
-  "routes": [
-    "/api/runs/:id/nodes/:nodeId/queue"
-  ],
   "tables": [
     "ChatPendingTurn",
     "WorkflowTurn"

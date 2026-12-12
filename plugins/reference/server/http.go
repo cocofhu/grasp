@@ -19,8 +19,6 @@ var searchRoutes = []string{
 	"/api/workflows/:id/references/search",
 	"/api/runs/:id/nodes/:nodeId/references/search",
 	"/embed-api/solo/:runId/references/search",
-	"/embed-api/runs/:id/nodes/:nodeId/references/search",
-	"/public/approvals/app/references/search",
 }
 
 // handleSearch claims the @ picker endpoints. One lane per request, so a slow

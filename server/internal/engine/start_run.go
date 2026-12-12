@@ -9,8 +9,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/runtime"
-
 	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -49,10 +47,8 @@ func (e *Engine) StartRunWithTitle(workflowID string, inputs map[string]any, tri
 	return e.StartRunWithFirstMessage(workflowID, inputs, trigger, priorityLabel, tags, env, title, nil, LaunchChoice{})
 }
 
-// StartRunWithFirstMessage is StartRunWithTitle plus the launcher's opening
-// message (text + attachments). The engine delivers it into the first approve
-// node's sandbox as soon as that node parks, so the caller can navigate away
-// immediately instead of polling for the pause and sending the message itself.
+// StartRunWithFirstMessage persists the opening message with its attachments.
+// The first clarification visit delivers it with a stable request ID.
 func (e *Engine) StartRunWithFirstMessage(workflowID string, inputs map[string]any, trigger, priorityLabel string, tags []string, env []models.EnvEntry, title string, firstMessage *models.CompositeText, launch LaunchChoice) (*models.Run, error) {
 	if e.IsHalted() {
 		return nil, errServerHalting
@@ -155,7 +151,7 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 		priority = models.PriorityNormal
 	}
 
-	sandboxEnv, err := runtime.ValidateRunSandboxEnv(env)
+	sandboxEnv, err := ValidateRunSandboxEnv(env)
 	if err != nil {
 		return nil, err
 	}
@@ -217,17 +213,21 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 	}
 
 	run.McpToken = mcp.NewToken()
-	e.chooseSessionExecution(&run, launch.Owner)
+	start := graph.StartNode()
+	if start == nil {
+		return nil, prompts.NewError(prompts.RunNoStartNode, nil)
+	}
+	owner := launch.Owner
+	if owner == "" {
+		owner = unattributedWorkflowOwner
+	}
+	run.ExecutionVersion = models.RunExecutionSession
+	run.SessionFlow = &models.RunSessionFlow{Owner: owner, NodeID: start.ID}
 
 	if err := e.createQueuedRun(context.Background(), &run, seeded, def.ID, time.Now()); err != nil {
 		return nil, err
 	}
 
-	start := graph.StartNode()
-	if start == nil {
-		e.failRun(runID, prompts.RunNoStartNode, nil)
-		return &run, fmt.Errorf("workflow has no nodes")
-	}
 	log.Info().Str("run_id", runID).Str("node_id", start.ID).Int("priority", priority).Msg("run queued")
 
 	e.signalDispatch()
@@ -489,49 +489,6 @@ func (e *Engine) snapshotCaps(g *models.Graph) error {
 		n.Language = string(lang.Resolve(g.Language, agent.Language))
 	}
 	return nil
-}
-
-// refreshReviewFlag re-reads the post-run review switch from the node's Agent
-// on every fresh visit, so continued / resumed / looped-back runs follow the
-// Agent's current setting. Only Review is refreshed: tools, reads and writes
-// stay frozen to the run-start snapshot. The change is persisted on run.Graph
-// because reply routing, the inbox and live sync reload the graph from the DB.
-func (e *Engine) refreshReviewFlag(c *execCtx, node *models.Node) {
-	if e.skills == nil || node == nil || node.Type != models.NodeTypeAgent || node.Caps == nil {
-		return
-	}
-	agent, ok := e.skills.Get(models.AgentProfile(node.Config))
-	if !ok || agent.Capabilities == nil {
-		return
-	}
-	want := agent.Capabilities.Review && !node.Caps.Clarify()
-	if node.Caps.Review == want {
-		return
-	}
-	log.Info().Str("run_id", c.run.ID).Str("node_id", node.ID).
-		Bool("old", node.Caps.Review).Bool("new", want).Msg("review flag refreshed from agent")
-	clone := *node.Caps
-	clone.Review = want
-	node.Caps = &clone
-	e.persistNodeReviewFlag(c.run.ID, node.ID, want)
-}
-
-// persistNodeReviewFlag writes only this node's Review flag into the stored
-// graph. It deliberately re-reads the persisted graph instead of saving
-// c.graph: the in-memory graph may hold takeover overlays (Review=true
-// clones from applyTakeoverCaps) that must never reach the DB.
-func (e *Engine) persistNodeReviewFlag(runID, nodeID string, want bool) {
-	var run models.Run
-	if err := e.db.Select("id", "graph").First(&run, "id = ?", runID).Error; err != nil {
-		return
-	}
-	n := run.Graph.FindNode(nodeID)
-	if n == nil || n.Caps == nil || n.Caps.Review == want {
-		return
-	}
-	n.Caps.Review = want
-	logDB(e.db.Model(&models.Run{}).Where("id = ?", runID).Select("graph").
-		Updates(&models.Run{Graph: run.Graph}), runID, "refresh review flag")
 }
 
 func errNodeAgentMissing(node, agent string) error {

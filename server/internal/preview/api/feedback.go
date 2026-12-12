@@ -39,9 +39,3 @@ type Feedback interface {
 	ListByRunNode(runID, nodeID string) []Issue
 	Delete(runID, nodeID, id string) error
 }
-
-// GateFeedback reads unresolved reports and records their review outcome.
-type GateFeedback interface {
-	OpenByRunNode(runID, nodeID string) ([]Issue, error)
-	MarkResolvedByNode(runID, nodeID string) error
-}

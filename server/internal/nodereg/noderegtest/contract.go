@@ -2,7 +2,6 @@ package noderegtest
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -19,12 +18,9 @@ type contract struct {
 }
 
 var contracts = map[api.Name]contract{
-	models.NodeTypeInput:     {api.ExecInput, input},
-	models.NodeTypeOutput:    {api.ExecOutput, output},
-	models.NodeTypeSetVar:    {api.ExecSetVar, setVar},
-	models.NodeTypeBranch:    {api.ExecBranch, branch},
-	models.NodeTypeAgent:     {api.ExecAgent, agent},
-	models.NodeTypeHumanGate: {api.ExecHumanGate, humanGate},
+	models.NodeTypeInput:  {api.ExecInput, input},
+	models.NodeTypeOutput: {api.ExecOutput, output},
+	models.NodeTypeAgent:  {api.ExecAgent, agent},
 }
 
 // RunContractTests exercises the existing execution behavior of each node type.
@@ -87,137 +83,15 @@ func output(t *testing.T, provider api.Provider) {
 	}
 }
 
-func setVar(t *testing.T, provider api.Provider) {
-	var calls []string
-	vars := map[string]any{"seed": 6}
-	result := run(t, provider, api.Visit{
-		Vars: vars,
-		Config: map[string]any{"assignments": []any{
-			"malformed assignment",
-			map[string]any{"var": "", "expr": "ignored"},
-			map[string]any{"var": "first", "expr": "seed"},
-			map[string]any{"var": "second", "expr": "first"},
-			map[string]any{"var": "fallback", "expr": "invalid expression"},
-		}},
-		Evaluate: func(_ context.Context, expr string) (any, error) {
-			calls = append(calls, "eval/"+expr)
-			if value, ok := vars[expr].(int); ok {
-				return value + 1, nil
-			}
-			return nil, errors.New("invalid expression")
-		},
-		Assign: func(_ context.Context, name string, value any) {
-			calls = append(calls, "assign/"+name)
-			vars[name] = value
-		},
-	})
-	wantCalls := []string{"eval/seed", "assign/first", "eval/first", "assign/second", "eval/invalid expression", "assign/fallback"}
-	if !slices.Equal(calls, wantCalls) {
-		t.Fatalf("variable operations = %v, want %v", calls, wantCalls)
-	}
-	want := map[string]any{"vars": map[string]any{"seed": 6, "first": 7, "second": 8, "fallback": "invalid expression"}}
-	if result.Paused || !reflect.DeepEqual(result.Outputs, want) {
-		t.Fatalf("variable result = %#v, want %#v", result, want)
-	}
-}
-
-func branch(t *testing.T, provider api.Provider) {
-	const matchingGuard = "pass"
-	var calls []string
-	result := run(t, provider, api.Visit{
-		Config: map[string]any{"cases": []any{
-			"skip",
-			map[string]any{"id": " ", "when": matchingGuard},
-			map[string]any{"id": "no", "when": "fail"},
-			map[string]any{"id": " hit ", "when": matchingGuard},
-			map[string]any{"id": "later", "when": matchingGuard},
-		}},
-		Guards: func(context.Context) func(string) bool {
-			calls = append(calls, "context")
-			return func(expr string) bool {
-				calls = append(calls, expr)
-				return expr == matchingGuard
-			}
-		},
-	})
-	if want := []string{"context", "fail", "pass"}; !slices.Equal(calls, want) {
-		t.Fatalf("branch checks = %v, want %v", calls, want)
-	}
-	want := api.Result{Markdown: "Matched branch #4 (hit)", Outputs: map[string]any{"matched": "hit"}, Outlet: "hit"}
-	if !reflect.DeepEqual(result, want) {
-		t.Fatalf("branch result = %#v, want %#v", result, want)
-	}
-}
-
-func humanGate(t *testing.T, provider api.Provider) {
-	for _, tc := range []struct {
-		name     string
-		resolved bool
-		err      error
-		created  int
-		paused   bool
-	}{
-		{name: "resolved", resolved: true},
-		{name: "waiting", paused: true},
-		{name: "lookup failed", err: errors.New("row unavailable"), created: 1, paused: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			reads, creates := 0, 0
-			result := run(t, provider, api.Visit{Gate: api.GateVisit{
-				Lookup: func(context.Context) (bool, error) {
-					reads++
-					return tc.resolved, tc.err
-				},
-				Create: func(context.Context) { creates++ },
-			}})
-			if reads != 1 || creates != tc.created || result.Paused != tc.paused {
-				t.Fatalf("gate result = %#v, reads %d, creates %d", result, reads, creates)
-			}
-			if tc.resolved && result.Outputs["resolved"] != true {
-				t.Fatalf("missing resolved output: %#v", result)
-			}
-		})
-	}
-}
-
 func agent(t *testing.T, provider api.Provider) {
-	for _, tc := range []struct {
-		name                           string
-		caps, clarify, pending, review bool
-		passed                         bool
-		want                           []string
-	}{
-		{name: "missing caps", want: []string{"caps", "missing"}},
-		{name: "clarify", caps: true, clarify: true, want: []string{"caps", "clarify", "open"}},
-		{name: "already complete", caps: true, want: []string{"caps", "clarify", "run"}},
-		{name: "no review", caps: true, pending: true, want: []string{"caps", "clarify", "run", "reviews"}},
-		{name: "cannot enter review", caps: true, pending: true, review: true, want: []string{"caps", "clarify", "run", "reviews", "judge"}},
-		{name: "enter review", caps: true, pending: true, review: true, passed: true, want: []string{"caps", "clarify", "run", "reviews", "judge", "enter"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var calls []string
-			mark := func(name string) func(context.Context) {
-				return func(context.Context) { calls = append(calls, name) }
-			}
-			check := func(name string, value bool) func(context.Context) bool {
-				return func(ctx context.Context) bool {
-					mark(name)(ctx)
-					return value
-				}
-			}
-			provider.Execute(context.Background(), api.Visit{Agent: api.AgentVisit{
-				HasCapabilities: check("caps", tc.caps),
-				Missing:         mark("missing"),
-				IsClarify:       check("clarify", tc.clarify),
-				OpenClarify:     mark("open"),
-				RunAutomatic:    check("run", tc.pending),
-				ReviewEnabled:   check("reviews", tc.review),
-				JudgeForReview:  check("judge", tc.passed),
-				EnterReview:     mark("enter"),
-			}})
-			if !slices.Equal(calls, tc.want) {
-				t.Fatalf("Agent operations = %v, want %v", calls, tc.want)
-			}
-		})
+	calls := 0
+	provider.Execute(t.Context(), api.Visit{Agent: func(ctx context.Context) {
+		if ctx != t.Context() {
+			t.Fatal("missing visit context")
+		}
+		calls++
+	}})
+	if calls != 1 {
+		t.Fatalf("session visits = %d, want 1", calls)
 	}
 }

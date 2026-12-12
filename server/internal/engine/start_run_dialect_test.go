@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/config"
@@ -12,10 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/preview"
-	"github.com/cocofhu/grasp/internal/preview/previewtest"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 	"gorm.io/gorm"
@@ -93,8 +92,9 @@ func openDialectEngine(t *testing.T, driver config.DatabaseDriver, dsn func(*tes
 	}
 	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
-	eng := New(db, &fakeProvider{host: host}, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db),
-		project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng := New(db, host, arts, 5, modelconfig.NewSelection(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db))
+	eng.SessionRecords = runmodule.NewSessionExecution(db)
+	eng.Sessions = newSessionExecutionFixture()
 	eng.SetBlobStore(blob.NewMemory())
 	t.Cleanup(func() {
 		eng.Close()

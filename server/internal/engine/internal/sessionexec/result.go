@@ -159,10 +159,6 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 		visit.Outputs = j.outputs
 		visit.Error = ""
 		flow.Handoff = j.handoff
-		if turn.Kind == models.RunSessionTurnAutomatic && node.Caps.ReviewEnabled() {
-			flow.ReviewReady = true
-			return
-		}
 		advance(run, visit, node, passOutlet, "", false)
 		return
 	}

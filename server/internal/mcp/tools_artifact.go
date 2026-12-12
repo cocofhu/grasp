@@ -22,7 +22,7 @@ func (h *Host) toolUploadImageArtifact(runID, token string, args map[string]any)
 	return fmt.Sprintf("ok: uploaded image artifact %q (id=%s)", aname, id), false
 }
 
-// toolWriteArtifact writes a text artifact. A review Agent in review rewrites an existing artifact under its owner node.
+// toolWriteArtifact writes a text artifact.
 func (h *Host) toolWriteArtifact(runID, token string, args map[string]any) (string, bool) {
 	aname := asString(args["name"])
 	content := asString(args["content"])
@@ -34,11 +34,6 @@ func (h *Host) toolWriteArtifact(runID, token string, args map[string]any) (stri
 		return h.text(runID, prompts.McpPreflightWriteForbidden, nil), true
 	}
 	writer := h.ActiveNode(runID)
-	if h.reviewAgentInReview(runID) {
-		if owner := h.artifactWriterNode(runID, token, aname); owner != "" {
-			writer = owner
-		}
-	}
 	id, err := h.WriteArtifact(runID, token, writer, aname, content, kind)
 	if err != nil {
 		return "write_artifact failed: " + h.message(runID, err), true

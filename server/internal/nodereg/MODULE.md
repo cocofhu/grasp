@@ -26,7 +26,7 @@ The [node type seam](api/SEAM.md) describes node metadata, providers, and regist
 
 ## Invariants
 
-Registered node types keep their existing keys and provider coverage.
+The registry exposes only input, Agent and output. An Agent visit delegates to the workflow session port.
 
 ## In-process state
 

@@ -1,34 +1,33 @@
 package expression
 
-// guardFunction identifies callable functions in a workflow guard expression.
+// templateFunction identifies callable functions in a workflow template expression.
 //
 //grasp:enum
-type guardFunction string
+type templateFunction string
 
 const (
-	guardFunctionExists   guardFunction = "exists"
-	guardFunctionArtifact guardFunction = "artifact"
-	guardFunctionJSON     guardFunction = "json"
+	templateFunctionExists   templateFunction = "exists"
+	templateFunctionArtifact templateFunction = "artifact"
+	templateFunctionJSON     templateFunction = "json"
 )
 
-// Keyword identifies a boolean or default in the workflow guard grammar.
+// Keyword identifies a boolean in the workflow template grammar.
 //
 //grasp:enum
 type Keyword string
 
 const (
-	KeywordTrue    Keyword = "true"
-	KeywordFalse   Keyword = "false"
-	KeywordDefault Keyword = "default"
+	KeywordTrue  Keyword = "true"
+	KeywordFalse Keyword = "false"
 )
 
-// guardReferencePart identifies reserved path components in a guard reference.
+// referencePart identifies reserved path components in a template reference.
 //
 //grasp:enum
-type guardReferencePart string
+type referencePart string
 
 const (
-	guardReferencePartVars    guardReferencePart = "vars"
-	guardReferencePartNodes   guardReferencePart = "nodes"
-	guardReferencePartOutputs guardReferencePart = "outputs"
+	referencePartVars    referencePart = "vars"
+	referencePartNodes   referencePart = "nodes"
+	referencePartOutputs referencePart = "outputs"
 )

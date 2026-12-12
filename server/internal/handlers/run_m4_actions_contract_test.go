@@ -25,19 +25,13 @@ func TestM4RunLaunchAndActions(t *testing.T) {
 	stamp := time.Date(2025, time.January, 2, 12, 0, 0, 0, time.UTC)
 	graph := models.Graph{Nodes: []models.Node{
 		{ID: "input", Type: models.NodeTypeInput},
-		{ID: "approve", Type: models.NodeTypeHumanGate, Config: map[string]any{
-			"actions": []any{map[string]any{"id": "approve", "label": "Approve"}},
-		}},
+		{ID: "clarify", Type: models.NodeTypeAgent, Caps: testClarifyCaps},
 	}}
 	seedM4HTTPRows(t, hn,
-		&models.Run{ID: "terminal", Status: models.RunStatusCompleted, Graph: graph, StartedAt: stamp},
-		&models.Run{ID: "waiting", Status: models.RunStatusWaitingHuman, Graph: graph, StartedAt: stamp},
-		&models.Run{ID: "priority", Status: models.RunStatusWaitingHuman, Graph: graph, StartedAt: stamp},
-		&models.Run{ID: "cancel", Status: models.RunStatusWaitingHuman, Graph: graph, StartedAt: stamp},
-		&models.Run{ID: "failed", Status: models.RunStatusFailed, Graph: graph, StartedAt: stamp},
-		&models.StateRun{RunID: "waiting", NodeID: "input", Iteration: 1, Status: models.NodeRunStatusCompleted},
-		&models.Gate{RunID: "waiting", NodeID: "approve", Iteration: 1, RequestedAt: stamp,
-			Actions: []models.GateAction{{ID: "approve", Label: "Approve"}}},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "terminal", Status: models.RunStatusCompleted, Graph: graph, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "priority", Status: models.RunStatusWaitingHuman, Graph: graph, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "cancel", Status: models.RunStatusWaitingHuman, Graph: graph, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "failed", Status: models.RunStatusFailed, Graph: graph, StartedAt: stamp},
 	)
 	contract := newM4HTTPContract(t, hn)
 	const launch = "/api/workflows/m4-run-workflow/runs"
@@ -79,9 +73,5 @@ func TestM4RunLaunchAndActions(t *testing.T) {
 	contract.request("resume_missing", http.MethodPost, "/api/runs/missing/resume", nil, http.StatusNotFound)
 	contract.request("resume_no_history", http.MethodPost, "/api/runs/failed/resume", nil, http.StatusConflict)
 	contract.request("resume_at_node", http.MethodPost, "/api/runs/failed/resume", map[string]string{"nodeId": "input"}, http.StatusOK)
-	const gate = "/api/runs/waiting/nodes/approve/decision"
-	contract.request("decision_bad_json", http.MethodPost, gate, "invalid object", http.StatusBadRequest)
-	contract.request("decision_unknown_action", http.MethodPost, gate, map[string]string{"action": "unknown"}, http.StatusBadRequest)
-	contract.request("decision_approve", http.MethodPost, gate, map[string]any{"action": "approve", "form": map[string]string{}}, http.StatusOK)
 	contract.assertGolden("run_m4_actions_contract.json")
 }

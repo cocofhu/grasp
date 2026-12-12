@@ -52,7 +52,6 @@ type stack struct {
 	env      []string
 	artifact string
 	client   *http.Client
-	purpose  string
 }
 
 func TestRestartReattach(t *testing.T) {
@@ -67,23 +66,17 @@ func TestRestartReattach(t *testing.T) {
 	t.Run("session_default", func(t *testing.T) {
 		testRestartReattach(t, fixtureURL, apiKey, false)
 	})
-	t.Run("legacy_opt_out", func(t *testing.T) {
+	t.Run("session_default_retries", func(t *testing.T) {
 		testRestartReattach(t, fixtureURL, apiKey, true)
 	})
 }
 
-func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
+func testRestartReattach(t *testing.T, fixtureURL, apiKey string, defaultRetries bool) {
 	t.Helper()
 	s := newStack(t)
 	s.artifact = filepath.Join(s.artifact, strings.ReplaceAll(t.Name(), "/", "-"))
 	if err := os.MkdirAll(s.artifact, 0o755); err != nil {
 		t.Fatal(err)
-	}
-	s.purpose = "solo"
-	s.env = append(s.env, "GRASP_SESSION_RUNS=")
-	if legacy {
-		s.purpose = "run"
-		s.env = append(s.env, "GRASP_SESSION_RUNS=false")
 	}
 	s.up()
 
@@ -99,7 +92,7 @@ func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
 	wfID := s.createWorkflow(fixtureURL != "")
 	// A single resident keeps the second run queued across the restart.
 	settings := map[string]any{"max_sandboxes": 1}
-	if !legacy {
+	if !defaultRetries {
 		// Capacity is independent of the Agent's transport retry budget.
 		settings["node_auto_retry_max"] = 0
 	}
@@ -143,9 +136,6 @@ func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
 	if a.Status != "completed" {
 		t.Fatalf("run A finished %q, want completed", a.Status)
 	}
-	if legacy && !a.hasTrace("work", "reattach", sbName) {
-		t.Errorf("run A trace has no reattach of %s: %s", sbName, a.traceSummary())
-	}
 	if n := len(a.NodeExecutions["work"]); n != 1 {
 		t.Errorf("work node ran %d times, want one continued visit", n)
 	}
@@ -162,22 +152,18 @@ func testRestartReattach(t *testing.T, fixtureURL, apiKey string, legacy bool) {
 
 	// A has released its execution slot, but its resident still counts against
 	// the sandbox limit. Wait for B to reach that limit before allowing it in.
-	if !legacy {
-		s.waitForCapacityQueue(runB)
-	}
+	s.waitForCapacityQueue(runB)
 	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 2}, nil)
 	secondSandbox := s.waitSandboxRunning(runB, 6*time.Minute)
 	b := s.run(runB)
 	if b.Status != "running" {
 		t.Fatalf("run B status = %q after A finished, want running", b.Status)
 	}
-	if !legacy {
-		if got := s.runSandboxes(runB); len(got) != 1 || got[0] != secondSandbox || secondSandbox == sbName {
-			t.Fatalf("run B sandboxes = %v, want only %s for B", got, secondSandbox)
-		}
-		if n := len(b.NodeExecutions["work"]); n != 1 {
-			t.Fatalf("run B entered the work node %d times, want one", n)
-		}
+	if got := s.runSandboxes(runB); len(got) != 1 || got[0] != secondSandbox || secondSandbox == sbName {
+		t.Fatalf("run B sandboxes = %v, want only %s for B", got, secondSandbox)
+	}
+	if n := len(b.NodeExecutions["work"]); n != 1 {
+		t.Fatalf("run B entered the work node %d times, want one", n)
 	}
 	s.mustDo(http.MethodPost, "/api/runs/"+runB+"/cancel", nil, nil)
 }
@@ -472,8 +458,6 @@ func (s *stack) onboard(model restartModel) {
 		},
 	}
 	s.mustDo(http.MethodPost, "/api/workspace/bootstrap-onboarding", body, nil)
-	// The implement template parks for human review after its run; this test
-	// needs the node to finish on its own.
 	var agent map[string]any
 	s.mustDo(http.MethodGet, "/api/agents/Implement", nil, &agent)
 	binding, _ := agent["modelBinding"].(map[string]any)
@@ -481,12 +465,9 @@ func (s *stack) onboard(model restartModel) {
 		s.t.Fatal("onboarding did not bind the Agent to the selected OpenCode model configuration")
 	}
 	caps, _ := agent["capabilities"].(map[string]any)
-	if caps == nil {
-		caps = map[string]any{}
+	if caps["interaction"] != "auto" {
+		s.t.Fatal("Implement must run automatically without patching its capabilities")
 	}
-	caps["review"] = false
-	agent["capabilities"] = caps
-	s.mustDo(http.MethodPut, "/api/agents/Implement", agent, nil)
 }
 
 func (s *stack) createWorkflow(fixture bool) string {
@@ -532,28 +513,6 @@ type runDetail struct {
 	Status         string                       `json:"status"`
 	NodeRuns       map[string]json.RawMessage   `json:"nodeRuns"`
 	NodeExecutions map[string][]json.RawMessage `json:"nodeExecutions"`
-	Trace          []struct {
-		NodeID string `json:"nodeId"`
-		Event  string `json:"event"`
-		Detail string `json:"detail"`
-	} `json:"trace"`
-}
-
-func (r runDetail) hasTrace(node, event, contains string) bool {
-	for _, tr := range r.Trace {
-		if tr.NodeID == node && tr.Event == event && strings.Contains(tr.Detail, contains) {
-			return true
-		}
-	}
-	return false
-}
-
-func (r runDetail) traceSummary() string {
-	parts := make([]string, 0, len(r.Trace))
-	for _, tr := range r.Trace {
-		parts = append(parts, tr.NodeID+":"+tr.Event)
-	}
-	return strings.Join(parts, " ")
 }
 
 func (s *stack) run(id string) runDetail {
@@ -629,7 +588,7 @@ func (s *stack) waitSandboxRunning(runID string, timeout time.Duration) string {
 		}
 		if s.getJSON("/api/sandboxes", &views) == nil {
 			for _, v := range views {
-				if v.Purpose == s.purpose && v.RunID == runID && v.Status == "running" {
+				if v.Purpose == "solo" && v.RunID == runID && v.Status == "running" {
 					return v.Name
 				}
 			}

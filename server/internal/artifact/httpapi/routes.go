@@ -10,7 +10,6 @@ func RegisterRunArtifacts(routes gin.IRoutes, config transport.Config) {
 	h := &artifactRoutes{config}
 	routes.GET("/runs/:id/artifacts", h.RunArtifacts)
 	routes.GET("/runs/:id/artifacts/pack", h.PackRunArtifacts)
-	routes.PUT("/runs/:id/artifacts/:name", withWriteAccess(config.RunWrite, h.SaveRunArtifact)...)
 }
 
 // RegisterArtifactCatalog mounts the workspace artifact catalog routes.

@@ -12,12 +12,9 @@ import (
 type ExecKind = api.ExecKind
 
 const (
-	ExecInput     = api.ExecInput
-	ExecOutput    = api.ExecOutput
-	ExecSetVar    = api.ExecSetVar
-	ExecBranch    = api.ExecBranch
-	ExecAgent     = api.ExecAgent
-	ExecHumanGate = api.ExecHumanGate
+	ExecInput  = api.ExecInput
+	ExecOutput = api.ExecOutput
+	ExecAgent  = api.ExecAgent
 )
 
 type Spec = api.Spec

@@ -13,7 +13,7 @@ const (
 	OutputHandoff       = "handoff"
 	OutputHandoffSource = "handoff_source"
 
-	HandoffMaxRunes = 2000
+	HandoffMaxRunes = workflowgraph.HandoffMaxRunes
 )
 
 type HandoffTarget = workflowgraph.HandoffTarget

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +29,7 @@ type sessionExecutionFixture struct {
 	openError  error
 	loseAck    bool
 	closed     int
+	cancelled  []bool
 }
 
 func newSessionExecutionFixture() *sessionExecutionFixture {
@@ -140,11 +140,10 @@ func TestSessionDefaultWorkflowRollsBackUsingFreshReviewProducts(t *testing.T) {
 					graph.Edges[i].MaxAttempts = tc.limit
 				}
 			}
-			eng, db, _ := setupEngineGraphP(t, graph)
+			eng, db := setupEngineGraph(t, graph)
 			sessions := newSessionExecutionFixture()
 			eng.Sessions = sessions
 			eng.SessionRecords = runmodule.NewSessionExecution(db)
-			eng.SessionRunsEnabled = func() bool { return true }
 			write := defaultSessionProducts(eng.store, graph, sessions, tc.failures)
 			sessions.complete = write
 			baseline := models.NotificationBaseline{Username: "alice", EnabledAt: time.Now().Add(-time.Minute)}
@@ -153,7 +152,7 @@ func TestSessionDefaultWorkflowRollsBackUsingFreshReviewProducts(t *testing.T) {
 			}
 			run := startAndConfirmSessionWorkflow(t, eng, db)
 			waitRunStatus(t, db, run.ID, string(tc.status))
-			waitAdmissionUntil(t, func() bool { return !eng.isExecuting(run.ID) }, waitPollTimeout)
+			waitAdmissionUntil(t, func() bool { return eng.ActiveDrivers() == 0 }, waitPollTimeout)
 			assertSessionWorkflowResult(t, eng, db, run.ID, tc.status, tc.failures, tc.rollbacks)
 			inbox := notification.New(db, runmodule.New(db))
 			page, err := inbox.ListPage("alice", "unread", 1, 10)
@@ -177,7 +176,7 @@ func startAndConfirmSessionWorkflow(t *testing.T, e *Engine, db *gorm.DB) *model
 		t.Fatal(err)
 	}
 	waitRunStatus(t, db, run.ID, string(models.RunStatusWaitingHuman))
-	if err := e.ReactReply(run.ID, "clarify", "Proceed with the plan", nil, nil, true); err != nil {
+	if err := e.Reply(run.ID, "clarify", "", "Proceed with the plan", nil, nil, nil, true, false); err != nil {
 		t.Fatal(err)
 	}
 	return run
@@ -251,39 +250,12 @@ func sessionTestProduct(fail bool) string {
 	return `{"summary":"healthcheck passed","passed":1,"failed":0,"cases":[{"name":"smoke","status":"passed"}],"plan_coverage":[{"plan_id":"g1","passed":true,"evidence":"smoke passed","cases":["smoke"]}]}`
 }
 
-func TestSessionExecutionVersionStaysPinnedAfterFlagChanges(t *testing.T) {
-	graph := defaultWorkflowGraph(t)
-	eng, db, _ := setupEngineGraphP(t, graph)
-	eng.Sessions = newSessionExecutionFixture()
-	eng.SessionRecords = runmodule.NewSessionExecution(db)
-	eng.Halt()
-	var drafts []models.Run
-	for _, enabled := range []bool{false, true, false} {
-		run := models.Run{Graph: graph}
-		eng.SessionRunsEnabled = func() bool { return enabled }
-		eng.chooseSessionExecution(&run, "alice")
-		drafts = append(drafts, run)
-	}
-	versions := []models.RunExecutionVersion{drafts[0].ExecutionVersion, drafts[1].ExecutionVersion, drafts[2].ExecutionVersion}
-	if !slices.Equal(versions, []models.RunExecutionVersion{models.RunExecutionLegacy, models.RunExecutionSession, models.RunExecutionLegacy}) {
-		t.Fatalf("execution choices: %v", versions)
-	}
-	drafts[1].ID = "pinned-session"
-	if err := db.Create(&drafts[1]).Error; err != nil {
-		t.Fatal(err)
-	}
-	if version, err := eng.executionVersion(drafts[1].ID); err != nil || version != models.RunExecutionSession {
-		t.Fatalf("stored execution choice: %d, %v", version, err)
-	}
-}
-
 func TestSessionWorkflowRetriesAConfirmInterruptedByTransport(t *testing.T) {
 	graph := defaultWorkflowGraph(t)
-	eng, db, _ := setupEngineGraphP(t, graph)
+	eng, db := setupEngineGraph(t, graph)
 	sessions := newSessionExecutionFixture()
 	eng.Sessions = sessions
 	eng.SessionRecords = runmodule.NewSessionExecution(db)
-	eng.SessionRunsEnabled = func() bool { return true }
 	eng.SetAutoRetryMax(1)
 	write := defaultSessionProducts(eng.store, graph, sessions, 0)
 	sessions.complete = func(turn api.Turn, receipt *api.TurnResult) error {
@@ -308,5 +280,51 @@ func TestSessionWorkflowRetriesAConfirmInterruptedByTransport(t *testing.T) {
 	}
 	if len(clarify) != 3 || clarify[1].StateRunID != clarify[2].StateRunID || clarify[1].RequestID == clarify[2].RequestID {
 		t.Fatalf("confirmation retry did not stay in the same visit: %+v", clarify)
+	}
+}
+
+func (f *sessionExecutionFixture) CancelTurn(_ context.Context, clearQueue bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancelled = append(f.cancelled, clearQueue)
+	return nil
+}
+
+func TestCancelClarifyTurnKeepsPendingMessagesAndRejectsStaleVisits(t *testing.T) {
+	db, run, sessions := sessionRecoveryFixture(t, models.InteractionClarify)
+	eng := recoveringEngine(db, sessions)
+	if err := eng.CancelClarifyTurn("missing", "agent"); err == nil {
+		t.Fatal("missing run accepted")
+	}
+	if err := eng.CancelClarifyTurn(run.ID, "agent"); err == nil {
+		t.Fatal("session not open")
+	}
+	run.SessionID = sessions.ID()
+	if err := db.Save(run).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.CancelClarifyTurn(run.ID, "previous"); err == nil {
+		t.Fatal("stale node could cancel the current visit")
+	}
+	if err := eng.CancelClarifyTurn(run.ID, "agent"); err != nil {
+		t.Fatal(err)
+	}
+	run.SessionID = "unavailable"
+	if err := db.Save(run).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.CancelClarifyTurn(run.ID, "agent"); err == nil {
+		t.Fatal("unknown session accepted")
+	}
+	run.SessionID = sessions.ID()
+	run.Status = models.RunStatusCompleted
+	if err := db.Save(run).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.CancelClarifyTurn(run.ID, "agent"); err == nil {
+		t.Fatal("completed run accepted")
+	}
+	if len(sessions.cancelled) != 1 || sessions.cancelled[0] {
+		t.Fatalf("cancel requests cleared a queue or affected another visit: %v", sessions.cancelled)
 	}
 }

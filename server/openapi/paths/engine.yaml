@@ -1,35 +1,12 @@
-/runs/{id}/nodes/{nodeId}/dialogue:
+/runs/{id}/nodes/{nodeId}/reply:
   parameters: &engineNodeContractPath
     - {name: id, in: path, required: true, schema: {type: string}}
     - {name: nodeId, in: path, required: true, schema: {type: string}}
-  get:
-    operationId: getRunNodeDialogue
-    summary: Read a workflow node's current dialogue
-    description: Returns the complete current dialogue snapshot, including rendered rows and tracked turns.
-    tags: [engine]
-    security: [{WorkspaceSession: []}]
-    responses:
-      '200':
-        description: The node's current full dialogue.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/EngineNodeDialogue'}
-      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404':
-        description: The run or the node's dialogue was not found.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-/runs/{id}/nodes/{nodeId}/reply:
-  parameters: *engineNodeContractPath
   post:
     operationId: replyToRunNode
     summary: Reply to a workflow node
     description: |
-      Submits a clarification or review turn, retries the previous clarify turn, or requests confirmation.
-      A supplied Live action takes precedence on a node. For a human gate, text, images,
-      annotations and references go to its upstream producer's review session.
+      Sends a clarification turn to the active Agent. Set force to confirm and advance the workflow.
     tags: [engine]
     security: [{WorkspaceSession: []}]
     requestBody:
@@ -39,10 +16,10 @@
           schema: {$ref: '#/components/schemas/EngineNodeReplyInput'}
     responses:
       '200':
-        description: The reply was acknowledged, queued, or accepted as a Live operation.
+        description: The reply was recorded for the active visit.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/EngineNodeReplyResult'}
+            schema: {$ref: '#/components/schemas/EngineNodeTurnAcknowledged'}
       '400':
         description: The body, reply parameters or target dialogue rejected the reply.
         content:
@@ -76,12 +53,12 @@
     operationId: cancelRunNodeTurn
     summary: Cancel a workflow node's current turn
     description: |
-      Review and human-gate cancellation clear pending review items. Clarification stops only the active turn and preserves its queue. A human gate cancels on its upstream producer's session.
+      Stops the active turn and preserves the queue.
     tags: [engine]
     security: [{WorkspaceSession: []}]
     responses:
       '200':
-        description: Cancellation was acknowledged. A human gate includes the upstream producer node ID.
+        description: Cancellation was acknowledged.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/EngineNodeTurnAcknowledged'}
@@ -92,52 +69,4 @@
             schema: {$ref: '#/components/schemas/ArtifactError'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '503': *engineNodeUnavailable
-/runs/{id}/nodes/{nodeId}/takeover:
-  parameters: *engineNodeContractPath
-  post:
-    operationId: takeOverRunNode
-    summary: Take over an automatic workflow node visit
-    description: Requests manual handling of the current visit, or reports that it is already manual.
-    tags: [engine]
-    security: [{WorkspaceSession: []}]
-    requestBody:
-      content:
-        application/json:
-          schema:
-            type: object
-            nullable: true
-            properties:
-              iteration:
-                type: integer
-                minimum: 0
-                description: Omitted or zero selects the current visit. A positive value pins the requested iteration.
-    responses:
-      '200':
-        description: The takeover was accepted or the visit was already manual.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/EngineNodeTakeoverResult'}
-      '400':
-        description: The body or requested iteration is invalid.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404':
-        description: The run or node was not found.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-      '409':
-        description: The takeover was refused with the current run and visit information.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/EngineNodeTakeoverConflict'}
-      '500':
-        description: The server could not load or update the visit.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
       '503': *engineNodeUnavailable

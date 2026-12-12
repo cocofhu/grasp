@@ -14,14 +14,10 @@
   "routes": [
     "/api/acp-backends/:backend/models",
     "/api/opencode/providers",
-    "/api/runs/:id/nodes/:nodeId/model",
     "/api/workspace/model-configurations",
     "/api/workspace/model-connections",
     "/api/workspace/tool-capabilities",
-    "/embed-api/runs/:id/nodes/:nodeId/model",
-    "/embed-api/runs/:id/nodes/:nodeId/model-catalog",
-    "/embed-api/solo/:runId/model-catalog",
-    "/public/approvals/app/model-catalog"
+    "/embed-api/solo/:runId/model-catalog"
   ],
   "tables": [
     "ModelConfiguration",

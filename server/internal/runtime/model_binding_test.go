@@ -7,10 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestConfiguredModelsCarryExactEffortsWithoutExpandingModels(t *testing.T) {
@@ -222,116 +219,6 @@ func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
 		if err != nil || !tc.check(out) {
 			t.Fatalf("%s site %q: %v %v", tc.backend, tc.site, out, err)
 		}
-	}
-}
-
-func TestCodexConnectionAuthErrorDoesNotRequestPlatformLogin(t *testing.T) {
-	c := &acpProvider{backend: modelrouting.BackendCodex}
-	req := NodeReq{RunID: "connection-auth-error", NodeID: "node"}
-	key := c.backendKey(codexLoginKey(req))
-	codexConnectionRuns.Store(key, true)
-	t.Cleanup(func() { codexConnectionRuns.Delete(key) })
-	result := &sandbox.ChatResult{Failed: true, ErrorText: "401 Unauthorized at https://api.openai.com/v1/responses"}
-	if err := c.codexTurnLoginErr(result, req); err != nil {
-		t.Fatal("connection error was rewritten as a platform login error")
-	}
-	upstream := errors.New(result.ErrorText)
-	if err := c.settleCodexLogin(req, upstream, nil); err != upstream {
-		t.Fatalf("connection error changed: %v", err)
-	}
-	if _, exists := codexConnectionRuns.Load(key); exists {
-		t.Fatal("attempt mode not cleared")
-	}
-}
-
-func TestSpecResolvesBindingAfterAllUserEnvironmentSources(t *testing.T) {
-	root := writeAgent(t, "bound", `{"acpBackend":"codex","modelBinding":{"kind":"configuration","configurationId":"selected"},"env":{"GRASP_MODEL_CONNECTION":"forged-agent"}}`)
-	p := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{
-		InstallationID: testInstallationID,
-		ProfilesRoot:   root,
-		Env:            map[string]string{EnvModelConnection: "forged-platform"},
-		RunSandboxEnvForRun: func(string) []models.EnvEntry {
-			return []models.EnvEntry{{Key: EnvModelConnection, Value: "forged-run"}, {Key: EnvModelAPIKey, Value: "forged-run-key"}}
-		},
-		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
-			return modelrouting.Resolved{Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "selected", ModelID: "vendor/raw/model"}, CredentialID: "selected-key", Secret: "selected-secret", Connection: &modelrouting.Connection{ID: "selected", Protocol: modelrouting.ProtocolResponses, BaseURL: "https://selected.example/v1", Auth: modelrouting.Auth{Scheme: "bearer"}, Models: []modelrouting.Model{{ID: "vendor/raw/model"}}}}, nil
-		},
-	}, modelrouting.BackendCodex).(*acpProvider)
-	if got := p.agentConfig("bound"); got.ModelBinding == nil {
-		t.Fatalf("agent config not read: %+v (root %s)", got, root)
-	}
-	req := NodeReq{RunID: "binding-spec", NodeID: "n", WorkflowID: "wf", Token: "token", NodeType: "agent", Caps: testPlainCaps, Config: map[string]any{"agent_profile": "bound"}}
-	spec, err := p.spec(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { removeHome(spec.ConfigHome); codexConnectionRuns.Delete(p.backendKey(codexLoginKey(req))) })
-	if spec.Env[EnvModelAPIKey] != "selected-secret" || !strings.Contains(spec.Env[EnvModelConnection], "https://selected.example/v1") {
-		t.Fatal("selected connection was overwritten")
-	}
-	if spec.Env[envauth.EnvCodexAuthFile] != "" {
-		t.Fatal("unselected platform login survived")
-	}
-	p.opts.ModelBinding = func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
-		return modelrouting.Resolved{}, errors.New("selected key revoked")
-	}
-	if _, err := p.spec(req); err == nil || !strings.Contains(err.Error(), "revoked") {
-		t.Fatal("execution did not revalidate the selected key")
-	}
-}
-
-func TestSpecRequiresExplicitNamedConfiguration(t *testing.T) {
-	for _, raw := range []string{
-		`{"acpBackend":"opencode","modelBinding":null}`,
-		`{"acpBackend":"cursor","modelBinding":{"kind":"platform","credentialId":"direct"}}`,
-		`{"acpBackend":"opencode","modelBinding":{"kind":"connection","connectionId":"direct","modelId":"m"}}`,
-		`{"acpBackend":"cursor","modelBinding":{"kind":"inherit"}}`,
-	} {
-		root := writeAgent(t, "unconfigured", raw)
-		called := false
-		p := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{InstallationID: testInstallationID, ProfilesRoot: root, ModelBinding: func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
-			called = true
-			return modelrouting.Resolved{}, nil
-		}}, modelrouting.BackendOpenCode).(*acpProvider)
-		_, err := p.spec(NodeReq{Config: map[string]any{"agent_profile": "unconfigured"}})
-		if err == nil || !strings.Contains(err.Error(), "model configuration") || called {
-			t.Fatalf("invalid Agent binding reached resolver: called=%v err=%v", called, err)
-		}
-	}
-}
-
-func TestSpecNamedConfigurationResolvesCurrentModelAndRejectsMissingConfiguration(t *testing.T) {
-	root := writeAgent(t, "named", `{"acpBackend":"codex","modelBinding":{"kind":"configuration","configurationId":"daily"}}`)
-	selected := "vendor/main"
-	p := newBaseACPProvider(mcp.NewHost(newMemStore()), Options{
-		InstallationID: testInstallationID,
-		ProfilesRoot:   root,
-		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
-			if backend != "codex" || binding.Kind != "configuration" || binding.ConfigurationID != "daily" {
-				t.Fatal("named model reference lost before resolution")
-			}
-			if selected == "" {
-				return modelrouting.Resolved{}, errors.New("model configuration not found")
-			}
-			return modelrouting.Resolved{Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "service", ModelID: selected}, CredentialID: "key", Secret: "selected-key", Connection: &modelrouting.Connection{ID: "service", Protocol: modelrouting.ProtocolResponses, BaseURL: "https://models.example/v1", Auth: modelrouting.Auth{Scheme: "bearer"}, Models: []modelrouting.Model{{ID: selected}}}}, nil
-		},
-	}, modelrouting.BackendCodex).(*acpProvider)
-	req := NodeReq{RunID: "named-config", NodeID: "n", Caps: testPlainCaps, Config: map[string]any{"agent_profile": "named"}}
-	for _, model := range []string{"vendor/main", "vendor/updated"} {
-		selected = model
-		spec, err := p.spec(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if spec.Env[EnvACPBridgeModel] != model || spec.Env[EnvModelAPIKey] != "selected-key" {
-			t.Fatal("named configuration did not use its current model and credential")
-		}
-		removeHome(spec.ConfigHome)
-	}
-	t.Cleanup(func() { codexConnectionRuns.Delete(p.backendKey(codexLoginKey(req))) })
-	selected = ""
-	if _, err := p.spec(req); err == nil || !strings.Contains(err.Error(), "configuration not found") {
-		t.Fatal("missing named configuration fell back")
 	}
 }
 

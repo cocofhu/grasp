@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	EmbedTicketTTL   = embed.TicketTTL
-	EmbedSessionTTL  = embed.SessionTTL
-	DrawerSessionTTL = embed.DrawerSessionTTL
+	EmbedTicketTTL  = embed.TicketTTL
+	EmbedSessionTTL = embed.SessionTTL
 )
 
 // IsEmbedSessionToken reports whether token has the drawer bearer shape.
@@ -40,14 +39,12 @@ func EmbeddingFor(db *gorm.DB) api.Embedding {
 
 func (e embedding) IssueTicket(_ context.Context, claims api.EmbedClaims) (string, time.Time, error) {
 	ticket, expiresAt, err := e.store.IssueTicket(embed.Claims{
-		Kind:           models.EmbedKind(claims.Kind),
-		RunID:          claims.RunID,
-		NodeID:         claims.NodeID,
-		Username:       claims.Username,
-		ShareTokenHash: claims.ShareTokenHash,
-		Lane:           claims.Lane,
-		GraspOrigin:    claims.GraspOrigin,
-		ExpiresAt:      claims.ExpiresAt,
+		Kind:        models.EmbedKind(claims.Kind),
+		RunID:       claims.RunID,
+		NodeID:      claims.NodeID,
+		Username:    claims.Username,
+		GraspOrigin: claims.GraspOrigin,
+		ExpiresAt:   claims.ExpiresAt,
 	})
 	return ticket, expiresAt, embeddingError(err, http.StatusInternalServerError, apperr.EmbedTicketFailed)
 }
@@ -70,23 +67,17 @@ func (e embedding) LookupSession(_ context.Context, token string) (*api.EmbedCla
 	return apiEmbedClaims(claims), ok
 }
 
-func (e embedding) InvalidateShare(_ context.Context, tokenHashes ...string) {
-	e.store.InvalidateShare(tokenHashes...)
-}
-
 func apiEmbedClaims(claims *embed.Claims) *api.EmbedClaims {
 	if claims == nil {
 		return nil
 	}
 	return &api.EmbedClaims{
-		Kind:           api.EmbedKind(claims.Kind),
-		RunID:          claims.RunID,
-		NodeID:         claims.NodeID,
-		Username:       claims.Username,
-		ShareTokenHash: claims.ShareTokenHash,
-		Lane:           claims.Lane,
-		GraspOrigin:    claims.GraspOrigin,
-		ExpiresAt:      claims.ExpiresAt,
+		Kind:        api.EmbedKind(claims.Kind),
+		RunID:       claims.RunID,
+		NodeID:      claims.NodeID,
+		Username:    claims.Username,
+		GraspOrigin: claims.GraspOrigin,
+		ExpiresAt:   claims.ExpiresAt,
 	}
 }
 

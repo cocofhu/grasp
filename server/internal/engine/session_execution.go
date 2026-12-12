@@ -4,8 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
+
+	runtimeapi "github.com/cocofhu/grasp/internal/runtime/api"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 
 	"github.com/cocofhu/grasp/internal/blob"
 	engineapi "github.com/cocofhu/grasp/internal/engine/api"
@@ -19,6 +24,11 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+var (
+	errServerHalting = apperr.New(http.StatusServiceUnavailable, apperr.ServerHalting, "server is shutting down", nil)
+	errEmptyReply    = apperr.New(http.StatusBadRequest, apperr.ReplyContentRequired, "text, images, or annotations required", nil)
+)
+
 const unattributedWorkflowOwner = "system:workflow"
 
 // SessionRunRecords is the run repository's workflow execution boundary.
@@ -26,32 +36,6 @@ type SessionRunRecords interface {
 	sessionexec.Records
 	RequeueInterrupted(context.Context) error
 	PendingCloses(context.Context) ([]models.Run, error)
-}
-
-func (e *Engine) chooseSessionExecution(run *models.Run, owner string) {
-	if e.Sessions == nil || e.SessionRecords == nil || e.SessionRunsEnabled == nil || !e.SessionRunsEnabled() || !sessionexec.Compatible(run.Graph) {
-		return
-	}
-	start := run.Graph.StartNode()
-	if start == nil {
-		return
-	}
-	if owner == "" {
-		owner = unattributedWorkflowOwner
-	}
-	run.ExecutionVersion = models.RunExecutionSession
-	run.SessionFlow = &models.RunSessionFlow{Owner: owner, NodeID: start.ID}
-}
-
-func (e *Engine) executionVersion(runID string) (models.RunExecutionVersion, error) {
-	var r models.Run
-	err := e.db.Select("execution_version").Take(&r, "id = ?", runID).Error
-	return r.ExecutionVersion, err
-}
-
-func (e *Engine) isSessionRun(id string) bool {
-	version, err := e.executionVersion(id)
-	return err == nil && version == models.RunExecutionSession
 }
 
 func (e *Engine) sessionDriver() sessionexec.Engine {
@@ -63,34 +47,45 @@ func (e *Engine) sessionDriver() sessionexec.Engine {
 	}
 }
 
-func (e *Engine) sessionQueue(ctx context.Context, runID, nodeID string) (engineapi.QueueSession, bool, error) {
-	var run models.Run
-	if err := e.db.Select("execution_version", "session_id", "session_flow", "status").Take(&run, "id = ?", runID).Error; err != nil {
-		return nil, false, nil
+// CancelClarifyTurn interrupts the active turn while preserving its queue.
+func (e *Engine) CancelClarifyTurn(runID, nodeID string) error {
+	ctx := context.Background()
+	run, _, err := e.SessionRecords.Read(ctx, runID)
+	if err != nil {
+		return err
 	}
-	if run.ExecutionVersion != models.RunExecutionSession {
-		return nil, false, nil
-	}
-	if run.Status.IsTerminal() || run.SessionFlow == nil || run.SessionFlow.NodeID != nodeID || run.SessionID == "" || e.Sessions == nil {
-		return nil, true, prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+	if run.Status.IsTerminal() || run.SessionFlow == nil || run.SessionFlow.NodeID != nodeID || run.SessionID == "" {
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
 	session, err := e.Sessions.Get(ctx, run.SessionID)
 	if err != nil {
-		return nil, true, err
+		return err
 	}
 	queue, ok := session.(engineapi.QueueSession)
 	if !ok {
-		return nil, true, errReviewSessionMissing
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
-	return queue, true, nil
+	return queue.CancelTurn(ctx, false)
+}
+
+// Cancel closes the session after recording a durable terminal transition.
+func (e *Engine) Cancel(runID string) error {
+	return e.sessionDriver().Cancel(context.Background(), runID)
+}
+
+// ResumeFrom retries a failed session visit via normal queue admission.
+func (e *Engine) ResumeFrom(runID, nodeID string) error {
+	if e.IsHalted() {
+		return errServerHalting
+	}
+	err := e.sessionDriver().Retry(context.Background(), runID, nodeID)
+	if err == nil {
+		e.signalDispatch()
+	}
+	return err
 }
 
 func (e *Engine) executeSessionRun(id string) {
-	gen, ok := e.acquireExecuteSlot(id)
-	if !ok {
-		return
-	}
-	defer e.endExecute(id, gen)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -159,6 +154,16 @@ func (e *Engine) sessionPrompt(run models.Run, node *models.Node) (models.Compos
 	if handoff := run.SessionFlow.Handoff; handoff != "" {
 		in.Text += "\n\n" + prompts.Text(language, prompts.SessionFlowHandoff, prompts.Args{"Detail": handoff})
 	}
+	vars := make(map[string]string, len(c.vars))
+	if node.Caps.Clarify() {
+		for k, v := range c.vars {
+			if !models.IsBlankVar(v) {
+				vars[k] = models.VarDisplayText(v)
+			}
+		}
+	}
+	instructions := runtimeapi.Prompt{Language: language, Vars: vars, Repos: run.Repos, Targets: run.Graph.HandoffTargets(node), Caps: node.Caps}
+	in.Text += instructions.Instructions()
 	if node.Caps.Clarify() {
 		in.Text += prompts.Text(language, prompts.ContractClarifyOpenSuffix, nil)
 	} else {
@@ -212,12 +217,10 @@ func (e *Engine) sessionProducts(run models.Run, node *models.Node) []sessionexe
 	return products
 }
 
-func (e *Engine) sessionReply(runID, nodeID, key, text string, images []models.PromptImage, annotations []models.ReactAnnotation, refs []models.MessageReference, confirm, retry, abort bool) error {
+// Reply submits a user message or confirmation to the current visit.
+func (e *Engine) Reply(runID, nodeID, key, text string, images []models.PromptImage, annotations []models.ReactAnnotation, refs []models.MessageReference, confirm, abort bool) error {
 	if e.IsHalted() {
 		return errServerHalting
-	}
-	if retry {
-		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
 	text = strings.TrimSpace(text)
 	if text == "" && len(images) == 0 && len(refs) == 0 && len(annotations) == 0 {
@@ -241,20 +244,12 @@ func (e *Engine) sessionReply(runID, nodeID, key, text string, images []models.P
 	return err
 }
 
-func (e *Engine) routeReactReply(owner, runID, nodeID, text string, images []models.PromptImage, picks []models.ReactAnnotation, confirm, retry, abort bool, key string, refs ...models.MessageReference) error {
-	if e.isSessionRun(runID) {
-		return e.sessionReply(runID, nodeID, key, text, images, picks, refs, confirm, retry, abort)
-	}
-	return e.reactReply(owner, runID, nodeID, text, images, picks, confirm, retry, abort, key, refs...)
-}
-
 func (e *Engine) sessionChanged(run models.Run) {
 	msg, _ := json.Marshal(map[string]any{"type": "status", "runId": run.ID, "status": run.Status})
 	e.broker.Publish(run.ID, msg)
 }
 
 func (e *Engine) sessionFinished(run models.Run) {
-	e.forgetActivity(run.ID)
 	if run.Status == models.RunStatusFailed {
 		e.writeRunErrorArtifact(run.ID, "")
 	}

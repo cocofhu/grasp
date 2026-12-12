@@ -3,10 +3,7 @@ import { loadAppMessages } from '@/test/appMessages'
 import manifest from './nodeManifest.generated.json'
 import {
   NODE_DEFS,
-  defaultHumanGateForm,
-  isPageHtmlGateBody,
   nodeColor,
-  syncHumanGateFormDefaults,
 } from './nodeRegistry'
 import zhNodes from '@/locales/zh-CN/nodes.json'
 import enNodes from '@/locales/en/nodes.json'
@@ -28,9 +25,10 @@ describe('nodeRegistry', () => {
     expect(NODE_DEFS.agent.defaults).toEqual({ agent_profile: '', prompt: '' })
   })
 
-  it('branch cases carry ids for their outlets', () => {
-    const cases = NODE_DEFS.branch.defaults.cases as { id: string; when: string }[]
-    expect(cases.every((c) => c.id && !('goto' in c))).toBe(true)
+  it('keeps retired nodes out of the editor registry', () => {
+    for (const type of ['set_var', 'branch', 'human_gate']) {
+      expect(NODE_DEFS).not.toHaveProperty(type)
+    }
   })
 
   it('exposes merge_request as a non-verdict product of the deliver Agent', () => {
@@ -63,19 +61,6 @@ describe('nodeRegistry', () => {
     }
   })
 
-  it('human_gate page.html body selects an empty form', () => {
-    expect(isPageHtmlGateBody('{{nodes.clarify.outputs.page}}')).toBe(true)
-    expect(defaultHumanGateForm('{{nodes.clarify.outputs.page}}')).toEqual([])
-    expect(defaultHumanGateForm('{{nodes.clarify.outputs.research}}')).toEqual([
-      { key: 'comment', label: '评审意见', required: false },
-    ])
-    const cfg: Record<string, unknown> = { body_template: 'page.html' }
-    syncHumanGateFormDefaults(cfg)
-    expect(cfg.form).toEqual([])
-    const untouched: Record<string, unknown> = {}
-    syncHumanGateFormDefaults(untouched)
-    expect(untouched.form).toBeUndefined()
-  })
 
   it('colors unknown types like an agent', () => {
     expect(nodeColor('agent')).toBe(nodeColor('nope'))

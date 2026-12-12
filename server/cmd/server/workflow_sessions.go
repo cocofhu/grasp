@@ -153,18 +153,6 @@ func (s workflowSession) Cancel(ctx context.Context) error {
 	return s.solo.CancelWorkflow(ctx, s.id)
 }
 
-func (s workflowSession) RemoveQueued(turnID string) error {
-	return s.solo.RemoveQueued(s.id, s.userID, turnID)
-}
-
-func (s workflowSession) ReorderQueued(turnIDs []string) error {
-	return s.solo.ReorderQueued(s.id, s.userID, turnIDs)
-}
-
-func (s workflowSession) SteerQueued(ctx context.Context, turnID string) (engineapi.SteerOutcome, error) {
-	return s.solo.SteerQueued(ctx, s.id, s.userID, turnID)
-}
-
 func (s workflowSession) CancelTurn(ctx context.Context, clearQueue bool) error {
 	return s.solo.CancelWorkflowTurn(ctx, s.id, clearQueue)
 }
@@ -252,17 +240,20 @@ func (w *workflowArtifactWriter) fileScope(ctx context.Context, runID, nodeID st
 	return scope.WithContext(ctx), nil
 }
 
-func (w *workflowArtifactWriter) fileTurn(runID, nodeID string, currentSoloTurn func(string, string) (artifact.Turn, error)) (artifact.Turn, bool, error) {
+func (w *workflowArtifactWriter) fileTurn(runID, nodeID string, currentSoloTurn func(string, string) (artifact.Turn, error)) (artifact.Turn, error) {
 	scope, err := w.deliveryScope(context.Background(), runID)
-	if err != nil || scope.TurnID == "" {
-		return artifact.Turn{}, err != nil, err
+	if err != nil {
+		return artifact.Turn{}, err
+	}
+	if scope.TurnID == "" || scope.NodeID != nodeID {
+		return artifact.Turn{}, prompts.NewError(prompts.StatusTurnStopped, nil)
 	}
 	turn, err := currentSoloTurn(runID, models.SoloNodeID)
-	if err == nil && (scope.NodeID != nodeID || turn.TurnID != scope.TurnID) {
+	if err == nil && turn.TurnID != scope.TurnID {
 		err = prompts.NewError(prompts.StatusTurnStopped, nil)
 	}
 	turn.StateRunID = scope.StateRunID
-	return turn, true, err
+	return turn, err
 }
 
 type workflowMCP struct {

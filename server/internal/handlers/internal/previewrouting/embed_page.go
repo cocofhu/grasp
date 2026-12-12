@@ -32,14 +32,14 @@ func SameOriginRequest(c *gin.Context) bool {
 }
 
 // TicketInRealm checks the ticket's stored scope before it is consumed.
-func TicketInRealm(ctx context.Context, embed shareapi.Embedding, ticket string, drawer bool) bool {
+func TicketInRealm(ctx context.Context, embed shareapi.Embedding, ticket string) bool {
 	claims, ok := embed.PeekTicket(ctx, ticket)
-	return ok && (claims.Kind == shareapi.EmbedSession) == drawer
+	return ok && claims.Kind == shareapi.EmbedSolo && claims.Username != ""
 }
 
 func TicketOrigin(c *gin.Context, embed shareapi.Embedding, runID, nodeID string) (gin.H, bool) {
 	claims, ok := embed.PeekTicket(c.Request.Context(), c.Query("ticket"))
-	if !ok || claims.RunID != runID || (nodeID != "" && nodeID != claims.NodeID) {
+	if !ok || claims.Kind != shareapi.EmbedSolo || claims.Username == "" || claims.RunID != runID || (nodeID != "" && nodeID != claims.NodeID) {
 		return nil, false
 	}
 	return gin.H{"origin": claims.GraspOrigin, "runId": claims.RunID, "nodeId": claims.NodeID, "kind": claims.Kind}, true

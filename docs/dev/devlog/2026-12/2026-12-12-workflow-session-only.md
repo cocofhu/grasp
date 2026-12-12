@@ -1,0 +1,8 @@
+# 2026-12-12 工作流统一由 Solo 会话执行
+
+- 日期为 2026-12-12。
+- 范围包括 `server/cmd/server`、`server/internal` 的 engine、runtime、nodereg、soloflow、mcp、share、preview、run 和 HTTP 入口，以及模块清单、OpenAPI、重启用例与 Web 的接口类型。
+- S10 删除执行开关、旧调度与沙箱管理、门禁、访客会话、人工审阅与接管、公开分享和页面控制。启动、回复、重试和恢复统一走会话端口。保留自动测试评审的判定产物，复验只认本轮版本。文件投递同时检查运行、节点、回合和执行记录。
+- 运行游标和会话收据保存在数据库。引擎只通过纯函数构造提示词，沙箱由会话层管理。架构测试检查整个 engine 包树到 sandboxgw 的直接和间接路径。删除随旧模块失效的清单、覆盖率记录和豁免。
+- 删除 visitmodel 的服务、存储和模块，保留 Solo 契约测试引用的配置选择函数，由 soloflow 持有并复用模型配置校验。share 只负责登录抽屉的短期凭据。历史数据表在迁移前保留，Live 历史表不在删除范围内。
+- 验证包括 `TestWorkflowSessionSandboxBoundary`、`TestRecoverWorkflowTurnWaitsForItsOwnOperationWithoutResubmitting`、`TestWorkflowFileExportRequiresMatchingResidentAndRunningTurn`、`TestPreUpgradePublicCredentialsCannotAuthorizeADrawer` 和 `TestRestartReattachOnboardingContract`。重启用例分别覆盖零次重试与默认重试的运行中任务和排队任务。

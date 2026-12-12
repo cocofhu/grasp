@@ -473,9 +473,6 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 	s.mu.Lock()
 	ls := s.live[row.ID]
 	busy := ls != nil && (ls.busy || ls.switching)
-	if row.Purpose == models.SandboxPurposeRun && (s.runActive[row.Name] || s.runTasks[row.Name] > 0) {
-		busy = true
-	}
 	connected := ls != nil && ls.acp != nil && ls.acp.IsConnected()
 	s.mu.Unlock()
 

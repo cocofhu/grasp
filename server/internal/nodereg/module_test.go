@@ -16,8 +16,7 @@ func TestRegisteredNodeProvidersRunContracts(t *testing.T) {
 		names = append(names, spec.Type)
 	}
 	want := []api.Name{
-		models.NodeTypeInput, models.NodeTypeOutput, models.NodeTypeSetVar,
-		models.NodeTypeBranch, models.NodeTypeAgent, models.NodeTypeHumanGate,
+		models.NodeTypeInput, models.NodeTypeOutput, models.NodeTypeAgent,
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("registered node types = %v, want %v", names, want)

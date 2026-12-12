@@ -277,11 +277,11 @@ function fileStatusClass(s: string): string {
     <div class="p-4">
     <div class="mb-3 flex min-w-0 items-center gap-2.5">
       <div class="flex h-8 w-8 items-center justify-center rounded-md" :style="{ background: hexSoft, color: hex }">
-        <Icon :name="def.icon" :size="16" />
+        <Icon :name="def?.icon ?? 'robot'" :size="16" />
       </div>
       <div class="min-w-0 flex-1">
         <div class="text-sm font-semibold text-txt [overflow-wrap:anywhere]">{{ displayLabel }}</div>
-        <div class="text-[11px] text-txt3 [overflow-wrap:anywhere]">{{ def.label }} · {{ node.id }}</div>
+        <div class="text-[11px] text-txt3 [overflow-wrap:anywhere]">{{ def?.label ?? node.type }} · {{ node.id }}</div>
       </div>
       <StatusPill :status="nodeRun.status" size="sm" />
     </div>
@@ -416,7 +416,7 @@ function fileStatusClass(s: string): string {
     <!-- structured framework-card product: rendered markdown of the reserved
          JSON (research / test / review / …). -->
     <div v-if="structuredMd" class="card mb-3 p-3">
-      <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon :name="def.icon" :size="13" :style="{ color: hex }" /> {{ def.label }}{{ t('pages.nodeOutput.resultSuffix') }}</div>
+      <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-txt2"><Icon :name="def?.icon ?? 'robot'" :size="13" :style="{ color: hex }" /> {{ def?.label ?? node.type }}{{ t('pages.nodeOutput.resultSuffix') }}</div>
       <div class="md text-[12px] leading-relaxed text-txt2" v-html="renderMarkdown(structuredMd)" />
     </div>
 
