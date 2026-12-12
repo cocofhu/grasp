@@ -160,7 +160,7 @@ cd .. && ./scripts/cover-check.sh gateway 90
 
 ### Agent / model routing → `ci-agent-e2e`
 
-Go **1.26.11**, Node **24**, Python 3, Docker. The workflow builds the real
+Go **1.26.12**, Node **24**, Python 3, Docker. The workflow builds the real
 server, gateway, runtime and sandbox image, runs every agent in a Docker
 sandbox, and uses host model endpoints, real configurable CLIs and real scoped
 MCP calls. It does not read `DEEPSEEK_API_KEY` or incur model API cost.
@@ -306,7 +306,7 @@ running sandboxes). Details: `sandbox-gateway/sandbox/README.md`.
 | go vet | `go vet ./...` in server, gateway, and `sandbox-gateway/sandbox` | ci-server / ci-gateway / ci-sandbox `sandbox-go` |
 | actionlint | v1.7.12 via `./.github/scripts/actionlint.sh` | always-on `ci` |
 | shellcheck | v0.11.0, `--severity=error`, via `./.github/scripts/shellcheck-error.sh` | always-on `ci` |
-| govulncheck | v1.1.4 via `./.github/scripts/govulncheck-check.sh` on Go 1.26.x (patch ≥ 1.26.11; CI pins 1.26.11) | `security.yml` |
+| govulncheck | v1.1.4 via `./.github/scripts/govulncheck-check.sh` on Go 1.26.x (patch ≥ 1.26.12; CI pins 1.26.12) | `security.yml` |
 | docs npm audit | `npm run audit:check` in `docs/`, high/critical, official registry | `security.yml` |
 | ESLint | `npm run lint` — **errors** fail; warnings allowed | `ci-web` |
 | vue-tsc | `npx vue-tsc --noEmit` | `ci-web` |
@@ -314,6 +314,20 @@ running sandboxes). Details: `sandbox-gateway/sandbox/README.md`.
 
 Do not invent new thresholds. Badge color bands on orphan `coverage-badges` are
 not a substitute for these gates.
+
+---
+
+## Rerunning a failed test
+
+Rerun failed jobs at most twice per PR after checking that the failing test's
+repository dependencies and the CI workflow are unchanged. For Go tests, check
+`go list -deps -test`, `go.mod` and `go.sum`. Record the test name, the failed
+job link and the comparison against `main` in the PR. Open or update the issue
+with the same evidence. See the [maintainer decision](https://github.com/cocofhu/grasp/pull/1507#issuecomment-7467220061).
+
+Use `sandboxtest.WaitFor` or the existing event channels to wait for sandbox
+state. In Playwright, use retrying assertions for element, focus, and iframe
+readiness. Measure layout after the assertion succeeds.
 
 ---
 

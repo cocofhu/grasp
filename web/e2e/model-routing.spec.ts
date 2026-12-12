@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type TestInfo, type WebSocketRoute } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import codingTools from '../src/data/codingtools.generated.json' with { type: 'json' }
 import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 
@@ -274,41 +275,39 @@ test('create credentials, then save a reusable tool-credential-model configurati
   expect(state.keyWrites).toHaveLength(1)
 })
 
-test('Codex GPT-6.2 models can be selected and persist when the configuration is reopened', async ({ page }) => {
+test('Codex GPT-6.3 Astra can be selected and persists when the configuration is reopened', async ({ page }) => {
   const state = await setup(page)
   state.credentials.push({ id: 'codex-login', name: 'Codex login', purpose: 'tool_auth', toolId: 'codex', provider: 'codex', type: 'ai', secretKind: 'login_file', configured: true, enabled: true })
-  const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
-  await routeApi(page, '**/api/acp-backends/codex/models', route => route.fulfill({ json: { models: [
-    { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', vendor: 'openai', tags: ['vision', 'reasoning'], context: 500, recommended: true, efforts },
-    { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', vendor: 'openai', tags: ['vision', 'reasoning'], context: 272, recommended: true, efforts },
-    { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', vendor: 'openai', tags: ['vision', 'reasoning'], context: 500, efforts },
-  ] } }))
+  await routeApi(page, '**/api/acp-backends/codex/models', route => route.fulfill({ json: { models: codingTools.modelDefaults.codex.models } }))
   await openCredentials(page)
   await page.getByTestId('credentials-tab-models').click()
   await addModelConfiguration(page)
-  await page.getByTestId('model-configuration-name').fill('Team GPT-6.2')
+  await page.getByTestId('model-configuration-name').fill('Team Astra')
   await page.getByTestId('model-configuration-backend-codex').click()
   await page.getByTestId('model-configuration-next').click()
   await chooseCredential(page, 'platform:codex-login')
   await page.getByTestId('model-configuration-next').click()
   await page.getByTestId('cli-model-trigger').click()
+  await expect(page.getByTestId('cli-model-option-gpt-6.3-astra')).toContainText('GPT-6.3 Astra')
   await expect(page.getByTestId('cli-model-option-gpt-6.2-sol')).toContainText('GPT-6.2 Sol')
   await expect(page.getByTestId('cli-model-option-gpt-6.2-astra')).toContainText('GPT-6.2 Astra')
-  await expect(page.getByTestId('cli-model-option-gpt-6.1-terra')).toContainText('GPT-6.1 Terra')
-  await page.getByTestId('cli-model-option-gpt-6.2-sol').click()
+  await page.getByTestId('cli-model-option-gpt-6.3-astra').click()
   await page.getByTestId('model-configuration-add-model').click()
-  await expect(page.getByTestId('model-configuration-aux-select-0')).toContainText('GPT-6.2 Astra')
+  const auxiliary = page.getByTestId('model-configuration-aux-select-0')
+  await auxiliary.locator('[data-test="app-select-trigger"]').click()
+  await page.locator('[data-test="app-select-panel"]:not([aria-hidden="true"])').locator('[data-test="app-select-option-gpt-6.2-astra"]').click()
+  await expect(auxiliary).toContainText('GPT-6.2 Astra')
   await page.getByTestId('model-configuration-save').click()
-  await expect(page.getByTestId('model-configuration-configured-model')).toContainText('Team GPT-6.2')
-  const binding = { kind: 'platform', credentialId: 'codex-login', modelId: 'gpt-6.2-sol', auxiliaryModelIds: ['gpt-6.2-astra'] }
+  await expect(page.getByTestId('model-configuration-configured-model')).toContainText('Team Astra')
+  const binding = { kind: 'platform', credentialId: 'codex-login', modelId: 'gpt-6.3-astra', auxiliaryModelIds: ['gpt-6.2-astra'] }
   expect(state.configurationWrites).toEqual([expect.objectContaining({ backend: 'codex', binding })])
   await page.reload()
   await page.getByTestId('credentials-tab-models').click()
   await page.getByTestId('model-configuration-configured-model').getByRole('button', { name: '编辑', exact: true }).click()
   await page.getByTestId('model-configuration-next').click()
   await page.getByTestId('model-configuration-next').click()
-  await expect(page.getByTestId('cli-model-trigger')).toContainText('GPT-6.2 Sol')
-  await expect(page.getByTestId('model-configuration-aux-select-0')).toContainText('GPT-6.2 Astra')
+  await expect(page.getByTestId('cli-model-trigger')).toContainText('GPT-6.3 Astra')
+  await expect(auxiliary).toContainText('GPT-6.2 Astra')
   expect(state.configurations[0]!.binding).toEqual(binding)
 })
 

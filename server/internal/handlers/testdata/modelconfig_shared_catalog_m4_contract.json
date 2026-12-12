@@ -58,6 +58,29 @@
       "cliModels": {
         "codex": [
           {
+            "context": 272,
+            "defaultEffort": "low",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.3-astra",
+            "name": "GPT-6.3 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
+          {
             "context": 500,
             "efforts": [
               "low",
@@ -352,6 +375,29 @@
       "cliFailed": false,
       "cliModels": {
         "codex": [
+          {
+            "context": 272,
+            "defaultEffort": "low",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.3-astra",
+            "name": "GPT-6.3 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
           {
             "context": 500,
             "efforts": [
@@ -657,6 +703,29 @@
       "cliFailed": false,
       "cliModels": {
         "codex": [
+          {
+            "context": 272,
+            "defaultEffort": "low",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "id": "gpt-6.3-astra",
+            "name": "GPT-6.3 Astra",
+            "recommended": true,
+            "serviceTiers": [
+              "fast"
+            ],
+            "tags": [
+              "vision",
+              "reasoning"
+            ],
+            "vendor": "openai"
+          },
           {
             "context": 500,
             "efforts": [
