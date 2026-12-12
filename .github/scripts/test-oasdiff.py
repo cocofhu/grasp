@@ -381,8 +381,18 @@ class TestOasdiff(unittest.TestCase):
         self.assertEqual(unchanged_contract.returncode, 0, unchanged_contract.stderr)
         self.assertIn("checked 1 existing and 0 new", unchanged_contract.stdout)
 
+        retired = deepcopy(spec)
+        retired["paths"][path].pop(extension)
+        self.spec.write_text(json.dumps(retired))
+        retirement = self.commit("Retire CONNECT")
+        unlabeled = self.compare(base=registered, candidate=retirement)
+        self.assertNotEqual(unlabeled.returncode, 0, unlabeled.stdout)
+        self.assertIn(f"removed CONNECT {path}", unlabeled.stderr)
+        labeled = self.compare(base=registered, candidate=retirement, labeled=True)
+        self.assertEqual(labeled.returncode, 0, labeled.stderr)
+        self.assertIn(f"removed CONNECT {path} allowed by the arch-exception label", labeled.stdout)
+
         for name, apply, expected in (
-            ("missing operation", lambda change: change["paths"][path].pop(extension), "removed CONNECT"),
             ("removed response", lambda change: change["paths"][path][extension]["CONNECT"]["responses"].pop("204"), "changed CONNECT"),
             ("invalid response map", lambda change: change["paths"][path][extension]["CONNECT"].update(responses=[]), "nonempty responses"),
             ("external reference", lambda change: change["components"]["responses"]["Unavailable"].update({"$ref": "https://example.invalid/spec"}), "expected a local"),
