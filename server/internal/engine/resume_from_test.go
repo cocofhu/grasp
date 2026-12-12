@@ -178,7 +178,7 @@ func TestResumeRewindsDownstreamMutationE2E(t *testing.T) {
 	}
 	eng, db, p := setupEngineGraphP(t, g)
 	p.failLeft = map[string]int{"risky": 1} // fail once so the run stops after bump ran
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	waitRunStatus(t, db, run.ID, "failed")
 
 	// After seed(1)→bump(2), x is 2 at failure.

@@ -125,6 +125,7 @@ const (
 	GraphCapsSchemaUnknown      Key = "graph.caps_schema_unknown"
 	GraphCapsToolUngrantable    Key = "graph.caps_tool_ungrantable"
 	GraphEdgeDangling           Key = "graph.edge_dangling"
+	GraphEdgeUnsupported        Key = "graph.edge_unsupported"
 	GraphEmpty                  Key = "graph.empty"
 	GraphFanoutAmbiguous        Key = "graph.fanout_ambiguous"
 	GraphInputHasIncoming       Key = "graph.input_has_incoming"
@@ -133,6 +134,7 @@ const (
 	GraphNudgeInvalid           Key = "graph.nudge_invalid"
 	GraphOutputHasOutgoing      Key = "graph.output_has_outgoing"
 	GraphOutputMissing          Key = "graph.output_missing"
+	GraphRollbackLimitInvalid   Key = "graph.rollback_limit_invalid"
 	GraphTimeoutInvalid         Key = "graph.timeout_invalid"
 	GraphUnknownNodeType        Key = "graph.unknown_node_type"
 

@@ -20,7 +20,7 @@ func nodeEnterFrames(frames []map[string]any) []map[string]any {
 // name is the node label, "" when the node has none (same as currentNode).
 func TestNodeEnterFrame(t *testing.T) {
 	env := setupTakeoverEngine(t, takeoverLoopGraph())
-	run, err := env.eng.StartRun("wf", nil, "test")
+	run, err := env.eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatal(err)
 	}

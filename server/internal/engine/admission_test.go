@@ -323,7 +323,7 @@ func TestAdmissionSamePriorityFIFO(t *testing.T) {
 func TestAdmissionWaitingHumanReleaseAndResumeQueued(t *testing.T) {
 	eng, db, p := setupBlockingEngineDual(t, 2)
 
-	runGate, err := eng.StartRun("wf-gate", nil, "test")
+	runGate, err := eng.seedLegacyQueue("wf-gate", nil, "test")
 	if err != nil {
 		t.Fatalf("StartRun gate run: %v", err)
 	}
@@ -624,7 +624,7 @@ func TestAdmissionSamePriorityHumanGatePreferred(t *testing.T) {
 	}
 	// work→gate keeps the claimed run running (blocked on work) so the slot is
 	// not freed by waiting_human before we observe claim order.
-	lateWithGate, err := eng.StartRun("wf-work-gate", nil, "test")
+	lateWithGate, err := eng.seedLegacyQueue("wf-work-gate", nil, "test")
 	if err != nil {
 		t.Fatalf("StartRun late with-gate: %v", err)
 	}
@@ -665,7 +665,7 @@ func TestAdmissionCrossPriorityIgnoresHumanGate(t *testing.T) {
 	}
 	waitRunStatus(t, db, hold.ID, "running")
 
-	normalGate, err := eng.StartRunWithPriority("wf-gate", nil, "test", "normal", nil, nil)
+	normalGate, err := eng.seedLegacyQueue("wf-gate", nil, "test")
 	if err != nil {
 		t.Fatalf("StartRun normal gate: %v", err)
 	}
@@ -702,7 +702,7 @@ func TestAdmissionCrossPriorityIgnoresHumanGate(t *testing.T) {
 func TestAdmissionYieldAfterHumanGatePassed(t *testing.T) {
 	eng, db, p := setupBlockingEngineDual(t, 1)
 
-	pastGate, err := eng.StartRun("wf-gate", nil, "test")
+	pastGate, err := eng.seedLegacyQueue("wf-gate", nil, "test")
 	if err != nil {
 		t.Fatalf("StartRun past-gate: %v", err)
 	}
@@ -726,7 +726,7 @@ func TestAdmissionYieldAfterHumanGatePassed(t *testing.T) {
 		t.Fatalf("admission from = %q, want work", from)
 	}
 
-	stillHasGate, err := eng.StartRun("wf-work-gate", nil, "test")
+	stillHasGate, err := eng.seedLegacyQueue("wf-work-gate", nil, "test")
 	if err != nil {
 		t.Fatalf("StartRun still-has-gate: %v", err)
 	}
@@ -765,7 +765,7 @@ func TestAdmissionHumanGateConstraintsNoPreemptNoStarve(t *testing.T) {
 	}
 	waitRunStatus(t, db, noGate.ID, "running")
 
-	withGate, err := eng.StartRun("wf-gate", nil, "test")
+	withGate, err := eng.seedLegacyQueue("wf-gate", nil, "test")
 	if err != nil {
 		t.Fatalf("StartRun with-gate: %v", err)
 	}

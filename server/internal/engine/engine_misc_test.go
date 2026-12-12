@@ -17,7 +17,7 @@ func TestReactReplyErrorPaths(t *testing.T) {
 		t.Error("expected error for unknown run")
 	}
 	// Known run but wrong node type / no conversation.
-	run, _ := eng.StartRun("clarify-to-design", map[string]any{"idea": "x"}, "test")
+	run, _ := eng.seedLegacyQueue("clarify-to-design", map[string]any{"idea": "x"}, "test")
 	if err := eng.ReactReply(run.ID, "design", "x", nil, nil, false); err == nil {
 		t.Error("expected error replying to a non-react node")
 	}
@@ -56,7 +56,7 @@ func TestSetVarBranchImplementPipeline(t *testing.T) {
 		},
 	}
 	eng, db, _ := setupEngineGraphP(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestGateFormValidationRequired(t *testing.T) {
 		},
 	}
 	eng, db, _ := setupEngineGraphP(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

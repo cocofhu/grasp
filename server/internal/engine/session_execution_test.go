@@ -124,14 +124,22 @@ func TestSessionDefaultWorkflowRollsBackUsingFreshReviewProducts(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		failures  int
+		limit     int
 		rollbacks int
 		status    models.RunStatus
 	}{
-		{"repair and deliver", 1, 1, models.RunStatusCompleted},
-		{"exhaust rollback", 4, 3, models.RunStatusFailed},
+		{"repair and deliver", 1, 3, 1, models.RunStatusCompleted},
+		{"exhaust rollback", 4, 3, 3, models.RunStatusFailed},
+		{"custom limit", 2, 1, 1, models.RunStatusFailed},
+		{"omitted limit", 4, 0, 3, models.RunStatusFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			graph := defaultWorkflowGraph(t)
+			for i, edge := range graph.Edges {
+				if edge.Kind == models.EdgeRollback {
+					graph.Edges[i].MaxAttempts = tc.limit
+				}
+			}
 			eng, db, _ := setupEngineGraphP(t, graph)
 			sessions := newSessionExecutionFixture()
 			eng.Sessions = sessions

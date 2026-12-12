@@ -255,7 +255,7 @@ func TestFinishNodeConfirmFailureDoesNotAutoRetry(t *testing.T) {
 // handoff is written back onto its execution.
 func TestFinishNodeGateUpstreamWritesBackHandoff(t *testing.T) {
 	eng, db, p := setupGateReactEngine(t)
-	run, err := eng.StartRun("gate-react-wf", map[string]any{"idea": "登录"}, "test")
+	run, err := eng.seedLegacyQueue("gate-react-wf", map[string]any{"idea": "登录"}, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -297,7 +297,7 @@ func TestFinishNodeGateUpstreamWritesBackHandoff(t *testing.T) {
 // current, and its handoff is kept.
 func TestFinishNodeGateUpstreamUnchangedSkipsHandoffPrompt(t *testing.T) {
 	eng, db, p := setupGateReactEngine(t)
-	run, err := eng.StartRun("gate-react-wf", map[string]any{"idea": "登录"}, "test")
+	run, err := eng.seedLegacyQueue("gate-react-wf", map[string]any{"idea": "登录"}, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

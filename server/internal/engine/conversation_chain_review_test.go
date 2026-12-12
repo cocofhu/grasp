@@ -81,7 +81,7 @@ func TestReview850ChainTakeoverLoop(t *testing.T) {
 	// Queue the run before the dispatcher starts, so the subscription sees
 	// input#1's trace enter as well as its node_enter.
 	env := newTakeoverEngine(t, takeoverLoopGraph())
-	run, err := env.eng.StartRun("wf", nil, "test")
+	run, err := env.eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestReview850SecretWorkspaceVarInTask(t *testing.T) {
 // decision=approved.
 func TestChainGateReactThroughEngine(t *testing.T) {
 	eng, db, _ := setupGateReactEngine(t)
-	run, err := eng.StartRun("gate-react-wf", map[string]any{"idea": "登录"}, "test")
+	run, err := eng.seedLegacyQueue("gate-react-wf", map[string]any{"idea": "登录"}, "test")
 	if err != nil {
 		t.Fatal(err)
 	}

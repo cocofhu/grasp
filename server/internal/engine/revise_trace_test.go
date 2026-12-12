@@ -86,7 +86,7 @@ func TestReviseLoopTracePerIteration(t *testing.T) {
 	fp := &fakeProvider{}
 	eng, db, host := setupRecEngine(t, reviseLoopGraph(), fp)
 
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

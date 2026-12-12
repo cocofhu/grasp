@@ -176,6 +176,7 @@ const (
 	GraphCapsSchemaUnknown         Code = "graph_caps_schema_unknown"
 	GraphCapsToolUngrantable       Code = "graph_caps_tool_ungrantable"
 	GraphEdgeDangling              Code = "graph_edge_dangling"
+	GraphEdgeUnsupported           Code = "graph_edge_unsupported"
 	GraphEmpty                     Code = "graph_empty"
 	GraphFanoutAmbiguous           Code = "graph_fanout_ambiguous"
 	GraphInputHasIncoming          Code = "graph_input_has_incoming"
@@ -184,6 +185,7 @@ const (
 	GraphNudgeInvalid              Code = "graph_nudge_invalid"
 	GraphOutputHasOutgoing         Code = "graph_output_has_outgoing"
 	GraphOutputMissing             Code = "graph_output_missing"
+	GraphRollbackLimitInvalid      Code = "graph_rollback_limit_invalid"
 	GraphTimeoutInvalid            Code = "graph_timeout_invalid"
 	GraphUnknownNodeType           Code = "graph_unknown_node_type"
 	ImageIndexInvalid              Code = "image_index_invalid"
@@ -691,6 +693,7 @@ var codes = []Code{
 	GraphCapsSchemaUnknown,
 	GraphCapsToolUngrantable,
 	GraphEdgeDangling,
+	GraphEdgeUnsupported,
 	GraphEmpty,
 	GraphFanoutAmbiguous,
 	GraphInputHasIncoming,
@@ -699,6 +702,7 @@ var codes = []Code{
 	GraphNudgeInvalid,
 	GraphOutputHasOutgoing,
 	GraphOutputMissing,
+	GraphRollbackLimitInvalid,
 	GraphTimeoutInvalid,
 	GraphUnknownNodeType,
 	ImageIndexInvalid,

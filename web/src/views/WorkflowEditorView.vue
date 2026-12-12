@@ -28,7 +28,7 @@ import { fmtTime } from '@/lib/shared/format'
 import { clearRunDraft, mergeRunDraft, saveRunDraft } from '@/lib/run/runDraft'
 import { useToast } from '@/lib/composables/useToast'
 import { useWorkflowFavorites } from '@/lib/run/useWorkflowFavorites'
-import { workflowGraphError } from '@/lib/workflow/graphValidation'
+import { unsupportedElements, workflowGraphError } from '@/lib/workflow/graphValidation'
 import type { ClarifyImage, NodeType, WFEdge, WFNode, Workflow } from '@/lib/shared/types'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { CANVAS_EDITOR, useCanvasEditor } from '@/components/canvas/composables/useCanvasEditor'
@@ -179,9 +179,11 @@ let deleting = false
 /** Read-only version shown on the canvas instead of the editable graph. */
 const preview = ref<{ version: number; nodes: WFNode[]; edges: WFEdge[] } | null>(null)
 
+const needsRepair = computed(() => unsupportedElements(preview.value ?? wf))
 const saver = useWorkflowSave({
   source: () => snapshotOf(wf),
   save: async () => {
+    if (unsupportedElements(wf)) throw new Error(t('pages.workflowEditor.graphErrors.unsupportedElements'))
     absorb(await api.saveWorkflow(payload()))
   },
   backupId: () => wf.id,
@@ -839,6 +841,9 @@ const editable = computed(() => !hydrating.value && !hydrateFailed.value)
       </div>
     </header>
 
+    <div v-if="needsRepair" role="alert" data-testid="workflow-needs-repair" class="shrink-0 border-b border-err/30 bg-err/10 px-4 py-2 text-[12px] text-err">
+      {{ t('pages.workflowEditor.graphErrors.unsupportedElements') }}
+    </div>
     <div v-if="errorMsg" class="flex shrink-0 items-center gap-2 border-b border-err/30 bg-err/10 px-4 py-2 text-[12px] text-err" role="alert">
       <Icon name="alert" :size="14" class="shrink-0" />{{ errorMsg }}
       <button

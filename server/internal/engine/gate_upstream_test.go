@@ -80,7 +80,7 @@ func TestExecGatePersistsUpstreamPointer(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

@@ -308,7 +308,7 @@ func TestConfirmDoesNotMarkAnUnsettledSuccessor(t *testing.T) {
 			// Configure the reply barrier before any provider calls begin.
 			p.reactHold = releaseReply
 			eng.provider = &confirmBarrierProvider{fakeProvider: p, entered: replyEntered}
-			run, err := eng.StartRun("wf", nil, "test")
+			run, err := eng.seedLegacyQueue("wf", nil, "test")
 			if err != nil {
 				t.Fatalf("start: %v", err)
 			}

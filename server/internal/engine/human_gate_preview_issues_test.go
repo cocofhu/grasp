@@ -35,7 +35,7 @@ func TestHumanGateResumeSnapshotsPreviewIssues(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestCommentOnlyHumanGateDoesNotWipePreviewIssues(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -236,7 +236,7 @@ func TestSnapshotOnlyIncludesOpenIssues(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -311,7 +311,7 @@ func TestPassForceClearsPreviewIssueVars(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -382,7 +382,7 @@ func TestFailThenRereviewWithOnlyResolvedCanPass(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -465,7 +465,7 @@ func TestPreviewPathSkipsRequireFormValidation(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

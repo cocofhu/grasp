@@ -27,7 +27,7 @@ func handoffGraph() models.Graph {
 // The agent's node_complete handoff lands on outputs and reaches the next node.
 func TestHandoffFlowsToDownstream(t *testing.T) {
 	eng, db, p := setupEngineGraphP(t, handoffGraph())
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	waitRunStatus(t, db, run.ID, "completed")
 
 	var sr models.StateRun
@@ -184,7 +184,7 @@ func TestReviewConfirmRetainsHandoffOnLoopBack(t *testing.T) {
 			`{"summary":"passed","passed":2,"failed":0,"skipped":0}`,
 		},
 	}
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 
 	// First confirm → test fails → loops back to impl.
 	waitReactPause(t, db, run.ID, "impl")
@@ -218,7 +218,7 @@ func TestHandoffPlatformFallbackOnFailure(t *testing.T) {
 	eng, db, p := setupEngineGraphP(t, handoffGraph())
 	p.failLeft = map[string]int{"impl": 99}
 	p.reason = "sandbox exploded"
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	waitRunStatus(t, db, run.ID, "completed")
 
 	var sr models.StateRun

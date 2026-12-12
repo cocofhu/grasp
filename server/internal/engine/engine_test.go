@@ -171,7 +171,7 @@ func waitGatePending(t *testing.T, db *gorm.DB, runID, nodeID string) {
 func TestClarifyToDesignRun(t *testing.T) {
 	eng, db := setupEngine(t)
 
-	run, err := eng.StartRun("clarify-to-design", map[string]any{"idea": "新增邮箱验证码登录"}, "test")
+	run, err := eng.seedLegacyQueue("clarify-to-design", map[string]any{"idea": "新增邮箱验证码登录"}, "test")
 	if err != nil {
 		t.Fatalf("start run: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestGateActionHandles(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, _ := eng.StartRun("wf", nil, "test")
+	run, _ := eng.seedLegacyQueue("wf", nil, "test")
 	waitGatePending(t, db, run.ID, "gate")
 	if err := eng.ResumeGate(run.ID, "gate", "toB", nil); err != nil {
 		t.Fatalf("resume: %v", err)
@@ -320,7 +320,7 @@ func TestGateLoopBackReApproval(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -383,7 +383,7 @@ func TestCancelAtGateThenResumeNoDuplicateApproval(t *testing.T) {
 		},
 	}
 	eng, db := setupEngineGraph(t, g)
-	run, err := eng.StartRun("wf", nil, "test")
+	run, err := eng.seedLegacyQueue("wf", nil, "test")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
