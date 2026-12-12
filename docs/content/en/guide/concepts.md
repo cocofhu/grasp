@@ -42,7 +42,7 @@ Type `@` in the Solo composer (including on the home page) or click **+** to att
 - **Your other Solo sessions**: Search by title, including closed sessions. The agent receives a summary of user requests from that session and can paginate the full transcript using `grasp-tool`'s `read_reference`. Content is snapshotted at the start of the turn, so later messages do not leak in.
 - **GitHub issues and pull requests**: Search within repositories mounted in the session (or selected on the home page), type `#number`, or paste a link directly. Grasp verifies access with the sandbox's Git credential, and the agent reads the latest body, comments, and diffs via `gh`.
 - **GitHub Discussions**: Search by keyword or number (requires a repository credential with discussion read access) or paste a URL directly. Public discussions can be read without authentication; private discussions use the target repository's credential and paginate comments and nested replies separately.
-- **Workspace artifacts**: Search by filename. Sending the message pins the artifact version so opening it from the transcript or reading/downloading via `read_reference` always resolves that pinned revision.
+- **Workspace artifacts** are searchable by filename. After sending a message, click the artifact in the conversation to preview or download it without leaving the page. Previews, downloads, and agent reads via `read_reference` all use the version pinned when you sent the message.
 
 Use `↑` and `↓` to navigate, `Enter` to select, `Tab` to switch categories, and `Esc` to dismiss. On mobile, tap **Discussion** or **Artifacts** and continue typing to filter. Pressing `Enter` with no item highlighted sends the message normally.
 

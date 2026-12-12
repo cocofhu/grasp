@@ -3,6 +3,8 @@
 All notable public-release changes are documented here.
 
 ## Unreleased
+- 点击聊天消息中的「@ 产物」文件引用，会在当前页弹窗预览发送时的版本，也可以在窗口内下载原文件。
+
 - 审计、MCP 摘要和 Agent 时间线遮蔽更多凭据格式。审计保留 Token 用量和作者字段，中文及 emoji 在摘要边界处完整显示。
 
 - 单 Agent ZIP 导入限制上传和解包资源。超限时返回可翻译的错误，并保留原工作区内容。

@@ -108,6 +108,36 @@ describe('ChatUserMessage markdown', () => {
     expect(w.text()).toBe('#815 #814 这两个看看')
     w.unmount()
   })
+  it.skipIf(withoutReference)('keeps the open preview across history refreshes only for the same artifact revision', async () => {
+    const reference = { kind: 'artifact' as const, target: 'a1', title: 'design.png', anchor: '2' }
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { headers: { 'Content-Type': 'image/png' } }))
+    vi.stubGlobal('fetch', fetcher)
+    const w = mount(ChatUserMessage, {
+      props: { text: 'Review @design.png', references: [reference] },
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: {} })] },
+    })
+    const dialog = () => document.querySelector('[role="dialog"]')
+    try {
+      await nextTick()
+      await w.get('a.ref-chip--artifact').trigger('click')
+      await flushPromises()
+      const opened = dialog()
+      expect(opened?.querySelector('img')?.src).toContain('/a1/raw?revision=2')
+      await w.setProps({ references: [{ ...reference }] })
+      expect(dialog()).toBe(opened)
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      await w.setProps({ references: [{ ...reference, anchor: '3' }] })
+      expect(dialog()).toBeNull()
+      await w.get('a.ref-chip--artifact').trigger('click')
+      expect(dialog()).not.toBeNull()
+      await w.setProps({ references: [] })
+      expect(dialog()).toBeNull()
+    } finally {
+      w.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it.runIf(withoutReference)('keeps referenced @labels as text without the reference plugin', async () => {
     const references = [{ kind: 'artifact' as const, target: 'a1', title: 'Design' }]
     const w = mount(ChatUserMessage, { props: { text: 'Review @Design now', references } })
