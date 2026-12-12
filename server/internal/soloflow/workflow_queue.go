@@ -14,6 +14,11 @@ import (
 
 var ErrWorkflowTurnAccepted = errors.New("workflow turn has already been accepted")
 
+// WorkflowTurnDeletion binds the session receipt store to a run removal transaction.
+func WorkflowTurnDeletion(db *gorm.DB) func(context.Context, []string) error {
+	return chatsession.NewWorkflowTurns(db).DeleteForRuns
+}
+
 // WorkflowArtifactScope resolves the turn that is currently authorized to
 // write to the run's MCP artifact store.
 func WorkflowArtifactScope(db *gorm.DB) func(context.Context, string) (models.WorkflowTurnScope, bool, error) {

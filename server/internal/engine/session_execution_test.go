@@ -27,6 +27,7 @@ type sessionExecutionFixture struct {
 	artifacts  map[string]string
 	complete   func(api.Turn, *api.TurnResult) error
 	resultHook func(context.Context, *api.TurnResult) error
+	validate   func(string, api.Turn) error
 	openError  error
 	loseAck    bool
 	closed     int
@@ -35,6 +36,13 @@ type sessionExecutionFixture struct {
 
 func newSessionExecutionFixture() *sessionExecutionFixture {
 	return &sessionExecutionFixture{receipts: make(map[string]*api.TurnResult), artifacts: make(map[string]string)}
+}
+
+func (f *sessionExecutionFixture) ValidateInput(agent string, in api.Turn) error {
+	if f.validate != nil {
+		return f.validate(agent, in)
+	}
+	return nil
 }
 
 func (f *sessionExecutionFixture) ID() string { return "shared-session" }

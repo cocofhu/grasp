@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/models"
@@ -40,14 +41,20 @@ type judgement struct {
 
 func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session, turn models.RunSessionTurn) (bool, error) {
 	receipt, err := session.Result(ctx, turn.TurnID)
-	if err != nil || receipt == nil {
-		return err == nil, err
+	if err != nil {
+		return false, err
 	}
-	if receipt.Scope.RunID != run.ID || receipt.Scope.StateRunID != visit.ID ||
-		receipt.Scope.NodeID != visit.NodeID || receipt.Scope.TurnID != turn.TurnID {
+	if receipt != nil && (receipt.Scope.RunID != run.ID || receipt.Scope.StateRunID != visit.ID ||
+		receipt.Scope.NodeID != visit.NodeID || receipt.Scope.TurnID != turn.TurnID) {
 		return false, fmt.Errorf("workflow receipt does not belong to its visit")
 	}
-	if !models.WorkflowTurnStatus(receipt.Status).Terminal() {
+	terminal := receipt != nil && models.WorkflowTurnStatus(receipt.Status).Terminal()
+	if limit := deadline(visit, node); !limit.IsZero() && !time.Now().Before(limit) {
+		if !terminal || receipt.SettledAt.After(limit) {
+			return e.timeout(ctx, run, visit, node, session)
+		}
+	}
+	if !terminal {
 		return true, nil
 	}
 	judged, err := e.judge(ctx, run, node, session, turn.Kind, receipt)
@@ -71,6 +78,11 @@ func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, se
 	j := judgement{products: make(map[string]models.RunSessionProduct)}
 	maps.Copy(j.products, run.SessionFlow.Products)
 	for _, rev := range receipt.Artifacts {
+		// A reordered queue can settle an older write last. Revisions are
+		// comparable only within the same artifact in this visit.
+		if previous, ok := j.products[rev.Name]; ok && previous.ArtifactID == rev.ArtifactID && previous.Revision >= rev.Revision {
+			continue
+		}
 		j.products[rev.Name] = models.RunSessionProduct{ArtifactID: rev.ArtifactID, Revision: rev.Revision}
 	}
 	if kind == models.RunSessionTurnReply || kind == models.RunSessionTurnOpening {

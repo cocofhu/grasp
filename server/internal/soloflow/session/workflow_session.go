@@ -111,6 +111,28 @@ func (s *SoloService) RequireWorkflowSession(id string) (*models.SoloSession, er
 	return row, nil
 }
 
+// ValidateWorkflowInput checks a new request without admitting it to either queue.
+func (s *SoloService) ValidateWorkflowInput(agent string, in flowapi.WorkflowInput) error {
+	return s.prepareSoloCommand(agent, &soloTurn{
+		Text: strings.TrimSpace(in.Message.Text), Images: in.Message.Images,
+		References: in.Message.References, Annotations: in.Annotations,
+	}, false)
+}
+
+func workflowTurnID(runID, requestID string) string {
+	key := sha256.Sum256([]byte(runID + "\x00" + requestID))
+	return fmt.Sprintf("workflow-%x", key)
+}
+
+// SubmittedWorkflowID only looks up an existing receipt, even after a lost acknowledgement.
+func (s *SoloService) SubmittedWorkflowID(ctx context.Context, id, runID, requestID string) (string, error) {
+	row, err := s.workflowTurns.Find(ctx, id, workflowTurnID(runID, requestID))
+	if err != nil || row == nil {
+		return "", err
+	}
+	return row.ID, nil
+}
+
 // SubmitWorkflow uses a stable id in the same FIFO as ordinary Solo turns.
 // The durable receipt handles retries before and after dispatch.
 func (s *SoloService) SubmitWorkflow(ctx context.Context, id string, in flowapi.WorkflowInput) (string, error) {
@@ -126,8 +148,7 @@ func (s *SoloService) SubmitWorkflow(ctx context.Context, id string, in flowapi.
 	if *row.RunID != in.RunID {
 		return "", errors.New("workflow turn belongs to another run")
 	}
-	idempotencyKey := sha256.Sum256([]byte(in.RunID + "\x00" + in.RequestID))
-	turnID := fmt.Sprintf("workflow-%x", idempotencyKey)
+	turnID := workflowTurnID(in.RunID, in.RequestID)
 	prior, err := s.workflowTurns.Find(ctx, id, turnID)
 	if err != nil {
 		return "", err
@@ -147,7 +168,7 @@ func (s *SoloService) SubmitWorkflow(ctx context.Context, id string, in flowapi.
 	}
 	q := &soloTurn{
 		ID: turnID, Text: in.Message.Text, Images: in.Message.Images,
-		Instruction:  in.Instruction,
+		Instruction: in.Instruction, InstructionImages: in.InstructionImages,
 		WorkflowCaps: in.Capabilities, WorkflowLang: in.Language,
 		AllowCompletion: in.AllowCompletion,
 		References:      in.Message.References, Annotations: in.Annotations,

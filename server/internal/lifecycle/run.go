@@ -17,7 +17,21 @@ import (
 	"gorm.io/gorm"
 )
 
+// RunCleanup removes related data owned by a service bound at the entry point.
+// All participants use the same transaction and the same frozen set of run IDs.
+type RunCleanup func(context.Context, []string) error
+
+func cleanupRuns(ctx context.Context, ids []string, cleanups []RunCleanup) error {
+	for _, cleanup := range cleanups {
+		if err := cleanup(ctx, ids); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type RunRemoval struct {
+	cleanups  []RunCleanup
 	db        database.Handle
 	runs      runapi.RunDeletion
 	artifacts artifactapi.RunDeletion
@@ -27,9 +41,9 @@ type RunRemoval struct {
 }
 
 // NewRunService wires Run deletion through the participating table owners.
-func NewRunService(db *gorm.DB) *run.Service {
+func NewRunService(db *gorm.DB, cleanups ...RunCleanup) *run.Service {
 	runs := run.NewRunDeletion(db)
-	removal := RunRemoval{
+	removal := RunRemoval{cleanups: cleanups,
 		db:        database.NewHandle(db),
 		runs:      runs,
 		artifacts: artifact.NewRunDeletion(db),
@@ -63,6 +77,9 @@ func (r RunRemoval) RemoveRun(ctx context.Context, runID string) error {
 			return err
 		}
 		if err := r.changes.DeleteOwner(txCtx, changesapi.RunOwner, runID); err != nil {
+			return err
+		}
+		if err := cleanupRuns(txCtx, []string{runID}, r.cleanups); err != nil {
 			return err
 		}
 		return r.runs.DeleteRunRow(txCtx, runID)

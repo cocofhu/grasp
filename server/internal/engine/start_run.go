@@ -9,19 +9,20 @@ import (
 	"time"
 	"unicode/utf8"
 
-	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/database"
+	engineapi "github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
+	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 )
 
 // StartRun creates a run pinned to an immutable snapshot of the workflow's
@@ -193,6 +194,13 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 	firstMessage, err = normalizeFirstMessage(context.Background(), e.blobs, firstMessage)
 	if err != nil {
 		return nil, fmt.Errorf("ingest first message attachments: %w", err)
+	}
+	if firstMessage != nil && e.Sessions != nil {
+		if node := firstClarifySuccessNode(&graph); node != nil {
+			if err := e.Sessions.ValidateInput(models.AgentProfile(node.Config), engineapi.Turn{Message: *firstMessage}); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if strings.TrimSpace(titleOverride) == "" && firstMessage != nil && firstMessage.Text == "" && len(firstMessage.References) > 0 {
 		title = applyRunTitleOverride(title, "@"+firstMessage.References[0].Title)

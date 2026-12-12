@@ -202,3 +202,25 @@ test('the signed-in workflow drawer submits a picked element without public appr
   })
   expect(publicRequests).toEqual([])
 })
+
+test('a failed workflow choice remains visible and accepts a follow-up', async ({ page }, testInfo) => {
+  await fixture(page, true)
+  const failure = 'tool input is invalid JSON'
+  await page.route(url => url.pathname === `${sessionPath}/messages`, route => route.fulfill({ json: [
+    { id: 'choice', sessionId, role: 'user', content: 'Existing workspace', createdAt: now },
+    { id: 'failed-reply', sessionId, role: 'assistant', content: '', createdAt: now, status: 'failed', error: failure },
+  ] }))
+  const submitted: string[] = []
+  await page.route(url => url.pathname === `${sessionPath}/turns`, route => {
+    submitted.push(route.request().postDataJSON().text)
+    return route.fulfill({ json: { waiting: 0 } })
+  })
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
+  const pane = page.getByTestId('workflow-conversation')
+  await expect(pane.getByTestId('solo-transcript').getByText(failure)).toBeVisible()
+  const followUp = 'Continue with the saved choice.'
+  await pane.getByTestId('solo-input').fill(followUp)
+  await page.screenshot({ path: testInfo.outputPath('workflow-choice-error.png') })
+  await pane.getByTestId('solo-send').click()
+  await expect.poll(() => submitted).toEqual([followUp])
+})

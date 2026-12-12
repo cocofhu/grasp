@@ -14,62 +14,57 @@ import (
 	"testing"
 	"time"
 
-	runmodule "github.com/cocofhu/grasp/internal/run"
-
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-
-	credential "github.com/cocofhu/grasp/internal/credential"
-	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-
-	lang "github.com/cocofhu/grasp/internal/lang"
-	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
-
-	preview "github.com/cocofhu/grasp/internal/preview"
-
-	"github.com/cocofhu/grasp/internal/nodereg"
-	"github.com/cocofhu/grasp/internal/workflow"
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/project"
-
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/audit"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
+	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	lang "github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/lifecycle"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	preview "github.com/cocofhu/grasp/internal/preview"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
+	runmodule "github.com/cocofhu/grasp/internal/run"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/internal/solo"
+	"github.com/cocofhu/grasp/internal/soloflow"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/workflow"
 	"github.com/cocofhu/grasp/internal/workflow/keyowner"
+	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
 	"github.com/cocofhu/grasp/internal/workspace"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
-
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 type harness struct {
@@ -163,8 +158,9 @@ func newHarness(t *testing.T) *harness {
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := workspace.New(db)
-	runSvc := lifecycle.NewRunService(db)
-	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewSessionRemoval(db).RemoveWorkflow)
+	sessionCleanup := []lifecycle.RunCleanup{soloflow.WorkflowTurnDeletion(db), solo.NewRecords(db).DeleteWorkflowSessions}
+	runSvc := lifecycle.NewRunService(db, sessionCleanup...)
+	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewSessionRemoval(db, sessionCleanup...).RemoveWorkflow)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)

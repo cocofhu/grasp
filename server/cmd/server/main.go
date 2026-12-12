@@ -201,7 +201,8 @@ func main() {
 	// host.SetRPCOutcomeValidator(...). Default checks always run first.
 	// Expose read-only run history to the list_run_history / get_history_detail
 	// MCP tools so agent nodes can recall past executions and human feedback.
-	runSvc := lifecycle.NewRunService(db)
+	sessionCleanup := []lifecycle.RunCleanup{soloflow.WorkflowTurnDeletion(db), solo.NewRecords(db).DeleteWorkflowSessions}
+	runSvc := lifecycle.NewRunService(db, sessionCleanup...)
 	runSvc.Start()
 	host.SetHistoryProvider(runSvc)
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
@@ -502,6 +503,7 @@ func main() {
 		runmodule.NewWorkflowRunDeletion(db, true),
 		artifact.NewWorkflowArtifactDeletion(db),
 		workflow.NewDefinitionDeletion(db),
+		sessionCleanup...,
 	)
 	wfSvc := workflow.New(db, projectSvc, agentSvc, nodereg.ValidateNodeTypes, workflowRemoval.RemoveWorkflow)
 	wfSvc.Start()

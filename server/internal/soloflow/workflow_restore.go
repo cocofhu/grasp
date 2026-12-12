@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // restoreWorkflowQueuesLocked restores only the receipts the previous process
@@ -89,6 +90,12 @@ func (r *Runtime[C]) workflowRestoreInput(ctx context.Context, row chatsession.W
 	var q Turn
 	if ended || json.Unmarshal(row.Payload, &q) != nil || q.ID != row.ID || q.Workflow == nil || *q.Workflow != row.Scope() {
 		return nil, r.ports.SettleWorkflow(ctx, row)
+	}
+	// Before workflow instructions had a separate transport, the automatic
+	// prompt occupied the visible queue text. Never replay that text to viewers.
+	if q.AllowCompletion && q.Instruction == "" && !q.WorkflowCaps.Clarify() {
+		q.Instruction, q.InstructionImages = q.Text, q.Images
+		q.Text, q.Images = prompts.Text(q.WorkflowLang, prompts.SessionFlowStep, nil), nil
 	}
 	if row.Status == models.WorkflowTurnQueued {
 		return &q, nil

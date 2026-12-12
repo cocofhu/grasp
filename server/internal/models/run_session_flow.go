@@ -34,14 +34,16 @@ const (
 // RunSessionTurn is an outbox record. Its stable request id is saved before
 // Submit, and the payload can be discarded once the provider's id is saved.
 type RunSessionTurn struct {
-	RequestID   string             `json:"requestId"`
-	TurnID      string             `json:"turnId,omitempty"`
-	Kind        RunSessionTurnKind `json:"kind"`
-	Input       *CompositeText     `json:"input,omitempty"`
-	Instruction string             `json:"instruction,omitempty"`
-	Annotations []ReactAnnotation  `json:"annotations,omitempty"`
-	Abort       bool               `json:"abort,omitempty"`
-	Settled     bool               `json:"settled,omitempty"`
+	RequestID         string             `json:"requestId"`
+	TurnID            string             `json:"turnId,omitempty"`
+	Kind              RunSessionTurnKind `json:"kind"`
+	Input             *CompositeText     `json:"input,omitempty"`
+	Instruction       string             `json:"instruction,omitempty"`
+	InstructionImages []PromptImage      `json:"instructionImages,omitempty"`
+	Failure           string             `json:"failure,omitempty"`
+	Annotations       []ReactAnnotation  `json:"annotations,omitempty"`
+	Abort             bool               `json:"abort,omitempty"`
+	Settled           bool               `json:"settled,omitempty"`
 }
 
 // RunSessionProduct is the exact version written by a turn of the current visit.

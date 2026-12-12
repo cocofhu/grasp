@@ -54,6 +54,8 @@ const (
 	EngineConfirmAndContinue Key = "engine.confirm_and_continue"
 	SessionFlowAgentFailed   Key = "engine.session_agent_failed"
 	SessionFlowAuto          Key = "engine.session_auto"
+	SessionFlowStep          Key = "engine.session_step"
+	SessionFlowInvalidInput  Key = "engine.session_invalid_input"
 	SessionFlowCleanup       Key = "engine.session_cleanup"
 	SessionFlowConfirm       Key = "engine.session_confirm"
 	SessionFlowConfirming    Key = "engine.session_confirming"
