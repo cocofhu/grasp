@@ -74,11 +74,7 @@ watch(
     prose.value?.querySelectorAll<HTMLElement>('[data-ref-slot]').forEach((el) => {
       const token = inline.value[Number(el.dataset.refSlot)]
       if (!token) return
-      const { kind, target, anchor } = token.ref
-      const vnode = h(ReferenceChip, {
-        key: JSON.stringify([kind, target, anchor]),
-        reference: token.ref, defaultRepo: props.defaultRepo, link: true,
-      })
+      const vnode = h(ReferenceChip, { reference: token.ref, defaultRepo: props.defaultRepo, link: true })
       vnode.appContext = appContext
       render(vnode, el)
       next.add(el)
