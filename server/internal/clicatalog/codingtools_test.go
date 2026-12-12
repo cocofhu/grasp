@@ -14,7 +14,7 @@ func TestCodingToolModelListsAreStable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const baseline = "007f2160ccbbdf9f9fee175b95800dc096cb8ec7d4a8a41bce96c5f3456a00c4"
+	const baseline = "f3454f14261fbd5f07c46d7bc2892b98b8698c2dbb6040ee5b1391203dbf59ab"
 	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != baseline {
 		t.Fatalf("coding tool model lists changed: %s", got)
 	}
