@@ -37,6 +37,7 @@ func TestRedactSecretsCredentialFormats(t *testing.T) {
 		"session " + jwt:                                       "session ****",
 		"key file:\n" + pem + "\nend":                          "key file:\n****\nend",
 		"open postgres://user:sample%40password@db:5432/app":   "open postgres://user:****@db:5432/app",
+		"open redis://:sample@cache:6379/0":                    "open redis://:****@cache:6379/0",
 		"open postgres://user@db:5432/app and https://db:443/": "open postgres://user@db:5432/app and https://db:443/",
 	}
 	for input, want := range cases {

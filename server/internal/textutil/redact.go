@@ -18,7 +18,7 @@ var secretValueRules = []struct {
 	{"private key-----", regexp.MustCompile(`(?s)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----.*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----`), SecretMask},
 	{"bearer", regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9_.=+-]{16,}`), SecretMask},
 	{"eyj", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+)?`), SecretMask},
-	{"://", regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://[^\s/:@?#<>"'\\]+:)[^\s/@?#<>"'\\]+(@[^\s/?#<>"'\\]+)`), "${1}" + SecretMask + "${2}"},
+	{"://", regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://[^\s/:@?#<>"'\\]*:)[^\s/@?#<>"'\\]+(@[^\s/?#<>"'\\]+)`), "${1}" + SecretMask + "${2}"},
 	{"sk-", regexp.MustCompile(`(?i)\bsk-[A-Za-z0-9_-]{16,}`), SecretMask},
 	{"ghp_", regexp.MustCompile(`(?i)\bghp_[A-Za-z0-9]{20,}\b`), SecretMask},
 	{"github_pat_", regexp.MustCompile(`(?i)\bgithub_pat_[A-Za-z0-9_]{20,}\b`), SecretMask},

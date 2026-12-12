@@ -22,7 +22,9 @@ var auditTokenUsageKeys = map[string]bool{
 	"reasoning_tokens": true, "token_count": true,
 }
 
-var sensitiveAuditKey = regexp.MustCompile(`(?:^|_)(?:password|passwd|secret|tokens?|api_?key|access_?key|private_?key|credentials?|authorization|auth|sandbox_?env|appsecret)(?:_|$)`)
+// Compact keys such as CLIENTSECRET and accesstoken have no separator.
+// A trailing word boundary still distinguishes auth from author and authority.
+var sensitiveAuditKey = regexp.MustCompile(`(?:password|passwd|secret|tokens?|api_?key|access_?key|private_?key|credentials?|authorization|auth|sandbox_?env)(?:_|$)`)
 
 // valueScanParentKeys trigger extra string-value heuristics under high-risk parents
 // (gate form / MCP arguments/result / free-text fields).

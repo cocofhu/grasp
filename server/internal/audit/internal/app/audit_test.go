@@ -178,3 +178,11 @@ func BenchmarkMaskAuditPayload(b *testing.B) {
 		MaskAuditPayload(payload)
 	}
 }
+
+func TestMaskAuditPayloadCompactCredentialKeys(t *testing.T) {
+	for _, key := range []string{"accesstoken", "REFRESHTOKEN", "CLIENTSECRET", "dbpassword", "oauth", "X-Auth-Token"} {
+		if got := MaskAuditPayload(map[string]any{key: "private"})[key]; got != textutil.SecretMask {
+			t.Errorf("unmasked credential field %q", key)
+		}
+	}
+}
