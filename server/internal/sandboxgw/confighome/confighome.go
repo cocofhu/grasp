@@ -41,6 +41,9 @@ type ConfigHomeSpec struct {
 	// Used for clarify Agents so the always-on rule file never names the
 	// outcome tool; the confirm turn introduces it instead.
 	OmitOutcomeRule bool
+	// OmitWorkflowHistoryRule drops the pointer to the workflow-only run
+	// history tools from grasp-tool.md. Solo does not list those tools.
+	OmitWorkflowHistoryRule bool
 	// MCP are the MCP servers (from the Agent config, with the reserved
 	// grasp-tool entry already resolved to its run-scoped URL+token by the
 	// runtime) written into mcp.json.
@@ -165,6 +168,9 @@ func writeConfigWorkspace(dir string, spec ConfigHomeSpec) error {
 		}
 		if spec.OmitOutcomeRule && name == "rules/grasp-tool.md" {
 			b = stripOutcomeRuleSection(spec.Language, b)
+		}
+		if spec.OmitWorkflowHistoryRule && name == "rules/grasp-tool.md" {
+			b = stripWorkflowHistoryRule(spec.Language, b)
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
 			return err
@@ -423,6 +429,27 @@ var chineseOutcomeRuleHeading string
 var outcomeRuleHeadings = map[lang.Tag]string{
 	lang.ZH: chineseOutcomeRuleHeading,
 	lang.EN: "## Completion mark",
+}
+
+//go:embed config_rules/workflow-history.zh-CN.txt
+var chineseWorkflowHistoryRule string
+
+// workflowHistoryRules are the grasp-tool.md sentences that point to
+// list_run_history / get_history_detail.
+var workflowHistoryRules = map[lang.Tag]string{
+	lang.ZH: strings.TrimSpace(chineseWorkflowHistoryRule),
+	lang.EN: "Workflow execution history still uses `list_run_history` / `get_history_detail`.",
+}
+
+// stripWorkflowHistoryRule removes the workflow history sentence together
+// with the space that separates it from the previous sentence.
+func stripWorkflowHistoryRule(l lang.Tag, b []byte) []byte {
+	sentence := workflowHistoryRules[lang.OrDefault(l)]
+	s := string(b)
+	if strings.Contains(s, " "+sentence) {
+		return []byte(strings.Replace(s, " "+sentence, "", 1))
+	}
+	return []byte(strings.Replace(s, sentence, "", 1))
 }
 
 // stripOutcomeRuleSection removes the completion-mark section from
