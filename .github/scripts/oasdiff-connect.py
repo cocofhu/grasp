@@ -111,8 +111,14 @@ def main():
     parser.add_argument("base", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("validation_spec", type=Path)
+    parser.add_argument(
+        "--allow-removal",
+        action="store_true",
+        help="allow removing a whole CONNECT operation (arch-exception); changed operations still fail",
+    )
     args = parser.parse_args()
 
+    retired = []
     try:
         base_doc = json.loads(args.base.read_text(encoding="utf-8"))
         candidate_doc = json.loads(args.candidate.read_text(encoding="utf-8"))
@@ -120,7 +126,10 @@ def main():
         candidate, projected_paths = read_connect(candidate_doc)
         for path, contract in base.items():
             if path not in candidate:
-                raise ValueError(f"removed CONNECT {path}")
+                if not args.allow_removal:
+                    raise ValueError(f"removed CONNECT {path}")
+                retired.append(path)
+                continue
             if candidate[path] != contract:
                 raise ValueError(f"changed CONNECT {path}")
         if projected_paths:
@@ -128,6 +137,8 @@ def main():
     except (OSError, ValueError) as error:
         raise SystemExit(f"OpenAPI CONNECT: {error}") from error
 
+    for path in retired:
+        print(f"OpenAPI CONNECT: removed CONNECT {path} allowed by the arch-exception label")
     if base or candidate:
         print(f"OpenAPI CONNECT: checked {len(base)} existing and {len(candidate.keys() - base.keys())} new")
 
