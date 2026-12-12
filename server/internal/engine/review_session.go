@@ -1011,7 +1011,7 @@ func (e *Engine) executeReviewTurn(ctx context.Context, s *reviewSession, item *
 		iter = 1
 	}
 	if item.PreviewIteration != 0 && item.PreviewIteration != iter {
-		return false, apperr.New(http.StatusBadRequest, apperr.VisitEnded, "shared review visit ended", nil)
+		return false, apperr.NewVisitEnded("shared review visit ended")
 	}
 	var conv models.ReactConversation
 	cerr := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", s.runID, s.producerID, iter).
