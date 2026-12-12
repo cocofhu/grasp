@@ -105,7 +105,7 @@ func (p *sdkProvider) catalog(ctx context.Context, env []string) ([]sdkModel, er
 			return nil, err
 		}
 		proc.serve(nil)
-		defer proc.stop()
+		defer proc.stop(0)
 		r, err := proc.call(ctx, map[string]any{"type": "models", "apiKey": key})
 		if err != nil {
 			return nil, err
