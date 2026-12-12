@@ -22,14 +22,16 @@ func (r *Reader) WorkflowMCPToken(ctx context.Context, runID string) (string, er
 	return run.McpToken, nil
 }
 
-func (r *Reader) WorkflowEnvironment(ctx context.Context, runID string) ([]models.EnvEntry, error) {
+// WorkflowEnvironment also identifies session runs without custom variables.
+// Solo residents have an artifact run ID but no corresponding workflow run.
+func (r *Reader) WorkflowEnvironment(ctx context.Context, runID string) ([]models.EnvEntry, bool, error) {
 	var run models.Run
 	err := database.NewHandle(r.db).For(ctx).Select("sandbox_env").
 		Take(&run, "id = ? AND execution_version = ?", runID, models.RunExecutionSession).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
+		return nil, false, nil
 	}
-	return run.SandboxEnv, err
+	return run.SandboxEnv, err == nil, err
 }
 
 type Reader struct {

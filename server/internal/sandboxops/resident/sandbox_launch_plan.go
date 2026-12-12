@@ -20,6 +20,7 @@ type agentLauncher interface {
 }
 
 type residentReconnectTarget struct {
+	RunID                   string
 	ID                      uint
 	Name, Password, Profile string
 	Agent                   agentapi.Agent
