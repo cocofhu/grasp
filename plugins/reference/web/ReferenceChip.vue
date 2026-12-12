@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
-import { referenceHref, referenceIcon, referenceTone, referenceLabel, startReferenceDrag, type MessageReference } from '@/plugins/api/reference-ui'
+import AppModal from '@/components/ui/AppModal.vue'
+import { ArtifactFilePreview, referenceHref, referenceIcon, referenceTone, referenceLabel, startReferenceDrag, type MessageReference } from '@/plugins/api/reference-ui'
 
 const props = defineProps<{
   reference: MessageReference
@@ -18,15 +19,25 @@ const { t, te } = useI18n()
 const label = computed(() => referenceLabel(props.reference, props.defaultRepo))
 const icon = computed(() => referenceIcon(props.reference))
 const tone = computed(() => referenceTone(props.reference))
-const href = computed(() => (props.link ? referenceHref(props.reference) : ''))
+const warn = computed(() => props.reference.access === 'denied' || !!props.reference.error)
+const href = computed(() => {
+  if (!props.link || (props.reference.kind === 'artifact' && warn.value)) return ''
+  return referenceHref(props.reference)
+})
 const external = computed(() => props.reference.kind !== 'solo')
+const previewOpen = ref(false)
+function previewArtifact(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  previewOpen.value = true
+}
 /** Only the attributes the chosen element needs: an explicit undefined href would override RouterLink's. */
 const linkAttrs = computed(() => {
   if (!href.value) return {}
   if (!external.value) return { to: href.value }
+  if (props.reference.kind === 'artifact') return { href: href.value, 'aria-haspopup': 'dialog', onClick: previewArtifact }
   return { href: href.value, target: '_blank', rel: 'noopener noreferrer' }
 })
-const warn = computed(() => props.reference.access === 'denied' || !!props.reference.error)
 /** New references store a denial code; older ones stored the message itself. */
 function deniedReason(error?: string): string {
   const key = `pages.solo.reference.deniedReasons.${error}`
@@ -75,6 +86,9 @@ function onDragStart(e: DragEvent) {
       @mousedown.prevent
       @click.stop.prevent="emit('remove')"
     ><Icon name="close" :size="10" /></button>
+    <AppModal v-if="previewOpen && href" open :title="label" :width="960" close-on-esc trap-focus @close="previewOpen = false">
+      <ArtifactFilePreview :file="{ artifactId: reference.target, revision: Number(reference.anchor), name: label }" />
+    </AppModal>
   </component>
 </template>
 

@@ -16,6 +16,10 @@ const App = defineComponent({
   name: 'ReferenceDragHarness',
   setup() {
     const turns = ref<ClarifyTurn[]>([
+      {
+        role: 'human', text: '请以 @原始三视图.png 为准', at: '2026-12-01T00:00:00Z',
+        references: [{ kind: 'artifact', target: 'art-image', title: '原始三视图.png', anchor: '3' }],
+      },
       { role: 'agent', text: '把要参考的会话或产物拖进下方输入框。', at: '2026-12-01T00:00:00Z' },
     ])
     const lastSent = ref<{ text: string; references: ReferenceInput[] } | null>(null)

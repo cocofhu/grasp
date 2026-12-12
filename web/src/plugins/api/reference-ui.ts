@@ -9,5 +9,6 @@ export { referenceHref, referenceIcon, referenceTone } from '@/lib/solo/referenc
 export { applyEdit, referenceLabel, referenceTargetKey } from '@/lib/solo/referenceTokens'
 export { startReferenceDrag } from '@/lib/solo/referenceDrag'
 export { default as FileTypeIcon } from '@/components/chat/FileTypeIcon.vue'
+export { default as ArtifactFilePreview } from '@/components/run/ArtifactFilePreview.vue'
 export const artifactRawUrl = artifactsClient.artifactRawUrl
 export { visibleReferenceSources } from '@/lib/solo/referenceSources'
