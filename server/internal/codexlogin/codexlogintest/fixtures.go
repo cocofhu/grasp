@@ -23,6 +23,9 @@ type TokenReply struct {
 	NoRotation  bool
 	Delay       time.Duration
 	BeforeReply func()
+	// Now dates issued access tokens; nil uses the wall clock. Tests that
+	// shift the manager clock must shift this one too.
+	Now func() time.Time
 }
 
 // TokenEndpoint is a local OAuth fixture. Each success returns a new access
@@ -67,9 +70,13 @@ func (e *TokenEndpoint) serveToken(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(reply.Body))
 		return
 	}
+	now := time.Now
+	if reply.Now != nil {
+		now = reply.Now
+	}
 	out := map[string]string{
 		"id_token":     credentialtest.CodexIDToken(),
-		"access_token": credentialtest.CodexAccess(n, time.Now().Add(240*time.Hour)),
+		"access_token": credentialtest.CodexAccess(n, now().Add(240*time.Hour)),
 	}
 	if !reply.NoRotation {
 		out["refresh_token"] = fmt.Sprintf("rt-%d", n)
