@@ -32,5 +32,3 @@ type HandoffTargets = workflowgraph.HandoffTargets
 func HandoffTargetsText(l lang.Tag, targets []HandoffTarget) string {
 	return workflowgraph.HandoffTargetsText(l, targets)
 }
-
-func PassThroughNode(t NodeType) bool { return workflowgraph.PassThroughNode(t) }

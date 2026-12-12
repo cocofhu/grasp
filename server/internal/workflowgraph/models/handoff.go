@@ -11,7 +11,7 @@ import (
 const HandoffMaxRunes = 2000
 
 // HandoffTarget is one downstream consumer of a node's handoff. Outlet is the
-// source handle (pass / fail / gate action) or edge kind the path leaves by.
+// source handle (pass or fail) or the outgoing transition kind.
 type HandoffTarget struct {
 	NodeID string   `json:"nodeId"`
 	Label  string   `json:"label,omitempty"`
@@ -41,59 +41,35 @@ func HandoffTargetsText(l lang.Tag, targets []HandoffTarget) string {
 	return strings.Join(parts, prompts.Text(l, prompts.CommonListSeparator, nil))
 }
 
-// PassThroughNode reports node types that only route or set variables; the
-// handoff passes through them to the next real consumer.
-func PassThroughNode(t NodeType) bool { return t == NodeTypeBranch || t == NodeTypeSetVar }
-
-// HandoffTargets lists the nodes that consume node's handoff: each outgoing
-// edge's target, looking through branch / set_var nodes and past approval
-// gates (which are listed themselves), ignoring the terminal output sink.
-// Outlet is the first hop's handle (or edge kind).
+// HandoffTargets lists the distinct downstream agents reached by each outlet.
+// Output nodes consume no instructions. A rollback to the current agent does
+// not need a separate handoff.
 func (g Graph) HandoffTargets(node *Node) []HandoffTarget {
 	if node == nil {
 		return nil
 	}
 	var out []HandoffTarget
-	seen := map[string]bool{}
-	var walk func(from, outlet string, visited map[string]bool)
-	walk = func(from, outlet string, visited map[string]bool) {
-		for _, ed := range g.OutEdges(from) {
-			o := outlet
-			if o == "" {
-				o = ed.SourceHandle
-				if o == "" {
-					o = string(ed.KindOrDefault())
-				}
-			}
-			tn := g.FindNode(ed.Target)
-			if tn == nil || tn.Type == NodeTypeOutput || visited[tn.ID] {
-				continue
-			}
-			if PassThroughNode(tn.Type) {
-				walk(tn.ID, o, handoffVisitPath(visited, tn.ID))
-				continue
-			}
-			key := tn.ID + "|" + o
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			out = append(out, HandoffTarget{NodeID: tn.ID, Label: tn.Label, Type: tn.Type, Outlet: o})
-			// An approval gate forwards the result it judged: the nodes it
-			// releases consume the handoff too.
-			if tn.Type == NodeTypeHumanGate {
-				walk(tn.ID, o, handoffVisitPath(visited, tn.ID))
-			}
+	type destination struct{ id, outlet string }
+	seen := make(map[destination]bool)
+	for _, edge := range g.OutEdges(node.ID) {
+		kind := edge.KindOrDefault()
+		if kind != EdgeSuccess && kind != EdgeRollback {
+			continue
 		}
+		next := g.FindNode(edge.Target)
+		if next == nil || next.Type != NodeTypeAgent || next.ID == node.ID {
+			continue
+		}
+		outlet := edge.SourceHandle
+		if outlet == "" {
+			outlet = string(kind)
+		}
+		key := destination{next.ID, outlet}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, HandoffTarget{NodeID: next.ID, Label: next.Label, Type: next.Type, Outlet: outlet})
 	}
-	walk(node.ID, "", map[string]bool{node.ID: true})
 	return out
-}
-
-func handoffVisitPath(visited map[string]bool, current string) map[string]bool {
-	next := map[string]bool{current: true}
-	for id := range visited {
-		next[id] = true
-	}
-	return next
 }

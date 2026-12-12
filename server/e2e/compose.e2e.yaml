@@ -5,7 +5,6 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - e2e-gateway:/data
   grasp:
-    environment:
     volumes:
       - e2e-db:/data
       - e2e-app-data:/app/data

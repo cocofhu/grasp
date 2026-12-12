@@ -6,3 +6,4 @@
 - 运行游标和会话收据保存在数据库。引擎只通过纯函数构造提示词，沙箱由会话层管理。架构测试检查整个 engine 包树到 sandboxgw 的直接和间接路径。删除随旧模块失效的清单、覆盖率记录和豁免。
 - 删除 visitmodel 的服务、存储和模块，保留 Solo 契约测试引用的配置选择函数，由 soloflow 持有并复用模型配置校验。share 只负责登录抽屉的短期凭据。历史数据表在迁移前保留，Live 历史表不在删除范围内。
 - 验证包括 `TestWorkflowSessionSandboxBoundary`、`TestRecoverWorkflowTurnWaitsForItsOwnOperationWithoutResubmitting`、`TestWorkflowFileExportRequiresMatchingResidentAndRunningTurn`、`TestPreUpgradePublicCredentialsCannotAuthorizeADrawer` 和 `TestRestartReattachOnboardingContract`。重启用例分别覆盖零次重试与默认重试的运行中任务和排队任务。
+- 交接目标只包含由成功或回退连线直接到达的 Agent，保留不同判定出口并去重。删除旧分支、赋值、审批转发遍历和重启 Compose 的空环境项。历史读取仍能识别旧审批记录。用 TestHandoffTargetsFollowSuccessAndRollback、TestHandoffTargetsKeepDistinctVerdictOutlets 和原有 node_complete 用例验证。

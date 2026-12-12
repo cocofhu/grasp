@@ -163,7 +163,7 @@ func TestEdgeKindOrDefault(t *testing.T) {
 	if (Edge{}).KindOrDefault() != EdgeSuccess {
 		t.Error("empty kind default")
 	}
-	if (Edge{Kind: EdgeFailure}).KindOrDefault() != EdgeFailure {
+	if (Edge{Kind: EdgeRollback}).KindOrDefault() != EdgeRollback {
 		t.Error("explicit kind")
 	}
 }
