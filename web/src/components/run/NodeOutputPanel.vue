@@ -367,7 +367,7 @@ function fileStatusClass(s: string): string {
           </div>
         </template>
       </div>
-      <div v-else class="text-[12px] text-txt3">{{ hasRun ? t('pages.nodeOutput.waitingApproval') : t('pages.nodeOutput.notYetInApproval') }}</div>
+      <div v-else class="text-[12px] text-txt3">{{ hasRun ? t('pages.nodeOutput.noRecordedDecision') : t('pages.nodeOutput.notYetInApproval') }}</div>
     </div>
 
     <!-- branch: routing decision -->
