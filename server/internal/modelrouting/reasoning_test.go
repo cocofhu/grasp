@@ -22,6 +22,7 @@ func TestReasoningEffortsRespectAdapterAndExactMetadata(t *testing.T) {
 	}{
 		{"deepseek_harness", "kimi", connection, []string{"quiet", "deep"}},
 		{"codex", "kimi", connection, []string{"quiet", "deep"}},
+		{"codex", "gpt-6.3-astra", nil, []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
 		{"codex", "gpt-6.2-sol", nil, []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
 		{"codex", "gpt-6.2-astra", nil, []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
 		{"codex", "gpt-6.1-terra", nil, []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
@@ -84,6 +85,12 @@ func TestReasoningEffortsRespectAdapterAndExactMetadata(t *testing.T) {
 		if got := ReasoningEfforts(tc.backend, tc.id, tc.connection); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s/%q: got %v, want %v", tc.backend, tc.id, got, tc.want)
 		}
+	}
+}
+
+func TestCodexAstraDefaultReasoningEffort(t *testing.T) {
+	if got := DefaultReasoningEffort("codex", "gpt-6.3-astra"); got != "low" {
+		t.Fatalf("GPT-6.3 Astra default reasoning effort = %q, want low", got)
 	}
 }
 

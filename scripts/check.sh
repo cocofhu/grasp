@@ -57,7 +57,9 @@ if [[ "$all" -eq 0 ]]; then
     echo "check.sh: no base branch found; running every check (use --base REF)." >&2
     all=1
   else
-    mapfile -t changed < <(
+    while IFS= read -r path; do
+      changed+=("$path")
+    done < <(
       {
         git diff --name-only "$merge_base"
         git ls-files --others --exclude-standard
@@ -70,7 +72,7 @@ fi
 touched() {
   [[ "$all" -eq 1 ]] && return 0
   local path pattern
-  for path in "${changed[@]}"; do
+  for path in ${changed[@]+"${changed[@]}"}; do
     for pattern in "$@"; do
       # shellcheck disable=SC2053 # Glob matching against the pattern is intended.
       [[ "$path" == $pattern ]] && return 0
@@ -82,13 +84,15 @@ touched() {
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
 results=()
+log_count=0
 failed=0
 
 # run NAME DIR COMMAND... runs a check in DIR and records PASS or FAIL.
 run() {
   local name="$1" dir="$2"
   shift 2
-  local log="$logs/${#results[@]}.log"
+  local log="$logs/$log_count.log"
+  log_count=$((log_count + 1))
   printf '%-52s' "$name"
   if (cd "$ROOT/$dir" && "$@") >"$log" 2>&1; then
     echo "PASS"
@@ -126,7 +130,7 @@ no_output() {
 go_module() {
   local dir="$1" label="$2"
   if ! have go; then
-    skip "$label: Go checks" "install Go 1.26.11"
+    skip "$label: Go checks" "install Go 1.26.12"
     return
   fi
   run "$label: gofmt" "$dir" no_output gofmt -l .
@@ -175,13 +179,16 @@ if touched 'server/*' 'plugins/*/server/*' 'codingtools/*' 'plugins.yaml' 'plugi
     if [[ "$full" -eq 1 ]]; then
       run "server: go test ./... (SQLite)" server go test ./...
     else
-      mapfile -t go_pkgs < <(
-        for path in "${changed[@]}"; do
+      go_pkgs=()
+      while IFS= read -r pkg; do
+        go_pkgs+=("$pkg")
+      done < <(
+        for path in ${changed[@]+"${changed[@]}"}; do
           [[ "$path" == server/*.go ]] || continue
           [[ -d "$(dirname "$path")" ]] && echo "./$(dirname "${path#server/}")"
         done | sort -u
       )
-      if [[ "${#go_pkgs[@]}" -gt 0 ]]; then
+      if [[ -n "${go_pkgs[0]:-}" ]]; then
         run "server: go test (changed packages)" server go test "${go_pkgs[@]}"
       else
         skip "server: go test" "no changed server packages; use --full for go test ./..."
