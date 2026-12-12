@@ -252,6 +252,15 @@ func TestFormatMCPAuditSummary_FailWithoutReasonKeepsAction(t *testing.T) {
 	}
 }
 
+func TestFormatMCPAuditSummaryRedactsMultilineCredentials(t *testing.T) {
+	t.Parallel()
+	const pemType = "RSA PRIVATE" + " KEY"
+	result := "request failed: -----BEGIN " + pemType + "-----\nsynthetic\n-----END " + pemType + "-----"
+	if got := DescribeMCPAudit("write_artifact", nil, result, true).Reason; got != "****" {
+		t.Fatalf("audit reason = %q, want a redaction mask", got)
+	}
+}
+
 func TestFormatMCPAuditSummary_EdgeBranches(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

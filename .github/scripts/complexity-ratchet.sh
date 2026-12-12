@@ -24,9 +24,10 @@ lint() {
   cp "$root/.golangci.new.yml" "$tree/.golangci.ratchet.yml"
   (
     cd "$tree/server"
-    golangci-lint run --config "$tree/.golangci.ratchet.yml" --issues-exit-code=0 \
+    GOLANGCI_LINT_CACHE="$work/lint-cache-${tree##*/}" \
+      golangci-lint run --config "$tree/.golangci.ratchet.yml" --issues-exit-code=0 \
       --max-issues-per-linter=0 --max-same-issues=0 \
-      --output.json.path="$report" ./...
+      --path-mode=abs --output.json.path="$report" ./...
   ) || status=$?
   rm -f "$tree/.golangci.ratchet.yml"
   if [[ "$status" -ne 0 ]]; then
@@ -40,4 +41,5 @@ echo "complexity-ratchet: comparing HEAD with merge base ${merge_base}"
 lint "$work/base" "$work/base.json"
 lint "$root" "$work/head.json"
 python3 "$root/.github/scripts/complexity_ratchet.py" --repo "$root" --base "$merge_base" --head HEAD \
-  --base-report "$work/base.json" --head-report "$work/head.json"
+  --base-report "$work/base.json" --head-report "$work/head.json" \
+  --base-tree "$work/base" --head-tree "$root"

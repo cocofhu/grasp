@@ -8,7 +8,12 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {fileURLToPath} from 'node:url'
 import {test} from 'node:test'
-import {checkpointOperation, cursorSelection, kimiConfiguration} from './agent-platform-wire-fixture.mjs'
+import {checkpointOperation, cursorSelection, kimiConfiguration, traeModelArgs} from './agent-platform-wire-fixture.mjs'
+
+test('Trae wire fixture uses the explicit model from either native CLI generation', () => {
+  assert.equal(traeModelArgs(['acp', 'serve', '--model', 'doubao']), 'doubao')
+  assert.equal(traeModelArgs(['-c', 'model="gpt-5.2"', 'acp', 'serve']), 'gpt-5.2')
+})
 
 const syntheticKey = 'synthetic-kimi-fixture-key'
 const kimiConfig = (effort, model = 'k3.1-pro', wireModel = model) => `default_model = "${model}"

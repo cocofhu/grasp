@@ -1,5 +1,7 @@
 package api
 
+import "io"
+
 // Getter looks up an Agent definition by name.
 type Getter interface {
 	Get(name string) (Agent, bool)
@@ -19,7 +21,7 @@ type Profiles interface {
 // Workspace handles ZIP exchange and the Git revisions for Agent files.
 type Workspace interface {
 	ExportZIP(name string) ([]byte, error)
-	ImportZIP(raw []byte, targetName string, mode ImportZIPMode) (Agent, error)
+	ImportZIPReader(archive io.ReaderAt, size int64, targetName string, mode ImportZIPMode) (Agent, error)
 	ExportWorkspaceAgentsZIP() ([]byte, error)
 	ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspaceAgentsMode) (ImportWorkspaceAgentsResult, error)
 	ListRevisions(agent string, limit int) ([]VcsCommitMeta, error)

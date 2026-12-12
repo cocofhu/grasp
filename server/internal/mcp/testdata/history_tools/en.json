@@ -11,7 +11,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Reads the current Solo session's history so a task can continue after the model, model group or coding tool changes. summary returns an overview of the user's requirements and corrections across the session plus recent messages; messages pages through the full message text. Each page is in chronological order, next_cursor reads earlier records, and history_version pins this paging snapshot. The session is determined by the current authorization. attachments carry metadata only; an attachment whose ref is blob:{id} and was delivered to this sandbox is in /tmp/sbx-attach/{id}/.",
+    "description": "Reads the current Solo session's history so a task can continue after the model, model group or coding tool changes. summary returns an overview of the user's requirements and corrections across the session plus recent messages; messages pages through the full message text. Each page is in chronological order, next_cursor reads earlier records, and history_version pins this paging snapshot. The session is determined by the current authorization. attachments carry metadata only, including images inside steer_items for mid-turn input; an attachment whose ref is blob:{id} and was delivered to this sandbox is in /tmp/sbx-attach/{id}/.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

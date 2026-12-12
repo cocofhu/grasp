@@ -185,7 +185,7 @@ RUN set -eu; \
 FROM cli-tools
 
 # Node.js LTS（nodejs.org 官方 CDN 国内常 SSL 中断；改用 npmmirror 镜像 + 强重试）
-ENV NODE_VERSION=24.13.0
+ENV NODE_VERSION=24.24.0
 ENV NODE_ARCH=x64
 RUN curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
       "https://cdn.npmmirror.com/binaries/node/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o /tmp/node.tar.xz && \
@@ -282,8 +282,9 @@ RUN pip3 config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
 RUN pip3 install --upgrade pip setuptools wheel
 
 # 安装 code-server（带重试，防止网络抖动）；以 code-server 可执行为准，三次都失败则构建失败。
+ARG CODE_SERVER_VERSION=4.150.0
 RUN for i in 1 2 3; do \
-      curl -fsSL --connect-timeout 20 --max-time 120 https://code-server.dev/install.sh | sh; \
+      curl -fsSL --connect-timeout 20 --max-time 120 https://code-server.dev/install.sh | sh -s -- --version "$CODE_SERVER_VERSION"; \
       command -v code-server >/dev/null 2>&1 && break; \
       echo "code-server 安装失败，第 $i 次重试..."; sleep $((i * 5)); \
     done; \

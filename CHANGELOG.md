@@ -3,6 +3,9 @@
 All notable public-release changes are documented here.
 
 ## Unreleased
+- 审计、MCP 摘要和 Agent 时间线遮蔽更多凭据格式。审计保留 Token 用量和作者字段，中文及 emoji 在摘要边界处完整显示。
+
+- 单 Agent ZIP 导入限制上传和解包资源。超限时返回可翻译的错误，并保留原工作区内容。
 
 - 兼容的新工作流运行默认使用会话执行。每次运行在同一个 Solo 会话与沙箱中交接 Agent。服务重启后可接回仍在原沙箱执行的回合。
 
@@ -18,9 +21,17 @@ All notable public-release changes are documented here.
 
 - Codex 模型组可选择 GPT-6.3 Astra（`gpt-6.3-astra`），默认推理档位为 `low`，支持常规推理档位和 Fast。配置同一模型的 OpenAI 官方 Responses API 连接也可启用 Fast。此模型需要沙箱内的 Codex CLI 为 0.177.0 或更新版本。使用旧镜像时，请用包含新版 CLI 的镜像创建沙箱。
 
+- 更新服务端和沙箱镜像的 Node.js、Debian 运行依赖与 code-server，将 Trae CLI 升级到 2.x，并清除首次镜像扫描的临时例外。
+
 - Go 构建与沙箱工具链升级到 1.26.12，服务端、沙箱网关和沙箱运行时更新 `golang.org/x/net` 到 v0.64.0，修复 HTTP 与 MIME 相关安全问题。
+- 向不存在的 Run 提交预览反馈时返回 404，服务端在保存附件前校验 Run。
+
+- Solo 的 Agent 自动重建遇到临时故障后，下一次发送会尝试恢复原会话。
 
 - 修复 Solo 沙箱首次启动与断线重连后配置不一致的问题。Solo 现在从一开始就加载平台的 grasp-tool 规则，包括切换模型组或编码工具后用 `get_history` 接续任务的说明，规则中不再提及仅工作流可用的 `node_complete`、`list_run_history` 和 `get_history_detail`。重连时重建的配置目录也会包含共享 Agent 目录中的规则和技能，并保留 CodeBuddy staging 的路由设置。
+- Solo 的 `get_history` 返回回合内补充消息的图片附件引用，模型或编码工具切换后可以继续读取近期图片。
+
+- 澄清待办遇到已缺失的节点时继续处理其余条目。
 
 - 会话工作流在重连或重建沙箱后仍使用启动时保存的运行变量，保留节点完成和运行历史工具说明。
 

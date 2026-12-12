@@ -69,6 +69,7 @@
             schema: {$ref: '#/components/schemas/RunNodePreviewIssue'}
       '400': {$ref: '#/components/responses/PreviewFeedbackInvalid'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '404': {$ref: '#/components/responses/PreviewFeedbackRunMissing'}
       '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
       '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
 /runs/{id}/nodes/{nodeId}/preview-issues/{issueId}:

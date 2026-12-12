@@ -75,7 +75,14 @@ func TestConfirmedPendingPauseKeepsSoloSaving(t *testing.T) {
 	if _, err := f.solo.Stop(t.Context(), f.id, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "pause accepted", func() bool { return f.recovery(t).RecoveryPhase == "releasing" })
+	waitFor(t, "release intent recorded", func() bool { return f.recovery(t).RecoveryPhase == "releasing" })
+	// Reclaim records the intent before calling the gateway. Wait for that
+	// attempt to process the pending response before changing the fake.
+	unlock, err := f.sbx.LockRecovery(t.Context(), row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
 	if fresh := f.recovery(t); fresh.Status != "saving" || fresh.RecoveryPhase != "releasing" || fresh.Error != "" {
 		t.Fatalf("pending pause lost its save intent: status=%s phase=%s error=%q", fresh.Status, fresh.RecoveryPhase, fresh.Error)
 	}

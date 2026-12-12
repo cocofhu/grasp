@@ -59,14 +59,14 @@ class ComplexityRatchetTests(unittest.TestCase):
         self.git("commit", "-qm", "move")
         return self.git("rev-parse", "HEAD")
 
-    def run_ratchet(self, base, head, base_issues, head_issues):
+    def run_ratchet(self, base, head, base_issues, head_issues, *args):
         reports = {}
         for name, issues in (("base", base_issues), ("head", head_issues)):
             reports[name] = self.root / f"{name}.json"
             reports[name].write_text(json.dumps({"Issues": issues}))
         return subprocess.run(
             [sys.executable, SCRIPT, "--repo", self.repo, "--base", base, "--head", head,
-             "--base-report", reports["base"], "--head-report", reports["head"]],
+             "--base-report", reports["base"], "--head-report", reports["head"], *args],
             capture_output=True, text=True, check=False, env=os.environ,
         )
 
@@ -85,6 +85,39 @@ class ComplexityRatchetTests(unittest.TestCase):
         result = self.run_ratchet(base, base, [], [cognitive("server/a.go", "Fresh", 31)])
         self.assertEqual(result.returncode, 1)
         self.assertIn("server/a.go:10: gocognit/cognitive Fresh = 31 (new)", result.stdout)
+
+    def test_new_gci_finding_fails(self):
+        base = self.commit({"server/a.go": "package a\n"}, "base")
+        issue = {"FromLinter": "gci", "Pos": {"Filename": "server/a.go", "Line": 1},
+                 "Text": "File is not properly formatted (gci)"}
+        head = self.commit({"server/a.go": "package a\n\nconst Added = 1\n"}, "head")
+        result = self.run_ratchet(base, head, [], [issue])
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("new finding", result.stdout)
+
+    def test_existing_gci_and_new_advice_are_allowed(self):
+        base = self.commit({"server/old.go": "package a\n" * 20}, "base")
+        head = self.move("server/old.go", "server/new.go")
+        old_gci = {"FromLinter": "gci", "Pos": {"Filename": "server/old.go", "Line": 1},
+                   "Text": "File is not properly formatted (gci)"}
+        new_gci = {**old_gci, "Pos": {"Filename": "server/new.go", "Line": 2}}
+        advice = {"FromLinter": "modernize", "Pos": {"Filename": "server/new.go", "Line": 12},
+                  "Text": "modernize this call"}
+        result = self.run_ratchet(base, head, [old_gci], [new_gci, advice])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("modernize this call (report only)", result.stdout)
+        self.assertNotIn("properly formatted", result.stdout)
+
+    def test_absolute_paths_match_across_worktrees(self):
+        base = self.commit({"server/a.go": "package a\n"}, "base")
+        base_tree, head_tree = self.root / "base", self.repo
+        issue = {"FromLinter": "gci", "Text": "File is not properly formatted"}
+        base_issue = {**issue, "Pos": {"Filename": str(base_tree / "server/a.go"), "Line": 1}}
+        head_issue = {**issue, "Pos": {"Filename": str(head_tree / "server/a.go"), "Line": 1}}
+        head = self.commit({"server/a.go": "package a\n\nconst Added = 1\n"}, "head")
+        result = self.run_ratchet(base, head, [base_issue], [head_issue],
+                                  "--base-tree", base_tree, "--head-tree", head_tree)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_body_growth_with_untouched_declaration_fails(self):
         base = self.commit({"server/a.go": "package a\n"}, "base")

@@ -182,6 +182,24 @@ func TestHistoryKeepsAttachmentOnlySteers(t *testing.T) {
 	}
 }
 
+func TestHistoryProvidesSteerImagesWithTheOtherAttachments(t *testing.T) {
+	ref := "blob:" + strings.Repeat("a", 64)
+	events := []json.RawMessage{
+		json.RawMessage(`{"type":"user_steer","text":"existing turn"}`),
+		json.RawMessage(fmt.Sprintf(`{"type":"user_steer","imageURLs":["data:image/png;base64,AA=="],"steerAttachments":[{"name":"diagram.png","mimeType":"image/png","sizeBytes":1,"ref":%q}]}`, ref)),
+	}
+	row := models.SoloMessage{ID: "reply", Role: "assistant", Events: events}
+	message := conversationMessage(lang.EN, row)
+	if len(message.Steers) != 2 || len(message.SteerItems) != 2 || len(message.SteerItems[0].Attachments) != 0 ||
+		len(message.SteerItems[1].Attachments) != 1 || message.SteerItems[1].Attachments[0].Ref != ref {
+		t.Fatalf("history output lost ordered first/second steer attachments: %#v", message)
+	}
+	resend := selectHistoryAttachments([]models.SoloMessage{row})
+	if len(resend) != 1 || resend[0].Ref != ref || !resend[0].History || resend[0].Data != "" {
+		t.Fatalf("history did not prepare steer blob for rehydration: %#v", resend)
+	}
+}
+
 func TestConversationHistoryKeepsSteersPastTheTimelineCap(t *testing.T) {
 	events := []json.RawMessage{json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"keep the API stable"}}`)}
 	for i := range sandbox.MaxTimelineSteps {
@@ -229,5 +247,25 @@ func TestSteersStayWithinTheirBudget(t *testing.T) {
 	}
 	if out := RenderSteers(lang.ZH, []string{"短"}, 4000); out != "[用户·回合中补充] 短\n" {
 		t.Fatalf("short steer: %q", out)
+	}
+}
+
+func TestHistoryResendsNewestSteerImagesInDeliveryOrder(t *testing.T) {
+	var row models.SoloMessage
+	var refs []string
+	for i := range maxHistoryAttachments + 1 {
+		ref := fmt.Sprintf("blob:%064x", i+1)
+		refs = append(refs, ref)
+		row.Events = append(row.Events, json.RawMessage(fmt.Sprintf(
+			`{"type":"user_steer","text":"step %d","imageURLs":["image"],"steerAttachments":[{"name":"diagram.png","mimeType":"image/png","sizeBytes":1,"ref":%q}]}`, i, ref)))
+	}
+	got := selectHistoryAttachments([]models.SoloMessage{row})
+	if len(got) != maxHistoryAttachments {
+		t.Fatalf("got %d attachments, want %d", len(got), maxHistoryAttachments)
+	}
+	for i, image := range got {
+		if image.Ref != refs[i+1] {
+			t.Fatalf("attachment %d has ref %q, want %q", i, image.Ref, refs[i+1])
+		}
 	}
 }
