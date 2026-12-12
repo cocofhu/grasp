@@ -471,7 +471,9 @@ func selectHistoryAttachments(rows []models.SoloMessage) []models.PromptImage {
 		for _, steer := range replyOf(lang.EN, row.Events).SteerItems() {
 			images = append(images, steer.Attachments...)
 		}
-		for _, image := range images {
+		// Steers are in delivery order. Select the newest ones before applying
+		// the count and byte limits, then restore chronology across all rows.
+		for _, image := range slices.Backward(images) {
 			ref := strings.TrimSpace(image.Ref)
 			if _, dup := seen[ref]; dup || ref == "" || len(picked) >= maxHistoryAttachments || total+image.SizeBytes > MaxHistoryAttachmentBytes {
 				continue

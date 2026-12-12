@@ -249,3 +249,23 @@ func TestSteersStayWithinTheirBudget(t *testing.T) {
 		t.Fatalf("short steer: %q", out)
 	}
 }
+
+func TestHistoryResendsNewestSteerImagesInDeliveryOrder(t *testing.T) {
+	var row models.SoloMessage
+	var refs []string
+	for i := range maxHistoryAttachments + 1 {
+		ref := fmt.Sprintf("blob:%064x", i+1)
+		refs = append(refs, ref)
+		row.Events = append(row.Events, json.RawMessage(fmt.Sprintf(
+			`{"type":"user_steer","text":"step %d","imageURLs":["image"],"steerAttachments":[{"name":"diagram.png","mimeType":"image/png","sizeBytes":1,"ref":%q}]}`, i, ref)))
+	}
+	got := selectHistoryAttachments([]models.SoloMessage{row})
+	if len(got) != maxHistoryAttachments {
+		t.Fatalf("got %d attachments, want %d", len(got), maxHistoryAttachments)
+	}
+	for i, image := range got {
+		if image.Ref != refs[i+1] {
+			t.Fatalf("attachment %d has ref %q, want %q", i, image.Ref, refs[i+1])
+		}
+	}
+}
