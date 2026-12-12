@@ -226,7 +226,7 @@ func TestSoloWake(t *testing.T) {
 		if err != nil || row.Error != "" || row.Status != "running" {
 			t.Fatalf("wake changed the original sandbox: row=%+v err=%v", row, err)
 		}
-		f.ds.fg.PausePending = false
+		f.ds.fg.SetPausePending(false)
 		v, err := f.solo.Wake(t.Context(), "session", "alice")
 		if err != nil || v.Sandbox == nil || v.Sandbox.ID != f.row.ID || v.Sandbox.Paused {
 			t.Fatalf("retry changed the original sandbox: view=%+v err=%v", v, err)

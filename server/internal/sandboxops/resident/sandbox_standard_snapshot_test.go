@@ -82,7 +82,7 @@ func TestConfirmedPendingPauseKeepsSoloSaving(t *testing.T) {
 	if session := f.row(t); session.Status != models.SoloStatusStopping || session.SandboxID != row.ID || session.Error != "" {
 		t.Fatalf("pending pause reported a failure or changed the session: status=%s sandbox=%d error=%q", session.Status, session.SandboxID, session.Error)
 	}
-	f.fg.PausePending = false
+	f.fg.SetPausePending(false)
 	f.sbx.RetryRecoveryCleanup(t.Context())
 	if session := f.row(t); session.Status != models.SoloStatusStopped || session.SandboxID != row.ID {
 		t.Fatalf("completed pause changed the session: status=%s sandbox=%d", session.Status, session.SandboxID)
