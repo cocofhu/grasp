@@ -3,6 +3,8 @@
 All notable public-release changes are documented here.
 
 ## Unreleased
+- 打开工作流对话或切换模型时，侧栏只列出一次该运行，避免将关联会话重复计入个人任务。
+
 - 点击聊天消息中的「@ 产物」文件引用，会在当前页弹窗预览发送时的版本，也可以在窗口内下载原文件。
 
 - 审计、MCP 摘要和 Agent 时间线遮蔽更多凭据格式。审计保留 Token 用量和作者字段，中文及 emoji 在摘要边界处完整显示。

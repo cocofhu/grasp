@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, provide, toRef } from 'vue'
+import { computed, provide, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import SoloSessionPane from '@/components/solo/SoloSessionPane.vue'
 import ArtifactLoadingPane from './ArtifactLoadingPane.vue'
 import { api } from '@/lib/api/api'
 import { blobContentUrl } from '@/lib/api/httpCore'
+import { useSoloSessions } from '@/lib/solo/useSoloSessions'
 import { conversationReadOnly } from '@/lib/chat/conversationPermissions'
 import type { Run } from '@/lib/shared/types'
 import { workflowSessionRun } from './workflowSessionContext'
@@ -16,6 +17,15 @@ const session = computed(() => props.run.workflowSession)
 const readOnly = computed(() => session.value?.canWrite === false)
 provide(workflowSessionRun, toRef(props, 'run'))
 provide(conversationReadOnly, readOnly)
+
+// The shared pane publishes session snapshots to the personal list. Match
+// ListOwned here so a workflow only has its run entry, including for readers.
+const personal = useSoloSessions()
+watch(
+  () => personal.sessions.value.find(row => row.id === session.value?.id)?.id,
+  id => { if (id) personal.remove(id) },
+  { immediate: true },
+)
 
 const viewer = {
   ...api,
