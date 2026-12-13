@@ -201,3 +201,25 @@ describe('NodeInspector · agent node', () => {
     w.unmount()
   })
 })
+
+it('labels the default workflow products from live Agent declarations without persisting caps', async () => {
+  const clarify = node('agent', { agent_profile: '需求澄清' }, 'clarify', 'Clarify')
+  const review = node('agent', { agent_profile: '测试评审' }, 'test_review', 'TestReview')
+  const results = ['{{nodes.clarify.outputs.clarified_requirement}}', '{{nodes.test_review.outputs.test_result}}', '{{nodes.test_review.outputs.review}}']
+  const output = node('output', { results: [...results] })
+  const wrapper = mountInspector(output, {
+    agents: [], agentsLoaded: false, allNodes: [clarify, review, output],
+    edges: [
+      { id: 'one', source: clarify.id, target: review.id, kind: 'success' },
+      { id: 'two', source: review.id, target: output.id, kind: 'success' },
+    ],
+  })
+  await wrapper.setProps({ agents: AGENTS, agentsLoaded: true })
+  for (const [key, label] of [['clarifiedRequirement', 'Clarify'], ['testResult', 'TestReview'], ['review', 'TestReview'], ['plan', 'Clarify']]) {
+    expect(wrapper.text()).toContain(t('common.gateBodyLabels.' + key) + ' · ' + label)
+  }
+  expect(wrapper.text()).not.toContain(t('pages.workflowEditor.inspector.outputSources.customSource'))
+  expect(clarify.caps).toBeUndefined()
+  expect(output.config.results).toEqual(results)
+  wrapper.unmount()
+})

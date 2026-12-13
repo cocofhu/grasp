@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, provide, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
 import SoloSessionPane from '@/components/solo/SoloSessionPane.vue'
 import ArtifactLoadingPane from './ArtifactLoadingPane.vue'
 import { api } from '@/lib/api/api'
@@ -11,7 +10,7 @@ import { conversationReadOnly } from '@/lib/chat/conversationPermissions'
 import type { Run } from '@/lib/shared/types'
 import { workflowSessionRun } from './workflowSessionContext'
 
-const props = defineProps<{ run: Run; detailsLink?: boolean }>()
+const props = defineProps<{ run: Run }>()
 const { t } = useI18n()
 const session = computed(() => props.run.workflowSession)
 const readOnly = computed(() => session.value?.canWrite === false)
@@ -45,12 +44,7 @@ const viewer = {
     :class="{ 'workflow-conversation--readonly': readOnly }"
     data-testid="workflow-conversation"
   >
-    <div v-if="detailsLink || readOnly" class="flex shrink-0 items-center gap-3 border-b border-line px-4 py-2">
-      <span v-if="readOnly" class="text-sm text-txt2">{{ t('pages.clarify.readonly') }}</span>
-      <RouterLink v-if="detailsLink" :to="{ name: 'run-detail', params: { id: run.id } }" class="ml-auto text-sm text-accent">
-        {{ t('pages.runDetail.detailTitle') }}
-      </RouterLink>
-    </div>
+    <p v-if="readOnly" class="shrink-0 px-4 py-2 text-sm text-txt2">{{ t('pages.clarify.readonly') }}</p>
     <SoloSessionPane
       v-if="session?.id"
       :key="`${session.id}:${readOnly}`"

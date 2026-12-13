@@ -47,6 +47,13 @@ const isAgent = computed(() => props.node.type === 'agent')
 const agentName = computed(() => String(cfg.value.agent_profile ?? '').trim())
 const agent = computed(() => findAgent(props.agents, agentName.value) ?? null)
 const caps = computed(() => agent.value?.capabilities ?? props.node.caps ?? null)
+// Draft graphs store the Agent name. Resolve its current products for
+// the inspector without freezing capabilities into the edited graph.
+const outputNodes = computed(() => props.allNodes.map((node) => {
+  if (node.type !== 'agent') return node
+  const current = findAgent(props.agents, node.config?.agent_profile)?.capabilities
+  return current ? { ...node, caps: current } : node
+}))
 const summary = computed(() => summarizeCapabilities(caps.value))
 const capsIssue = computed(() => {
   if (!caps.value) return null
@@ -317,7 +324,7 @@ const hue = computed(() => {
           <OutputSourcesEditor
             v-else-if="f.type === 'output_sources'"
             :node="node"
-            :all-nodes="allNodes"
+            :all-nodes="outputNodes"
             :edges="edges"
           />
 

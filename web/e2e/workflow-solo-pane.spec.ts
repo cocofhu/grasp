@@ -11,6 +11,7 @@ async function fixture(page: Page, canWrite: boolean) {
   await installWorkspaceApiDefaults(page)
   let confirmed = false
   let runSocket: WebSocketRoute | undefined
+  let chat: WebSocketRoute | undefined
   const session = {
     id: sessionId, artifactRunId: runId, status: 'running', agentName: 'Clarify',
     title: 'Workflow session', userId: 'owner', createdAt: now, updatedAt: now, restarts: 0, busy: false, waiting: 0,
@@ -62,7 +63,7 @@ async function fixture(page: Page, canWrite: boolean) {
     runSocket?.send(JSON.stringify({ type: 'snapshot', run: run() }))
   })
   await page.routeWebSocket(`**${runPath}/events*`, socket => { runSocket = socket })
-  await page.routeWebSocket(`**${sessionPath}/chat*`, () => undefined)
+  await page.routeWebSocket(`**${sessionPath}/chat*`, socket => { chat = socket })
   await page.route(url => url.pathname === sessionPath, route => route.fulfill({ json: session }))
   await page.route(url => url.pathname === `${sessionPath}/model`, route => {
     session.currentModelId = route.request().postDataJSON().modelId
@@ -74,7 +75,7 @@ async function fixture(page: Page, canWrite: boolean) {
       questions: [{ id: 'scope', prompt: 'Which scope should I use?', options: [{ id: 'existing', label: 'Existing workspace' }] }] },
   ] }))
   await page.route(url => url.pathname === `${sessionPath}/resources`, route => route.fulfill({ json: { runId, artifacts: [] } }))
-  return { session, catalog, confirmed: () => confirmed }
+  return { session, catalog, confirmed: () => confirmed, chat: () => chat }
 }
 
 async function expectOnlyPersonalSoloRow(page: Page) {
@@ -97,13 +98,44 @@ test('a workflow uses the Solo pane in both run pages and confirms through its c
   await expect(model).toContainText('Secondary model')
   await expectOnlyPersonalSoloRow(page)
   await page.screenshot({ path: testInfo.outputPath('workflow-solo-live.png') })
-  await pane.getByTestId('workflow-session-confirm').click()
+  const confirm = pane.getByTestId('workflow-session-confirm')
+  await expect(pane.getByRole('link', { name: 'Run details' })).toHaveCount(0)
+  await expect(pane.getByTestId('solo-send')).toHaveCount(0)
+  await pane.getByTestId('solo-input').fill('One more detail')
+  await expect(confirm).toHaveCount(0)
+  await expect(pane.getByTestId('solo-send')).toBeEnabled()
+  await pane.getByTestId('solo-input').fill('')
+  await confirm.click()
+  await expect(page.getByTestId('confirm-flow-dialog-body')).toBeVisible()
+  await expect(page.getByRole('dialog').filter({ has: page.getByTestId('confirm-flow-dialog-body') }).locator('..')).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: testInfo.outputPath('workflow-confirm.png') })
+  await page.getByTestId('confirm-flow-dialog-cancel').click()
+  expect(state.confirmed()).toBe(false)
+  await confirm.click()
+  await page.getByTestId('confirm-flow-dialog-accept').click()
   await expect.poll(state.confirmed).toBe(true)
   await expect(pane.getByTestId('workflow-session-confirm')).toHaveCount(0)
   await expect(pane.getByTestId('solo-transcript')).toContainText('I have drafted the implementation plan.')
-  await pane.getByRole('link', { name: 'Run details' }).click()
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}`)
   await expect(page.getByTestId('run-detail-root').getByTestId('solo-transcript')).toContainText('Plan a workflow feature.')
   await expectOnlyPersonalSoloRow(page)
+})
+
+test('a busy conversation keeps the native stop action until the queue is idle', async ({ page }) => {
+  const { session, chat } = await fixture(page, true)
+  await page.route('**' + sessionPath, route => route.fulfill({ json: { ...session, sandboxId: 42 } }))
+  await page.routeWebSocket('**/sandbox-vnc/42/ws', () => undefined)
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
+  await expect(page.getByTestId('workflow-session-confirm')).toBeVisible()
+  await expect.poll(() => !!chat()).toBe(true)
+  chat()!.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, items: [] }))
+  await expect(page.getByTestId('solo-stop')).toBeVisible()
+  await expect(page.getByTestId('workflow-session-confirm')).toHaveCount(0)
+  chat()!.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] }))
+  await expect(page.getByTestId('workflow-session-confirm')).toBeVisible()
+  await page.getByTestId('conversation-resource-toggle').click()
+  await expect(page.getByTestId('react-artifact-tab-browser')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('react-artifact-tab-novnc')).toHaveCount(0)
 })
 
 test('a read-only member sees the same transcript and question without submitting', async ({ page }, testInfo) => {
@@ -176,7 +208,16 @@ test('the signed-in workflow drawer submits a picked element without public appr
   await page.setViewportSize({ width: 1440, height: 950 })
   await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
   await page.getByTestId('conversation-resource-toggle').click()
-  await page.getByTestId('react-artifact-card-app').click()
+  await expect(page.getByTestId('react-artifact-tab-browser')).toBeVisible()
+  await expect(page.getByTestId('react-artifact-tab-novnc')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('react-artifact-preview-browser')).toHaveCount(0)
+  await expect(page.getByTestId('novnc-closed-msg')).toHaveCount(0)
+  await page.getByTestId('react-artifact-tab-browser').click()
+  await expect(page.getByTestId('react-artifact-preview-browser')).toBeVisible()
+  await expect(page.getByTestId('react-artifact-preview-novnc')).toHaveCount(0)
+  await page.getByTestId('react-artifact-tab-novnc').click()
+  await expect(page.getByTestId('react-artifact-preview-novnc')).toBeVisible()
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('workflow-desktop-tabs.png') })
   await expect(page.getByTestId('app-preview-share')).toHaveCount(0)
   const opened = page.waitForEvent('popup')
   await page.getByTestId('app-preview-direct-open').click()

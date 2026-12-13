@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/authtest"
+	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	"github.com/gorilla/websocket"
 )
 
 func TestWorkflowRunSessionReaderAndAdministrator(t *testing.T) {
@@ -127,4 +130,54 @@ func workflowMemberCookie(t *testing.T, hn *harness, user string, admin bool) st
 	}
 	t.Fatal("sign-in returned no session cookie")
 	return ""
+}
+
+func TestWorkflowDesktopSocketSession(t *testing.T) {
+	h := newHarness(t)
+	desktop := browser.New(h.mgr, browser.Config{})
+	h.h.Browser = desktop
+	defer desktop.Stop()
+	box := models.Sandbox{Purpose: models.SandboxPurposeSolo, RunID: "live", ThreadID: "workflow", Name: "workflow-desktop", Status: models.SandboxStatusRunning}
+	if err := h.db.Create(&box).Error; err != nil {
+		t.Fatal(err)
+	}
+	h.fg.Seed(box.Name)
+	h.h.WorkflowSessionLink = func(id string) (models.Run, string, error) {
+		if id != box.ThreadID {
+			return models.Run{}, "", fmt.Errorf("unexpected session %q", id)
+		}
+		return models.Run{ID: box.RunID, SessionID: id, ExecutionVersion: models.RunExecutionSession}, "admin", nil
+	}
+	member := workflowMemberCookie(t, h, "viewer", false)
+	operator := workflowMemberCookie(t, h, "operator", true)
+	platform := httptest.NewServer(h.r)
+	defer platform.Close()
+	for _, tc := range []struct {
+		name, cookie string
+		want         int
+	}{
+		{"anonymous", "", http.StatusUnauthorized},
+		{"reader", member, http.StatusForbidden},
+		{"owner", h.cookie, http.StatusSwitchingProtocols},
+		{"administrator", operator, http.StatusSwitchingProtocols},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := http.Header{"Origin": {platform.URL}}
+			if tc.cookie != "" {
+				header.Set("Cookie", httpapi.CookieName+"="+tc.cookie)
+			}
+			url := fmt.Sprintf("ws%s/sandbox-vnc/%d/ws", strings.TrimPrefix(platform.URL, "http"), box.ID)
+			conn, res, err := websocket.DefaultDialer.DialContext(t.Context(), url, header)
+			if conn != nil {
+				defer conn.Close()
+			}
+			if res == nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != tc.want || (conn != nil) != (tc.want == http.StatusSwitchingProtocols) {
+				t.Fatalf("upgrade status=%d want=%d err=%v", res.StatusCode, tc.want, err)
+			}
+		})
+	}
 }
