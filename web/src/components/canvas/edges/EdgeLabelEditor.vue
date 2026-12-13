@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { edgeKind, FAIL_OUTLET } from '@/lib/workflow/nodeOutlets'
+import { edgeKind, edgeKindsFor } from '@/lib/workflow/nodeOutlets'
 import Icon from '../../ui/Icon.vue'
-import type { EdgeKind, WFEdge } from '@/lib/shared/types'
+import type { EdgeKind, WFEdge, WFNode } from '@/lib/shared/types'
 
 const props = defineProps<{
   edge: WFEdge
+  sourceType?: WFNode['type']
   /** Anchor in host-relative pixels. */
   x: number
   y: number
@@ -23,7 +24,8 @@ const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
 const kindInput = ref<HTMLSelectElement | null>(null)
 
-const KINDS: EdgeKind[] = ['success', 'rollback']
+const kinds = computed(() => edgeKindsFor(props.sourceType, props.edge.sourceHandle))
+const current = computed(() => edgeKind(props.edge))
 
 const WIDTH = 300
 const HEIGHT = 250
@@ -74,12 +76,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
       id="edge-kind"
       ref="kindInput"
       class="input mb-2 text-[12px]"
-      :value="edgeKind(edge)"
-      :disabled="edge.sourceHandle === FAIL_OUTLET && edgeKind(edge) === 'rollback'"
+      :value="current"
+      :disabled="!kinds.length || (kinds.length === 1 && kinds[0] === current)"
       data-testid="edge-kind-select"
       @change="emit('update', { kind: ($event.target as HTMLSelectElement).value as EdgeKind })"
     >
-      <option v-for="k in KINDS" :key="k" :value="k">{{ t(`common.edgeKinds.${k}.label`) }}</option>
+      <option v-if="!kinds.includes(current)" :value="current" disabled>{{ t(`common.edgeKinds.${current}.label`) }}</option>
+      <option v-for="k in kinds" :key="k" :value="k">{{ t(`common.edgeKinds.${k}.label`) }}</option>
     </select>
     <template v-if="edgeKind(edge) === 'rollback'">
       <label class="mb-1 block text-[11px] text-txt3" for="edge-limit">{{ t('canvas.edge.limit') }}</label>

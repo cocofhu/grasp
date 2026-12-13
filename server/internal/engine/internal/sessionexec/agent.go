@@ -175,23 +175,18 @@ func (e Engine) submit(ctx context.Context, run models.Run, visit models.StateRu
 			return true, nil
 		})
 	}
+	normalizeAutomaticInput(run.SessionFlow, node, &queued)
 	if lookup, ok := session.(api.RequestSession); ok {
 		id, err := lookup.SubmittedID(ctx, queued.RequestID)
 		if err != nil {
 			return err
 		}
 		if id != "" {
-			return e.acknowledge(ctx, run, visit, queued.RequestID, id)
+			return e.acknowledge(ctx, run, visit, queued, id)
 		}
 	}
 	if queued.Input == nil {
 		return fmt.Errorf("workflow request %q has no input", queued.RequestID)
-	}
-	// Older outboxes held the full interpolated prompt in their first automatic message.
-	if queued.Kind == models.RunSessionTurnAutomatic && queued.Instruction == "" && queued.RequestID == run.SessionFlow.Turns[0].RequestID {
-		queued.Instruction, queued.InstructionImages = queued.Input.Text, queued.Input.Images
-		visible := stepMessage(node)
-		queued.Input = &visible
 	}
 	id, err := session.Submit(ctx, api.Turn{
 		RunID: run.ID, NodeID: visit.NodeID, StateRunID: visit.ID, RequestID: queued.RequestID,
@@ -208,17 +203,33 @@ func (e Engine) submit(ctx context.Context, run models.Run, visit models.StateRu
 		}
 		return err
 	}
-	return e.acknowledge(ctx, run, visit, queued.RequestID, id)
+	return e.acknowledge(ctx, run, visit, queued, id)
 }
 
-func (e Engine) acknowledge(ctx context.Context, run models.Run, visit models.StateRun, requestID, id string) error {
+// Older outboxes held the interpolated instruction in the first visible
+// message. Normalize before submission and before retaining it for a retry.
+func normalizeAutomaticInput(flow *models.RunSessionFlow, node *models.Node, turn *models.RunSessionTurn) {
+	if turn.Kind == models.RunSessionTurnAutomatic && turn.Input != nil && turn.Instruction == "" && turn.RequestID == flow.Turns[0].RequestID {
+		turn.Instruction, turn.InstructionImages = turn.Input.Text, turn.Input.Images
+		visible := stepMessage(node)
+		turn.Input = &visible
+	}
+}
+
+func (e Engine) acknowledge(ctx context.Context, run models.Run, visit models.StateRun, queued models.RunSessionTurn, id string) error {
 	return e.withVisit(ctx, run, visit, func(r *models.Run, _ *models.StateRun) (bool, error) {
-		turn := findTurn(r.SessionFlow, requestID)
+		turn := findTurn(r.SessionFlow, queued.RequestID)
 		if turn == nil || turn.TurnID != "" {
 			return false, nil
 		}
+		// A queue acknowledgement does not prove that the Agent saw the
+		// request. Keep retryable inputs private until the receipt settles.
+		if turn.Kind == models.RunSessionTurnAutomatic || turn.Kind == models.RunSessionTurnConfirm {
+			*turn = queued
+		} else {
+			clearInput(turn)
+		}
 		turn.TurnID = id
-		clearInput(turn)
 		if turn.Kind == models.RunSessionTurnOpening {
 			now := time.Now()
 			r.FirstMessageDeliveredAt = &now

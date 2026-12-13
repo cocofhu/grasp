@@ -8,6 +8,8 @@
   "caps_schema_unknown": "unknown artifact \"{{.Schema}}\"",
   "caps_tool_ungrantable": "tool \"{{.Tool}}\" cannot be granted",
   "edge_dangling": "Connection {{.Edge}} points to a node that does not exist",
+  "edge_mismatch": "Reconnect {{.Edge}} on the canvas. Input and pass outlets require success. Fail outlets require rollback.",
+  "success_missing": "Node {{.Node}} has no success route. Connect its success outlet on the canvas.",
   "edge_unsupported": "Edit connection {{.Edge}} on the canvas. Use only success or rollback connections. Delete and reconnect any conditional edges.",
   "empty": "The workflow is empty: it needs at least one input node and one output node",
   "fanout_ambiguous": "Node \"{{.Node}}\" has several success connections on the same outlet. Remove the extra connections.",

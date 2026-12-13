@@ -261,7 +261,14 @@ func (s *SoloService) CancelWorkflowTurn(ctx context.Context, id string, clearQu
 		return err
 	}
 	if queue := s.findQueue(id); queue != nil {
-		return queue.CancelChecked(false)
+		active, ok := queue.Active()
+		if !ok || active == nil {
+			return nil
+		}
+		if err := s.workflowTurns.RequestStop(ctx, id, active.ID); err != nil {
+			return err
+		}
+		queue.CancelActive(active.ID, false)
 	}
 	return nil
 }

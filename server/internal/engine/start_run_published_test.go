@@ -103,3 +103,36 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 		t.Fatalf("new run language = %q, want zh-CN", got)
 	}
 }
+
+func TestStartRunRejectsUnusablePublishedOutlets(t *testing.T) {
+	for _, tc := range []struct {
+		node, handle string
+		kind         models.EdgeKind
+	}{
+		{"input", "", models.EdgeRollback}, {"test_review", "pass", models.EdgeRollback}, {"test_review", "fail", models.EdgeSuccess},
+	} {
+		t.Run(tc.node+tc.handle, func(t *testing.T) {
+			graph := defaultWorkflowGraph(t)
+			eng, db := setupEngineGraph(t, graph)
+			found := false
+			for i, edge := range graph.Edges {
+				if edge.Source == tc.node && edge.SourceHandle == tc.handle {
+					graph.Edges[i].Kind = tc.kind
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal("missing fixture edge")
+			}
+			requireStep(t, db.Model(&workflowtest.Version{}).Where("workflow_id = ?", "wf").Select("Graph").Updates(workflowtest.Version{Graph: graph}).Error)
+			if run, err := eng.StartRunFromPublished("wf", nil, "manual", nil, nil); err == nil || run != nil {
+				t.Fatal("launched unusable route")
+			}
+			var count int64
+			requireStep(t, db.Model(&models.Run{}).Count(&count).Error)
+			if count != 0 {
+				t.Fatal("invalid launch created a run")
+			}
+		})
+	}
+}

@@ -23,6 +23,13 @@ func trace(run *models.Run, entry models.TraceEntry, at time.Time) {
 func advance(run *models.Run, visit *models.StateRun, node *models.Node, outlet, failure string, rollback bool) {
 	now := time.Now()
 	flow := run.SessionFlow
+	var edge *models.Edge
+	if failure == "" && node.Type != models.NodeTypeOutput {
+		edge = targetEdge(run.Graph, node.ID, models.EdgeSuccess, outlet)
+		if edge == nil {
+			failure = prompts.Text(run.Graph.AgreedLanguage(), prompts.GraphSuccessMissing, prompts.Args{"Node": node.ID})
+		}
+	}
 	complete := failure == ""
 	visit.Status = models.NodeRunStatusCompleted
 	if complete {
@@ -39,11 +46,7 @@ func advance(run *models.Run, visit *models.StateRun, node *models.Node, outlet,
 		visit.DurationSec = int(now.Sub(*visit.StartedAt).Seconds())
 	}
 	trace(run, models.TraceEntry{NodeID: node.ID, Event: models.TraceEventExit, Detail: failure, Iteration: visit.Iteration}, now)
-	var edge *models.Edge
-	switch {
-	case complete:
-		edge = targetEdge(run.Graph, node.ID, models.EdgeSuccess, outlet)
-	case rollback:
+	if rollback && !complete {
 		edge = rollbackEdge(run, node, outlet, failure, now)
 	}
 	if edge == nil {
@@ -125,6 +128,9 @@ func resetVisit(run *models.Run, nodeID string) {
 }
 
 func endRun(run *models.Run, status models.RunStatus, now time.Time) {
+	for i := range run.SessionFlow.Turns {
+		clearInput(&run.SessionFlow.Turns[i])
+	}
 	run.Status = status
 	run.LastActivityAt = &now
 	if status == models.RunStatusCompleted {

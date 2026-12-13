@@ -12,6 +12,7 @@ type WorkflowTurnStatus string
 
 const (
 	WorkflowTurnQueued    WorkflowTurnStatus = "queued"
+	WorkflowTurnPreparing WorkflowTurnStatus = "preparing"
 	WorkflowTurnSteering  WorkflowTurnStatus = "steering"
 	WorkflowTurnRunning   WorkflowTurnStatus = "running"
 	WorkflowTurnSucceeded WorkflowTurnStatus = "succeeded"
@@ -52,12 +53,18 @@ func WorkflowTurnScopeFromContext(ctx context.Context) WorkflowTurnScope {
 // WorkflowTurnResult is the durable result returned for a settled delivery.
 // A joined input points at the active delivery that took it.
 type WorkflowTurnResult struct {
-	StartedAt    time.Time         `json:"startedAt,omitzero"`
-	Text         string            `json:"text,omitempty"`
-	Error        string            `json:"error,omitempty"`
-	JoinedTurnID string            `json:"joinedTurnId,omitempty"`
-	Usage        *TokenUsage       `json:"usage,omitempty"`
-	UsageByModel TokenUsageByModel `json:"usageByModel,omitempty"`
+	// UserStopped records a user interrupt independently of transport failures.
+	UserStopped bool `json:"userStopped,omitempty"`
+	// FinishedAt preserves the time of a reply saved before recovery.
+	FinishedAt time.Time `json:"finishedAt,omitzero"`
+	// Only positive evidence of a failure before dispatch permits replay.
+	NotDispatched bool              `json:"notDispatched,omitempty"`
+	StartedAt     time.Time         `json:"startedAt,omitzero"`
+	Text          string            `json:"text,omitempty"`
+	Error         string            `json:"error,omitempty"`
+	JoinedTurnID  string            `json:"joinedTurnId,omitempty"`
+	Usage         *TokenUsage       `json:"usage,omitempty"`
+	UsageByModel  TokenUsageByModel `json:"usageByModel,omitempty"`
 }
 
 // WorkflowTurn is the session's delivery receipt. Queued input survives a

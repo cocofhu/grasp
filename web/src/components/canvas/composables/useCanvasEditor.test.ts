@@ -104,10 +104,13 @@ describe('useCanvasEditor', () => {
 
   it('updates edge fields, dropping empty values and the default kind', () => {
     const { graph, editor } = setup()
+    editor.updateEdge('e1', { kind: 'rollback' })
+    expect(graph.edges[0]?.kind).toBeUndefined()
+    graph.edges[0] = { id: 'e1', source: 'a', target: 'out' }
     editor.updateEdge('e1', { maxAttempts: 2, kind: 'rollback', label: 'note' })
     expect(graph.edges[0]).toMatchObject({ maxAttempts: 2, kind: 'rollback', label: 'note' })
     editor.updateEdge('e1', { kind: 'success', label: undefined })
-    expect(graph.edges[0]).toEqual({ id: 'e1', source: 'in', target: 'a' })
+    expect(graph.edges[0]).toEqual({ id: 'e1', source: 'a', target: 'out' })
   })
 
   it('removes the selection with its edges, and undo brings it back', () => {

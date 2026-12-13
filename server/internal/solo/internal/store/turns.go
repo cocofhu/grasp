@@ -77,7 +77,13 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	if out.PersistEmpty || out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the
 		// delivery query above and this upsert; never overwrite its attachments.
-		persistErr = db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"})}).Create(&reply).Error
+		columns := []string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"}
+		if out.PersistEmpty {
+			// A workflow uses the final reply timestamp to recover its budget.
+			// A delivery placeholder may have been created much earlier.
+			columns = append(columns, "created_at")
+		}
+		persistErr = db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns(columns)}).Create(&reply).Error
 		if persistErr != nil {
 			log.Warn().Err(persistErr).Str("session", sessionID).Msg("solo reply persist failed")
 		}

@@ -42,6 +42,24 @@ func Check(c *gin.Context, run models.Run, owner, actor string, admin bool, fail
 	AuditOverride(c, access, audit)
 }
 
+// CheckRunWrite keeps historical execution immutable while allowing an
+// administrator to explicitly delete one archived run. Artifact writes and
+// other DELETE routes must never inherit this permission.
+func CheckRunWrite(c *gin.Context, run models.Run, actor string, admin bool, fail func(*gin.Context, error), audit func(auditapi.Record)) {
+	if run.ExecutionVersion == models.RunExecutionSession && run.SessionFlow != nil {
+		Check(c, run, run.SessionFlow.Owner, actor, admin, fail, audit)
+		return
+	}
+	if run.ExecutionVersion == models.RunExecutionLegacy && admin && c.Request.Method == http.MethodDelete && c.FullPath() == "/api/runs/:id" {
+		// Legacy runs have no verified session owner. The standard deletion
+		// path checks terminal status, then Check records the admin action.
+		Check(c, run, "", actor, admin, fail, audit)
+		return
+	}
+	fail(c, apperr.New(http.StatusForbidden, apperr.AccessDenied, "historical runs are read-only", nil))
+	c.Abort()
+}
+
 // Bind shares the authorized workflow context with the standard Solo handlers.
 func Bind(c *gin.Context, access Access) {
 	c.Set(accessKey, access)

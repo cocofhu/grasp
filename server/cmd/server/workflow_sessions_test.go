@@ -186,3 +186,39 @@ func assertReviewResult(t *testing.T, session engineapi.Session, runID, id strin
 		}
 	}
 }
+
+func TestWorkflowRecoveredReplyEndsBudgetAtSave(t *testing.T) {
+	db := persistenceDB(t)
+	if err := db.AutoMigrate(&models.WorkflowTurn{}, &models.ChatPendingTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	const sessionID = "interrupted-session"
+	runID := "interrupted-run"
+	if err := db.Create(&models.SoloSession{ID: sessionID, RunID: &runID, UserID: "alice"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	turns := chatsession.NewWorkflowTurns(db)
+	const id = "saved"
+	startReviewReceipt(t, turns, chatsession.WorkflowReceipt{ID: id, SessionID: sessionID, RunID: runID, StateRunID: 1, NodeID: "agent"})
+	start := time.Now().UTC().Truncate(time.Second).Add(-120 * time.Second)
+	if err := db.Model(&models.WorkflowTurn{ID: id}).UpdateColumn("updated_at", start).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.SoloMessage{ID: "reply:" + id, TurnID: id, SessionID: sessionID, Role: models.SoloMessageRoleAssistant, Status: models.SoloMessageStatusOK, CreatedAt: start.Add(10 * time.Second), Content: "done"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Bootstrap only after the previous worker's durable writes exist.
+	svc := solosession.NewSoloService(db, nil, nil, nil)
+	svc.SetChatterForTest(struct{ solosession.SoloResidents }{})
+	port := workflowSessions{solo: svc, artifacts: artifact.NewLegacyService(db)}
+	session, err := port.Get(ctx, sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.RestoreQueuedTurns()
+	result, err := session.Result(ctx, id)
+	if err != nil || result == nil || result.Status != string(models.WorkflowTurnSucceeded) || !result.StartedAt.Equal(start) || result.SettledAt.Sub(start) != 10*time.Second {
+		t.Fatalf("expected 10s execution despite 120s recovery: %+v %v", result, err)
+	}
+}

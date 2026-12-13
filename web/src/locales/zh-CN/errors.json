@@ -139,6 +139,8 @@
     "graph_caps_schema_unknown": "未知产物 \"{schema}\"",
     "graph_caps_tool_ungrantable": "工具 \"{tool}\" 不可授权",
     "graph_edge_dangling": "连线 {edge} 指向不存在的节点",
+    "graph_edge_mismatch": "请在画布上重新连接 {edge}。输入节点和通过出口只能连成功线，未通过出口只能连回退线。",
+    "graph_success_missing": "节点 {node} 缺少成功路径，请在画布上连接它的成功出口。",
     "graph_edge_unsupported": "请修改画布中的连线 {edge}。只支持成功和回退连线，请删除带条件的连线并重新连接。",
     "graph_empty": "工作流为空:至少需要一个输入节点和一个输出节点",
     "graph_fanout_ambiguous": "节点「{node}」的同一个出口有多条成功连线。请删除多余的连线。",

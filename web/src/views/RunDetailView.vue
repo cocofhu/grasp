@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mayDeleteRun } from '@/lib/run/runPermissions'
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -338,11 +339,11 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               variant="danger"
               size="sm"
               icon="trash"
-              :disabled="!canDeleteRun || deletingRun || !run.workflowSession?.canWrite"
+              :disabled="!canDeleteRun || deletingRun || !mayDeleteRun(run)"
               :title="deleteRunHint || t('common.buttons.deleteRun')"
               @click="openDeleteConfirm"
             >{{ t('common.buttons.deleteRun') }}</AppButton>
-            <AppButton v-if="canResume" variant="primary" size="sm" icon="refresh" :disabled="resuming" @click="onResume('')">
+            <AppButton v-if="canResume && run.workflowSession?.canWrite === true" variant="primary" size="sm" icon="refresh" :disabled="resuming" @click="onResume('')">
               {{ resuming ? t('common.buttons.resuming') : t('common.buttons.resumeFromFail') }}
             </AppButton>
           </div>

@@ -3,7 +3,7 @@
 
 import type { NodeType, WFEdge, WFNode } from '@/lib/shared/types'
 import { capabilityIssueKey, validateCapabilities } from './agentCapabilities'
-import { edgeKind, type AgentCapsLookup } from './nodeOutlets'
+import { edgeKind, edgeKindsFor, type AgentCapsLookup } from './nodeOutlets'
 
 const NODE_TYPES: NodeType[] = ['input', 'agent', 'output']
 
@@ -23,9 +23,29 @@ function agentEntry(agents: AgentCapsLookup, name: string) {
   return agents instanceof Map ? agents.get(name) : agents[name]
 }
 
-export function unsupportedElements(graph: { nodes: Pick<WFNode, 'type'>[]; edges: WFEdge[] }): boolean {
-  return graph.nodes.some((node) => !isKnownNodeType(node.type)) ||
-    graph.edges.some((edge) => !!edge.when || (!!edge.kind && edge.kind !== 'success' && edge.kind !== 'rollback'))
+type Draft = { nodes: Pick<WFNode, 'id' | 'type'>[]; edges: WFEdge[] }
+
+export function draftIssue(graph: Draft): string {
+  if (graph.nodes.some((node) => !isKnownNodeType(node.type)) ||
+      graph.edges.some((edge) => !!edge.when || (!!edge.kind && edge.kind !== 'success' && edge.kind !== 'rollback'))) {
+    return 'pages.workflowEditor.graphErrors.unsupportedElements'
+  }
+  const types = new Map(graph.nodes.map((n) => [n.id, n.type]))
+  if (graph.edges.some((e) => !edgeKindsFor(types.get(e.source), e.sourceHandle).includes(edgeKind(e)))) {
+    return 'pages.workflowEditor.graphErrors.edgeMismatch'
+  }
+  return ''
+}
+
+export function missingSuccess(graph: Draft, input: string) {
+  const reachable = new Set([input])
+  for (const id of reachable) {
+    const node = graph.nodes.find((n) => n.id === id)
+    if (!node || node.type === 'output') continue
+    const outgoing = graph.edges.filter((e) => e.source === id)
+    if (!outgoing.some((e) => edgeKind(e) === 'success')) return id
+    for (const e of outgoing) reachable.add(e.target)
+  }
 }
 
 /** First problem in the graph as a user-facing message, or '' when valid. */
@@ -34,7 +54,8 @@ export function workflowGraphError(
   { t, agents }: GraphValidationOptions,
 ): string {
   const { nodes, edges } = graph
-  if (unsupportedElements(graph)) return t('pages.workflowEditor.graphErrors.unsupportedElements')
+  const issue = draftIssue(graph)
+  if (issue) return t(issue)
   const inputs = nodes.filter((n) => n.type === 'input')
   const outputs = nodes.filter((n) => n.type === 'output')
   if (!inputs.length) return t('pages.workflowEditor.graphErrors.missingInput')
@@ -62,6 +83,9 @@ export function workflowGraphError(
       return t('pages.workflowEditor.graphErrors.agentMissingProfile', { label: n.label || n.id })
     }
   }
+
+  const orphan = missingSuccess(graph, inputs[0].id)
+  if (orphan) return t('pages.workflowEditor.graphErrors.successMissing', { label: nodes.find((n) => n.id === orphan)?.label || orphan })
 
   if (agents) {
     for (const n of nodes) {

@@ -93,6 +93,8 @@ const (
 	GraphCapsToolUngrantable    Key = "graph.caps_tool_ungrantable"
 	GraphEdgeDangling           Key = "graph.edge_dangling"
 	GraphEdgeUnsupported        Key = "graph.edge_unsupported"
+	GraphEdgeMismatch           Key = "graph.edge_mismatch"
+	GraphSuccessMissing         Key = "graph.success_missing"
 	GraphEmpty                  Key = "graph.empty"
 	GraphFanoutAmbiguous        Key = "graph.fanout_ambiguous"
 	GraphInputHasIncoming       Key = "graph.input_has_incoming"

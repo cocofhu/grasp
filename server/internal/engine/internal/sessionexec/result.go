@@ -51,11 +51,13 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 		if command == nil || command.Settled || command.TurnID != turn.TurnID {
 			return false, nil
 		}
+		finished := *command
+		clearInput(command)
 		command.Settled = true
 		r.SessionFlow.AgentElapsed += elapsed
 		r.SessionFlow.Products = judged.products
 		saveReply(v, receipt.Reply)
-		e.applyResult(r, v, node, *command, receipt, judged)
+		e.applyResult(r, v, node, finished, receipt, judged)
 		return true, nil
 	})
 }
@@ -167,14 +169,15 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 		return
 	}
 	kind := turn.Kind
+	// A committed outcome wins above. An interrupted confirmation without
+	// an outcome must be authorized again, even after a process restart.
+	if kind == models.RunSessionTurnConfirm && result.UserStopped {
+		return
+	}
 	transport := models.WorkflowTurnStatus(result.Status) != models.WorkflowTurnSucceeded
 	if transport && flow.Retries < e.Retries {
 		flow.Retries++
-		instruction := prompts.SessionFlowResumeAgent
-		if kind == models.RunSessionTurnConfirm {
-			instruction = prompts.SessionFlowConfirm
-		}
-		appendFollowup(flow, visit.ID, kind, prompts.Text(language, instruction, nil))
+		appendRetry(flow, node, turn, result)
 		return
 	}
 	failure := prompts.Text(language, prompts.SessionFlowMissing, prompts.Args{"Names": strings.Join(j.missing, ", ")})
@@ -191,6 +194,23 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 		return
 	}
 	advance(run, visit, node, failOutlet, failure, false)
+}
+
+func appendRetry(flow *models.RunSessionFlow, node *models.Node, turn models.RunSessionTurn, result *api.TurnResult) {
+	if result.NotDispatched && turn.Input != nil {
+		// Replay the frozen input only if the provider proved that it never
+		// called the Agent. Keep the new delivery out of the user transcript.
+		flow.Turns = append(flow.Turns, models.RunSessionTurn{
+			RequestID: models.WorkflowFollowupRequest(flow.VisitID, len(flow.Turns)), Kind: turn.Kind,
+			Input: turn.Input, Annotations: turn.Annotations, Instruction: turn.Instruction, InstructionImages: turn.InstructionImages,
+		})
+		return
+	}
+	instruction := prompts.SessionFlowResumeAgent
+	if turn.Kind == models.RunSessionTurnConfirm {
+		instruction = prompts.SessionFlowConfirm
+	}
+	appendFollowup(flow, flow.VisitID, turn.Kind, prompts.Text(node.EffectiveLanguage(), instruction, nil))
 }
 
 func appendFollowup(flow *models.RunSessionFlow, id uint, kind models.RunSessionTurnKind, text string) {

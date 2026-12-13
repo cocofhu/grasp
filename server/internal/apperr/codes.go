@@ -149,6 +149,8 @@ const (
 	GraphCapsSchemaUnknown         Code = "graph_caps_schema_unknown"
 	GraphCapsToolUngrantable       Code = "graph_caps_tool_ungrantable"
 	GraphEdgeDangling              Code = "graph_edge_dangling"
+	GraphEdgeMismatch              Code = "graph_edge_mismatch"
+	GraphSuccessMissing            Code = "graph_success_missing"
 	GraphEdgeUnsupported           Code = "graph_edge_unsupported"
 	GraphEmpty                     Code = "graph_empty"
 	GraphFanoutAmbiguous           Code = "graph_fanout_ambiguous"
@@ -486,6 +488,8 @@ var codes = []Code{
 	GraphCapsSchemaUnknown,
 	GraphCapsToolUngrantable,
 	GraphEdgeDangling,
+	GraphEdgeMismatch,
+	GraphSuccessMissing,
 	GraphEdgeUnsupported,
 	GraphEmpty,
 	GraphFanoutAmbiguous,
