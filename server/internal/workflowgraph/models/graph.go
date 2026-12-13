@@ -104,12 +104,16 @@ type Edge struct {
 	MaxAttempts  int      `json:"maxAttempts,omitempty"`
 }
 
-// KindOrDefault returns the transition kind; an omitted kind means success.
+// KindOrDefault preserves pre-session canvas graphs, which represented
+// rollback by the named fail outlet alone. Never reinterpret explicit kinds.
 func (e Edge) KindOrDefault() EdgeKind {
-	if e.Kind == "" {
-		return EdgeSuccess
+	if e.Kind != "" {
+		return e.Kind
 	}
-	return e.Kind
+	if e.SourceHandle == "fail" {
+		return EdgeRollback
+	}
+	return EdgeSuccess
 }
 
 // Variable declares a workflow value. Launchers collect values marked Ask

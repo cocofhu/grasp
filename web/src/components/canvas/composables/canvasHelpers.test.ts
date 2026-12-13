@@ -660,7 +660,7 @@ describe('default template', () => {
     expect(nodes.map((n) => n.type)).toEqual(['input', 'agent', 'agent', 'agent', 'output'])
     expect(nodes[3]!.config.agent_profile).toBe('tr')
     expect(edges.find((e) => e.sourceHandle === 'pass')).toMatchObject({ source: 'test_review', target: 'output' })
-    expect(edges.find((e) => e.sourceHandle === 'fail')).toMatchObject({ source: 'test_review', target: 'implement' })
+    expect(edges.find((e) => e.sourceHandle === 'fail')).toMatchObject({ source: 'test_review', target: 'implement', kind: 'rollback', maxAttempts: 3 })
   })
 })
 

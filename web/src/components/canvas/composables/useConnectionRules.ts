@@ -1,4 +1,5 @@
 import type { NodeType, WFEdge, WFNode } from '@/lib/shared/types'
+import { edgeKind, outletKind } from '@/lib/workflow/nodeOutlets'
 import { normHandle } from './outlets'
 
 export interface GraphLike {
@@ -35,7 +36,7 @@ export function checkConnection(graph: GraphLike, c: ConnectionAttempt): Connect
   const handle = normHandle(c.sourceHandle)
   const sameOutlet = graph.edges.filter((e) => e.source === c.source && normHandle(e.sourceHandle) === handle)
   if (sameOutlet.some((e) => e.target === c.target)) return fail('duplicate')
-  const taken = sameOutlet.find((e) => !String(e.when ?? '').trim() && (e.kind ?? 'success') === 'success')
+  const taken = sameOutlet.find((e) => !String(e.when ?? '').trim() && edgeKind(e) === outletKind(handle))
   return taken ? { ok: true, replaces: taken.id } : OK
 }
 

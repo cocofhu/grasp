@@ -1,9 +1,6 @@
 import type { NodeRun, StateTraceEntry, WFEdge } from '@/lib/shared/types'
+import { edgeKind } from '@/lib/workflow/nodeOutlets'
 import type { EdgeHandoff } from './canvasContext'
-
-function edgeKind(edge: WFEdge): string {
-  return edge.kind || 'success'
-}
 
 function traceKind(entry: StateTraceEntry): string {
   return entry.kind || 'success'

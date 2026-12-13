@@ -4,7 +4,7 @@
  * autosave survives reload, run statuses; plus light/dark screenshots.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { CANVAS_AGENTS } from './workflow-canvas-fixtures'
 
 const SHOT = '/tmp/workflow-canvas-shots'
@@ -81,6 +81,18 @@ async function paneBox(page: Page) {
   if (!box) throw new Error('pane not visible')
   return box
 }
+
+test('the saved canvas template routes failed review back to implementation', async ({ page }) => {
+  const store = freshStore()
+  await openEditor(page, store)
+  await startFromTemplate(page)
+  await page.getByTestId('editor-save').click()
+  await expect.poll(() => store.saves).toBe(1)
+  // The engine runs this exact topology with the built-in Agent capabilities.
+  const saved = { nodes: store.wf.nodes.map(({ id, type }) => ({ id, type })), edges: store.wf.edges }
+  const fixture = new URL('../../server/internal/engine/testdata/canvas_default.json', import.meta.url)
+  expect(saved).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
+})
 
 test('legacy graphs open for repair without offering removed elements', async ({ page }) => {
   const store = freshStore({

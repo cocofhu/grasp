@@ -1,7 +1,7 @@
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 import { capabilityIssueKey, validateCapabilities } from '@/lib/workflow/agentCapabilities'
 import { isKnownNodeType } from '@/lib/workflow/graphValidation'
-import { isNodeOutlet } from '@/lib/workflow/nodeOutlets'
+import { edgeKind, isNodeOutlet } from '@/lib/workflow/nodeOutlets'
 import { agentLookup, findAgent, normHandle, type CanvasAgent, type Translate } from './outlets'
 
 interface GraphIssue {
@@ -29,7 +29,7 @@ export function collectGraphIssues(
 
   const plainCount = new Map<string, number>()
   for (const e of edges) {
-    if ((e.kind && e.kind !== 'success') || String(e.when ?? '').trim()) continue
+    if (edgeKind(e) !== 'success' || String(e.when ?? '').trim()) continue
     const key = `${e.source}\u0000${normHandle(e.sourceHandle)}`
     plainCount.set(key, (plainCount.get(key) ?? 0) + 1)
   }

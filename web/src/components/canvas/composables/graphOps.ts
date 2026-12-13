@@ -1,6 +1,7 @@
 import { NODE_DEFS } from '@/data/nodeRegistry'
 import { i18n } from '@/lib/shared/i18n'
 import type { NodeType, WFEdge, WFNode } from '@/lib/shared/types'
+import { outletKind } from '@/lib/workflow/nodeOutlets'
 import type { GraphLike } from './useConnectionRules'
 import { normHandle } from './outlets'
 
@@ -70,16 +71,18 @@ export function createNode(spec: NodeSpec, at: { x: number; y: number }, taken: 
   }
 }
 
+export function outletEdge(id: string, source: string, sourceHandle: string, target: string): WFEdge {
+  const edge: WFEdge = { id, source, target }
+  if (sourceHandle) edge.sourceHandle = sourceHandle
+  if (outletKind(sourceHandle) === 'rollback') return { ...edge, kind: 'rollback', maxAttempts: 3 }
+  return edge
+}
+
 export function makeEdge(
   graph: GraphLike,
   c: { source: string; sourceHandle?: string | null; target: string },
-  extra: Partial<WFEdge> = {},
 ): WFEdge {
-  const handle = normHandle(c.sourceHandle)
-  const e: WFEdge = { ...extra, id: newEdgeId(graph.edges.map((x) => x.id)), source: c.source, target: c.target }
-  if (handle) e.sourceHandle = handle
-  else delete e.sourceHandle
-  return e
+  return outletEdge(newEdgeId(graph.edges.map((x) => x.id)), c.source, normHandle(c.sourceHandle), c.target)
 }
 
 /** Splits edge `edgeId` around `node`: source → node keeps the edge's guard, node → target is plain. */
