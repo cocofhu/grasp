@@ -139,6 +139,8 @@
     "graph_caps_schema_unknown": "unknown artifact \"{schema}\"",
     "graph_caps_tool_ungrantable": "tool \"{tool}\" cannot be granted",
     "graph_edge_dangling": "Connection {edge} points to a node that does not exist",
+    "graph_edge_mismatch": "Reconnect {edge} on the canvas. Input and pass outlets require success. Fail outlets require rollback.",
+    "graph_success_missing": "Node {node} has no success route. Connect its success outlet on the canvas.",
     "graph_edge_unsupported": "Edit connection {edge} on the canvas. Use only success or rollback connections. Delete and reconnect any conditional edges.",
     "graph_empty": "The workflow is empty: it needs at least one input node and one output node",
     "graph_fanout_ambiguous": "Node \"{node}\" has several success connections on the same outlet. Remove the extra connections.",

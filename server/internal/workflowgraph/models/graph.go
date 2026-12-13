@@ -104,7 +104,28 @@ type Edge struct {
 	MaxAttempts  int      `json:"maxAttempts,omitempty"`
 }
 
-const failOutlet = "fail"
+const (
+	passOutlet = "pass"
+	failOutlet = "fail"
+)
+
+// The executor follows the plain success outlet on input, and either a
+// named verdict outlet or the corresponding plain fallback on an Agent.
+func (e Edge) matchesSource(source *Node) bool {
+	if source != nil && source.Type == NodeTypeInput {
+		return e.SourceHandle == "" && e.KindOrDefault() == EdgeSuccess
+	}
+	switch e.SourceHandle {
+	case "":
+		return true
+	case passOutlet:
+		return e.KindOrDefault() == EdgeSuccess
+	case failOutlet:
+		return e.KindOrDefault() == EdgeRollback
+	default:
+		return false
+	}
+}
 
 // KindOrDefault preserves pre-session canvas graphs, which represented
 // rollback by the named fail outlet alone. Never reinterpret explicit kinds.
@@ -200,6 +221,9 @@ func (g Graph) ValidateElements() error {
 		if kind == EdgeRollback && e.MaxAttempts < 0 {
 			return prompts.NewError(prompts.GraphRollbackLimitInvalid, prompts.Args{"Edge": e.ID})
 		}
+		if !e.matchesSource(g.FindNode(e.Source)) {
+			return prompts.NewError(prompts.GraphEdgeMismatch, prompts.Args{"Edge": e.ID})
+		}
 	}
 	return nil
 }
@@ -256,7 +280,37 @@ func (g Graph) Validate() error {
 			return err
 		}
 	}
-	return g.validateSuccessFanout()
+	if err := g.validateSuccessFanout(); err != nil {
+		return err
+	}
+	return g.validateRoutes(inputs[0].ID)
+}
+
+// validateRoutes checks only reachable nodes. Detached work in progress
+// does not prevent a runnable path from ending at an output.
+func (g Graph) validateRoutes(input string) error {
+	seen := map[string]bool{input: true}
+	queue := []string{input}
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		node := g.FindNode(id)
+		if node.Type == NodeTypeOutput {
+			continue
+		}
+		success := false
+		for _, edge := range g.OutEdges(id) {
+			if !seen[edge.Target] {
+				seen[edge.Target] = true
+				queue = append(queue, edge.Target)
+			}
+			success = success || edge.KindOrDefault() == EdgeSuccess
+		}
+		if !success {
+			return prompts.NewError(prompts.GraphSuccessMissing, prompts.Args{"Node": id})
+		}
+	}
+	return nil
 }
 
 // MaxNudgeRetries bounds a node's config.nudgeRetries.

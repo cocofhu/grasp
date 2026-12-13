@@ -480,9 +480,7 @@ func TestRunEndpoints(t *testing.T) {
 func TestRunPriorityEndpoints(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
-	g := models.Graph{
-		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
-	}
+	g := minimalGraph()
 	h.db.Create(&workflowtest.Definition{ID: "wf-pri", Name: "pri", Version: 1, PublishedVersion: 1, Graph: g})
 	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"},
 		ID: "rp-q", Status: "queued", Priority: models.PriorityNormal, StartedAt: now, Graph: g,

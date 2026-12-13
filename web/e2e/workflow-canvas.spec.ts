@@ -533,3 +533,18 @@ test('200-node graph stays responsive while dragging', async ({ page }) => {
   console.log(`[canvas-perf] 200 nodes drag: ${fps.toFixed(1)} fps`)
   expect(fps).toBeGreaterThan(30)
 })
+
+test('input and review outlets only offer executable edge kinds', async ({ page }) => {
+  const store = freshStore()
+  await openEditor(page, store)
+  await startFromTemplate(page)
+  for (const [edge, kind] of [['e_input_clarify', 'success'], ['e_test_pass', 'success'], ['e_test_fail', 'rollback']] as const) {
+    await hoverEdge(page, edge)
+    await page.getByTestId(`canvas-edge-mid-${edge}`).locator('[data-testid="canvas-edge-edit"], [data-testid="canvas-edge-label"]').click()
+    const select = page.getByTestId('edge-kind-select')
+    await expect(select).toHaveValue(kind)
+    await expect(select).toBeDisabled()
+    await expect(select.locator('option')).toHaveCount(1)
+    await page.getByTestId('edge-done').click()
+  }
+})

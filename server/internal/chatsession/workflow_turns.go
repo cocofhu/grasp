@@ -71,7 +71,7 @@ func (s *WorkflowTurns) Find(ctx context.Context, sessionID, id string) (*Workfl
 func (s *WorkflowTurns) Unfinished(ctx context.Context) ([]WorkflowReceipt, error) {
 	var rows []models.WorkflowTurn
 	err := s.db.For(ctx).Where("status IN ?", []models.WorkflowTurnStatus{
-		models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnRunning,
+		models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnPreparing, models.WorkflowTurnRunning,
 	}).Order("session_id, position, created_at, id").Find(&rows).Error
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ func (s *WorkflowTurns) Unfinished(ctx context.Context) ([]WorkflowReceipt, erro
 func (s *WorkflowTurns) HasUnfinished(ctx context.Context, sessionID string) (bool, error) {
 	var count int64
 	err := s.db.For(ctx).Model(&models.WorkflowTurn{}).Where("session_id = ? AND status IN ?", sessionID, []models.WorkflowTurnStatus{
-		models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnRunning,
+		models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnPreparing, models.WorkflowTurnRunning,
 	}).Count(&count).Error
 	return count != 0, err
 }
@@ -95,16 +95,37 @@ func (s *WorkflowTurns) HasOtherVisit(ctx context.Context, sessionID string, sta
 	var count int64
 	err := s.db.For(ctx).Model(&models.WorkflowTurn{}).
 		Where("session_id = ? AND state_run_id <> ? AND status IN ?", sessionID, stateRunID, []models.WorkflowTurnStatus{
-			models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnRunning,
+			models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnPreparing, models.WorkflowTurnRunning,
 		}).Count(&count).Error
 	return count != 0, err
 }
 
-// Start claims a queued request before any prompt is sent. The unique active
-// session key also prevents two workers from dispatching into the same session.
+// Claim reserves the worker while the sandbox and model are prepared.
+// No Agent invocation or execution time is implied by this state.
+func (s *WorkflowTurns) Claim(ctx context.Context, sessionID string, scope models.WorkflowTurnScope) (bool, error) {
+	result := s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("session_id = ? AND id = ? AND run_id = ? AND state_run_id = ? AND node_id = ? AND status = ?",
+			sessionID, scope.TurnID, scope.RunID, scope.StateRunID, scope.NodeID, models.WorkflowTurnQueued).
+		Updates(map[string]any{"status": models.WorkflowTurnPreparing, "active_session": sessionID})
+	return result.RowsAffected != 0, result.Error
+}
+
+// FailQueued retires only the undelivered input. A concurrent claim, steer
+// or cancellation always wins over a worker abandoning a failed reservation.
+func (s *WorkflowTurns) FailQueued(ctx context.Context, sessionID, id, message string) error {
+	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("session_id = ? AND id = ? AND status = ?", sessionID, id, models.WorkflowTurnQueued).
+		Select("status", "payload", "result").Updates(models.WorkflowTurn{
+		Status: models.WorkflowTurnFailed, Result: &models.WorkflowTurnResult{NotDispatched: true, Error: message},
+	}).Error
+}
+
+// Start persists the Agent dispatch boundary. A worker with no preparation
+// may start directly from the queue. No running turn can be started twice.
 func (s *WorkflowTurns) Start(ctx context.Context, sessionID, id string) (bool, error) {
 	result := s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("id = ? AND session_id = ? AND status = ?", id, sessionID, models.WorkflowTurnQueued).
+		Where("id = ? AND session_id = ? AND status IN ?", id, sessionID,
+			[]models.WorkflowTurnStatus{models.WorkflowTurnPreparing, models.WorkflowTurnQueued}).
 		Updates(map[string]any{"status": models.WorkflowTurnRunning, "active_session": sessionID})
 	return result.RowsAffected != 0, result.Error
 }
@@ -148,14 +169,25 @@ func (s *WorkflowTurns) ActiveScope(ctx context.Context, runID string) (models.W
 	return row.Scope(), true, nil
 }
 
-// ActivePayload loads the running delivery's frozen tool permissions.
+// ActivePayload also serves tool discovery during model preparation.
+// Artifact writes still require a running turn in ActiveScope.
 func (s *WorkflowTurns) ActivePayload(ctx context.Context, runID string) ([]byte, error) {
 	var row models.WorkflowTurn
-	err := s.db.For(ctx).Select("payload").Take(&row, "run_id = ? AND status = ?", runID, models.WorkflowTurnRunning).Error
+	err := s.db.For(ctx).Select("payload").Take(&row, "run_id = ? AND status IN ?", runID,
+		[]models.WorkflowTurnStatus{models.WorkflowTurnPreparing, models.WorkflowTurnRunning}).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
 	return row.Payload, err
+}
+
+// RequestStop records the user's decision before cancelling the named turn.
+// Keep UpdatedAt intact because it is also the running turn's budget origin.
+func (s *WorkflowTurns) RequestStop(ctx context.Context, sessionID, id string) error {
+	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("session_id = ? AND id = ? AND status IN ?", sessionID, id, []models.WorkflowTurnStatus{
+			models.WorkflowTurnQueued, models.WorkflowTurnPreparing, models.WorkflowTurnRunning,
+		}).Select("result").UpdateColumns(models.WorkflowTurn{Result: &models.WorkflowTurnResult{UserStopped: true}}).Error
 }
 
 // Settle keeps the first result. A late completion cannot replace a cancelled
@@ -167,13 +199,15 @@ func (s *WorkflowTurns) Settle(ctx context.Context, sessionID, id string, status
 	db := s.db.For(ctx)
 	for {
 		var row models.WorkflowTurn
-		read := db.Select("status", "updated_at").Where("session_id = ? AND id = ?", sessionID, id).Find(&row)
+		read := db.Select("status", "updated_at", "result").Where("session_id = ? AND id = ?", sessionID, id).Find(&row)
 		if read.Error != nil || read.RowsAffected == 0 || row.Status.Terminal() {
 			return read.Error
 		}
 		// Start is the only transition into running. Capture its timestamp
 		// before the terminal update replaces it. A queued or joined message
 		// never owned the worker and has no execution interval.
+		outcome.UserStopped = row.Result != nil && row.Result.UserStopped
+		outcome.NotDispatched = row.Status == models.WorkflowTurnPreparing && status != models.WorkflowTurnSucceeded
 		outcome.StartedAt = time.Time{}
 		if row.Status == models.WorkflowTurnRunning {
 			outcome.StartedAt = row.UpdatedAt

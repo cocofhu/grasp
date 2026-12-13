@@ -16,6 +16,15 @@ export function edgeKind(edge: WFEdge): EdgeKind {
   return edge.kind || outletKind(edge.sourceHandle)
 }
 
+/** The executor can only follow these combinations. An old conflicting
+ * kind can be repaired without recreating an otherwise valid outlet. */
+export function edgeKindsFor(source: WFNode['type'] | undefined, handle?: string | null): EdgeKind[] {
+  if (source === 'input') return handle ? [] : ['success']
+  if (!handle) return ['success', 'rollback']
+  if (handle === PASS_OUTLET || handle === FAIL_OUTLET) return [outletKind(handle)]
+  return []
+}
+
 const ELSE_OUTLET = 'else'
 const DEFAULT_OUTLET = ''
 

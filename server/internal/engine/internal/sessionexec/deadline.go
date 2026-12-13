@@ -26,7 +26,7 @@ func (e Engine) remaining(flow *models.RunSessionFlow, node *models.Node) time.D
 }
 
 func turnElapsed(start, end time.Time) time.Duration {
-	// Never charge queued, steered or pre-upgrade receipts without a claim.
+	// Never charge preparation, steering or legacy receipts without a dispatch.
 	if start.IsZero() || end.Before(start) {
 		return 0
 	}

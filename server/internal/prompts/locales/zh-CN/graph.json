@@ -8,6 +8,8 @@
   "caps_schema_unknown": "未知产物 \"{{.Schema}}\"",
   "caps_tool_ungrantable": "工具 \"{{.Tool}}\" 不可授权",
   "edge_dangling": "连线 {{.Edge}} 指向不存在的节点",
+  "edge_mismatch": "请在画布上重新连接 {{.Edge}}。输入节点和通过出口只能连成功线，未通过出口只能连回退线。",
+  "success_missing": "节点 {{.Node}} 缺少成功路径，请在画布上连接它的成功出口。",
   "edge_unsupported": "请修改画布中的连线 {{.Edge}}。只支持成功和回退连线，请删除带条件的连线并重新连接。",
   "empty": "工作流为空:至少需要一个输入节点和一个输出节点",
   "fanout_ambiguous": "节点「{{.Node}}」的同一个出口有多条成功连线。请删除多余的连线。",

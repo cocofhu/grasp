@@ -141,8 +141,11 @@ func TestWorkflowStoppingTheActiveTurnKeepsPendingInputs(t *testing.T) {
 	if err := solo.CancelWorkflowTurn(t.Context(), row.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	waitForWorkflowStatus(t, solo, row.ID, active, models.WorkflowTurnStopped)
-	waitForWorkflowStatus(t, solo, row.ID, waiting, models.WorkflowTurnSucceeded)
+	stopped := waitForWorkflowStatus(t, solo, row.ID, active, models.WorkflowTurnStopped)
+	next := waitForWorkflowStatus(t, solo, row.ID, waiting, models.WorkflowTurnSucceeded)
+	if stopped.Result == nil || !stopped.Result.UserStopped || next.Result == nil || next.Result.UserStopped {
+		t.Fatal("user stop must persist only for the active turn")
+	}
 	if prompts := chat.snapshot(); len(prompts) != 2 || prompts[1] != "waiting" {
 		t.Fatalf("pending input was lost after stopping the active turn: %q", prompts)
 	}

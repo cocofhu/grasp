@@ -193,6 +193,9 @@ func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
 			return false, apperr.New(http.StatusBadRequest, apperr.ResumeNodeMissing, "node "+nodeID+" is not in this run's graph", map[string]any{"node": nodeID})
 		}
 		flow.Reopen = r.SessionID != ""
+		// Only an explicit retry after a terminal result grants a fresh
+		// rollback budget. Automatic retries and recovery keep the counters.
+		flow.Rollbacks = nil
 		resetVisit(r, nodeID)
 		r.Status = models.RunStatusQueued
 		r.Attempt++

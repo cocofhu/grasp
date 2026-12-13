@@ -20,8 +20,8 @@ type RunSessionFlow struct {
 	Retries     int                          `json:"retries,omitempty"`
 	Nudges      int                          `json:"nudges,omitempty"`
 
-	// AgentElapsed sums settled worker intervals for the current visit.
-	// A running turn's start belongs to its durable session receipt.
+	// AgentElapsed sums settled Agent execution intervals for the current visit.
+	// The receipt records dispatch after sandbox and model preparation.
 	AgentElapsed time.Duration `json:"agentElapsedNs,omitempty"`
 
 	// ControlTurns records only generated delivery IDs for each archived visit.
@@ -42,7 +42,7 @@ const (
 )
 
 // RunSessionTurn is an outbox record. Its stable request id is saved before
-// Submit, and the payload can be discarded once the provider's id is saved.
+// Submit. Retryable inputs are retained until settlement proves dispatch.
 type RunSessionTurn struct {
 	RequestID         string             `json:"requestId"`
 	TurnID            string             `json:"turnId,omitempty"`

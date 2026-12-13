@@ -377,3 +377,36 @@ func TestFirstMessageReferencesReachTheClarifyTurn(t *testing.T) {
 		t.Fatalf("first turn references: %+v", first)
 	}
 }
+
+func TestSessionExplicitRetryRenewsExhaustedRollbacks(t *testing.T) {
+	graph := defaultWorkflowGraph(t)
+	for i, edge := range graph.Edges {
+		if edge.KindOrDefault() == models.EdgeRollback {
+			graph.Edges[i].MaxAttempts = 1
+		}
+	}
+	eng, db := setupEngineGraph(t, graph)
+	s := newSessionExecutionFixture()
+	eng.Sessions = s
+	eng.SessionRecords = runmodule.NewSessionExecution(db)
+	// The first two failures exhaust the initial limit. The third failure,
+	// after the user retries, must still return to implementation once.
+	s.complete = defaultSessionProducts(eng.store, graph, s, 3)
+	run := startAndConfirmSessionWorkflow(t, eng, db)
+	waitRunStatus(t, db, run.ID, string(models.RunStatusFailed))
+	waitAdmissionUntil(t, func() bool { return eng.ActiveDrivers() == 0 }, waitPollTimeout)
+	requireStep(t, eng.ResumeFrom(run.ID, "implement"))
+	waitRunStatus(t, db, run.ID, string(models.RunStatusCompleted))
+	waitAdmissionUntil(t, func() bool { return eng.ActiveDrivers() == 0 }, waitPollTimeout)
+	var saved models.Run
+	requireStep(t, db.Take(&saved, "id = ?", run.ID).Error)
+	var count int
+	for _, entry := range saved.Trace {
+		if entry.Event == models.TraceEventRollback {
+			count++
+		}
+	}
+	if count != 2 || saved.Attempt != 3 || saved.SessionFlow.Rollbacks["test_review:implement"] != 1 {
+		t.Fatalf("history=%d attempts=%d last budget=%v", count, saved.Attempt, saved.SessionFlow.Rollbacks)
+	}
+}

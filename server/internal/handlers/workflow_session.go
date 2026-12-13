@@ -82,17 +82,12 @@ func (h *Handlers) authorizeWorkflowRunWrite(c *gin.Context, runID string) {
 	if !ok {
 		return
 	}
-	if run.ExecutionVersion != models.RunExecutionSession || run.SessionFlow == nil {
-		writeError(c, apperr.New(http.StatusForbidden, apperr.AccessDenied, "historical runs are read-only", nil))
-		c.Abort()
-		return
-	}
 	actor, ok := h.sessionUser(c)
 	if !ok {
 		c.Abort()
 		return
 	}
-	workflowchat.Check(c, run, run.SessionFlow.Owner, actor, h.isWorkflowAdmin(c, actor), writeError, h.recordAudit)
+	workflowchat.CheckRunWrite(c, run, actor, h.isWorkflowAdmin(c, actor), writeError, h.recordAudit)
 }
 
 func (h *Handlers) soloSocketCancel(c *gin.Context, id, user string) func() {

@@ -88,7 +88,7 @@ func (r *Runtime[C]) restoreWorkflowQueue(id string, rows []chatsession.Workflow
 
 func (r *Runtime[C]) workflowRestoreInput(ctx context.Context, row chatsession.WorkflowReceipt, ended, canAttach bool) (*Turn, error) {
 	var q Turn
-	if ended || json.Unmarshal(row.Payload, &q) != nil || q.ID != row.ID || q.Workflow == nil || *q.Workflow != row.Scope() {
+	if ended || (row.Result != nil && row.Result.UserStopped) || json.Unmarshal(row.Payload, &q) != nil || q.ID != row.ID || q.Workflow == nil || *q.Workflow != row.Scope() {
 		return nil, r.ports.SettleWorkflow(ctx, row)
 	}
 	// Before workflow instructions had a separate transport, the automatic

@@ -210,6 +210,11 @@ func workflowToolsGeneration(q *soloTurn) uint {
 func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput, scope *models.WorkflowTurnScope) soloflow.TurnOutput {
 	return c.collectAgentReply(ctx, prep, in, scope,
 		func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+			if scope != nil {
+				if err := c.startWorkflowInput(ctx, *scope); err != nil {
+					return nil, nil, err
+				}
+			}
 			return c.svc.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
 		})
 }

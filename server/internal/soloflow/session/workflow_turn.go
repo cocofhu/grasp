@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -81,11 +82,64 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 
 func (c *soloChat) claimWorkflowInput(ctx context.Context, q *soloTurn) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
-	if q.RecoveredAt.IsZero() {
-		return c.svc.workflowTurns.Start(ctx, c.id, q.ID)
+	if !q.RecoveredAt.IsZero() {
+		saved, err := c.svc.WorkflowTurn(ctx, c.id, q.ID)
+		return saved != nil && saved.Status == models.WorkflowTurnRunning && saved.Scope() == *q.Workflow, err
 	}
-	saved, err := c.svc.WorkflowTurn(ctx, c.id, q.ID)
-	return saved != nil && saved.Status == models.WorkflowTurnRunning && saved.Scope() == *q.Workflow, err
+	// The FIFO has already removed q. Keep its position and stable ID
+	// while reconciling the write instead of abandoning a queued receipt.
+	store := c.svc.workflowTurns
+	claimed, err := c.retryWorkflowWrite(ctx, *q.Workflow, models.WorkflowTurnQueued, models.WorkflowTurnPreparing, func() (bool, error) {
+		return store.Claim(ctx, c.id, *q.Workflow)
+	})
+	if err == nil {
+		return claimed, nil
+	}
+	message := prompts.Text(c.svc.SessionLanguage(c.id), prompts.SessionFlowUnavailable, nil)
+	log.Error().Err(errors.Join(err, store.FailQueued(ctx, c.id, q.ID, message))).Str("turn", q.ID).Msg("reserve workflow turn")
+	return false, prompts.NewError(prompts.SessionFlowUnavailable, nil)
+}
+
+func (c *soloChat) startWorkflowInput(ctx context.Context, scope models.WorkflowTurnScope) error {
+	started, err := c.retryWorkflowWrite(ctx, scope, models.WorkflowTurnPreparing, models.WorkflowTurnRunning, func() (bool, error) {
+		return c.svc.workflowTurns.Start(ctx, c.id, scope.TurnID)
+	})
+	if err != nil {
+		log.Error().Err(err).Str("turn", scope.TurnID).Msg("dispatch workflow turn")
+		return prompts.NewError(prompts.SessionFlowUnavailable, nil)
+	}
+	if !started {
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+	}
+	return ctx.Err()
+}
+
+// Reconcile an ambiguous commit before another conditional write. Only a
+// worker whose update took effect can adopt an already transitioned row.
+func (c *soloChat) retryWorkflowWrite(ctx context.Context, scope models.WorkflowTurnScope, before, after models.WorkflowTurnStatus, write func() (bool, error)) (bool, error) {
+	var cause error
+	for attempt := range 3 {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 25 * time.Millisecond)
+		}
+		changed, err := write()
+		if err == nil {
+			return changed, nil
+		}
+		cause = err
+		row, readErr := c.svc.workflowTurns.Find(ctx, c.id, scope.TurnID)
+		if readErr != nil {
+			cause = readErr
+			continue
+		}
+		if row == nil || row.Scope() != scope {
+			return false, err
+		}
+		if row.Status != before {
+			return changed && row.Status == after, nil
+		}
+	}
+	return false, cause
 }
 
 func (c *soloChat) recoverWorkflowTurn(ctx context.Context, q *soloTurn, receipt *models.WorkflowTurnResult) (bool, error) {
@@ -165,6 +219,7 @@ func (s *SoloService) settleInterruptedWorkflowTurn(ctx context.Context, turn ch
 	case models.SoloMessageStatusOK, models.SoloMessageStatusUnset, models.SoloMessageStatusContextNew, models.SoloMessageStatusContextCompact:
 	}
 	return s.workflowTurns.Settle(ctx, turn.SessionID, turn.ID, status, models.WorkflowTurnResult{
-		Text: reply.Content, Error: reply.Error, Usage: reply.Usage, UsageByModel: reply.UsageByModel,
+		FinishedAt: reply.CreatedAt,
+		Text:       reply.Content, Error: reply.Error, Usage: reply.Usage, UsageByModel: reply.UsageByModel,
 	})
 }

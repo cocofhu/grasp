@@ -25,6 +25,7 @@ func TestWorkflowElementsRejectedBeforeWritingOrStarting(t *testing.T) {
 		{"conditional", "", models.Edge{When: "true"}, "graph_edge_unsupported"},
 		{"conditional rollback", "", models.Edge{Kind: "rollback", When: "x"}, "graph_edge_unsupported"},
 		{"unknown edge", "", models.Edge{Kind: "custom"}, "graph_edge_unsupported"},
+		{"input rollback", "", models.Edge{Kind: models.EdgeRollback}, "graph_edge_mismatch"},
 		{"negative rollback limit", "", models.Edge{Kind: "rollback", MaxAttempts: -1}, "graph_rollback_limit_invalid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -280,3 +280,29 @@ func TestValidateWorkflowElements(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphRejectsContradictoryOutlets(t *testing.T) {
+	for _, edge := range []Edge{
+		{Source: "in", Kind: EdgeRollback},
+		{Source: "in", SourceHandle: "pass"},
+		{Source: "a", SourceHandle: "pass", Kind: EdgeRollback},
+		{Source: "a", SourceHandle: "fail", Kind: EdgeSuccess},
+		{Source: "a", SourceHandle: "obsolete"},
+	} {
+		g := sampleGraph()
+		edge.Target = "out"
+		g.Edges = append(g.Edges, edge)
+		if g.ValidateElements() == nil || g.Validate() == nil {
+			t.Errorf("accepted unusable outlet %+v", edge)
+		}
+	}
+	g := sampleGraph()
+	g.Edges = append(g.Edges, Edge{Source: "a", SourceHandle: "fail", Target: "a"})
+	if err := g.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	g.Edges[1].Kind = EdgeRollback
+	if g.ValidateElements() != nil || g.Validate() == nil {
+		t.Fatal("a missing success path should block publication but not drafting")
+	}
+}

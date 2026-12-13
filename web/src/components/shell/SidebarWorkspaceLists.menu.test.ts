@@ -32,6 +32,7 @@ import SidebarWorkspaceLists from './SidebarWorkspaceLists.vue'
 import { vHoverInk } from '@/lib/shared/hoverInkDirective'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
 import { __resetSidebarSectionsForTests } from '@/lib/shared/sidebarSections'
+import { useAuth } from '@/lib/composables/useAuth'
 import { RECENT_POLL_MS } from '@/lib/run/recentRuns'
 
 async function setup(path = '/') {
@@ -43,7 +44,7 @@ async function setup(path = '/') {
   return { wrapper, router }
 }
 
-const run = (id: string, status: string, lastActivityAt: string) => ({ id, title: `运行 ${id}`, workflowName: 'wf', status, lastActivityAt })
+const run = (id: string, status: string, lastActivityAt: string) => ({ id, title: `运行 ${id}`, workflowName: 'wf', workflowSession: { canWrite: true }, status, lastActivityAt })
 const solo = (id: string, status: SoloSession['status'], at: Partial<SoloSession> = {}): SoloSession =>
   ({ id, userId: 'u', title: `会话 ${id}`, agentName: 'a', status, restarts: 0, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', busy: false, waiting: 0, ...at })
 const order = (w: Awaited<ReturnType<typeof setup>>['wrapper']) =>
@@ -74,6 +75,22 @@ beforeEach(async () => {
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren() })
 
 describe('sidebar 历史执行 row menu', () => {
+  it('limits historical cleanup to administrators and never offers rename', async () => {
+    const archived = { ...run('old', 'failed', '2026-11-03T08:00:00Z'), workflowSession: undefined }
+    mocks.listRuns.mockResolvedValue({ items: [archived], total: 1 })
+    const { wrapper } = await setup('/')
+    try {
+      await openMenu(wrapper, '[data-run-id="old"]')
+      expect(menuLabels()).toEqual(['工作流视图'])
+      useAuth().setUser({ username: 'operator', expiresAt: '2099-01-01', isAdmin: true })
+      await flushPromises()
+      expect(menuLabels()).toEqual(['工作流视图', '删除'])
+    } finally {
+      useAuth().clearUser()
+      wrapper.unmount()
+    }
+  })
+
   it('offers 工作流视图 / 重命名 / 删除 on runs and 重命名 / 删除 on Solo sessions', async () => {
     const { wrapper } = await setup('/')
     await openMenu(wrapper, '[data-run-id="r3"]')

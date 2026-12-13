@@ -53,9 +53,12 @@ type TurnReply struct {
 }
 
 type TurnResult struct {
-	// StartedAt is the persisted worker claim, zero for inputs that never ran.
+	// Only positive evidence that the Agent was not invoked permits full replay.
+	NotDispatched bool
+	UserStopped   bool
+	// StartedAt is the persisted dispatch after preparation, zero for inputs that never ran.
 	StartedAt time.Time
-	// SettledAt is the persisted terminal transition, independent of when the engine polled.
+	// SettledAt is the persisted finish time, independent of recovery and polling.
 	SettledAt  time.Time
 	Scope      TurnScope
 	Status     string

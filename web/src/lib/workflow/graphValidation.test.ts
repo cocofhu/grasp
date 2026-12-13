@@ -43,3 +43,24 @@ describe('workflowGraphError', () => {
     expect(workflowGraphError(graph({ agent_profile: '实现' }), { t, agents: {} })).toContain('agentNotFound')
   })
 })
+
+describe('workflow routing', () => {
+  it.each([
+    [0, '', 'rollback'],
+    [1, 'pass', 'rollback'],
+    [1, 'fail', 'success'],
+    [1, 'obsolete', 'success'],
+  ] as const)('rejects an incompatible connection %i %s %s', (index, sourceHandle, kind) => {
+    const g = graph({ agent_profile: 'agent' })
+    Object.assign(g.edges[index]!, { sourceHandle, kind })
+    expect(workflowGraphError(g, { t })).toContain('edgeMismatch')
+  })
+
+  it('requires a reachable success route and preserves an implicit fail rollback', () => {
+    const g = graph({ agent_profile: 'agent' })
+    g.edges[1]!.sourceHandle = 'fail'
+    expect(workflowGraphError(g, { t })).toContain('successMissing')
+    g.edges.push({ id: 'pass', source: 'a', sourceHandle: 'pass', target: 'out' })
+    expect(workflowGraphError(g, { t })).toBe('')
+  })
+})
