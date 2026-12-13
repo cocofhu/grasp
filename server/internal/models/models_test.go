@@ -83,7 +83,8 @@ func TestGraphValidate(t *testing.T) {
 func TestGraphValidateNodeLimits(t *testing.T) {
 	withCfg := func(cfg map[string]any) Graph {
 		g := sampleGraph()
-		g.Nodes = append(g.Nodes, Node{ID: "a", Type: "agent", Label: "测试", Config: cfg})
+		node := g.FindNode("a")
+		node.Label, node.Config = "测试", cfg
 		return g
 	}
 	for _, cfg := range []map[string]any{

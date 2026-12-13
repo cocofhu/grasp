@@ -174,12 +174,21 @@ func (g Graph) StartNode() *Node {
 // ValidateElements also applies to incomplete drafts. Keep the decoder
 // permissive so existing definitions and immutable run snapshots remain readable.
 func (g Graph) ValidateElements() error {
+	ids := make(map[string]bool, len(g.Nodes))
 	for _, n := range g.Nodes {
 		switch n.Type {
 		case NodeTypeInput, NodeTypeAgent, NodeTypeOutput:
 		default:
 			return prompts.NewError(prompts.GraphUnknownNodeType, prompts.Args{"Type": n.Type})
 		}
+		id := strings.TrimSpace(n.ID)
+		if id == "" {
+			return prompts.NewError(prompts.GraphNodeIDBlank, nil)
+		}
+		if ids[id] {
+			return prompts.NewError(prompts.GraphNodeIDDuplicate, prompts.Args{"ID": id})
+		}
+		ids[id] = true
 	}
 	for _, e := range g.Edges {
 		kind := e.KindOrDefault()

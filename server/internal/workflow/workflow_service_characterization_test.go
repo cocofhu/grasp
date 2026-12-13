@@ -110,6 +110,27 @@ func TestWorkflowPublishInvalidGraph(t *testing.T) {
 	}
 }
 
+func TestWorkflowRejectsInvalidNodeIDsOnSaveAndPublish(t *testing.T) {
+	for _, id := range []string{"", " \t", "out"} {
+		db := databasetest.TemporarySQLite(t)
+		s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
+		bad := &workflowtest.Definition{ID: "bad", Name: "Bad", Version: 1, Graph: models.Graph{
+			Nodes: []models.Node{{ID: id, Type: models.NodeTypeInput}, {ID: "out", Type: models.NodeTypeOutput}},
+			Edges: []models.Edge{{ID: "next", Source: id, Target: "out"}},
+		}}
+		if err := s.Save((*workflowapi.Definition)(bad)); err == nil {
+			t.Fatalf("saved invalid node ID %q", id)
+		}
+		// Bypass Save to simulate a draft stored by an older server.
+		if err := db.Create(bad).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Publish("bad"); err == nil {
+			t.Fatalf("published invalid node ID %q", id)
+		}
+	}
+}
+
 func TestWorkflowNameValidation(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)

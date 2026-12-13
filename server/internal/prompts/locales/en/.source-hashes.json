@@ -88,6 +88,8 @@
   "graph.input_has_incoming": "98ac78c88043a010",
   "graph.input_missing": "2a5876108024b205",
   "graph.input_multiple": "96016ee58357de65",
+  "graph.node_id_blank": "f4cee624c12ce0d2",
+  "graph.node_id_duplicate": "729ce86c5e6e8ad2",
   "graph.nudge_invalid": "306c9830b838998d",
   "graph.output_has_outgoing": "9777f6e4a1da1625",
   "graph.output_missing": "8f1e61e77d1e14ed",

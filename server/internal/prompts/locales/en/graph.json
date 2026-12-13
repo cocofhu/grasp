@@ -14,6 +14,8 @@
   "input_has_incoming": "The input node cannot have incoming connections: the workflow starts there",
   "input_missing": "There is no input node: a workflow starts at exactly one input node",
   "input_multiple": "There are several input nodes: a workflow has only one",
+  "node_id_blank": "Workflow node IDs cannot be empty or contain only whitespace.",
+  "node_id_duplicate": "Node ID \"{{.ID}}\" is repeated. Give each node a unique ID.",
   "nudge_invalid": "The nudge count of node {{.Node}} must be a whole number from 0 to {{.Max}}",
   "output_has_outgoing": "An output node cannot have outgoing connections: the workflow ends there",
   "output_missing": "There is no output node: a workflow ends at one or more output nodes",

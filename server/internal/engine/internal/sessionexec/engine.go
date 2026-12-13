@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // Records owns the transaction that edits the run and its current visit.
@@ -74,6 +75,19 @@ func (e Engine) Drive(ctx context.Context, id string) error {
 }
 
 func (e Engine) step(ctx context.Context, run models.Run, visit models.StateRun) (bool, error) {
+	// A malformed snapshot admitted by an older server must not keep
+	// re-entering a visit that cannot be persisted.
+	if visit.ID == 0 {
+		if err := run.Graph.ValidateElements(); err != nil {
+			return false, e.withVisit(ctx, run, visit, func(r *models.Run, _ *models.StateRun) (bool, error) {
+				now := time.Now()
+				trace(r, models.TraceEntry{NodeID: r.SessionFlow.NodeID, Event: models.TraceEventExit,
+					Detail: prompts.StoredFailureText(r.Graph.AgreedLanguage(), err)}, now)
+				endRun(r, models.RunStatusFailed, now)
+				return true, nil
+			})
+		}
+	}
 	node := run.Graph.FindNode(run.SessionFlow.NodeID)
 	if node == nil {
 		return false, fmt.Errorf("session cursor refers to a missing node %q", run.SessionFlow.NodeID)
