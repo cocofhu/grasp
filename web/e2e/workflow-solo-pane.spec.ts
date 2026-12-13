@@ -208,7 +208,7 @@ test('a retry without an earlier receipt and collapsed questions stay navigable 
   const files = Array.from({ length: 40 }, (_, i) => `- import-${i + 1}.csv`).join('\n')
   const confirm = 'Confirm & continue'
   const messages = [
-    ...pair('workflow-question', 'What is changing?', 'The import screen. You can review the changes before saving.'),
+    ...pair('workflow-question', 'What is changing?', 'The import screen. You can review the changes before saving.\n\n' + files),
     ...pair('workflow-confirm', confirm, 'Starting implementation.'),
     ...pair('workflow-retry', 'Run the current workflow step.', 'The second attempt succeeded.'),
     ...pair('workflow-typed', confirm, 'These files are ready for import.\n\n' + files),
@@ -262,9 +262,25 @@ test('a retry without an earlier receipt and collapsed questions stay navigable 
   await expect(located).toContainText('What is changing?')
   await expect(located).toBeInViewport()
   await expect(history.getByText(confirm, { exact: true })).toHaveCount(1)
+  await visits.last().click()
+  await expect(history.locator('[data-chat-message-id]')).toHaveCount(1)
+  const scrollTop = await history.evaluate(async el => {
+    el.scrollTop = el.scrollHeight
+    // Wait for the rail's scroll handler and its animation frame before checking the mark.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return el.scrollTop
+  })
+  expect(scrollTop).toBeGreaterThan(0)
+  await expect(ticks.first()).toHaveAttribute('aria-current', 'step')
+  await expect(ticks.first()).toHaveClass(/is-visible/)
+  await expect(ticks.last()).not.toHaveClass(/is-visible/)
+  await ticks.last().click()
+  await expect(located).toContainText('Keep existing records')
+  await expect(located).toBeInViewport()
   await visits.first().click()
   await visits.last().click()
   await verifySummary()
+  await expect(ticks.and(page.locator('[aria-current="step"], .is-visible'))).toHaveCount(0)
 })
 
 async function expectOnlyPersonalSoloRow(page: Page) {
