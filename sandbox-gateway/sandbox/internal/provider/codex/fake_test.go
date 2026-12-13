@@ -175,6 +175,29 @@ func runFakeAppServer() {
 			f.n++
 			f.turn = fmt.Sprintf("turn-%d", f.n)
 			f.lastTurn, f.steered = f.turn, nil
+			if text == "missing-turn-id" {
+				reply(map[string]any{"turn": map[string]any{}})
+				continue
+			}
+			if strings.Contains(text, "resume-usage") {
+				// thread/resume can report the previous turn after the
+				// client has sent turn/start but before its response.
+				f.notify("thread/tokenUsage/updated", map[string]any{"turnId": "previous"})
+			}
+			if strings.Contains(text, "early-events") {
+				// Neither a stale completion nor a fast current reply
+				// should race the handler that reads the start response.
+				turn := f.turn
+				f.turn = "previous"
+				f.usage(900, 900, 900, 900, 0)
+				f.item("item/completed", map[string]any{"type": "agentMessage", "id": "old", "text": "stale"})
+				f.complete("failed", "obsolete")
+				f.turn = turn
+				f.notify("turn/started", map[string]any{"turn": map[string]any{"id": turn}})
+				f.play("hello")
+				reply(map[string]any{"turn": map[string]any{"id": turn, "status": "inProgress"}})
+				continue
+			}
 			if strings.Contains(text, "slowstart") {
 				// The turn runs before its id reaches the client.
 				time.Sleep(500 * time.Millisecond)
