@@ -60,6 +60,9 @@ type session struct {
 type activeTurn struct {
 	id   string
 	done chan turnEnd
+	// Non-nil until the turn/start reply identifies this turn and
+	// notifications received before the reply have been drained.
+	pending []notification
 	// streamed holds items whose text arrived as deltas; their completed
 	// item is not emitted again.
 	streamed map[string]bool
@@ -387,7 +390,7 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	if err != nil {
 		return s.finishFailed(ctx, err)
 	}
-	t := &activeTurn{done: make(chan turnEnd, 1), streamed: map[string]bool{}}
+	t := &activeTurn{done: make(chan turnEnd, 1), streamed: map[string]bool{}, pending: []notification{}}
 	s.mu.Lock()
 	s.turn = t
 	s.mu.Unlock()
@@ -418,12 +421,13 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 			ID string `json:"id"`
 		} `json:"turn"`
 	}
-	_ = json.Unmarshal(raw, &started)
-	s.mu.Lock()
-	if t.id == "" {
-		t.id = started.Turn.ID
+	if json.Unmarshal(raw, &started) != nil || started.Turn.ID == "" {
+		// A turn may be running, but without its id we cannot interrupt it.
+		_ = s.conn.Close()
+		log.Printf("codex: no turn id in turn/start response, ending app-server")
+		return s.finishFailed(ctx, errors.New(i18n.T(i18n.CodexTurnFailed)))
 	}
-	s.mu.Unlock()
+	s.bindTurn(t, started.Turn.ID)
 
 	var end turnEnd
 	select {

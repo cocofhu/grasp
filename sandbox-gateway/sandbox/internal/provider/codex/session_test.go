@@ -163,6 +163,70 @@ func TestReasoningSummaryPartsKeepTheirHeadlines(t *testing.T) {
 	}
 }
 
+func TestTurnStartReplaysNotificationsInOrder(t *testing.T) {
+	turn := &activeTurn{pending: []notification{}, streamed: map[string]bool{}}
+	s := &session{turn: turn}
+	var rec recorder
+	receive := func(text string) {
+		t.Helper()
+		frame := fmt.Sprintf(`{"method":"item/agentMessage/delta","params":{"turnId":"current","itemId":"a","delta":%q}}`, text)
+		if err := s.onNotification(json.RawMessage(frame)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := true
+	s.onEvent = func(raw json.RawMessage) {
+		rec.add(raw)
+		if first {
+			first = false
+			receive("3")
+		}
+	}
+	receive("1")
+	receive("2")
+	s.bindTurn(turn, "current")
+	receive("4")
+	if got := rec.text("agent_message_chunk"); got != "1234" {
+		t.Fatalf("notification order = %q", got)
+	}
+}
+
+func TestUnidentifiedTurnEndsTheAppServer(t *testing.T) {
+	s, _ := open(t, provider.OpenOptions{})
+	if _, err := prompt(t, s, nil, "missing-turn-id"); err == nil || !strings.Contains(err.Error(), i18n.T(i18n.CodexTurnFailed)) {
+		t.Fatalf("missing turn ID: %v", err)
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("unidentified turn left running")
+	}
+}
+
+func TestResumeBindsOnlyTheRequestedTurn(t *testing.T) {
+	for _, text := range []string{"resume-usage hello", "early-events"} {
+		t.Run(text, func(t *testing.T) {
+			s, rec := open(t, provider.OpenOptions{ResumeSessionID: "thread-restored"})
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			res, err := prompt(t, s, ctx, text)
+			if err != nil || res.StopReason != "end_turn" {
+				t.Fatalf("resumed turn = %+v, err = %v", res, err)
+			}
+			if got := rec.text("agent_message_chunk"); got != "Hello" {
+				t.Fatalf("resumed text = %q", got)
+			}
+			if done := rec.ofType("prompt_done"); len(done) != 1 {
+				t.Fatalf("completions = %v", done)
+			}
+			want := provider.TokenUsage{InputTokens: 170, OutputTokens: 60, CacheReadTokens: 30}
+			if res.Usage["default"] != want || s.CumulativeUsage()["default"] != want {
+				t.Fatalf("resumed usage = %+v, cumulative = %+v", res.Usage, s.CumulativeUsage())
+			}
+		})
+	}
+}
+
 func TestPromptMapsItemsAndUsage(t *testing.T) {
 	s, rec := open(t, provider.OpenOptions{})
 	if s.SessionID() != "thread-new" || s.Info().ModelID != "fake-model" || !s.ReportsUsage() || !s.Capabilities().Steer || !s.Capabilities().Resume {
