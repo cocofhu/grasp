@@ -3,6 +3,7 @@ package soloflow
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -44,6 +45,7 @@ type ResidentOpening struct {
 	RepositoryURL func([]models.SessionRepo) string
 	// Admit reserves row, or returns a previously admitted workflow resident.
 	Admit    func(row *sandboxrecord.Resident, workflow bool) (*sandboxrecord.Resident, error)
+	Release  func(uint) error
 	Activate func(string, *models.AgentCapabilities, lang.Tag)
 	Start    func(ResidentStart)
 }
@@ -100,6 +102,12 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 	}
 	if prior, err := s.Admit(row, opts.RunID != ""); err != nil || prior != nil {
 		return prior, err
+	}
+	if opts.BeforeStart != nil {
+		if err := opts.BeforeStart(row.ID); err != nil {
+			// No scope or gateway workload exists yet. Release just the reservation.
+			return nil, errors.Join(err, s.Release(row.ID))
+		}
 	}
 	s.Activate(runID, agent.Capabilities, opts.Language)
 	start := ResidentStart{

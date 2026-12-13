@@ -210,6 +210,9 @@ func (s *SoloService) UseWorkflowAgent(ctx context.Context, id, agent string) er
 	if err != nil {
 		return err
 	}
+	if err := soloflow.CheckSessionStatus(row.Status); err != nil {
+		return err
+	}
 	if row.AgentName == agent {
 		return nil
 	}

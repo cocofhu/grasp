@@ -199,12 +199,6 @@ func main() {
 	// Outcome validation chain is DefaultThenRPC (see mcp.ChainedOutcomeValidator).
 	// NewHost installs DefaultOutcomeValidator; wire business RPC later via
 	// host.SetRPCOutcomeValidator(...). Default checks always run first.
-	// Expose read-only run history to the list_run_history / get_history_detail
-	// MCP tools so agent nodes can recall past executions and human feedback.
-	sessionCleanup := []lifecycle.RunCleanup{soloflow.WorkflowTurnDeletion(db), solo.NewRecords(db).DeleteWorkflowSessions}
-	runSvc := lifecycle.NewRunService(db, sessionCleanup...)
-	runSvc.Start()
-	host.SetHistoryProvider(runSvc)
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
 	// (startup.sh extracts before agent start). Served at /sandbox-inject/:id.
 	injectStore := sandbox.NewBundleStore()
@@ -290,8 +284,6 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := workspace.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
-	// The authenticated preview drawer records issues against the workflow.
-	issueSvc := preview.NewIssues(db, runSvc, blobStore)
 	eng := engine.New(db, host, artifactStore, maxSandboxes, modelconfig.NewSelection(db), projectSvc, workflow.NewLaunchCatalog(db))
 	eng.SetBlobStore(blobStore)
 	eng.SetDefaultVarsLookup(workspaceWorkflows.Variables)
@@ -381,6 +373,14 @@ func main() {
 		Project:              projectLookup,
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
+	// Expose read-only run history to the list_run_history / get_history_detail
+	// MCP tools so agent nodes can recall past executions and human feedback.
+	sessionCleanup := lifecycle.WithSessionCleanup(soloflow.WorkflowTurnDeletion(db), solosession.WorkflowSessionDeletion(db), sbxSvc.CancelSandbox)
+	runSvc := lifecycle.NewRunService(db, sessionCleanup)
+	runSvc.Start()
+	host.SetHistoryProvider(runSvc)
+	// The authenticated preview drawer records issues against the workflow.
+	issueSvc := preview.NewIssues(db, runSvc, blobStore)
 	// Conversation history resolves Solo MCP bindings through the preview
 	// service, which is assembled after Solo.
 	var soloMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
@@ -503,7 +503,7 @@ func main() {
 		runmodule.NewWorkflowRunDeletion(db, true),
 		artifact.NewWorkflowArtifactDeletion(db),
 		workflow.NewDefinitionDeletion(db),
-		sessionCleanup...,
+		sessionCleanup,
 	)
 	wfSvc := workflow.New(db, projectSvc, agentSvc, nodereg.ValidateNodeTypes, workflowRemoval.RemoveWorkflow)
 	wfSvc.Start()

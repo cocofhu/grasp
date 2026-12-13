@@ -22,7 +22,9 @@ type SoloSandboxOptions struct {
 	InitialConfigurationID string
 	ReasoningEffort        string
 	ServiceTier            string
-	OnEnv                  func(sources map[string]string)
-	OnReady                func(sandboxID uint)
-	OnFail                 func(sandboxID uint, err error)
+	// BeforeStart binds the newly admitted resident before any startup callbacks can run.
+	BeforeStart func(sandboxID uint) error
+	OnEnv       func(sources map[string]string)
+	OnReady     func(sandboxID uint)
+	OnFail      func(sandboxID uint, err error)
 }
