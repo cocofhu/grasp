@@ -172,7 +172,9 @@ func (e Engine) Cancel(ctx context.Context, id string) error {
 			e.Terminal(run)
 		}
 	}
-	if run.SessionFlow.CloseQueued {
+	// A control plane without an attached provider can still accept
+	// cancellation. Leave the durable intent for the next recovery scan.
+	if run.SessionFlow.CloseQueued && e.Sessions != nil {
 		return e.CloseCancelled(ctx, run)
 	}
 	return nil

@@ -181,3 +181,23 @@ func TestSessionTakeoverBackoffStops(t *testing.T) {
 		t.Fatal("unexpected admission")
 	}
 }
+
+func TestSessionCancelWithoutProviderKeepsIntent(t *testing.T) {
+	db, run, s := sessionRecoveryFixture(t, models.InteractionAuto)
+	e := recoveringEngine(db, s)
+	e.Sessions = nil
+	requireStep(t, e.Cancel(run.ID))
+	requireStep(t, e.Cancel(run.ID))
+	r, _, err := e.SessionRecords.Read(t.Context(), run.ID)
+	requireStep(t, err)
+	if r.Status != models.RunStatusCancelled || !r.SessionFlow.CloseQueued {
+		t.Fatal("unavailable provider lost the cancellation intent")
+	}
+	restarted := recoveringEngine(db, s)
+	requireStep(t, restarted.recoverSessionCloses())
+	r, _, err = restarted.SessionRecords.Read(t.Context(), run.ID)
+	requireStep(t, err)
+	if r.SessionFlow.CloseQueued || len(s.opens) != 0 || s.closed != 0 {
+		t.Fatal("cleanup must not create a session")
+	}
+}
