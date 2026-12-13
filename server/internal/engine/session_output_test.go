@@ -31,22 +31,7 @@ func TestSessionTextOutput(t *testing.T) {
 			r.Graph.Edges = append(r.Graph.Edges, models.Edge{ID: "end", Source: downstream.ID, Target: "output", Kind: models.EdgeSuccess})
 			requireStep(t, db.Select("Graph").Updates(r).Error)
 			var instruction string
-			s.complete = func(in api.Turn, out *api.TurnResult) error {
-				if in.NodeID == downstream.ID {
-					instruction = in.Instruction
-					return nil
-				}
-				if !in.AllowCompletion {
-					out.Reply = &api.TurnReply{Text: "earlier dialogue"}
-					out.Completion = nil
-					return nil
-				}
-				if tc.completion != "" {
-					out.Completion = []byte(tc.completion)
-				}
-				out.Reply = &api.TurnReply{Text: tc.text}
-				return nil
-			}
+			s.complete = textOutputReply(downstream.ID, tc.completion, tc.text, &instruction)
 			driveRecoveredRun(t, e, r.ID)
 			if tc.interaction == models.InteractionClarify {
 				requireStep(t, e.Reply(r.ID, "agent", "confirm", "", nil, nil, nil, true, false))
@@ -56,24 +41,48 @@ func TestSessionTextOutput(t *testing.T) {
 			assertRecoveredSessionNodes(t, db, r.ID, models.RunStatusCompleted, []string{"agent", "consumer", "output"})
 			var result models.StateRun
 			requireStep(t, db.Where("run_id = ? AND node_id = ?", r.ID, "output").Take(&result).Error)
-			cards, ok := result.Outputs["outputCards"].([]any)
-			if !ok || len(cards) != 1 {
-				t.Fatalf("output cards = %#v", result.Outputs)
-			}
-			card := cards[0].(map[string]any)
-			if tc.want == "" {
-				if card["status"] != "failed" || strings.Contains(instruction, "earlier dialogue") {
-					t.Errorf("unexpected fallback: %#v, %q", card, instruction)
-				}
-				return
-			}
-			if card["status"] != "ok" || card["markdown"] != tc.want {
-				t.Errorf("text output = %#v, want %q", card, tc.want)
-			}
-			if !strings.Contains(instruction, "consume ["+tc.want+"]") {
-				t.Errorf("downstream instruction did not interpolate %q: %.125s", tc.want, instruction)
-			}
+			checkTextOutput(t, result, instruction, tc.want)
 		})
+	}
+}
+
+func textOutputReply(consumer, completion, text string, instruction *string) func(api.Turn, *api.TurnResult) error {
+	return func(in api.Turn, out *api.TurnResult) error {
+		if in.NodeID == consumer {
+			*instruction = in.Instruction
+			return nil
+		}
+		if !in.AllowCompletion {
+			out.Reply = &api.TurnReply{Text: "earlier dialogue"}
+			out.Completion = nil
+			return nil
+		}
+		if completion != "" {
+			out.Completion = []byte(completion)
+		}
+		out.Reply = &api.TurnReply{Text: text}
+		return nil
+	}
+}
+
+func checkTextOutput(t *testing.T, result models.StateRun, instruction, want string) {
+	t.Helper()
+	cards, ok := result.Outputs["outputCards"].([]any)
+	if !ok || len(cards) != 1 {
+		t.Fatalf("output cards = %#v", result.Outputs)
+	}
+	card := cards[0].(map[string]any)
+	if want == "" {
+		if card["status"] != "failed" || strings.Contains(instruction, "earlier dialogue") {
+			t.Errorf("unexpected fallback: %#v, %q", card, instruction)
+		}
+		return
+	}
+	if card["status"] != "ok" || card["markdown"] != want {
+		t.Errorf("text output = %#v, want %q", card, want)
+	}
+	if !strings.Contains(instruction, "consume ["+want+"]") {
+		t.Errorf("downstream instruction did not interpolate %q: %.125s", want, instruction)
 	}
 }
 
@@ -93,7 +102,7 @@ func TestSessionConfirmAgainAfterMissingCompletion(t *testing.T) {
 		return nil
 	}
 	driveRecoveredRun(t, e, r.ID)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		current, visit, err := e.SessionRecords.Read(t.Context(), r.ID)
 		requireStep(t, err)
 		if current.Status != models.RunStatusWaitingHuman || visit.NodeID != "agent" || i == 1 && visit.Error == "" {
