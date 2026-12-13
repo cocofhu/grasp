@@ -149,6 +149,7 @@
   "graph_output_has_outgoing",
   "graph_output_missing",
   "graph_rollback_limit_invalid",
+  "graph_success_cycle",
   "graph_success_missing",
   "graph_timeout_invalid",
   "graph_unknown_node_type",

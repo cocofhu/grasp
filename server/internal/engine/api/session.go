@@ -80,6 +80,8 @@ type Sessions interface {
 	ValidateInput(agent string, input Turn) error
 	Open(context.Context, SessionSpec) (Session, error)
 	Get(ctx context.Context, id string) (Session, error)
+	// ByRun returns nil if no session was created. It never admits a sandbox.
+	ByRun(ctx context.Context, runID string) (Session, error)
 }
 
 type Session interface {
@@ -92,6 +94,12 @@ type Session interface {
 	Events(ctx context.Context, after int) (<-chan Event, func(), error)
 	Cancel(context.Context) error
 	Close(context.Context) error
+}
+
+// StatusSession reads only the scope, status and start time for a group of
+// outstanding deliveries. A terminal status still requires the full Result.
+type StatusSession interface {
+	TurnStatuses(context.Context, []string) (map[string]*TurnResult, error)
 }
 
 // RequestSession resolves a lost submission acknowledgement without sending new work.

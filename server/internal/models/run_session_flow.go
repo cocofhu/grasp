@@ -6,19 +6,20 @@ import "time"
 // dialogue and sandbox. A transition replaces the visit and its outbox in
 // the same transaction that settles the previous StateRun.
 type RunSessionFlow struct {
-	Owner       string                       `json:"owner"`
-	NodeID      string                       `json:"nodeId"`
-	VisitID     uint                         `json:"visitId,omitempty"`
-	AgentReady  bool                         `json:"agentReady,omitempty"`
-	CloseQueued bool                         `json:"closeQueued,omitempty"`
-	Reopen      bool                         `json:"reopen,omitempty"`
-	Handoff     string                       `json:"handoff,omitempty"`
-	Turns       []RunSessionTurn             `json:"turns,omitempty"`
-	Products    map[string]RunSessionProduct `json:"products,omitempty"`
-	Completed   map[string]bool              `json:"completed,omitempty"`
-	Rollbacks   map[string]int               `json:"rollbacks,omitempty"`
-	Retries     int                          `json:"retries,omitempty"`
-	Nudges      int                          `json:"nudges,omitempty"`
+	Owner        string                       `json:"owner"`
+	NodeID       string                       `json:"nodeId"`
+	VisitID      uint                         `json:"visitId,omitempty"`
+	AgentReady   bool                         `json:"agentReady,omitempty"`
+	CloseQueued  bool                         `json:"closeQueued,omitempty"`
+	Reopen       bool                         `json:"reopen,omitempty"`
+	Handoff      string                       `json:"handoff,omitempty"`
+	Turns        []RunSessionTurn             `json:"turns,omitempty"`
+	Products     map[string]RunSessionProduct `json:"products,omitempty"`
+	Completed    map[string]bool              `json:"completed,omitempty"`
+	Rollbacks    map[string]int               `json:"rollbacks,omitempty"`
+	SuccessSteps int                          `json:"successSteps,omitempty"`
+	Retries      int                          `json:"retries,omitempty"`
+	Nudges       int                          `json:"nudges,omitempty"`
 
 	// AgentElapsed sums settled Agent execution intervals for the current visit.
 	// The receipt records dispatch after sandbox and model preparation.

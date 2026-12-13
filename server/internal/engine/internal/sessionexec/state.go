@@ -28,6 +28,10 @@ func advance(run *models.Run, visit *models.StateRun, node *models.Node, outlet,
 		edge = targetEdge(run.Graph, node.ID, models.EdgeSuccess, outlet)
 		if edge == nil {
 			failure = prompts.Text(run.Graph.AgreedLanguage(), prompts.GraphSuccessMissing, prompts.Args{"Node": node.ID})
+		} else if flow.SuccessSteps >= len(run.Graph.Nodes)-1 {
+			// A simple path can use at most N-1 edges, even across restarts.
+			edge = nil
+			failure = prompts.Text(run.Graph.AgreedLanguage(), prompts.GraphSuccessCycle, nil)
 		}
 	}
 	complete := failure == ""
@@ -60,6 +64,11 @@ func advance(run *models.Run, visit *models.StateRun, node *models.Node, outlet,
 	trace(run, models.TraceEntry{
 		NodeID: node.ID, Event: models.TraceEventTransition, Kind: edge.KindOrDefault(), To: edge.Target, Iteration: visit.Iteration,
 	}, now)
+	if edge.KindOrDefault() == models.EdgeRollback {
+		flow.SuccessSteps = 0
+	} else {
+		flow.SuccessSteps++
+	}
 	resetVisit(run, edge.Target)
 }
 

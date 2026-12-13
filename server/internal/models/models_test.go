@@ -306,3 +306,20 @@ func TestGraphRejectsContradictoryOutlets(t *testing.T) {
 		t.Fatal("a missing success path should block publication but not drafting")
 	}
 }
+
+func TestGraphCyclesAcrossRollbackTargets(t *testing.T) {
+	g := sampleGraph()
+	g.Nodes = append(g.Nodes, Node{ID: "repair", Type: NodeTypeAgent})
+	g.Edges = append(g.Edges, Edge{Source: "repair", Target: "repair"})
+	if err := g.Validate(); err != nil {
+		t.Fatalf("disconnected draft: %v", err)
+	}
+	g.Edges = append(g.Edges, Edge{Source: "a", SourceHandle: "fail", Target: "repair", Kind: EdgeRollback, MaxAttempts: 2})
+	if g.ValidateElements() == nil || g.Validate() == nil {
+		t.Fatal("accepted a reachable loop beyond rollback")
+	}
+	g.Edges[2].Target = "a"
+	if err := g.Validate(); err != nil {
+		t.Fatalf("bounded rollback: %v", err)
+	}
+}

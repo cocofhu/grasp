@@ -9,7 +9,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
 // nodeLanguageOf reads the frozen node language for a clarification command.
@@ -55,23 +54,5 @@ func (e *Engine) writeRunErrorArtifact(runID string, degrade prompts.Key) {
 	nodeID := info.FailedNode
 	if _, err := e.store.Save(runID, nodeID, runmodule.RunErrorArtifactName, "json", body); err != nil {
 		log.Warn().Str("run_id", runID).Err(err).Msg("save run_error.json failed")
-	}
-}
-
-// logDB records a GORM write error on an engine best-effort persistence path.
-// The FSM keeps driving the run from its in-memory context, but a silent DB
-// write failure previously desynced the persisted run / UI from reality with no
-// trace at all; this surfaces it in the logs so it can be diagnosed. Control
-// flow is intentionally unchanged — these writes are recovery-friendly (a
-// resume reloads from the DB) and aborting mid-transition would be worse.
-func logDB(res *gorm.DB, runID, op string) {
-	if res != nil {
-		logDBError(res.Error, runID, op)
-	}
-}
-
-func logDBError(err error, runID, op string) {
-	if err != nil {
-		log.Error().Str("run_id", runID).Str("op", op).Err(err).Msg("engine db write failed")
 	}
 }

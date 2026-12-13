@@ -1,6 +1,6 @@
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 import { capabilityIssueKey, validateCapabilities } from '@/lib/workflow/agentCapabilities'
-import { draftIssue, isKnownNodeType, missingSuccess } from '@/lib/workflow/graphValidation'
+import { draftIssue, hasSuccessCycle, isKnownNodeType, missingSuccess } from '@/lib/workflow/graphValidation'
 import { edgeKind, isNodeOutlet } from '@/lib/workflow/nodeOutlets'
 import { agentLookup, findAgent, normHandle, type CanvasAgent, type Translate } from './outlets'
 
@@ -27,6 +27,7 @@ export function collectGraphIssues(
   if (!nodes.some((n) => n.type === 'output')) issues.push({ message: t('canvas.issues.missingOutput') })
   for (const extra of inputs.slice(1)) issues.push({ nodeId: extra.id, message: t('canvas.issues.tooManyInputs') })
 
+  if (hasSuccessCycle(graph)) issues.push({ message: t('pages.workflowEditor.graphErrors.successCycle') })
   const orphan = inputs.length === 1 ? missingSuccess(graph, inputs[0]!.id) : undefined
   const plainCount = new Map<string, number>()
   for (const e of edges) {

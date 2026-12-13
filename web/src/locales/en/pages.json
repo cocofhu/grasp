@@ -847,6 +847,7 @@
         "outputHasOutgoing": "Output node cannot have outgoing edges",
         "duplicateSuccessFanOut": "Keep only one success connection per outlet on node \"{label}\".",
         "edgeMismatch": "Fix the connection on the canvas. Use success for the input and pass outlets, and rollback for the fail outlet. Reconnect any unknown outlets.",
+        "successCycle": "Success edges form a cycle. Connect the success path to an output and use a rollback edge for rework.",
         "successMissing": "Connect the success outlet of {label} before publishing.",
         "unsupportedElements": "Edit the canvas to use only input, Agent and output nodes with success or rollback connections. Delete and reconnect conditional edges, then save and publish.",
         "unknownNodeType": "Unknown node type {type}",

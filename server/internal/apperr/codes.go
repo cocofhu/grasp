@@ -151,6 +151,7 @@ const (
 	GraphEdgeDangling              Code = "graph_edge_dangling"
 	GraphEdgeMismatch              Code = "graph_edge_mismatch"
 	GraphSuccessMissing            Code = "graph_success_missing"
+	GraphSuccessCycle              Code = "graph_success_cycle"
 	GraphEdgeUnsupported           Code = "graph_edge_unsupported"
 	GraphEmpty                     Code = "graph_empty"
 	GraphFanoutAmbiguous           Code = "graph_fanout_ambiguous"
@@ -490,6 +491,7 @@ var codes = []Code{
 	GraphEdgeDangling,
 	GraphEdgeMismatch,
 	GraphSuccessMissing,
+	GraphSuccessCycle,
 	GraphEdgeUnsupported,
 	GraphEmpty,
 	GraphFanoutAmbiguous,

@@ -95,6 +95,7 @@
   "graph.output_has_outgoing": "9777f6e4a1da1625",
   "graph.output_missing": "8f1e61e77d1e14ed",
   "graph.rollback_limit_invalid": "0f1d27a7010d869d",
+  "graph.success_cycle": "64bf9a558a067911",
   "graph.success_missing": "d4c6510c68e3584f",
   "graph.timeout_invalid": "39cdfc5ba775766d",
   "graph.unknown_node_type": "71bd0a0636d41636",

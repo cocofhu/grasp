@@ -847,6 +847,7 @@
         "outputHasOutgoing": "输出节点不能有出边:工作流必须在输出节点结束",
         "duplicateSuccessFanOut": "节点「{label}」的同一出口只允许一条成功连线。",
         "edgeMismatch": "请修正画布连线。输入节点和通过出口只能连成功线，未通过出口只能连回退线。无法识别的出口请删除连线后重新连接。",
+        "successCycle": "成功连线形成了循环。请让成功路径通向结束节点，返工请使用回退连线。",
         "successMissing": "请先连接「{label}」的成功出口，再发布工作流。",
         "unsupportedElements": "请修改画布，只保留输入、Agent 和输出节点，以及成功和回退连线。删除带条件的连线后重新连接，再保存并发布。",
         "unknownNodeType": "未知节点类型 {type}",
