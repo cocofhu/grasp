@@ -13,7 +13,7 @@ export function runChromeFingerprint(run: Run): string {
     .sort()
     .join(',')
   const exec = Object.entries(run.nodeExecutions || {})
-    .map(([k, list]) => `${k}:${list.length}:${list.map((n) => n.status).join('/')}`)
+    .map(([k, list]) => `${k}:${list.length}:${list.map(n => [n.visitId, n.iteration, n.status, n.durationSec].join(':')).join('/')}`)
     .sort()
     .join(',')
   return [

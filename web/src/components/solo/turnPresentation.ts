@@ -17,4 +17,5 @@ export interface TurnPresentation {
   agentLabel?: string
   revision?: string
   groups: (turns: SoloTurn[]) => TurnGroup[]
+  expand?: (groupId: string) => void
 }

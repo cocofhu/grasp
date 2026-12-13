@@ -17,6 +17,10 @@ type RunSessionFlow struct {
 	Rollbacks   map[string]int               `json:"rollbacks,omitempty"`
 	Retries     int                          `json:"retries,omitempty"`
 	Nudges      int                          `json:"nudges,omitempty"`
+
+	// ControlTurns records only generated delivery IDs for each archived visit.
+	// An empty entry distinguishes a user-only visit from pre-attribution history.
+	ControlTurns map[uint][]string `json:"controlTurns,omitempty"`
 }
 
 // RunSessionTurnKind identifies the reason the workflow sent a turn.
@@ -37,6 +41,7 @@ type RunSessionTurn struct {
 	RequestID         string             `json:"requestId"`
 	TurnID            string             `json:"turnId,omitempty"`
 	Kind              RunSessionTurnKind `json:"kind"`
+	UserConfirmation  bool               `json:"userConfirmation,omitempty"`
 	Input             *CompositeText     `json:"input,omitempty"`
 	Instruction       string             `json:"instruction,omitempty"`
 	InstructionImages []PromptImage      `json:"instructionImages,omitempty"`
@@ -44,6 +49,20 @@ type RunSessionTurn struct {
 	Annotations       []ReactAnnotation  `json:"annotations,omitempty"`
 	Abort             bool               `json:"abort,omitempty"`
 	Settled           bool               `json:"settled,omitempty"`
+}
+
+// IsControl reports whether the visible input was supplied by the engine.
+// A confirmation with user content still authorizes completion.
+func (t RunSessionTurn) IsControl() bool {
+	return t.Kind == RunSessionTurnAutomatic || (t.Kind == RunSessionTurnConfirm && !t.UserConfirmation)
+}
+
+// DeliveryID also covers a submission accepted just before a lost acknowledgement.
+func (t RunSessionTurn) DeliveryID(runID string) string {
+	if t.TurnID != "" {
+		return t.TurnID
+	}
+	return WorkflowDeliveryID(runID, t.RequestID)
 }
 
 // RunSessionProduct is the exact version written by a turn of the current visit.

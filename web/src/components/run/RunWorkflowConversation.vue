@@ -36,6 +36,7 @@ const presentation = computed<TurnPresentation>(() => ({
   agentLabel: activeNodeLabel(props.run),
   revision: session.value?.transcript?.agentReady ? String(session.value.transcript.visitId) : undefined,
   groups: turns => workflowGroups(props.run, turns, expanded, t),
+  expand: id => expanded.set(id, true),
 }))
 
 const viewer = {

@@ -18,6 +18,7 @@ type Reply struct {
 	Input            models.CompositeText
 	Annotations      []models.ReactAnnotation
 	Confirm, Abort   bool
+	UserConfirmation bool
 }
 
 const pendingReplyLimit = 16
@@ -101,8 +102,8 @@ func makeReply(visitID uint, index int, reply Reply, instruction models.Composit
 		kind = models.RunSessionTurnConfirm
 	}
 	return models.RunSessionTurn{
-		RequestID: models.WorkflowReplyRequest(visitID, key),
-		Kind:      kind, Input: &reply.Input, Annotations: reply.Annotations,
+		RequestID: models.WorkflowReplyRequest(visitID, key), UserConfirmation: reply.UserConfirmation,
+		Kind: kind, Input: &reply.Input, Annotations: reply.Annotations,
 		Instruction: instruction.Text, InstructionImages: instruction.Images, Abort: reply.Confirm && reply.Abort,
 	}
 }
@@ -192,7 +193,7 @@ func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
 			return false, apperr.New(http.StatusBadRequest, apperr.ResumeNodeMissing, "node "+nodeID+" is not in this run's graph", map[string]any{"node": nodeID})
 		}
 		flow.Reopen = r.SessionID != ""
-		resetVisit(flow, nodeID)
+		resetVisit(r, nodeID)
 		r.Status = models.RunStatusQueued
 		r.Attempt++
 		trace(r, models.TraceEntry{NodeID: nodeID, Event: models.TraceEventResume}, time.Now())

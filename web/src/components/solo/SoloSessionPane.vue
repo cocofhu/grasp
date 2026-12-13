@@ -227,13 +227,15 @@ watch(() => props.presentation?.revision, (revision) => {
 
 // --- message rail: one tick per user turn, previewing the last agent reply ----
 const messageRailItems = computed(() => {
-  const rows = turnGroups.value.flatMap(group => group.collapsed ? [] : group.rows)
+  const rows = turnGroups.value.flatMap(group => group.rows)
   return rows.flatMap((turn, index) => {
     if (turn.role !== 'user') return []
     let preview = ''
     for (let i = index + 1; i < rows.length && rows[i]!.role !== 'user'; i++) {
       const reply = rows[i]!
       if (reply.role !== 'agent') continue
+      // A folded group can contain automated replies without a user bubble.
+      if (props.presentation && reply.turnId && 'u:' + reply.turnId !== turn.id) break
       const text = lastMessageText(reply.steps, reply.text)
       if (text.trim()) preview = text
     }
@@ -243,8 +245,11 @@ const messageRailItems = computed(() => {
     return [{ id: turn.id, title, preview }]
   })
 })
-function onMessageNavigate() {
+function onMessageNavigate(id: string) {
   followBottom.value = false
+  if (!props.presentation?.expand) return
+  const group = turnGroups.value.find(group => group.collapsed && group.rows.some(row => row.id === id))
+  if (group) props.presentation.expand(group.id)
 }
 watch(
   () => props.sessionId,

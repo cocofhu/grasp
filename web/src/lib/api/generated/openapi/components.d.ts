@@ -2336,6 +2336,21 @@ export interface components {
             canWrite: boolean;
             /** @description Current node that the member may confirm and continue. */
             confirmNodeId?: string;
+            /** @description Delivery ownership in the run detail. No message bodies or private instructions. */
+            transcript?: {
+                agentReady?: boolean;
+                nodeId: string;
+                visitId: number;
+                /** @description Indexed by the stable session delivery ID. */
+                turns: {
+                    [key: string]: {
+                        nodeId: string;
+                        visitId: number;
+                        /** @description The engine generated the input. User-authored confirmations remain visible. */
+                        control?: boolean;
+                    };
+                };
+            };
         };
         RunBrowserSummary: {
             workflowSession?: components["schemas"]["WorkflowRunSession"];
@@ -2540,6 +2555,8 @@ export interface components {
             };
         };
         RunExecutionView: {
+            /** @description Stable execution ID matching the visitId of the session's transcript turns. */
+            visitId?: number;
             id?: number;
             nodeId: string;
             nodeType?: string;

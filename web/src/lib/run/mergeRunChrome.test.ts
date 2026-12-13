@@ -29,6 +29,14 @@ describe('runSnapshotUnchanged', () => {
     expect(runSnapshotUnchanged(current, run())).toBe(false)
   })
 
+  it('refreshes a visit summary when execution identity, iteration or elapsed time arrives', () => {
+    const execution = { nodeId: 'n1', status: 'completed' as const }
+    const current = run({ nodeExecutions: { n1: [execution] } })
+    for (const change of [{ visitId: 7 }, { iteration: 2 }, { durationSec: 47 }]) {
+      expect(runSnapshotUnchanged(current, run({ nodeExecutions: { n1: [{ ...execution, ...change }] } }))).toBe(false)
+    }
+  })
+
   it('detects progress and a new artifact version even when the name stays the same', () => {
     const current = run()
     const update = run({ artifacts: [{ ...current.artifacts[0], updatedAt: '2026-12-12' }] })

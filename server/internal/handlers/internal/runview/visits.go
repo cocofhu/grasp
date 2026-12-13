@@ -10,7 +10,7 @@ import (
 )
 
 // Visits returns the latest execution per node, the execution history and git details.
-func Visits(states []models.StateRun, projectEvents func([]models.AcpEvent) []models.AcpEvent) (gin.H, map[string][]gin.H, gin.H) {
+func Visits(version models.RunExecutionVersion, states []models.StateRun, projectEvents func([]models.AcpEvent) []models.AcpEvent) (gin.H, map[string][]gin.H, gin.H) {
 	// nodeRuns holds each node's LATEST execution (canvas status / default view);
 	// nodeExecutions holds the full per-node execution history (oldest→newest)
 	// so the UI can offer an execution selector and every past run's output,
@@ -27,6 +27,9 @@ func Visits(states []models.StateRun, projectEvents func([]models.AcpEvent) []mo
 			// that visit's JSON. Log events stay free of those bodies.
 			"outputs": maps.Clone(s.Outputs), "varsSnapshot": s.VarsSnapshot, "events": projectEvents(s.Events), "mcpCalls": s.McpCalls, "durationSec": s.DurationSec,
 			"mode": stateRunMode(s),
+		}
+		if version == models.RunExecutionSession {
+			nr["visitId"] = s.ID
 		}
 		if s.TakenOverAt != nil {
 			nr["takenOverAt"] = s.TakenOverAt
