@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
-import { ref, watch, onMounted, onBeforeUnmount, computed, inject, nextTick, type ComputedRef } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount, computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { injectDemoScrollbarStyles } from '@/lib/shared/demoScrollbar'
 import {
@@ -118,9 +118,6 @@ const props = withDefaults(
 )
 
 const { t } = useI18n()
-const gateShareOpen = inject<(() => void) | undefined>('gateShareOpen', undefined)
-const gateShareEnabled = inject<ComputedRef<boolean> | undefined>('gateShareEnabled', undefined)
-const showGateShare = computed(() => typeof gateShareOpen === 'function' && !!gateShareEnabled?.value)
 const device = ref<'desktop' | 'mobile'>('desktop')
 const big = ref(false)
 const modalHtml = ref('')
@@ -705,16 +702,6 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
         {{ inspectToggleLabel }}
       </button>
       <button
-        v-if="showGateShare"
-        type="button"
-        class="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-txt2 transition-colors hover:text-txt"
-        data-testid="html-preview-share-link"
-        :aria-label="t('pages.gatesInbox.share.copyLinkAria')"
-        @click="gateShareOpen?.()"
-      >
-        <Icon name="copy" :size="13" />{{ t('pages.gatesInbox.share.copyLink') }}
-      </button>
-      <button
         v-if="enlargeable"
         type="button"
         class="ml-auto flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-txt2 transition-colors hover:text-txt"
@@ -862,16 +849,6 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
       >
         <Icon name="crosshair" :size="13" />
         {{ inspectToggleLabel }}
-      </button>
-      <button
-        v-if="showGateShare"
-        type="button"
-        class="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-txt2 transition-colors hover:text-txt"
-        data-testid="html-preview-share-link"
-        :aria-label="t('pages.gatesInbox.share.copyLinkAria')"
-        @click="gateShareOpen?.()"
-      >
-        <Icon name="copy" :size="13" />{{ t('pages.gatesInbox.share.copyLink') }}
       </button>
       <div v-if="$slots['toolbar-actions'] || enlargeable" class="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1" data-testid="html-preview-toolbar-end">
         <slot name="toolbar-actions" />

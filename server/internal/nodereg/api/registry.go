@@ -15,10 +15,7 @@ type ExecKind int
 const (
 	ExecInput ExecKind = iota
 	ExecOutput
-	ExecSetVar
-	ExecBranch
 	ExecAgent
-	ExecHumanGate
 )
 
 // Spec describes one workflow node type.

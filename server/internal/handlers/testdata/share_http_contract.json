@@ -234,6 +234,59 @@
     "kind": "review",
     "status": "revoked"
   },
+  "signed_in_drawer_artifacts": {
+    "artifacts": [
+      {
+        "createdAt": "2025-01-02T11:00:00Z",
+        "id": "drawer-plan",
+        "kind": "markdown",
+        "name": "plan.md",
+        "nodeId": "ap1",
+        "revision": 1,
+        "sizeBytes": 6,
+        "updatedAt": "2025-01-02T11:00:00Z"
+      }
+    ],
+    "nodeId": "ap1",
+    "nodeRuns": {
+      "ap1": {
+        "iteration": 1,
+        "nodeId": "ap1",
+        "status": "waiting_human"
+      }
+    },
+    "nodes": [
+      {
+        "caps": {
+          "interaction": "auto",
+          "reads": ["*"],
+          "review": true,
+          "tools": ["set_preview"]
+        },
+        "checkpoint": false,
+        "config": {},
+        "id": "ap1",
+        "label": "应用预览",
+        "language": "zh-CN",
+        "position": {"x": 0, "y": 0},
+        "type": "agent"
+      }
+    ],
+    "status": "active"
+  },
+  "signed_in_drawer_session": {
+    "expiresAt": "<persisted-expiry>",
+    "kind": "session",
+    "nodeId": "ap1",
+    "runId": "run-emb",
+    "token": "<persisted-session-token>"
+  },
+  "signed_in_drawer_ticket": {
+    "expiresAt": "<persisted-expiry>",
+    "nodeId": "ap1",
+    "runId": "run-emb",
+    "ticket": "<persisted-ticket>"
+  },
   "solo_embed_session": {
     "expiresAt": "<persisted-expiry>",
     "kind": "solo",

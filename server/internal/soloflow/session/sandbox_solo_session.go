@@ -22,6 +22,7 @@ import (
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
@@ -132,8 +133,11 @@ type SoloService struct {
 	chat     soloChatter
 	// modelAlign overrides the sandbox when tests need to record or fail a
 	// switch without calling the bridge. Nil uses the sandbox service.
-	modelAlign soloModelAligner
-	runtime    *soloflow.Runtime[soloChat]
+	modelAlign    soloModelAligner
+	runtime       *soloflow.Runtime[soloChat]
+	workflowTurns *chatsession.WorkflowTurns
+	workflowLocks [64]sync.Mutex
+	workflowTools WorkflowTools
 
 	// mu guards the chat registry, github and pausedSandboxes.
 	mu     sync.Mutex
@@ -169,7 +173,7 @@ type soloTurn = soloflow.Turn
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
 func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
-	s := &SoloService{soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}}
+	s := &SoloService{soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}, workflowTurns: chatsession.NewWorkflowTurns(db)}
 	s.runtime = s.newSoloRuntime()
 	if sbx != nil {
 		s.chat = sbx
@@ -428,45 +432,13 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if err != nil {
 		return nil, err
 	}
-	effective := agent
-	if s.sbx != nil {
-		effective = s.sbx.EffectiveAgent(agent)
-	}
-	effective, err = visitmodel.SelectConfiguration(s.db, effective, in.InitialConfigurationID)
+	row, err := s.openingSession(user, in, agent, snaps)
 	if err != nil {
 		return nil, err
 	}
-	initialConfiguration := effective.ModelBinding.ConfigurationID
-	initialModel, err := s.acceptInitialModel(effective, in.InitialModelID)
-	if err != nil {
-		return nil, err
-	}
-	serviceTier, err := visitmodel.ResolveServiceTier("", &in.ServiceTier, s.serviceTiers(effective, initialModel))
-	if err != nil {
-		return nil, err
-	}
-	effort := strings.TrimSpace(in.ReasoningEffort)
-	if effort == "" {
-		effort = s.configuredOpenCodeEffort(effective, initialModel)
-	}
-	if err := s.validateReasoningEffort(effective, initialModel, effort); err != nil {
-		return nil, err
-	}
-
 	first := &soloTurn{Text: in.Text, Images: in.Images}
 	if err := s.prepareSoloCommand(agentName, first, len(in.References) > 0); err != nil {
 		return nil, err
-	}
-	now := time.Now()
-	row := &models.SoloSession{
-		ID: uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
-		AgentLanguage: string(lang.OrDefault(lang.Tag(agent.Language))),
-		Repos:         snaps, InitialModelID: initialModel, Status: models.SoloStatusStarting, LastActiveAt: &now,
-		InitialConfigurationID: initialConfiguration, CurrentConfigurationID: initialConfiguration, AppliedConfigurationID: initialConfiguration,
-		CurrentModelID: initialModel, CurrentModelSet: true,
-		AppliedModelID: initialModel, AppliedModelSet: true,
-		CurrentReasoningEffort: effort, AppliedReasoningEffort: effort,
-		CurrentServiceTier: serviceTier, AppliedServiceTier: serviceTier,
 	}
 	// Checked before anything is created so a bad pick costs no sandbox.
 	references, err := s.prepareReferences(ctx, row, in.References)
@@ -497,6 +469,46 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 		}
 	}
 	return s.Get(ctx, row.ID, user)
+}
+
+func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agentapi.Agent, snaps []models.SessionRepo) (*models.SoloSession, error) {
+	agentName := strings.TrimSpace(in.AgentName)
+	effective := agent
+	if s.sbx != nil {
+		effective = s.sbx.EffectiveAgent(agent)
+	}
+	effective, err := visitmodel.SelectConfiguration(s.db, effective, in.InitialConfigurationID)
+	if err != nil {
+		return nil, err
+	}
+	initialConfiguration := effective.ModelBinding.ConfigurationID
+	initialModel, err := s.acceptInitialModel(effective, in.InitialModelID)
+	if err != nil {
+		return nil, err
+	}
+	serviceTier, err := modelapi.ResolveServiceTier("", &in.ServiceTier, s.serviceTiers(effective, initialModel))
+	if err != nil {
+		return nil, err
+	}
+	effort := strings.TrimSpace(in.ReasoningEffort)
+	if effort == "" {
+		effort = s.configuredOpenCodeEffort(effective, initialModel)
+	}
+	if err := s.validateReasoningEffort(effective, initialModel, effort); err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	return &models.SoloSession{
+		ID: uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
+		AgentLanguage: string(lang.OrDefault(lang.Tag(agent.Language))),
+		Repos:         snaps, InitialModelID: initialModel, Status: models.SoloStatusStarting, LastActiveAt: &now,
+		InitialConfigurationID: initialConfiguration, CurrentConfigurationID: initialConfiguration, AppliedConfigurationID: initialConfiguration,
+		CurrentModelID: initialModel, CurrentModelSet: true,
+		AppliedModelID: initialModel, AppliedModelSet: true,
+		CurrentReasoningEffort: effort, AppliedReasoningEffort: effort,
+		CurrentServiceTier: serviceTier, AppliedServiceTier: serviceTier,
+	}, nil
 }
 
 // Rename changes a session title.

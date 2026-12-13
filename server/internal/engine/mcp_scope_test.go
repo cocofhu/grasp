@@ -87,20 +87,3 @@ func TestNodeCompleteHandoffFromRunGraph(t *testing.T) {
 		t.Fatalf("node_complete without handoff accepted: %s", resp)
 	}
 }
-
-// finish releases the run's in-memory MCP state only after the terminal
-// status is persisted, so the release is never refused or premature.
-func TestFinishReleasesRunMCPState(t *testing.T) {
-	eng, db := setupEngine(t)
-	if err := db.Create(&models.Run{ID: "fin", WorkflowID: "w", WorkflowName: "w", Status: "running", McpToken: "tok"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	eng.host.SetActiveNode("fin", "n", capsPlain, "")
-	eng.finish("fin", "completed")
-	if got := eng.host.ActiveNode("fin"); got != "mcp" {
-		t.Fatalf("active node after finish = %q", got)
-	}
-	if eng.host.AuthorizeRun("fin", "tok") {
-		t.Fatal("finished run still authorized")
-	}
-}

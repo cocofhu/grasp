@@ -100,9 +100,9 @@ log "1. 正常启动：通过"
 in_box bash -c 'mkdir -p /tmp/e2e-site && printf "<!doctype html><html><head><title>e2e</title></head><body>hi</body></html>" >/tmp/e2e-site/index.html'
 docker exec -d -w /tmp/e2e-site "$name" python3 -m http.server 3000
 preview_injected || die "直连预览页面里没有 /__grasp/preview-pick.js"
-curl -fsS "http://127.0.0.1:$(host_port 3000)/__grasp/live-overlay.js" -o "$work/overlay.js" || die "/__grasp/live-overlay.js 请求失败"
-cmp -s "$work/overlay.js" "$repo/sandbox-gateway/sandbox/internal/previewinject/live-overlay.js" ||
-  die "/__grasp/live-overlay.js 与运行时包源码不一致"
+curl -fsS "http://127.0.0.1:$(host_port 3000)/__grasp/preview-pick.js" -o "$work/preview-pick.js" || die "/__grasp/preview-pick.js 请求失败"
+cmp -s "$work/preview-pick.js" "$repo/sandbox-gateway/sandbox/internal/previewinject/preview-pick.js" ||
+  die "/__grasp/preview-pick.js 与运行时包源码不一致"
 log "2. 直连预览注入：通过"
 
 deadline=$((SECONDS + ready_timeout))

@@ -55,9 +55,7 @@
         "internal/mcp/toolreg/provider/file",
         "internal/mcp/toolreg/provider/history",
         "internal/mcp/toolreg/provider/interaction",
-        "internal/mcp/toolreg/provider/live",
         "internal/mcp/toolreg/provider/outcome",
-        "internal/mcp/toolreg/provider/page",
         "internal/mcp/toolreg/provider/plan",
         "internal/mcp/toolreg/provider/preview",
         "internal/mcp/toolreg/provider/structured"
@@ -68,11 +66,8 @@
       "definition": "internal/nodereg/api",
       "providers": [
         "internal/nodereg/provider/agent",
-        "internal/nodereg/provider/branch",
-        "internal/nodereg/provider/humangate",
         "internal/nodereg/provider/input",
-        "internal/nodereg/provider/output",
-        "internal/nodereg/provider/setvar"
+        "internal/nodereg/provider/output"
       ],
       "config": ""
     },

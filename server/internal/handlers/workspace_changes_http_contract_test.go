@@ -111,11 +111,11 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 		Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 	}
 	seedWorkspaceChangesContractRows(t, hn, &runSandbox, &soloSandbox,
-		&models.Run{ID: "changes-run", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
-		&models.Run{ID: "changes-finished", Status: models.RunStatusCompleted, Repos: repos, StartedAt: stamp},
-		&models.Run{ID: "changes-pending", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
-		&models.Run{ID: "changes-unavailable", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
-		&models.Run{ID: "changes-no-repos", Status: models.RunStatusCompleted, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-run", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-finished", Status: models.RunStatusCompleted, Repos: repos, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-pending", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-unavailable", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-no-repos", Status: models.RunStatusCompleted, StartedAt: stamp},
 		&workspacechangestest.Baseline{OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-run", Trees: trees},
 		&workspacechangestest.Baseline{OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-pending", Trees: trees},
 	)

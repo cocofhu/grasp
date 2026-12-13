@@ -5,7 +5,7 @@ import type { NodeType, WFEdge, WFNode } from '@/lib/shared/types'
 import { capabilityIssueKey, validateCapabilities } from './agentCapabilities'
 import type { AgentCapsLookup } from './nodeOutlets'
 
-const NODE_TYPES: NodeType[] = ['input', 'output', 'set_var', 'branch', 'agent', 'human_gate']
+const NODE_TYPES: NodeType[] = ['input', 'agent', 'output']
 
 export function isKnownNodeType(type: unknown): type is NodeType {
   return NODE_TYPES.includes(type as NodeType)
@@ -23,15 +23,18 @@ function agentEntry(agents: AgentCapsLookup, name: string) {
   return agents instanceof Map ? agents.get(name) : agents[name]
 }
 
+export function unsupportedElements(graph: { nodes: Pick<WFNode, 'type'>[]; edges: WFEdge[] }): boolean {
+  return graph.nodes.some((node) => !isKnownNodeType(node.type)) ||
+    graph.edges.some((edge) => !!edge.when || (!!edge.kind && edge.kind !== 'success' && edge.kind !== 'rollback'))
+}
+
 /** First problem in the graph as a user-facing message, or '' when valid. */
 export function workflowGraphError(
   graph: { nodes: Pick<WFNode, 'id' | 'type' | 'label' | 'config'>[]; edges: WFEdge[] },
   { t, agents }: GraphValidationOptions,
 ): string {
   const { nodes, edges } = graph
-  for (const n of nodes) {
-    if (!isKnownNodeType(n.type)) return t('pages.workflowEditor.graphErrors.unknownNodeType', { type: String(n.type) })
-  }
+  if (unsupportedElements(graph)) return t('pages.workflowEditor.graphErrors.unsupportedElements')
   const inputs = nodes.filter((n) => n.type === 'input')
   const outputs = nodes.filter((n) => n.type === 'output')
   if (!inputs.length) return t('pages.workflowEditor.graphErrors.missingInput')
@@ -44,7 +47,7 @@ export function workflowGraphError(
 
   const counts = new Map<string, number>()
   for (const e of edges) {
-    if ((e.kind && e.kind !== 'success') || String(e.when ?? '').trim()) continue
+    if (e.kind === 'rollback') continue
     const key = `${e.source}\u0000${e.sourceHandle ?? ''}`
     const n = (counts.get(key) ?? 0) + 1
     counts.set(key, n)

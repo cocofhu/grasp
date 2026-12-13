@@ -59,7 +59,7 @@ func (s *Records) RecordSoloPromptFailure(turnID, message string) {
 // user row and session flags, and ledgers the usage.
 func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out TurnResult,
 	readFiles func(context.Context, string, string) ([]models.ArtifactAttachment, error),
-) {
+) error {
 	reply := models.SoloMessage{
 		ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: out.ContextID, Role: models.SoloMessageRoleAssistant, Content: out.Text, Events: out.Events,
 		Status: out.Status, Error: out.ErrorText, Usage: out.Usage, UsageByModel: out.ByModel,
@@ -73,11 +73,13 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		log.Warn().Err(deliveryErr).Msg("read delivered files")
 	}
 	reply.Files = append(reply.Files, deliveries...)
-	if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
+	var persistErr error
+	if out.PersistEmpty || out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the
 		// delivery query above and this upsert; never overwrite its attachments.
-		if perr := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"})}).Create(&reply).Error; perr != nil {
-			log.Warn().Err(perr).Str("session", sessionID).Msg("solo reply persist failed")
+		persistErr = db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"})}).Create(&reply).Error
+		if persistErr != nil {
+			log.Warn().Err(persistErr).Str("session", sessionID).Msg("solo reply persist failed")
 		}
 	}
 	if out.Status != models.SoloMessageStatusOK {
@@ -97,4 +99,5 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	}
 	now := time.Now()
 	db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &now)
+	return persistErr
 }

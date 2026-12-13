@@ -71,7 +71,7 @@ type soloResidentModel interface {
 	RestartSoloAgent(context.Context, uint) error
 	LiveConfigRoot(uint) string
 	PreparedExecution(uint, string) (sandboxops.PreparedExecution, bool)
-	ChatModelSettings(context.Context, uint, ...string) (sandbox.ChatModelSettings, error)
+	ChatModelSettings(context.Context, uint) (sandbox.ChatModelSettings, error)
 	AlignSoloModelRoute(context.Context, uint, agentapi.Agent) (bool, error)
 	AlignSoloModelSelection(context.Context, uint, agentapi.Agent, sandboxapi.RouteSelection) (bool, error)
 }

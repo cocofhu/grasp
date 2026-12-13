@@ -18,6 +18,18 @@ function graph(agentConfig: Record<string, unknown>) {
 }
 
 describe('workflowGraphError', () => {
+  it.each(['set_var', 'branch', 'human_gate'] as const)('marks %s for repair', (type) => {
+    const legacy = graph({})
+    legacy.nodes[1]!.type = type
+    expect(workflowGraphError(legacy, { t })).toContain('unsupportedElements')
+  })
+
+  it.each([{ when: 'x' }, { kind: 'failure' as const }])('marks old edges for repair', (patch) => {
+    const legacy = graph({})
+    Object.assign(legacy.edges[0]!, patch)
+    expect(workflowGraphError(legacy, { t })).toContain('unsupportedElements')
+  })
+
   it('rejects an Agent node without agent_profile even before Agents are loaded', () => {
     expect(workflowGraphError(graph({ agent_profile: '  ', prompt: 'x' }), { t })).toContain('agentMissingProfile')
     expect(workflowGraphError(graph({ prompt: 'x' }), { t, agents: {} })).toContain('agentMissingProfile')

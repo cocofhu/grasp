@@ -54,7 +54,6 @@ Workspace, drawer, and public entry points submit work through the same Solo flo
 - `sandbox`
 - `sandboxops`
 - `solo`
-- `visitmodel`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 

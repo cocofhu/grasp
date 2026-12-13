@@ -12,13 +12,22 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 	sid := row.ID
 	configuration, model := chatConfigurationID(row), chatModelID(row)
 	language := row.Language()
+	runID := ""
+	if row.RunID != nil {
+		runID = *row.RunID
+	}
 	sb, err := s.sbx.OpenSoloSandbox(ctx, soloflow.SoloSandboxOptions{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
+		RunID: runID, Restart: row.Restarts,
 		Language:               language,
 		InitialConfigurationID: configuration,
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,
 		BeforeStart: func(sandboxID uint) error {
+			// Workflows also bind reused reservations below, guarded by the expected state.
+			if runID != "" {
+				return nil
+			}
 			return s.BindOpeningResident(sid, sandboxID, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
 		},
 		OnEnv: func(sources map[string]string) {
@@ -39,6 +48,24 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		return err
 	}
 	row.SandboxID = sb.ID
+	if runID != "" {
+		bound, err := s.BindWorkflowResident(ctx, sid, sb.ID, row.Status)
+		if err != nil || !bound {
+			return err
+		}
+		// A concurrent opener or a restarted process may have reused an
+		// already-running reservation without receiving its ready callback.
+		if current, err := s.sbx.Get(sb.ID); err == nil {
+			switch current.Status {
+			case models.SandboxStatusRunning:
+				s.MarkResidentReady(sid, sb.ID)
+			case models.SandboxStatusError:
+				s.MarkResidentStartFailed(sid, sb.ID, current.Error)
+			default:
+			}
+		}
+		return s.RememberAppliedRoute(sid, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+	}
 	return nil
 }
 

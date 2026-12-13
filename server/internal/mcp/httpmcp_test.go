@@ -226,53 +226,6 @@ func TestPlanTools(t *testing.T) {
 	}
 }
 
-// TestReviewPhaseTools covers the post-run ReAct review phase relaxations:
-// ask_question opens up to any node while the run is in review, and the
-// structured set_*/get_* tools stay authorized so the producer can rewrite its
-// product in place across multiple review turns.
-func TestReviewPhaseTools(t *testing.T) {
-	store := &memStore{}
-	h := NewHost(store)
-	runID := "run-review"
-	tok := grantScope(h, runID)
-
-	// A research node finished its automated run and is now in the review phase.
-	h.SetActiveNode(runID, "res", capsReviewWriting(models.SchemaResearch), "")
-	h.SetActiveReview(runID, true)
-	if !h.InReviewPhase(runID) {
-		t.Fatalf("run should be marked in review phase")
-	}
-
-	// ask_question is normally clarify-only, but a review-phase node may raise
-	// follow-up choices even though it is not a react node.
-	aq := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"方案 A 还是 B?","options":[{"label":"A"},{"label":"B"}]}]}}}`)
-	if _, isErr := toolText(t, aq); isErr {
-		t.Fatalf("ask_question should be allowed during review, got %v", aq)
-	}
-	if qs := h.TakePendingQuestions(runID, "res"); len(qs) != 1 {
-		t.Fatalf("review ask_question should record one question, got %d", len(qs))
-	}
-
-	// set_research stays authorized so the producer rewrites research.json.
-	rw := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_research","arguments":{"summary":"复审重写","findings":[{"title":"F2","detail":"d"}]}}}`)
-	if _, isErr := toolText(t, rw); isErr {
-		t.Fatalf("set_research should stay authorized during review: %v", rw)
-	}
-	if rc, ok := store.Get(runID, ResearchArtifactName); !ok || !strings.Contains(rc, "F2") {
-		t.Fatalf("research not rewritten during review: %q", rc)
-	}
-
-	// Leaving the review phase re-arms the clarify-only guard on ask_question.
-	h.SetActiveReview(runID, false)
-	if h.InReviewPhase(runID) {
-		t.Fatalf("review phase should be cleared")
-	}
-	aqBad := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"x","options":[{"label":"A"},{"label":"B"}]}]}}}`)
-	if _, isErr := toolText(t, aqBad); !isErr {
-		t.Fatalf("ask_question should be rejected once review ends on a non-react node")
-	}
-}
-
 func TestStructuredTools(t *testing.T) {
 	store := &memStore{}
 	h := NewHost(store)

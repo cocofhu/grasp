@@ -74,7 +74,6 @@ function schemaLabel(schema: string) {
         <Icon :name="caps.interaction === 'clarify' ? 'chat' : 'play'" :size="13" />
         {{ caps.interaction === 'clarify' ? t('pages.onboarding.team.interactionClarify') : t('pages.onboarding.team.interactionAuto') }}
       </li>
-      <li v-if="caps.review"><Icon name="user" :size="13" />{{ t('pages.onboarding.team.review') }}</li>
       <li :class="{ 'is-muted': !caps.preview }">
         <Icon name="monitor" :size="13" />
         <span :data-testid="`onboarding-team-preview-${member.templateId}`">{{

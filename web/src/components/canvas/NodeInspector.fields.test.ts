@@ -39,11 +39,16 @@ const buttonByText = (w: ReturnType<typeof mountInspector>, text: string) =>
   w.findAll('button').find((b) => b.text().includes(text))!
 
 describe('NodeInspector · control and collaboration fields', () => {
-  it('does not show the agent sections for non-agent nodes', () => {
-    const w = mountInspector(node('set_var', { assignments: [] }))
+  it.each(['branch', 'set_var', 'human_gate'])('lets users delete an obsolete %s without rewriting its config', async (type) => {
+    const original = { actions: [], assignments: [], cases: [], body_template: 'legacy.md' }
+    const target = node(type, { ...original })
+    const w = mountInspector(target)
     expect(w.find('[data-testid="agent-picker"]').exists()).toBe(false)
     expect(w.find('[data-testid="inspector-capabilities"]').exists()).toBe(false)
-    expect(w.find('[data-testid="field-assignments"]').exists()).toBe(true)
+    expect(w.find('[data-testid^="field-"]').exists()).toBe(false)
+    expect(target.config).toEqual(original)
+    await w.get('[data-testid="inspector-delete"]').trigger('click')
+    expect(w.emitted('delete')).toHaveLength(1)
   })
 
   it('edits input variables', async () => {
@@ -56,75 +61,16 @@ describe('NodeInspector · control and collaboration fields', () => {
     expect(target.config.variables[0].name).toBe('feature')
   })
 
-  it('maintains set_var assignments against declared globals', async () => {
-    const input = node('input', { variables: [{ name: 'feature', type: 'string' }] }, 'in')
-    const target = node('set_var', { assignments: [] })
-    const w = mountInspector(target, [input, target])
-    await buttonByText(w, t('pages.workflowEditor.inspector.assignments.add')).trigger('click')
-    expect(target.config.assignments).toEqual([{ var: '', expr: '' }])
-    const [v, expr] = w.findAll('[data-testid="field-assignments"] input')
-    await v!.setValue('feature')
-    await expr!.setValue('"x"')
-    expect(target.config.assignments[0]).toEqual({ var: 'feature', expr: '"x"' })
-    expect(w.findAll('#insp-vars option').map((o) => o.attributes('value'))).toContain('feature')
-    await w.find(`[data-testid="field-assignments"] button[aria-label="${t('common.buttons.delete')}"]`).trigger('click')
-    expect(target.config.assignments).toEqual([])
-  })
-
-  it('adds branch cases with fresh ids and renames outlet edges with the case id', async () => {
-    const target = node('branch', { cases: [{ id: 'case_1', when: 'a' }] }, 'b')
-    const edges: WFEdge[] = [{ id: 'e1', source: 'b', sourceHandle: 'case_1', target: 'x' }]
-    const w = mountInspector(target, [target], edges)
-    const list = w.find('[data-testid="field-cases-list"]')
-    expect(list.text()).toContain('ELSE')
-    await buttonByText(w, t('canvas.inspector.cases.add')).trigger('click')
-    expect(target.config.cases.map((c: any) => c.id)).toEqual(['case_1', 'case_2'])
-
-    const idInput = w.find('[data-testid="field-cases-list"] input')
-    await idInput.setValue('has spaces')
-    await idInput.trigger('change')
-    expect(target.config.cases[0].id).toBe('has_spaces')
-    expect(edges[0]!.sourceHandle).toBe('has_spaces')
-  })
-
-  it('edits human gate actions, form fields and body template options', async () => {
-    const up = node('agent', { agent_profile: 'a', prompt: '' }, 'impl', '实现')
-    const target = node('human_gate', { actions: [{ id: 'approve', label: '通过' }], form: [] }, 'g')
-    const w = mountInspector(target, [up, target], [{ id: 'e', source: 'impl', target: 'g' }])
-    await buttonByText(w, t('canvas.inspector.actions.add')).trigger('click')
-    expect(target.config.actions.map((a: any) => a.id)).toEqual(['approve', 'action2'])
-    await buttonByText(w, t('pages.workflowEditor.inspector.actions.requireForm')).trigger('click')
-    expect(target.config.actions[0].requireForm).toBe(true)
-
-    await buttonByText(w, t('pages.workflowEditor.inspector.form.add')).trigger('click')
-    expect(target.config.form).toHaveLength(1)
-    expect(target.config.form[0].key).toBe('field')
-
-    const opts = w.findAll('[data-testid="field-body_template"] option').map((o) => o.attributes('value'))
-    expect(opts).toContain('{{nodes.impl.outputs.content}}')
-  })
-
-  it('keeps a custom body template as a selectable option', () => {
-    const target = node('human_gate', { actions: [], body_template: 'custom.md' }, 'g')
-    const opts = mountInspector(target).findAll('[data-testid="field-body_template"] option')
-    expect(opts.map((o) => o.attributes('value'))).toEqual(['', 'custom.md'])
-    expect(opts[0]!.text()).toBe(t('pages.workflowEditor.inspector.selectBody'))
-
-    const bare = node('human_gate', { actions: [] }, 'g')
-    const hint = mountInspector(bare).findAll('[data-testid="field-body_template"] option')
-    expect(hint.map((o) => o.text())).toEqual([t('pages.workflowEditor.inspector.connectUpstreamForBody')])
-  })
-
   it('renders only the output sources editor for output', () => {
     const w = mountInspector(node('output', { results: [] }))
     expect(w.find('[data-testid="output-sources"]').exists()).toBe(true)
     expect(w.find('[data-testid^="node-switch-"]').exists()).toBe(false)
   })
 
-  it('offers human gate outputs as goal variables to agents', async () => {
-    const gate = node('human_gate', { actions: [], form: [{ key: 'notes' }] }, 'g')
+  it('offers declared input variables as goal variables to agents', async () => {
+    const input = node('input', { variables: [{ name: 'action' }, { name: 'notes' }] }, 'g')
     const target = node('agent', { agent_profile: '', prompt: '' }, 'a')
-    const w = mountInspector(target, [gate, target])
+    const w = mountInspector(target, [input, target])
     const ta = w.find('[data-testid="goal-input"]')
     const el = ta.element as HTMLTextAreaElement
     el.value = '{{'

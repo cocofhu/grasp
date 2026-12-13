@@ -1,0 +1,144 @@
+package chatsession
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+func TestWorkflowTurnReceiptsPreserveQueueOrderAndFirstResult(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	accept := func(id string) bool {
+		t.Helper()
+		return acceptWorkflowTurn(t, store, id, 1)
+	}
+	start := func(id string) {
+		t.Helper()
+		started, err := store.Start(ctx, "session", id)
+		if err != nil || !started {
+			t.Fatalf("start %q: %t %v", id, started, err)
+		}
+	}
+	finish := func(id string, status models.WorkflowTurnStatus) {
+		t.Helper()
+		if err := store.Settle(ctx, "session", id, status, models.WorkflowTurnResult{Text: string(status)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, id := range []string{"first", "second", "third", "fourth"} {
+		if !accept(id) {
+			t.Fatalf("unexpected duplicate %q", id)
+		}
+	}
+	start("first")
+	finish("first", models.WorkflowTurnStopped)
+	finish("first", models.WorkflowTurnSucceeded)
+	start("second")
+	finish("second", models.WorkflowTurnSucceeded)
+	if accept("first") || !accept("latest") {
+		t.Fatal("receipt did not distinguish duplicate and new inputs")
+	}
+	pending, err := store.Unfinished(ctx)
+	if err != nil || len(pending) != 3 || pending[0].ID != "third" || pending[1].ID != "fourth" || pending[2].ID != "latest" {
+		t.Fatalf("queue after completed inputs: %+v %v", pending, err)
+	}
+	if err := store.Reorder(ctx, "session", []string{"latest", "fourth", "third"}); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = store.Unfinished(ctx)
+	if err != nil || len(pending) != 3 || pending[0].ID != "latest" || pending[2].ID != "third" {
+		t.Fatalf("recovered order: %+v %v", pending, err)
+	}
+	row, err := store.Find(ctx, "session", "first")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnStopped || row.Result == nil || row.Result.Text != string(models.WorkflowTurnStopped) {
+		t.Fatalf("late completion overwrote the result: %+v %v", row, err)
+	}
+}
+
+func openWorkflowTurnTestStore(t *testing.T) *WorkflowTurns {
+	t.Helper()
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "turns.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	return NewWorkflowTurns(db)
+}
+
+func acceptWorkflowTurn(t *testing.T, store *WorkflowTurns, id string, visit uint) bool {
+	t.Helper()
+	added, err := store.Accept(t.Context(), WorkflowReceipt{
+		ID: id, SessionID: "session", RunID: "run", StateRunID: visit, NodeID: "clarify", Payload: []byte(id),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return added
+}
+
+func TestWorkflowTurnKeepsActiveScopeWhileSteering(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "active", 1)
+	acceptWorkflowTurn(t, store, "steer", 1)
+	if _, found, err := store.ActiveScope(ctx, "run"); err != nil || found {
+		t.Fatalf("queued input received write authority: %t %v", found, err)
+	}
+	if started, err := store.Start(ctx, "session", "active"); err != nil || !started {
+		t.Fatalf("start: %t %v", started, err)
+	}
+	if started, err := store.Start(ctx, "session", "steer"); err == nil || started {
+		t.Fatalf("a second worker acquired the session: %t %v", started, err)
+	}
+	if started, err := store.BeginSteer(ctx, "session", "steer"); err != nil || !started {
+		t.Fatalf("begin steer: %t %v", started, err)
+	}
+	scope, found, err := store.ActiveScope(ctx, "run")
+	if err != nil || !found || scope.TurnID != "active" || scope.StateRunID != 1 {
+		t.Fatalf("steer displaced the writer scope: %+v %t %v", scope, found, err)
+	}
+	if err := store.ReleaseSteer(ctx, "session", "steer"); err != nil {
+		t.Fatal(err)
+	}
+	row, err := store.Find(ctx, "session", "steer")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnQueued || string(row.Payload) != "steer" {
+		t.Fatalf("declined steer lost its queued payload: %+v %v", row, err)
+	}
+}
+
+func TestWorkflowTurnDropsOnlyQueuedRequests(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "active", 1)
+	acceptWorkflowTurn(t, store, "removed", 2)
+	acceptWorkflowTurn(t, store, "waiting", 2)
+	if busy, err := store.HasOtherVisit(ctx, "session", 1); err != nil || !busy {
+		t.Fatalf("queue lost visit ownership: %t %v", busy, err)
+	}
+	if started, err := store.Start(ctx, "session", "active"); err != nil || !started {
+		t.Fatalf("start: %t %v", started, err)
+	}
+	if err := store.DropPending(ctx, "session", []string{"active", "removed"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DropQueuedSession(ctx, "session"); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := store.Find(ctx, "another-session", "removed"); err != nil || row != nil {
+		t.Fatalf("another session could read the receipt: %+v %v", row, err)
+	}
+	if busy, err := store.HasOtherVisit(ctx, "session", 1); err != nil || busy {
+		t.Fatalf("a discarded visit blocks handoff: %t %v", busy, err)
+	}
+	if busy, err := store.HasUnfinished(ctx, "session"); err != nil || !busy {
+		t.Fatalf("dropping queued receipts interrupted the active request: %t %v", busy, err)
+	}
+	if row, err := store.Find(ctx, "session", "waiting"); err != nil || row == nil || row.Status != models.WorkflowTurnStopped || len(row.Payload) != 0 {
+		t.Fatalf("discarded request lost its receipt or kept its payload: %+v %v", row, err)
+	}
+}

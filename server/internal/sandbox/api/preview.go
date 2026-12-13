@@ -1,19 +1,12 @@
 package api
 
-import "github.com/cocofhu/grasp/internal/lang"
+import (
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/sandbox/api/previewbinding"
+)
 
 // PreviewBinding describes the sandbox currently selected for a preview.
-type PreviewBinding struct {
-	ID       uint
-	Name     string
-	Profile  string
-	RunID    string
-	NodeID   string
-	ThreadID string
-	Token    string `json:"-"`
-	Running  bool
-	Solo     bool
-}
+type PreviewBinding = previewbinding.Binding
 
 // PreviewRecords resolves current preview bindings and updates the Solo pin.
 type PreviewRecords interface {

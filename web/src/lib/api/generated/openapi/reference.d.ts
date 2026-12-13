@@ -91,40 +91,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/runs/{id}/nodes/{nodeId}/references/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search references through a run node drawer */
-        get: operations["searchRunNodeEmbedReferences"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/public/approvals/app/references/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search public GitHub issues and pull requests for a shared app */
-        get: operations["searchSharedAppReferences"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export interface operations {
     searchSoloReferences: {
@@ -276,69 +242,6 @@ export interface operations {
             400: components["responses"]["ReferenceSearchFailure"];
             401: components["responses"]["ReferenceSearchFailure"];
             404: components["responses"]["ReferenceSearchFailure"];
-            500: components["responses"]["ReferenceSearchFailure"];
-            503: components["responses"]["ReferenceSearchFailure"];
-        };
-    };
-    searchRunNodeEmbedReferences: {
-        parameters: {
-            query: {
-                lane: components["parameters"]["ReferenceLaneQuery"];
-                /** @description Search text or an exact reference accepted by the selected lane. */
-                q?: components["parameters"]["ReferenceQuery"];
-                /** @description Optional candidate kind filter for the GitHub lane. */
-                kind?: components["parameters"]["ReferenceKindQuery"];
-                /** @description GitHub state filter, normally open or all. */
-                state?: components["parameters"]["ReferenceStateQuery"];
-                /** @description Result page; omitted or unrecognized values start at the first page. */
-                page?: components["parameters"]["ReferencePageQuery"];
-            };
-            header?: never;
-            path: {
-                /** @description Run ID */
-                id: string;
-                /** @description Node ID bound to the drawer */
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ReferenceSearchResult"];
-            400: components["responses"]["ReferenceSearchFailure"];
-            401: components["responses"]["ReferenceSearchFailure"];
-            404: components["responses"]["ReferenceSearchFailure"];
-            500: components["responses"]["ReferenceSearchFailure"];
-            503: components["responses"]["ReferenceSearchFailure"];
-        };
-    };
-    searchSharedAppReferences: {
-        parameters: {
-            query: {
-                lane: "github";
-                /** @description Search text or an exact reference accepted by the selected lane. */
-                q?: components["parameters"]["ReferenceQuery"];
-                /** @description Optional candidate kind filter for the GitHub lane. */
-                kind?: components["parameters"]["ReferenceKindQuery"];
-                /** @description GitHub state filter, normally open or all. */
-                state?: components["parameters"]["ReferenceStateQuery"];
-                /** @description Result page; omitted or unrecognized values start at the first page. */
-                page?: components["parameters"]["ReferencePageQuery"];
-            };
-            header: {
-                /** @description First-party marker. The server also verifies Origin, Referer or same-origin Fetch Metadata. */
-                "X-Gate-Share-Requested": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ReferenceSearchResult"];
-            400: components["responses"]["ReferenceSearchFailure"];
-            403: components["responses"]["ReferenceSearchFailure"];
-            410: components["responses"]["ReferenceSearchFailure"];
-            429: components["responses"]["ReferenceSearchFailure"];
             500: components["responses"]["ReferenceSearchFailure"];
             503: components["responses"]["ReferenceSearchFailure"];
         };

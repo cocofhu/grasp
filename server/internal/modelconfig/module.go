@@ -38,3 +38,11 @@ func NewConfigurations(db *gorm.DB) api.Configurations {
 func DeleteConnectionsForCredential(ctx context.Context, credentialID string) error {
 	return store.DeleteConnectionsForCredential(ctx, credentialID)
 }
+
+// NewSelection binds model validation to the saved catalog.
+func NewSelection(db *gorm.DB) api.Selection {
+	if db == nil {
+		return api.Selection{}
+	}
+	return api.Selection{Configuration: NewConfigurations(db).Get, Connection: NewConnections(db).Get}
+}

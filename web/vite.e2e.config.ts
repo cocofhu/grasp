@@ -5,10 +5,8 @@ import { fileURLToPath, URL } from 'node:url'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
-import { handleLiveEntryUpgrade, handleLiveVariantsMock } from './e2e/live-variants-mock'
 
 const previewPickJs = fileURLToPath(new URL('./public/preview-pick.js', import.meta.url))
-const liveOverlayJs = fileURLToPath(new URL('./public/live-overlay.js', import.meta.url))
 
 const mockPick = {
   selector: '#demo-title',
@@ -230,7 +228,6 @@ export default defineConfig({
       name: 'e2e-preview-mocks',
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
-          if (handleLiveVariantsMock(req, res)) return
           const requestUrl = new URL(req.url || '/', 'http://e2e.local')
           if (requestUrl.pathname === '/sandbox-list.html') {
             richSandboxMode = requestUrl.searchParams.get('fixture') === 'rich'
@@ -240,11 +237,6 @@ export default defineConfig({
           if (req.url?.split('?')[0] === '/preview-pick.js') {
             res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
             res.end(readFileSync(previewPickJs))
-            return
-          }
-          if (req.url?.split('?')[0] === '/live-overlay.js') {
-            res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
-            res.end(readFileSync(liveOverlayJs))
             return
           }
           if (req.url?.startsWith('/__e2e/opts')) {
@@ -382,7 +374,6 @@ export default defineConfig({
           next()
         })
         server.httpServer?.on('upgrade', (req, socket, head) => {
-          if (handleLiveEntryUpgrade(req, socket, head, wss)) return
           if (req.url?.match(/^\/sandbox-vnc\/\d+\/ws/)) {
             handleMockVncUpgrade(req, socket, head, wss)
             return
@@ -420,23 +411,9 @@ export default defineConfig({
           new URL('./e2e/run-detail-mobile-panel.html', import.meta.url),
         ),
         'run-detail-real': fileURLToPath(new URL('./e2e/run-detail-real.html', import.meta.url)),
-        'run-live-continue': fileURLToPath(new URL('./e2e/run-live-continue.html', import.meta.url)),
         'run-completed-output': fileURLToPath(
           new URL('./e2e/run-completed-output.html', import.meta.url),
         ),
-        'gate-mobile-fill': fileURLToPath(new URL('./e2e/gate-mobile-fill.html', import.meta.url)),
-        'gate-share-link': fileURLToPath(new URL('./e2e/gate-share-link.html', import.meta.url)),
-        'gate-cold-silent': fileURLToPath(new URL('./e2e/gate-cold-silent.html', import.meta.url)),
-        'live-variants': fileURLToPath(new URL('./e2e/live-variants.html', import.meta.url)),
-        'live-variants-drawer': fileURLToPath(new URL('./e2e/live-variants-drawer.html', import.meta.url)),
-        'clarify-inbox-product': fileURLToPath(
-          new URL('./e2e/clarify-inbox-product.html', import.meta.url),
-        ),
-        'clarify-question-layout': fileURLToPath(new URL('./e2e/clarify-question-layout.html', import.meta.url)),
-        'clarify-unread-fab': fileURLToPath(
-          new URL('./e2e/clarify-unread-fab.html', import.meta.url),
-        ),
-        board: fileURLToPath(new URL('./e2e/board.html', import.meta.url)),
         'dashboard-home-chat': fileURLToPath(
           new URL('./e2e/dashboard-home-chat.html', import.meta.url),
         ),

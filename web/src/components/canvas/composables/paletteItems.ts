@@ -1,8 +1,9 @@
 import type { NodeType } from '@/lib/shared/types'
+import { isKnownNodeType } from '@/lib/workflow/graphValidation'
 import type { NodeSpec } from './graphOps'
 import { capabilitySummary, type CanvasAgent, type Translate } from './outlets'
 
-export type PaletteGroup = 'agent' | 'control' | 'collab'
+export type PaletteGroup = 'agent' | 'control'
 
 export interface PaletteItem {
   key: string
@@ -15,8 +16,7 @@ export interface PaletteItem {
   agent?: string
 }
 
-const CONTROL_TYPES: NodeType[] = ['input', 'output', 'set_var', 'branch']
-const COLLAB_TYPES: NodeType[] = ['human_gate']
+const CONTROL_TYPES: NodeType[] = ['input', 'output']
 
 export const NODE_ICONS: Record<NodeType, string> = {
   input: 'input',
@@ -42,14 +42,9 @@ export function buildPaletteItems(
     desc: capabilitySummary(a.capabilities, t),
     agent: a.name,
   }))
-  for (const [group, types] of [
-    ['control', CONTROL_TYPES],
-    ['collab', COLLAB_TYPES],
-  ] as const) {
-    for (const type of types) {
-      const { label, desc } = typeText(type)
-      items.push({ key: `type:${type}`, group, spec: { type }, label, desc, icon: NODE_ICONS[type] })
-    }
+  for (const type of CONTROL_TYPES) {
+    const { label, desc } = typeText(type)
+    items.push({ key: `type:${type}`, group: 'control', spec: { type }, label, desc, icon: NODE_ICONS[type] })
   }
   return items
 }
@@ -77,7 +72,7 @@ export function decodePaletteDrag(raw: string | undefined | null): NodeSpec | nu
   if (!raw) return null
   try {
     const v = JSON.parse(raw) as NodeSpec
-    if (!v || typeof v.type !== 'string' || (v.type === 'agent' && !v.agentProfile)) return null
+    if (!v || !isKnownNodeType(v.type) || (v.type === 'agent' && !v.agentProfile)) return null
     return { type: v.type, agentProfile: v.agentProfile || undefined }
   } catch {
     return null

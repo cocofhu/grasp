@@ -102,7 +102,9 @@ type soloResidentPorts struct {
 	records      soloResidentRecords
 	recovery     soloRecovery
 	align        func(context.Context, uint, agentapi.Agent, *sandboxapi.RouteSelection) (bool, error)
+	useAgent     func(context.Context, uint, string) (bool, error)
 	open         func(context.Context, soloflow.SoloSandboxOptions) (*sandboxrecord.Resident, error)
+	workflowEnv  func(context.Context, string) ([]models.EnvEntry, bool, error)
 	appliedAgent func(*sandboxrecord.Resident, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
 	platformMCP  func(*sandboxrecord.Resident) []sandbox.MCPServerSpec
 	reconcile    func(context.Context, *sandboxrecord.Resident, map[string]bool, map[string]bool)

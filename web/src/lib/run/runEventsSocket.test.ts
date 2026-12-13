@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const refreshRunLive = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/lib/api/api', () => ({ api: { runEventsWsUrl: (id: string) => `ws://test/api/runs/${id}/events` } }))
-vi.mock('@/lib/run/runLiveCards', () => ({ refreshRunLive }))
 
 import { openRunEventsSocket, type RunEventsSocketOptions } from './runEventsSocket'
 
@@ -37,7 +35,6 @@ function harness(over: Partial<RunEventsSocketOptions<{ type?: string }>> = {}) 
       calls.push('adopt')
       held = s
     },
-    catchUp: false,
     onOpen: () => calls.push('open'),
     onFrame: (f, s) => {
       expect(s).toBe(held)
@@ -55,7 +52,6 @@ function harness(over: Partial<RunEventsSocketOptions<{ type?: string }>> = {}) 
 
 describe('openRunEventsSocket', () => {
   beforeEach(() => {
-    refreshRunLive.mockClear()
     vi.stubGlobal('WebSocket', FakeSocket)
   })
   afterEach(() => vi.unstubAllGlobals())
@@ -70,24 +66,17 @@ describe('openRunEventsSocket', () => {
     socket!.onclose!()
     expect(frames).toEqual([{ type: 'live' }])
     expect(calls.slice(3)).toEqual(['open', 'rc.opened', 'hb.touch', 'hb.touch', 'hb.touch', 'hb.stop', 'closed', 'rc.close'])
-    expect(refreshRunLive).not.toHaveBeenCalled()
   })
 
-  it('catches Live up only for a replacement socket', () => {
-    const { socket } = harness({ catchUp: true })
-    socket!.onopen!()
-    expect(refreshRunLive).toHaveBeenCalledWith('r1')
-  })
 
   it('ignores every event from a superseded socket', () => {
-    const { calls, frames, socket, drop } = harness({ catchUp: true })
+    const { calls, frames, socket, drop } = harness()
     drop()
     socket!.onopen!()
     socket!.onmessage!({ data: '{"type":"live"}' })
     socket!.onclose!()
     expect(calls).toEqual(['rc.connecting', 'adopt', 'hb.start'])
     expect(frames).toEqual([])
-    expect(refreshRunLive).not.toHaveBeenCalled()
   })
 
   it('schedules a retry when the socket cannot be created', () => {

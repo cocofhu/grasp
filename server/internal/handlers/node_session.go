@@ -1,93 +1,66 @@
 package handlers
 
 import (
+	"net/http"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
+
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
-// isHumanGateNode reports whether this run node is an approval gate.
-// Clarify, review, and takeover conversations are not.
-func (h *Handlers) isHumanGateNode(runID, nodeID string) bool {
-	if h == nil || h.Runs == nil {
-		return false
-	}
-	run, ok := h.Runs.Get(runID)
-	if !ok {
-		return false
-	}
-	node := run.Graph.FindNode(nodeID)
-	return node != nil && node.Type == models.NodeTypeHumanGate
+type nodeReplyBody struct {
+	Text   string               `json:"text"`
+	Images []models.PromptImage `json:"images"`
+	// Annotations are precise field/element references (JSON path or DOM
+	// selector + note) the human attached to this review turn.
+	Annotations []models.ReactAnnotation `json:"annotations"`
+	// Force asks the Agent to finish the current visit.
+	Force           bool   `json:"force"`
+	AbortRunning    bool   `json:"abortRunning"`
+	ClientMessageID string `json:"clientMessageId"`
+	// References are the sender's @ picks, validated before the turn is queued.
+	References []refapi.ReferenceInput `json:"references"`
 }
 
-func (h *Handlers) NodeCreateShareLink(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.CreateGateShareLink(c)
-		return
+// validClientMessageID accepts "" (absent) or a UUID.
+func validClientMessageID(id string) bool {
+	if id == "" {
+		return true
 	}
-	h.CreateReviewShareLink(c)
+	_, err := uuid.Parse(id)
+	return err == nil && len(id) <= 64
 }
 
-func (h *Handlers) NodeGetShareLink(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.GetGateShareLink(c)
-		return
-	}
-	h.GetReviewShareLink(c)
-}
-
-func (h *Handlers) NodeRegenShareLink(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.RegenGateShareLink(c)
-		return
-	}
-	h.RegenReviewShareLink(c)
-}
-
-func (h *Handlers) NodeRevokeShareLink(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.RevokeGateShareLink(c)
-		return
-	}
-	h.RevokeReviewShareLink(c)
-}
-
-// NodeReply is the clarify/review reply, or a human gate's upstream hot revision.
 func (h *Handlers) NodeReply(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.GateReactRevise(c)
+	var b nodeReplyBody
+	if err := c.ShouldBindJSON(&b); err != nil {
+		writeError(c, errInvalidRequestBody)
 		return
 	}
-	h.ReactReply(c)
+	if !validClientMessageID(b.ClientMessageID) {
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
+		return
+	}
+	runID, nodeID := c.Param("id"), c.Param("nodeId")
+	refs, ok := h.prepareRunReferences(c, runID, nodeID, b.References)
+	if !ok {
+		return
+	}
+	if err := h.Eng.Reply(runID, nodeID, b.ClientMessageID, b.Text, b.Images, b.Annotations, refs, b.Force, b.AbortRunning); err != nil {
+		writeErrorStatus(c, http.StatusBadRequest, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": string(models.NodeTurnStatusOK)})
 }
 
+// NodeCancel interrupts the active turn without discarding pending messages.
 func (h *Handlers) NodeCancel(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.GateReactCancel(c)
+	if err := h.Eng.CancelClarifyTurn(c.Param("id"), c.Param("nodeId")); err != nil {
+		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	h.ReactCancel(c)
-}
-
-func (h *Handlers) NodeQueueRemove(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.GateReactQueueRemove(c)
-		return
-	}
-	h.ReactQueueRemove(c)
-}
-
-func (h *Handlers) NodeQueueSteer(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.GateReactQueueSteer(c)
-		return
-	}
-	h.ReactQueueSteer(c)
-}
-
-func (h *Handlers) NodeQueueReorder(c *gin.Context) {
-	if h.isHumanGateNode(c.Param("id"), c.Param("nodeId")) {
-		h.GateReactQueueReorder(c)
-		return
-	}
-	h.ReactQueueReorder(c)
+	c.JSON(http.StatusOK, gin.H{"status": string(models.NodeTurnStatusOK)})
 }

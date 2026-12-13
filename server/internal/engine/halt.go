@@ -6,8 +6,7 @@ import (
 
 // Halt stops the priority-then-FIFO dispatcher from admitting new runs and
 // prevents new StartRun/resume paths from launching workload. Drivers already
-// in flight requeue their run at the next node boundary (see execute), and
-// agent sandboxes keep running so the next process can reattach them.
+// in flight requeue their run at the next node boundary.
 func (e *Engine) Halt() {
 	e.halt(true)
 }
@@ -26,7 +25,7 @@ func (e *Engine) halt(report bool) {
 // polling a closed *sql.DB after the case ends.
 func (e *Engine) Close() { e.stopLifecycle(true) }
 
-// Stop ends scheduling and visitor polling after admission has been drained.
+// Stop ends scheduling after admission has been drained.
 func (e *Engine) Stop() { e.stopLifecycle(false) }
 
 func (e *Engine) stopLifecycle(reportHalt bool) {
@@ -38,7 +37,6 @@ func (e *Engine) stopLifecycle(reportHalt bool) {
 	e.stopped = true
 	e.halt(reportHalt)
 	close(e.stop)
-	e.visitorTickers.Stop()
 }
 
 // IsHalted reports whether the scheduler is stopped for shutdown.

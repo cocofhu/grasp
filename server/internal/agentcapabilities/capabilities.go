@@ -60,9 +60,6 @@ type AgentCapabilities struct {
 	// Interaction is clarify (multi-turn dialogue with a human, the node stays
 	// open until the human confirms) or auto (one autonomous run).
 	Interaction Interaction `json:"interaction"`
-	// Review parks the session after an auto run so a human can review the
-	// result, annotate it and ask for changes before the flow continues.
-	Review bool `json:"review,omitempty"`
 	// Tools are the grantable platform tools (see GrantableTools).
 	Tools []string `json:"tools,omitempty"`
 	// Reads lists the artifact names the Agent may read; "*" reads all.
@@ -91,9 +88,6 @@ func (c *AgentCapabilities) Validate(knownSchema func(string) bool) error {
 	if c.Interaction == InteractionClarify && !c.HasTool(ToolAskQuestion) {
 		return prompts.NewError(prompts.GraphCapsClarifyNeedsTool, prompts.Args{"Tool": ToolAskQuestion})
 	}
-	if c.Interaction == InteractionClarify && c.Review {
-		return prompts.NewError(prompts.GraphCapsClarifyReview, nil)
-	}
 	if c.MaxRounds < 0 {
 		return prompts.NewError(prompts.GraphCapsRoundsNegative, nil)
 	}
@@ -113,17 +107,6 @@ func (c *AgentCapabilities) Validate(knownSchema func(string) bool) error {
 // Clarify reports whether the Agent runs a multi-turn human dialogue.
 func (c *AgentCapabilities) Clarify() bool {
 	return c != nil && c.Interaction == InteractionClarify
-}
-
-// ReviewEnabled reports whether an auto run parks for human review.
-func (c *AgentCapabilities) ReviewEnabled() bool {
-	return c != nil && !c.Clarify() && c.Review
-}
-
-// Interactive reports whether the node holds a human conversation at all
-// (clarify dialogue or post-run review).
-func (c *AgentCapabilities) Interactive() bool {
-	return c.Clarify() || c.ReviewEnabled()
 }
 
 // HasTool reports whether a grantable tool is granted.

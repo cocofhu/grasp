@@ -1,6 +1,6 @@
 package models
 
-// ToolCallStatus is the status carried by a tool call in ReactTool, AcpEvent or AcpPart.
+// ToolCallStatus is the status carried by a tool call in AcpEvent or AcpPart.
 //
 //grasp:enum
 type ToolCallStatus string

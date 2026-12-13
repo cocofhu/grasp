@@ -108,7 +108,7 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 	hn.host.SetConversationHistoryProvider(conversations)
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
 	base := "/mcp/runs/destination"
-	read := hn.doPublic(http.MethodPost, base, map[string]any{
+	read := hn.doEmbed(http.MethodPost, base, map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 		"params": map[string]any{"name": "read_reference", "arguments": map[string]any{"ref": refs[0].ID}},
 	}, auth)
@@ -116,11 +116,11 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 		strings.Contains(read.Body.String(), "second version") {
 		t.Fatalf("read_reference: %d %s", read.Code, read.Body)
 	}
-	download := hn.doPublic(http.MethodGet, base+"/references/"+refs[0].ID, nil, auth)
+	download := hn.doEmbed(http.MethodGet, base+"/references/"+refs[0].ID, nil, auth)
 	if download.Code != http.StatusOK || download.Body.String() != "first version" {
 		t.Fatalf("download: %d %s", download.Code, download.Body)
 	}
-	byteRange := hn.doPublic(http.MethodGet, base+"/references/"+refs[0].ID, nil, map[string]string{
+	byteRange := hn.doEmbed(http.MethodGet, base+"/references/"+refs[0].ID, nil, map[string]string{
 		"Authorization": auth["Authorization"], "Range": "bytes=0-4",
 	})
 	if byteRange.Code != http.StatusPartialContent || byteRange.Body.String() != "first" ||
@@ -130,16 +130,16 @@ func TestArtifactReferenceReadsOnlyTheAttachedRevision(t *testing.T) {
 		byteRange.Header().Get("ETag") == "" || byteRange.Header().Get("ETag") != download.Header().Get("ETag") {
 		t.Fatalf("reference range: %d %s %v", byteRange.Code, byteRange.Body, byteRange.Header())
 	}
-	if res := hn.doPublic(http.MethodGet, base+"/references/"+file.ID, nil, auth); res.Code != http.StatusNotFound {
+	if res := hn.doEmbed(http.MethodGet, base+"/references/"+file.ID, nil, auth); res.Code != http.StatusNotFound {
 		t.Fatalf("raw artifact ID accepted: %d", res.Code)
 	}
-	if res := hn.doPublic(http.MethodGet, base+"/references/"+refs[0].ID, nil, nil); res.Code != http.StatusUnauthorized {
+	if res := hn.doEmbed(http.MethodGet, base+"/references/"+refs[0].ID, nil, nil); res.Code != http.StatusUnauthorized {
 		t.Fatalf("missing token accepted: %d", res.Code)
 	} else {
 		requireArtifactContract(t, res, "mcp_missing_token", http.StatusUnauthorized)
 	}
 	otherAuth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "unrelated")}
-	if res := hn.doPublic(http.MethodGet, "/mcp/runs/unrelated/references/"+refs[0].ID, nil, otherAuth); res.Code != http.StatusNotFound {
+	if res := hn.doEmbed(http.MethodGet, "/mcp/runs/unrelated/references/"+refs[0].ID, nil, otherAuth); res.Code != http.StatusNotFound {
 		t.Fatalf("unrelated run resolved the reference: %d", res.Code)
 	} else {
 		requireArtifactContract(t, res, "file_missing_revision", http.StatusNotFound)
@@ -193,7 +193,7 @@ func TestArtifactReferencePinsARequestedRevision(t *testing.T) {
 	hn.useReferences(t, conversations)
 	hn.host.SetConversationHistoryProvider(conversations)
 	auth := map[string]string{"Authorization": "Bearer " + runToken(t, hn, "destination")}
-	read := hn.doPublic(http.MethodPost, "/mcp/runs/destination", map[string]any{
+	read := hn.doEmbed(http.MethodPost, "/mcp/runs/destination", map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 		"params": map[string]any{"name": "read_reference", "arguments": map[string]any{"ref": refs[0].ID}},
 	}, auth)
@@ -269,7 +269,7 @@ func TestRunNodeReferenceSearchAndReply(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	hn, gh := referenceHarness(t)
 	runID := "run-refs"
-	seedDialogueRun(hn, runID)
+	seedSessionReferenceRun(t, hn, runID)
 	if err := hn.db.Model(&models.Run{ID: runID}).Select("Repos").Updates(&models.Run{Repos: []models.SessionRepo{{RepoURL: "https://github.com/acme/api.git", RepoDirName: "api"}}}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -290,16 +290,25 @@ func TestRunNodeReferenceSearchAndReply(t *testing.T) {
 		}
 	}
 
-	refs := []map[string]string{{"kind": "solo", "target": "mine"}}
-	res = hn.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"retryLast": true, "references": refs})
-	if res.Code != http.StatusBadRequest || errorCode(t, res.Body.Bytes()) != "reference_not_supported" {
-		t.Fatalf("retryLast with references: %d %s", res.Code, res.Body)
-	}
 	res = hn.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"text": "x", "references": []map[string]string{{"kind": "solo", "target": "bobs"}}})
 	if res.Code != http.StatusNotFound || errorCode(t, res.Body.Bytes()) != "reference_session_not_found" {
 		t.Fatalf("foreign reference on reply: %d %s", res.Code, res.Body)
 	}
 	if res := hn.do(http.MethodPost, "/api/runs/"+runID+"/nodes/react/reply", map[string]any{"text": "x", "references": []map[string]string{{"kind": "jira", "target": "x"}}}); res.Code != http.StatusBadRequest {
 		t.Fatalf("bad kind: %d %s", res.Code, res.Body)
+	}
+}
+
+func seedSessionReferenceRun(t *testing.T, h *harness, runID string) {
+	t.Helper()
+	visit := models.StateRun{RunID: runID, NodeID: "react", Iteration: 1, Status: models.NodeRunStatusWaitingHuman}
+	if err := h.db.Create(&visit).Error; err != nil {
+		t.Fatal(err)
+	}
+	run := models.Run{ID: runID, Status: models.RunStatusWaitingHuman, ExecutionVersion: models.RunExecutionSession, SessionID: "session-" + runID,
+		Graph:       models.Graph{Nodes: []models.Node{{ID: "react", Type: models.NodeTypeAgent, Caps: testClarifyCaps}}},
+		SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: visit.NodeID, VisitID: visit.ID, AgentReady: true}}
+	if err := h.db.Create(&run).Error; err != nil {
+		t.Fatal(err)
 	}
 }

@@ -6,7 +6,6 @@ const MOBILE_VIEWS = [
   '/login',
   '/dashboard',
   '/stats',
-  '/board',
   '/workflows',
   '/solo',
   '/settings/projects',
@@ -21,7 +20,6 @@ const MOBILE_VIEWS = [
   '/runs',
   '/runs/run-1',
   '/runs/run-1/live',
-  '/runs/run-1/nodes/clarify',
   '/workflows/wf-1/edit',
   '/sandboxes/1/console',
 ] as const
@@ -90,17 +88,6 @@ test.describe('mobile browser contract', () => {
       expect(pageErrors).toEqual([])
     })
   }
-
-  test('public approval shell has no viewport overflow or focus zoom', async ({ page }) => {
-    const pageErrors: string[] = []
-    page.on('pageerror', (error) => pageErrors.push(error.message))
-    await page.goto('/gate-share-link.html?scene=public', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('public-gate-root')).toBeVisible({ timeout: 10_000 })
-    await page.waitForTimeout(250)
-    await assertViewportContract(page)
-    await assertFormZoomContract(page)
-    expect(pageErrors).toEqual([])
-  })
 
   test('Solo reference types stay visible and can be selected in one tap on a phone', async ({ page }) => {
     const session = { id: 'mobile-references', title: 'Solo references', agentName: 'Solo', status: 'running' }

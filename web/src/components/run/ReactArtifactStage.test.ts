@@ -1034,26 +1034,7 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
-  it('shows public app preview for a clarify Agent from the share preview without probing', async () => {
-    vi.mocked(api.nodePreview).mockClear()
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json', nodeId: 'approve_1' })],
-        node: CLARIFY_NODE,
-        remoteKind: 'public',
-        token: 't',
-        publicPreview: { port: 18080, kind: 'port', mode: 'vnc', directUrl: 'http://10.0.0.5:18080/' },
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(api.nodePreview).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="public-app-preview-stub"]').exists()).toBe(true)
-    await wrapper.setProps({ publicPreview: null })
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
+
 
   it('does not steal focus when a clarify preview arrives after userMoved (plan g2.2)', async () => {
     vi.useFakeTimers()

@@ -50,38 +50,6 @@ func (bind BindCapture) For(sb *sandbox.Sandbox) api.Capture {
 	return bind(sb)
 }
 
-// Turn compares one run turn's workspace, from the first sandbox the turn
-// attaches to until it ends. A replacement workspace starts its own comparison.
-type Turn struct {
-	capture BindCapture
-	scope   api.Scope
-	sb      *sandbox.Sandbox
-	before  api.Trees
-}
-
-// TrackTurn starts the comparison for a turn in scope.
-func TrackTurn(capture BindCapture, scope api.Scope) *Turn {
-	return &Turn{capture: capture, scope: scope}
-}
-
-// Attach captures before a restored session replays history or contacts the model.
-func (t *Turn) Attach(ctx context.Context, sb *sandbox.Sandbox) {
-	if t == nil || sb == nil {
-		return
-	}
-	t.sb = sb
-	if t.scope.Workspace == sb.Name {
-		return
-	}
-	t.scope.Workspace = sb.Name
-	t.before = t.capture.For(sb).Begin(ctx, t.scope)
-}
-
-// Finish records the turn's snapshot against the last attached workspace.
-func (t *Turn) Finish(ctx context.Context, turnID string, interrupted bool) {
-	t.capture.For(t.sb).Finish(ctx, t.scope, turnID, t.before, interrupted)
-}
-
 // NewOwnerDeletion binds the workspace changes cleanup to its owning row lock.
 func NewOwnerDeletion(db *gorm.DB, lockOwner func(context.Context, string) error) api.OwnerDeleter {
 	return app.NewOwnerDeletion(db, lockOwner)

@@ -119,8 +119,6 @@ type NodeType = workflowgraph.NodeType
 const (
 	NodeTypeInput     = workflowgraph.NodeTypeInput
 	NodeTypeOutput    = workflowgraph.NodeTypeOutput
-	NodeTypeSetVar    = workflowgraph.NodeTypeSetVar
-	NodeTypeBranch    = workflowgraph.NodeTypeBranch
 	NodeTypeAgent     = workflowgraph.NodeTypeAgent
 	NodeTypeHumanGate = workflowgraph.NodeTypeHumanGate
 )

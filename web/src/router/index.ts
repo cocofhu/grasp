@@ -8,28 +8,9 @@ const routes: RouteRecordRaw[] = [
   // Eager: /login hosts brand LCP; avoid extra async chunk on critical path
   { path: '/login', name: 'login', component: LoginView, meta: { titleKey: 'route.login', public: true, bare: true } },
   {
-    path: '/public/approvals',
-    name: 'public-gate-approval',
-    component: () => import('@/views/PublicGateApprovalView.vue'),
-    meta: { titleKey: 'route.publicGateApproval', public: true, bare: true },
-  },
-  {
-    path: '/public/approvals/app',
-    name: 'public-app-preview',
-    component: () => import('@/views/PublicAppPreviewView.vue'),
-    meta: { titleKey: 'pages.appPreview.share.title', public: true, bare: true },
-  },
-  {
     path: '/embed/runs/:runId/nodes/:nodeId/chat',
     name: 'embed-node-chat',
     component: () => import('@/views/EmbedNodeChatView.vue'),
-    meta: { titleKey: 'route.embedChat', public: true, bare: true, previewFrame: true },
-  },
-  {
-    path: '/embed/runs/:runId/nodes/:nodeId/shared-chat',
-    name: 'embed-shared-preview-chat',
-    component: () => import('@/views/EmbedNodeChatView.vue'),
-    props: { shared: true },
     meta: { titleKey: 'route.embedChat', public: true, bare: true, previewFrame: true },
   },
   {
@@ -54,7 +35,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { titleKey: 'route.dashboard' } },
   { path: '/stats', name: 'stats', component: () => import('@/views/TokenAnalyticsView.vue'), meta: { titleKey: 'route.stats' } },
   { path: '/workflows', name: 'workflows', component: () => import('@/views/WorkflowsView.vue'), meta: { titleKey: 'route.workflows' } },
-  { path: '/board', name: 'board', component: () => import('@/views/WorkspaceToolView.vue'), meta: { titleKey: 'route.board', workspaceTool: 'board', workspaceTitle: 'nav.board' } },
   { path: '/solo', name: 'solo', component: () => import('@/views/SoloView.vue'), meta: { titleKey: 'route.solo' } },
   { path: '/solo/:id', name: 'solo-session', component: () => import('@/views/SoloView.vue'), meta: { titleKey: 'route.solo' } },
   { path: '/settings/projects', name: 'projects', component: () => import('@/views/ProjectsView.vue'), meta: { titleKey: 'route.projects' } },
@@ -66,7 +46,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/workflows/:id/edit', name: 'workflow-editor', component: () => import('@/views/WorkflowEditorView.vue'), meta: { titleKey: 'route.workflowEditor', full: true } },
   { path: '/runs', name: 'runs', component: () => import('@/views/RunListView.vue'), meta: { titleKey: 'route.runs' } },
   { path: '/runs/:id/live', name: 'run-live', component: () => import('@/views/RunLiveView.vue'), meta: { titleKey: 'route.runLive' } },
-  { path: '/runs/:runId/nodes/:nodeId', name: 'gates', component: () => import('@/views/GatesInboxView.vue'), meta: { titleKey: 'route.gates' } },
   { path: '/runs/:id', name: 'run-detail', component: () => import('@/views/RunDetailView.vue'), meta: { titleKey: 'route.runDetail', full: true } },
   { path: '/artifacts', name: 'artifacts', component: () => import('@/views/ArtifactsView.vue'), meta: { titleKey: 'route.artifacts' } },
   { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { titleKey: 'route.notifications' } },
@@ -74,7 +53,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/sandboxes', name: 'sandboxes', component: () => import('@/views/SandboxListView.vue'), meta: { titleKey: 'route.sandboxes' } },
   { path: '/sandboxes/:id/console', name: 'sandbox-console', component: () => import('@/views/SandboxConsoleView.vue'), meta: { titleKey: 'route.sandboxConsole', full: true } },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { titleKey: 'route.settings' } },
-  { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
+  { path: '/:pathMatch(.*)*', redirect: { path: '/dashboard', query: {}, hash: '' } },
 ]
 
 /** Shared production route table for the app and browser acceptance harnesses. */

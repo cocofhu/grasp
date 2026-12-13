@@ -1,9 +1,4 @@
 {
-  "embed_run_unauthorized": {
-    "code": "embed_session_invalid",
-    "error": "invalid_session",
-    "message": "The embedded session has expired or is invalid. Reopen the preview"
-  },
   "embed_session_unauthorized": {
     "code": "embed_session_invalid",
     "error": "invalid_session",
@@ -62,16 +57,6 @@
     "code": "session_not_found",
     "error": "solo session not found",
     "message": "solo session not found"
-  },
-  "public_preview_csrf": {
-    "code": "csrf",
-    "error": "csrf",
-    "message": "request failed the security check"
-  },
-  "public_preview_no_share": {
-    "code": "share_link_inactive",
-    "error": "share link inactive",
-    "message": "share link inactive"
   },
   "run_node_missing": {
     "code": "node_not_found",

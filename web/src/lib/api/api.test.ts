@@ -108,7 +108,6 @@ describe('api req helpers', () => {
         jsonResponse({ items: [], total: 0, page: 1, pageSize: 10, hasMore: false }),
       )
       .mockResolvedValueOnce(jsonResponse({ id: 'r1' }))
-      .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(jsonResponse({ tags: ['bugfix'] }))
       .mockResolvedValueOnce(jsonResponse({ id: 'r1', status: 'running' }))
       .mockResolvedValueOnce(jsonResponse({ id: 'r1', status: 'queued', priority: 'high' }))
@@ -116,20 +115,6 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(jsonResponse({ status: 'deleted' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ items: [] }))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          id: 'a1',
-          name: 'x',
-          kind: 'md',
-          sizeBytes: 1,
-          updatedAt: 't',
-          etag: 'e',
-          nodeId: 'n1',
-          content: 'c',
-        }),
-      )
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
 
     await expect(api.getWorkspace()).resolves.toEqual({ name: 'W' })
@@ -163,7 +148,6 @@ describe('api req helpers', () => {
     expect(lastCallUrl()).not.toMatch(/sort=/)
     expect(lastCallUrl()).not.toMatch(/order=/)
     await expect(api.getRun('r1')).resolves.toMatchObject({ id: 'r1' })
-    await expect(api.inboxContext('r1', 'n1', 1)).resolves.toEqual({ items: [] })
     await expect(api.listRunTags()).resolves.toEqual({ tags: ['bugfix'] })
     await expect(api.startRun('w1', { a: 1 })).resolves.toMatchObject({ id: 'r1' })
     await expect(api.updateRunPriority('r1', 'high')).resolves.toMatchObject({ priority: 'high' })
@@ -171,14 +155,7 @@ describe('api req helpers', () => {
     await expect(api.deleteRun('r1')).resolves.toEqual({ status: 'deleted' })
     await expect(api.resumeRun('r1')).resolves.toEqual({ status: 'ok' })
     await expect(api.resumeRun('r1', 'n1')).resolves.toEqual({ status: 'ok' })
-    await expect(api.resumeGate('r1', 'n1', 'approve', { comment: 'ok' })).resolves.toEqual({
-      status: 'ok',
-    })
-    await expect(api.listGatePrimaryArtifacts('r1', 'n1')).resolves.toEqual({ items: [] })
-    await expect(api.saveGateArtifact('r1', 'n1', 'a.md', 'hi', '"etag"')).resolves.toMatchObject({
-      etag: 'e',
-    })
-    await expect(api.reactReply('r1', 'n1', 'hello', [], true)).resolves.toEqual({ status: 'ok' })
+    await expect(api.confirmWorkflowNode('r1', 'n1')).resolves.toEqual({ status: 'ok' })
 
     expect(apiState.online).toBe(true)
     expect(apiState.checked).toBe(true)
@@ -223,12 +200,6 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(jsonResponse({ id: 'i1', runId: 'r', nodeId: 'n', body: 'b', status: 'open', createdAt: 't' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok', ready: true }))
-      .mockResolvedValueOnce(
-        jsonResponse({ items: [], total: 0, page: 1, pageSize: 20, hasMore: false }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({ items: [], total: 0, page: 1, pageSize: 10, hasMore: false }),
-      )
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(jsonResponse({ username: 'u', expires_at: 't' }))
@@ -290,10 +261,6 @@ describe('api req helpers', () => {
     await expect(api.health()).resolves.toMatchObject({ ready: true })
     expect(api.sandboxVncWsUrl(3)).toMatch(/\/sandbox-vnc\/3\/ws$/)
 
-    await expect(api.listGates()).resolves.toMatchObject({ items: [] })
-    await expect(api.listGates({ page: 1, pageSize: 10, wf: 'w', tag: 'bugfix' })).resolves.toMatchObject({
-      total: 0,
-    })
     await expect(api.getSettings()).resolves.toEqual({ items: [] })
     await expect(api.updateSettings({ a: 1 })).resolves.toEqual({ items: [] })
 

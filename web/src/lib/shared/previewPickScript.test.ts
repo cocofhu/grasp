@@ -3,18 +3,13 @@ import { resolve } from 'node:path'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  EMBED_CMD_MESSAGE,
-  EMBED_CMD_RESULT_MESSAGE,
-  EMBED_CONTROL_MESSAGE,
   EMBED_PICK_MESSAGE,
   EMBED_PICK_REQUEST_MESSAGE,
   EMBED_READY_MESSAGE,
   EMBED_SESSION_MESSAGE,
   EMBED_THEME_MESSAGE,
-  PAGE_CONTROL_CAP,
 } from '@/lib/inbox/embedChat'
 import { PICK_HTML_MAX, PICK_TEXT_MAX } from './previewPickUrl'
-import { EMBED_LIVE_CONTEXT_REQUEST, EMBED_LIVE_CONTEXT_RESULT } from '../inbox/embedLiveContext'
 
 const repo = resolve(__dirname, '../../../..')
 const COPIES = [
@@ -44,17 +39,6 @@ type Page = {
 }
 
 const opened: Window[] = []
-const channels: BroadcastChannel[] = []
-
-/** Node's BroadcastChannel, shared by every test window, closed after each test. */
-class TestChannel extends BroadcastChannel {
-  constructor(name: string) {
-    super(name)
-    ;(this as unknown as { unref?: () => void }).unref?.()
-    channels.push(this)
-  }
-}
-
 type EmbedReply = { origin: string; runId: string; nodeId: string; ticket?: string; kind?: string } | null
 
 function openPage(
@@ -66,7 +50,6 @@ function openPage(
     savedEmbed?: string
     tab?: string
     pending?: string
-    broadcast?: boolean
   } = {},
 ): Page {
   const win = new Window({
@@ -79,7 +62,6 @@ function openPage(
   if (opts.savedEmbed) win.localStorage.setItem('__grasp_embed', opts.savedEmbed)
   if (opts.tab) win.sessionStorage.setItem('__grasp_tab', opts.tab)
   if (opts.pending) win.sessionStorage.setItem('__grasp_embed_pending', opts.pending)
-  if (opts.broadcast) (win as unknown as Record<string, unknown>).BroadcastChannel = TestChannel
   const fetched: string[] = []
   ;(win as unknown as { fetch: (u: string) => Promise<unknown> }).fetch = async (u: string) => {
     fetched.push(u)
@@ -126,7 +108,6 @@ function openPage(
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
 afterEach(async () => {
-  for (const c of channels.splice(0)) c.close()
   for (const w of opened.splice(0)) await w.happyDOM.close()
 })
 
@@ -147,18 +128,14 @@ describe('preview-pick.js copies', () => {
     expect(SCRIPT).toContain('.light .chat{background:linear-gradient(135deg,#6d5dfc,#8b5cf6);border-color:#8b5cf6;color:#fff}')
     expect(SCRIPT).toContain('.light button:hover{background:#f4f4f5}')
     expect(SCRIPT).toContain('.chat:hover{background:linear-gradient(135deg,#7c6cff,#9b6cff);border-color:#a78bfa}')
-    expect(SCRIPT).toContain('.light .live:hover{background:#fff;border-color:#c4b5fd;color:#5b21b6}')
   })
 
-  it('puts the chat drawer above the live action card', () => {
+  it('keeps the authenticated drawer above the page and omits page control', () => {
     const drawer = SCRIPT.match(/\.drawer\{[^}]*z-index:(\d+)/)
     expect(drawer?.[1]).toBe('2147483647')
-    expect(SCRIPT).toContain('live.api.syncTheme')
-    expect(SCRIPT).toContain("if (!drawer) return '';")
-    expect(SCRIPT).toContain('.live[data-tooltip]::after')
-    expect(SCRIPT).toContain('var ICON_EYE_OFF')
-    expect(SCRIPT).toContain('点选元素引用或修改，也可以插入区块或整页调整')
-    expect(SCRIPT).toContain('Pick an element to quote or edit, insert a block, or adjust the whole page')
+    expect(SCRIPT).not.toContain('page-control.js')
+    expect(SCRIPT).not.toContain('live-overlay.js')
+    expect(SCRIPT).not.toContain('/shared-chat')
   })
 })
 
@@ -245,10 +222,10 @@ describe('preview-pick.js without a ticket', () => {
 describe('preview-pick.js chat drawer', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
   const hash = '#__grasp_embed&run=run-1&node=ap1&ticket=tk1'
-  const reply = { origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
 
-  it.each([false, true])('picks once from the composer, restoring the same drawer on selection or Escape (shared=%s)', async shared => {
-    const p = openPage(body, { hash: hash + (shared ? '&shared=1' : ''), embedReply: { ...reply, kind: shared ? 'app-preview' : 'session' } })
+  it('picks once from the composer, restoring the same drawer on selection or Escape', async () => {
+    const p = openPage(body, { hash, embedReply: reply })
     await settle()
     const inbox = p.drawerReady()
     const frame = p.frame()
@@ -342,11 +319,11 @@ describe('preview-pick.js chat drawer', () => {
 
   it('does not fall back to a saved owner drawer when a shared ticket fails', async () => {
     const savedEmbed = JSON.stringify({ origin: GRASP, run: 'run-1', node: 'ap1', open: true })
-    const p = openPage(body, { hash: hash + '&shared=1', embedReply: null, savedEmbed })
+    const p = openPage(body, { hash, embedReply: { ...reply, kind: 'app-preview' }, savedEmbed })
     await settle()
     expect(p.frame()).toBeNull()
     expect(p.win.localStorage.getItem('__grasp_embed')).toBe(savedEmbed)
-    expect(p.win.sessionStorage.getItem('__grasp_embed')).toBe('null')
+    expect(p.win.sessionStorage.getItem('__grasp_embed')).toBeNull()
   })
 
   it('stays without a drawer when Grasp does not vouch for the ticket', async () => {
@@ -438,7 +415,7 @@ describe('preview-pick.js chat drawer', () => {
 
 describe('preview-pick.js language', () => {
   const body = '<main><h2>Plan</h2></main>'
-  const reply = { origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
   const toggleText = (p: Page) => (p.shadow.querySelector('[data-role="toggle"]') as HTMLElement).textContent
 
   it('uses the Grasp language from the ticket fragment over the browser language and keeps it', async () => {
@@ -473,7 +450,7 @@ describe('preview-pick.js language', () => {
 describe('preview-pick.js artifact modal', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
   const hash = '#__grasp_embed&run=run-1&node=ap1&ticket=tk1'
-  const reply = { origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
 
   it('keeps Artifact disabled until the chat drawer session is ready', async () => {
     const p = openPage(body, { hash, embedReply: reply })
@@ -766,7 +743,7 @@ describe('preview-pick.js artifact modal', () => {
 describe('preview-pick.js floating chat window', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
   const hash = '#__grasp_embed&run=run-1&node=ap1&ticket=tk1'
-  const reply = { origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
   const savedBase = { origin: GRASP, run: 'run-1', node: 'ap1', open: true, theme: 'dark' }
 
   function geom(p: Page) {
@@ -1122,509 +1099,10 @@ describe('preview-pick.js floating chat window', () => {
   })
 })
 
-describe('preview-pick.js page control', () => {
-  const body = '<main><button id="buy">Buy</button></main>'
-  const saved = JSON.stringify({ origin: GRASP, run: 'run-1', node: 'ap1', open: true, theme: 'dark' })
-  type Run = (cmd: { action: string; args: Record<string, unknown> }, signal?: AbortSignal) => Promise<unknown>
-
-  async function ready(opts: { run?: Run; tab?: string; broadcast?: boolean } = {}) {
-    const p = openPage(body, { savedEmbed: saved, tab: opts.tab, broadcast: opts.broadcast })
-    const created: { hideOwnUi: (h: boolean) => void }[] = []
-    const armed: boolean[] = []
-    if (opts.run) {
-      const run = opts.run
-      ;(p.win as unknown as Record<string, unknown>).__graspPageControl = {
-        version: 1,
-        create: (o: { hideOwnUi: (h: boolean) => void }) => {
-          created.push(o)
-          return { run, setArmed: (on: boolean) => armed.push(on) }
-        },
-      }
-    }
-    await settle()
-    const inbox = p.drawerReady()
-    await new Promise((r) => setTimeout(r, 200))
-    const send = (data: Msg) =>
-      p.win.dispatchEvent(
-        new p.win.MessageEvent('message', { data, origin: GRASP, source: p.frame()?.contentWindow as never }),
-      )
-    const banner = () => p.shadow.querySelector('[data-role="agent"]') as HTMLElement
-    return { p, inbox, send, banner, created, armed }
-  }
-
-  const results = (inbox: Msg[]) => inbox.filter((m) => m.type === EMBED_CMD_RESULT_MESSAGE)
-
-  it('announces page control with a tab id after the drawer is ready', async () => {
-    const { inbox, p } = await ready()
-    const hello = inbox.find((m) => m.type === EMBED_CONTROL_MESSAGE)
-    expect(hello).toMatchObject({ caps: [PAGE_CONTROL_CAP], target: GRASP })
-    expect(hello?.tab).toMatch(/^[0-9a-f]{16}$/)
-    expect(p.win.sessionStorage.getItem('__grasp_tab')).toBe(hello?.tab)
-  })
-
-  it('keeps the tab id across reloads of the same tab', async () => {
-    const { inbox } = await ready({ tab: 'abcdabcdabcdabcd' })
-    expect(inbox.find((m) => m.type === EMBED_CONTROL_MESSAGE)?.tab).toBe('abcdabcdabcdabcd')
-  })
-
-  it('gives a tab opened from a live tab (copied session) its own id', async () => {
-    const first = await ready({ tab: 'abcdabcdabcdabcd', broadcast: true })
-    expect(first.inbox.find((m) => m.type === EMBED_CONTROL_MESSAGE)?.tab).toBe('abcdabcdabcdabcd')
-    const copy = await ready({ tab: 'abcdabcdabcdabcd', broadcast: true })
-    const tab = copy.inbox.find((m) => m.type === EMBED_CONTROL_MESSAGE)?.tab
-    expect(tab).toMatch(/^[0-9a-f]{16}$/)
-    expect(tab).not.toBe('abcdabcdabcdabcd')
-    expect(copy.p.win.sessionStorage.getItem('__grasp_tab')).toBe(tab)
-  })
-
-  it('refuses commands until the drawer turns control on', async () => {
-    const { inbox, send, banner } = await ready({ run: async () => ({ ok: true }) })
-    expect(banner().hidden).toBe(true)
-    send({ type: EMBED_CMD_MESSAGE, nonce: 'n1', action: 'state', args: {} })
-    await settle()
-    expect(results(inbox)).toEqual([
-      expect.objectContaining({ nonce: 'n1', ok: false, code: 'control_off' }),
-    ])
-  })
-
-  it('runs commands through the executor, shows the banner and blocks picking meanwhile', async () => {
-    let release: (v: unknown) => void = () => {}
-    const seen: unknown[] = []
-    const { p, inbox, send, banner, created } = await ready({
-      run: (cmd) => {
-        seen.push(cmd)
-        return new Promise((r) => (release = r))
-      },
-    })
-    send({ type: EMBED_CONTROL_MESSAGE, on: true })
-    await settle()
-    expect(banner().hidden).toBe(false)
-    p.toggle()
-    expect(p.shadow.querySelector('[data-role="toggle"]')?.getAttribute('aria-pressed')).toBe('true')
-
-    send({ type: EMBED_CMD_MESSAGE, nonce: 'n2', action: 'click', args: { index: 3, stateId: 's1' } })
-    await settle()
-    expect(seen).toEqual([{ action: 'click', args: { index: 3, stateId: 's1' } }])
-    expect(banner().className).toContain('busy')
-    const toggle = p.shadow.querySelector('[data-role="toggle"]') as HTMLButtonElement
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
-    expect(toggle.disabled).toBe(true)
-    send({ type: EMBED_PICK_REQUEST_MESSAGE })
-    expect(p.drawerOpen()).toBe(true)
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(false)
-
-    created[0].hideOwnUi(true)
-    expect((p.win.document.querySelector('grasp-preview-pick') as unknown as HTMLElement).style.display).toBe('none')
-    created[0].hideOwnUi(false)
-
-    release({ ok: true, note: '已点击', state: { stateId: 's2', content: '[0]<button >Buy />' } })
-    await settle()
-    await settle()
-    expect(results(inbox)).toEqual([
-      expect.objectContaining({ nonce: 'n2', ok: true, note: '已点击', state: expect.objectContaining({ stateId: 's2' }) }),
-    ])
-    expect(banner().className).toBe('agent')
-    expect(toggle.disabled).toBe(false)
-  })
-
-  it('aborts a command on cancel and on stop, and tells the drawer about stop', async () => {
-    const signals: AbortSignal[] = []
-    const { p, inbox, send, banner } = await ready({
-      run: (_cmd, signal) => {
-        if (signal) signals.push(signal)
-        return new Promise((r) => signal?.addEventListener('abort', () => r({ ok: false, error: '操作已取消' })))
-      },
-    })
-    send({ type: EMBED_CONTROL_MESSAGE, on: true })
-    send({ type: EMBED_CMD_MESSAGE, nonce: 'a', action: 'state', args: {} })
-    await settle()
-    send({ type: EMBED_CMD_MESSAGE, nonce: 'a', action: 'cancel' })
-    expect(signals[0].aborted).toBe(true)
-
-    send({ type: EMBED_CMD_MESSAGE, nonce: 'b', action: 'state', args: {} })
-    await settle()
-    ;(p.shadow.querySelector('[data-role="agent-stop"]') as HTMLButtonElement).click()
-    expect(signals[1].aborted).toBe(true)
-    expect(banner().hidden).toBe(true)
-    expect(inbox).toContainEqual(expect.objectContaining({ type: EMBED_CONTROL_MESSAGE, stop: true }))
-  })
-
-  it('shows the agent pointer while control is on and hides it on off and stop', async () => {
-    const { p, send, armed } = await ready({ run: async () => ({ ok: true }) })
-    send({ type: EMBED_CONTROL_MESSAGE, on: true })
-    await settle()
-    expect(armed).toEqual([true])
-    send({ type: EMBED_CONTROL_MESSAGE, on: false })
-    expect(armed).toEqual([true, false])
-    send({ type: EMBED_CONTROL_MESSAGE, on: true })
-    await settle()
-    ;(p.shadow.querySelector('[data-role="agent-stop"]') as HTMLButtonElement).click()
-    expect(armed).toEqual([true, false, true, false])
-  })
-
-  it('keeps the pointer hidden when control turns off before the executor loads', async () => {
-    const { send, armed } = await ready({ run: async () => ({ ok: true }) })
-    send({ type: EMBED_CONTROL_MESSAGE, on: true })
-    send({ type: EMBED_CONTROL_MESSAGE, on: false })
-    await settle()
-    expect(armed).toEqual([false])
-  })
-
-  it('loads the executor next to itself and reports a blocked load', async () => {
-    const { p, inbox, send } = await ready()
-    send({ type: EMBED_CONTROL_MESSAGE, on: true })
-    const script = p.win.document.querySelector('script[data-grasp-page-control]') as unknown as HTMLScriptElement
-    expect(script.getAttribute('src')).toBe('/__grasp/page-control.js')
-    send({ type: EMBED_CMD_MESSAGE, nonce: 'c', action: 'state', args: {} })
-    script.dispatchEvent(new p.win.Event('error') as unknown as Event)
-    await settle()
-    await settle()
-    expect(results(inbox)).toEqual([expect.objectContaining({ nonce: 'c', ok: false, code: 'script_blocked' })])
-  })
-
-  it('ignores control messages from other origins', async () => {
-    const { p, banner } = await ready({ run: async () => ({ ok: true }) })
-    p.win.dispatchEvent(
-      new p.win.MessageEvent('message', {
-        data: { type: EMBED_CONTROL_MESSAGE, on: true },
-        origin: 'https://evil.example',
-        source: p.frame()?.contentWindow as never,
-      }),
-    )
-    expect(banner().hidden).toBe(true)
-  })
-})
-
-describe('preview-pick.js Live overlay hook', () => {
-  const body = '<main><section id="card">Dispatch</section></main>'
-  const saved = JSON.stringify({ origin: GRASP, run: 'run-1', node: 'ap1', open: true, theme: 'dark' })
-
-  type HostOpts = {
-    post: (m: Record<string, unknown>) => boolean
-    stopPick: () => void
-    startPick: () => void
-    sendToChat: (el: Element) => void
-    theme: () => string
-    isOwnUi: (el: Element) => boolean
-    changed: () => void
-    lang: string
-  }
-  type FakeOverlay = {
-    received: unknown[]
-    enabled: boolean[]
-    offered: Element[]
-    inserting: boolean
-    cancels: number
-    pickMode: boolean
-    langs: string[]
-    candidates: boolean
-    hidden: boolean
-    peeks: boolean[]
-    opts: null | HostOpts
-  }
-
-  async function ready(install = true) {
-    const p = openPage(body, { savedEmbed: saved })
-    const fake: FakeOverlay = {
-      received: [],
-      enabled: [],
-      offered: [],
-      inserting: false,
-      cancels: 0,
-      pickMode: false,
-      langs: [],
-      candidates: false,
-      hidden: false,
-      peeks: [],
-      opts: null,
-    }
-    if (install) {
-      ;(p.win as unknown as Record<string, unknown>).__graspLiveOverlay = {
-        version: 3,
-        create: (o: HostOpts) => {
-          fake.opts = o
-          return {
-            onDrawer: (m: unknown) => fake.received.push(m),
-            offer: (el: Element) => {
-              fake.pickMode = false
-              fake.offered.push(el)
-            },
-            startInsert: () => {
-              o.stopPick()
-              fake.pickMode = true
-              fake.inserting = true
-              o.changed()
-            },
-            cancelPick: () => {
-              fake.cancels++
-              fake.inserting = false
-            },
-            isInserting: () => fake.inserting,
-            setPickMode: (on: boolean) => {
-              fake.pickMode = on
-              if (!on) fake.inserting = false
-              o.changed()
-            },
-            isPickMode: () => fake.pickMode,
-            setLang: (l: string) => void fake.langs.push(l),
-            hasCandidates: () => fake.candidates,
-            setPeek: (on: boolean) => fake.peeks.push(on),
-            toggleHidden: () => {
-              fake.hidden = !fake.hidden
-              o.changed()
-            },
-            isHidden: () => fake.hidden,
-            setEnabled: (on: boolean) => fake.enabled.push(on),
-          }
-        },
-      }
-    }
-    await settle()
-    const inbox = p.drawerReady()
-    const send = (data: Msg) =>
-      p.win.dispatchEvent(new p.win.MessageEvent('message', { data, origin: GRASP, source: p.frame()?.contentWindow as never }))
-    const btn = (role: string) => p.shadow.querySelector(`[data-role="${role}"]`) as HTMLButtonElement
-    return { p, inbox, send, fake, btn }
-  }
-
-  it('stays hidden until the drawer says Live is on', async () => {
-    const { btn, fake } = await ready()
-    expect(btn('insert')).toBeNull()
-    expect(btn('steer')).toBeNull()
-    expect(btn('eye').hidden).toBe(true)
-    expect(btn('live')).toBeNull()
-    expect(fake.opts).toBeNull()
-  })
-
-  it('loads the overlay, forwards drawer messages and posts through the drawer', async () => {
-    const { p, send, fake, btn, inbox } = await ready()
-    send({ type: 'grasp-embed:live-sessions', replace: true, sessions: [] })
-    send({ type: 'grasp-embed:live-caps', enabled: true })
-    await settle()
-    await settle()
-    expect(fake.opts).not.toBeNull()
-    expect(fake.received).toEqual([{ type: 'grasp-embed:live-sessions', replace: true, sessions: [] }])
-    // Insert and whole-page adjustment live in the overlay's pick bar; the eye waits for candidates.
-    expect(btn('eye').hidden).toBe(true)
-    expect(btn('toggle').title).toContain('quote or edit')
-    fake.candidates = true
-    fake.opts!.changed()
-    expect(btn('eye').hidden).toBe(false)
-    expect(btn('eye').innerHTML).toContain('button-icon')
-    expect(btn('eye').getAttribute('title')).toBe(null)
-    expect(btn('eye').getAttribute('data-tooltip')).toContain('Hold to see the original')
-    expect(fake.opts!.post({ type: 'grasp-embed:live', op: 'discard', sid: 'sid001' })).toBe(true)
-    expect(inbox.find((m) => m.type === 'grasp-embed:live')).toMatchObject({ op: 'discard', sid: 'sid001', target: GRASP })
-    send({ type: 'grasp-embed:live-cmd', sid: 'sid001', cmd: 'goto', variant: 2 })
-    expect(fake.received).toHaveLength(2)
-    expect(fake.opts!.theme()).toBe('dark')
-    expect(fake.opts!.isOwnUi(p.win.document.querySelector('grasp-preview-pick') as unknown as Element)).toBe(true)
-    fake.opts!.stopPick()
-
-    send({ type: 'grasp-embed:live-caps', enabled: false })
-    expect(fake.enabled).toEqual([false])
-    expect(btn('eye').hidden).toBe(true)
-    send({ type: 'grasp-embed:live-caps', enabled: true })
-    expect(fake.enabled).toEqual([false, true])
-
-    send({ type: EMBED_SESSION_MESSAGE, ok: false })
-    expect(fake.enabled).toEqual([false, true, false])
-    expect(fake.opts!.post({ type: 'grasp-embed:live', op: 'discard', sid: 'sid001' })).toBe(false)
-  })
-
-  it('hands the overlay the Grasp language and forwards later switches', async () => {
-    const { send, fake } = await ready()
-    send({ type: 'grasp-embed:live-caps', enabled: true })
-    await settle()
-    expect(fake.opts!.lang).toBe('en')
-    send({ type: 'grasp-embed:lang', lang: 'zh-CN' })
-    expect(fake.langs).toEqual(['zh-CN'])
-  })
-
-  it('injects the overlay script next to preview-pick.js when it is not loaded yet', async () => {
-    const { p, send } = await ready(false)
-    send({ type: 'grasp-embed:live-caps', enabled: true })
-    await settle()
-    const s = p.win.document.querySelector('script[data-grasp-live-overlay]') as unknown as HTMLScriptElement | null
-    expect(s?.getAttribute('src')).toBe('/__grasp/live-overlay.js')
-  })
-
-  it('acknowledges the current page to chat once Live controls load without opening the picker', async () => {
-    const { p, send, inbox, fake } = await ready()
-    send({ type: 'grasp-embed:live-caps', enabled: true })
-    p.win.history.pushState({}, '', '/login?tab=design')
-    send({ type: EMBED_LIVE_CONTEXT_REQUEST, nonce: 'chat-start-1' })
-    await settle()
-    expect(inbox.filter((m) => m.type === EMBED_LIVE_CONTEXT_RESULT)).toEqual([
-      { type: EMBED_LIVE_CONTEXT_RESULT, nonce: 'chat-start-1', ok: true, url: 'http://10.0.0.5:5173/login?tab=design', target: GRASP },
-    ])
-    expect(fake.opts).not.toBeNull()
-    expect(fake.offered).toEqual([])
-    expect(fake.inserting).toBe(false)
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(false)
-  })
-
-  async function liveReady() {
-    const r = await ready()
-    r.send({ type: 'grasp-embed:live-caps', enabled: true })
-    await settle()
-    return r
-  }
-
-  it('hands a picked element to the Live action card instead of sending it straight to chat', async () => {
-    const { p, fake, inbox } = await liveReady()
-    p.toggle()
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(true)
-    p.click('#card')
-    expect(fake.offered).toEqual([p.win.document.getElementById('card')])
-    expect(inbox.filter((m) => m.type === EMBED_PICK_MESSAGE)).toEqual([])
-    // One pick opens the card and leaves Pick mode.
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(false)
-    // The card's "Quote" action uses the ordinary pick path.
-    fake.opts!.sendToChat(p.win.document.getElementById('card') as unknown as Element)
-    expect(inbox.filter((m) => m.type === EMBED_PICK_MESSAGE)).toEqual([
-      expect.objectContaining({ payload: expect.objectContaining({ selector: '#card', tagName: 'section' }), target: GRASP }),
-    ])
-    expect(p.drawerOpen()).toBe(true)
-  })
-
-  it('quotes composer picks directly even when Live is enabled', async () => {
-    const { p, send, fake, inbox } = await liveReady()
-    send({ type: EMBED_PICK_REQUEST_MESSAGE })
-    p.click('#card')
-    expect(fake.offered).toEqual([])
-    expect(p.drawerOpen()).toBe(true)
-    expect(inbox.filter(m => m.type === EMBED_PICK_MESSAGE)).toEqual([
-      expect.objectContaining({ payload: expect.objectContaining({ selector: '#card' }) }),
-    ])
-  })
-
-  it('opens one pick mode that spans select and insert, and drives the eye', async () => {
-    const { p, fake, btn } = await liveReady()
-    p.toggle()
-    expect(fake.pickMode).toBe(true)
-    expect(btn('toggle').getAttribute('aria-pressed')).toBe('true')
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(true)
-    // The pick bar's insert segment turns off element picking but keeps Pick pressed.
-    fake.opts!.stopPick()
-    fake.inserting = true
-    fake.opts!.changed()
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(false)
-    expect(btn('toggle').getAttribute('aria-pressed')).toBe('true')
-    // The select segment turns element picking back on.
-    fake.opts!.startPick()
-    fake.inserting = false
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(true)
-    // Pick again leaves pick mode entirely.
-    p.toggle()
-    expect(fake.pickMode).toBe(false)
-    expect(btn('toggle').getAttribute('aria-pressed')).toBe('false')
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(false)
-    // Esc leaves pick mode too, also while inserting.
-    p.toggle()
-    fake.opts!.stopPick()
-    fake.inserting = true
-    p.win.document.dispatchEvent(new p.win.KeyboardEvent('keydown', { key: 'Escape' }) as unknown as Event)
-    expect(fake.pickMode).toBe(false)
-    expect(btn('toggle').getAttribute('aria-pressed')).toBe('false')
-
-    fake.candidates = true
-    fake.opts!.changed()
-    const eye = btn('eye')
-    eye.dispatchEvent(new p.win.PointerEvent('pointerdown') as unknown as Event)
-    eye.dispatchEvent(new p.win.PointerEvent('pointerup') as unknown as Event)
-    expect(fake.peeks).toEqual([true, false])
-    eye.click()
-    expect(fake.hidden).toBe(true)
-    expect(eye.getAttribute('aria-pressed')).toBe('true')
-    // plan g2.1: the corner eye is the restore control and shares the hide switch.
-    expect(eye.getAttribute('aria-label')).toBe('Show the selection layer')
-    eye.click()
-    expect(fake.hidden).toBe(false)
-    expect(eye.getAttribute('aria-pressed')).toBe('false')
-    expect(eye.getAttribute('aria-label')).toBe('Hold to see the original, click to hide the selection layer')
-  })
-
-  it('does not expose the page URL to other origins, other frames, or invalid request nonces', async () => {
-    const { p, send, inbox } = await ready()
-    send({ type: 'grasp-embed:live-caps', enabled: true })
-    await settle()
-    for (const [origin, source] of [
-      ['https://evil.example', p.frame()?.contentWindow],
-      [GRASP, p.win],
-      [GRASP, null],
-    ] as const) {
-      p.win.dispatchEvent(new p.win.MessageEvent('message', { data: { type: EMBED_LIVE_CONTEXT_REQUEST, nonce: 'spoofed' }, origin, source: source as never }))
-    }
-    for (const nonce of [undefined, null, 123, '', 'x'.repeat(65)]) send({ type: EMBED_LIVE_CONTEXT_REQUEST, nonce })
-    await settle()
-    expect(inbox.filter((m) => m.type === EMBED_LIVE_CONTEXT_RESULT)).toEqual([])
-    send({ type: EMBED_LIVE_CONTEXT_REQUEST, nonce: 'x'.repeat(64) })
-    await settle()
-    expect(inbox.filter((m) => m.type === EMBED_LIVE_CONTEXT_RESULT)).toEqual([
-      expect.objectContaining({ nonce: 'x'.repeat(64), ok: true, target: GRASP }),
-    ])
-  })
-
-  it('refuses chat generation while Live capability is disabled', async () => {
-    const { send, inbox, fake } = await ready()
-    send({ type: EMBED_LIVE_CONTEXT_REQUEST, nonce: 'disabled' })
-    await settle()
-    expect(inbox.filter((m) => m.type === EMBED_LIVE_CONTEXT_RESULT)).toEqual([
-      { type: EMBED_LIVE_CONTEXT_RESULT, nonce: 'disabled', ok: false, url: undefined, target: GRASP },
-    ])
-    expect(fake.opts).toBeNull()
-  })
-
-  it('reports a failed overlay load to chat so a request cannot silently become ordinary text', async () => {
-    const { p, send, inbox } = await ready(false)
-    send({ type: 'grasp-embed:live-caps', enabled: true })
-    send({ type: EMBED_LIVE_CONTEXT_REQUEST, nonce: 'blocked-load' })
-    const script = p.win.document.querySelector('script[data-grasp-live-overlay]')
-    expect(script).not.toBeNull()
-    script!.dispatchEvent(new p.win.Event('error'))
-    await settle()
-    expect(inbox.filter((m) => m.type === EMBED_LIVE_CONTEXT_RESULT)).toEqual([
-      { type: EMBED_LIVE_CONTEXT_RESULT, nonce: 'blocked-load', ok: false, url: undefined, target: GRASP },
-    ])
-  })
-
-  it.each([
-    { type: 'grasp-embed:live-caps', enabled: false },
-    { type: EMBED_SESSION_MESSAGE, ok: false },
-  ])('does not acknowledge a pending load after capability or session loss: %j', async (revocation) => {
-    const { p, send, inbox } = await ready(false)
-    send({ type: 'grasp-embed:live-caps', enabled: true })
-    send({ type: EMBED_LIVE_CONTEXT_REQUEST, nonce: 'pending-load' })
-    send(revocation)
-    ;(p.win as unknown as Record<string, unknown>).__graspLiveOverlay = {
-      version: 3,
-      create: () => ({ onDrawer: () => {}, setEnabled: () => {}, isPickMode: () => false }),
-    }
-    const script = p.win.document.querySelector('script[data-grasp-live-overlay]')
-    script!.dispatchEvent(new p.win.Event('load'))
-    await settle()
-    expect(inbox.filter((m) => m.type === EMBED_LIVE_CONTEXT_RESULT)).toEqual([
-      { type: EMBED_LIVE_CONTEXT_RESULT, nonce: 'pending-load', ok: false, url: undefined, target: GRASP },
-    ])
-  })
-
-  it('never picks the Live overlay itself', async () => {
-    const { p } = await ready()
-    const host = p.win.document.createElement('grasp-live-overlay')
-    host.setAttribute('data-grasp-live-overlay', '')
-    p.win.document.body.appendChild(host)
-    p.toggle()
-    ;(host as unknown as HTMLElement).click()
-    await settle()
-    expect(p.win.document.documentElement.classList.contains('__hp-inspecting')).toBe(true)
-  })
-})
-
 describe('preview-pick.js image preview window', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
   const hash = '#__grasp_embed&run=run-1&node=ap1&ticket=tk1&lang=zh-CN'
-  const reply = { origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
   const secret = 'https://secret.example/pixel.png?token=s3cret'
 
   function setView(p: Page, w: number, h: number) {
@@ -1721,33 +1199,7 @@ describe('preview-pick.js image preview window', () => {
     expect(g.y + g.h).toBeLessThanOrEqual(900)
   })
 
-  it('centers shared pictures above the entire chat card and closes on backdrop or Escape', async () => {
-    const p = openPage(body, { hash: hash + '&shared=1', embedReply: { ...reply, kind: 'app-preview' } })
-    await settle()
-    expect(p.frame()?.src).toContain('/shared-chat')
-    p.drawerReady()
-    setView(p, 1600, 900)
-    openImage(p, 'Shared.png')
-    expect(imageShown(p)).toBe(true)
-    expect(p.artifactMask().classList.contains('shared-image')).toBe(true)
-    expect(imageGeom(p)).toEqual({ x: 320, y: 50, w: 960, h: 800 })
-    const drawer = p.shadow.querySelector('[data-role="drawer"]') as HTMLElement
-    expect(Number(p.win.getComputedStyle(p.artifactMask()).zIndex)).toBeGreaterThan(Number(p.win.getComputedStyle(drawer).zIndex))
-    const frame = p.shadow.querySelector('[data-role="image-modal"] iframe') as HTMLIFrameElement
-    expect(new URL(frame.src).hash).toContain('lang=zh-CN')
-    p.artifactMask().dispatchEvent(new p.win.MouseEvent('click', { bubbles: true }))
-    expect(imageShown(p)).toBe(false)
-    openImage(p, 'Shared.png')
-    p.win.document.dispatchEvent(new p.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    expect(imageShown(p)).toBe(false)
-    expect(p.drawerOpen()).toBe(true)
-    openImage(p, 'Shared.png')
-    p.win.dispatchEvent(new p.win.MessageEvent('message', { data: { type: 'grasp-embed:image', action: 'close' }, origin: 'https://evil.example', source: frame.contentWindow as never }))
-    expect(imageShown(p)).toBe(true)
-    p.win.dispatchEvent(new p.win.MessageEvent('message', { data: { type: 'grasp-embed:image', action: 'close' }, origin: GRASP, source: frame.contentWindow as never }))
-    expect(imageShown(p)).toBe(false)
-    expect(p.drawerOpen()).toBe(true)
-  })
+
 
   it('keeps the chat usable: mask clicks do nothing, close leaves the drawer, hiding chat leaves the picture', async () => {
     const p = await ready()

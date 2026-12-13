@@ -1,4 +1,4 @@
-import { NODE_DEFS, syncHumanGateFormDefaults } from '@/data/nodeRegistry'
+import { NODE_DEFS } from '@/data/nodeRegistry'
 import { i18n } from '@/lib/shared/i18n'
 import type { NodeType, WFEdge, WFNode } from '@/lib/shared/types'
 import type { GraphLike } from './useConnectionRules'
@@ -30,12 +30,6 @@ export function newEdgeId(taken: Iterable<string>): string {
   return id
 }
 
-export function newCaseId(cases: { id?: string }[]): string {
-  const used = new Set(cases.map((c) => String(c?.id ?? '')))
-  let i = cases.length + 1
-  while (used.has(`case_${i}`)) i++
-  return `case_${i}`
-}
 
 function clone<T>(v: T): T {
   return v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T)
@@ -55,14 +49,6 @@ export function defaultConfig(type: NodeType, opts: { agentProfile?: string } = 
   switch (type) {
     case 'agent':
       return { agent_profile: opts.agentProfile ?? '', prompt: '' }
-    case 'branch':
-      return { cases: [{ id: 'case_1', when: '' }] }
-    case 'human_gate': {
-      const actions = Array.isArray(base.actions) ? base.actions : []
-      base.actions = actions.map((a: any) => ({ id: a.id, label: a.label, ...(a.requireForm ? { requireForm: true } : {}) }))
-      syncHumanGateFormDefaults(base)
-      return base
-    }
     default:
       return base
   }

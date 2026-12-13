@@ -149,7 +149,7 @@ describe('WorkflowEditorView mobile desktop-recommend', () => {
     expect(wrapper.find('[data-testid="workflow-editor-summary"]').exists()).toBe(true)
     expect(wrapper.findAll('[data-testid="workflow-editor-node-row"]')).toHaveLength(2)
     expect(wrapper.text()).toContain('Agent · 需求澄清')
-    expect(wrapper.text()).toContain('人工门禁 · 人工确认')
+    expect(wrapper.text()).toContain('human_gate · 人工确认')
     wrapper.unmount()
   })
 

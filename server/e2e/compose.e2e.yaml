@@ -1,11 +1,14 @@
-# Overlay on compose.release.yaml for the restart-reattach e2e: isolated data
-# dirs (never the developer's .localdata).
+# Overlay on compose.release.yaml with isolated volumes for restart tests.
 services:
   gateway:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./.localdata-e2e/gateway:/data
+      - e2e-gateway:/data
   grasp:
     volumes:
-      - ./.localdata-e2e/db:/data
-      - ./.localdata-e2e/app-data:/app/data
+      - e2e-db:/data
+      - e2e-app-data:/app/data
+volumes:
+  e2e-gateway:
+  e2e-db:
+  e2e-app-data:

@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/blob"
-	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
@@ -130,21 +129,5 @@ func TestAttachmentRanges(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestPublicPromptMediaRanges(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	h := &Handlers{}
-	r := gin.New()
-	r.GET("/scoped", func(c *gin.Context) {
-		h.writePublicPromptImage(c, models.PromptImage{Data: "YWJjZGVm", MimeType: "audio/mpeg", Name: "voice.mp3"})
-	})
-	req := httptest.NewRequest(http.MethodGet, "/scoped", nil)
-	req.Header.Set("Range", "bytes=1-3")
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-	if w.Code != http.StatusPartialContent || w.Body.String() != "bcd" || w.Header().Get("Content-Type") != "audio/mpeg" {
-		t.Fatalf("public media range: %d %v %s", w.Code, w.Header(), w.Body)
 	}
 }

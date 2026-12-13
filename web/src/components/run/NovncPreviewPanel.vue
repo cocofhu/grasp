@@ -29,8 +29,6 @@ const emit = defineEmits<{
   (e: 'pick', payload: AppPreviewPickPayload): void
   /** Element picked in inspect mode but not yet added to chat (last staged). */
   (e: 'staged-pick', payload: AppPreviewPickPayload | null): void
-  /** Public ticket channel: parent must re-exchange ticket before reconnecting. */
-  (e: 'reconnect-request'): void
   /** openRequest went out; the parent drops it so a remount does not open it again. */
   (e: 'open-sent'): void
 }>()
@@ -39,8 +37,6 @@ const props = withDefaults(
   defineProps<{
     /** The sandbox whose desktop (the Agent's screen) this panel watches. */
     sandboxId?: number
-    /** Absolute ws(s) URL of a public share ticket; overrides sandboxId. */
-    wsUrl?: string
     /**
      * App port to show on the desktop. Changing it navigates the same page;
      * attaching never navigates, so a viewer first sees what the Agent shows.
@@ -90,13 +86,11 @@ const inputEnabled = computed(() => control.value || inspect.value)
 const controlToggleLabel = computed(() =>
   t(control.value ? 'pages.appPreview.novnc.returnControl' : 'pages.appPreview.novnc.takeOver'),
 )
-/** Desktop image only (never for public share tickets): status bar and soft interlock. */
-const desktop = useDesktopControl(() => (props.wsUrl ? undefined : props.sandboxId), control)
+const desktop = useDesktopControl(() => props.sandboxId, control)
 const desktopHolderLabel = computed(() =>
   t(control.value ? 'pages.appPreview.desktop.holderYou' : desktop.userHolds.value ? 'pages.appPreview.desktop.holderOther' : 'pages.appPreview.desktop.holderAgent'),
 )
-/** Desktop sound; public share tickets have none. */
-const audio = useDesktopAudio(() => (props.wsUrl ? undefined : props.sandboxId))
+const audio = useDesktopAudio(() => props.sandboxId)
 const audioOn = computed(() => audio.state.value === 'on' || audio.state.value === 'connecting')
 const audioLabel = computed(() => t(`pages.appPreview.novnc.audio.${audio.state.value}`))
 /**
@@ -108,7 +102,6 @@ const audioLabel = computed(() => t(`pages.appPreview.novnc.audio.${audio.state.
 const desktopShell = computed(
   () =>
     props.computer &&
-    !props.wsUrl &&
     desktop.status.value?.mode !== 'browser' &&
     !(desktop.unavailable.value && rfbConnected.value),
 )
@@ -139,7 +132,7 @@ const CONSOLE_CONNECT_TIMEOUT_MS = 20_000
 const CLIPBOARD_MAX_BYTES = 128 * 1024
 const clipboardAllowed = ref(true)
 const clipboardStateAvailable = ref(false)
-const clipboardVisible = computed(() => !!props.sandboxId && !props.wsUrl?.trim() && clipboardAllowed.value)
+const clipboardVisible = computed(() => !!props.sandboxId && clipboardAllowed.value)
 const clipboardReady = computed(() =>
   clipboardVisible.value && rfbConnected.value && status.value === 'live' && control.value && !inspect.value,
 )
@@ -786,8 +779,6 @@ function setInspect(on: boolean) {
 }
 
 function resolveWsUrl(): string | null {
-  const custom = (props.wsUrl || '').trim()
-  if (custom) return custom
   if (props.sandboxId != null && props.sandboxId > 0) return api.sandboxVncWsUrl(props.sandboxId)
   return null
 }
@@ -920,12 +911,6 @@ function reconnect(opts?: { auto?: boolean }) {
   if (!opts?.auto) {
     reconnectAttempt.value = 0
     reconnecting.value = false
-  }
-  // Short-lived public tickets expire; reusing the first wsUrl fails after TTL.
-  // Ask parent (PublicAppPreviewPanel) to exchange a fresh ticket and remount.
-  if ((props.wsUrl || '').trim()) {
-    emit('reconnect-request')
-    return
   }
   connect()
 }
@@ -1139,7 +1124,7 @@ function toggleControl() {
 
 async function requestTakeover(focusScreen: boolean) {
   if (status.value !== 'live' || takeoverCheck || takeoverPrompt.value) return
-  if (!props.wsUrl && props.sandboxId && (props.computer || desktop.status.value?.mode !== 'browser')) {
+  if (props.sandboxId && (props.computer || desktop.status.value?.mode !== 'browser')) {
     const request = Symbol()
     takeoverCheck = request
     const current = await desktop.refresh()
@@ -1226,7 +1211,7 @@ async function toggleFullscreen() {
 }
 
 watch(
-  () => [props.sandboxId, props.wsUrl],
+  () => props.sandboxId,
   () => reconnect(),
 )
 

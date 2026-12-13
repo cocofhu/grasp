@@ -77,7 +77,7 @@ func (h *Handlers) V1StartRun(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	run, err := h.Eng.StartRunFromPublished(wfID, b.Inputs, b.Trigger, tags, b.Env)
+	run, err := h.Eng.StartRunFromPublished(wfID, b.Inputs, b.Trigger, tags, b.Env, apikey.Creator(c))
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
@@ -178,6 +178,10 @@ func (h *Handlers) V1CancelRun(c *gin.Context) {
 	run, ok := h.Runs.Get(runID)
 	if !ok || run.WorkflowID != wfID {
 		writeError(c, errRunNotFound)
+		return
+	}
+	if run.ExecutionVersion != models.RunExecutionSession {
+		writeError(c, apperr.New(http.StatusForbidden, apperr.AccessDenied, "historical runs are read-only", nil))
 		return
 	}
 	if err := h.Eng.Cancel(runID); err != nil {

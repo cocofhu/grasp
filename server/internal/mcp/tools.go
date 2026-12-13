@@ -99,12 +99,6 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 	return h.text(runID, prompts.McpNodeCompleteOk, prompts.Args{"Summary": sum}), false
 }
 
-// reviewAgentInReview reports whether the active node is an auto Agent
-// currently parked in its post-run review phase.
-func (h *Host) reviewAgentInReview(runID string) bool {
-	return h.ActiveCaps(runID).ReviewEnabled() && h.InReviewPhase(runID)
-}
-
 // nodeToolAllowed gates a tool by the active Agent's capabilities.
 func (h *Host) nodeToolAllowed(runID, tool string) bool {
 	return toolAllowed(h.ActiveCaps(runID), tool)

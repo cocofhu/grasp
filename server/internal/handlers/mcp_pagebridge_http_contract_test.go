@@ -91,7 +91,7 @@ func TestRunMCPTransportHTTPContract(t *testing.T) {
 
 func TestPageBridgeScriptHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	for _, name := range []string{"page-control.js", "preview-pick.js"} {
+	for _, name := range []string{"preview-pick.js"} {
 		t.Run(name, func(t *testing.T) {
 			script, err := os.ReadFile(name)
 			if err != nil {

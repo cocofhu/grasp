@@ -13,16 +13,16 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'update', patch: Partial<Pick<WFEdge, 'when' | 'kind' | 'label'>>): void
+  (e: 'update', patch: Partial<Pick<WFEdge, 'maxAttempts' | 'kind' | 'label'>>): void
   (e: 'delete'): void
   (e: 'close'): void
 }>()
 
 const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
-const whenInput = ref<HTMLInputElement | null>(null)
+const kindInput = ref<HTMLSelectElement | null>(null)
 
-const KINDS: EdgeKind[] = ['success', 'failure', 'rollback']
+const KINDS: EdgeKind[] = ['success', 'rollback']
 
 const WIDTH = 300
 const HEIGHT = 250
@@ -33,13 +33,21 @@ const style = computed(() => {
   return { left: `${left}px`, top: `${top}px`, width: `${WIDTH}px` }
 })
 
+function updateLimit(input: HTMLInputElement) {
+  if (Number.isSafeInteger(input.valueAsNumber) && input.valueAsNumber > 0) {
+    emit('update', { maxAttempts: input.valueAsNumber })
+  } else {
+    input.value = String(props.edge.maxAttempts || 3)
+  }
+}
+
 function onDocDown(ev: MouseEvent) {
   if (root.value && !root.value.contains(ev.target as Node)) emit('close')
 }
 onMounted(async () => {
   document.addEventListener('mousedown', onDocDown, true)
   await nextTick()
-  whenInput.value?.focus()
+  kindInput.value?.focus()
 })
 onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true))
 </script>
@@ -60,20 +68,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
         <Icon name="close" :size="13" />
       </button>
     </div>
-    <label class="mb-1 block text-[11px] text-txt3" for="edge-when">{{ t('canvas.edge.when') }}</label>
-    <input
-      id="edge-when"
-      ref="whenInput"
-      class="input mb-2 font-mono text-[12px]"
-      :value="edge.when || ''"
-      :placeholder="t('canvas.edge.whenPlaceholder')"
-      data-testid="edge-when-input"
-      @input="emit('update', { when: ($event.target as HTMLInputElement).value })"
-      @keydown.enter.prevent="emit('close')"
-    />
     <label class="mb-1 block text-[11px] text-txt3" for="edge-kind">{{ t('canvas.edge.kind') }}</label>
     <select
       id="edge-kind"
+      ref="kindInput"
       class="input mb-2 text-[12px]"
       :value="edge.kind || 'success'"
       data-testid="edge-kind-select"
@@ -81,6 +79,19 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
     >
       <option v-for="k in KINDS" :key="k" :value="k">{{ t(`common.edgeKinds.${k}.label`) }}</option>
     </select>
+    <template v-if="edge.kind === 'rollback'">
+      <label class="mb-1 block text-[11px] text-txt3" for="edge-limit">{{ t('canvas.edge.limit') }}</label>
+      <input
+        id="edge-limit"
+        type="number"
+        min="1"
+        step="1"
+        class="input mb-2 text-[12px]"
+        data-testid="edge-limit-input"
+        :value="edge.maxAttempts || 3"
+        @change="updateLimit($event.target as HTMLInputElement)"
+      />
+    </template>
     <label class="mb-1 block text-[11px] text-txt3" for="edge-note">{{ t('canvas.edge.note') }}</label>
     <input
       id="edge-note"

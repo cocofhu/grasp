@@ -12,7 +12,7 @@ import (
 
 func TestLaunchModelUsesLiveInheritedConfigurations(t *testing.T) {
 	graph := launchModelGraph()
-	eng, db, _ := setupEngineGraphP(t, graph)
+	eng, db := setupEngineGraph(t, graph)
 	seedLaunchModels(t, db)
 	shared := agentcatalogtest.NewShared(t.TempDir())
 	shared.SetModelResolver(func(*modelrouting.Binding) (string, error) { return "codex", nil })

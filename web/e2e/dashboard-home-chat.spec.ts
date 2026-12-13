@@ -1,7 +1,4 @@
-/**
- * E2E: Home chat starts an Approve-first workflow and opens the inbox.
- * Harness: dashboard-home-chat.html (DashboardView + /runs/:runId/nodes/:nodeId stub)
- */
+/** The opening message travels with the run. No second delivery from the browser. */
 import { expect, test, type Page } from '@playwright/test'
 import { CLARIFY_CAPS } from '../src/test/capsFixtures'
 
@@ -92,7 +89,7 @@ async function mockHomeApis(page: Page) {
   })
 }
 
-test.describe('首页 Chat 启动 Approve 工作流', () => {
+test.describe('首页对话启动工作流', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'workflow'))
   })
@@ -105,24 +102,28 @@ test.describe('首页 Chat 启动 Approve 工作流', () => {
     await expect(page.getByTestId('home-workflow-card-wf-approve')).toContainText('自我迭代PRO')
     await page.getByTestId('home-composer-input').fill('直接开跑')
     await page.getByTestId('home-composer-send').click()
-    await expect(page.getByTestId('gates-inbox-page')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('conversation-page')).toBeVisible({ timeout: 10_000 })
   })
 
-  test('发送第一句话：StartRun + ReactReply 后进入待审批并带上原文', async ({ page }) => {
+  test('首条消息只由启动请求投递一次，随后进入运行会话', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await mockHomeApis(page)
     await page.goto('/dashboard-home-chat.html')
     await expect(page.getByTestId('dashboard-view')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByTestId('home-workflow-card-wf-approve')).toContainText('自我迭代PRO')
 
+    const replies: string[] = []
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/reply')) replies.push(request.url())
+    })
+    const delivered = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/runs'))
     await page.getByTestId('home-composer-input').fill('把登录做清楚')
     await page.getByTestId('home-composer-send').click()
 
-    await expect(page.getByTestId('gates-inbox-page')).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByTestId('gates-query-run')).toHaveText('run-home')
-    await expect(page.getByTestId('gates-query-node')).toHaveText('ap')
-    await expect(page.getByTestId('gates-handoff-text')).toHaveText('把登录做清楚')
-    await expect(page.getByTestId('gates-item-status')).toHaveText('waiting_human')
+    await expect(page.getByTestId('conversation-page')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('conversation-run-id')).toHaveText('run-home')
+    expect((await delivered).postDataJSON().firstMessage.text).toBe('把登录做清楚')
+    expect(replies).toEqual([])
     await expect(page.getByTestId('run-detail-page')).toHaveCount(0)
   })
 

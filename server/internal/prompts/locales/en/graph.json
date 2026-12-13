@@ -1,6 +1,5 @@
 {
   "caps_clarify_needs_tool": "a clarify interaction must grant {{.Tool}}",
-  "caps_clarify_review": "a clarify interaction already ends on a human confirmation, so it cannot also enable review",
   "caps_interaction_invalid": "interaction \"{{.Interaction}}\" is invalid (auto or clarify)",
   "caps_invalid": "Agent {{.Agent}}: {{.Detail}}",
   "caps_missing": "no capabilities declared",
@@ -9,14 +8,16 @@
   "caps_schema_unknown": "unknown artifact \"{{.Schema}}\"",
   "caps_tool_ungrantable": "tool \"{{.Tool}}\" cannot be granted",
   "edge_dangling": "Connection {{.Edge}} points to a node that does not exist",
+  "edge_unsupported": "Edit connection {{.Edge}} on the canvas. Use only success or rollback connections. Delete and reconnect any conditional edges.",
   "empty": "The workflow is empty: it needs at least one input node and one output node",
-  "fanout_ambiguous": "Node \"{{.Node}}\" has several unconditional connections from the same outlet: the workflow follows only one of them and the rest never run (this is not a parallel fork). Give the connections conditions, or remove the extra ones",
+  "fanout_ambiguous": "Node \"{{.Node}}\" has several success connections on the same outlet. Remove the extra connections.",
   "input_has_incoming": "The input node cannot have incoming connections: the workflow starts there",
   "input_missing": "There is no input node: a workflow starts at exactly one input node",
   "input_multiple": "There are several input nodes: a workflow has only one",
   "nudge_invalid": "The nudge count of node {{.Node}} must be a whole number from 0 to {{.Max}}",
   "output_has_outgoing": "An output node cannot have outgoing connections: the workflow ends there",
   "output_missing": "There is no output node: a workflow ends at one or more output nodes",
+  "rollback_limit_invalid": "The rollback limit for connection {{.Edge}} cannot be negative.",
   "timeout_invalid": "The time limit of node {{.Node}} must be a number of minutes, 0 or more",
   "unknown_node_type": "Unknown node type {{.Type}}"
 }

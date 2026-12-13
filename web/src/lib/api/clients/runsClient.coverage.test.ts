@@ -18,15 +18,6 @@ describe('runsClient request coverage', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
-  it('preserves omitted model and effort settings in Fast-only updates, including explicit off', async () => {
-    await runsClient.setVisitModel('run', 'node', { serviceTier: 'fast' })
-    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body)).toEqual({ iteration: 1, serviceTier: 'fast' })
-    await runsClient.setVisitModel('run', 'node', { iteration: 2, serviceTier: '' })
-    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body)).toEqual({ iteration: 2, serviceTier: '' })
-    await runsClient.setVisitModel('run', 'node', { modelId: '', reasoningEffort: '' })
-    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body)).toEqual({ iteration: 1, modelId: '', reasoningEffort: '' })
-  })
-
   it('aborts a pending run snapshot when its conversation recovery is cancelled', async () => {
     const controller = new AbortController()
     fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
@@ -68,7 +59,6 @@ describe('runsClient request coverage', () => {
     const signal = new AbortController().signal
     await runsClient.getRun('r1')
     await runsClient.runArtifacts('r1')
-    await runsClient.inboxContext('r1', 'node / 1', 3, { signal })
     await runsClient.listRunTags()
     await runsClient.startRun('wf1', { topic: 'x' }, 'manual', 'high', ['tag'], {
       signal,
@@ -135,67 +125,16 @@ describe('runsClient request coverage', () => {
     await runsClient.cancelRun('r1')
     await runsClient.deleteRun('r1')
     await runsClient.resumeRun('r1')
-    await runsClient.resumeGate('r1', 'n1', 'approve', { note: 'ok' })
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/runs/r1/nodes/n1/decision', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ action: 'approve', form: { note: 'ok' } }),
-    }))
     expect(runsClient.runEventsWsUrl('r1')).toContain('/api/runs/r1/events')
     expect(runsClient.exportRunLogsUrl('r1')).toContain('/api/runs/r1/logs/export')
   })
 
-  it('issues all share, artifact, react, queue, and preview requests exactly', async () => {
-    await runsClient.createGateShareLink('r', 'n', '8h', 'react_only')
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/runs/r/nodes/n/share-link', expect.objectContaining({
+  it('confirms the selected node once and issues preview requests', async () => {
+    await runsClient.confirmWorkflowNode('r', 'n')
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/runs/r/nodes/n/reply', expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ ttlTier: '8h', permissionPreset: 'react_only' }),
+      body: JSON.stringify({ text: '', force: true }),
     }))
-    await runsClient.regenGateShareLink('r', 'n')
-    await runsClient.revokeGateShareLink('r', 'n')
-    await runsClient.createReviewShareLink('r', 'n')
-    await runsClient.regenReviewShareLink('r', 'n')
-    await runsClient.revokeReviewShareLink('r', 'n')
-    await runsClient.listGatePrimaryArtifacts('r', 'n')
-    await runsClient.saveGateArtifact('r', 'n', 'report / final.json', '{}', 'etag-1')
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      '/api/runs/r/nodes/n/artifacts/report%20%2F%20final.json',
-      expect.objectContaining({
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Accept-Language': 'zh-CN', 'If-Match': 'etag-1' },
-        body: JSON.stringify({ content: '{}' }),
-      }),
-    )
-    await runsClient.saveGateArtifact('r', 'n', 'x.txt', 'x')
-    expect(fetchMock.mock.calls.at(-1)![1].headers).toEqual({ 'Content-Type': 'application/json', 'Accept-Language': 'zh-CN' })
-    const annotation = { annotations: [{ seq: 1, selector: '#x', comment: 'fix', screenshot: 'MISSING' }] } as never
-    await runsClient.saveAnnotationArtifact('r', 'n', annotation)
-    await runsClient.reactReply('r', 'n', 'text', [], true, [{ selector: '#x' }])
-    await runsClient.reactReply('r', 'n', '', [], false, [], true)
-    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)![1].body))).toEqual({
-      text: '',
-      images: [],
-      force: false,
-      annotations: [],
-      retryLast: true,
-      abortRunning: false,
-    })
-    await runsClient.reactCancel('r', 'n')
-    await runsClient.reactQueueRemove('r', 'n', 'q1')
-    await runsClient.reactQueueReorder('r', 'n', ['q2', 'q1'])
-    await runsClient.reactQueueSteer('r', 'n', 'q1')
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/runs/r/nodes/n/queue/steer', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ itemId: 'q1' }),
-    }))
-    await runsClient.reactReply('r', 'n', '@s', [], false, [], false, false, 'cm-1', [{ kind: 'solo', target: 's1' }])
-    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)![1].body))).toMatchObject({ clientMessageId: 'cm-1', references: [{ kind: 'solo', target: 's1' }] })
-    await runsClient.gateReactRevise('r', 'n', 'revise')
-    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)![1].body))).not.toHaveProperty('references')
-    await runsClient.gateReactRevise('r', 'n', 'revise', [], [], [{ kind: 'github_issue', target: 'acme/web#1' }])
-    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)![1].body))).toMatchObject({ references: [{ kind: 'github_issue', target: 'acme/web#1' }] })
-    await runsClient.gateReactCancel('r', 'n')
-    await runsClient.gateReactQueueRemove('r', 'n', 'q1')
-    await runsClient.gateReactQueueReorder('r', 'n', ['q1'])
     await runsClient.nodePreview('r', 'n')
     expect(fetchMock).toHaveBeenLastCalledWith('/api/runs/r/nodes/n/preview', expect.anything())
     await runsClient.listPreviewIssues('r', 'n')

@@ -6,7 +6,7 @@ Workflows and execution.
 
 ## Responsibilities
 
-Execute workflow nodes, coordinate gates and human conversations, and restore active runs.
+Admit runs, advance input, Agent and output nodes, and recover work from durable run and turn records. Follow success edges and bounded rollbacks.
 
 ## Owned tables
 
@@ -16,37 +16,31 @@ None.
 
 ## Public API
 
-The engine takes the existing workflow, Run, provider, and tool contracts. HTTP uses it for workflow launch and interaction.
+HTTP uses the engine for workflow launch, replies, cancellation and retries. The engine defines the session port in `api`. The server binds it to Solo sessions.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
-- `artifact`
 - `audit`
-- `chatcmd`
 - `chatsession`
 - `mcp`
 - `modelconfig`
 - `nodereg`
-- `pagebridge`
-- `preview`
 - `project`
 - `run`
 - `runtime`
-- `share`
 - `tokenledger`
-- `visitmodel`
 - `workflow`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-Run owns persisted visits and turn records. The engine freezes launch inputs before execution and uses the same state transitions when reattaching.
+Run owns the cursor and visit records. ChatSession owns the durable receipts. The engine records a stable request ID before submitting a turn and checks the run, visit and turn of a terminal receipt before advancing. Only artifacts from the current visit count toward required products.
 
 ## In-process state
 
-The process owns workflow execution, admission, and live review state. Persistent process recovery uses the Run and Sandbox records.
+Workers, capacity signals and progress subscriptions are transient. On restart the scheduler resumes admission and reconciles pending work from the database. Only the session adapter handles the resident sandbox.
 
 ## Tests
 

@@ -54,7 +54,7 @@ describe('NodeInspector · agent node', () => {
 
     const caps = w.find('[data-testid="inspector-capabilities"]')
     expect(caps.text()).toContain(t('nodes.capabilities.interaction.auto'))
-    expect(caps.text()).toContain(t('canvas.caps.review'))
+    expect(caps.text()).not.toContain('人工复审')
     expect(caps.text()).toContain(t('nodes.capabilities.gated'))
     expect(caps.text()).toContain(t('nodes.capabilities.readsAll'))
     const link = w.findAllComponents(RouterLinkStub).find((l) => l.attributes('data-testid') === 'inspector-studio-link')!

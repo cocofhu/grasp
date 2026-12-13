@@ -67,38 +67,9 @@ describe('loading/pending Demo-locked locale keys', () => {
     }
   })
 
-  it('locks PublicGate loading/submitting and does not leak token/runId copy', () => {
-    expect(zhPages.pages.publicGate.loading).toBe('加载中…')
-    expect(enPages.pages.publicGate.loading).toBe('Loading…')
-    expect(zhPages.pages.publicGate.submitting).toBe('提交中…')
-    expect(enPages.pages.publicGate.submitting).toBe('Submitting…')
-    expect(zhPages.pages.publicGate.networkError).toBe('网络错误，请稍后重试')
-    expect(enPages.pages.publicGate.networkError).toBe('Network error. Please try again.')
-    expect(zhPages.pages.publicGate.securityCheckFailed).toBe('安全校验未通过，请再试一次「确认并流转」')
-    expect(enPages.pages.publicGate.securityCheckFailed).toMatch(/Security check failed/i)
-    expect(zhPages.pages.publicGate.linkInvalid).toBe('链接失效，请重新打开复审链接')
-    expect(enPages.pages.publicGate.linkInvalid).toMatch(/no longer valid|reopen/i)
-    expect(zhPages.pages.publicGate.networkFault).toBe('网络故障，请检查网络后重试')
-    expect(enPages.pages.publicGate.networkFault).toMatch(/Network failure/i)
-    expect(zhPages.pages.publicGate.rateLimited).toBe('请求过于频繁，请稍后再试')
-    expect(enPages.pages.publicGate.rateLimited).toMatch(/Too many requests/i)
-    for (const bag of [zhPages.pages.publicGate, enPages.pages.publicGate]) {
-      for (const v of Object.values(bag)) {
-        if (typeof v !== 'string') continue
-        expect(v).not.toMatch(/run-|token A|no runId/i)
-        expect(v).not.toMatch(/\bcsrf\b|\bnonce\b/i)
-      }
-    }
-  })
-
   it('locks ReAct sending to 发送中…/Sending… and does not retarget preview feedback sending', () => {
     expect(zhPages.pages.appPreview.feedback.sending).toBe('提交中…')
     expect(enPages.pages.appPreview.feedback.sending).toBe('Submitting…')
   })
 
-  it('zh/en pages.publicGate key trees stay symmetric after new keys', () => {
-    const zh = leafKeys(zhPages.pages.publicGate)
-    const en = leafKeys(enPages.pages.publicGate)
-    expect(zh.sort()).toEqual(en.sort())
-  })
 })

@@ -6,6 +6,7 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
@@ -36,6 +37,9 @@ func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no active direct preview", nil))
 		return
 	}
+	if access, ok := workflowchat.From(c); ok {
+		user = access.Actor
+	}
 	h.issueEmbedTicket(c, shareapi.EmbedClaims{
 		Kind: shareapi.EmbedSolo, RunID: sb.RunID, NodeID: "solo",
 		Username: user, GraspOrigin: h.embedGraspOrigin(c),
@@ -47,8 +51,9 @@ func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.E
 	runID := c.Param("runId")
 	if h.Solo != nil && h.Embed != nil && h.Preview != nil {
 		if claims, ok := h.Embed.LookupSession(c.Request.Context(), token); ok && claims.Kind == shareapi.EmbedSolo && claims.RunID == runID && claims.NodeID == models.SoloNodeID {
-			if sb, active := h.Preview.SoloPreviewSession(runID, claims.Username); active {
-				c.Set(soloEmbedUserKey, claims.Username)
+			isAdmin := func(actor string) bool { return h.isWorkflowAdmin(c, actor) }
+			if sb, owner, active := workflowchat.BindDrawer(c, runID, claims.Username, h.Runs.Get, isAdmin, h.Preview.SoloPreviewSession); active {
+				c.Set(soloEmbedUserKey, owner)
 				c.Params = append(c.Params, gin.Param{Key: "id", Value: sb.ThreadID})
 				return claims, sb
 			}
@@ -61,7 +66,12 @@ func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.E
 
 // AuthorizeSoloEmbed is used only by the drawer's allowlisted Solo routes.
 func (h *Handlers) AuthorizeSoloEmbed(c *gin.Context) {
-	h.authorizeSoloEmbed(c, bearer(c.GetHeader("Authorization")))
+	if claims, _ := h.authorizeSoloEmbed(c, bearer(c.GetHeader("Authorization"))); claims != nil {
+		c.Next()
+		if access, ok := workflowchat.From(c); ok {
+			workflowchat.AuditOverride(c, access, h.recordAudit)
+		}
+	}
 }
 
 func (h *Handlers) SoloEmbedChat(c *gin.Context) {
@@ -78,7 +88,7 @@ func (h *Handlers) SoloEmbedChat(c *gin.Context) {
 	}
 	u := upgrader
 	u.Subprotocols = []string{soloEmbedProtocol}
-	h.serveSoloChat(c, claims.Username, u, claims.ExpiresAt, sb.ID)
+	h.serveSoloChat(c, c.GetString(soloEmbedUserKey), u, claims.ExpiresAt, sb.ID)
 }
 
 func (h *Handlers) SoloEmbedArtifacts(c *gin.Context) {

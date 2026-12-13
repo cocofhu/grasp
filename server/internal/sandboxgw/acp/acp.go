@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -188,9 +187,6 @@ type ACPClient struct {
 	// execution is the nonsecret route captured when this connection opened.
 	// It is independent of later edits to the Agent or its default group.
 	execution *models.ChatExecution
-
-	// chatID selects a bridge chat (/ws?chat=<id>); empty is the default chat.
-	chatID string
 
 	mu        sync.Mutex
 	conn      *websocket.Conn
@@ -396,27 +392,6 @@ func (c *ACPClient) setConnected(sessionID string) {
 	c.mu.Unlock()
 }
 
-// WithChat targets a bridge chat created via CreateChat instead of the default one.
-// ChatID is the bridge chat this client uses. Empty is the default chat.
-func (c *ACPClient) ChatID() string {
-	if c == nil {
-		return ""
-	}
-	return c.chatID
-}
-
-func (c *ACPClient) WithChat(chatID string) *ACPClient {
-	c.chatID = strings.TrimSpace(chatID)
-	return c
-}
-
-func (c *ACPClient) wsURL() string {
-	if c.chatID != "" {
-		return fmt.Sprintf("ws://%s:%d/ws?chat=%s", c.host, c.port, url.QueryEscape(c.chatID))
-	}
-	return fmt.Sprintf("ws://%s:%d/ws", c.host, c.port)
-}
-
 // acpSessionCookieName is the Set-Cookie name returned by POST /api/login.
 const acpSessionCookieName = "agentchat_session"
 
@@ -503,7 +478,7 @@ func (c *ACPClient) Connect(ctx context.Context) error {
 // dropped connection. Each call establishes a fresh WebSocket + read loop
 // (tracked by a per-dial done channel) so Connect can safely re-dial.
 func (c *ACPClient) connectOnce(ctx context.Context) error {
-	url := c.wsURL()
+	url := fmt.Sprintf("ws://%s:%d/ws", c.host, c.port)
 	c.lg.Info().Str("url", url).Msg("acp connecting")
 
 	// Unified auth: log in first and carry the session cookie on the WS

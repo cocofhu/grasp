@@ -2,11 +2,13 @@ package resident
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 type SandboxCapacity = sandboxapi.Capacity
@@ -30,6 +32,35 @@ func (s *Service) createSandboxRow(row *sandboxrecord.Resident) error {
 	return s.admitSandbox(func(ctx context.Context) error {
 		return sandboxrecords.NewRecords(s.db).InsertAdmitted(ctx, row)
 	})
+}
+
+func (s *Service) admitSoloOpening(row *sandboxrecord.Resident, workflow bool) (*sandboxrecord.Resident, error) {
+	if !workflow {
+		return nil, s.createSandboxRow(row)
+	}
+	records := sandboxrecords.NewRecords(s.db)
+	var prior *sandboxrecord.Resident
+	err := s.admitSandbox(func(ctx context.Context) error {
+		var err error
+		prior, err = records.WorkflowResident(ctx, row.RunID, row.ThreadID)
+		if err != nil || prior != nil {
+			return err
+		}
+		return records.InsertAdmitted(ctx, row)
+	})
+	if err == nil {
+		return prior, nil
+	}
+	var limit sandboxops.ErrSandboxLimit
+	if !errors.As(err, &limit) {
+		return nil, err
+	}
+	// A simultaneous opener can claim the last available slot. The
+	// reservation still belongs to this session and can be adopted.
+	if existing, lookupErr := records.WorkflowResident(context.Background(), row.RunID, row.ThreadID); lookupErr == nil && existing != nil {
+		return existing, nil
+	}
+	return nil, err
 }
 
 func (s *Service) admitSandbox(insert func(context.Context) error) error {

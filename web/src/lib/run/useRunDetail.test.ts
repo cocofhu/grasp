@@ -56,7 +56,6 @@ vi.mock('@/lib/api/api', async () => {
 })
 
 import { useRunDetail } from './useRunDetail'
-import { REVIEW_RECOVERY_TIMEOUT_MS } from '@/lib/chat/reviewSessionState'
 
 function stubNode(partial: Partial<WFNode> & Pick<WFNode, 'id' | 'type'>): WFNode {
   return { label: partial.id, position: { x: 0, y: 0 }, config: {}, ...partial }
@@ -221,19 +220,16 @@ describe('useRunDetail', () => {
     detail.selectNode('n1')
     expect(detail.selected.value).toBe('n1')
     detail.selectExecution('n1', 0)
-    detail.onAppPreviewStagedPick(null)
     detail.onArtifactDeleted('art-1')
     detail.openCancelConfirm()
     detail.closeCancelConfirm()
     detail.openDeleteConfirm()
     detail.closeDeleteConfirm()
     detail.goSandboxLogTab()
-    detail.mergeStagedAppPreviewPick([])
     expect(detail.classifyRunLoadError(new Error('404 not found'))).toBe('not_found')
     detail.fmtTime(new Date().toISOString())
     detail.fmtDuration(12)
     detail.formatTrigger('manual')
-    detail.onNodeTabDisabledClick()
     await detail.fetchSandboxLog()
     await detail.retryRehydrate()
     await detail.loadEarlierEvents()
@@ -271,7 +267,7 @@ describe('useRunDetail', () => {
     const { detail, app } = await withRunDetail()
     await flushPromises()
     expect(detail.runLoading.value).toBe(true)
-    await vi.advanceTimersByTimeAsync(REVIEW_RECOVERY_TIMEOUT_MS + 1)
+    await vi.advanceTimersByTimeAsync(60_001)
     await flushPromises()
     expect(detail.runLoading.value).toBe(false)
     expect(detail.loadError.value).toBe(true)
@@ -453,255 +449,4 @@ describe('useRunDetail', () => {
     app.unmount()
   })
 
-  it('soft refresh writes persisted Agent turns when chrome is unchanged (g1.2 / g2.2)', async () => {
-    const parked = (
-      turns: { role: 'human' | 'agent'; text: string; thought?: string; streaming?: boolean }[],
-      busy = false,
-    ): Run => {
-      const slot = {
-        nodeId: 'n1',
-        done: false,
-        turns: turns.map((t) => ({ at: 't', thought: '', ...t })),
-      }
-      return {
-        ...sampleRun(),
-        status: 'waiting_human',
-        progress: 0.4,
-        nodeRuns: {
-          n1: { nodeId: 'n1', status: 'waiting_human', outputs: {}, events: [], mcpCalls: [] },
-          n2: { nodeId: 'n2', status: 'pending', outputs: {} },
-        },
-        reactSessions: { n1: { busy, waiting: 0, items: [] } },
-        clarify: slot,
-        clarifyByNode: { n1: { ...slot, turns: slot.turns.map((t) => ({ ...t })) } },
-      } as unknown as Run
-    }
-
-    mocks.getRun.mockResolvedValue(parked([]))
-    const { detail, app } = await withRunDetail()
-    await flushPromises()
-    expect(detail.run.value.clarify?.turns ?? []).toHaveLength(0)
-    expect(detail.run.value.clarifyByNode?.n1?.turns ?? []).toHaveLength(0)
-
-    mocks.getRun.mockResolvedValue(
-      parked([
-        { role: 'human', text: '开始' },
-        { role: 'agent', text: '已落盘回复', thought: '先想清楚' },
-      ]),
-    )
-    await detail.loadRun(false, true)
-    await flushPromises()
-    expect(detail.run.value.status).toBe('waiting_human')
-    expect(detail.run.value.clarify?.turns.map((t) => t.text)).toEqual(['开始', '已落盘回复'])
-    expect(detail.run.value.clarify?.turns[1]?.thought).toBe('先想清楚')
-    expect(detail.run.value.clarifyByNode?.n1?.turns.map((t) => t.text)).toEqual(['开始', '已落盘回复'])
-
-    const live = {
-      nodeId: 'n1',
-      done: false,
-      turns: [{ role: 'agent' as const, text: 'live bubble', thought: '思考中', at: 't', streaming: true }],
-    }
-    detail.run.value = {
-      ...detail.run.value,
-      reactSessions: { n1: { busy: true, waiting: 0, items: [] } },
-      clarify: live,
-      clarifyByNode: { n1: { ...live, turns: live.turns.map((t) => ({ ...t })) } },
-    }
-    mocks.getRun.mockResolvedValue(parked([]))
-    await detail.fetchRunData()
-    expect(detail.run.value.clarify?.turns[0]?.text).toBe('live bubble')
-    expect(detail.run.value.clarify?.turns[0]?.streaming).toBe(true)
-    expect(detail.run.value.clarifyByNode?.n1?.turns[0]?.text).toBe('live bubble')
-
-    await detail.patchRunChrome()
-    expect(detail.run.value.clarify?.turns[0]?.text).toBe('live bubble')
-    expect(detail.run.value.clarifyByNode?.n1?.turns[0]?.thought).toBe('思考中')
-
-    app.unmount()
-  })
-
-  it('busy-safe REST polling releases a retired FIFO even when transcript and local busy stay unchanged', async () => {
-    const clarify = { nodeId: 'n1', iteration: 1, done: false, turns: [
-      { role: 'human' as const, text: '我的选择', thought: '', at: 't' },
-      { role: 'agent' as const, text: '已记录', thought: '', at: 't' },
-    ] }
-    const busy = { ...sampleRun(), status: 'waiting_human', clarify, clarifyByNode: { n1: clarify },
-      reviewSessionGeneration: 5,
-      reactSessions: { n1: { sessionGeneration: 5, revision: 2, busy: true, waiting: 1,
-        activeItem: { id: 'choice', text: '我的选择' }, items: [{ id: 'correction', text: '仅修改前端' }] } },
-    } as Run
-    mocks.getRun.mockResolvedValue(busy)
-    const { detail, app } = await withRunDetail()
-    await flushPromises()
-    detail.selected.value = 'n1'
-    detail.reviewChatRef.value = { isSessionBusy: () => true }
-    await detail.wsApi.projectDialogueAfterLoad(busy)
-    expect(detail.isClarifySessionBusy()).toBe(true)
-
-    // The server drops idle FIFOs from its registry; the rest of the run and
-    // saved transcript need not change when the final queue frame was missed.
-    mocks.getRun.mockResolvedValue({ ...busy, reactSessions: undefined })
-    await detail.patchRunChrome()
-    expect(detail.run.value.reactSessions?.n1?.busy).toBe(false)
-    expect(detail.run.value.reactSessions?.n1?.waiting).toBe(0)
-    expect(detail.live.liveBusy.n1).toBe(false)
-    expect(detail.run.value.clarify?.turns).toEqual(clarify.turns)
-    app.unmount()
-  })
-
-  it('coalesces overlapping refreshes into the latest trailing request and loading owner', async () => {
-    const { detail, app } = await withRunDetail()
-    await flushPromises()
-    mocks.getRun.mockClear()
-    const older = deferred<Run>()
-    const newest = deferred<Run>()
-    mocks.getRun
-      .mockImplementationOnce(() => older.promise)
-      .mockImplementationOnce(() => newest.promise)
-
-    const oldLoad = detail.loadRun(false)
-    const replacedLoad = detail.loadRun(false)
-    const newestLoad = detail.loadRun(false)
-    expect(mocks.getRun).toHaveBeenCalledTimes(1)
-    expect(detail.refreshing.value).toBe(true)
-
-    older.resolve({ ...sampleRun(), workflowName: '晚到的旧快照', progress: 0.1 })
-    await flushPromises()
-    expect(mocks.getRun).toHaveBeenCalledTimes(2)
-    expect(detail.run.value.workflowName).not.toBe('晚到的旧快照')
-    expect(detail.refreshing.value).toBe(true)
-
-    newest.resolve({ ...sampleRun(), workflowName: '最终快照', progress: 0.9 })
-    await Promise.all([oldLoad, replacedLoad, newestLoad])
-    expect(detail.run.value.workflowName).toBe('最终快照')
-    expect(detail.run.value.progress).toBe(0.9)
-    expect(detail.refreshing.value).toBe(false)
-    app.unmount()
-  })
-
-  it('does not project old reactSessions after a newer load starts', async () => {
-    const { detail, app } = await withRunDetail()
-    await flushPromises()
-    mocks.getRun.mockClear()
-    const applyReviewFrame = vi.fn()
-    detail.reviewChatRef.value = { applyReviewFrame }
-    detail.selected.value = 'n1'
-    const clarify = { nodeId: 'n1', done: false, turns: [] }
-    const first = deferred<Run>()
-    const second = deferred<Run>()
-    mocks.getRun.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise)
-
-    const oldLoad = detail.loadRun(false)
-    first.resolve({
-      ...sampleRun(),
-      progress: 0.4,
-      clarify,
-      clarifyByNode: { n1: clarify },
-      reactSessions: { n1: { busy: true, waiting: 0, items: [] } },
-    } as Run)
-    // 让旧请求进入 projectDialogueAfterLoad 的 nextTick 等待窗口。
-    await Promise.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
-    const newerLoad = detail.loadRun(false)
-    second.resolve({
-      ...sampleRun(), progress: 0.9, clarify, clarifyByNode: { n1: clarify }, reactSessions: {},
-    } as Run)
-    await Promise.all([oldLoad, newerLoad])
-    await flushPromises()
-    expect(applyReviewFrame.mock.calls.some(([frame]) => frame?.busy === true)).toBe(false)
-    app.unmount()
-  })
-
-  it('ignores an old route response and its finally after navigation', async () => {
-    const { detail, app, router } = await withRunDetail()
-    await flushPromises()
-    mocks.getRun.mockClear()
-    const oldRoute = deferred<Run>()
-    const newRoute = deferred<Run>()
-    mocks.getRun
-      .mockImplementationOnce(() => oldRoute.promise)
-      .mockImplementationOnce(() => newRoute.promise)
-
-    const oldLoad = detail.loadRun(false)
-    await router.push('/runs/run-2')
-    await nextTick()
-    expect(detail.runLoading.value).toBe(true)
-    oldRoute.resolve({ ...sampleRun(), id: 'run-1', workflowName: '旧路由响应' })
-    await oldLoad
-    expect(detail.runLoading.value).toBe(true)
-    expect(detail.run.value.id).toBe('run-2')
-
-    newRoute.resolve({ ...sampleRun(), id: 'run-2', workflowId: 'wf-2', workflowName: '新路由快照' })
-    await flushPromises()
-    expect(detail.run.value.id).toBe('run-2')
-    expect(detail.run.value.workflowName).toBe('新路由快照')
-    expect(detail.runLoading.value).toBe(false)
-    app.unmount()
-  })
-
-  it('does not apply old runArtifacts after the route changes', async () => {
-    const { detail, app, router } = await withRunDetail()
-    await flushPromises()
-    const arts = deferred<{ id: string; name: string; nodeId: string }[]>()
-    mocks.runArtifacts.mockImplementationOnce(() => arts.promise)
-    const refresh = detail.refreshArtifactPreviewState()
-    mocks.getRun.mockResolvedValueOnce({ ...sampleRun(), id: 'run-2', workflowName: '新路由' })
-    await router.push('/runs/run-2')
-    await flushPromises()
-    expect(detail.run.value.id).toBe('run-2')
-
-    arts.resolve([{ id: 'old-art', name: 'old.txt', nodeId: 'n1' }])
-    await refresh
-    await flushPromises()
-    expect(detail.run.value.artifacts?.some((artifact) => artifact.id === 'old-art')).toBe(false)
-    app.unmount()
-  })
-
-  it('patchRunChrome adopts a longer idle transcript over an empty busy panel (g1.3)', async () => {
-    const parked = (
-      turns: { role: 'human' | 'agent'; text: string; thought?: string }[],
-      busy: boolean,
-    ): Run => {
-      const slot = {
-        nodeId: 'n1',
-        done: false,
-        turns: turns.map((t) => ({ at: 't', thought: '', ...t })),
-      }
-      return {
-        ...sampleRun(),
-        status: 'waiting_human',
-        progress: 0.4,
-        nodeRuns: {
-          n1: { nodeId: 'n1', status: 'waiting_human', outputs: {}, events: [], mcpCalls: [] },
-          n2: { nodeId: 'n2', status: 'pending', outputs: {} },
-        },
-        reactSessions: { n1: { busy, waiting: 0, items: [] } },
-        clarify: slot,
-        clarifyByNode: { n1: { ...slot, turns: slot.turns.map((t) => ({ ...t })) } },
-      } as unknown as Run
-    }
-
-    mocks.getRun.mockResolvedValue(parked([], false))
-    const { detail, app } = await withRunDetail()
-    await flushPromises()
-    detail.run.value = {
-      ...detail.run.value,
-      reactSessions: { n1: { busy: true, waiting: 0, items: [] } },
-    }
-    mocks.getRun.mockResolvedValue(
-      parked(
-        [
-          { role: 'human', text: '开始' },
-          { role: 'agent', text: '已落盘回复', thought: '先想清楚' },
-        ],
-        false,
-      ),
-    )
-    await detail.patchRunChrome()
-    expect(detail.run.value.clarify?.turns.map((t) => t.text)).toEqual(['开始', '已落盘回复'])
-    expect(detail.run.value.clarifyByNode?.n1?.turns[1]?.thought).toBe('先想清楚')
-    expect(detail.run.value.reactSessions?.n1?.busy).toBe(false)
-    app.unmount()
-  })
 })

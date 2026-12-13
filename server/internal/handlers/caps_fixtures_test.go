@@ -12,14 +12,14 @@ var (
 		},
 	}
 	testPreviewCaps = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Tools: []string{models.ToolSetPreview},
-		Reads: []string{"*"},
+		Interaction: models.InteractionAuto,
+		Tools:       []string{models.ToolSetPreview},
+		Reads:       []string{"*"},
 	}
 	testReviewCaps = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Reads:  []string{"*"},
-		Writes: []models.ProductWrite{{Schema: models.SchemaResearch, Required: true}},
+		Interaction: models.InteractionAuto,
+		Reads:       []string{"*"},
+		Writes:      []models.ProductWrite{{Schema: models.SchemaResearch, Required: true}},
 	}
 	testAutoCaps = &models.AgentCapabilities{Interaction: models.InteractionAuto, Reads: []string{"*"}}
 )

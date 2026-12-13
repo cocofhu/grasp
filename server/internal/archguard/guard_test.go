@@ -124,6 +124,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	findings = append(findings, moduleAPIWidths(root, pkgs)...)
 	findings = append(findings, m.inspectSeams(root, pkgs, files, owners)...)
 	findings = append(findings, m.inspectPluginImports(root, pkgs, plugins)...)
+	findings = append(findings, inspectSessionSandboxBoundary(root, pkgs)...)
 	return findings
 }
 

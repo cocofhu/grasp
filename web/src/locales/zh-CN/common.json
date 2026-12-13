@@ -169,10 +169,6 @@
       "noMatchingWorkflows": "无匹配工作流",
       "noMatchingAgents": "无匹配 Agent",
       "noMatchingOptions": "无匹配项",
-      "noPendingGates": "没有待审批项",
-      "noPendingGatesForWorkflow": "该工作流没有待审批项",
-      "noPendingGatesDesc": "当工作流到达人工门禁或需求澄清节点时会出现在这里",
-      "noPendingGatesWorkflowDesc": "试试选择其他工作流,或查看全部工作流",
       "selectNode": "选择一个节点",
       "selectNodeDesc": "在左侧画布点选节点查看输出与日志"
     },

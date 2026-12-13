@@ -17,6 +17,7 @@ type ResidentRouteRecords struct {
 	db      database.Handle
 	sandbox sandboxapi.SoloRouteWriter
 	solo    soloapi.ModelHandoffWriter
+	change  *sandboxapi.SoloAgentRoute
 }
 
 func NewResidentRouteRecords(db *gorm.DB, sandbox sandboxapi.SoloRouteWriter, solo soloapi.ModelHandoffWriter) ResidentRouteRecords {
@@ -42,6 +43,14 @@ func (r ResidentRouteRecords) markHandoff(id uint, threadID string) error {
 func (r ResidentRouteRecords) saveRoute(id uint, threadID, modelFingerprint, host string, port int) error {
 	return r.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(tx.Statement.Context, tx)
+		if r.change != nil {
+			change := *r.change
+			change.ModelFingerprint, change.Host, change.Port = modelFingerprint, host, port
+			if err := r.sandbox.SaveSoloAgentRoute(ctx, id, change); err != nil {
+				return err
+			}
+			return r.solo.SaveAgentHandoff(ctx, threadID, id, change.From, change.To)
+		}
 		if err := r.sandbox.SaveSoloRoute(ctx, id, modelFingerprint, host, port); err != nil {
 			return err
 		}

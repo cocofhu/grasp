@@ -33,8 +33,6 @@ import { vHoverInk } from '@/lib/shared/hoverInkDirective'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
 import { __resetSidebarSectionsForTests } from '@/lib/shared/sidebarSections'
 import { RECENT_POLL_MS } from '@/lib/run/recentRuns'
-import { usePendingGates } from '@/lib/inbox/usePendingGates'
-import type { InboxItem } from '@/lib/shared/types'
 
 async function setup(path = '/') {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }] })
@@ -273,10 +271,8 @@ describe('sidebar 历史执行 row menu', () => {
     wrapper.unmount()
   })
 
-  it('writes a run rename into the pending titles that override the row', async () => {
+  it('updates a run title from the history menu', async () => {
     mocks.updateRunTitle.mockResolvedValue({ id: 'r3', title: '新名字' })
-    const gates = usePendingGates()
-    gates.displayedItems.value = [{ runId: 'r3', runTitle: '旧名字' } as InboxItem]
     const { wrapper } = await setup('/')
     await openMenu(wrapper, '[data-run-id="r3"]')
     await click('[data-testid="sidebar-recent-menu-rename"]')
@@ -284,8 +280,7 @@ describe('sidebar 历史执行 row menu', () => {
     await input.setValue('新名字')
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(gates.displayedItems.value[0].runTitle).toBe('新名字')
-    gates.displayedItems.value = []
+    expect(wrapper.get('[data-run-id="r3"]').text()).toContain('新名字')
     wrapper.unmount()
   })
 })

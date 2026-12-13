@@ -153,8 +153,6 @@ func version(row models.ArtifactVersion) api.Version {
 	}
 }
 
-func RunReads(db *gorm.DB) api.RunReads { return app.NewReads(db) }
-
 func SoloReads(db *gorm.DB) api.SoloReads { return app.NewReads(db) }
 
 // References gives reference sources read access to artifacts and their files.

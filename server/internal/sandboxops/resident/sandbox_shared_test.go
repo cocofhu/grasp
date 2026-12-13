@@ -20,22 +20,17 @@ import (
 
 func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-
-	own := runtimeInfo("grasp-sb-own")
-	s.RegisterRunRegistration(own)
+	own := models.Sandbox{Name: "grasp-sb-own", RunID: "historical", NodeID: "impl", Purpose: models.SandboxPurposeRun}
+	if err := db.Create(&own).Error; err != nil {
+		t.Fatal(err)
+	}
 	if _, err := sandboxrecords.ReadRunNode(db, own.RunID, "other"); err == nil {
 		t.Fatal("per-node run fell back to another node's sandbox")
 	}
 
-	shared := runtimeInfo("grasp-sb-shared")
-	shared.RunID, shared.NodeID, shared.Shared = "run-shared", "n2", true
-	s.RegisterRunRegistration(shared)
-	var row models.Sandbox
-	db.Where("name = ?", shared.Name).First(&row)
-	if !row.Shared || row.NodeID != "n2" {
-		t.Fatalf("shared row = %+v", row)
+	shared := models.Sandbox{Name: "grasp-sb-shared", RunID: "run-shared", NodeID: "n2", Shared: true, Purpose: models.SandboxPurposeRun}
+	if err := db.Create(&shared).Error; err != nil {
+		t.Fatal(err)
 	}
 	got, err := sandboxrecords.ReadRunNode(db, "run-shared", "n1")
 	if err != nil || got.Name != shared.Name {
@@ -48,14 +43,6 @@ func TestRunNodeSandboxRowSharedFallback(t *testing.T) {
 		t.Fatal("empty run id matched")
 	}
 
-	// A later node re-registering moves the row to it (one row per container).
-	shared.NodeID = "n3"
-	s.RegisterRunRegistration(shared)
-	var n int64
-	db.Model(&models.Sandbox{}).Where("run_id = ?", "run-shared").Count(&n)
-	if n != 1 {
-		t.Fatalf("shared rows = %d", n)
-	}
 }
 
 func TestSaveAcceptsLegacySandboxModeDefaults(t *testing.T) {

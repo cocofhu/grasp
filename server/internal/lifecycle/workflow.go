@@ -11,14 +11,15 @@ import (
 )
 
 type WorkflowRemoval struct {
+	cleanups  []RunCleanup
 	db        database.Handle
 	runs      runapi.WorkflowRunDeletion
 	artifacts artifactapi.WorkflowArtifactDeletion
 	workflows workflowapi.DefinitionDeletion
 }
 
-func NewWorkflowRemoval(db *gorm.DB, runs runapi.WorkflowRunDeletion, artifacts artifactapi.WorkflowArtifactDeletion, workflows workflowapi.DefinitionDeletion) *WorkflowRemoval {
-	return &WorkflowRemoval{db: database.NewHandle(db), runs: runs, artifacts: artifacts, workflows: workflows}
+func NewWorkflowRemoval(db *gorm.DB, runs runapi.WorkflowRunDeletion, artifacts artifactapi.WorkflowArtifactDeletion, workflows workflowapi.DefinitionDeletion, cleanups ...RunCleanup) *WorkflowRemoval {
+	return &WorkflowRemoval{cleanups: cleanups, db: database.NewHandle(db), runs: runs, artifacts: artifacts, workflows: workflows}
 }
 
 // RemoveWorkflow removes the workflow and its run records in their original order.
@@ -36,7 +37,7 @@ func (r *WorkflowRemoval) RemoveWorkflow(ctx context.Context, workflowID string)
 			if err := r.artifacts.DeleteWorkflowArtifacts(txCtx, runIDs); err != nil {
 				return err
 			}
-			if err := r.runs.DeleteGatesAndConversations(txCtx, runIDs); err != nil {
+			if err := cleanupRuns(txCtx, runIDs, r.cleanups); err != nil {
 				return err
 			}
 			if err := r.runs.DeleteRunsForWorkflow(txCtx, workflowID); err != nil {

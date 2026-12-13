@@ -229,9 +229,10 @@ export function useCanvasEditor(opts: CanvasEditorOptions) {
     return true
   }
 
-  function updateEdge(id: string, patch: Partial<Pick<WFEdge, 'when' | 'kind' | 'label'>>) {
+  function updateEdge(id: string, patch: Partial<Pick<WFEdge, 'maxAttempts' | 'kind' | 'label'>>) {
     const e = graph.edges.find((x) => x.id === id)
     if (!e) return
+    if (patch.kind === 'success') delete e.maxAttempts
     for (const [k, v] of Object.entries(patch) as [keyof WFEdge, unknown][]) {
       if (v === '' || v === undefined || (k === 'kind' && v === 'success')) delete e[k]
       else (e as unknown as Record<string, unknown>)[k] = v

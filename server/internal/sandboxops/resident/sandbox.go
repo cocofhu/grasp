@@ -59,6 +59,7 @@ type Service struct {
 	mcpEndpoint          string
 	env                  map[string]string
 	credentialReferences func() map[string]string
+	credentialKeys       func() map[string]struct{}
 	modelBinding         func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
 	selectedCredential   envauth.SelectedCredentialFunc
 	gitCredential        envauth.GitCredentialFunc
@@ -101,14 +102,7 @@ type Service struct {
 	// recoveryKinds caches each sandbox's gateway recovery kind for the sweeper.
 	recoveryKinds map[uint]models.SandboxRecoveryKind
 	live          map[uint]*liveSandbox
-	// runActive marks per-run node sandboxes (by container name) that are
-	// currently executing. These are owned by the runtime provider, not by
-	// this service's ACP pool; the flag protects them from being stopped or
-	// swept while in use.
-	runActive           map[string]bool
-	runTasks            map[string]int
-	runResidents        runResidents
-	runRecoveryPreparer runRecoveryPreparation
+	runResidents  runResidents
 	// codex keeps the resident copy aligned with the platform login.
 	codex codexResidentOps
 	// soloRouteRuntime defaults to the real manager and ACP bridge. Tests can
@@ -153,6 +147,7 @@ type Options struct {
 	// CredentialReferences resolves ${credential:<id>} values for MCP
 	// templates without placing those values in the process environment.
 	CredentialReferences func() map[string]string
+	CredentialKeys       func() map[string]struct{}
 	// SelectedCredential resolves an explicitly selected extra environment credential.
 	// A missing id returns ok=false and must not fall back to another row.
 	SelectedCredential envauth.SelectedCredentialFunc
@@ -176,14 +171,13 @@ func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Ser
 		mcpEndpoint:          opts.MCPEndpoint,
 		env:                  opts.Env,
 		credentialReferences: opts.CredentialReferences,
+		credentialKeys:       opts.CredentialKeys,
 		modelBinding:         opts.ModelBinding,
 		soloBridgeReady:      opts.BridgeReady,
 		selectedCredential:   opts.SelectedCredential,
 		gitCredential:        opts.GitCredential,
 		project:              opts.Project,
 		live:                 map[uint]*liveSandbox{},
-		runActive:            map[string]bool{},
-		runTasks:             map[string]int{},
 		modelActive:          map[uint]time.Time{},
 		memoryTrims:          map[uint]*memoryTrimState{},
 		memoryTrim:           opts.MemoryTrim,

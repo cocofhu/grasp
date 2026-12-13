@@ -88,21 +88,23 @@ func (s *ArtifactService) SaveWithContext(ctx context.Context, runID, nodeID, na
 func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
 	db := s.db.Connection()
 	now := time.Now()
+	turnID := models.WorkflowTurnScopeFromContext(ctx).TurnID
 	// Replace an existing same-named artifact within the run (idempotent writes).
 	var existing models.Artifact
 	if err := db.Where("run_id = ? AND name = ?", runID, name).First(&existing).Error; err == nil {
 		if existing.Revision < 1 {
 			existing.Revision = 1
 		}
-		// Content-identical re-saves (finalizeVisual / liftProduct) bump the
-		// timestamp for ETag banners but must not create a version row.
-		if existing.Content != content || existing.Kind != kind {
+		// Identical content within the same turn retains its revision. A
+		// different turn owns a different version even if the bytes match.
+		if existing.Content != content || existing.Kind != kind || existing.WorkflowTurnID != turnID {
 			ver := models.ArtifactVersion{
 				ArtifactID: existing.ID, RunID: existing.RunID, NodeID: existing.NodeID,
 				Revision: existing.Revision, Kind: existing.Kind,
 				SizeBytes: existing.SizeBytes, Content: existing.Content,
 				MimeType: existing.MimeType, SHA256: existing.SHA256,
-				CreatedAt: existing.UpdatedAt,
+				WorkflowTurnID: existing.WorkflowTurnID,
+				CreatedAt:      existing.UpdatedAt,
 			}
 			if existing.PathRef != "" {
 				ver.Content = existing.PathRef
@@ -117,6 +119,7 @@ func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, 
 		existing.MimeType = ""
 		existing.Kind = kind
 		existing.NodeID = nodeID
+		existing.WorkflowTurnID = turnID
 		existing.SizeBytes = len(content)
 		existing.UpdatedAt = now
 		if err := db.Save(&existing).Error; err != nil {
@@ -130,7 +133,7 @@ func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, 
 	a := models.Artifact{
 		ID: "art-" + uuid.NewString()[:8], RunID: runID, NodeID: nodeID,
 		WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName, Name: name, Kind: kind,
-		SizeBytes: len(content), Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1,
+		SizeBytes: len(content), Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1, WorkflowTurnID: turnID,
 	}
 	if err := db.Create(&a).Error; err != nil {
 		return "", err

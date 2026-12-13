@@ -1,6 +1,5 @@
 {
   "caps_clarify_needs_tool": "clarify 交互必须授予 {{.Tool}}",
-  "caps_clarify_review": "clarify 交互本身由人确认结束,不能再开启复审",
   "caps_interaction_invalid": "交互方式 \"{{.Interaction}}\" 无效(可选 auto / clarify)",
   "caps_invalid": "Agent {{.Agent}} {{.Detail}}",
   "caps_missing": "未声明能力",
@@ -9,14 +8,16 @@
   "caps_schema_unknown": "未知产物 \"{{.Schema}}\"",
   "caps_tool_ungrantable": "工具 \"{{.Tool}}\" 不可授权",
   "edge_dangling": "连线 {{.Edge}} 指向不存在的节点",
+  "edge_unsupported": "请修改画布中的连线 {{.Edge}}。只支持成功和回退连线，请删除带条件的连线并重新连接。",
   "empty": "工作流为空:至少需要一个输入节点和一个输出节点",
-  "fanout_ambiguous": "节点「{{.Node}}」的同一个出口有多条无条件连线:工作流一次只会走其中一条,其余永远不会执行(不是并行分叉)。请给连线设置条件,或删除多余的连线",
+  "fanout_ambiguous": "节点「{{.Node}}」的同一个出口有多条成功连线。请删除多余的连线。",
   "input_has_incoming": "输入节点不能有入边:工作流必须从输入节点开始",
   "input_missing": "缺少输入节点:工作流必须有且仅有一个输入节点作为起点",
   "input_multiple": "输入节点过多:工作流只能有一个输入节点",
   "nudge_invalid": "节点 {{.Node}} 的催写次数需为 0-{{.Max}} 之间的整数",
   "output_has_outgoing": "输出节点不能有出边:工作流必须在输出节点结束",
   "output_missing": "缺少输出节点:工作流必须至少有一个输出节点作为终点",
+  "rollback_limit_invalid": "连线 {{.Edge}} 的回退次数上限不能为负数。",
   "timeout_invalid": "节点 {{.Node}} 的总时限需为不小于 0 的分钟数",
   "unknown_node_type": "未知节点类型 {{.Type}}"
 }

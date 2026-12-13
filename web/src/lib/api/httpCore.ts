@@ -28,38 +28,14 @@ const AUTH_WHITELIST = new Set(['/auth/login', '/auth/logout', '/auth/me', '/aut
 export function redirectToLogin() {
   if (typeof window === 'undefined') return
   const path = window.location.pathname + window.location.search
-  // Cookieless pages (share links, the preview-page drawer) must never bounce
+  // The embedded preview drawer uses a bearer token and must never bounce
   // to login when the app shell's /api calls fire before the route resolves.
-  if (path.startsWith('/login') || path.startsWith('/public/') || path.startsWith('/embed/')) return
+  if (path.startsWith('/login') || path.startsWith('/embed/')) return
   const redirect = encodeURIComponent(path)
   window.location.assign(`/login?redirect=${redirect}`)
 }
 
 export const apiState = reactive({ online: false, checked: false })
-
-/** 409 sandbox_busy: confirm would queue behind an orphan sandbox turn. */
-export function isSandboxBusyError(e: unknown): e is Error & { status?: number; code?: string; runningOpId?: string } {
-  if (!e || typeof e !== 'object') return false
-  return (e as { code?: string }).code === 'sandbox_busy'
-}
-
-/**
- * 409 clarify_visit_ended: the clarify visit (run) already ended, so the reply
- * was not sent. autoRetryOnResume marks the system first message that resume
- * redelivers on its own.
- */
-export function isClarifyVisitEndedError(
-  e: unknown,
-): e is Error & {
-  status?: number
-  code: 'clarify_visit_ended'
-  autoRetryOnResume?: boolean
-  /** Optional echo of the dropped reply (clientId/text/attachments/annotations). */
-  dropped?: Record<string, unknown>
-} {
-  if (!e || typeof e !== 'object') return false
-  return (e as { code?: string }).code === 'clarify_visit_ended'
-}
 
 /**
  * Server clock offset (server − client, ms) from the HTTP Date header, so
@@ -111,22 +87,16 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
     const msg = apiErrorText(body, `${res.status} ${path}`)
     const extra: {
       code?: string
-      runningOpId?: string
       alias?: string
-      autoRetryOnResume?: boolean
-      dropped?: Record<string, unknown>
       current?: Record<string, unknown>
       params?: Record<string, unknown>
       revision?: number
       field?: string
     } = {}
     extra.code = apiErrorCode(body)
-    if (typeof body?.runningOpId === 'string') extra.runningOpId = body.runningOpId
     const alias = body?.alias ?? body?.params?.alias
     if (typeof alias === 'string') extra.alias = alias
-    if (typeof body?.autoRetryOnResume === 'boolean') extra.autoRetryOnResume = body.autoRetryOnResume
-    if (body?.dropped && typeof body.dropped === 'object') extra.dropped = body.dropped
-    // Typed 409s (e.g. takeover) carry the server's re-read state.
+    // Typed 409s carry the server's re-read state.
     if (body?.current && typeof body.current === 'object' && !Array.isArray(body.current)) extra.current = body.current
     if (body?.params && typeof body.params === 'object' && !Array.isArray(body.params)) extra.params = body.params
     if (typeof body?.revision === 'number') extra.revision = body.revision

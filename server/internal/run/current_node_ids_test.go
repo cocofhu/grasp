@@ -17,7 +17,7 @@ func TestCurrentNodeIDs(t *testing.T) {
 	db.Create(&models.Run{ID: "r2", Status: "waiting_human", Graph: g})
 	db.Create(&models.Run{ID: "r3", Status: "failed", Graph: g})
 	db.Create(&models.StateRun{RunID: "r1", NodeID: "a", Status: "running"})
-	db.Create(&models.Gate{RunID: "r2", NodeID: "b", Title: "g"})
+	db.Create(&models.StateRun{RunID: "r2", NodeID: "b", Status: models.NodeRunStatusWaitingHuman})
 	db.Create(&models.StateRun{RunID: "r3", NodeID: "a", Status: "failed", Error: "boom"})
 
 	ids := s.CurrentNodeIDs([]models.Run{
@@ -47,10 +47,10 @@ func TestCurrentNodeIDsMatchesCurrentNodes(t *testing.T) {
 	db.Create(&models.Run{ID: "entering", Status: "waiting_human", Graph: pendingAutoGraph()})
 	wait := models.StateRun{RunID: "entering", NodeID: "clarify", Status: "waiting_human"}
 	db.Create(&wait)
-	entering := pendingAutoRun("entering", "waiting_human", wait.ID)
+	entering := models.Run{ID: "entering", Status: models.RunStatusWaitingHuman, Graph: pendingAutoGraph(), SessionFlow: &models.RunSessionFlow{NodeID: "impl"}}
 
 	runs := []models.Run{handoff, entering}
-	if cn := s.CurrentNodes(runs)["entering"]; cn.State != models.NodeStateEntering {
+	if cn, found := s.CurrentNodes(runs)["entering"]; found {
 		t.Fatalf("entering current=%+v", cn)
 	}
 	ids := s.CurrentNodeIDs(runs)

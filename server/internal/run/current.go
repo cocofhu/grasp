@@ -1,8 +1,6 @@
 package run
 
 import (
-	"math"
-	"strings"
 	"time"
 
 	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
@@ -10,17 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-// CurrentNode is the run list's view of where an active run is and who is
-// driving it. Mode is auto|manual; State is running (auto agent working),
-// stopping (taken over, auto call still unwinding), waiting_human (manual
-// session idle / gate pending), entering (a confirm already settled on one
-// automatic successor, and that visit has not started). The handler upgrades
-// waiting_human to busy when a manual session's turn is running (it needs
-// the engine for that).
-//
-// Kind is agent (auto Agent / other auto node) | gate | clarify | review |
-// takeover. Mode is auto only for kind=agent; every human-driven kind is
-// manual.
+// CurrentNode describes the active session visit on the run list and canvas.
 type CurrentNode struct {
 	ID        string           `json:"id"`
 	Name      string           `json:"name"`
@@ -33,225 +21,6 @@ type CurrentNode struct {
 	Task string `json:"task,omitempty"`
 }
 
-// PendingAutoCheckpoint is written when a confirm has already settled on one
-// automatic successor, before that successor's visit is running. The run list
-// reads it so a refresh can group the row. It is not the control-plane
-// admission cursor.
-const PendingAutoCheckpoint = "__pending_auto__"
-
-// classifyCurrentNode fills Kind and Mode for a current visit.
-func classifyCurrentNode(cn *CurrentNode, node *models.Node, sr models.StateRun, waiting bool) {
-	switch {
-	case sr.IsManual():
-		cn.Kind = CurrentKindTakeover
-	case node != nil && node.Type == models.NodeTypeHumanGate:
-		cn.Kind = CurrentKindGate
-	case node != nil && node.Caps.Clarify():
-		cn.Kind = CurrentKindClarify
-	case waiting:
-		// A non-clarify Agent parked for a human is its post-run review.
-		cn.Kind = CurrentKindReview
-	default:
-		cn.Kind = CurrentKindAgent
-	}
-	cn.Mode = models.NodeModeManual
-	if cn.Kind == CurrentKindAgent {
-		cn.Mode = models.NodeModeAuto
-	}
-}
-
-// currentFromVisit is one active StateRun as a CurrentNode. A manual visit
-// that is still running is stopping (takeover unwind), not a live auto agent.
-func currentFromVisit(r models.Run, sr models.StateRun, state models.NodeState, waiting bool) CurrentNode {
-	cn := CurrentNode{ID: sr.NodeID, Iteration: sr.Iteration, State: state}
-	classifyCurrentNode(&cn, r.Graph.FindNode(sr.NodeID), sr, waiting)
-	if state == models.NodeStateRunning && sr.IsManual() {
-		cn.State = models.NodeStateStopping
-	}
-	return cn
-}
-
-// CurrentNodes returns the current node of every running / waiting_human run
-// in runs, in a fixed number of queries (no per-run N+1).
-func (s *Service) CurrentNodes(runs []models.Run) map[string]CurrentNode {
-	activeIDs := make([]string, 0)
-	runByID := make(map[string]models.Run)
-	for _, r := range runs {
-		if r.Status.IsActive() {
-			activeIDs = append(activeIDs, r.ID)
-			runByID[r.ID] = r
-		}
-	}
-	if len(activeIDs) == 0 {
-		return nil
-	}
-	var gates []models.Gate
-	s.db.Where("run_id IN ? AND resolved = ?", activeIDs, false).Find(&gates)
-	gateByRun := make(map[string]models.Gate, len(gates))
-	for _, g := range gates {
-		if existing, ok := gateByRun[g.RunID]; !ok || g.Iteration > existing.Iteration || (g.Iteration == existing.Iteration && g.ID > existing.ID) {
-			gateByRun[g.RunID] = g
-		}
-	}
-	var states []models.StateRun
-	s.db.Select("id", "run_id", "node_id", "iteration", "status", "mode").
-		Where("run_id IN ? AND status IN ?", activeIDs, []models.NodeRunStatus{models.NodeRunStatusRunning, models.NodeRunStatusWaitingHuman}).
-		Order("id desc").Find(&states)
-	running := make(map[string]models.StateRun)
-	waiting := make(map[string]models.StateRun)
-	for _, sr := range states {
-		switch sr.Status {
-		case models.NodeRunStatusRunning:
-			if _, ok := running[sr.RunID]; !ok {
-				running[sr.RunID] = sr
-			}
-		case models.NodeRunStatusWaitingHuman:
-			if _, ok := waiting[sr.RunID]; !ok {
-				waiting[sr.RunID] = sr
-			}
-		} //exhaustive:ignore Only running or waiting visits contribute to the current-node lookup.
-	}
-	out := make(map[string]CurrentNode, len(activeIDs))
-	for _, id := range activeIDs {
-		r := runByID[id]
-		cn := currentFromActivity(r, running, waiting, gateByRun)
-		if cn.ID == "" {
-			continue
-		}
-		cn.Name = workflowgraph.GraphNodeLabel(r.Graph, cn.ID)
-		out[id] = cn
-	}
-	return out
-}
-
-func currentFromActivity(r models.Run, running, waiting map[string]models.StateRun, gates map[string]models.Gate) CurrentNode {
-	srRun, hasRun := running[r.ID]
-	srWait, hasWait := waiting[r.ID]
-	switch r.Status {
-	case models.RunStatusWaitingHuman:
-		// A newer visit can start before the run leaves waiting_human.
-		if hasRun && hasWait && srRun.ID > srWait.ID {
-			return currentFromVisit(r, srRun, models.NodeStateRunning, false)
-		}
-		if gate, ok := gates[r.ID]; ok {
-			return CurrentNode{ID: gate.NodeID, Iteration: gate.Iteration, Kind: CurrentKindGate, Mode: models.NodeModeManual, State: models.NodeStateWaitingHuman}
-		}
-		// Once the human visit closes, only the marked successor can
-		// become current before the run status catches up.
-		if hasRun && !hasWait {
-			if mark, ok := pendingAutoTarget(r); ok && srRun.NodeID == mark.nodeID {
-				return currentFromVisit(r, srRun, models.NodeStateRunning, false)
-			}
-		}
-	case models.RunStatusRunning:
-		if hasRun {
-			return currentFromVisit(r, srRun, models.NodeStateRunning, false)
-		}
-	default:
-		return CurrentNode{}
-	}
-	if entered, ok := enteringAutoSuccessor(r, hasWait, srWait); ok {
-		return entered
-	}
-	// Confirm can close the conversation before its driver pauses the run.
-	if hasWait {
-		return currentFromVisit(r, srWait, models.NodeStateWaitingHuman, true)
-	}
-	return CurrentNode{}
-}
-
-// pendingAuto is the successor a confirm wrote before its visit existed.
-type pendingAuto struct {
-	nodeID  string
-	fromID  string
-	visitID uint
-}
-
-// pendingAutoTarget reads PendingAutoCheckpoint. ok is false when the mark
-// is missing, names a node that is not an automatic agent, or the visit id
-// does not decode. An unresolved guard is never stored here.
-func pendingAutoTarget(r models.Run) (pendingAuto, bool) {
-	if r.Checkpoints == nil {
-		return pendingAuto{}, false
-	}
-	cp, ok := r.Checkpoints[PendingAutoCheckpoint]
-	if !ok || cp == nil {
-		return pendingAuto{}, false
-	}
-	nodeID := strings.TrimSpace(strCheckpoint(cp["node"]))
-	fromID := strings.TrimSpace(strCheckpoint(cp["from"]))
-	visitID, visitOK := uintCheckpoint(cp["visit"])
-	if nodeID == "" || fromID == "" || !visitOK || nodeID == fromID {
-		return pendingAuto{}, false
-	}
-	n := r.Graph.FindNode(nodeID)
-	if n == nil || n.Type != models.NodeTypeAgent || n.Caps == nil || n.Caps.Interaction != models.InteractionAuto || n.Caps.Clarify() {
-		return pendingAuto{}, false
-	}
-	return pendingAuto{nodeID: nodeID, fromID: fromID, visitID: visitID}, true
-}
-
-func strCheckpoint(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
-func uintCheckpoint(v any) (uint, bool) {
-	switch n := v.(type) {
-	case float64:
-		if n < 1 || n != math.Trunc(n) || n > float64(^uint(0)>>1) {
-			return 0, false
-		}
-		return uint(n), true
-	case int:
-		if n < 1 {
-			return 0, false
-		}
-		return uint(n), true
-	case int64:
-		if n < 1 {
-			return 0, false
-		}
-		return uint(n), true
-	case uint:
-		if n == 0 {
-			return 0, false
-		}
-		return n, true
-	case uint64:
-		if n == 0 || n > uint64(^uint(0)>>1) {
-			return 0, false
-		}
-		return uint(n), true
-	default:
-		return 0, false
-	}
-}
-
-// enteringAutoSuccessor is the list row for a confirm that already settled
-// on one automatic agent, while that visit is not running yet. Callers must
-// already have preferred a newer running visit. A different human visit, or
-// a new visit of the node that was confirmed, does not keep the mark. No
-// waiting visit means the human row has closed and the successor has not
-// started: the mark still names the current node.
-func enteringAutoSuccessor(r models.Run, hasWait bool, wait models.StateRun) (CurrentNode, bool) {
-	mark, ok := pendingAutoTarget(r)
-	if !ok {
-		return CurrentNode{}, false
-	}
-	if hasWait {
-		if wait.ID != mark.visitID || wait.NodeID != mark.fromID || wait.NodeID == mark.nodeID {
-			return CurrentNode{}, false
-		}
-	}
-	return CurrentNode{
-		ID:    mark.nodeID,
-		Kind:  CurrentKindAgent,
-		Mode:  models.NodeModeAuto,
-		State: models.NodeStateEntering,
-	}, true
-}
-
 // RunLastActivity is the effective last-activity time of a run: the stamped
 // column, else started_at (created_at while still queued).
 func RunLastActivity(r models.Run) time.Time {
@@ -262,4 +31,42 @@ func RunLastActivity(r models.Run) time.Time {
 		return r.CreatedAt
 	}
 	return r.StartedAt
+}
+
+// CurrentNodes projects persisted visits without a query per run. A session
+// cursor identifies the exact visit, including a rollback to the same node.
+func (s *Service) CurrentNodes(runs []models.Run) map[string]CurrentNode {
+	byID := make(map[string]models.Run)
+	ids := make([]string, 0, len(runs))
+	for _, r := range runs {
+		if r.Status.IsActive() {
+			byID[r.ID] = r
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var visits []models.StateRun
+	s.db.Select("id", "run_id", "node_id", "iteration", "status").Where("run_id IN ? AND status IN ?", ids, []models.NodeRunStatus{models.NodeRunStatusRunning, models.NodeRunStatusWaitingHuman}).Order("id desc").Find(&visits)
+	out := make(map[string]CurrentNode)
+	for _, v := range visits {
+		r := byID[v.RunID]
+		if _, ok := out[v.RunID]; ok {
+			continue
+		}
+		if flow := r.SessionFlow; flow != nil && (v.NodeID != flow.NodeID || (flow.VisitID != 0 && flow.VisitID != v.ID)) {
+			continue
+		}
+		n := CurrentNode{ID: v.NodeID, Name: workflowgraph.GraphNodeLabel(r.Graph, v.NodeID), Iteration: v.Iteration, Kind: CurrentKindAgent, Mode: models.NodeModeAuto, State: models.NodeStateRunning}
+		if node := r.Graph.FindNode(v.NodeID); node != nil && node.Caps.Clarify() {
+			n.Kind = CurrentKindClarify
+			n.Mode = models.NodeModeManual
+		}
+		if v.Status == models.NodeRunStatusWaitingHuman {
+			n.State = models.NodeStateWaitingHuman
+		}
+		out[v.RunID] = n
+	}
+	return out
 }

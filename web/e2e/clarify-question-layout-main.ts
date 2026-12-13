@@ -3,7 +3,8 @@ import { createApp, defineComponent, h, ref } from 'vue'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale, setLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
-import ClarifyChat from '../src/components/run/ClarifyChat.vue'
+import ClarifyQuestionDeck from '../src/components/run/ClarifyQuestionDeck.vue'
+import { useQuestionDeck } from '../src/lib/inbox/clarifyAnswers'
 import type { ClarifyTurn } from '../src/lib/shared/types'
 
 async function bootstrap() {
@@ -32,12 +33,11 @@ async function bootstrap() {
   const App = defineComponent({
     setup() {
       const submitted = ref('')
+      const deck = useQuestionDeck(ref(turns[0].questions!))
       return () => h('main', { class: 'app-shell-canvas flex h-screen min-w-0 flex-col' }, [
-        h(ClarifyChat, {
-          runId: 'run-question-layout', nodeId: 'clarify', iteration: 1,
-          turns, done: false, reviewMode: true,
-          onSend: (text: string) => { submitted.value = text },
-          sendRequest: async (text: string) => { submitted.value = text; return true },
+        h(ClarifyQuestionDeck, {
+          deck,
+          onSubmit: () => { submitted.value = deck.summary('') },
         }),
         h('output', { 'data-testid': 'question-layout-submission', class: 'sr-only' }, submitted.value),
       ])

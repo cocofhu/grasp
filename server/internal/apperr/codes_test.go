@@ -139,19 +139,9 @@ func TestErrorTextIsNotACode(t *testing.T) {
 // statusExceptions are codes returned with more than one HTTP status. Each
 // entry predates this test; give a new one a reason, or use one status.
 var statusExceptions = map[string]string{
-	"AgentNotFound":              "pre-existing: 400 and 404; review",
-	"AlreadyDone":                "pre-existing: 400 and in-band 200",
 	"EmbedTicketInvalid":         "pre-existing: 401 and 404; review",
-	"GateNotPending":             "pre-existing: 400 and 404; review",
 	"ModelCatalogUnavailable":    "pre-existing: 503 and in-band 200",
-	"NodeNotFound":               "pre-existing: 400 and 404; review",
 	"OpenCodeCatalogUnavailable": "pre-existing: 503 and in-band 200",
-	"PreviewSandboxGone":         "pre-existing: 404 and 410; review",
-	"ReviewBusy":                 "pre-existing: 409 and in-band 200",
-	"ReviewSessionUnavailable":   "pre-existing: 400 and 409; review",
-	"ReviewValidationFailed":     "pre-existing: 409 and in-band 200",
-	"RunEnded":                   "pre-existing: 400 and 409; review",
-	"ShareLinkInactive":          "pre-existing: 403 and 410; review",
 	"SharedAgentUnavailable":     "pre-existing: 404 and 500; review",
 	"WorkspaceUnavailable":       "pre-existing: 409 and 500; review",
 }
