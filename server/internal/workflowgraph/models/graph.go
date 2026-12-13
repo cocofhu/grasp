@@ -104,13 +104,15 @@ type Edge struct {
 	MaxAttempts  int      `json:"maxAttempts,omitempty"`
 }
 
+const failOutlet = "fail"
+
 // KindOrDefault preserves pre-session canvas graphs, which represented
 // rollback by the named fail outlet alone. Never reinterpret explicit kinds.
 func (e Edge) KindOrDefault() EdgeKind {
 	if e.Kind != "" {
 		return e.Kind
 	}
-	if e.SourceHandle == "fail" {
+	if e.SourceHandle == failOutlet {
 		return EdgeRollback
 	}
 	return EdgeSuccess
@@ -261,7 +263,7 @@ func (g Graph) Validate() error {
 const MaxNudgeRetries = 10
 
 // validateNodeLimits checks the run-limit knobs a node may carry: timeout
-// (node total minutes; 0 or absent = unlimited) and nudgeRetries (re-prompts
+// (Agent minutes per visit, 0 or absent uses the platform cap) and nudgeRetries (re-prompts
 // per kind, 0..MaxNudgeRetries; absent = default).
 func validateNodeLimits(n Node) error {
 	name := n.Label

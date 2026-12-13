@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 
 	"gorm.io/gorm"
@@ -76,7 +77,7 @@ func (s *SessionExecution) Edit(ctx context.Context, id string, apply func(*mode
 func saveSessionVisit(tx *gorm.DB, run *models.Run, visit *models.StateRun) error {
 	if strings.TrimSpace(visit.NodeID) == "" {
 		// Cancellation and other run-only edits may precede the first visit.
-		if visit.NodeID == "" && visit.ID == 0 && visit.RunID == "" && visit.Status == "" && visit.NodeType == "" {
+		if reflect.ValueOf(visit).Elem().IsZero() {
 			return nil
 		}
 		return errors.New("cannot persist a session visit without a node ID")
