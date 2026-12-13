@@ -29,6 +29,15 @@ describe('workflow transcript', () => {
     expect(groups(run, raw)).toEqual([{ id: 'chat', rows: raw }])
   })
 
+  it('does not borrow status from an unrelated visit when its execution has not arrived', () => {
+    const run = example()
+    run.nodeExecutions = { ask: [{ ...visit, visitId: 6, iteration: 1, status: 'failed', durationSec: 93 }] }
+    run.workflowSession!.transcript!.visitId++
+    const [pending] = groups(run, [user('question')])
+    expect(pending).toMatchObject({ label: 'Ask', failed: false, completed: false })
+    expect(pending?.detail).toBeUndefined()
+  })
+
   it('keeps a retry and failed Agent response accessible without rendering either control bubble', () => {
     const failed = { ...agent('confirm'), streaming: false, status: 'failed', error: 'Failed to save' }
     const rows = [user('question'), user('confirm'), failed, user('retry'), user('again'), agent('again')]
@@ -49,7 +58,7 @@ describe('workflow transcript', () => {
 
   it('uses visit status and keeps real user text even if it matches a control label', () => {
     const run = example()
-    run.nodeExecutions = { ask: [{ nodeId: 'ask', status: 'failed' }] } as Run['nodeExecutions']
+    run.nodeExecutions = { ask: [{ ...visit, iteration: 1, status: 'failed' }] } as Run['nodeExecutions']
     run.workflowSession!.transcript!.visitId++
     const turns = [user('question'), agent('question'), user('confirm'), agent('confirm')]
     const folded = groups(run, turns)

@@ -222,7 +222,8 @@ func (e *Engine) Reply(runID, nodeID, key, text string, images []models.PromptIm
 		return errServerHalting
 	}
 	text = strings.TrimSpace(text)
-	if text == "" && len(images) == 0 && len(refs) == 0 && len(annotations) == 0 {
+	hasInput := text != "" || len(images) != 0 || len(refs) != 0 || len(annotations) != 0
+	if !hasInput {
 		if !confirm {
 			return errEmptyReply
 		}
@@ -234,7 +235,7 @@ func (e *Engine) Reply(runID, nodeID, key, text string, images []models.PromptIm
 		return err
 	}
 	err = e.sessionDriver().Reply(ctx, runID, sessionexec.Reply{
-		NodeID: nodeID, ClientID: key, Confirm: confirm, Abort: abort,
+		NodeID: nodeID, ClientID: key, Confirm: confirm, Abort: abort, UserConfirmation: confirm && hasInput,
 		Input: models.CompositeText{Text: text, Images: images, References: refs}, Annotations: annotations,
 	})
 	if err == nil {

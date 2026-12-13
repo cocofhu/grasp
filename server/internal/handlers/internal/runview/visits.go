@@ -20,7 +20,7 @@ func Visits(states []models.StateRun, projectEvents func([]models.AcpEvent) []mo
 	var git gin.H
 	for _, s := range states {
 		nr := gin.H{
-			"nodeId": s.NodeID, "iteration": s.Iteration, "status": s.Status, "outputMd": s.OutputMd,
+			"nodeId": s.NodeID, "visitId": s.ID, "iteration": s.Iteration, "status": s.Status, "outputMd": s.OutputMd,
 			// Keep each execution's *_json conclusion snapshots. The product
 			// store has one live row per name and no iteration, so the panel
 			// can only show the right visit when this payload still carries

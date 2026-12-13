@@ -45,34 +45,42 @@ func transcript(run models.Run, scopes []models.WorkflowTurnScope) *Transcript {
 	for _, scope := range scopes {
 		if scope.RunID == run.ID {
 			view.Turns[scope.TurnID] = Turn{NodeID: scope.NodeID, VisitID: scope.StateRunID}
-			counts[scope.StateRunID]++
+			if _, known := flow.ControlTurns[scope.StateRunID]; !known && scope.StateRunID != flow.VisitID {
+				counts[scope.StateRunID]++
+			}
 		}
 	}
-	// Older visits retain only receipt ids. Match the stable idempotency keys,
-	// never translated message text, position in the chat or an Agent reply.
-	for visit, count := range counts {
-		view.markControl(run.ID, models.WorkflowInitialRequest(visit, models.RunSessionTurnAutomatic))
-		for i := range count {
-			view.markControl(run.ID, models.WorkflowReplyRequest(visit, models.WorkflowConfirmKey(i)))
-			view.markControl(run.ID, models.WorkflowFollowupRequest(visit, i))
+	for visit, ids := range flow.ControlTurns {
+		for _, id := range ids {
+			view.markControl(visit, id)
 		}
 	}
+	view.legacyControls(run.ID, counts)
 	// Prefer the exact kind while the outbox exists, including a turn whose
 	// submission has been dispatched but has not yet been acknowledged.
 	for _, turn := range flow.Turns {
-		id := turn.TurnID
-		if id == "" {
-			id = models.WorkflowDeliveryID(run.ID, turn.RequestID)
+		if turn.Failure == "" {
+			view.Turns[turn.DeliveryID(run.ID)] = Turn{NodeID: flow.NodeID, VisitID: flow.VisitID, Control: turn.IsControl()}
 		}
-		view.Turns[id] = Turn{NodeID: flow.NodeID, VisitID: flow.VisitID,
-			Control: turn.Kind == models.RunSessionTurnAutomatic || turn.Kind == models.RunSessionTurnConfirm}
 	}
 	return view
 }
 
-func (v *Transcript) markControl(runID, request string) {
-	id := models.WorkflowDeliveryID(runID, request)
-	if t, ok := v.Turns[id]; ok {
+// Only visits archived before source tracking need the old best-effort lookup.
+// A receipt has no copy of the original request key or input after settlement.
+func (v *Transcript) legacyControls(runID string, counts map[uint]int) {
+	for visit, count := range counts {
+		mark := func(request string) { v.markControl(visit, models.WorkflowDeliveryID(runID, request)) }
+		mark(models.WorkflowInitialRequest(visit, models.RunSessionTurnAutomatic))
+		for i := range count {
+			mark(models.WorkflowReplyRequest(visit, models.WorkflowConfirmKey(i)))
+			mark(models.WorkflowFollowupRequest(visit, i))
+		}
+	}
+}
+
+func (v *Transcript) markControl(visit uint, id string) {
+	if t, ok := v.Turns[id]; ok && t.VisitID == visit {
 		t.Control = true
 		v.Turns[id] = t
 	}

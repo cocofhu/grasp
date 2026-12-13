@@ -315,12 +315,18 @@ function setRow(id: string, element: unknown) {
   else rows.delete(id)
 }
 
-function navigate(id: string) {
-  const target = targetFor(id)
+async function navigate(id: string) {
   const scroller = props.scroller
-  if (!target || !scroller) return
-  // The host pauses its own follow state before the first scroll event can fire.
+  if (!scroller) return
+  // The host pauses follow and may expand the group containing this message.
   emit('navigate', id)
+  let target = targetFor(id)
+  if (!target) {
+    await nextTick()
+    if (scroller !== props.scroller) return
+    target = targetFor(id)
+    if (!target) return
+  }
   focusId.value = ''
   closeCard()
   const top = Math.max(0, scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16)

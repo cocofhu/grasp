@@ -509,6 +509,7 @@ export interface ChatMessageMetadata {
 }
 
 export interface NodeRun {
+  visitId?: number
 	files?: ArtifactAttachment[]
   nodeId: string
   // 该节点的第几次执行(1 起)。循环回边/门禁退回会让同一节点执行多次,
@@ -785,19 +786,8 @@ export interface RunCurrentNode {
   task?: string
 }
 
-export interface WorkflowTranscript {
-  agentReady?: boolean
-  nodeId: string
-  visitId: number
-  turns: Record<string, { nodeId: string; visitId: number; control?: boolean }>
-}
-
-export interface WorkflowRunSession {
-  transcript?: WorkflowTranscript
-  id?: string
-  canWrite: boolean
-  confirmNodeId?: string
-}
+export type WorkflowRunSession = components['schemas']['WorkflowRunSession']
+export type WorkflowTranscript = NonNullable<WorkflowRunSession['transcript']>
 
 export interface Run {
   id: string

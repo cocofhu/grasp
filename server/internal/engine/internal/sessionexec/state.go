@@ -57,7 +57,7 @@ func advance(run *models.Run, visit *models.StateRun, node *models.Node, outlet,
 	trace(run, models.TraceEntry{
 		NodeID: node.ID, Event: models.TraceEventTransition, Kind: edge.KindOrDefault(), To: edge.Target, Iteration: visit.Iteration,
 	}, now)
-	resetVisit(flow, edge.Target)
+	resetVisit(run, edge.Target)
 }
 
 func rollbackEdge(run *models.Run, node *models.Node, outlet, failure string, now time.Time) *models.Edge {
@@ -103,7 +103,20 @@ func targetEdge(graph models.Graph, nodeID string, kind models.EdgeKind, outlet 
 	return fallback
 }
 
-func resetVisit(flow *models.RunSessionFlow, nodeID string) {
+func resetVisit(run *models.Run, nodeID string) {
+	flow := run.SessionFlow
+	if len(flow.Turns) != 0 {
+		if flow.ControlTurns == nil {
+			flow.ControlTurns = make(map[uint][]string)
+		}
+		var controls []string
+		for _, turn := range flow.Turns {
+			if turn.IsControl() && turn.Failure == "" {
+				controls = append(controls, turn.DeliveryID(run.ID))
+			}
+		}
+		flow.ControlTurns[flow.VisitID] = controls
+	}
 	flow.VisitID, flow.NodeID = 0, nodeID
 	flow.AgentReady = false
 	flow.Turns, flow.Products = nil, nil

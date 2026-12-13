@@ -65,8 +65,23 @@ func (s *Service) CurrentNodes(runs []models.Run) map[string]CurrentNode {
 		}
 		if v.Status == models.NodeRunStatusWaitingHuman {
 			n.State = models.NodeStateWaitingHuman
+		} else if n.Kind == CurrentKindClarify && awaitingReply(r.SessionFlow) {
+			n.State = models.NodeStateBusy
 		}
 		out[v.RunID] = n
 	}
 	return out
+}
+
+// A queued input alone does not mean the Agent is generating a reply.
+func awaitingReply(flow *models.RunSessionFlow) bool {
+	if flow == nil || !flow.AgentReady {
+		return false
+	}
+	for _, turn := range flow.Turns {
+		if turn.TurnID != "" && !turn.Settled {
+			return true
+		}
+	}
+	return false
 }

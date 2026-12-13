@@ -104,10 +104,10 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
       nodes: [...run.nodes, { id: 'review', type: 'agent', label: 'Review', position: { x: 400, y: 0 }, config: {} }]
         .map((node, i) => chinese ? { ...node, label: ['需求澄清', '实现', '测试与评审'][i] } : node),
       nodeExecutions: {
-        clarify: [{ nodeId: 'clarify', durationSec: 47, status: current === ask ? 'running' : 'completed' }],
-        implement: [{ nodeId: 'implement', durationSec: 139, status: current === retry ? 'completed' : 'running' },
-          { nodeId: 'implement', status: 'running' }],
-        review: [{ nodeId: 'review', status: 'failed' }],
+        clarify: [{ ...ask, iteration: 1, durationSec: 47, status: current === ask ? 'running' : 'completed' }],
+        implement: [{ nodeId: 'implement', visitId: step.visitId, iteration: 1, durationSec: 139, status: current === retry ? 'completed' : 'running' },
+          { nodeId: 'implement', visitId: retry.visitId, iteration: 2, status: 'running' }],
+        review: [{ nodeId: 'review', visitId: review.visitId, iteration: 1, status: 'failed' }],
       },
       workflowSession: { ...run.workflowSession, transcript: { ...current, turns } },
     } })
@@ -186,6 +186,82 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
   await expect(visits.last()).toBeInViewport()
   expect(await history.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('workflow-folded-mobile.png'), animations: 'disabled' })
+})
+
+test('a retry without an earlier receipt and collapsed questions stay navigable after reload', async ({ page }, testInfo) => {
+  const state = await fixture(page, true)
+  const ask = { nodeId: 'clarify', visitId: 21 }
+  const retry = { nodeId: 'implement', visitId: 24 }
+  const again = { nodeId: 'clarify', visitId: 29 }
+  const run = state.run()
+  const turns = {
+    'workflow-question': ask,
+    'workflow-confirm': { ...ask, control: true },
+    'workflow-retry': { ...retry, control: true },
+    'workflow-typed': again,
+    'workflow-note': again,
+  }
+  const pair = (id: string, content: string, answer: string) => [
+    { id, role: 'user', content, sessionId, createdAt: now },
+    { id: 'reply:' + id, role: 'assistant', turnId: id, content: answer, sessionId, createdAt: now, status: 'ok' },
+  ]
+  const longAnswer = 'Details of the requested change. '.repeat(380)
+  const confirm = 'Confirm & continue'
+  const messages = [
+    ...pair('workflow-question', 'What is changing?', 'The import screen. ' + longAnswer),
+    ...pair('workflow-confirm', confirm, 'Starting implementation.'),
+    ...pair('workflow-retry', 'Run the current workflow step.', 'The second attempt succeeded.'),
+    ...pair('workflow-typed', confirm, 'I will check the plan. ' + longAnswer),
+    ...pair('workflow-note', 'Keep existing records', 'Existing rows are preserved.'),
+  ]
+  await page.route(url => url.pathname === sessionPath + '/messages', route => route.fulfill({ json: messages }))
+  await page.route(url => url.pathname === runPath, route => route.fulfill({ json: {
+    ...run, status: 'completed', currentNode: undefined,
+    nodeExecutions: {
+      clarify: [{ ...ask, iteration: 1, status: 'completed' }, { ...again, iteration: 2, status: 'completed' }],
+      implement: [
+        { ...retry, visitId: 23, iteration: 1, status: 'failed', durationSec: 5 },
+        { ...retry, iteration: 2, status: 'completed', durationSec: 47 },
+      ],
+    },
+    workflowSession: { id: sessionId, canWrite: true, transcript: { visitId: 30, nodeId: 'output', turns } },
+  } }))
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
+  const history = page.getByTestId('solo-transcript')
+  const visits = history.getByTestId('workflow-visit')
+  const ticks = page.getByTestId('chat-message-rail-mark')
+  const verifySummary = async () => {
+    await expect(visits.locator('.thought-summary-title')).toHaveText(['Clarify', 'Implement · Visit 2', 'Clarify · Visit 2'])
+    await expect(visits.nth(1).locator('.thought-summary-badge')).toHaveText('Took 47s')
+    await expect(history.locator('[data-chat-message-id]')).toHaveCount(0)
+    await expect(ticks).toHaveCount(3)
+  }
+  await verifySummary()
+  await visits.nth(1).click()
+  await expect(history).toContainText('The second attempt succeeded.')
+  await expect(history).not.toContainText('Run the current workflow step.')
+  await page.reload()
+  await verifySummary()
+  await ticks.first().hover()
+  await expect(page.getByTestId('chat-message-rail-detail')).toContainText('The import screen.')
+  const rows = page.getByTestId('chat-message-rail-row')
+  await expect(rows).toHaveText(['What is changing?', confirm, 'Keep existing records'])
+  await page.screenshot({ path: testInfo.outputPath('workflow-rail-preview.png') })
+  await rows.last().click()
+  await expect(visits.last()).toHaveAttribute('aria-expanded', 'true')
+  await expect(visits.first()).toHaveAttribute('aria-expanded', 'false')
+  const located = history.locator('.chat-message-located')
+  await expect(located).toContainText('Keep existing records')
+  await expect(located).toBeInViewport()
+  await expect(history.getByText(confirm, { exact: true })).toHaveCount(1)
+  await page.screenshot({ path: testInfo.outputPath('workflow-rail-located.png') })
+  await ticks.first().click()
+  await expect(located).toContainText('What is changing?')
+  await expect(located).toBeInViewport()
+  await expect(history.getByText(confirm, { exact: true })).toHaveCount(1)
+  await visits.first().click()
+  await visits.last().click()
+  await verifySummary()
 })
 
 async function expectOnlyPersonalSoloRow(page: Page) {

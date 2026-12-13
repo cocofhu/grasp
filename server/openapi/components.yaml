@@ -4826,6 +4826,31 @@ schemas:
       confirmNodeId:
         type: string
         description: Current node that the member may confirm and continue.
+      transcript:
+        type: object
+        description: Delivery ownership in the run detail. No message bodies or private instructions.
+        required: [nodeId, visitId, turns]
+        properties:
+          agentReady:
+            type: boolean
+          nodeId:
+            type: string
+          visitId:
+            type: integer
+          turns:
+            type: object
+            description: Indexed by the stable session delivery ID.
+            additionalProperties:
+              type: object
+              required: [nodeId, visitId]
+              properties:
+                nodeId:
+                  type: string
+                visitId:
+                  type: integer
+                control:
+                  type: boolean
+                  description: The engine generated the input. User-authored confirmations remain visible.
   RunBrowserSummary:
     type: object
     properties:
@@ -5269,6 +5294,9 @@ schemas:
   RunExecutionView:
     type: object
     properties:
+      visitId:
+        type: integer
+        description: Stable execution ID matching the visitId of the session's transcript turns.
       id:
         type: integer
       nodeId:
