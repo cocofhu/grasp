@@ -24,29 +24,10 @@ func TestWorkflowSessionDeletionAtomicAndScoped(t *testing.T) {
 			path := "/api/" + scope + "/" + id
 			box := attachWorkflowResident(t, hn, r)
 			verifyChanges := seedSessionChanges(t, hn, r.SessionID)
-			assertCount := func(model any, where, id string, want int64) {
-				t.Helper()
-				var n int64
-				if err := hn.db.Model(model).Where(where, id).Count(&n).Error; err != nil || n != want {
-					t.Fatalf("%T %s rows=%d want=%d err=%v", model, id, n, want, err)
-				}
-			}
 			verify := func(want int64) {
 				t.Helper()
 				verifyChanges(want)
-				assertCount(&models.Sandbox{}, "name = ? AND NOT cleanup_pending", box.Name, want)
-				if hn.fg.Has(box.Name) != (want == 1) {
-					t.Fatal("gateway release must follow the final commit")
-				}
-				assertCount(&models.Run{}, "id = ?", r.ID, want)
-				assertCount(&models.SoloSession{}, "run_id = ?", r.ID, want)
-				assertCount(&models.SoloMessage{}, "session_id = ?", r.SessionID, want)
-				assertCount(&models.WorkflowTurn{}, "run_id = ?", r.ID, want)
-				for _, sid := range []string{"personal", "other"} {
-					assertCount(&models.SoloSession{}, "id = ?", sid, 1)
-					assertCount(&models.SoloMessage{}, "session_id = ?", sid, 1)
-				}
-				assertCount(&models.WorkflowTurn{}, "run_id = ?", "unrelated", 1)
+				assertWorkflowRecords(t, hn, r, box, want)
 			}
 			inject := true
 			reached := false
@@ -181,4 +162,28 @@ func TestWorkflowDeletionRetriesResidentCleanupAfterRestart(t *testing.T) {
 			}
 		})
 	}
+}
+
+func assertWorkflowRecords(t *testing.T, hn *harness, r *models.Run, box *models.Sandbox, want int64) {
+	t.Helper()
+	assertCount := func(model any, where, id string, want int64) {
+		t.Helper()
+		var n int64
+		if err := hn.db.Model(model).Where(where, id).Count(&n).Error; err != nil || n != want {
+			t.Fatalf("%T %s rows=%d want=%d err=%v", model, id, n, want, err)
+		}
+	}
+	assertCount(&models.Sandbox{}, "name = ? AND NOT cleanup_pending", box.Name, want)
+	if hn.fg.Has(box.Name) != (want == 1) {
+		t.Fatal("gateway release must follow the final commit")
+	}
+	assertCount(&models.Run{}, "id = ?", r.ID, want)
+	assertCount(&models.SoloSession{}, "run_id = ?", r.ID, want)
+	assertCount(&models.SoloMessage{}, "session_id = ?", r.SessionID, want)
+	assertCount(&models.WorkflowTurn{}, "run_id = ?", r.ID, want)
+	for _, sid := range []string{"personal", "other"} {
+		assertCount(&models.SoloSession{}, "id = ?", sid, 1)
+		assertCount(&models.SoloMessage{}, "session_id = ?", sid, 1)
+	}
+	assertCount(&models.WorkflowTurn{}, "run_id = ?", "unrelated", 1)
 }
