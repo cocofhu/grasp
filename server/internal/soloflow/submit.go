@@ -27,6 +27,20 @@ type Submitter struct {
 	Enqueue           func(string, *Turn) (int, error)
 }
 
+// CheckSessionStatus rejects inactive sessions before agent selection or submission.
+func CheckSessionStatus(status models.SoloStatus) error {
+	if status == models.SoloStatusClosed {
+		return apperr.New(http.StatusConflict, apperr.SessionClosed, "session is closed; restart it first", nil)
+	}
+	if status == models.SoloStatusError {
+		return apperr.New(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session", nil)
+	}
+	if status == models.SoloStatusStopped || status == models.SoloStatusStopping {
+		return apperr.New(http.StatusConflict, apperr.SessionStopped, "session is stopped; resume it first", nil)
+	}
+	return nil
+}
+
 // Send checks the current owned session and returns the pending count at admission.
 func (s Submitter) Send(target SubmitTarget, turn *Turn, inputs []refapi.ReferenceInput) (int, error) {
 	if s.LockResident != nil && target.SandboxID != 0 {
@@ -40,14 +54,8 @@ func (s Submitter) Send(target SubmitTarget, turn *Turn, inputs []refapi.Referen
 			return 0, err
 		}
 	}
-	if target.Status == models.SoloStatusClosed {
-		return 0, apperr.New(http.StatusConflict, apperr.SessionClosed, "session is closed; restart it first", nil)
-	}
-	if target.Status == models.SoloStatusError {
-		return 0, apperr.New(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session", nil)
-	}
-	if target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusStopping {
-		return 0, apperr.New(http.StatusConflict, apperr.SessionStopped, "session is stopped; resume it first", nil)
+	if err := CheckSessionStatus(target.Status); err != nil {
+		return 0, err
 	}
 	turn.Text = strings.TrimSpace(turn.Text)
 	turn.Annotations = models.NormalizePreviewPicks(turn.Annotations, 8)

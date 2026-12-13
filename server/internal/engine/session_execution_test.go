@@ -30,6 +30,7 @@ type sessionExecutionFixture struct {
 	validate   func(string, api.Turn) error
 	openError  error
 	loseAck    bool
+	reopens    int
 	closed     int
 	cancelled  []bool
 }
@@ -120,7 +121,12 @@ func (*sessionExecutionFixture) Events(context.Context, int) (<-chan api.Event, 
 }
 
 func (*sessionExecutionFixture) Cancel(context.Context) error { return nil }
-func (*sessionExecutionFixture) Reopen(context.Context) error { return nil }
+func (f *sessionExecutionFixture) Reopen(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reopens++
+	return nil
+}
 
 func (f *sessionExecutionFixture) Close(context.Context) error {
 	f.mu.Lock()

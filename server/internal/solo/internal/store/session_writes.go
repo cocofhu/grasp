@@ -32,13 +32,21 @@ func (s *Records) UpdateKeepAlive(id string, on bool) error {
 
 // DeleteWorkflowSessions only follows the durable run association. Personal
 // sessions have no RunID, even when they share the workflow owner's account.
-func (s *Records) DeleteWorkflowSessions(ctx context.Context, runIDs []string) error {
+func (s *Records) DeleteWorkflowSessions(ctx context.Context, runIDs []string, deleteChanges func(context.Context, *gorm.DB, string) error) error {
 	db := s.db.For(ctx)
-	ids := db.Model(&models.SoloSession{}).Select("id").Where("run_id IN ?", runIDs)
-	if err := db.Where("session_id IN (?)", ids).Delete(&models.SoloMessage{}).Error; err != nil {
+	var ids []string
+	if err := db.Model(&models.SoloSession{}).Where("run_id IN ?", runIDs).Order("id").Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
 		return err
 	}
-	return db.Where("run_id IN ?", runIDs).Delete(&models.SoloSession{}).Error
+	for _, id := range ids {
+		if err := deleteChanges(ctx, db, id); err != nil {
+			return err
+		}
+	}
+	if err := db.Where("session_id IN ?", ids).Delete(&models.SoloMessage{}).Error; err != nil {
+		return err
+	}
+	return db.Where("id IN ?", ids).Delete(&models.SoloSession{}).Error
 }
 
 // DeleteSessionRows deletes the transcript and session in the original order,

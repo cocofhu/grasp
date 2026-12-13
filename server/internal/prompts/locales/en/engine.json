@@ -3,6 +3,7 @@
   "session_agent_failed": "The Agent reported that the step failed.",
   "session_step": "Run the current workflow step.",
   "session_invalid_input": "This message could not be sent. Check the command and its attachments, then send it again.",
+  "session_unavailable": "The workflow session is unavailable. Retry this step to reopen the session.",
   "session_auto": "Complete this workflow step in the current workspace. Write the required products, then call node_complete with the result and a handoff for the next step.",
   "session_cleanup": "The previous session is still closing. Try again once it has closed.",
   "session_confirm": "The user chose Confirm & continue. Finish this step using the conversation and the existing products. Write any missing required products, then call node_complete in this turn. Do not ask further questions.",

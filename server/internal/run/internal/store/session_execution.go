@@ -54,15 +54,20 @@ func (s *SessionExecution) Edit(ctx context.Context, id string, apply func(*mode
 		if err != nil {
 			return err
 		}
+		hadOpening := run.FirstMessage != nil
 		if changed, err = apply(&run, &visit); err != nil || !changed {
 			return err
 		}
 		if err := saveSessionVisit(tx, &run, &visit); err != nil {
 			return err
 		}
-		return tx.Model(&models.Run{ID: id}).
-			Select("SessionID", "SessionFlow", "Trace", "Status", "Progress", "DurationSec", "LastActivityAt", "FirstMessageDeliveredAt", "Attempt").
-			Updates(&run).Error
+		fields := []string{"SessionID", "SessionFlow", "Trace", "Status", "Progress", "DurationSec", "LastActivityAt", "FirstMessageDeliveredAt", "Attempt"}
+		// Discard a rejected opening atomically with its failure. Other edits
+		// must not rewrite the frozen message and its attachments.
+		if hadOpening && run.FirstMessage == nil {
+			fields = append(fields, "FirstMessage")
+		}
+		return tx.Model(&models.Run{ID: id}).Select(fields).Updates(&run).Error
 	})
 	return run, changed && err == nil, err
 }
