@@ -46,25 +46,37 @@ func (e Engine) rejectInput(ctx context.Context, run models.Run, visit models.St
 			if turn.Kind == models.RunSessionTurnOpening {
 				r.FirstMessage = nil
 			}
-			transferInstruction(flow.Turns, node, queued)
+			if queued.Kind != models.RunSessionTurnConfirm {
+				turn.Instruction, turn.InstructionImages = queued.Instruction, queued.InstructionImages
+				passUndeliveredInstruction(flow.Turns, node)
+			}
 		}
 		return true, nil
 	})
 }
 
-func transferInstruction(turns []models.RunSessionTurn, node *models.Node, rejected models.RunSessionTurn) {
-	if rejected.Instruction == "" || rejected.Kind == models.RunSessionTurnConfirm {
-		return
-	}
+func hasInstruction(turn models.RunSessionTurn) bool {
+	return turn.Instruction != "" || len(turn.InstructionImages) > 0
+}
+
+// A settled dialogue turn keeps its private task only when the provider
+// confirms non-delivery. Move it once, without copying visible user content.
+func passUndeliveredInstruction(turns []models.RunSessionTurn, node *models.Node) {
+	var source *models.RunSessionTurn
 	for i := range turns {
-		next := &turns[i]
-		if next.Settled || next.TurnID != "" {
+		turn := &turns[i]
+		if turn.Settled && hasInstruction(*turn) {
+			source = turn
 			continue
 		}
-		next.Instruction, next.InstructionImages = rejected.Instruction, rejected.InstructionImages
-		if next.Kind == models.RunSessionTurnConfirm {
-			next.Instruction = confirmInstruction(node, next.Instruction)
+		if source == nil || turn.Settled || turn.TurnID != "" {
+			continue
 		}
+		turn.Instruction, turn.InstructionImages = source.Instruction, source.InstructionImages
+		if turn.Kind == models.RunSessionTurnConfirm {
+			turn.Instruction = confirmInstruction(node, turn.Instruction)
+		}
+		clearInput(source)
 		return
 	}
 }

@@ -258,6 +258,26 @@ class Run:
             raise AssertionError(f'Solo language is {st.get("agentLanguage")}, expected {self.lang}')
         check_language(self.lang, 'Solo reply', [reply.get('content', '')])
 
+    def clarify_dialogue(self, run):
+        session = run.get('workflowSession') or {}
+        sid = session.get('id')
+        turns = (session.get('transcript') or {}).get('turns')
+        if not sid or turns is None:
+            raise AssertionError('missing workflow session or turn attribution')
+        rows = []
+        for msg in self.req(f'/api/solo/sessions/{sid}/messages') or []:
+            role = msg.get('role')
+            if role not in ('user', 'assistant'):
+                continue
+            turn = msg.get('id') if role == 'user' else msg.get('turnId')
+            scope = turns.get(turn) or {}
+            if scope.get('nodeId') != 'clarify' or (role == 'user' and scope.get('control')):
+                continue
+            if role == 'assistant' and (msg.get('status') != 'ok' or msg.get('error')):
+                raise AssertionError(f'clarify reply ended with {msg.get("status")}: {msg.get("error")}')
+            rows.append({'role': 'agent' if role == 'assistant' else role, 'text': msg.get('content') or ''})
+        return rows
+
     def workflow(self):
         run = self.req(f'/api/workflows/{self.workflow_id}/runs', {'inputs': {'feature': self.copy['feature']}, 'trigger': 'manual'})
         rid = run['id']
@@ -275,14 +295,14 @@ class Run:
                 seen = nodes
             if status in ('completed', 'failed', 'cancelled'):
                 break
-            if not passed and (r.get('nodeRuns') or {}).get('clarify', {}).get('status') == 'waiting_human':
-                d = self.req(f'/api/runs/{rid}/nodes/clarify/dialogue')
-                finished = [row for row in d.get('rows') or [] if row.get('role') == 'agent' and row.get('phase') == 'sealed']
-                if not d.get('busy') and not d.get('rows') and answered == 0:
+            if not passed and status == 'waiting_human' and nodes.get('clarify') == 'waiting_human':
+                rows = self.clarify_dialogue(r)
+                finished = [row for row in rows if row['role'] == 'agent']
+                if not rows and answered == 0:
                     self.req(f'/api/runs/{rid}/nodes/clarify/reply', {'text': self.copy['feature']})
                     answered = 1
                     self.log('sent the opening message')
-                elif not d.get('busy') and len(finished) > agent_turns:
+                elif len(finished) > agent_turns:
                     agent_turns = len(finished)
                     names = {a.get('name') for a in self.req(f'/api/runs/{rid}/artifacts') or []}
                     schemas = {str(n).removesuffix('.json') for n in names}
@@ -308,8 +328,7 @@ class Run:
                                                 'mcp': [c.get('tool') for c in nr.get('mcpCalls') or []]}
         if r.get('status') != 'completed':
             raise AssertionError(f'workflow ended with {r.get("status")}: {self.report["run"]["error"]}')
-        d = self.req(f'/api/runs/{rid}/nodes/clarify/dialogue')
-        rows = [{'role': row.get('role'), 'text': row.get('text') or ''} for row in d.get('rows') or []]
+        rows = self.clarify_dialogue(r)
         self.report['clarifyDialogue'] = [dict(row, han=han_share(row['text'])) for row in rows]
         arts = self.report['artifacts'] = []
         for a in self.req(f'/api/runs/{rid}/artifacts') or []:

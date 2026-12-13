@@ -11,9 +11,26 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// restoreWorkflowQueuesLocked restores only the receipts the previous process
-// left behind. A claimed input reattaches to its operation or settles from the
-// saved transcript. A queued input can wake a resident through the normal worker.
+// DeferWorkflowSettlement keeps this process's unfinished receipts eligible
+// for recovery after a bounded write retry. The database owns the queue.
+func (r *Runtime[C]) DeferWorkflowSettlement(id string) {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	r.deferredRestores[id] = true
+}
+
+// RetryWorkflowSettlement allows a normal receipt poll to drive recovery.
+// Startup recovery still waits for resident hooks to be ready.
+func (r *Runtime[C]) RetryWorkflowSettlement(id string) {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	if r.restoreEnabled && r.deferredRestores[id] {
+		r.restoreWorkflowQueuesLocked(map[string]bool{id: true})
+	}
+}
+
+// restoreWorkflowQueuesLocked recovers interrupted deliveries from a prior
+// process and locally deferred settlements without replaying saved replies.
 func (r *Runtime[C]) restoreWorkflowQueuesLocked(only map[string]bool) {
 	if r.ports.Workflow == nil {
 		return
@@ -34,6 +51,11 @@ func (r *Runtime[C]) restoreWorkflowQueuesLocked(only map[string]bool) {
 	}
 	r.workflowScanFailed = false
 	for id, turns := range sessions {
+		// Let the original worker relinquish all of its buffered copies
+		// before restoring the durable tail once, in persisted order.
+		if chat := r.Lookup(id); chat != nil && !r.ports.QueueOf(chat).Ready() {
+			continue
+		}
 		if err := r.restoreWorkflowQueue(id, turns); err != nil {
 			log.Error().Err(err).Str("session", id).Msg("restore workflow queue")
 		}

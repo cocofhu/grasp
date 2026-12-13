@@ -63,7 +63,7 @@ func (s *SessionExecution) Edit(ctx context.Context, id string, apply func(*mode
 		if err := saveSessionVisit(tx, &run, &visit); err != nil {
 			return err
 		}
-		fields := []string{"SessionID", "SessionFlow", "Trace", "Status", "Progress", "DurationSec", "LastActivityAt", "FirstMessageDeliveredAt", "Attempt"}
+		fields := []string{"SessionID", "SessionFlow", "Branch", "Trace", "Status", "Progress", "DurationSec", "LastActivityAt", "FirstMessageDeliveredAt", "Attempt"}
 		// Discard a rejected opening atomically with its failure. Other edits
 		// must not rewrite the frozen message and its attachments.
 		if hadOpening && run.FirstMessage == nil {

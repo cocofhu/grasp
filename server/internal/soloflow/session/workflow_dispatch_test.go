@@ -146,6 +146,52 @@ func TestWorkflowRechecksCommittedReceipt(t *testing.T) {
 	}
 }
 
+func TestWorkflowSettlementPreservesSavedReply(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures int32
+	}{{"transient", 1}, {"deferred", 3}} {
+		t.Run(tc.name, func(t *testing.T) {
+			acp, port := fakeACPServer(t)
+			defer acp.Close()
+			svc, _, _, db := newSoloFixture(t, port, 4)
+			agent := newGateChat(false)
+			svc.SetChatterForTest(agent)
+			row := openReadyWorkflow(t, svc, "failed-settlement")
+			var injected atomic.Int32
+			if err := db.Callback().Update().Before("gorm:update").Register("reject-settlement", func(tx *gorm.DB) {
+				update, ok := tx.Statement.Dest.(models.WorkflowTurn)
+				if ok && update.Status == models.WorkflowTurnSucceeded && injected.Load() < tc.failures {
+					injected.Add(1)
+					_ = tx.AddError(errors.New("settlement unavailable"))
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			first := submitWorkflowTestTurn(t, svc, row.ID, workflowMessage(row, "first"))
+			second := submitWorkflowTestTurn(t, svc, row.ID, workflowMessage(row, "second"))
+			waitFor(t, "worker is idle after settlement error", func() bool { return injected.Load() == tc.failures && svc.findQueue(row.ID).Ready() })
+			if tc.failures == 3 {
+				if !svc.runtime.Deferred(row.ID) {
+					t.Fatal("unsettled receipt was not scheduled for recovery")
+				}
+				next, err := svc.workflowTurns.Find(t.Context(), row.ID, second)
+				if err != nil || next.Status != models.WorkflowTurnQueued {
+					t.Fatalf("lost queued input: %+v, %v", next, err)
+				}
+				svc.RestoreQueuedTurns()
+				svc.RestoreQueuedTurns()
+			}
+			saved := waitForWorkflowStatus(t, svc, row.ID, first, models.WorkflowTurnSucceeded)
+			waitForWorkflowStatus(t, svc, row.ID, second, models.WorkflowTurnSucceeded)
+			reply, err := svc.WorkflowReply(t.Context(), row.ID, first)
+			if err != nil || reply == nil || saved.ActiveSession != nil || saved.Result == nil || saved.Result.Text != reply.Content || !slices.Equal(agent.snapshot(), []string{"first", "second"}) {
+				t.Fatalf("reply=%+v result=%+v calls=%v err=%v", reply, saved.Result, agent.snapshot(), err)
+			}
+		})
+	}
+}
+
 type dispatchResident struct {
 	SoloResidents
 	prepare func() error

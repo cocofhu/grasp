@@ -51,7 +51,13 @@ func (e Engine) pollTurns(ctx context.Context, run models.Run, visit models.Stat
 		if err != nil {
 			return false, err
 		}
+		// Keep the next reply in the durable outbox until the initial
+		// private task can no longer need transferring to it.
+		initial := (turn.Kind == models.RunSessionTurnOpening || turn.Kind == models.RunSessionTurnReply) && hasInstruction(turn)
 		if receipt == nil {
+			if initial {
+				return true, nil
+			}
 			continue
 		}
 		want := api.TurnScope{RunID: run.ID, StateRunID: visit.ID, NodeID: visit.NodeID, TurnID: turn.TurnID}
@@ -64,6 +70,8 @@ func (e Engine) pollTurns(ctx context.Context, run models.Run, visit models.Stat
 		}
 		if status == models.WorkflowTurnRunning {
 			started = receipt.StartedAt
+		} else if initial {
+			return true, nil
 		}
 	}
 	if turnElapsed(started, polledAt) >= e.remaining(run.SessionFlow, node) {

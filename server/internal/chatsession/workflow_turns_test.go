@@ -1,8 +1,12 @@
 package chatsession
 
 import (
+	"gorm.io/gorm"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -203,6 +207,52 @@ func TestWorkflowTurnAbandonmentRespectsReservation(t *testing.T) {
 	}
 	if started, err := store.Start(ctx, "session", "next"); err != nil || !started {
 		t.Fatalf("worker not released: %v %v", started, err)
+	}
+}
+
+func TestWorkflowStopBeforeSettlementCommit(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "active", 1)
+	if ok, err := store.Start(ctx, "session", "active"); !ok || err != nil {
+		t.Fatal(err)
+	}
+	paused, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	var first atomic.Bool
+	if err := store.db.For(ctx).Callback().Update().Before("gorm:begin_transaction").Register("pause-terminal-write", func(tx *gorm.DB) {
+		update, ok := tx.Statement.Dest.(models.WorkflowTurn)
+		if ok && update.Status == models.WorkflowTurnFailed && first.CompareAndSwap(false, true) {
+			close(paused)
+			<-release
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- store.Settle(ctx, "session", "active", models.WorkflowTurnFailed, models.WorkflowTurnResult{Error: "interrupted"})
+	}()
+	select {
+	case <-paused:
+	case <-time.After(4 * time.Second):
+		t.Fatal("settlement never reached update")
+	}
+	if err := store.RequestStop(ctx, "session", "active"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.Find(ctx, "session", "active")
+	if err != nil || before.Result == nil || !before.Result.UserStopped {
+		t.Fatalf("stop was not persisted: %+v, %v", before, err)
+	}
+	unblock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.Find(ctx, "session", "active")
+	if err != nil || after.Status != models.WorkflowTurnFailed || after.Result == nil || !after.Result.UserStopped || after.Result.Error != "interrupted" || !after.Result.StartedAt.Equal(before.UpdatedAt) {
+		t.Fatalf("lost concurrent stop: %+v, %v", after, err)
 	}
 }
 

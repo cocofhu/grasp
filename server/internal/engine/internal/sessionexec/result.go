@@ -52,8 +52,13 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 			return false, nil
 		}
 		finished := *command
-		clearInput(command)
 		command.Settled = true
+		if receipt.NotDispatched && (command.Kind == models.RunSessionTurnOpening || command.Kind == models.RunSessionTurnReply) {
+			command.Input, command.Annotations = nil, nil
+			passUndeliveredInstruction(r.SessionFlow.Turns, node)
+		} else {
+			clearInput(command)
+		}
 		r.SessionFlow.AgentElapsed += elapsed
 		r.SessionFlow.Products = judged.products
 		saveReply(v, receipt.Reply)
@@ -97,6 +102,7 @@ func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, se
 			j.failure = prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowAgentFailed, nil)
 		}
 		j.verdict = true
+		return j, nil
 	}
 	for _, product := range e.Products(run, node) {
 		if err := j.checkProduct(ctx, session, product); err != nil {
@@ -163,6 +169,7 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 			j.outputs[key] = result.Reply.Text
 		}
 		visit.Outputs = j.outputs
+		recordWorkingBranch(run, j.outputs["branches"])
 		visit.Error = ""
 		flow.Handoff = j.handoff
 		advance(run, visit, node, passOutlet, "", false)
@@ -194,6 +201,28 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 		return
 	}
 	advance(run, visit, node, failOutlet, failure, false)
+}
+
+// Run.Branch summarizes a single repository. Keep per-repository outputs
+// on the visit if the run has more than one repository.
+func recordWorkingBranch(run *models.Run, raw any) {
+	if len(run.Repos) != 1 {
+		return
+	}
+	if encoded, ok := raw.(string); ok {
+		if json.Unmarshal([]byte(encoded), &raw) != nil {
+			return
+		}
+	}
+	branches, _ := raw.(map[string]any)
+	repo := run.Repos[0]
+	for _, name := range []string{repo.RepoDirName, repo.Name, repo.ProjectID} {
+		branch, _ := branches[name].(string)
+		if name != "" && strings.TrimSpace(branch) != "" {
+			run.Branch = strings.TrimSpace(branch)
+			return
+		}
+	}
 }
 
 func appendRetry(flow *models.RunSessionFlow, node *models.Node, turn models.RunSessionTurn, result *api.TurnResult) {

@@ -29,6 +29,11 @@ func (s *SoloService) canRecoverWorkflowTurn(ctx context.Context, turn chatsessi
 
 func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupted bool, err error) {
 	s := c.svc
+	if s.runtime.Deferred(c.id) {
+		// A previous reply still owns the worker. Leave this queued
+		// receipt for restoration instead of competing for its slot.
+		return false, nil
+	}
 	language := s.SessionLanguage(c.id)
 	status := models.WorkflowTurnFailed
 	var result models.WorkflowTurnResult
@@ -46,6 +51,7 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 			result.Error = prompts.Text(language, prompts.StatusTurnPanicked, nil)
 		}
 		if saveErr := s.workflowTurns.Settle(context.WithoutCancel(ctx), c.id, q.ID, status, result); saveErr != nil {
+			s.runtime.DeferWorkflowSettlement(c.id)
 			log.Error().Err(saveErr).Str("turn", q.ID).Msg("persist workflow turn result")
 			if err == nil {
 				err = saveErr
@@ -149,6 +155,9 @@ func (c *soloChat) retryWorkflowWrite(ctx context.Context, scope models.Workflow
 	}
 	message := prompts.Text(c.svc.SessionLanguage(c.id), prompts.SessionFlowUnavailable, nil)
 	err := c.svc.workflowTurns.FailUndispatched(context.WithoutCancel(ctx), c.id, scope, message, allowed...)
+	if err != nil {
+		c.svc.runtime.DeferWorkflowSettlement(c.id)
+	}
 	return false, errors.Join(cause, err)
 }
 

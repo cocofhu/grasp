@@ -29,7 +29,7 @@ func TestWorkflowSessionResultQueriesExactArtifactVersions(t *testing.T) {
 	}
 	arts := artifact.NewLegacyService(db)
 	turns := chatsession.NewWorkflowTurns(db)
-	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, sessions: solo.NewRecords(db)}
+	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
 	host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}
 	writer.host = host.Host
 	host.AddScopeSource(func(id string) (string, bool, bool) { return "review-token", id == runID, id == runID })
@@ -95,7 +95,7 @@ func TestWorkflowCompletionToolFollowsThePersistedConfirmPermission(t *testing.T
 	artifacts := artifact.NewLegacyService(db)
 	receipts := chatsession.NewWorkflowTurns(db)
 	rows := solo.NewRecords(db)
-	writer := &workflowArtifactWriter{Service: artifact.APIOf(artifacts), active: receipts.ActiveScope, sessions: rows}
+	writer := &workflowArtifactWriter{Service: artifact.APIOf(artifacts), active: receipts.ActiveScope, expect: receipts.ExpectCompletion, sessions: rows}
 	host := mcp.NewHost(mcp.NewArtifactStore(writer))
 	writer.host = host
 	host.AddScopeSource(func(id string) (string, bool, bool) { return "review-token", id == runID, id == runID })
@@ -148,6 +148,75 @@ func finishReviewThroughMCP(t *testing.T, host *mcp.Host, writer *workflowArtifa
 	}
 	if err := json.Unmarshal(payload, &response); status != 200 || err != nil || len(response.Error) != 0 || response.Result.IsError {
 		t.Fatalf("node_complete: status=%d payload=%s err=%v", status, payload, err)
+	}
+}
+
+func TestWorkflowRejectsUnpersistedCompletion(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		previous, retry bool
+	}{{"first", false, false}, {"correction", true, false}, {"replacement", true, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := persistenceDB(t)
+			if err := db.AutoMigrate(&models.WorkflowTurn{}); err != nil {
+				t.Fatal(err)
+			}
+			ctx := t.Context()
+			runID := "workflow-correct"
+			if err := db.Create(&models.SoloSession{ID: "sess", RunID: &runID, UserID: "alice"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			turns := chatsession.NewWorkflowTurns(db)
+			arts := artifact.NewLegacyService(db)
+			writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
+			host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}
+			writer.host = host.Host
+			host.AddScopeSource(func(id string) (string, bool, bool) { return "review-token", id == runID, id == runID })
+			startReviewReceipt(t, turns, chatsession.WorkflowReceipt{ID: "review-turn", SessionID: "sess", RunID: runID, StateRunID: 1, NodeID: "review"})
+			host.BeginWorkflowTurn(runID, "review", nil, "", true)
+			action := "INSERT"
+			if tc.previous {
+				finishReviewThroughMCP(t, host.Host, writer, runID)
+				action = "UPDATE"
+			}
+			if err := db.Exec("CREATE TRIGGER reject_completion BEFORE " + action + " ON artifacts WHEN NEW.name = 'node_complete.json' BEGIN SELECT RAISE(ABORT, 'write rejected'); END").Error; err != nil {
+				t.Fatal(err)
+			}
+			callFailedCompletion(t, host.Host, runID, true)
+			if _, ok := host.PeekOutcome(runID, "review"); ok {
+				t.Fatal("failed write left an in-memory completion")
+			}
+			if tc.retry {
+				if err := db.Exec("DROP TRIGGER reject_completion").Error; err != nil {
+					t.Fatal(err)
+				}
+				callFailedCompletion(t, host.Host, runID, false)
+			}
+			if err := turns.Settle(ctx, "sess", "review-turn", models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
+				t.Fatal(err)
+			}
+			port := workflowSessions{solo: solosession.NewSoloService(db, nil, nil, nil), artifacts: arts}
+			session, err := port.Get(ctx, "sess")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := session.Result(ctx, "review-turn")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.retry && len(got.Completion) != 0 || tc.retry && !strings.Contains(string(got.Completion), "offline") {
+				t.Fatalf("wrong durable completion: %s", got.Completion)
+			}
+		})
+	}
+}
+
+func callFailedCompletion(t *testing.T, host *mcp.Host, runID string, wantError bool) {
+	t.Helper()
+	status, payload := host.ServeRPC(runID, "review-token", []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"failed","error":"review machine offline"}}}`))
+	var response struct{ Result struct{ IsError bool } }
+	if status != 200 || json.Unmarshal(payload, &response) != nil || response.Result.IsError != wantError {
+		t.Fatalf("response=%s status=%d wantError=%t", payload, status, wantError)
 	}
 }
 

@@ -227,7 +227,9 @@ func (e Engine) acknowledge(ctx context.Context, run models.Run, visit models.St
 		if turn.Kind == models.RunSessionTurnAutomatic || turn.Kind == models.RunSessionTurnConfirm {
 			*turn = queued
 		} else {
-			clearInput(turn)
+			// Never replay the user's opening message. Its task context is
+			// still needed if preparation fails before the Agent is called.
+			turn.Input, turn.Annotations = nil, nil
 		}
 		turn.TurnID = id
 		if turn.Kind == models.RunSessionTurnOpening {

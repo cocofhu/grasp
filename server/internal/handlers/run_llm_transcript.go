@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"net/http"
-	"sort"
 
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 )
@@ -41,18 +41,16 @@ func previewPromptEvents(events []models.AcpEvent) []models.AcpEvent {
 // streaming, for the run detail "LLM 过程" view.
 func (h *Handlers) RunLlmTranscript(c *gin.Context) {
 	runID := c.Param("id")
-	if _, ok := h.Runs.Get(runID); !ok {
+	run, ok := h.Runs.Get(runID)
+	if !ok {
 		writeError(c, errRunNotFound)
 		return
 	}
 	states := h.Runs.States(runID)
-	sort.SliceStable(states, func(i, j int) bool {
-		a, b := states[i].StartedAt, states[j].StartedAt
-		if a == nil || b == nil || a.Equal(*b) {
-			return states[i].ID < states[j].ID
-		}
-		return a.Before(*b)
-	})
+	if err := workflowchat.LLMEvents(c.Request.Context(), run, states, h.WorkflowTranscript, h.Solo); err != nil {
+		writeError(c, err)
+		return
+	}
 	execs := make([]gin.H, 0, len(states))
 	for _, s := range states {
 		events := s.Events
