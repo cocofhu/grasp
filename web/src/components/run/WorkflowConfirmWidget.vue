@@ -14,9 +14,13 @@ import { workflowSessionRun } from './workflowSessionContext'
 const run = inject(workflowSessionRun, undefined)
 const composer = inject(emptyComposerAction, undefined)
 const { t } = useI18n()
+// An accepted POST is not a transition. Require another server snapshot
+// before offering the action again, even if the same node is waiting.
+const awaitingSnapshot = ref(false)
+watch(() => run?.value.workflowSession, () => { awaitingSnapshot.value = false })
 const confirmNode = computed(() => {
   const current = run?.value
-  if (!composer?.ready.value || current?.status !== 'waiting_human' || !current.workflowSession?.canWrite) return
+  if (awaitingSnapshot.value || !composer?.ready.value || current?.status !== 'waiting_human' || !current.workflowSession?.canWrite) return
   return current.workflowSession.confirmNodeId
 })
 const open = ref(false)
@@ -52,10 +56,14 @@ if (composer && run) {
 }
 
 watch(confirmNode, () => {
-  if (busy.value) return
-  open.value = false
-  accepted.value = false
+  if (!busy.value && !accepted.value) open.value = false
 })
+
+function afterLeave() {
+  clearTimeout(timer)
+  visible.value = accepted.value = false
+}
+
 onBeforeUnmount(() => clearTimeout(timer))
 
 async function confirm() {
@@ -69,6 +77,7 @@ async function confirm() {
     await api.confirmWorkflowNode(runId, node)
     notifyRecentActivity()
     accepted.value = true
+    awaitingSnapshot.value = true
     timer = setTimeout(dismiss, 880)
   } catch (e) {
     clearSidebarHandoff(runId)
@@ -89,7 +98,7 @@ async function confirm() {
     close-on-esc
     :dim-content="accepted"
     @close="dismiss"
-    @after-leave="visible = false"
+    @after-leave="afterLeave"
   >
     <p data-testid="confirm-flow-dialog-body">{{ t('pages.clarify.confirmFlowDialogBody') }}</p>
     <p v-if="error" class="mt-3 text-err" role="alert">{{ error }}</p>

@@ -360,6 +360,9 @@ async function readRunData(generation: number, signal: AbortSignal): Promise<tru
     const r = await api.getRun(id, { signal })
     if (!isCurrent()) return true
     if (run.value.id === r.id && runSnapshotUnchanged(run.value, r)) {
+      // A confirmation may have completed and returned to the same node
+      // between polls. Forward the fresh permission without rebuilding the canvas.
+      if (r.workflowSession?.confirmNodeId) run.value.workflowSession = r.workflowSession
       await loadUnknownModelDisplayName()
       return true
     }

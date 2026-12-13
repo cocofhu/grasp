@@ -918,6 +918,9 @@
           "alreadyAdded": "Added",
           "duplicateHint": "Each source can only be added once",
           "customSource": "Custom source",
+          "copyExpression": "Copy source expression",
+          "copied": "Source expression copied",
+          "copyFailed": "Copy failed. Select the expression and copy it manually.",
           "addedToast": "Source added",
           "reorderedToast": "Order updated — cards will display in this order"
         }
