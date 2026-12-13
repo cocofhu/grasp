@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
-	"github.com/gorilla/websocket"
 )
 
 func TestWorkflowRunSessionReaderAndAdministrator(t *testing.T) {
@@ -169,12 +170,12 @@ func TestWorkflowDesktopSocketSession(t *testing.T) {
 			url := fmt.Sprintf("ws%s/sandbox-vnc/%d/ws", strings.TrimPrefix(platform.URL, "http"), box.ID)
 			conn, res, err := websocket.DefaultDialer.DialContext(t.Context(), url, header)
 			if conn != nil {
-				defer conn.Close()
+				defer func() { _ = conn.Close() }()
 			}
 			if res == nil {
 				t.Fatal(err)
 			}
-			defer res.Body.Close()
+			defer func() { _ = res.Body.Close() }()
 			if res.StatusCode != tc.want || (conn != nil) != (tc.want == http.StatusSwitchingProtocols) {
 				t.Fatalf("upgrade status=%d want=%d err=%v", res.StatusCode, tc.want, err)
 			}
