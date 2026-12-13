@@ -10,7 +10,8 @@ import (
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
 	sid := row.ID
-	model := chatModelID(row)
+	configuration, model := chatConfigurationID(row), chatModelID(row)
+	language := row.Language()
 	runID := ""
 	if row.RunID != nil {
 		runID = *row.RunID
@@ -18,10 +19,17 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 	sb, err := s.sbx.OpenSoloSandbox(ctx, soloflow.SoloSandboxOptions{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
 		RunID: runID, Restart: row.Restarts,
-		Language:               row.Language(),
-		InitialConfigurationID: chatConfigurationID(row),
+		Language:               language,
+		InitialConfigurationID: configuration,
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,
+		BeforeStart: func(sandboxID uint) error {
+			// Workflows also bind reused reservations below, guarded by the expected state.
+			if runID != "" {
+				return nil
+			}
+			return s.BindOpeningResident(sid, sandboxID, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+		},
 		OnEnv: func(sources map[string]string) {
 			s.SaveOpeningEnvironment(sid, sources)
 		},
@@ -31,7 +39,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			}
 		},
 		OnFail: func(sandboxID uint, err error) {
-			if s.MarkResidentStartFailed(sid, sandboxID, prompts.StoredFailureText(row.Language(), err)) {
+			if s.MarkResidentStartFailed(sid, sandboxID, prompts.StoredFailureText(language, err)) {
 				s.publishStatus(sid)
 			}
 		},
@@ -56,11 +64,9 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			default:
 			}
 		}
-	} else if err := s.BindOpeningResident(sid, sb.ID); err != nil {
-		return err
+		return s.RememberAppliedRoute(sid, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
 	}
-	// The new container is born on this model. Later switches compare against it.
-	return s.RememberAppliedRoute(sid, chatConfigurationID(row), model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+	return nil
 }
 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {
