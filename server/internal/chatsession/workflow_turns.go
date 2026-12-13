@@ -3,6 +3,7 @@ package chatsession
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -110,14 +111,12 @@ func (s *WorkflowTurns) Claim(ctx context.Context, sessionID string, scope model
 	return result.RowsAffected != 0, result.Error
 }
 
-// FailQueued retires only the undelivered input. A concurrent claim, steer
-// or cancellation always wins over a worker abandoning a failed reservation.
-func (s *WorkflowTurns) FailQueued(ctx context.Context, sessionID, id, message string) error {
-	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("session_id = ? AND id = ? AND status = ?", sessionID, id, models.WorkflowTurnQueued).
-		Select("status", "payload", "result").Updates(models.WorkflowTurn{
-		Status: models.WorkflowTurnFailed, Result: &models.WorkflowTurnResult{NotDispatched: true, Error: message},
-	}).Error
+// FailUndispatched retires only a reservation the worker could have made.
+// A different visit, a concurrent claim, steering or a terminal result wins.
+func (s *WorkflowTurns) FailUndispatched(ctx context.Context, sessionID string, scope models.WorkflowTurnScope, message string, allowed ...models.WorkflowTurnStatus) error {
+	return s.settle(ctx, sessionID, scope.TurnID, models.WorkflowTurnFailed, models.WorkflowTurnResult{Error: message}, func(row *models.WorkflowTurn) bool {
+		return row.Scope() == scope && slices.Contains(allowed, row.Status)
+	})
 }
 
 // Start persists the Agent dispatch boundary. A worker with no preparation
@@ -193,23 +192,30 @@ func (s *WorkflowTurns) RequestStop(ctx context.Context, sessionID, id string) e
 // Settle keeps the first result. A late completion cannot replace a cancelled
 // delivery and a retry cannot replace the result of the original request.
 func (s *WorkflowTurns) Settle(ctx context.Context, sessionID, id string, status models.WorkflowTurnStatus, outcome models.WorkflowTurnResult) error {
+	return s.settle(ctx, sessionID, id, status, outcome, nil)
+}
+
+func (s *WorkflowTurns) settle(ctx context.Context, sessionID, id string, status models.WorkflowTurnStatus, outcome models.WorkflowTurnResult, undispatched func(*models.WorkflowTurn) bool) error {
 	if !status.Terminal() {
 		return errors.New("workflow turn result is not terminal")
 	}
 	db := s.db.For(ctx)
 	for {
 		var row models.WorkflowTurn
-		read := db.Select("status", "updated_at", "result").Where("session_id = ? AND id = ?", sessionID, id).Find(&row)
+		read := db.Select("id", "run_id", "node_id", "state_run_id", "status", "updated_at", "result").Where("session_id = ? AND id = ?", sessionID, id).Find(&row)
 		if read.Error != nil || read.RowsAffected == 0 || row.Status.Terminal() {
 			return read.Error
+		}
+		if undispatched != nil && !undispatched(&row) {
+			return nil
 		}
 		// Start is the only transition into running. Capture its timestamp
 		// before the terminal update replaces it. A queued or joined message
 		// never owned the worker and has no execution interval.
 		outcome.UserStopped = row.Result != nil && row.Result.UserStopped
-		outcome.NotDispatched = row.Status == models.WorkflowTurnPreparing && status != models.WorkflowTurnSucceeded
+		outcome.NotDispatched = undispatched != nil || row.Status == models.WorkflowTurnPreparing && status != models.WorkflowTurnSucceeded
 		outcome.StartedAt = time.Time{}
-		if row.Status == models.WorkflowTurnRunning {
+		if row.Status == models.WorkflowTurnRunning && !outcome.NotDispatched {
 			outcome.StartedAt = row.UpdatedAt
 		}
 		saved := db.Model(&models.WorkflowTurn{}).

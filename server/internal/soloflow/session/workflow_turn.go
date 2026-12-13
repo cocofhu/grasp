@@ -95,8 +95,7 @@ func (c *soloChat) claimWorkflowInput(ctx context.Context, q *soloTurn) (bool, e
 	if err == nil {
 		return claimed, nil
 	}
-	message := prompts.Text(c.svc.SessionLanguage(c.id), prompts.SessionFlowUnavailable, nil)
-	log.Error().Err(errors.Join(err, store.FailQueued(ctx, c.id, q.ID, message))).Str("turn", q.ID).Msg("reserve workflow turn")
+	log.Error().Err(err).Str("turn", q.ID).Msg("reserve workflow turn")
 	return false, prompts.NewError(prompts.SessionFlowUnavailable, nil)
 }
 
@@ -114,32 +113,43 @@ func (c *soloChat) startWorkflowInput(ctx context.Context, scope models.Workflow
 	return ctx.Err()
 }
 
-// Reconcile an ambiguous commit before another conditional write. Only a
-// worker whose update took effect can adopt an already transitioned row.
+// Recheck the same conditional write until its outcome is known. Repeating a
+// committed write would affect zero rows and lose the evidence of ownership.
 func (c *soloChat) retryWorkflowWrite(ctx context.Context, scope models.WorkflowTurnScope, before, after models.WorkflowTurnStatus, write func() (bool, error)) (bool, error) {
 	var cause error
+	var changed bool
 	for attempt := range 3 {
 		if attempt > 0 {
 			time.Sleep(time.Duration(attempt) * 25 * time.Millisecond)
 		}
-		changed, err := write()
-		if err == nil {
-			return changed, nil
+		if !changed {
+			changed, cause = write()
+			if cause == nil {
+				return changed, nil
+			}
 		}
-		cause = err
-		row, readErr := c.svc.workflowTurns.Find(ctx, c.id, scope.TurnID)
-		if readErr != nil {
-			cause = readErr
+		row, err := c.svc.workflowTurns.Find(ctx, c.id, scope.TurnID)
+		if err != nil {
+			cause = err
 			continue
 		}
 		if row == nil || row.Scope() != scope {
-			return false, err
+			return false, cause
 		}
 		if row.Status != before {
 			return changed && row.Status == after, nil
 		}
+		changed = false
 	}
-	return false, cause
+	// No Agent call has happened. A write that affected no rows cannot
+	// authorize retiring a reservation owned by another worker.
+	allowed := []models.WorkflowTurnStatus{before}
+	if changed {
+		allowed = append(allowed, after)
+	}
+	message := prompts.Text(c.svc.SessionLanguage(c.id), prompts.SessionFlowUnavailable, nil)
+	err := c.svc.workflowTurns.FailUndispatched(context.WithoutCancel(ctx), c.id, scope, message, allowed...)
+	return false, errors.Join(cause, err)
 }
 
 func (c *soloChat) recoverWorkflowTurn(ctx context.Context, q *soloTurn, receipt *models.WorkflowTurnResult) (bool, error) {

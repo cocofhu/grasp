@@ -167,6 +167,45 @@ func TestWorkflowTurnOnlyChargesTheWorker(t *testing.T) {
 	}
 }
 
+func TestWorkflowTurnAbandonmentRespectsReservation(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "first", 1)
+	acceptWorkflowTurn(t, store, "next", 1)
+	scope := models.WorkflowTurnScope{RunID: "run", NodeID: "clarify", StateRunID: 1, TurnID: "first"}
+	if claimed, err := store.Claim(ctx, "session", scope); err != nil || !claimed {
+		t.Fatalf("claim: %v %v", claimed, err)
+	}
+	stale := scope
+	stale.StateRunID++
+	if err := store.FailUndispatched(ctx, "session", stale, "wrong visit", models.WorkflowTurnPreparing); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FailUndispatched(ctx, "session", scope, "another worker", models.WorkflowTurnQueued); err != nil {
+		t.Fatal(err)
+	}
+	row, err := store.Find(ctx, "session", "first")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnPreparing {
+		t.Fatalf("reservation lost: %+v %v", row, err)
+	}
+	if err := store.RequestStop(ctx, "session", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FailUndispatched(ctx, "session", scope, "unavailable", models.WorkflowTurnQueued, models.WorkflowTurnPreparing); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Settle(ctx, "session", "first", models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
+		t.Fatal(err)
+	}
+	row, err = store.Find(ctx, "session", "first")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnFailed || row.Result == nil || !row.Result.UserStopped || !row.Result.NotDispatched || len(row.Payload) != 0 {
+		t.Fatalf("stop or failed reservation lost: %+v %v", row, err)
+	}
+	if started, err := store.Start(ctx, "session", "next"); err != nil || !started {
+		t.Fatalf("worker not released: %v %v", started, err)
+	}
+}
+
 func TestWorkflowTurnDropsOnlyQueuedRequests(t *testing.T) {
 	store := openWorkflowTurnTestStore(t)
 	ctx := t.Context()
