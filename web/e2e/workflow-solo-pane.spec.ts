@@ -205,13 +205,13 @@ test('a retry without an earlier receipt and collapsed questions stay navigable 
     { id, role: 'user', content, sessionId, createdAt: now },
     { id: 'reply:' + id, role: 'assistant', turnId: id, content: answer, sessionId, createdAt: now, status: 'ok' },
   ]
-  const longAnswer = 'Details of the requested change. '.repeat(380)
+  const files = Array.from({ length: 40 }, (_, i) => `- import-${i + 1}.csv`).join('\n')
   const confirm = 'Confirm & continue'
   const messages = [
-    ...pair('workflow-question', 'What is changing?', 'The import screen. ' + longAnswer),
+    ...pair('workflow-question', 'What is changing?', 'The import screen. You can review the changes before saving.'),
     ...pair('workflow-confirm', confirm, 'Starting implementation.'),
     ...pair('workflow-retry', 'Run the current workflow step.', 'The second attempt succeeded.'),
-    ...pair('workflow-typed', confirm, 'I will check the plan. ' + longAnswer),
+    ...pair('workflow-typed', confirm, 'These files are ready for import.\n\n' + files),
     ...pair('workflow-note', 'Keep existing records', 'Existing rows are preserved.'),
   ]
   await page.route(url => url.pathname === sessionPath + '/messages', route => route.fulfill({ json: messages }))
@@ -246,6 +246,8 @@ test('a retry without an earlier receipt and collapsed questions stay navigable 
   await expect(page.getByTestId('chat-message-rail-detail')).toContainText('The import screen.')
   const rows = page.getByTestId('chat-message-rail-row')
   await expect(rows).toHaveText(['What is changing?', confirm, 'Keep existing records'])
+  const card = page.getByTestId('chat-message-rail-card')
+  await expect(card).toHaveCSS('opacity', '1')
   await page.screenshot({ path: testInfo.outputPath('workflow-rail-preview.png') })
   await rows.last().click()
   await expect(visits.last()).toHaveAttribute('aria-expanded', 'true')
@@ -254,6 +256,7 @@ test('a retry without an earlier receipt and collapsed questions stay navigable 
   await expect(located).toContainText('Keep existing records')
   await expect(located).toBeInViewport()
   await expect(history.getByText(confirm, { exact: true })).toHaveCount(1)
+  await expect(card).toBeHidden()
   await page.screenshot({ path: testInfo.outputPath('workflow-rail-located.png') })
   await ticks.first().click()
   await expect(located).toContainText('What is changing?')
