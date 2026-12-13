@@ -2941,6 +2941,10 @@
       "deletedArtifact": "This artifact has been deleted."
     },
     "runLive": {
+      "stepFailed": "Failed",
+      "visit": "{name} · Visit {number}",
+      "confirming": "Confirming and handing off",
+      "running": "Running",
       "loading": "Loading run…",
       "loadFailed": "Failed to load run"
     },

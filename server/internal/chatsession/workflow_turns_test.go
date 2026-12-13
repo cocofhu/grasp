@@ -81,6 +81,28 @@ func acceptWorkflowTurn(t *testing.T, store *WorkflowTurns, id string, visit uin
 	return added
 }
 
+func TestWorkflowTranscriptScopesSurviveSettlement(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "a", 1)
+	if ok, err := store.Start(ctx, "session", "a"); !ok || err != nil {
+		t.Fatalf("start: %v %v", ok, err)
+	}
+	if err := store.Settle(ctx, "session", "a", models.WorkflowTurnSucceeded, models.WorkflowTurnResult{Text: "private"}); err != nil {
+		t.Fatal(err)
+	}
+	acceptWorkflowTurn(t, store, "b", 2)
+	for _, pair := range [][2]string{{"run", "other"}, {"other", "session"}} {
+		if rows, err := store.Transcript(ctx, pair[0], pair[1]); err != nil || len(rows) != 0 {
+			t.Fatalf("unexpected rows: %v %v", rows, err)
+		}
+	}
+	rows, err := store.Transcript(ctx, "run", "session")
+	if err != nil || len(rows) != 2 || rows[0].TurnID != "a" || rows[1].TurnID != "b" || rows[0].StateRunID != 1 || rows[1].StateRunID != 2 || rows[0].RunID != "run" || rows[0].NodeID != "clarify" {
+		t.Fatalf("scopes: %v %v", rows, err)
+	}
+}
+
 func TestWorkflowTurnKeepsActiveScopeWhileSteering(t *testing.T) {
 	store := openWorkflowTurnTestStore(t)
 	ctx := t.Context()

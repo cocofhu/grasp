@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, provide, toRef, watch } from 'vue'
+import { computed, provide, reactive, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SoloSessionPane from '@/components/solo/SoloSessionPane.vue'
+import type { TurnPresentation } from '@/components/solo/turnPresentation'
+import Icon from '@/components/ui/Icon.vue'
+import { activeNodeLabel, workflowGroups } from '@/lib/run/workflowTranscript'
+import ThoughtSummaryStatus from './ThoughtSummaryStatus.vue'
 import ArtifactLoadingPane from './ArtifactLoadingPane.vue'
 import { api } from '@/lib/api/api'
 import { blobContentUrl } from '@/lib/api/httpCore'
@@ -25,6 +29,14 @@ watch(
   id => { if (id) personal.remove(id) },
   { immediate: true },
 )
+
+const expanded = reactive(new Map<string, boolean>())
+watch(() => props.run.id, () => expanded.clear())
+const presentation = computed<TurnPresentation>(() => ({
+  agentLabel: activeNodeLabel(props.run),
+  revision: session.value?.transcript?.agentReady ? String(session.value.transcript.visitId) : undefined,
+  groups: turns => workflowGroups(props.run, turns, expanded, t),
+}))
 
 const viewer = {
   ...api,
@@ -50,7 +62,43 @@ const viewer = {
       :key="`${session.id}:${readOnly}`"
       :session-id="session.id"
       :embedded="readOnly ? viewer : undefined"
-    />
+      :presentation="presentation"
+    >
+      <template #turn-group="{ group }">
+        <button
+          type="button"
+          class="workflow-visit chat-thought-summary text-left"
+          :class="{ 'workflow-visit--busy': group.busy }"
+          :aria-expanded="!group.collapsed"
+          :disabled="!group.rows.length"
+          data-testid="workflow-visit"
+          @click="expanded.set(group.id, !!group.collapsed)"
+        >
+          <ThoughtSummaryStatus
+            v-if="group.busy || group.completed || group.failed"
+            :title="group.label"
+            :busy="group.busy"
+            :busy-label="group.detail"
+            :completed="group.completed"
+            :done-label="group.detail"
+            :interrupted="group.failed"
+            :interrupted-label="t('pages.runLive.stepFailed')"
+          />
+          <template v-else>
+            <Icon name="history-back" :size="12" aria-hidden="true" />
+            <span class="truncate">{{ group.label }}</span>
+          </template>
+          <Icon
+            name="chevron-down"
+            :size="12"
+            :interactive="false"
+            class="chat-thought-chevron"
+            :class="{ 'rotate-180': !group.collapsed }"
+            aria-hidden="true"
+          />
+        </button>
+      </template>
+    </SoloSessionPane>
     <ArtifactLoadingPane v-else message-key="pages.runLive.loading" />
   </section>
 </template>
@@ -58,5 +106,53 @@ const viewer = {
 <style scoped>
 .workflow-conversation--readonly :deep(.chat-pane-composer) {
   display: none;
+}
+/* Keep consecutive visit summaries on the same rhythm as Solo tool rows.
+   Expanded messages retain the pane's normal paragraph spacing. */
+.workflow-visit.chat-thought-summary {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  min-height: 34px;
+  margin-inline: -6px;
+  padding: 5px 6px;
+  gap: 8px;
+  border-radius: 7px;
+  color: rgb(var(--c-txt2));
+}
+.workflow-visit + .workflow-visit { margin-top: 0; }
+.workflow-visit:has(+ .workflow-visit) { margin-bottom: 0; }
+.workflow-visit + .workflow-visit::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 13px;
+  top: calc(-50% + 10px);
+  height: calc(100% - 20px);
+  width: 1px;
+  background: rgb(var(--c-line));
+}
+.workflow-visit :deep(.thought-summary-icon) { width: 15px; height: 15px; }
+.workflow-visit :deep(.thought-summary-status) { gap: 8px; font-size: 13px; }
+.workflow-visit :deep(.thought-summary-title) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.workflow-visit :deep(.thought-summary-badge) {
+  margin-left: 0;
+  padding-left: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.workflow-visit :deep([data-state="done"] .thought-summary-badge) { opacity: .78; }
+.workflow-visit--busy :deep(.thought-summary-title),
+.workflow-visit[aria-expanded="true"] :deep(.thought-summary-title) { color: rgb(var(--c-txt)); }
+.workflow-visit--busy :deep(.thought-summary-title) { font-weight: 600; }
+.workflow-visit:disabled { cursor: default; }
+.workflow-visit:disabled .chat-thought-chevron { visibility: hidden; }
+@container chat-pane (max-width: 480px) {
+  .workflow-visit.chat-thought-summary { min-height: 40px; }
 }
 </style>

@@ -211,7 +211,7 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 	for _, r := range runs {
 		cn, ok := current[r.ID]
 		item := runSummaryDTO(r, cn.Name)
-		addRunSession(item, r, actor, admin)
+		workflowchat.AddSession(c.Request.Context(), item, r, actor, admin, nil)
 		item["lastActivityAt"] = runmodule.RunLastActivity(r)
 		if ok {
 			item["currentNode"] = cn

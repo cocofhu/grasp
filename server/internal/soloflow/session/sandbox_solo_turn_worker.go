@@ -114,6 +114,9 @@ func (c *soloChat) executeTurn(ctx context.Context, q *soloTurn, receipt *models
 		},
 		BeginChanges: c.svc.beginWorkspaceChanges,
 		RunAgent: func(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput) soloflow.TurnOutput {
+			if q.Workflow != nil {
+				ctx = sandbox.WithTurnToolsGeneration(ctx, workflowToolsGeneration(q))
+			}
 			return c.runAgent(ctx, prep, in, q.Workflow)
 		},
 		SaveResult: func(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) error {
@@ -189,6 +192,17 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 		c.publishExecution(turnID, prep.execution)
 	}
 	return prep, false, nil
+}
+
+// Each visit has a frozen tool set with two variants. A confirmation adds
+// node_complete, and a retry may return to the restricted conversation.
+// The same visit and permission survive reconnects without a process counter.
+func workflowToolsGeneration(q *soloTurn) uint {
+	generation := q.Workflow.StateRunID << 1
+	if q.AllowCompletion {
+		generation++
+	}
+	return generation
 }
 
 // runAgent sends the prompt (unless building it failed), collects the asks and

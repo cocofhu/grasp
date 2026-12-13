@@ -123,6 +123,16 @@ func (s *WorkflowTurns) ReleaseSteer(ctx context.Context, sessionID, id string) 
 		Update("status", models.WorkflowTurnQueued).Error
 }
 
+// Transcript only reads the lightweight identifiers needed to group dialogue.
+func (s *WorkflowTurns) Transcript(ctx context.Context, runID, sessionID string) ([]models.WorkflowTurnScope, error) {
+	var scopes []models.WorkflowTurnScope
+	err := s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Select("run_id, state_run_id, node_id, id AS turn_id").
+		Where("run_id = ? AND session_id = ?", runID, sessionID).
+		Order("state_run_id, created_at, id").Scan(&scopes).Error
+	return scopes, err
+}
+
 // ActiveScope returns the receipt that authorizes the current Agent's writes.
 func (s *WorkflowTurns) ActiveScope(ctx context.Context, runID string) (models.WorkflowTurnScope, bool, error) {
 	var row models.WorkflowTurn

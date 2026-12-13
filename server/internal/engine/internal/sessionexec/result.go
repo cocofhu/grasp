@@ -209,7 +209,7 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 
 func appendFollowup(flow *models.RunSessionFlow, id uint, kind models.RunSessionTurnKind, text string) {
 	flow.Turns = append(flow.Turns, models.RunSessionTurn{
-		RequestID: fmt.Sprintf("visit-%d-followup-%d", id, len(flow.Turns)), Kind: kind,
+		RequestID: models.WorkflowFollowupRequest(id, len(flow.Turns)), Kind: kind,
 		Input: &models.CompositeText{Text: text},
 	})
 }
