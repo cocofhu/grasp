@@ -55,7 +55,6 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -158,9 +157,9 @@ func newHarness(t *testing.T) *harness {
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := workspace.New(db)
-	sessionCleanup := []lifecycle.RunCleanup{soloflow.WorkflowTurnDeletion(db), solo.NewRecords(db).DeleteWorkflowSessions}
-	runSvc := lifecycle.NewRunService(db, sessionCleanup...)
-	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewSessionRemoval(db, sessionCleanup...).RemoveWorkflow)
+	sessionCleanup := lifecycle.WithSessionCleanup(soloflow.WorkflowTurnDeletion(db), solosession.WorkflowSessionDeletion(db), sbx.CancelSandbox)
+	runSvc := lifecycle.NewRunService(db, sessionCleanup)
+	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewSessionRemoval(db, sessionCleanup).RemoveWorkflow)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)

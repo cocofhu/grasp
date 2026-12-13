@@ -23,7 +23,7 @@ func (e Engine) stepAgent(ctx context.Context, run models.Run, visit models.Stat
 	if run.SessionFlow.Reopen {
 		reopenable, ok := session.(api.ReopenableSession)
 		if !ok {
-			return false, errors.New("workflow session cannot reopen")
+			return true, e.retryAgent(ctx, run, visit, node, errors.New("workflow session cannot reopen"))
 		}
 		if err := reopenable.Reopen(ctx); err != nil {
 			return true, e.retryAgent(ctx, run, visit, node, err)
@@ -98,6 +98,14 @@ func (e Engine) attach(ctx context.Context, id string, session api.Session) erro
 	return err
 }
 
+// A session that rejected work before admission must be reopened. Transport
+// errors are ambiguous and must keep the original request id for recovery.
+func requiresReopen(err error) bool {
+	var coded *apperr.Error
+	return errors.As(err, &coded) && (coded.Code == apperr.SessionError ||
+		coded.Code == apperr.SessionClosed || coded.Code == apperr.SessionStopped)
+}
+
 func (e Engine) retryAgent(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, cause error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -106,10 +114,18 @@ func (e Engine) retryAgent(ctx context.Context, run models.Run, visit models.Sta
 		return cause
 	}
 	return e.withVisit(ctx, run, visit, func(r *models.Run, v *models.StateRun) (bool, error) {
+		reopen := requiresReopen(cause)
 		if r.SessionFlow.Retries >= e.Retries {
-			advance(r, v, node, "", prompts.StoredFailureText(node.EffectiveLanguage(), cause), false)
+			failure := prompts.StoredFailureText(node.EffectiveLanguage(), cause)
+			if reopen {
+				failure = prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowUnavailable, nil)
+			}
+			advance(r, v, node, "", failure, false)
 		} else {
 			r.SessionFlow.Retries++
+			if reopen && r.SessionID != "" {
+				r.SessionFlow.Reopen = true
+			}
 		}
 		return true, nil
 	})
@@ -186,6 +202,9 @@ func (e Engine) submit(ctx context.Context, run models.Run, visit models.StateRu
 		AllowCompletion: queued.Kind == models.RunSessionTurnConfirm || queued.Kind == models.RunSessionTurnAutomatic,
 	})
 	if err != nil {
+		if requiresReopen(err) {
+			return e.retryAgent(ctx, run, visit, node, err)
+		}
 		if invalidInput(err) {
 			return e.rejectInput(ctx, run, visit, node, queued)
 		}

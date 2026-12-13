@@ -58,6 +58,7 @@
   "engine.session_resume_agent": "efabac9e8d1398ec",
   "engine.session_rollback": "9457bdef17a0889c",
   "engine.session_step": "10ccb36866b6667e",
+  "engine.session_unavailable": "4a20cef835b00dd9",
   "engine.session_visit_changed": "11790f801ed4207d",
   "errors.agent_model_configuration_invalid": "09ec747c7b73006d",
   "errors.bindings_stale_model": "8da13939c62077b1",

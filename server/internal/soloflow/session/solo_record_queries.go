@@ -27,9 +27,20 @@ func newSoloRows(db *gorm.DB) soloRows {
 }
 
 func (s *soloRows) deleteSessionRows(ctx context.Context, id string) error {
-	return s.DeleteSessionRows(ctx, id, func(ctx context.Context, tx *gorm.DB, id string) error {
-		return workspacechanges.Deletion(tx, workspaceowner.Lock).DeleteOwner(ctx, changesapi.SoloOwner, id)
-	})
+	return s.DeleteSessionRows(ctx, id, deleteSessionChanges)
+}
+
+func deleteSessionChanges(ctx context.Context, tx *gorm.DB, id string) error {
+	return workspacechanges.Deletion(tx, workspaceowner.Lock).DeleteOwner(ctx, changesapi.SoloOwner, id)
+}
+
+// WorkflowSessionDeletion retires workspace archives in the same transaction
+// as workflow messages and sessions, while the owner row is still available.
+func WorkflowSessionDeletion(db *gorm.DB) func(context.Context, []string) error {
+	rows := solo.NewRecords(db)
+	return func(ctx context.Context, ids []string) error {
+		return rows.DeleteWorkflowSessions(ctx, ids, deleteSessionChanges)
+	}
 }
 
 func (s *soloRows) deliveredTurnFiles(ctx context.Context, sessionID, turnID string) ([]models.ArtifactAttachment, error) {
