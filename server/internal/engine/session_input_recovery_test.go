@@ -184,6 +184,7 @@ func TestSessionCommittedReceiptAcrossDeadline(t *testing.T) {
 			start := time.Now().Add(-3 * time.Minute)
 			requireStep(t, db.Model(&v).Update("started_at", start).Error)
 			for _, receipt := range s.receipts {
+				receipt.StartedAt = start
 				receipt.SettledAt = start.Add(10 * time.Second)
 				if tc.late {
 					receipt.SettledAt = start.Add(2 * time.Minute)

@@ -33,9 +33,6 @@ func (e Engine) stepAgent(ctx context.Context, run models.Run, visit models.Stat
 			return true, nil
 		})
 	}
-	if limit := deadline(visit, node); !limit.IsZero() && !time.Now().Before(limit) {
-		return e.atDeadline(ctx, run, visit, node, session)
-	}
 	if !run.SessionFlow.AgentReady {
 		if err := session.UseAgent(ctx, models.AgentProfile(node.Config)); err != nil {
 			var coded *apperr.Error
@@ -46,15 +43,7 @@ func (e Engine) stepAgent(ctx context.Context, run models.Run, visit models.Stat
 		}
 		return false, e.beginAgent(ctx, run, visit, node)
 	}
-	if turn := readyToSubmit(run.SessionFlow.Turns); turn != nil {
-		return false, e.submit(ctx, run, visit, node, session, *turn)
-	}
-	for _, turn := range run.SessionFlow.Turns {
-		if !turn.Settled {
-			return e.settle(ctx, run, visit, node, session, turn)
-		}
-	}
-	return false, e.park(ctx, run, visit)
+	return e.pollTurns(ctx, run, visit, node, session)
 }
 
 func readyToSubmit(turns []models.RunSessionTurn) *models.RunSessionTurn {
@@ -185,6 +174,15 @@ func (e Engine) submit(ctx context.Context, run models.Run, visit models.StateRu
 			turn.Abort = false
 			return true, nil
 		})
+	}
+	if lookup, ok := session.(api.RequestSession); ok {
+		id, err := lookup.SubmittedID(ctx, queued.RequestID)
+		if err != nil {
+			return err
+		}
+		if id != "" {
+			return e.acknowledge(ctx, run, visit, queued.RequestID, id)
+		}
 	}
 	if queued.Input == nil {
 		return fmt.Errorf("workflow request %q has no input", queued.RequestID)

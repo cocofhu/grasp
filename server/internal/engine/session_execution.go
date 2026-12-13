@@ -42,7 +42,7 @@ func (e *Engine) sessionDriver() sessionexec.Engine {
 		Records: e.SessionRecords, Sessions: e.Sessions,
 		Prepare: e.sessionPrompt, Control: e.sessionControl, Products: e.sessionProducts,
 		Changed: e.sessionChanged, Terminal: e.sessionFinished, Halted: e.IsHalted,
-		Retries: int(e.autoRetryMax.Load()),
+		Retries: int(e.autoRetryMax.Load()), HardCap: e.AgentNodeHardCap,
 	}
 }
 

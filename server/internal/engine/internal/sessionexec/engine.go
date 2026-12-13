@@ -36,6 +36,7 @@ type Engine struct {
 	Terminal func(models.Run)
 	Halted   func() bool
 	Retries  int
+	HardCap  time.Duration
 }
 
 const resultPollInterval = 250 * time.Millisecond

@@ -119,6 +119,7 @@ func resetVisit(run *models.Run, nodeID string) {
 	}
 	flow.VisitID, flow.NodeID = 0, nodeID
 	flow.AgentReady = false
+	flow.AgentElapsed = 0
 	flow.Turns, flow.Products = nil, nil
 	flow.Nudges, flow.Retries = 0, 0
 }

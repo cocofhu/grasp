@@ -396,6 +396,7 @@ func main() {
 	workflowTools := workflowMCP{Host: host, completion: soloflow.WorkflowCompletionPermission(db), sessions: solo.NewRecords(db)}
 	host.SetOutcomePermissionSource(workflowTools.OutcomePermission)
 	soloSvc.SetWorkflowTools(workflowTools)
+	eng.AgentNodeHardCap = cfg.AgentNodeHardCap()
 	eng.Sessions = workflowSessions{solo: soloSvc, artifacts: artifactSvc}
 	eng.SessionRecords = runmodule.NewSessionExecution(db)
 	// Feature plugins load once the services behind their core capabilities

@@ -53,6 +53,8 @@ type TurnReply struct {
 }
 
 type TurnResult struct {
+	// StartedAt is the persisted worker claim, zero for inputs that never ran.
+	StartedAt time.Time
 	// SettledAt is the persisted terminal transition, independent of when the engine polled.
 	SettledAt  time.Time
 	Scope      TurnScope

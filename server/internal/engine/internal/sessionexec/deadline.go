@@ -2,6 +2,7 @@ package sessionexec
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/engine/api"
@@ -9,39 +10,72 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-func deadline(visit models.StateRun, node *models.Node) time.Time {
+func (e Engine) remaining(flow *models.RunSessionFlow, node *models.Node) time.Duration {
+	limit := e.HardCap
+	if limit <= 0 {
+		limit = 24 * time.Hour
+	}
 	minutes, _ := node.Config["timeout"].(float64)
 	if value, ok := node.Config["timeout"].(int); ok {
 		minutes = float64(value)
 	}
-	if node.Caps.Clarify() || minutes <= 0 || visit.StartedAt == nil {
-		return time.Time{}
+	if minutes > 0 {
+		limit = time.Duration(minutes * float64(time.Minute))
 	}
-	return visit.StartedAt.Add(time.Duration(minutes * float64(time.Minute)))
+	return limit - flow.AgentElapsed
 }
 
-// atDeadline reconciles an existing receipt before cancelling. A restart
-// must not send new work just to determine whether the old request arrived.
-func (e Engine) atDeadline(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session) (bool, error) {
+func turnElapsed(start, end time.Time) time.Duration {
+	// Never charge queued, steered or pre-upgrade receipts without a claim.
+	if start.IsZero() || end.Before(start) {
+		return 0
+	}
+	return end.Sub(start)
+}
+
+// pollTurns reconciles settled intervals before deciding whether the worker
+// has run out of time. Queue order can change after submission, so the first
+// outstanding request need not be the one that owns the worker.
+func (e Engine) pollTurns(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session) (bool, error) {
+	// Compare live work at the start of this poll. A slow read must not
+	// turn a timely result committed during the poll into a timeout.
+	polledAt := time.Now()
+	var started time.Time
+	pending := false
 	for _, turn := range run.SessionFlow.Turns {
-		if turn.Settled {
+		if turn.Settled || turn.TurnID == "" {
 			continue
 		}
-		if turn.TurnID != "" {
-			return e.settle(ctx, run, visit, node, session, turn)
+		pending = true
+		receipt, err := session.Result(ctx, turn.TurnID)
+		if err != nil {
+			return false, err
 		}
-		if lookup, ok := session.(api.RequestSession); ok {
-			id, err := lookup.SubmittedID(ctx, turn.RequestID)
-			if err != nil {
-				return false, err
-			}
-			if id != "" {
-				return false, e.acknowledge(ctx, run, visit, turn.RequestID, id)
-			}
+		if receipt == nil {
+			continue
 		}
-		break
+		want := api.TurnScope{RunID: run.ID, StateRunID: visit.ID, NodeID: visit.NodeID, TurnID: turn.TurnID}
+		if receipt.Scope != want {
+			return false, errors.New("workflow receipt does not belong to its visit")
+		}
+		status := models.WorkflowTurnStatus(receipt.Status)
+		if status.Terminal() {
+			return e.settle(ctx, run, visit, node, session, turn, receipt)
+		}
+		if status == models.WorkflowTurnRunning {
+			started = receipt.StartedAt
+		}
 	}
-	return e.timeout(ctx, run, visit, node, session)
+	if turnElapsed(started, polledAt) >= e.remaining(run.SessionFlow, node) {
+		return e.timeout(ctx, run, visit, node, session)
+	}
+	if turn := readyToSubmit(run.SessionFlow.Turns); turn != nil {
+		return false, e.submit(ctx, run, visit, node, session, *turn)
+	}
+	if pending {
+		return true, nil
+	}
+	return false, e.park(ctx, run, visit)
 }
 
 func (e Engine) timeout(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session) (bool, error) {
