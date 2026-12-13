@@ -159,7 +159,7 @@ func runSummaryDTO(r models.Run, currentNodeLabel string) gin.H {
 // artifacts, vars, trace, git) in the frontend's Run shape.
 func (h *Handlers) runDetailDTO(r models.Run) gin.H {
 	states := h.Runs.States(r.ID)
-	nodeRuns, nodeExecutions, git := runview.Visits(states, previewPromptEvents)
+	nodeRuns, nodeExecutions, git := runview.Visits(r.ExecutionVersion, states, previewPromptEvents)
 
 	// vars
 	vars := make([]gin.H, 0)
