@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/engine/api"
-	"github.com/cocofhu/grasp/internal/models"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/engine/api"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestSessionFirstClarificationNeedsDispatch(t *testing.T) {

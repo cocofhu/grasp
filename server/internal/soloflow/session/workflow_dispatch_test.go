@@ -150,7 +150,7 @@ func TestWorkflowSettlementPreservesSavedReply(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		failures int32
-	}{{"transient", 1}, {"deferred", 3}} {
+	}{{"transient", 1}, {"deferred", 3}, {"poll", 3}} {
 		t.Run(tc.name, func(t *testing.T) {
 			acp, port := fakeACPServer(t)
 			defer acp.Close()
@@ -158,6 +158,9 @@ func TestWorkflowSettlementPreservesSavedReply(t *testing.T) {
 			agent := newGateChat(false)
 			svc.SetChatterForTest(agent)
 			row := openReadyWorkflow(t, svc, "failed-settlement")
+			if tc.name == "poll" {
+				svc.RestoreQueuedTurns()
+			}
 			var injected atomic.Int32
 			if err := db.Callback().Update().Before("gorm:update").Register("reject-settlement", func(tx *gorm.DB) {
 				update, ok := tx.Statement.Dest.(models.WorkflowTurn)
@@ -179,8 +182,10 @@ func TestWorkflowSettlementPreservesSavedReply(t *testing.T) {
 				if err != nil || next.Status != models.WorkflowTurnQueued {
 					t.Fatalf("lost queued input: %+v, %v", next, err)
 				}
-				svc.RestoreQueuedTurns()
-				svc.RestoreQueuedTurns()
+				if tc.name != "poll" {
+					svc.RestoreQueuedTurns()
+					svc.RestoreQueuedTurns()
+				}
 			}
 			saved := waitForWorkflowStatus(t, svc, row.ID, first, models.WorkflowTurnSucceeded)
 			waitForWorkflowStatus(t, svc, row.ID, second, models.WorkflowTurnSucceeded)

@@ -157,57 +157,62 @@ func TestWorkflowRejectsUnpersistedCompletion(t *testing.T) {
 		previous, retry bool
 	}{{"first", false, false}, {"correction", true, false}, {"replacement", true, true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			db := persistenceDB(t)
-			if err := db.AutoMigrate(&models.WorkflowTurn{}); err != nil {
-				t.Fatal(err)
-			}
-			ctx := t.Context()
-			runID := "workflow-correct"
-			if err := db.Create(&models.SoloSession{ID: "sess", RunID: &runID, UserID: "alice"}).Error; err != nil {
-				t.Fatal(err)
-			}
-			turns := chatsession.NewWorkflowTurns(db)
-			arts := artifact.NewLegacyService(db)
-			writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
-			host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}
-			writer.host = host.Host
-			host.AddScopeSource(func(id string) (string, bool, bool) { return "review-token", id == runID, id == runID })
-			startReviewReceipt(t, turns, chatsession.WorkflowReceipt{ID: "review-turn", SessionID: "sess", RunID: runID, StateRunID: 1, NodeID: "review"})
-			host.BeginWorkflowTurn(runID, "review", nil, "", true)
-			action := "INSERT"
-			if tc.previous {
-				finishReviewThroughMCP(t, host.Host, writer, runID)
-				action = "UPDATE"
-			}
-			if err := db.Exec("CREATE TRIGGER reject_completion BEFORE " + action + " ON artifacts WHEN NEW.name = 'node_complete.json' BEGIN SELECT RAISE(ABORT, 'write rejected'); END").Error; err != nil {
-				t.Fatal(err)
-			}
-			callFailedCompletion(t, host.Host, runID, true)
-			if _, ok := host.PeekOutcome(runID, "review"); ok {
-				t.Fatal("failed write left an in-memory completion")
-			}
-			if tc.retry {
-				if err := db.Exec("DROP TRIGGER reject_completion").Error; err != nil {
-					t.Fatal(err)
-				}
-				callFailedCompletion(t, host.Host, runID, false)
-			}
-			if err := turns.Settle(ctx, "sess", "review-turn", models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
-				t.Fatal(err)
-			}
-			port := workflowSessions{solo: solosession.NewSoloService(db, nil, nil, nil), artifacts: arts}
-			session, err := port.Get(ctx, "sess")
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := session.Result(ctx, "review-turn")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !tc.retry && len(got.Completion) != 0 || tc.retry && !strings.Contains(string(got.Completion), "offline") {
-				t.Fatalf("wrong durable completion: %s", got.Completion)
-			}
+			checkRejectedWorkflowCompletion(t, tc.previous, tc.retry)
 		})
+	}
+}
+
+func checkRejectedWorkflowCompletion(t *testing.T, previous, retry bool) {
+	t.Helper()
+	db := persistenceDB(t)
+	if err := db.AutoMigrate(&models.WorkflowTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	runID := "workflow-correct"
+	if err := db.Create(&models.SoloSession{ID: "sess", RunID: &runID, UserID: "alice"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	turns := chatsession.NewWorkflowTurns(db)
+	arts := artifact.NewLegacyService(db)
+	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
+	host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}
+	writer.host = host.Host
+	host.AddScopeSource(func(id string) (string, bool, bool) { return "review-token", id == runID, id == runID })
+	startReviewReceipt(t, turns, chatsession.WorkflowReceipt{ID: "review-turn", SessionID: "sess", RunID: runID, StateRunID: 1, NodeID: "review"})
+	host.BeginWorkflowTurn(runID, "review", nil, "", true)
+	action := "INSERT"
+	if previous {
+		finishReviewThroughMCP(t, host.Host, writer, runID)
+		action = "UPDATE"
+	}
+	if err := db.Exec("CREATE TRIGGER reject_completion BEFORE " + action + " ON artifacts WHEN NEW.name = 'node_complete.json' BEGIN SELECT RAISE(ABORT, 'write rejected'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	callFailedCompletion(t, host.Host, runID, true)
+	if _, ok := host.PeekOutcome(runID, "review"); ok {
+		t.Fatal("failed write left an in-memory completion")
+	}
+	if retry {
+		if err := db.Exec("DROP TRIGGER reject_completion").Error; err != nil {
+			t.Fatal(err)
+		}
+		callFailedCompletion(t, host.Host, runID, false)
+	}
+	if err := turns.Settle(ctx, "sess", "review-turn", models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
+		t.Fatal(err)
+	}
+	port := workflowSessions{solo: solosession.NewSoloService(db, nil, nil, nil), artifacts: arts}
+	session, err := port.Get(ctx, "sess")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := session.Result(ctx, "review-turn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !retry && len(got.Completion) != 0 || retry && !strings.Contains(string(got.Completion), "offline") {
+		t.Fatalf("wrong durable completion: %s", got.Completion)
 	}
 }
 
