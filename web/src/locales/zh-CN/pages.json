@@ -2941,10 +2941,10 @@
       "deletedArtifact": "该产物已删除。"
     },
     "runLive": {
-      "stepFailed": "本次执行失败",
+      "stepFailed": "失败",
       "visit": "{name} · 第 {number} 次",
-      "confirming": "正在确认「{name}」并流转",
-      "running": "正在执行「{name}」",
+      "confirming": "正在确认并流转",
+      "running": "执行中",
       "loading": "加载运行…",
       "loadFailed": "加载运行失败"
     },

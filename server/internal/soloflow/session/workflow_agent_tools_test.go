@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestWorkflowToolsGenerationFollowsVisitAndCompletionPermission(t *testing.T) {
@@ -33,6 +34,55 @@ func TestWorkflowToolsGenerationFollowsVisitAndCompletionPermission(t *testing.T
 	q.AllowCompletion = true
 	if workflowToolsGeneration(q) == confirm {
 		t.Fatal("a new visit must not reuse the previous visit's tools")
+	}
+}
+
+func TestWorkflowConfirmationRefreshesResidentACPTools(t *testing.T) {
+	const runID = "workflow-tool-refresh"
+	type observed struct {
+		ID         string `json:"opId"`
+		Generation uint   `json:"mcpToolsGeneration"`
+		allowed    bool
+	}
+	frames := make(chan observed, 5)
+	var host *mcp.Host
+	ready := make(chan struct{})
+	bridge, port := sandboxtest.ACPServerFramesOnChat(t, func(raw []byte) {
+		<-ready
+		var frame observed
+		if err := json.Unmarshal(raw, &frame); err != nil {
+			t.Error(err)
+		}
+		frame.allowed = host.OutcomeAllowed(runID)
+		frames <- frame
+	}, map[string]any{"type": "prompt_done"})
+	defer bridge.Close()
+	solo, _, _, _, tools := newSoloFixtureWithHost(t, port, 3)
+	host = tools
+	close(ready)
+	solo.SetWorkflowTools(workflowHost{host})
+	row := openReadyWorkflow(t, solo, runID)
+	for _, tc := range []struct {
+		request    string
+		visit      uint
+		complete   bool
+		generation uint
+	}{
+		{"clarify", 1, false, 2}, {"answer", 1, false, 2}, {"confirm", 1, true, 3}, {"retry", 1, false, 2}, {"next", 2, true, 5},
+	} {
+		in := workflowMessage(row, tc.request)
+		in.AllowCompletion = tc.complete
+		in.StateRunID = tc.visit
+		id := submitWorkflowTestTurn(t, solo, row.ID, in)
+		waitForWorkflowStatus(t, solo, row.ID, id, models.WorkflowTurnSucceeded)
+		select {
+		case got := <-frames:
+			if got.ID != id || got.Generation != tc.generation || got.allowed != tc.complete {
+				t.Fatalf("delivery %q: got %+v, want %s, generation %d, node_complete %t", tc.request, got, id, tc.generation, tc.complete)
+			}
+		default:
+			t.Fatalf("missing ACP chat for %s", id)
+		}
 	}
 }
 

@@ -87,6 +87,7 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
   const review = { nodeId: 'review', visitId: 13, control: true }
   const retry = { ...step, visitId: 14 }
   let current = ask
+  let chinese = false
   const turns: Record<string, { nodeId: string; visitId: number; control?: boolean }> = { 'workflow-opening': ask }
   const pair = (id: string, request: string, answer: string) => [
     { id, role: 'user', content: request, sessionId, createdAt: now },
@@ -99,7 +100,15 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
     const run = state.run()
     return route.fulfill({ json: {
       ...run, currentNode: { ...run.currentNode, id: current.nodeId },
-      nodes: [...run.nodes, { id: 'review', type: 'agent', label: 'Review', position: { x: 400, y: 0 }, config: {} }],
+      title: chinese ? '工作流对话' : run.title,
+      nodes: [...run.nodes, { id: 'review', type: 'agent', label: 'Review', position: { x: 400, y: 0 }, config: {} }]
+        .map((node, i) => chinese ? { ...node, label: ['需求澄清', '实现', '测试与评审'][i] } : node),
+      nodeExecutions: {
+        clarify: [{ nodeId: 'clarify', durationSec: 47, status: current === ask ? 'running' : 'completed' }],
+        implement: [{ nodeId: 'implement', durationSec: 139, status: current === retry ? 'completed' : 'running' },
+          { nodeId: 'implement', status: 'running' }],
+        review: [{ nodeId: 'review', status: 'failed' }],
+      },
       workflowSession: { ...run.workflowSession, transcript: { ...current, turns } },
     } })
   })
@@ -117,7 +126,10 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
   begin('workflow-confirm', 'Confirm & continue')
   turns['workflow-confirm'] = { ...ask, control: true }
   state.refresh()
-  await expect(visits).toHaveText(['Confirming Clarify and handing off'])
+  const names = visits.locator('.thought-summary-title')
+  const status = visits.locator('.thought-summary-badge')
+  await expect(names).toHaveText(['Clarify'])
+  await expect(status).toHaveText(['Confirming and handing off'])
   await expect(history.getByText('Confirm & continue', { exact: true })).toHaveCount(0)
   await expect(history).toContainText('I have prepared the plan.')
   messages.push(...pair('workflow-confirm', 'Confirm & continue', 'The plan is approved.'))
@@ -129,7 +141,8 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
   state.chat()!.send(JSON.stringify({ type: 'acp', data: {
     op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Implementing the feature.' } } },
   } }))
-  await expect(visits).toHaveText(['Clarify', 'Working on Implement'])
+  await expect(names).toHaveText(['Clarify', 'Implement'])
+  await expect(status).toHaveText(['Took 47s', 'Running'])
   await expect(history).not.toContainText(generated)
   await expect(history).not.toContainText('I have prepared the plan.')
   await expect(history).not.toContainText('Implementing the feature.')
@@ -146,7 +159,8 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
   turns['workflow-retry'] = retry
   current = retry
   await page.reload()
-  await expect(visits).toHaveText(['Clarify', 'Implement', 'Review', 'Working on Implement · Visit 2'])
+  await expect(names).toHaveText(['Clarify', 'Implement', 'Review', 'Implement · Visit 2'])
+  await expect(status).toHaveText(['Took 47s', 'Took 2m 19s', 'Failed', 'Running'])
   await expect(history).not.toContainText(generated)
   await page.screenshot({ path: testInfo.outputPath('workflow-folded.png') })
   await visits.last().click()
@@ -156,6 +170,22 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
   await expect(history).toContainText('First implementation.')
   await expect(history).not.toContainText(generated)
   await page.screenshot({ path: testInfo.outputPath('workflow-expanded.png') })
+  chinese = true
+  await page.goto(`/workspace-config.html?lang=zh-CN&view=/runs/${runId}/live`)
+  await expect(names).toHaveText(['需求澄清', '实现', '测试与评审', '实现 · 第 2 次'])
+  await expect(status).toHaveText(['用时 47s', '用时 2m 19s', '失败', '执行中'])
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: testInfo.outputPath('workflow-folded-zh.png'), animations: 'disabled' })
+  const bounds = await visits.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().toJSON()))
+  const left = Math.min(...bounds.map(rect => rect.left))
+  const right = Math.max(...bounds.map(rect => rect.right))
+  await page.screenshot({ path: testInfo.outputPath('workflow-visits-zh.png'), animations: 'disabled',
+    clip: { x: left - 12, y: bounds[0].top - 12, width: right - left + 24, height: bounds[3].bottom - bounds[0].top + 24 },
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(visits.last()).toBeInViewport()
+  expect(await history.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('workflow-folded-mobile.png'), animations: 'disabled' })
 })
 
 async function expectOnlyPersonalSoloRow(page: Page) {

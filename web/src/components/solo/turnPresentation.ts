@@ -3,6 +3,7 @@ import type { SoloTurn } from '@/lib/solo/acpTurn'
 export interface TurnGroup {
   id: string
   label?: string
+  detail?: string
   busy?: boolean
   failed?: boolean
   completed?: boolean

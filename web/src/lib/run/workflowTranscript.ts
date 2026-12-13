@@ -1,5 +1,6 @@
 import type { TurnGroup } from '@/components/solo/turnPresentation'
 import type { SoloTurn } from '@/lib/solo/acpTurn'
+import { fmtTurnElapsed } from '@/lib/shared/format'
 import type { Run, WorkflowTranscript } from '@/lib/shared/types'
 
 type Translate = (key: string, values: Record<string, string | number>) => string
@@ -10,7 +11,7 @@ export function activeNodeLabel(run: Run) {
 }
 
 function visitLabels(run: Run, transcript: WorkflowTranscript, t: Translate) {
-  const labels = new Map<number, { name: string; status?: string }>()
+  const labels = new Map<number, { name: string; status?: string; time?: string }>()
   const counts = new Map<string, number>()
   const nodes = new Map(run.nodes?.map(node => [node.id, node.label]))
   for (const { visitId, nodeId } of Object.values(transcript.turns).sort((a, b) => a.visitId - b.visitId)) {
@@ -18,9 +19,12 @@ function visitLabels(run: Run, transcript: WorkflowTranscript, t: Translate) {
     const number = (counts.get(nodeId) ?? 0) + 1
     counts.set(nodeId, number)
     const name = nodes.get(nodeId) || nodeId
+    const execution = run.nodeExecutions?.[nodeId]?.[number - 1]
+    const seconds = execution?.durationSec
     labels.set(visitId, {
       name: number === 1 ? name : t('pages.runLive.visit', { name, number }),
-      status: run.nodeExecutions?.[nodeId]?.[number - 1]?.status,
+      status: execution?.status,
+      time: seconds && seconds > 0 ? t('pages.clarify.turnElapsed', { time: fmtTurnElapsed(seconds) }) : undefined,
     })
   }
   return labels
@@ -57,12 +61,13 @@ export function workflowGroups(run: Run, turns: SoloTurn[], expanded: ReadonlyMa
       segments.set(key, segment + 1)
       group = { id: segment ? key + ':' + segment : key, rows: [] }
       if (!current || separate) {
-        const { name, status } = labels.get(scope.visitId) ?? { name: scope.nodeId }
+        const { name, status, time } = labels.get(scope.visitId) ?? { name: scope.nodeId }
         group.completed = status === 'completed'
         group.failed = status === 'failed'
         const confirming = separate && segments.has(String(scope.visitId))
         group.busy = current && running
-        group.label = group.busy ? t(confirming ? 'pages.runLive.confirming' : 'pages.runLive.running', { name }) : name
+        group.label = name
+        group.detail = group.busy ? t(confirming ? 'pages.runLive.confirming' : 'pages.runLive.running', {}) : time
         group.collapsed = !(expanded.get(group.id) ?? (current && !running))
       }
       groups.push(group)
