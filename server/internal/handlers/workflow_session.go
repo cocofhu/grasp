@@ -144,12 +144,6 @@ func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, 
 func (h *Handlers) runDetailForCaller(c *gin.Context, run models.Run) gin.H {
 	out := h.runDetailDTO(run)
 	actor := sessionUsername(c)
-	addRunSession(out, run, actor, h.isWorkflowAdmin(c, actor))
+	workflowchat.AddSession(c.Request.Context(), out, run, actor, h.isWorkflowAdmin(c, actor), h.WorkflowTranscript)
 	return out
-}
-
-func addRunSession(out gin.H, run models.Run, actor string, admin bool) {
-	if run.ExecutionVersion == models.RunExecutionSession && run.SessionFlow != nil {
-		out["workflowSession"] = workflowchat.Summary(run, admin || (actor != "" && actor == run.SessionFlow.Owner))
-	}
 }

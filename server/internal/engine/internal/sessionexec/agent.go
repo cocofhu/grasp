@@ -168,7 +168,7 @@ func stepMessage(node *models.Node) models.CompositeText {
 
 func initialTurn(visitID uint, kind models.RunSessionTurnKind, input models.CompositeText) *models.RunSessionTurn {
 	return &models.RunSessionTurn{
-		RequestID: fmt.Sprintf("visit-%d-%s", visitID, kind), Kind: kind, Input: &input,
+		RequestID: models.WorkflowInitialRequest(visitID, kind), Kind: kind, Input: &input,
 	}
 }
 

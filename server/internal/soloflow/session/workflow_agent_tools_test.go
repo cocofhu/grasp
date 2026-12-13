@@ -13,6 +13,29 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+func TestWorkflowToolsGenerationFollowsVisitAndCompletionPermission(t *testing.T) {
+	q := &soloTurn{Workflow: &models.WorkflowTurnScope{StateRunID: 23, TurnID: "ask"}}
+	before := workflowToolsGeneration(q)
+	q.Workflow.TurnID = "reply"
+	if before == 0 || workflowToolsGeneration(q) != before {
+		t.Fatal("ordinary replies must reuse the visit's tool list")
+	}
+	q.AllowCompletion = true
+	confirm := workflowToolsGeneration(q)
+	if confirm == before {
+		t.Fatal("confirmation must expose node_complete to startup-only tool loaders")
+	}
+	q.AllowCompletion = false
+	if workflowToolsGeneration(q) != before {
+		t.Fatal("a failed confirmation must return to the restricted tool list")
+	}
+	q.Workflow.StateRunID++
+	q.AllowCompletion = true
+	if workflowToolsGeneration(q) == confirm {
+		t.Fatal("a new visit must not reuse the previous visit's tools")
+	}
+}
+
 func TestWorkflowAgentHandoffDelegatesToTheAttachedResident(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()

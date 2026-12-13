@@ -544,6 +544,7 @@ func main() {
 		MCP:                 host,
 		Solo:                soloSvc,
 		WorkflowSessionLink: workflowSessionLink(soloSvc.WorkflowOwner, runSvc.Get),
+		WorkflowTranscript:  soloSvc.WorkflowTranscript,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
 		Auth:                authHTTP,

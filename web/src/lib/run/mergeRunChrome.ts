@@ -28,6 +28,7 @@ export function runChromeFingerprint(run: Run): string {
     run.workflowSession?.id,
     run.workflowSession?.canWrite,
     run.workflowSession?.confirmNodeId,
+    JSON.stringify(run.workflowSession?.transcript),
     run.error || '',
     run.failedNode || '',
   ].join('#')

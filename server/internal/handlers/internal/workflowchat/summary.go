@@ -4,9 +4,10 @@ import "github.com/cocofhu/grasp/internal/models"
 
 // SessionSummary is the run view's link to the session and current interaction.
 type SessionSummary struct {
-	ID            string `json:"id,omitempty"`
-	CanWrite      bool   `json:"canWrite"`
-	ConfirmNodeID string `json:"confirmNodeId,omitempty"`
+	Transcript    *Transcript `json:"transcript,omitempty"`
+	ID            string      `json:"id,omitempty"`
+	CanWrite      bool        `json:"canWrite"`
+	ConfirmNodeID string      `json:"confirmNodeId,omitempty"`
 }
 
 func Summary(run models.Run, canWrite bool) SessionSummary {

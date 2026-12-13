@@ -62,6 +62,10 @@ func NewACPClient(host string, port int) *ACPClient {
 	return acp.NewACPClient(host, port)
 }
 
+func WithTurnToolsGeneration(ctx context.Context, generation uint) context.Context {
+	return acp.WithTurnToolsGeneration(ctx, generation)
+}
+
 func WithSoloChat(ctx context.Context) context.Context {
 	return acp.WithSoloChat(ctx)
 }

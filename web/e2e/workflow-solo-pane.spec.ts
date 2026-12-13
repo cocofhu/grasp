@@ -75,10 +75,88 @@ async function fixture(page: Page, canWrite: boolean) {
       questions: [{ id: 'scope', prompt: 'Which scope should I use?', options: [{ id: 'existing', label: 'Existing workspace' }] }] },
   ] }))
   await page.route(url => url.pathname === `${sessionPath}/resources`, route => route.fulfill({ json: { runId, artifacts: [] } }))
-  return { session, catalog, confirmed: () => confirmed, chat: () => chat,
+  return { session, catalog, run, confirmed: () => confirmed, chat: () => chat,
     refresh: () => runSocket?.send(JSON.stringify({ type: 'snapshot', run: run() })),
   }
 }
+
+test('handoff folds the correct visit, hides generated bubbles and keeps rollback visits distinct', async ({ page }, testInfo) => {
+  const state = await fixture(page, true)
+  const ask = { nodeId: 'clarify', visitId: 11 }
+  const step = { nodeId: 'implement', visitId: 12, control: true }
+  const review = { nodeId: 'review', visitId: 13, control: true }
+  const retry = { ...step, visitId: 14 }
+  let current = ask
+  const turns: Record<string, { nodeId: string; visitId: number; control?: boolean }> = { 'workflow-opening': ask }
+  const pair = (id: string, request: string, answer: string) => [
+    { id, role: 'user', content: request, sessionId, createdAt: now },
+    { id: 'reply:' + id, role: 'assistant', turnId: id, content: answer, sessionId, createdAt: now, status: 'ok' },
+  ]
+  const generated = 'Run the current workflow step.'
+  const messages = pair('workflow-opening', generated, 'I have prepared the plan.')
+  await page.route(url => url.pathname === sessionPath + '/messages', route => route.fulfill({ json: messages }))
+  await page.route(url => url.pathname === runPath, route => {
+    const run = state.run()
+    return route.fulfill({ json: {
+      ...run, currentNode: { ...run.currentNode, id: current.nodeId },
+      nodes: [...run.nodes, { id: 'review', type: 'agent', label: 'Review', position: { x: 400, y: 0 }, config: {} }],
+      workflowSession: { ...run.workflowSession, transcript: { ...current, turns } },
+    } })
+  })
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
+  const pane = page.getByTestId('workflow-conversation')
+  const history = pane.getByTestId('solo-transcript')
+  const visits = history.getByTestId('workflow-visit')
+  await expect(history.getByText(generated, { exact: true })).toHaveCount(1)
+  await pane.getByTestId('workflow-session-confirm').click()
+  await page.getByTestId('confirm-flow-dialog-accept').click()
+  await expect.poll(state.confirmed).toBe(true)
+  const begin = (id: string, text: string) => state.chat()!.send(JSON.stringify({
+    type: 'session', event: 'turn_begin', item: { id, text, images: [] }, userMsgId: id,
+  }))
+  begin('workflow-confirm', 'Confirm & continue')
+  turns['workflow-confirm'] = { ...ask, control: true }
+  state.refresh()
+  await expect(visits).toHaveText(['Confirming Clarify and handing off'])
+  await expect(history.getByText('Confirm & continue', { exact: true })).toHaveCount(0)
+  await expect(history).toContainText('I have prepared the plan.')
+  messages.push(...pair('workflow-confirm', 'Confirm & continue', 'The plan is approved.'))
+  state.chat()!.send(JSON.stringify({ type: 'session', event: 'turn_done' }))
+  current = step
+  turns['workflow-auto'] = step
+  state.refresh()
+  begin('workflow-auto', generated)
+  state.chat()!.send(JSON.stringify({ type: 'acp', data: {
+    op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Implementing the feature.' } } },
+  } }))
+  await expect(visits).toHaveText(['Clarify', 'Working on Implement'])
+  await expect(history).not.toContainText(generated)
+  await expect(history).not.toContainText('I have prepared the plan.')
+  await expect(history).not.toContainText('Implementing the feature.')
+  await expect(pane.getByTestId('solo-input')).toHaveAttribute('placeholder', /Message Implement/)
+  await visits.nth(1).click()
+  await expect(history).toContainText('Implementing the feature.')
+  await expect(history).not.toContainText(generated)
+  await visits.first().click()
+  await expect(history.getByText(generated, { exact: true })).toHaveCount(1)
+  await expect(history).not.toContainText('Confirm & continue')
+  messages.push(...pair('workflow-auto', generated, 'First implementation.'),
+    ...pair('workflow-review', generated, 'A test failed.'), ...pair('workflow-retry', generated, 'Fixed the failed test.'))
+  turns['workflow-review'] = review
+  turns['workflow-retry'] = retry
+  current = retry
+  await page.reload()
+  await expect(visits).toHaveText(['Clarify', 'Implement', 'Review', 'Working on Implement · Visit 2'])
+  await expect(history).not.toContainText(generated)
+  await page.screenshot({ path: testInfo.outputPath('workflow-folded.png') })
+  await visits.last().click()
+  await expect(history).toContainText('Fixed the failed test.')
+  await expect(history).not.toContainText('First implementation.')
+  await visits.nth(1).click()
+  await expect(history).toContainText('First implementation.')
+  await expect(history).not.toContainText(generated)
+  await page.screenshot({ path: testInfo.outputPath('workflow-expanded.png') })
+})
 
 async function expectOnlyPersonalSoloRow(page: Page) {
   const soloRows = page.locator('[data-testid="nav-pending-row"][data-kind="solo"]')

@@ -785,7 +785,15 @@ export interface RunCurrentNode {
   task?: string
 }
 
+export interface WorkflowTranscript {
+  agentReady?: boolean
+  nodeId: string
+  visitId: number
+  turns: Record<string, { nodeId: string; visitId: number; control?: boolean }>
+}
+
 export interface WorkflowRunSession {
+  transcript?: WorkflowTranscript
   id?: string
   canWrite: boolean
   confirmNodeId?: string

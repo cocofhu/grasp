@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -119,14 +118,15 @@ func (s *SoloService) ValidateWorkflowInput(agent string, in flowapi.WorkflowInp
 	}, false)
 }
 
-func workflowTurnID(runID, requestID string) string {
-	key := sha256.Sum256([]byte(runID + "\x00" + requestID))
-	return fmt.Sprintf("workflow-%x", key)
+// WorkflowTranscript exposes only message ownership, never the queued prompts
+// or raw receipts. Both identities are required even for a closed session.
+func (s *SoloService) WorkflowTranscript(ctx context.Context, runID, sessionID string) ([]models.WorkflowTurnScope, error) {
+	return s.workflowTurns.Transcript(ctx, runID, sessionID)
 }
 
 // SubmittedWorkflowID only looks up an existing receipt, even after a lost acknowledgement.
 func (s *SoloService) SubmittedWorkflowID(ctx context.Context, id, runID, requestID string) (string, error) {
-	row, err := s.workflowTurns.Find(ctx, id, workflowTurnID(runID, requestID))
+	row, err := s.workflowTurns.Find(ctx, id, models.WorkflowDeliveryID(runID, requestID))
 	if err != nil || row == nil {
 		return "", err
 	}
@@ -148,7 +148,7 @@ func (s *SoloService) SubmitWorkflow(ctx context.Context, id string, in flowapi.
 	if *row.RunID != in.RunID {
 		return "", errors.New("workflow turn belongs to another run")
 	}
-	turnID := workflowTurnID(in.RunID, in.RequestID)
+	turnID := models.WorkflowDeliveryID(in.RunID, in.RequestID)
 	prior, err := s.workflowTurns.Find(ctx, id, turnID)
 	if err != nil {
 		return "", err

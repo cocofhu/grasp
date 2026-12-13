@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
@@ -51,6 +52,7 @@ type Handlers struct {
 	MCP                 ports.MCP
 	Solo                ports.Solo
 	WorkflowSessionLink func(string) (models.Run, string, error)
+	WorkflowTranscript  workflowchat.TranscriptReader
 	Preview             registryapi.Access
 	PreviewLanguage     registryapi.SandboxLanguage
 	Issues              registryapi.Feedback

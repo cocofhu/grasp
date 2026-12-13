@@ -2,7 +2,6 @@ package sessionexec
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -34,7 +33,7 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 	if node == nil || !node.Caps.Clarify() {
 		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
-	if reply.ClientID != "" && !reply.Confirm && findTurn(before.SessionFlow, replyID(visit.ID, reply.ClientID)) != nil {
+	if reply.ClientID != "" && !reply.Confirm && findTurn(before.SessionFlow, models.WorkflowReplyRequest(visit.ID, reply.ClientID)) != nil {
 		return nil
 	}
 	if e.Sessions != nil {
@@ -91,10 +90,6 @@ func confirmInstruction(node *models.Node, instruction string) string {
 	return instruction + prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
 }
 
-func replyID(visitID uint, key string) string {
-	return fmt.Sprintf("visit-%d-user-%s", visitID, key)
-}
-
 func makeReply(visitID uint, index int, reply Reply, instruction models.CompositeText) models.RunSessionTurn {
 	key := reply.ClientID
 	if key == "" {
@@ -102,11 +97,11 @@ func makeReply(visitID uint, index int, reply Reply, instruction models.Composit
 	}
 	kind := models.RunSessionTurnReply
 	if reply.Confirm {
-		key = fmt.Sprintf("confirm-%d", index)
+		key = models.WorkflowConfirmKey(index)
 		kind = models.RunSessionTurnConfirm
 	}
 	return models.RunSessionTurn{
-		RequestID: replyID(visitID, key),
+		RequestID: models.WorkflowReplyRequest(visitID, key),
 		Kind:      kind, Input: &reply.Input, Annotations: reply.Annotations,
 		Instruction: instruction.Text, InstructionImages: instruction.Images, Abort: reply.Confirm && reply.Abort,
 	}

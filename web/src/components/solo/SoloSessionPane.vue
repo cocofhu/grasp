@@ -55,7 +55,9 @@ import type { SoloResources } from '@/lib/api/apiTypes'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import { formatBytes, relTime } from '@/lib/shared/format'
 
-const props = defineProps<{ sessionId: string; embedded?: ReturnType<typeof soloEmbedClient> }>()
+import type { TurnGroup, TurnPresentation } from './turnPresentation'
+
+const props = defineProps<{ sessionId: string; embedded?: ReturnType<typeof soloEmbedClient>; presentation?: TurnPresentation }>()
 const emit = defineEmits<{ back: []; ready: [] }>()
 const { t, te, locale } = useI18n()
 const router = useRouter()
@@ -216,9 +218,16 @@ const showStartup = computed(() => status.value === 'starting' && !!session.valu
 // --- transcript scroll ----------------------------------------------------
 watch(turns, () => scrollDown(), { deep: true })
 
+const turnGroups = computed<TurnGroup[]>(() =>
+  props.presentation?.groups(turns.value) ?? [{ id: 'chat', rows: turns.value }],
+)
+watch(() => props.presentation?.revision, (revision) => {
+  if (revision) void chat.refreshSession()
+})
+
 // --- message rail: one tick per user turn, previewing the last agent reply ----
 const messageRailItems = computed(() => {
-  const rows = turns.value
+  const rows = turnGroups.value.flatMap(group => group.collapsed ? [] : group.rows)
   return rows.flatMap((turn, index) => {
     if (turn.role !== 'user') return []
     let preview = ''
@@ -651,7 +660,9 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             </div>
           </div>
 
-          <template v-for="turn in turns" :key="turn.id">
+          <template v-for="group in turnGroups" :key="group.id">
+            <slot v-if="group.label" name="turn-group" :group="group" />
+            <template v-for="turn in (group.collapsed ? [] : group.rows)" :key="turn.id">
             <ContextCommandNotice v-if="turn.contextCommand" :command="turn.contextCommand" />
             <div v-else-if="turn.role === 'system'" class="solo-system">
               <span>{{ turn.text }}</span>
@@ -716,6 +727,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
               <div v-if="turn.status === 'stopped' && !turn.streaming" class="chat-meta">{{ t('pages.solo.chat.stopped') }}</div>
               <div v-else-if="turn.error || turn.status === 'failed'" class="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">{{ turn.error || t('pages.solo.chat.turnFailed') }}</div>
             </div>
+            </template>
           </template>
         </div>
       </div>
@@ -784,7 +796,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             :draft="draft"
             :command-skills="session.skills || []"
             :picks="picks"
-            :placeholder="t('pages.solo.chat.placeholder', { agent: session.agentName })"
+            :placeholder="t('pages.solo.chat.placeholder', { agent: presentation?.agentLabel || session.agentName })"
             :scope="{ sessionId: props.sessionId }"
             :scoped-search="embedded?.searchSoloReferences"
             :disabled="!canSend"

@@ -289,6 +289,14 @@ func (c *ACPClient) WithToolsGeneration(f func() int) *ACPClient {
 	return c
 }
 
+type turnToolsKey struct{}
+
+// WithTurnToolsGeneration binds a tool list to one chat without mutating the
+// resident client shared with reconnects and subsequent turns.
+func WithTurnToolsGeneration(ctx context.Context, generation uint) context.Context {
+	return context.WithValue(ctx, turnToolsKey{}, generation)
+}
+
 // toolsGenerationField adds mcpToolsGeneration to a connect or chat frame.
 func (c *ACPClient) toolsGenerationField(msg map[string]any) {
 	if c.toolsGenFn != nil {
@@ -520,6 +528,11 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 	}
 	if len(c.mcpServers) > 0 {
 		connectMsg["mcpServers"] = c.mcpServers
+	}
+	// A bridge that has never seen a generation adopts its first announcement
+	// without reloading. Establish a baseline before any scoped chat can run.
+	if len(c.mcpServers) != 0 {
+		connectMsg["mcpToolsGeneration"] = 0
 	}
 	c.toolsGenerationField(connectMsg)
 	if err := c.send(connectMsg); err != nil {
