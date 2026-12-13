@@ -39,7 +39,7 @@ export function draftIssue(graph: Draft): string {
 
 // Include nodes reached via rollback, but count only success edges when
 // removing sources. An unfinished, disconnected draft has no runnable cycle.
-export function hasSuccessCycle(graph: Draft): boolean {
+function hasSuccessCycle(graph: Draft): boolean {
   const outgoing = new Map<string, WFEdge[]>()
   for (const e of graph.edges) {
     if (!outgoing.has(e.source)) outgoing.set(e.source, [])

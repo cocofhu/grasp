@@ -55,6 +55,10 @@ describe('workflow routing', () => {
     expect(draftIssue(g)).toBe(key)
     expect(workflowGraphError(g, { t })).toContain(key)
     expect(collectGraphIssues(g, null, t).some((i) => i.message === key)).toBe(true)
+    g.edges[2]!.sourceHandle = 'fail'
+    g.edges[2]!.kind = 'success'
+    expect(draftIssue(g)).toContain('edgeMismatch')
+    expect(collectGraphIssues(g, null, t).some((i) => i.message === key)).toBe(false)
     g.edges[2]!.kind = 'rollback'
     g.edges.push({ id: 'end', source: 'b', target: 'out' })
     expect(workflowGraphError(g, { t })).toBe('')
