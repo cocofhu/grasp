@@ -165,6 +165,7 @@
       "useWorkflowRunLaunch.ts",
       "workflowCanvasFlow.ts",
       "workflowIO.ts",
+      "workflowTranscript.ts",
       "wsHeartbeat.ts",
       "wsReconnect.ts"
     ],
@@ -263,7 +264,7 @@
     "icons": 2,
     "inbox": 18,
     "onboarding": 2,
-    "run": 63,
+    "run": 64,
     "sandbox": 3,
     "shared": 44,
     "solo": 18,
