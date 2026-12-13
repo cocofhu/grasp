@@ -68,7 +68,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 			return models.SoloArtifactRunPrefix + sanitizeID(sessionID) + "-" + randID()
 		},
 		MCPEndpoint: func() string { return s.mcpEndpoint }, RepositoryURL: firstRepoURL,
-		Admit: s.createSandboxRow,
+		Admit: s.createSandboxRow, Release: sandboxRows.Delete,
 		Activate: func(runID string, capabilities *models.AgentCapabilities, language lang.Tag) {
 			if s.soloScope != nil {
 				s.soloScope.ActivateSolo(runID, capabilities.Clone(), language)

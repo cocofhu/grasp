@@ -10,13 +10,17 @@ import (
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
 	sid := row.ID
-	model := chatModelID(row)
+	configuration, model := chatConfigurationID(row), chatModelID(row)
+	language := row.Language()
 	sb, err := s.sbx.OpenSoloSandbox(ctx, soloflow.SoloSandboxOptions{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
-		Language:               row.Language(),
-		InitialConfigurationID: chatConfigurationID(row),
+		Language:               language,
+		InitialConfigurationID: configuration,
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,
+		BeforeStart: func(sandboxID uint) error {
+			return s.BindOpeningResident(sid, sandboxID, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+		},
 		OnEnv: func(sources map[string]string) {
 			s.SaveOpeningEnvironment(sid, sources)
 		},
@@ -26,7 +30,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			}
 		},
 		OnFail: func(sandboxID uint, err error) {
-			if s.MarkResidentStartFailed(sid, sandboxID, prompts.StoredFailureText(row.Language(), err)) {
+			if s.MarkResidentStartFailed(sid, sandboxID, prompts.StoredFailureText(language, err)) {
 				s.publishStatus(sid)
 			}
 		},
@@ -35,11 +39,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		return err
 	}
 	row.SandboxID = sb.ID
-	if err := s.BindOpeningResident(sid, sb.ID); err != nil {
-		return err
-	}
-	// The new container is born on this model. Later switches compare against it.
-	return s.RememberAppliedRoute(sid, chatConfigurationID(row), model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+	return nil
 }
 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {

@@ -2,6 +2,7 @@ package soloflow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -41,6 +42,7 @@ type ResidentOpening struct {
 	MCPEndpoint   func() string
 	RepositoryURL func([]models.SessionRepo) string
 	Admit         func(*sandboxrecord.Resident) error
+	Release       func(uint) error
 	Activate      func(string, *models.AgentCapabilities, lang.Tag)
 	Start         func(ResidentStart)
 }
@@ -88,6 +90,12 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 	}
 	if err := s.Admit(row); err != nil {
 		return nil, err
+	}
+	if opts.BeforeStart != nil {
+		if err := opts.BeforeStart(row.ID); err != nil {
+			// No scope or gateway workload exists yet. Release just the reservation.
+			return nil, errors.Join(err, s.Release(row.ID))
+		}
 	}
 	s.Activate(runID, agent.Capabilities, opts.Language)
 	start := ResidentStart{

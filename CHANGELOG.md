@@ -3,6 +3,8 @@
 All notable public-release changes are documented here.
 
 ## Unreleased
+- 修复 Solo 新建或重启会话时，沙箱快速就绪或启动失败后仍显示「启动中」、首条消息一直等不到回复的问题。
+
 - 点击聊天消息中的「@ 产物」文件引用，会在当前页弹窗预览发送时的版本，也可以在窗口内下载原文件。
 
 - 审计、MCP 摘要和 Agent 时间线遮蔽更多凭据格式。审计保留 Token 用量和作者字段，中文及 emoji 在摘要边界处完整显示。
