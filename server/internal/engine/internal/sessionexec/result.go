@@ -3,10 +3,8 @@ package sessionexec
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"strings"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/models"
@@ -39,23 +37,10 @@ type judgement struct {
 	finished, verdict bool
 }
 
-func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session, turn models.RunSessionTurn) (bool, error) {
-	receipt, err := session.Result(ctx, turn.TurnID)
-	if err != nil {
-		return false, err
-	}
-	if receipt != nil && (receipt.Scope.RunID != run.ID || receipt.Scope.StateRunID != visit.ID ||
-		receipt.Scope.NodeID != visit.NodeID || receipt.Scope.TurnID != turn.TurnID) {
-		return false, fmt.Errorf("workflow receipt does not belong to its visit")
-	}
-	terminal := receipt != nil && models.WorkflowTurnStatus(receipt.Status).Terminal()
-	if limit := deadline(visit, node); !limit.IsZero() && !time.Now().Before(limit) {
-		if !terminal || receipt.SettledAt.After(limit) {
-			return e.timeout(ctx, run, visit, node, session)
-		}
-	}
-	if !terminal {
-		return true, nil
+func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session, turn models.RunSessionTurn, receipt *api.TurnResult) (bool, error) {
+	elapsed := turnElapsed(receipt.StartedAt, receipt.SettledAt)
+	if elapsed > e.remaining(run.SessionFlow, node) {
+		return e.timeout(ctx, run, visit, node, session)
 	}
 	judged, err := e.judge(ctx, run, node, session, turn.Kind, receipt)
 	if err != nil {
@@ -67,6 +52,7 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 			return false, nil
 		}
 		command.Settled = true
+		r.SessionFlow.AgentElapsed += elapsed
 		r.SessionFlow.Products = judged.products
 		saveReply(v, receipt.Reply)
 		e.applyResult(r, v, node, *command, receipt, judged)

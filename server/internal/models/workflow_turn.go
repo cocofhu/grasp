@@ -52,6 +52,7 @@ func WorkflowTurnScopeFromContext(ctx context.Context) WorkflowTurnScope {
 // WorkflowTurnResult is the durable result returned for a settled delivery.
 // A joined input points at the active delivery that took it.
 type WorkflowTurnResult struct {
+	StartedAt    time.Time         `json:"startedAt,omitzero"`
 	Text         string            `json:"text,omitempty"`
 	Error        string            `json:"error,omitempty"`
 	JoinedTurnID string            `json:"joinedTurnId,omitempty"`

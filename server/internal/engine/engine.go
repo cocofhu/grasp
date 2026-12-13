@@ -32,8 +32,12 @@ type workflowLaunchCatalog interface {
 
 // Engine orchestrates workflow runs.
 type Engine struct {
-	Sessions        workflowapiport.Sessions
-	SessionRecords  SessionRunRecords
+	Sessions       workflowapiport.Sessions
+	SessionRecords SessionRunRecords
+
+	// AgentNodeHardCap is the platform limit for visits without a canvas override.
+	AgentNodeHardCap time.Duration
+
 	modelsForLaunch modelconfigapi.Selection
 	projects        projectapi.Lookup
 	workflows       workflowLaunchCatalog

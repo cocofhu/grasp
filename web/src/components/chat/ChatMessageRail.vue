@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
   scopeKey: string
   hasMore?: boolean
   loadingEarlier?: boolean
+  /** Foldable conversations keep unmounted questions in the navigation index. */
+  trackMountedOnly?: boolean
 }>(), { hasMore: false, loadingEarlier: false })
 const emit = defineEmits<{ navigate: [id: string]; loadEarlier: [] }>()
 const { t } = useI18n()
@@ -95,30 +97,14 @@ function distanceFromBottom(scroller: HTMLElement) {
   return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
 }
 
-function readingLineActiveId(scroller: HTMLElement) {
-  const line = scroller.getBoundingClientRect().top + Math.min(80, scroller.clientHeight * .2)
-  let found = props.items[0]!.id
-  const targets = messageTargets()
-  for (const item of props.items) {
-    const target = targets.get(item.id)
-    if (!target) continue
-    if (target.getBoundingClientRect().top <= line) found = item.id
-    else break
-  }
-  return found
-}
-
-/** A question owns the thread until the next question starts, so its reply keeps the tick lit. */
-function visibleIdsIn(scroller: HTMLElement) {
-  const viewTop = scroller.getBoundingClientRect().top
-  const viewBottom = viewTop + scroller.clientHeight
+function mountedQuestions() {
   const targets = messageTargets()
   const placed: Array<{ id: string; top: number }> = []
   for (const item of props.items) {
     const target = targets.get(item.id)
     if (target) placed.push({ id: item.id, top: target.getBoundingClientRect().top })
   }
-  return placed.filter((entry, index) => entry.top < viewBottom && (placed[index + 1]?.top ?? Infinity) > viewTop).map(entry => entry.id)
+  return placed
 }
 
 /** Bring the active tick into the rail column. Scrolling the column never moves the conversation. */
@@ -148,11 +134,23 @@ function updateActive() {
   if (!scroller || !props.items.length) return
   const overflows = scroller.scrollHeight > scroller.clientHeight + BOTTOM_SLACK_PX
   const atBottom = overflows && distanceFromBottom(scroller) <= BOTTOM_SLACK_PX
-  activeId.value = atBottom ? props.items[props.items.length - 1]!.id : readingLineActiveId(scroller)
-  const visible = visibleIdsIn(scroller)
-  if (!visible.includes(activeId.value)) visible.push(activeId.value)
+  const top = scroller.getBoundingClientRect().top
+  const bottom = top + scroller.clientHeight
+  const line = top + Math.min(80, scroller.clientHeight * .2)
+  const mounted = mountedQuestions()
+  const candidates = props.trackMountedOnly ? mounted : props.items
+  let current = candidates.at(0)
+  const visible: string[] = []
+  for (const [index, item] of mounted.entries()) {
+    if (item.top <= line) current = item
+    // A question owns the thread until the next mounted question starts.
+    if (item.top < bottom && (mounted[index + 1]?.top ?? Infinity) > top) visible.push(item.id)
+  }
+  if (atBottom) current = candidates.at(-1)
+  activeId.value = current?.id ?? ''
+  if (current && !visible.includes(current.id)) visible.push(current.id)
   if (visible.join('\n') !== visibleIds.value.join('\n')) visibleIds.value = visible
-  revealActiveTick(atBottom)
+  if (current) revealActiveTick(atBottom && current.id === props.items.at(-1)?.id)
 }
 
 function scheduleActive() {
@@ -377,6 +375,8 @@ watch(() => props.scroller, (scroller, _, onCleanup) => {
   scheduleActive()
   onCleanup(() => { scroller.removeEventListener('scroll', scheduleActive); resize?.disconnect(); resize = null })
 }, { immediate: true, flush: 'post' })
+// Folding can change the mounted rows without moving the viewport or changing IDs.
+watch(() => props.trackMountedOnly && props.items, scheduleActive, { flush: 'post' })
 watch(() => props.items.map(item => item.id).join('\n'), async () => {
   if (!props.items.some(item => item.id === hoverId.value)) hoverId.value = ''
   if (!props.items.some(item => item.id === focusId.value)) focusId.value = ''

@@ -133,6 +133,40 @@ func TestWorkflowTurnKeepsActiveScopeWhileSteering(t *testing.T) {
 	}
 }
 
+func TestWorkflowTurnOnlyChargesTheWorker(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	for _, id := range []string{"worker", "joined", "dropped"} {
+		acceptWorkflowTurn(t, store, id, 1)
+	}
+	lookup := func(id string) *WorkflowReceipt {
+		t.Helper()
+		row, err := store.Find(ctx, "session", id)
+		if err != nil || row == nil {
+			t.Fatalf("read %q: %v", id, err)
+		}
+		return row
+	}
+	if ok, err := store.Start(ctx, "session", "worker"); !ok || err != nil {
+		t.Fatalf("claim: %t %v", ok, err)
+	}
+	claim := lookup("worker").UpdatedAt
+	if ok, err := store.BeginSteer(ctx, "session", "joined"); !ok || err != nil {
+		t.Fatalf("steer: %t %v", ok, err)
+	}
+	for id, status := range map[string]models.WorkflowTurnStatus{
+		"worker": models.WorkflowTurnSucceeded, "joined": models.WorkflowTurnJoined, "dropped": models.WorkflowTurnStopped,
+	} {
+		if err := store.Settle(ctx, "session", id, status, models.WorkflowTurnResult{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if claim.IsZero() || !lookup("worker").Result.StartedAt.Equal(claim) ||
+		!lookup("joined").Result.StartedAt.IsZero() || !lookup("dropped").Result.StartedAt.IsZero() {
+		t.Fatal("settling changed which delivery owned the worker")
+	}
+}
+
 func TestWorkflowTurnDropsOnlyQueuedRequests(t *testing.T) {
 	store := openWorkflowTurnTestStore(t)
 	ctx := t.Context()

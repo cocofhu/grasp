@@ -3,6 +3,7 @@ package chatsession
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -163,11 +164,29 @@ func (s *WorkflowTurns) Settle(ctx context.Context, sessionID, id string, status
 	if !status.Terminal() {
 		return errors.New("workflow turn result is not terminal")
 	}
-	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("id = ? AND session_id = ? AND status IN ?", id, sessionID, []models.WorkflowTurnStatus{
-			models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnRunning,
-		}).Select("status", "active_session", "payload", "result").
-		Updates(models.WorkflowTurn{Status: status, Result: &outcome}).Error
+	db := s.db.For(ctx)
+	for {
+		var row models.WorkflowTurn
+		read := db.Select("status", "updated_at").Where("session_id = ? AND id = ?", sessionID, id).Find(&row)
+		if read.Error != nil || read.RowsAffected == 0 || row.Status.Terminal() {
+			return read.Error
+		}
+		// Start is the only transition into running. Capture its timestamp
+		// before the terminal update replaces it. A queued or joined message
+		// never owned the worker and has no execution interval.
+		outcome.StartedAt = time.Time{}
+		if row.Status == models.WorkflowTurnRunning {
+			outcome.StartedAt = row.UpdatedAt
+		}
+		saved := db.Model(&models.WorkflowTurn{}).
+			Where("id = ? AND session_id = ? AND status = ?", id, sessionID, row.Status).
+			Select("status", "active_session", "payload", "result").
+			Updates(models.WorkflowTurn{Status: status, Result: &outcome})
+		if saved.Error != nil || saved.RowsAffected != 0 {
+			return saved.Error
+		}
+		// The worker claimed the request or another caller settled it.
+	}
 }
 
 // DropPending preserves the receipts of inputs removed without dispatching.

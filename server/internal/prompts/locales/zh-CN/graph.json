@@ -14,6 +14,8 @@
   "input_has_incoming": "输入节点不能有入边:工作流必须从输入节点开始",
   "input_missing": "缺少输入节点:工作流必须有且仅有一个输入节点作为起点",
   "input_multiple": "输入节点过多:工作流只能有一个输入节点",
+  "node_id_blank": "工作流节点 ID 不能为空或只含空白字符。",
+  "node_id_duplicate": "节点 ID「{{.ID}}」重复。请为每个节点指定唯一的 ID。",
   "nudge_invalid": "节点 {{.Node}} 的催写次数需为 0-{{.Max}} 之间的整数",
   "output_has_outgoing": "输出节点不能有出边:工作流必须在输出节点结束",
   "output_missing": "缺少输出节点:工作流必须至少有一个输出节点作为终点",

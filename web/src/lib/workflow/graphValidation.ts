@@ -3,7 +3,7 @@
 
 import type { NodeType, WFEdge, WFNode } from '@/lib/shared/types'
 import { capabilityIssueKey, validateCapabilities } from './agentCapabilities'
-import type { AgentCapsLookup } from './nodeOutlets'
+import { edgeKind, type AgentCapsLookup } from './nodeOutlets'
 
 const NODE_TYPES: NodeType[] = ['input', 'agent', 'output']
 
@@ -47,7 +47,7 @@ export function workflowGraphError(
 
   const counts = new Map<string, number>()
   for (const e of edges) {
-    if (e.kind === 'rollback') continue
+    if (edgeKind(e) === 'rollback') continue
     const key = `${e.source}\u0000${e.sourceHandle ?? ''}`
     const n = (counts.get(key) ?? 0) + 1
     counts.set(key, n)

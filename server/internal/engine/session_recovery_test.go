@@ -234,6 +234,12 @@ func TestSessionDeadlineSurvivesRestartAndCanBeRetried(t *testing.T) {
 		t.Fatal(err)
 	}
 	run.SessionID, run.SessionFlow.VisitID = sessions.ID(), visit.ID
+	run.SessionFlow.AgentReady = true
+	run.SessionFlow.Turns = []models.RunSessionTurn{{RequestID: "work", TurnID: "turn:work", Kind: models.RunSessionTurnAutomatic}}
+	sessions.receipts["turn:work"] = &api.TurnResult{
+		Scope:  api.TurnScope{RunID: run.ID, StateRunID: visit.ID, NodeID: visit.NodeID, TurnID: "turn:work"},
+		Status: string(models.WorkflowTurnRunning), StartedAt: started,
+	}
 	if err := db.Select("Graph", "SessionID", "SessionFlow").Updates(run).Error; err != nil {
 		t.Fatal(err)
 	}

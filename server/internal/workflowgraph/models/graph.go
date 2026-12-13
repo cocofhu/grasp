@@ -104,12 +104,18 @@ type Edge struct {
 	MaxAttempts  int      `json:"maxAttempts,omitempty"`
 }
 
-// KindOrDefault returns the transition kind; an omitted kind means success.
+const failOutlet = "fail"
+
+// KindOrDefault preserves pre-session canvas graphs, which represented
+// rollback by the named fail outlet alone. Never reinterpret explicit kinds.
 func (e Edge) KindOrDefault() EdgeKind {
-	if e.Kind == "" {
-		return EdgeSuccess
+	if e.Kind != "" {
+		return e.Kind
 	}
-	return e.Kind
+	if e.SourceHandle == failOutlet {
+		return EdgeRollback
+	}
+	return EdgeSuccess
 }
 
 // Variable declares a workflow value. Launchers collect values marked Ask
@@ -170,12 +176,21 @@ func (g Graph) StartNode() *Node {
 // ValidateElements also applies to incomplete drafts. Keep the decoder
 // permissive so existing definitions and immutable run snapshots remain readable.
 func (g Graph) ValidateElements() error {
+	ids := make(map[string]bool, len(g.Nodes))
 	for _, n := range g.Nodes {
 		switch n.Type {
 		case NodeTypeInput, NodeTypeAgent, NodeTypeOutput:
 		default:
 			return prompts.NewError(prompts.GraphUnknownNodeType, prompts.Args{"Type": n.Type})
 		}
+		id := strings.TrimSpace(n.ID)
+		if id == "" {
+			return prompts.NewError(prompts.GraphNodeIDBlank, nil)
+		}
+		if ids[id] {
+			return prompts.NewError(prompts.GraphNodeIDDuplicate, prompts.Args{"ID": id})
+		}
+		ids[id] = true
 	}
 	for _, e := range g.Edges {
 		kind := e.KindOrDefault()
@@ -248,7 +263,7 @@ func (g Graph) Validate() error {
 const MaxNudgeRetries = 10
 
 // validateNodeLimits checks the run-limit knobs a node may carry: timeout
-// (node total minutes; 0 or absent = unlimited) and nudgeRetries (re-prompts
+// (Agent minutes per visit, 0 or absent uses the platform cap) and nudgeRetries (re-prompts
 // per kind, 0..MaxNudgeRetries; absent = default).
 func validateNodeLimits(n Node) error {
 	name := n.Label

@@ -96,8 +96,16 @@ func (s workflowSession) Result(ctx context.Context, turnID string) (*engineapi.
 		Scope:  engineapi.TurnScope{RunID: row.RunID, StateRunID: row.StateRunID, NodeID: row.NodeID, TurnID: row.ID},
 		Status: string(row.Status), Reply: workflowTurnReply(row.Result),
 	}
+	// The worker claim is the last write until settlement. Settlement
+	// moves it into the sealed result and replaces UpdatedAt with the end.
+	if row.Status == models.WorkflowTurnRunning {
+		result.StartedAt = row.UpdatedAt
+	}
 	if !row.Status.Terminal() {
 		return result, nil
+	}
+	if row.Result != nil {
+		result.StartedAt = row.Result.StartedAt
 	}
 	result.SettledAt = row.UpdatedAt
 	revisions, err := s.artifacts.WorkflowRevisions(ctx, row.RunID, row.ID)

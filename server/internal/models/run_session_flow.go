@@ -1,5 +1,7 @@
 package models
 
+import "time"
+
 // RunSessionFlow keeps the orchestration cursor separate from the Solo
 // dialogue and sandbox. A transition replaces the visit and its outbox in
 // the same transaction that settles the previous StateRun.
@@ -17,6 +19,10 @@ type RunSessionFlow struct {
 	Rollbacks   map[string]int               `json:"rollbacks,omitempty"`
 	Retries     int                          `json:"retries,omitempty"`
 	Nudges      int                          `json:"nudges,omitempty"`
+
+	// AgentElapsed sums settled worker intervals for the current visit.
+	// A running turn's start belongs to its durable session receipt.
+	AgentElapsed time.Duration `json:"agentElapsedNs,omitempty"`
 
 	// ControlTurns records only generated delivery IDs for each archived visit.
 	// An empty entry distinguishes a user-only visit from pre-attribution history.

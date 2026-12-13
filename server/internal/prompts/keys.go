@@ -98,6 +98,8 @@ const (
 	GraphInputHasIncoming       Key = "graph.input_has_incoming"
 	GraphInputMissing           Key = "graph.input_missing"
 	GraphInputMultiple          Key = "graph.input_multiple"
+	GraphNodeIDBlank            Key = "graph.node_id_blank"
+	GraphNodeIDDuplicate        Key = "graph.node_id_duplicate"
 	GraphNudgeInvalid           Key = "graph.nudge_invalid"
 	GraphOutputHasOutgoing      Key = "graph.output_has_outgoing"
 	GraphOutputMissing          Key = "graph.output_missing"

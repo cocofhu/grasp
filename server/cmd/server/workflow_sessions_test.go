@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -38,10 +39,16 @@ func TestWorkflowSessionResultQueriesExactArtifactVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	starts := make(map[string]time.Time)
 	for i, id := range []string{"first-review", "second-review"} {
 		startReviewReceipt(t, turns, chatsession.WorkflowReceipt{
 			ID: id, SessionID: sessionID, RunID: runID, StateRunID: uint(i + 1), NodeID: "review",
 		})
+		running, err := session.Result(ctx, id)
+		if err != nil || running == nil || running.StartedAt.IsZero() || !running.SettledAt.IsZero() {
+			t.Fatalf("missing worker claim: %+v, %v", running, err)
+		}
+		starts[id] = running.StartedAt
 		host.BeginWorkflowTurn(runID, "review", nil, "", false)
 		if i == 0 {
 			if _, err := writer.Save(ctx, runID, "review", "test_result.json", "json", `{"passed":1}`); err != nil {
@@ -65,6 +72,9 @@ func TestWorkflowSessionResultQueriesExactArtifactVersions(t *testing.T) {
 		result, err := session.Result(ctx, id)
 		if err != nil || result == nil || !result.SettledAt.Equal(receipt.UpdatedAt) {
 			t.Fatalf("lost terminal timestamp: %v", err)
+		}
+		if !result.StartedAt.Equal(starts[id]) || result.SettledAt.Before(result.StartedAt) {
+			t.Fatalf("worker interval changed on settlement: %v, %+v", starts[id], result)
 		}
 	}
 	if _, err := writer.Save(ctx, runID, "review", "test_result.json", "json", "{}"); err == nil {

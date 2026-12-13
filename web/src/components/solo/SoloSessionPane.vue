@@ -623,6 +623,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       <div class="relative flex min-h-0 flex-1 flex-col">
       <ChatMessageRail
         :items="messageRailItems"
+        :track-mounted-only="!!presentation?.expand"
         :scroller="scroller"
         :scope-key="`solo:${props.sessionId}`"
         :has-more="hasOlder"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { edgeKind, FAIL_OUTLET } from '@/lib/workflow/nodeOutlets'
 import Icon from '../../ui/Icon.vue'
 import type { EdgeKind, WFEdge } from '@/lib/shared/types'
 
@@ -73,13 +74,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
       id="edge-kind"
       ref="kindInput"
       class="input mb-2 text-[12px]"
-      :value="edge.kind || 'success'"
+      :value="edgeKind(edge)"
+      :disabled="edge.sourceHandle === FAIL_OUTLET && edgeKind(edge) === 'rollback'"
       data-testid="edge-kind-select"
       @change="emit('update', { kind: ($event.target as HTMLSelectElement).value as EdgeKind })"
     >
       <option v-for="k in KINDS" :key="k" :value="k">{{ t(`common.edgeKinds.${k}.label`) }}</option>
     </select>
-    <template v-if="edge.kind === 'rollback'">
+    <template v-if="edgeKind(edge) === 'rollback'">
       <label class="mb-1 block text-[11px] text-txt3" for="edge-limit">{{ t('canvas.edge.limit') }}</label>
       <input
         id="edge-limit"
