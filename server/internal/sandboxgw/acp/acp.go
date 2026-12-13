@@ -297,6 +297,15 @@ func WithTurnToolsGeneration(ctx context.Context, generation uint) context.Conte
 	return context.WithValue(ctx, turnToolsKey{}, generation)
 }
 
+// A scoped turn overrides the resident's default only for its own chat frame.
+func (c *ACPClient) chatToolsGeneration(ctx context.Context, msg map[string]any) {
+	if generation, ok := ctx.Value(turnToolsKey{}).(uint); ok {
+		msg["mcpToolsGeneration"] = generation
+		return
+	}
+	c.toolsGenerationField(msg)
+}
+
 // toolsGenerationField adds mcpToolsGeneration to a connect or chat frame.
 func (c *ACPClient) toolsGenerationField(msg map[string]any) {
 	if c.toolsGenFn != nil {

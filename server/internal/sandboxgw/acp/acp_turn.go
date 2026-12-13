@@ -197,11 +197,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 		msg["action"] = "solo_chat"
 	}
 	turnLimitFields(msg, ctx, idle)
-	if generation, ok := ctx.Value(turnToolsKey{}).(uint); ok {
-		msg["mcpToolsGeneration"] = generation
-	} else {
-		c.toolsGenerationField(msg)
-	}
+	c.chatToolsGeneration(ctx, msg)
 	if err := c.send(msg); err != nil {
 		return nil, fmt.Errorf("%w: send chat: %v", ErrConnClosed, err)
 	}
