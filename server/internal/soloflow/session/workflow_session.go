@@ -190,6 +190,7 @@ func (s *SoloService) SubmitWorkflow(ctx context.Context, id string, in flowapi.
 }
 
 func (s *SoloService) WorkflowTurn(ctx context.Context, id, turnID string) (*chatsession.WorkflowReceipt, error) {
+	s.runtime.RetryWorkflowSettlement(id)
 	return s.workflowTurns.Find(ctx, id, turnID)
 }
 

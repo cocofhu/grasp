@@ -126,8 +126,8 @@ func TestNodeCompleteMorePaths(t *testing.T) {
 	tok2 := grantScope(h2, "r2")
 	h2.SetActiveNode("r2", "n2", capsWriting(models.SchemaResearch), "")
 	msg, isErr = h2.runTool("r2", tok2, "node_complete", map[string]any{"status": "success", "summary": "audit"})
-	if isErr || !strings.Contains(msg, "audit") {
-		t.Fatalf("audit write failure should still succeed mark: %q err=%v", msg, isErr)
+	if _, buffered := h2.PeekOutcome("r2", "n2"); !isErr || buffered || !strings.Contains(msg, "node_complete failed") {
+		t.Fatalf("failed artifact write acknowledged a completion: %q err=%v buffered=%t", msg, isErr, buffered)
 	}
 }
 

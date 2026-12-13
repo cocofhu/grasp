@@ -61,7 +61,11 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 		if reply.Confirm {
 			command.Instruction = confirmInstruction(node, command.Instruction)
 		}
-		return enqueueReply(r, v, command)
+		changed, err := enqueueReply(r, v, command)
+		if changed {
+			passUndeliveredInstruction(r.SessionFlow.Turns, node)
+		}
+		return changed, err
 	})
 	if err == nil && changed {
 		e.publish(run)
@@ -77,7 +81,7 @@ func canReply(run *models.Run, visit *models.StateRun, node *models.Node) bool {
 
 func needsInstruction(turns []models.RunSessionTurn) bool {
 	for _, turn := range turns {
-		if turn.Failure == "" {
+		if turn.Failure == "" || hasInstruction(turn) {
 			return false
 		}
 	}

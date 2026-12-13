@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -124,7 +126,10 @@ func (s workflowSession) Result(ctx context.Context, turnID string) (*engineapi.
 			if err != nil {
 				return nil, err
 			}
-			if found {
+			// Older deliveries have no digest. For new ones, a correction
+			// invalidates the previous mark even if its artifact write failed.
+			result.Completion = nil
+			if found && (row.Result == nil || row.Result.CompletionDigest == "" || row.Result.CompletionDigest == completionDigest(body)) {
 				result.Completion = json.RawMessage(body)
 			}
 		}
@@ -210,8 +215,14 @@ func workflowSessionAdmissionError(err error) error {
 type workflowArtifactWriter struct {
 	artifactapi.Service
 	active   func(context.Context, string) (models.WorkflowTurnScope, bool, error)
+	expect   func(context.Context, models.WorkflowTurnScope, string) error
 	sessions *solo.Records
 	host     *mcp.Host
+}
+
+func completionDigest(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
 }
 
 func (w *workflowArtifactWriter) Save(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
@@ -222,8 +233,11 @@ func (w *workflowArtifactWriter) Save(ctx context.Context, runID, nodeID, name, 
 	if scope.TurnID != "" {
 		if name == mcp.NodeOutcomeArtifactName {
 			mark, recorded := w.host.PeekOutcome(runID, scope.NodeID)
-			if !recorded || mcp.OutcomeJSON(mark) != content {
+			if !recorded || mcp.OutcomeJSON(mark) != content || w.expect == nil {
 				return "", prompts.NewError(prompts.McpOutcomeNotAccepted, nil)
+			}
+			if err := w.expect(ctx, scope, completionDigest(content)); err != nil {
+				return "", err
 			}
 		}
 		return w.Service.Save(scope.WithContext(ctx), runID, nodeID, name, kind, content)

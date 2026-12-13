@@ -191,6 +191,7 @@ func main() {
 	artifactSvc := artifactModule.Legacy()
 	workflowProducts := &workflowArtifactWriter{
 		Service: artifactModule.API(), active: soloflow.WorkflowArtifactScope(db), sessions: solo.NewRecords(db),
+		expect: soloflow.WorkflowCompletionIntent(db),
 	}
 	artifactStore := mcp.NewArtifactStore(workflowProducts)
 	host := mcp.NewHost(artifactStore)

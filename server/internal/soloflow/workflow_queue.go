@@ -25,6 +25,11 @@ func WorkflowArtifactScope(db *gorm.DB) func(context.Context, string) (models.Wo
 	return chatsession.NewWorkflowTurns(db).ActiveScope
 }
 
+// WorkflowCompletionIntent binds corrections to the active receipt.
+func WorkflowCompletionIntent(db *gorm.DB) func(context.Context, models.WorkflowTurnScope, string) error {
+	return chatsession.NewWorkflowTurns(db).ExpectCompletion
+}
+
 // WorkflowCompletionPermission resolves the persisted permission of the
 // current delivery, including requests accepted by a different process.
 func WorkflowCompletionPermission(db *gorm.DB) func(context.Context, string) (bool, bool, error) {

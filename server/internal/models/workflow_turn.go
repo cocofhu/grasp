@@ -55,6 +55,8 @@ func WorkflowTurnScopeFromContext(ctx context.Context) WorkflowTurnScope {
 type WorkflowTurnResult struct {
 	// UserStopped records a user interrupt independently of transport failures.
 	UserStopped bool `json:"userStopped,omitempty"`
+	// CompletionDigest binds the latest node_complete intent to its artifact.
+	CompletionDigest string `json:"completionDigest,omitempty"`
 	// FinishedAt preserves the time of a reply saved before recovery.
 	FinishedAt time.Time `json:"finishedAt,omitzero"`
 	// Only positive evidence of a failure before dispatch permits replay.

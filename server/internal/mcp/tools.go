@@ -77,10 +77,11 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 		return "node_complete failed: " + msg, true
 	}
 	h.storeOutcome(runID, nodeID, o)
-	// Best-effort audit artifact (overwrites prior mark for this run).
+	// A session advances from the persisted revision, never the in-memory mark.
 	if _, err := h.WriteArtifact(runID, token, nodeID, NodeOutcomeArtifactName, OutcomeJSON(o), "json"); err != nil {
-		log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).
-			Msg("node_complete audit artifact write failed")
+		h.TakeOutcome(runID, nodeID)
+		log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).Msg("persist node_complete")
+		return "node_complete failed: " + h.text(runID, prompts.McpOutcomeNotAccepted, nil), true
 	}
 	if o.Status == OutcomeFailed {
 		errMsg := o.Error

@@ -2,7 +2,12 @@ package chatsession
 
 import (
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -164,6 +169,91 @@ func TestWorkflowTurnOnlyChargesTheWorker(t *testing.T) {
 	if claim.IsZero() || !lookup("worker").Result.StartedAt.Equal(claim) ||
 		!lookup("joined").Result.StartedAt.IsZero() || !lookup("dropped").Result.StartedAt.IsZero() {
 		t.Fatal("settling changed which delivery owned the worker")
+	}
+}
+
+func TestWorkflowTurnAbandonmentRespectsReservation(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "first", 1)
+	acceptWorkflowTurn(t, store, "next", 1)
+	scope := models.WorkflowTurnScope{RunID: "run", NodeID: "clarify", StateRunID: 1, TurnID: "first"}
+	if claimed, err := store.Claim(ctx, "session", scope); err != nil || !claimed {
+		t.Fatalf("claim: %v %v", claimed, err)
+	}
+	stale := scope
+	stale.StateRunID++
+	if err := store.FailUndispatched(ctx, "session", stale, "wrong visit", models.WorkflowTurnPreparing); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FailUndispatched(ctx, "session", scope, "another worker", models.WorkflowTurnQueued); err != nil {
+		t.Fatal(err)
+	}
+	row, err := store.Find(ctx, "session", "first")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnPreparing {
+		t.Fatalf("reservation lost: %+v %v", row, err)
+	}
+	if err := store.RequestStop(ctx, "session", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FailUndispatched(ctx, "session", scope, "unavailable", models.WorkflowTurnQueued, models.WorkflowTurnPreparing); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Settle(ctx, "session", "first", models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
+		t.Fatal(err)
+	}
+	row, err = store.Find(ctx, "session", "first")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnFailed || row.Result == nil || !row.Result.UserStopped || !row.Result.NotDispatched || len(row.Payload) != 0 {
+		t.Fatalf("stop or failed reservation lost: %+v %v", row, err)
+	}
+	if started, err := store.Start(ctx, "session", "next"); err != nil || !started {
+		t.Fatalf("worker not released: %v %v", started, err)
+	}
+}
+
+func TestWorkflowStopBeforeSettlementCommit(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "active", 1)
+	if ok, err := store.Start(ctx, "session", "active"); !ok || err != nil {
+		t.Fatal(err)
+	}
+	paused, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	var first atomic.Bool
+	if err := store.db.For(ctx).Callback().Update().Before("gorm:begin_transaction").Register("pause-terminal-write", func(tx *gorm.DB) {
+		update, ok := tx.Statement.Dest.(models.WorkflowTurn)
+		if ok && update.Status == models.WorkflowTurnFailed && first.CompareAndSwap(false, true) {
+			close(paused)
+			<-release
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- store.Settle(ctx, "session", "active", models.WorkflowTurnFailed, models.WorkflowTurnResult{Error: "interrupted"})
+	}()
+	select {
+	case <-paused:
+	case <-time.After(4 * time.Second):
+		t.Fatal("settlement never reached update")
+	}
+	if err := store.RequestStop(ctx, "session", "active"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.Find(ctx, "session", "active")
+	if err != nil || before.Result == nil || !before.Result.UserStopped {
+		t.Fatalf("stop was not persisted: %+v, %v", before, err)
+	}
+	unblock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.Find(ctx, "session", "active")
+	if err != nil || after.Status != models.WorkflowTurnFailed || after.Result == nil || !after.Result.UserStopped || after.Result.Error != "interrupted" || !after.Result.StartedAt.Equal(before.UpdatedAt) {
+		t.Fatalf("lost concurrent stop: %+v, %v", after, err)
 	}
 }
 

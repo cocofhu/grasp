@@ -3,6 +3,7 @@ package chatsession
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -110,14 +111,12 @@ func (s *WorkflowTurns) Claim(ctx context.Context, sessionID string, scope model
 	return result.RowsAffected != 0, result.Error
 }
 
-// FailQueued retires only the undelivered input. A concurrent claim, steer
-// or cancellation always wins over a worker abandoning a failed reservation.
-func (s *WorkflowTurns) FailQueued(ctx context.Context, sessionID, id, message string) error {
-	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("session_id = ? AND id = ? AND status = ?", sessionID, id, models.WorkflowTurnQueued).
-		Select("status", "payload", "result").Updates(models.WorkflowTurn{
-		Status: models.WorkflowTurnFailed, Result: &models.WorkflowTurnResult{NotDispatched: true, Error: message},
-	}).Error
+// FailUndispatched retires only a reservation the worker could have made.
+// A different visit, a concurrent claim, steering or a terminal result wins.
+func (s *WorkflowTurns) FailUndispatched(ctx context.Context, sessionID string, scope models.WorkflowTurnScope, message string, allowed ...models.WorkflowTurnStatus) error {
+	return s.settle(ctx, sessionID, scope.TurnID, models.WorkflowTurnFailed, models.WorkflowTurnResult{Error: message}, func(row *models.WorkflowTurn) bool {
+		return row.Scope() == scope && slices.Contains(allowed, row.Status)
+	})
 }
 
 // Start persists the Agent dispatch boundary. A worker with no preparation
@@ -181,39 +180,127 @@ func (s *WorkflowTurns) ActivePayload(ctx context.Context, runID string) ([]byte
 	return row.Payload, err
 }
 
-// RequestStop records the user's decision before cancelling the named turn.
-// Keep UpdatedAt intact because it is also the running turn's budget origin.
+// result is a serialized column. Compare its exact previous value so a stop
+// request or a revised completion cannot be overwritten by an earlier read.
+type workflowSnapshot struct {
+	models.WorkflowTurn
+	Previous *string
+}
+
+func snapshotTurn(db *gorm.DB, id string) (workflowSnapshot, error) {
+	var row workflowSnapshot
+	err := db.Model(&models.WorkflowTurn{}).
+		Select("id", "session_id", "run_id", "node_id", "state_run_id", "status", "updated_at", "result", "result AS previous").
+		Where("id = ?", id).Take(&row).Error
+	return row, err
+}
+
+func (row workflowSnapshot) guard(db *gorm.DB) *gorm.DB {
+	q := db.Model(&models.WorkflowTurn{}).
+		Where("id = ? AND session_id = ? AND status = ?", row.ID, row.SessionID, row.Status)
+	if row.Previous == nil {
+		return q.Where("result IS NULL")
+	}
+	return q.Where("result = ?", *row.Previous)
+}
+
+// RequestStop records the user's decision without changing the dispatch time.
 func (s *WorkflowTurns) RequestStop(ctx context.Context, sessionID, id string) error {
-	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("session_id = ? AND id = ? AND status IN ?", sessionID, id, []models.WorkflowTurnStatus{
-			models.WorkflowTurnQueued, models.WorkflowTurnPreparing, models.WorkflowTurnRunning,
-		}).Select("result").UpdateColumns(models.WorkflowTurn{Result: &models.WorkflowTurnResult{UserStopped: true}}).Error
+	return s.updateActive(ctx, id, func(row *workflowSnapshot) error {
+		if row.SessionID == sessionID && (row.Status == models.WorkflowTurnQueued || row.Status == models.WorkflowTurnPreparing || row.Status == models.WorkflowTurnRunning) {
+			row.Result.UserStopped = true
+		}
+		return nil
+	})
+}
+
+// ExpectCompletion pins the intended mark before writing its versioned artifact.
+// A previous success must not authorize a transition after a failed correction.
+func (s *WorkflowTurns) ExpectCompletion(ctx context.Context, scope models.WorkflowTurnScope, digest string) error {
+	return s.updateActive(ctx, scope.TurnID, func(row *workflowSnapshot) error {
+		if row.Status != models.WorkflowTurnRunning || row.Scope() != scope {
+			return gorm.ErrRecordNotFound
+		}
+		row.Result.CompletionDigest = digest
+		return nil
+	})
+}
+
+func (s *WorkflowTurns) updateActive(ctx context.Context, id string, edit func(*workflowSnapshot) error) error {
+	db := s.db.For(ctx)
+	for {
+		row, err := snapshotTurn(db, id)
+		if err != nil {
+			return err
+		}
+		if row.Result == nil {
+			row.Result = &models.WorkflowTurnResult{}
+		}
+		before := *row.Result
+		if err := edit(&row); err != nil {
+			return err
+		}
+		if before.UserStopped == row.Result.UserStopped && before.CompletionDigest == row.Result.CompletionDigest {
+			return nil
+		}
+		updated := row.guard(db).Select("result").UpdateColumns(models.WorkflowTurn{Result: row.Result})
+		if updated.Error != nil || updated.RowsAffected > 0 {
+			return updated.Error
+		}
+	}
 }
 
 // Settle keeps the first result. A late completion cannot replace a cancelled
 // delivery and a retry cannot replace the result of the original request.
 func (s *WorkflowTurns) Settle(ctx context.Context, sessionID, id string, status models.WorkflowTurnStatus, outcome models.WorkflowTurnResult) error {
+	return s.settle(ctx, sessionID, id, status, outcome, nil)
+}
+
+func (s *WorkflowTurns) settle(ctx context.Context, sessionID, id string, status models.WorkflowTurnStatus, outcome models.WorkflowTurnResult, undispatched func(*models.WorkflowTurn) bool) error {
 	if !status.Terminal() {
 		return errors.New("workflow turn result is not terminal")
 	}
+	// A reply can already be saved when its receipt update loses the
+	// connection. Retrying the conditional settlement never invokes an Agent.
+	var err error
+	for attempt := range 3 {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 25 * time.Millisecond)
+		}
+		err = s.trySettle(ctx, sessionID, id, status, outcome, undispatched)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+	}
+	return err
+}
+
+func (s *WorkflowTurns) trySettle(ctx context.Context, sessionID, id string, status models.WorkflowTurnStatus, outcome models.WorkflowTurnResult, undispatched func(*models.WorkflowTurn) bool) error {
 	db := s.db.For(ctx)
 	for {
-		var row models.WorkflowTurn
-		read := db.Select("status", "updated_at", "result").Where("session_id = ? AND id = ?", sessionID, id).Find(&row)
-		if read.Error != nil || read.RowsAffected == 0 || row.Status.Terminal() {
-			return read.Error
+		row, err := snapshotTurn(db, id)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil || row.SessionID != sessionID || row.Status.Terminal() {
+			return err
+		}
+		if undispatched != nil && !undispatched(&row.WorkflowTurn) {
+			return nil
 		}
 		// Start is the only transition into running. Capture its timestamp
 		// before the terminal update replaces it. A queued or joined message
 		// never owned the worker and has no execution interval.
-		outcome.UserStopped = row.Result != nil && row.Result.UserStopped
-		outcome.NotDispatched = row.Status == models.WorkflowTurnPreparing && status != models.WorkflowTurnSucceeded
+		if row.Result != nil {
+			outcome.UserStopped = row.Result.UserStopped
+			outcome.CompletionDigest = row.Result.CompletionDigest
+		}
+		outcome.NotDispatched = undispatched != nil || row.Status == models.WorkflowTurnPreparing && status != models.WorkflowTurnSucceeded
 		outcome.StartedAt = time.Time{}
-		if row.Status == models.WorkflowTurnRunning {
+		if row.Status == models.WorkflowTurnRunning && !outcome.NotDispatched {
 			outcome.StartedAt = row.UpdatedAt
 		}
-		saved := db.Model(&models.WorkflowTurn{}).
-			Where("id = ? AND session_id = ? AND status = ?", id, sessionID, row.Status).
+		saved := row.guard(db).
 			Select("status", "active_session", "payload", "result").
 			Updates(models.WorkflowTurn{Status: status, Result: &outcome})
 		if saved.Error != nil || saved.RowsAffected != 0 {
