@@ -37,7 +37,7 @@ export function draftIssue(graph: Draft): string {
   return ''
 }
 
-function missingSuccess(graph: Draft, input: string) {
+export function missingSuccess(graph: Draft, input: string) {
   const reachable = new Set([input])
   for (const id of reachable) {
     const node = graph.nodes.find((n) => n.id === id)

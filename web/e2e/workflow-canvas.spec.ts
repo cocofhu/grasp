@@ -538,13 +538,41 @@ test('input and review outlets only offer executable edge kinds', async ({ page 
   const store = freshStore()
   await openEditor(page, store)
   await startFromTemplate(page)
-  for (const [edge, kind] of [['e_input_clarify', 'success'], ['e_test_pass', 'success'], ['e_test_fail', 'rollback']] as const) {
+  const outlets = [['e_input_clarify', 'success'], ['e_test_pass', 'success'], ['e_test_fail', 'rollback']] as const
+  const select = page.getByTestId('edge-kind-select')
+  const edit = async (edge: string) => {
     await hoverEdge(page, edge)
     await page.getByTestId(`canvas-edge-mid-${edge}`).locator('[data-testid="canvas-edge-edit"], [data-testid="canvas-edge-label"]').click()
-    const select = page.getByTestId('edge-kind-select')
+  }
+  for (const [edge, kind] of outlets) {
+    await edit(edge)
     await expect(select).toHaveValue(kind)
     await expect(select).toBeDisabled()
     await expect(select.locator('option')).toHaveCount(1)
     await page.getByTestId('edge-done').click()
+  }
+
+  // A stored invalid kind must remain repairable in the same editor.
+  await page.getByTestId('editor-save').click()
+  await expect.poll(() => store.saves).toBe(1)
+  for (const [edge, kind] of outlets) {
+    store.wf.edges.find((e) => e.id === edge)!.kind = kind === 'rollback' ? 'success' : 'rollback'
+  }
+  await page.reload()
+  await expect(page.getByTestId('workflow-needs-repair')).toBeVisible()
+  await expect(page.getByTestId('editor-issues')).toContainText('2 个问题')
+  for (const [edge, kind] of outlets) {
+    await edit(edge)
+    await expect(select).toBeEnabled()
+    await select.selectOption(kind)
+    await expect(select).toBeDisabled()
+    await page.getByTestId('edge-done').click()
+  }
+  await expect(page.getByTestId('workflow-needs-repair')).toHaveCount(0)
+  await expect(page.getByTestId('editor-issues')).toContainText('没有问题')
+  await page.getByTestId('editor-save').click()
+  await expect.poll(() => store.saves).toBe(2)
+  for (const [edge, kind] of outlets) {
+    expect(store.wf.edges.find((e) => e.id === edge)!.kind || 'success').toBe(kind)
   }
 })
