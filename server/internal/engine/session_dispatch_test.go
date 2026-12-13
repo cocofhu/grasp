@@ -56,22 +56,27 @@ func TestSessionRetryUsesDispatchEvidence(t *testing.T) {
 			requireStep(t, db.Model(&models.RunVariable{}).Where("run_id = ?", run.ID).Select("Value").Updates(models.RunVariable{Value: models.CompositeText{Text: "changed after admission"}}).Error)
 			driveRecoveredRun(t, recoveringEngine(db, session), run.ID)
 			assertRecoveredSessionNodes(t, db, run.ID, models.RunStatusCompleted, []string{"agent", "output"})
-			if len(session.deliveries) != 2 {
-				t.Fatalf("accepted %d turns", len(session.deliveries))
-			}
-			first, next := session.deliveries[0], session.deliveries[1]
-			if first.RequestID == next.RequestID || first.StateRunID != next.StateRunID || strings.Contains(next.Message.Text, secret) || !next.AllowCompletion {
-				t.Fatal("retry lost identity, leaked private text or lost permission")
-			}
-			if tc.unsent {
-				if !strings.Contains(next.Instruction, secret) || len(next.InstructionImages) != 1 || next.Instruction != first.Instruction ||
-					!reflect.DeepEqual(next.InstructionImages, first.InstructionImages) || !reflect.DeepEqual(next.Message, first.Message) {
-					t.Fatal("retry lost original private instruction, images or user input")
-				}
-			} else if next.Instruction != "" || len(next.InstructionImages) != 0 || next.Message.Text == first.Message.Text {
-				t.Fatal("uncertain delivery replayed the original request")
-			}
+			assertRetryDelivery(t, session.deliveries, secret, tc.unsent)
 		})
+	}
+}
+
+func assertRetryDelivery(t *testing.T, deliveries []api.Turn, secret string, unsent bool) {
+	t.Helper()
+	if len(deliveries) != 2 {
+		t.Fatalf("accepted %d turns", len(deliveries))
+	}
+	first, next := deliveries[0], deliveries[1]
+	if first.RequestID == next.RequestID || first.StateRunID != next.StateRunID || strings.Contains(next.Message.Text, secret) || !next.AllowCompletion {
+		t.Fatal("retry lost identity, leaked private text or lost permission")
+	}
+	if unsent {
+		if !strings.Contains(next.Instruction, secret) || len(next.InstructionImages) != 1 || next.Instruction != first.Instruction ||
+			!reflect.DeepEqual(next.InstructionImages, first.InstructionImages) || !reflect.DeepEqual(next.Message, first.Message) {
+			t.Fatal("retry lost original private instruction, images or user input")
+		}
+	} else if next.Instruction != "" || len(next.InstructionImages) != 0 || next.Message.Text == first.Message.Text {
+		t.Fatal("uncertain delivery replayed the original request")
 	}
 }
 
