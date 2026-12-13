@@ -75,7 +75,9 @@ async function fixture(page: Page, canWrite: boolean) {
       questions: [{ id: 'scope', prompt: 'Which scope should I use?', options: [{ id: 'existing', label: 'Existing workspace' }] }] },
   ] }))
   await page.route(url => url.pathname === `${sessionPath}/resources`, route => route.fulfill({ json: { runId, artifacts: [] } }))
-  return { session, catalog, confirmed: () => confirmed, chat: () => chat }
+  return { session, catalog, confirmed: () => confirmed, chat: () => chat,
+    refresh: () => runSocket?.send(JSON.stringify({ type: 'snapshot', run: run() })),
+  }
 }
 
 async function expectOnlyPersonalSoloRow(page: Page) {
@@ -120,6 +122,44 @@ test('a workflow uses the Solo pane in both run pages and confirms through its c
   await expect(page.getByTestId('run-detail-root').getByTestId('solo-transcript')).toContainText('Plan a workflow feature.')
   await expectOnlyPersonalSoloRow(page)
 })
+
+for (const suffix of ['/live', '']) {
+  test(`a delayed confirmation can be retried after the same node returns to waiting (${suffix || 'detail'})`, async ({ page }) => {
+    const { chat, refresh } = await fixture(page, true)
+    let requests = 0
+    let acknowledge!: () => void
+    const pending = new Promise<void>((resolve) => { acknowledge = resolve })
+    await page.route(url => url.pathname === `${runPath}/nodes/clarify/reply`, async route => {
+      requests++
+      if (requests !== 1) return route.fallback()
+      await pending
+      await route.fulfill({ json: { status: 'ok' } })
+    })
+    await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}${suffix}`)
+    const confirm = page.getByTestId('workflow-session-confirm')
+    const accept = page.getByTestId('confirm-flow-dialog-accept')
+    await confirm.click()
+    await accept.click()
+    await expect.poll(() => requests).toBe(1)
+    await expect(accept).toBeDisabled()
+    chat()!.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, items: [] }))
+    await expect(page.getByTestId('solo-stop')).toBeVisible()
+    chat()!.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] }))
+    await expect(page.getByTestId('solo-stop')).toBeHidden()
+    await expect(accept).toBeDisabled()
+    acknowledge()
+    await expect(page.getByTestId('confirm-flow-dialog-done')).toBeVisible()
+    await expect(accept).toBeHidden()
+    const refreshed = page.waitForResponse(r => new URL(r.url()).pathname === runPath)
+    refresh()
+    await refreshed
+    await expect(confirm).toBeEnabled({ timeout: 6500 })
+    await confirm.click()
+    await accept.click()
+    await expect.poll(() => requests).toBe(2)
+    await expect(confirm).toHaveCount(0)
+  })
+}
 
 test('a busy conversation keeps the native stop action until the queue is idle', async ({ page }) => {
   const { session, chat } = await fixture(page, true)

@@ -42,10 +42,8 @@ func (r *WorkflowRemoval) RemoveWorkflow(ctx context.Context, workflowID string)
 			if err != nil {
 				return err
 			}
-			if len(pending) > 0 {
-				if err := r.cleanup.boxes.DeleteRunSandboxLogs(txCtx, runIDs); err != nil {
-					return err
-				}
+			if err := r.cleanup.boxes.DeleteRunSandboxLogs(txCtx, runIDs); err != nil {
+				return err
 			}
 			if err := r.runs.DeleteRunsForWorkflow(txCtx, workflowID); err != nil {
 				return err

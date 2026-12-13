@@ -918,6 +918,9 @@
           "alreadyAdded": "已添加",
           "duplicateHint": "同一来源不可重复添加",
           "customSource": "自定义来源",
+          "copyExpression": "复制来源表达式",
+          "copied": "已复制来源表达式",
+          "copyFailed": "复制失败，请选中表达式手动复制",
           "addedToast": "已添加来源",
           "reorderedToast": "顺序已更新 — 卡片将按此顺序展示"
         }

@@ -92,3 +92,48 @@ func TestWorkflowDeletionReleasesLiveResident(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkflowDeletionAfterSessionCloseRemovesOnlyOwnLogs(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	solo, sbx, fg, db := newSoloFixture(t, port, 3)
+	ctx := t.Context()
+	const target = "closed-workflow"
+	for _, wf := range []string{target, "other-workflow"} {
+		row := openReadyWorkflow(t, solo, "run-"+wf)
+		if err := db.Create(&workflowtest.Definition{ID: wf, Name: wf, Version: 1, PublishedVersion: 1}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Model(&models.Run{ID: *row.RunID}).Updates(map[string]any{
+			"workflow_id": wf, "session_id": row.ID, "execution_version": models.RunExecutionSession, "status": models.RunStatusCompleted,
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+		box, err := sbx.Get(row.SandboxID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fg.SetLogs(box.Name, "archived "+wf)
+		if err := solo.CloseWorkflow(ctx, row.ID); err != nil {
+			t.Fatal(err)
+		}
+		if fg.Has(box.Name) {
+			t.Fatalf("sandbox still online for %s", wf)
+		}
+	}
+	check := func(wf string, want int64) {
+		t.Helper()
+		var n int64
+		if err := db.Model(&models.SandboxLog{}).Where("run_id = ?", "run-"+wf).Count(&n).Error; err != nil || n != want {
+			t.Fatalf("workflow %s has %d logs, want %d, err=%v", wf, n, want, err)
+		}
+	}
+	check(target, 1)
+	check("other-workflow", 1)
+	cleanup := lifecycle.WithSessionCleanup(soloflow.WorkflowTurnDeletion(db), WorkflowSessionDeletion(db), sbx.CancelSandbox)
+	if err := workflowtest.NewSessionRemoval(db, cleanup).RemoveWorkflow(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	check(target, 0)
+	check("other-workflow", 1)
+}

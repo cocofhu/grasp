@@ -168,6 +168,12 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 		return
 	}
 	if j.finished && len(j.missing) == 0 {
+		// OutputMd may still contain a previous dialogue reply. Only use
+		// this turn's answer when the Agent did not specify content.
+		key := string(models.WorkflowOutputKeyContent)
+		if _, explicit := j.outputs[key]; !explicit && result.Reply != nil && result.Reply.Error == "" && strings.TrimSpace(result.Reply.Text) != "" {
+			j.outputs[key] = result.Reply.Text
+		}
 		visit.Outputs = j.outputs
 		visit.Error = ""
 		flow.Handoff = j.handoff

@@ -45,7 +45,7 @@ func TestWorkflowRemovalRollsBackOriginalCascade(t *testing.T) {
 	}
 }
 
-// expectedWorkflowRemovalSQL records the statements emitted by the original
+// expectedWorkflowRemovalSQL records the statements emitted by the
 // workflow deletion, including the separate path for a workflow with no runs.
 func expectedWorkflowRemovalSQL(driver config.DatabaseDriver) workflowRemovalStatements {
 	identifierQuote, valueQuote := "`", "'"
@@ -71,6 +71,7 @@ func expectedWorkflowRemovalSQL(driver config.DatabaseDriver) workflowRemovalSta
 			deleteWhere("state_runs", byRun),
 			deleteWhere("run_variables", byRun),
 			deleteWhere("artifacts", byRun),
+			deleteWhere("sandbox_logs", byRun),
 			deleteWhere("runs", byWorkflow+" AND execution_version = 1"),
 			deleteWhere("workflow_versions", byWorkflow),
 			deleteWhere("workflow_defs", "id = "+value("workflow")),
@@ -113,6 +114,7 @@ func replayWorkflowRemoval(t *testing.T, db *gorm.DB, remove func(string) error)
 		&models.StateRun{RunID: runID, NodeID: "state"},
 		&models.RunVariable{RunID: runID, Name: "value"},
 		&models.Artifact{ID: artifactID, RunID: runID, Name: "draft"},
+		&models.SandboxLog{RunID: runID, Name: "closed", Content: "archive"},
 	}
 	artifactVersion := &models.ArtifactVersion{ArtifactID: artifactID, RunID: runID, Revision: 1}
 	artifactDelivery := &models.ArtifactDelivery{ID: "delivery", RunID: runID}
@@ -167,7 +169,7 @@ func replayWorkflowRemoval(t *testing.T, db *gorm.DB, remove func(string) error)
 		t.Fatal(err)
 	}
 
-	wantDeletes := []string{"state_runs", "run_variables", "artifacts", "runs", "workflow_versions", "workflow_defs"}
+	wantDeletes := []string{"state_runs", "run_variables", "artifacts", "sandbox_logs", "runs", "workflow_versions", "workflow_defs"}
 	if err := remove(workflowID); !errors.Is(err, injected) {
 		t.Fatalf("delete error = %v, want %v", err, injected)
 	}
