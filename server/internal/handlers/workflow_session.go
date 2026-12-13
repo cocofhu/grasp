@@ -28,12 +28,7 @@ func (h *Handlers) authorizeWorkflowSession(c *gin.Context, id string) {
 	if run.ID == "" {
 		return
 	}
-	if h.Auth != nil && sessionUsername(c) == "" {
-		if _, ok := h.Auth.RequireSession(c); !ok {
-			return
-		}
-	}
-	actor, ok := h.sessionUser(c)
+	actor, ok := h.workflowSessionUser(c)
 	if !ok {
 		c.Abort()
 		return

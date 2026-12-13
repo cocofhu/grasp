@@ -11,6 +11,8 @@ const OUTPUT_LABEL_KEY: Record<string, string> = {
   clarified_requirement: 'common.gateBodyLabels.clarifiedRequirement',
   plan: 'common.gateBodyLabels.plan',
   research: 'common.gateBodyLabels.research',
+  root_cause: 'common.gateBodyLabels.rootCause',
+  preflight: 'common.gateBodyLabels.preflight',
   test_result: 'common.gateBodyLabels.testResult',
   review: 'common.gateBodyLabels.review',
   implementation_result: 'common.gateBodyLabels.implementationResult',

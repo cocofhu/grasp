@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { findGraphNode, isClarifyNode, isPreviewNode, type CapsNode } from '@/lib/shared/clarifyInteractive'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { workflowSessionRun } from './workflowSessionContext'
 import Icon from '@/components/ui/Icon.vue'
 import HtmlPreview from '@/components/ui/HtmlPreview.vue'
 import ArtifactPreview from '@/components/run/ArtifactPreview.vue'
@@ -128,6 +129,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toast = useToast()
 const parentAnnotate = useReviewAnnotate()
+const workflow = inject(workflowSessionRun, undefined)
 
 function stageAnnotation(ann: ReactAnnotation) {
   if (!props.annotatable) return
@@ -752,6 +754,25 @@ const activePreviewName = computed(() => previewTabName(activeTab.value))
 const drawer = computed(() => peekConversationDrawer(props.runId))
 const splitActive = computed(() => !!drawer.value?.split && !props.hideAppPreview)
 const drawerMode = computed(() => (splitActive.value ? drawer.value?.mode ?? null : null))
+// A workflow starts on its registered app, or on the sandbox browser
+// while there is no app. A restored or explicitly chosen tab always wins.
+if (workflow) {
+  watch([drawerMode, sandboxId, browserPanel, showAppCard, () => props.sandboxPaused], ([mode, id, panel, app, paused]) => {
+    if (mode !== 'resources' || !id || paused || userMoved.value || !workflow.value.workflowSession?.canWrite) return
+    if (!fixedOpen.value.includes(panel)) fixedOpen.value = [...fixedOpen.value, panel]
+    fixedMounted.value = { ...fixedMounted.value, [panel]: true }
+    novncOpen.value = app
+    resourceView.value = app ? 'app' : panel
+    activeTab.value = app ? REACT_STAGE_TAB_NOVNC : panel
+  }, { immediate: true })
+}
+
+// Both tabs display the same desktop. Do not start a competing viewer
+// in an inactive workflow tab or wake a sandbox behind a closed drawer.
+function mountDesktop(tab: string) {
+  return !workflow || (drawerMode.value === 'resources' && activeTab.value === tab)
+}
+
 const showResourceCards = computed(() => showFixedCards.value && (!splitActive.value || drawerMode.value === 'resources'))
 const showArtifactCards = computed(() => !splitActive.value || drawerMode.value === 'artifacts')
 const showWorkflow = computed(
@@ -1628,7 +1649,7 @@ onBeforeUnmount(() => {
       />
     </div>
     <div
-      v-if="fixedMounted.browser"
+      v-if="fixedMounted.browser && mountDesktop('browser')"
       v-show="activeTab === 'browser'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-browser"
@@ -1655,7 +1676,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div
-      v-if="fixedMounted.computer"
+      v-if="fixedMounted.computer && mountDesktop('computer')"
       v-show="activeTab === 'computer'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-computer"
@@ -1683,7 +1704,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div
-      v-if="novncOpen && showAppCard"
+      v-if="novncOpen && showAppCard && mountDesktop(REACT_STAGE_TAB_NOVNC)"
       v-show="showingNovnc"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-novnc"

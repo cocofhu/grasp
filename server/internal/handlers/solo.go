@@ -43,6 +43,17 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 	return sess.Username, true
 }
 
+// Desktop WebSockets are outside the API group. Bind their cookie before
+// checking workflow ownership. A display name fallback cannot prove login.
+func (h *Handlers) workflowSessionUser(c *gin.Context) (string, bool) {
+	if _, bound := auth.GetSession(c); !bound && h.Auth != nil {
+		if _, ok := h.Auth.RequireSession(c); !ok {
+			return "", false
+		}
+	}
+	return h.sessionUser(c)
+}
+
 func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	if h.Solo == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "solo unavailable", nil))
