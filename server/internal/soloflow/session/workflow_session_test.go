@@ -136,7 +136,7 @@ func TestWorkflowSessionRestoresQueuedInputsAndSettlesClaimedTurns(t *testing.T)
 	if err != nil || !started {
 		t.Fatalf("mark delivered: %t %v", started, err)
 	}
-	started, err = store.BeginSteer(t.Context(), id, "steered")
+	started, err = store.BeginSteer(t.Context(), id, "steered", "attempt")
 	if err != nil || !started {
 		t.Fatalf("mark steered: %t %v", started, err)
 	}

@@ -60,7 +60,7 @@ type QueueHooks struct {
 	SteerTarget func() (sandboxID uint, running bool)
 	Backend     func() any
 	Workflow    *chatsession.WorkflowTurns
-	DeferSteer  func(sessionID, id, joinedTo string)
+	DeferSteer  func(sessionID, id string, recovery SteerRecovery)
 }
 
 // NewQueue builds the single FIFO and replay stream for a Solo session.
