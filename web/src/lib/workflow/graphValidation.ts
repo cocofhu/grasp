@@ -34,7 +34,35 @@ export function draftIssue(graph: Draft): string {
   if (graph.edges.some((e) => !edgeKindsFor(types.get(e.source), e.sourceHandle).includes(edgeKind(e)))) {
     return 'pages.workflowEditor.graphErrors.edgeMismatch'
   }
-  return ''
+  return hasSuccessCycle(graph) ? 'pages.workflowEditor.graphErrors.successCycle' : ''
+}
+
+// Include nodes reached via rollback, but count only success edges when
+// removing sources. An unfinished, disconnected draft has no runnable cycle.
+function hasSuccessCycle(graph: Draft): boolean {
+  const outgoing = new Map<string, WFEdge[]>()
+  for (const e of graph.edges) {
+    if (!outgoing.has(e.source)) outgoing.set(e.source, [])
+    outgoing.get(e.source)!.push(e)
+  }
+  const reachable = new Set(graph.nodes.filter((n) => n.type === 'input').map((n) => n.id))
+  const incoming = new Map<string, number>()
+  for (const id of reachable) {
+    for (const edge of outgoing.get(id) ?? []) {
+      reachable.add(edge.target)
+      if (edgeKind(edge) === 'success') incoming.set(edge.target, (incoming.get(edge.target) ?? 0) + 1)
+    }
+  }
+  const ready = [...reachable].filter((id) => !incoming.has(id))
+  for (const id of ready) {
+    for (const edge of outgoing.get(id) ?? []) {
+      if (edgeKind(edge) !== 'success') continue
+      const count = incoming.get(edge.target)! - 1
+      incoming.set(edge.target, count)
+      if (count === 0) ready.push(edge.target)
+    }
+  }
+  return ready.length !== reachable.size
 }
 
 export function missingSuccess(graph: Draft, input: string) {

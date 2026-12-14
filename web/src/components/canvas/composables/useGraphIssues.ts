@@ -27,6 +27,9 @@ export function collectGraphIssues(
   if (!nodes.some((n) => n.type === 'output')) issues.push({ message: t('canvas.issues.missingOutput') })
   for (const extra of inputs.slice(1)) issues.push({ nodeId: extra.id, message: t('canvas.issues.tooManyInputs') })
 
+  // An incompatible outlet cannot take part in an executable cycle.
+  const issue = draftIssue(graph)
+  if (issue === 'pages.workflowEditor.graphErrors.successCycle') issues.push({ message: t(issue) })
   const orphan = inputs.length === 1 ? missingSuccess(graph, inputs[0]!.id) : undefined
   const plainCount = new Map<string, number>()
   for (const e of edges) {

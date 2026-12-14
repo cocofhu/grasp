@@ -27,16 +27,17 @@ type Product struct {
 }
 
 type Engine struct {
-	Records  Records
-	Sessions api.Sessions
-	Prepare  func(models.Run, *models.Node) (models.CompositeText, error)
-	Control  func(models.Run, *models.Node) (string, map[string]any, error)
-	Products func(models.Run, *models.Node) []Product
-	Changed  func(models.Run)
-	Terminal func(models.Run)
-	Halted   func() bool
-	Retries  int
-	HardCap  time.Duration
+	Records     Records
+	Sessions    api.Sessions
+	LockSession func(string) func()
+	Prepare     func(models.Run, *models.Node) (models.CompositeText, error)
+	Control     func(models.Run, *models.Node) (string, map[string]any, error)
+	Products    func(models.Run, *models.Node) []Product
+	Changed     func(models.Run)
+	Terminal    func(models.Run)
+	Halted      func() bool
+	Retries     int
+	HardCap     time.Duration
 }
 
 const resultPollInterval = 250 * time.Millisecond
@@ -48,6 +49,7 @@ func Compatible(graph models.Graph) bool { return graph.ValidateElements() == ni
 // Each step reads the stored cursor. A receipt is always queried by id, even
 // when progress events were lost.
 func (e Engine) Drive(ctx context.Context, id string) error {
+	checked := false
 	for ctx.Err() == nil {
 		if e.Halted != nil && e.Halted() {
 			return context.Canceled
@@ -58,6 +60,14 @@ func (e Engine) Drive(ctx context.Context, id string) error {
 		}
 		if run.Status != models.RunStatusRunning {
 			return nil
+		}
+		// Validate the frozen snapshot before resuming even a partially
+		// executed visit. The graph is immutable for the rest of this drive.
+		if !checked {
+			if err := run.Graph.ValidateElements(); err != nil {
+				return e.failInvalidGraph(ctx, run, visit, err)
+			}
+			checked = true
 		}
 		wait, err := e.step(ctx, run, visit)
 		if err != nil {
@@ -75,20 +85,20 @@ func (e Engine) Drive(ctx context.Context, id string) error {
 	return ctx.Err()
 }
 
-func (e Engine) step(ctx context.Context, run models.Run, visit models.StateRun) (bool, error) {
-	// A malformed snapshot admitted by an older server must not keep
-	// re-entering a visit that cannot be persisted.
-	if visit.ID == 0 {
-		if err := run.Graph.ValidateElements(); err != nil {
-			return false, e.withVisit(ctx, run, visit, func(r *models.Run, _ *models.StateRun) (bool, error) {
-				now := time.Now()
-				trace(r, models.TraceEntry{NodeID: r.SessionFlow.NodeID, Event: models.TraceEventExit,
-					Detail: prompts.StoredFailureText(r.Graph.AgreedLanguage(), err)}, now)
-				endRun(r, models.RunStatusFailed, now)
-				return true, nil
-			})
+func (e Engine) failInvalidGraph(ctx context.Context, run models.Run, visit models.StateRun, cause error) error {
+	return e.withVisit(ctx, run, visit, func(r *models.Run, v *models.StateRun) (bool, error) {
+		now := time.Now()
+		reason := prompts.StoredFailureText(r.Graph.AgreedLanguage(), cause)
+		if v.ID != 0 {
+			v.Status, v.Error = models.NodeRunStatusFailed, reason
 		}
-	}
+		trace(r, models.TraceEntry{NodeID: r.SessionFlow.NodeID, Event: models.TraceEventExit, Detail: reason}, now)
+		endRun(r, models.RunStatusFailed, now)
+		return true, nil
+	})
+}
+
+func (e Engine) step(ctx context.Context, run models.Run, visit models.StateRun) (bool, error) {
 	node := run.Graph.FindNode(run.SessionFlow.NodeID)
 	if node == nil {
 		return false, fmt.Errorf("session cursor refers to a missing node %q", run.SessionFlow.NodeID)
@@ -146,6 +156,15 @@ func (e Engine) session(ctx context.Context, run models.Run, node *models.Node) 
 	}
 	if run.SessionID != "" {
 		return e.Sessions.Get(ctx, run.SessionID)
+	}
+	// A cancellation that found no session must fence a late opener.
+	defer e.LockSession(run.ID)()
+	current, _, err := e.Records.Read(ctx, run.ID)
+	if err != nil {
+		return nil, err
+	}
+	if current.Status != models.RunStatusRunning || current.Attempt != run.Attempt {
+		return nil, context.Canceled
 	}
 	spec := api.SessionSpec{
 		RunID: run.ID, UserID: run.SessionFlow.Owner, Title: run.Title, AgentName: models.AgentProfile(node.Config),

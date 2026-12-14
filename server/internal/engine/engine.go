@@ -2,7 +2,6 @@
 package engine
 
 import (
-	"context"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -51,6 +50,7 @@ type Engine struct {
 	sem *sema
 	// wake coalesces signals to drain the queued-run backlog.
 	wake        chan struct{}
+	cleanupWake chan struct{}
 	stop        chan struct{}
 	lifecycleMu sync.Mutex
 	started     bool
@@ -58,6 +58,7 @@ type Engine struct {
 
 	// deferredSessions briefly backs off runs waiting for session capacity.
 	// The queue and visit cursor remain durable in the run record.
+	sessionLocks     [64]sync.Mutex
 	admissionMu      sync.Mutex
 	deferredSessions map[string]time.Time
 	active           map[string]bool
@@ -101,22 +102,26 @@ func New(db *gorm.DB, host *mcp.Host, store mcp.Store, maxRuns int, modelsForLau
 		projects:        projects,
 		workflows:       workflows,
 		broker:          NewBroker(), sem: newSema(maxRuns),
-		wake: make(chan struct{}, 1), stop: make(chan struct{}),
+		wake: make(chan struct{}, 1), cleanupWake: make(chan struct{}, 1), stop: make(chan struct{}),
 	}
 }
 
 // Start reconciles interrupted Runs before dispatching the queued backlog.
 func (e *Engine) Start() {
 	e.lifecycleMu.Lock()
-	defer e.lifecycleMu.Unlock()
 	if e.started || e.stopped {
+		e.lifecycleMu.Unlock()
 		return
 	}
 	e.started = true
 	e.attachHost()
-	e.reconcileSessionRuns()
-	e.recoverSessionCloses(context.Background())
-	go e.dispatch()
+	e.lifecycleMu.Unlock()
+
+	// No live driver can be admitted until the one-time takeover succeeds.
+	if e.reconcileSessionRuns() {
+		e.startSessionCleanup()
+		go e.dispatch()
+	}
 }
 
 // attachHost registers the engine as the owner of workflow run namespaces on

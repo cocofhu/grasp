@@ -194,6 +194,12 @@ func (s *SoloService) WorkflowTurn(ctx context.Context, id, turnID string) (*cha
 	return s.workflowTurns.Find(ctx, id, turnID)
 }
 
+// WorkflowTurnStatuses applies the same deferred recovery as an individual read.
+func (s *SoloService) WorkflowTurnStatuses(ctx context.Context, id, runID string, ids []string) ([]chatsession.WorkflowReceipt, error) {
+	s.runtime.RetryWorkflowSettlement(id)
+	return s.workflowTurns.Statuses(ctx, id, runID, ids)
+}
+
 type workflowAgentSwitcher interface {
 	UseSoloAgent(context.Context, uint, string) (bool, error)
 }

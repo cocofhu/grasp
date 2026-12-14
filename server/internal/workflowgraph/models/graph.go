@@ -225,6 +225,56 @@ func (g Graph) ValidateElements() error {
 			return prompts.NewError(prompts.GraphEdgeMismatch, prompts.Args{"Edge": e.ID})
 		}
 	}
+	return g.validateSuccessCycles()
+}
+
+// Consider all routes for reachability, including nodes entered only by
+// rollback. Only success edges participate in cycle detection. Removing
+// sources iteratively avoids recursion on large imported graphs.
+func (g Graph) validateSuccessCycles() error {
+	out := make(map[string][]Edge)
+	for _, edge := range g.Edges {
+		out[edge.Source] = append(out[edge.Source], edge)
+	}
+	reachable := make(map[string]bool)
+	var ids []string
+	for _, n := range g.Nodes {
+		if n.Type == NodeTypeInput {
+			reachable[n.ID] = true
+			ids = append(ids, n.ID)
+		}
+	}
+	degree := make(map[string]int)
+	for i := 0; i < len(ids); i++ {
+		for _, edge := range out[ids[i]] {
+			if !reachable[edge.Target] {
+				reachable[edge.Target] = true
+				ids = append(ids, edge.Target)
+			}
+			if edge.KindOrDefault() == EdgeSuccess {
+				degree[edge.Target]++
+			}
+		}
+	}
+	var ready []string
+	for _, id := range ids {
+		if degree[id] == 0 {
+			ready = append(ready, id)
+		}
+	}
+	for i := 0; i < len(ready); i++ {
+		for _, edge := range out[ready[i]] {
+			if edge.KindOrDefault() == EdgeSuccess {
+				degree[edge.Target]--
+				if degree[edge.Target] == 0 {
+					ready = append(ready, edge.Target)
+				}
+			}
+		}
+	}
+	if len(ready) != len(ids) {
+		return prompts.NewError(prompts.GraphSuccessCycle, nil)
+	}
 	return nil
 }
 

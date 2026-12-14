@@ -61,6 +61,14 @@ func (s workflowSessions) Open(ctx context.Context, in engineapi.SessionSpec) (e
 	return workflowSession{workflowSessions: s, id: id, userID: in.UserID, runID: in.RunID}, nil
 }
 
+func (s workflowSessions) ByRun(ctx context.Context, runID string) (engineapi.Session, error) {
+	row, err := s.solo.WorkflowSession(ctx, runID)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	return workflowSession{workflowSessions: s, id: row.ID, userID: row.UserID, runID: runID}, nil
+}
+
 func (s workflowSessions) Get(_ context.Context, id string) (engineapi.Session, error) {
 	row, err := s.solo.RequireWorkflowSession(id)
 	if err != nil {
@@ -87,6 +95,25 @@ func (s workflowSession) UseAgent(ctx context.Context, agent string) error {
 
 func (s workflowSession) Submit(ctx context.Context, in engineapi.Turn) (string, error) {
 	return s.solo.SubmitWorkflow(ctx, s.id, soloapi.WorkflowInput(in))
+}
+
+func (s workflowSession) TurnStatuses(ctx context.Context, ids []string) (map[string]*engineapi.TurnResult, error) {
+	rows, err := s.solo.WorkflowTurnStatuses(ctx, s.id, s.runID, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]*engineapi.TurnResult, len(rows))
+	for _, row := range rows {
+		result := &engineapi.TurnResult{
+			Scope:  engineapi.TurnScope{RunID: row.RunID, StateRunID: row.StateRunID, NodeID: row.NodeID, TurnID: row.ID},
+			Status: string(row.Status),
+		}
+		if row.Status == models.WorkflowTurnRunning {
+			result.StartedAt = row.UpdatedAt
+		}
+		byID[row.ID] = result
+	}
+	return byID, nil
 }
 
 func (s workflowSession) Result(ctx context.Context, turnID string) (*engineapi.TurnResult, error) {

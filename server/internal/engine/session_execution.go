@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/crc32"
 	"net/http"
 	"strings"
 	"time"
@@ -37,9 +38,17 @@ type SessionRunRecords interface {
 	PendingCloses(context.Context) ([]models.Run, error)
 }
 
+// Serialize the first open and cancellation cleanup of a run. The durable
+// close intent covers a process loss while either side holds this lock.
+func (e *Engine) lockSession(id string) func() {
+	mu := &e.sessionLocks[crc32.ChecksumIEEE([]byte(id))%uint32(len(e.sessionLocks))]
+	mu.Lock()
+	return mu.Unlock
+}
+
 func (e *Engine) sessionDriver() sessionexec.Engine {
 	return sessionexec.Engine{
-		Records: e.SessionRecords, Sessions: e.Sessions,
+		Records: e.SessionRecords, Sessions: e.Sessions, LockSession: e.lockSession,
 		Prepare: e.sessionPrompt, Control: e.sessionControl, Products: e.sessionProducts,
 		Changed: e.sessionChanged, Terminal: e.sessionFinished, Halted: e.IsHalted,
 		Retries: int(e.autoRetryMax.Load()), HardCap: e.AgentNodeHardCap,
@@ -69,7 +78,11 @@ func (e *Engine) CancelClarifyTurn(runID, nodeID string) error {
 
 // Cancel closes the session after recording a durable terminal transition.
 func (e *Engine) Cancel(runID string) error {
-	return e.sessionDriver().Cancel(context.Background(), runID)
+	err := e.sessionDriver().Cancel(context.Background(), runID)
+	if err != nil {
+		e.signalCleanup()
+	}
+	return err
 }
 
 // ResumeFrom retries a failed session visit via normal queue admission.
@@ -104,42 +117,88 @@ func (e *Engine) executeSessionRun(id string) {
 		log.Warn().Err(err).Str("run", id).Msg("workflow session drive deferred")
 		time.Sleep(250 * time.Millisecond)
 	}
-	res := e.db.Model(&models.Run{}).
-		Where("id = ? AND execution_version = ? AND status = ?", id, models.RunExecutionSession, models.RunStatusRunning).
-		Update("status", models.RunStatusQueued)
-	logDB(res, id, "requeue session execution")
-	if res.Error == nil && res.RowsAffected != 0 {
-		e.sessionChanged(models.Run{ID: id, Status: models.RunStatusQueued})
+	// After startup only the departing driver may return its own run.
+	e.retrySessionWrite("requeue session execution", func() error {
+		res := e.db.Model(&models.Run{}).
+			Where("id = ? AND execution_version = ? AND status = ?", id, models.RunExecutionSession, models.RunStatusRunning).
+			Update("status", models.RunStatusQueued)
+		if res.Error == nil && res.RowsAffected != 0 {
+			e.sessionChanged(models.Run{ID: id, Status: models.RunStatusQueued})
+		}
+		return res.Error
+	})
+}
+
+func (e *Engine) reconcileSessionRuns() bool {
+	return e.SessionRecords == nil || e.retrySessionWrite("requeue interrupted session runs", func() error {
+		return e.SessionRecords.RequeueInterrupted(context.Background())
+	})
+}
+
+func (e *Engine) retrySessionWrite(operation string, apply func() error) bool {
+	for delay := 100 * time.Millisecond; ; delay = min(2*delay, dispatchPoll) {
+		if err := apply(); err == nil {
+			return true
+		} else {
+			log.Warn().Err(err).Msg(operation)
+		}
+		select {
+		case <-e.stop:
+			return false
+		case <-time.After(delay):
+		}
 	}
 }
 
-func (e *Engine) reconcileSessionRuns() {
-	if e.SessionRecords == nil {
-		return
-	}
-	if err := e.SessionRecords.RequeueInterrupted(context.Background()); err != nil {
-		log.Warn().Err(err).Msg("requeue interrupted session runs")
-	}
-}
-
-func (e *Engine) recoverSessionCloses(ctx context.Context) {
+// Only scan cancelled runs at startup or when a close did not finish.
+// Cleanup retries must not repeat takeover or block admission of other runs.
+func (e *Engine) startSessionCleanup() {
 	if e.Sessions == nil || e.SessionRecords == nil {
 		return
 	}
+	// Return any occupied capacity before claiming the first queued run.
+	if err := e.recoverSessionCloses(); err != nil {
+		log.Warn().Err(err).Msg("recover cancelled workflow sessions")
+		e.signalCleanup()
+	}
+	go func() {
+		for {
+			select {
+			case <-e.stop:
+				return
+			case <-e.cleanupWake:
+				if !e.retrySessionWrite("recover session closes", e.recoverSessionCloses) {
+					return
+				}
+			}
+		}
+	}()
+}
+
+func (e *Engine) signalCleanup() {
+	select {
+	case e.cleanupWake <- struct{}{}:
+	default:
+	}
+}
+
+func (e *Engine) recoverSessionCloses() error {
+	ctx := context.Background()
 	pending, err := e.SessionRecords.PendingCloses(ctx)
 	if err != nil {
-		log.Warn().Err(err).Msg("load cancelled workflow sessions")
-		return
+		return err
 	}
 	driver := e.sessionDriver()
+	var failed error
 	for _, run := range pending {
 		if run.SessionFlow == nil || !run.SessionFlow.CloseQueued {
 			continue
 		}
 		if err := driver.CloseCancelled(ctx, run); err != nil {
-			log.Warn().Err(err).Str("run", run.ID).Msg("close cancelled workflow session")
+			failed = errors.Join(failed, err)
 		}
 	}
+	return failed
 }
 
 func (e *Engine) sessionPrompt(run models.Run, node *models.Node) (models.CompositeText, error) {

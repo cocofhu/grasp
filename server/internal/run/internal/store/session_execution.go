@@ -116,7 +116,7 @@ func (s *SessionExecution) RequeueInterrupted(ctx context.Context) error {
 func (s *SessionExecution) PendingCloses(ctx context.Context) ([]models.Run, error) {
 	var runs []models.Run
 	err := s.db.For(ctx).Select("id", "session_id", "session_flow").
-		Where("execution_version = ? AND status = ? AND session_id <> ?", models.RunExecutionSession, models.RunStatusCancelled, "").
+		Where("execution_version = ? AND status = ?", models.RunExecutionSession, models.RunStatusCancelled).
 		Find(&runs).Error
 	return runs, err
 }

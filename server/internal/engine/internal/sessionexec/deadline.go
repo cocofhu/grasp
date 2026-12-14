@@ -42,12 +42,16 @@ func (e Engine) pollTurns(ctx context.Context, run models.Run, visit models.Stat
 	polledAt := time.Now()
 	var started time.Time
 	pending := false
+	result, err := receiptReader(ctx, session, run.SessionFlow.Turns)
+	if err != nil {
+		return false, err
+	}
 	for _, turn := range run.SessionFlow.Turns {
 		if turn.Settled || turn.TurnID == "" {
 			continue
 		}
 		pending = true
-		receipt, err := session.Result(ctx, turn.TurnID)
+		receipt, err := result(ctx, turn.TurnID)
 		if err != nil {
 			return false, err
 		}
@@ -84,6 +88,35 @@ func (e Engine) pollTurns(ctx context.Context, run models.Run, visit models.Stat
 		return true, nil
 	}
 	return false, e.park(ctx, run, visit)
+}
+
+// Batch the waiting queue without loading input, reply or artifact bodies.
+// Only the first terminal receipt processed by this step needs a full read.
+func receiptReader(ctx context.Context, session api.Session, turns []models.RunSessionTurn) (func(context.Context, string) (*api.TurnResult, error), error) {
+	batch, ok := session.(api.StatusSession)
+	if !ok {
+		return session.Result, nil
+	}
+	var ids []string
+	for _, turn := range turns {
+		if !turn.Settled && turn.TurnID != "" {
+			ids = append(ids, turn.TurnID)
+		}
+	}
+	if len(ids) < 2 {
+		return session.Result, nil
+	}
+	statuses, err := batch.TurnStatuses(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, id string) (*api.TurnResult, error) {
+		row := statuses[id]
+		if row != nil && models.WorkflowTurnStatus(row.Status).Terminal() {
+			return session.Result(ctx, id)
+		}
+		return row, nil
+	}, nil
 }
 
 func (e Engine) timeout(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session) (bool, error) {

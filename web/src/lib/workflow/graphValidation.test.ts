@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WFEdge, WFNode } from '@/lib/shared/types'
-import { workflowGraphError } from './graphValidation'
+import { collectGraphIssues } from '@/components/canvas/composables/useGraphIssues'
+import { draftIssue, workflowGraphError } from './graphValidation'
 
 const t = (key: string, p?: Record<string, unknown>) => (p ? `${key}:${JSON.stringify(p)}` : key)
 
@@ -45,6 +46,27 @@ describe('workflowGraphError', () => {
 })
 
 describe('workflow routing', () => {
+  it('rejects reachable success cycles in drafts, canvas issues and launch checks', () => {
+    const g = graph({ agent_profile: 'agent', prompt: 'task' })
+    g.nodes.push({ ...g.nodes[1]!, id: 'b' })
+    g.edges[1]!.target = 'b'
+    g.edges.push({ id: 'back', source: 'b', target: 'a' })
+    const key = 'pages.workflowEditor.graphErrors.successCycle'
+    expect(draftIssue(g)).toBe(key)
+    expect(workflowGraphError(g, { t })).toContain(key)
+    expect(collectGraphIssues(g, null, t).some((i) => i.message === key)).toBe(true)
+    g.edges[2]!.sourceHandle = 'fail'
+    g.edges[2]!.kind = 'success'
+    expect(draftIssue(g)).toContain('edgeMismatch')
+    expect(collectGraphIssues(g, null, t).some((i) => i.message === key)).toBe(false)
+    g.edges[2]!.kind = 'rollback'
+    g.edges.push({ id: 'end', source: 'b', target: 'out' })
+    expect(workflowGraphError(g, { t })).toBe('')
+    g.edges.push({ id: 'self', source: 'b', target: 'b' })
+    g.edges[0]!.target = 'out'
+    expect(draftIssue(g)).toBe('')
+  })
+
   it.each([
     [0, '', 'rollback'],
     [1, 'pass', 'rollback'],

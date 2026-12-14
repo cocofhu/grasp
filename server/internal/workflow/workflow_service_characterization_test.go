@@ -292,3 +292,21 @@ func TestWorkflowDeleteCascades(t *testing.T) {
 		t.Fatalf("versions not cascaded: %d", n)
 	}
 }
+
+func TestWorkflowRejectsSuccessCycleOnSaveAndPublish(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
+	wf := &workflowtest.Definition{ID: "cycle", Name: "Cycle", Version: 1, Graph: models.Graph{
+		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "a", Type: "agent"}, {ID: "b", Type: "agent"}, {ID: "out", Type: "output"}},
+		Edges: []models.Edge{{Source: "in", Target: "a"}, {Source: "a", Target: "b"}, {Source: "b", Target: "a"}},
+	}}
+	if err := s.Save((*workflowapi.Definition)(wf)); err == nil {
+		t.Fatal("saved a success cycle")
+	}
+	if err := db.Create(wf).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Publish(wf.ID); err == nil {
+		t.Fatal("published a legacy success cycle")
+	}
+}

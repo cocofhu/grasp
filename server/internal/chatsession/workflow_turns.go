@@ -57,6 +57,17 @@ func (s *WorkflowTurns) Accept(ctx context.Context, receipt WorkflowReceipt) (bo
 	return accepted && err == nil, err
 }
 
+func (s *WorkflowTurns) Statuses(ctx context.Context, sessionID, runID string, ids []string) ([]WorkflowReceipt, error) {
+	var rows []WorkflowReceipt
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	err := s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Select("id", "session_id", "run_id", "state_run_id", "node_id", "status", "updated_at").
+		Where("session_id = ? AND run_id = ? AND id IN ?", sessionID, runID, ids).Find(&rows).Error
+	return rows, err
+}
+
 func (s *WorkflowTurns) Find(ctx context.Context, sessionID, id string) (*WorkflowReceipt, error) {
 	var row models.WorkflowTurn
 	err := s.db.For(ctx).Take(&row, "id = ? AND session_id = ?", id, sessionID).Error

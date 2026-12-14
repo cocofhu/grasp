@@ -58,6 +58,17 @@ func (f *sessionExecutionFixture) Open(_ context.Context, spec api.SessionSpec) 
 	return f, nil
 }
 
+func (f *sessionExecutionFixture) ByRun(_ context.Context, runID string) (api.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, opened := range f.opens {
+		if opened.RunID == runID && f.openError == nil {
+			return f, nil
+		}
+	}
+	return nil, nil
+}
+
 func (f *sessionExecutionFixture) Get(_ context.Context, id string) (api.Session, error) {
 	if id != f.ID() {
 		return nil, fmt.Errorf("unknown session %q", id)

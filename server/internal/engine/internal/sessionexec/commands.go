@@ -159,7 +159,8 @@ func (e Engine) Cancel(ctx context.Context, id string) error {
 			v.Status = models.NodeRunStatusCancelled
 			v.Error = prompts.Text(r.Graph.AgreedLanguage(), prompts.NodeCancelledUnfinished, nil)
 		}
-		r.SessionFlow.CloseQueued = r.SessionID != ""
+		// Open can already own a resident even if the run binding failed.
+		r.SessionFlow.CloseQueued = true
 		return true, nil
 	})
 	if err != nil {
@@ -171,7 +172,9 @@ func (e Engine) Cancel(ctx context.Context, id string) error {
 			e.Terminal(run)
 		}
 	}
-	if run.SessionFlow.CloseQueued {
+	// A control plane without an attached provider can still accept
+	// cancellation. Leave the durable intent for the next recovery scan.
+	if run.SessionFlow.CloseQueued && e.Sessions != nil {
 		return e.CloseCancelled(ctx, run)
 	}
 	return nil
@@ -200,6 +203,7 @@ func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
 		// Only an explicit retry after a terminal result grants a fresh
 		// rollback budget. Automatic retries and recovery keep the counters.
 		flow.Rollbacks = nil
+		flow.SuccessSteps = 0
 		resetVisit(r, nodeID)
 		r.Status = models.RunStatusQueued
 		r.Attempt++
@@ -213,16 +217,31 @@ func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
 }
 
 func (e Engine) CloseCancelled(ctx context.Context, run models.Run) error {
-	session, err := e.Sessions.Get(ctx, run.SessionID)
+	defer e.LockSession(run.ID)()
+	current, _, err := e.Records.Read(ctx, run.ID)
+	if err != nil || current.Status != models.RunStatusCancelled || !current.SessionFlow.CloseQueued {
+		return err
+	}
+	var session api.Session
+	if current.SessionID == "" {
+		session, err = e.Sessions.ByRun(ctx, run.ID)
+	} else {
+		session, err = e.Sessions.Get(ctx, current.SessionID)
+	}
 	if err != nil {
 		return err
 	}
-	if err := session.Close(ctx); err != nil {
-		return err
+	if session != nil {
+		if err := session.Close(ctx); err != nil {
+			return err
+		}
 	}
 	_, _, err = e.Records.Edit(ctx, run.ID, func(r *models.Run, _ *models.StateRun) (bool, error) {
-		if !r.SessionFlow.CloseQueued || r.SessionID != run.SessionID {
+		if !r.SessionFlow.CloseQueued || r.Status != models.RunStatusCancelled {
 			return false, nil
+		}
+		if session != nil {
+			r.SessionID = session.ID()
 		}
 		r.SessionFlow.CloseQueued = false
 		return true, nil
