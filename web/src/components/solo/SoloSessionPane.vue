@@ -898,7 +898,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       </div>
 
       <!-- queue -->
-      <div v-if="queued.length && !closed" class="chat-pane-composer shrink-0 pt-3" data-testid="solo-queue">
+      <div v-if="displayQueued.length && !closed" class="chat-pane-composer shrink-0 pt-3" data-testid="solo-queue">
         <div class="chat-pane-column">
           <PendingSendQueuePanel
             :items="queueRows"

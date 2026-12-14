@@ -104,14 +104,18 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   // A drag only reorders the display. queued stays the server order, which
   // output arriving before turn_begin is attributed to, until queue_state.
   const orderOverlay = ref<string[] | null>(null)
+  const withdrawing = ref(new Set<string>())
   let overlaySeq = 0
   const displayQueued = computed(() => {
+    const visible = withdrawing.value.size
+      ? queued.value.filter(item => !withdrawing.value.has(item.id))
+      : queued.value
     const order = orderOverlay.value
-    if (!order) return queued.value
+    if (!order) return visible
     const rank = new Map(order.map((id, i) => [id, i]))
-    const server = queued.value.filter((item) => !item.local)
+    const server = visible.filter((item) => !item.local)
     const ranked = server.filter((item) => rank.has(item.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
-    return [...ranked, ...server.filter((item) => !rank.has(item.id)), ...queued.value.filter((item) => item.local)]
+    return [...ranked, ...server.filter((item) => !rank.has(item.id)), ...visible.filter((item) => item.local)]
   })
   const busy = ref(false)
   const steerable = ref(false)
@@ -1015,6 +1019,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     turns.value = []
     queued.value = []
     orderOverlay.value = null
+    withdrawing.value = new Set()
     openSends.splice(0, openSends.length)
     knownServerIds.clear()
     resetReceiptChecks()
@@ -1252,26 +1257,24 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   async function dropQueued(turnId: string): Promise<boolean> {
     const id = sessionId.value
     const epoch = chatEpoch
-    const before = queued.value
-    queued.value = before.filter((q) => q.id !== turnId)
-    let ok = false
+    // Hide the row only in the view. A late DELETE failure must reveal the
+    // latest queue, even if the turn finished or another tab removed it.
+    const pending = withdrawing.value
+    if (pending.has(turnId)) return false
+    pending.add(turnId)
     try {
       await transport.removeSoloQueued(id, turnId)
-      if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
-      const send = openSends.find((row) => sendKey(row) === turnId)
-      if (send && !send.started) forgetSend(send)
-      ok = true
     } catch {
-      if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
-      const removed = before.find((row) => row.id === turnId)
-      if (removed && activeId.value !== turnId && !queued.value.some((row) => row.id === turnId)) {
-        const next = queued.value.slice()
-        next.splice(Math.min(before.indexOf(removed), next.length), 0, removed)
-        queued.value = next
-      }
+      return false
+    } finally {
+      pending.delete(turnId)
     }
+    if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
+    const send = openSends.find((row) => sendKey(row) === turnId)
+    if (send && !send.started) forgetSend(send)
+    else queued.value = queued.value.filter(row => row.id !== turnId)
     patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 })
-    return ok
+    return true
   }
 
   async function removeQueued(turnId: string) {
