@@ -3,8 +3,9 @@ package store
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func (s *Records) MarkSoloStopping(id string) (bool, error) {
