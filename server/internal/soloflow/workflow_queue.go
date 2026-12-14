@@ -3,6 +3,7 @@ package soloflow
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 
@@ -110,23 +111,26 @@ func steerWorkflowTurn(ctx context.Context, hooks QueueHooks, sessionID string, 
 	}
 	store := hooks.Workflow
 	ctx = context.WithoutCancel(ctx)
-	started, err := store.BeginSteer(ctx, sessionID, q.ID)
-	if err != nil || !started {
+	claim := rand.Text()
+	started, err := store.BeginSteer(ctx, sessionID, q.ID, claim)
+	if err == nil && !started {
 		return chatsession.SteerDeferred
 	}
-	if outcome := deliver(); outcome != chatsession.SteerJoined {
-		if err := store.ReleaseSteer(ctx, sessionID, q.ID); err == nil {
-			return outcome
+	outcome := chatsession.SteerDeferred
+	if err == nil {
+		outcome = deliver()
+	}
+	if outcome != chatsession.SteerJoined {
+		if releaseErr := store.ReleaseSteer(ctx, sessionID, q.ID, claim); releaseErr != nil {
+			hooks.DeferSteer(sessionID, q.ID, SteerRecovery{ReleaseClaim: claim})
+			log.Error().Err(errors.Join(err, releaseErr)).Str("turn", q.ID).Msg("defer undelivered workflow turn")
 		}
-		// Keep the durable delivery claim after a storage failure. Recovery
-		// can settle it, but must not send the same input a second time.
-		hooks.DeferSteer(sessionID, q.ID, "")
-		return chatsession.SteerJoined
+		return outcome
 	}
 	if err := store.Settle(ctx, sessionID, q.ID, models.WorkflowTurnJoined, models.WorkflowTurnResult{JoinedTurnID: active.ID}); err != nil {
 		// Keep the target for online retry even while all writes fail.
 		rememberErr := store.RememberJoin(ctx, sessionID, q.ID, active.ID)
-		hooks.DeferSteer(sessionID, q.ID, active.ID)
+		hooks.DeferSteer(sessionID, q.ID, SteerRecovery{JoinedTo: active.ID})
 		log.Error().Err(errors.Join(err, rememberErr)).Str("turn", q.ID).Msg("defer joined workflow turn")
 	}
 	return chatsession.SteerJoined

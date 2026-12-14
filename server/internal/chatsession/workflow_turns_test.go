@@ -123,14 +123,14 @@ func TestWorkflowTurnKeepsActiveScopeWhileSteering(t *testing.T) {
 	if started, err := store.Start(ctx, "session", "steer"); err == nil || started {
 		t.Fatalf("a second worker acquired the session: %t %v", started, err)
 	}
-	if started, err := store.BeginSteer(ctx, "session", "steer"); err != nil || !started {
+	if started, err := store.BeginSteer(ctx, "session", "steer", "attempt"); err != nil || !started {
 		t.Fatalf("begin steer: %t %v", started, err)
 	}
 	scope, found, err := store.ActiveScope(ctx, "run")
 	if err != nil || !found || scope.TurnID != "active" || scope.StateRunID != 1 {
 		t.Fatalf("steer displaced the writer scope: %+v %t %v", scope, found, err)
 	}
-	if err := store.ReleaseSteer(ctx, "session", "steer"); err != nil {
+	if err := store.ReleaseSteer(ctx, "session", "steer", "attempt"); err != nil {
 		t.Fatal(err)
 	}
 	row, err := store.Find(ctx, "session", "steer")
@@ -157,7 +157,7 @@ func TestWorkflowTurnOnlyChargesTheWorker(t *testing.T) {
 		t.Fatalf("claim: %t %v", ok, err)
 	}
 	claim := lookup("worker").UpdatedAt
-	if ok, err := store.BeginSteer(ctx, "session", "joined"); !ok || err != nil {
+	if ok, err := store.BeginSteer(ctx, "session", "joined", "attempt"); !ok || err != nil {
 		t.Fatalf("steer: %t %v", ok, err)
 	}
 	for id, status := range map[string]models.WorkflowTurnStatus{
@@ -333,4 +333,38 @@ func TestWorkflowSupplementAdmissionUsesCurrentTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(ctx, target, false)
+}
+
+func TestWorkflowSteerReleaseRequiresOwnClaim(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "extra", 1)
+	begin := func(claim string) {
+		t.Helper()
+		if ok, err := store.BeginSteer(ctx, "session", "extra", claim); err != nil || !ok {
+			t.Fatalf("claim %s: %v %v", claim, ok, err)
+		}
+	}
+	release := func(claim string) {
+		t.Helper()
+		if err := store.ReleaseSteer(ctx, "session", "extra", claim); err != nil {
+			t.Fatal(err)
+		}
+	}
+	begin("first")
+	release("first")
+	begin("second")
+	release("first")
+	row, err := store.Find(ctx, "session", "extra")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnSteering || row.Result == nil || row.Result.SteerClaim != "second" {
+		t.Fatalf("stale release claimed the newer attempt: %+v %v", row, err)
+	}
+	if err := store.RememberJoin(ctx, "session", "extra", "active"); err != nil {
+		t.Fatal(err)
+	}
+	release("second")
+	row, err = store.Find(ctx, "session", "extra")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnSteering || row.Result == nil || row.Result.JoinedTurnID != "active" {
+		t.Fatalf("positive delivery evidence was lost: %+v %v", row, err)
+	}
 }

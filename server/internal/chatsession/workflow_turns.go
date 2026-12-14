@@ -157,19 +157,50 @@ func (s *WorkflowTurns) Start(ctx context.Context, sessionID, id string) (bool, 
 	return result.RowsAffected != 0, result.Error
 }
 
-// BeginSteer records delivery before it leaves the platform. An interrupted
-// process must settle this request rather than send the input a second time.
-func (s *WorkflowTurns) BeginSteer(ctx context.Context, sessionID, id string) (bool, error) {
-	result := s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("id = ? AND session_id = ? AND status = ?", id, sessionID, models.WorkflowTurnQueued).
-		Update("status", models.WorkflowTurnSteering)
+// BeginSteer reserves an attempt before contacting the bridge. If the commit
+// response is lost, the caller can release only its own unattempted delivery.
+func (s *WorkflowTurns) BeginSteer(ctx context.Context, sessionID, id, claim string) (bool, error) {
+	db := s.db.For(ctx)
+	row, err := snapshotTurn(db, id)
+	if err != nil || claim == "" || row.SessionID != sessionID || row.Status != models.WorkflowTurnQueued || row.Result != nil {
+		return false, err
+	}
+	result := row.guard(db).Select("status", "result").Updates(models.WorkflowTurn{
+		Status: models.WorkflowTurnSteering, Result: &models.WorkflowTurnResult{SteerClaim: claim},
+	})
 	return result.RowsAffected != 0, result.Error
 }
 
-func (s *WorkflowTurns) ReleaseSteer(ctx context.Context, sessionID, id string) error {
-	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("id = ? AND session_id = ? AND status = ?", id, sessionID, models.WorkflowTurnSteering).
-		Update("status", models.WorkflowTurnQueued).Error
+// ReleaseSteer is idempotent across an ambiguous commit. A later attempt,
+// a confirmed join and a user stop all take precedence over this release.
+func (s *WorkflowTurns) ReleaseSteer(ctx context.Context, sessionID, id, claim string) error {
+	db := s.db.For(ctx)
+	var err error
+	for range 3 {
+		err = releaseSteer(db, sessionID, id, claim)
+		if err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func releaseSteer(db *gorm.DB, sessionID, id, claim string) error {
+	row, err := snapshotTurn(db, id)
+	if err != nil || row.SessionID != sessionID || row.Status != models.WorkflowTurnSteering || row.Result == nil {
+		return err
+	}
+	if claim == "" || row.Result.SteerClaim != claim || row.Result.UserStopped || row.Result.JoinedTurnID != "" {
+		return nil
+	}
+	err = row.guard(db).Select("status", "result").Updates(models.WorkflowTurn{Status: models.WorkflowTurnQueued}).Error
+	if err == nil || row.Result.NotDispatched {
+		return err
+	}
+	// A failed transition may have committed. Save the negative delivery
+	// evidence for restart only while this exact attempt still owns the row.
+	row.Result.NotDispatched = true
+	return errors.Join(err, row.guard(db).Select("result").UpdateColumns(models.WorkflowTurn{Result: row.Result}).Error)
 }
 
 // RememberJoin preserves positive delivery evidence if final settlement
@@ -347,18 +378,36 @@ func (s *WorkflowTurns) trySettle(ctx context.Context, sessionID, id string, sta
 	}
 }
 
-// DropPending preserves the receipts of inputs removed without dispatching.
+// DropPending runs under the transition gate. The pending list can include
+// a declined steer awaiting release, never an in-flight or joined input.
 func (s *WorkflowTurns) DropPending(ctx context.Context, sessionID string, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("session_id = ? AND id IN ? AND status = ?", sessionID, ids, models.WorkflowTurnQueued).
+		Where("session_id = ? AND id IN ? AND status IN ?", sessionID, ids, []models.WorkflowTurnStatus{models.WorkflowTurnQueued, models.WorkflowTurnSteering}).
 		Select("status", "payload").Updates(models.WorkflowTurn{Status: models.WorkflowTurnStopped}).Error
 }
 
 func (s *WorkflowTurns) DropQueuedSession(ctx context.Context, sessionID string) error {
-	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
+	db := s.db.For(ctx)
+	// A paused session can have a declined input only on disk. Cancel that
+	// exact receipt without touching delivered or uncertain bridge requests.
+	var claims []workflowSnapshot
+	if err := db.Model(&models.WorkflowTurn{}).
+		Select("id", "session_id", "status", "result", "result AS previous").
+		Where("session_id = ? AND status = ?", sessionID, models.WorkflowTurnSteering).Find(&claims).Error; err != nil {
+		return err
+	}
+	for _, row := range claims {
+		if row.Result == nil || !row.Result.NotDispatched || row.Result.JoinedTurnID != "" {
+			continue
+		}
+		if err := row.guard(db).Select("status", "payload").Updates(models.WorkflowTurn{Status: models.WorkflowTurnStopped}).Error; err != nil {
+			return err
+		}
+	}
+	return db.Model(&models.WorkflowTurn{}).
 		Where("session_id = ? AND status = ?", sessionID, models.WorkflowTurnQueued).
 		Select("status", "payload").Updates(models.WorkflowTurn{Status: models.WorkflowTurnStopped}).Error
 }
@@ -367,7 +416,7 @@ func (s *WorkflowTurns) Reorder(ctx context.Context, sessionID string, ids []str
 	return s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
 		for i, id := range ids {
 			if err := tx.Model(&models.WorkflowTurn{}).
-				Where("session_id = ? AND id = ? AND status = ?", sessionID, id, models.WorkflowTurnQueued).
+				Where("session_id = ? AND id = ? AND status IN ?", sessionID, id, []models.WorkflowTurnStatus{models.WorkflowTurnQueued, models.WorkflowTurnSteering}).
 				Update("position", i).Error; err != nil {
 				return err
 			}

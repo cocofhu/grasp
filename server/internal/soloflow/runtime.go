@@ -47,7 +47,7 @@ type Runtime[C any] struct {
 
 	restoreMu          sync.Mutex
 	deferredRestores   map[string]bool
-	deferredJoins      map[string]map[string]string
+	deferredSteers     map[string]map[string]SteerRecovery
 	restoreEnabled     bool
 	workflowScanFailed bool
 }
@@ -56,7 +56,7 @@ type Runtime[C any] struct {
 func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
 	r.deferredRestores = make(map[string]bool)
-	r.deferredJoins = make(map[string]map[string]string)
+	r.deferredSteers = make(map[string]map[string]SteerRecovery)
 	if _, keys, err := pending.Load(PendingSurface); err == nil {
 		for _, id := range keys {
 			r.deferredRestores[id] = true
@@ -248,7 +248,7 @@ func (r *Runtime[C]) ClearDeferred(id string) {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
 	if r.deferredRestores[id] {
-		delete(r.deferredJoins, id)
+		delete(r.deferredSteers, id)
 		delete(r.deferredRestores, id)
 		if err := r.pending.Clear(PendingSurface, id); err != nil {
 			log.Warn().Err(err).Str("session", id).Msg("solo: clear deferred queue failed")
