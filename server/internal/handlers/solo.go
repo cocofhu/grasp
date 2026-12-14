@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -566,6 +567,11 @@ func (h *Handlers) CancelSoloTurn(c *gin.Context) {
 		return
 	}
 	if err := h.cancelSoloSessionTurn(c, c.Param("id"), user); err != nil {
+		var changed *prompts.Error
+		if errors.As(err, &changed) && changed.Key == prompts.SessionFlowVisitChanged {
+			writeErrorStatus(c, http.StatusConflict, err)
+			return
+		}
 		writeError(c, err)
 		return
 	}

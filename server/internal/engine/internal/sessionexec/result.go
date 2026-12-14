@@ -51,6 +51,10 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 		if command == nil || command.Settled || command.TurnID != turn.TurnID {
 			return false, nil
 		}
+		// A supplement may have been admitted since the poll snapshot.
+		if command.Kind == models.RunSessionTurnAutomatic && pendingSupplement(r.SessionFlow) {
+			return false, nil
+		}
 		finished := *command
 		command.Settled = true
 		if receipt.NotDispatched && command.Kind != models.RunSessionTurnAutomatic {
@@ -74,6 +78,10 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, session api.Session, kind models.RunSessionTurnKind, receipt *api.TurnResult) (judgement, error) {
 	j := judgement{products: make(map[string]models.RunSessionProduct)}
 	maps.Copy(j.products, run.SessionFlow.Products)
+	if kind == models.RunSessionTurnReply && !node.Caps.Clarify() {
+		// Only the controlling turn can supply an automatic visit's verdict.
+		return j, nil
+	}
 	for _, rev := range receipt.Artifacts {
 		// A reordered queue can settle an older write last. Revisions are
 		// comparable only within the same artifact in this visit.
@@ -182,7 +190,16 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 	kind := turn.Kind
 	// A committed outcome wins above. An interrupted confirmation without
 	// an outcome must be authorized again, even after a process restart.
-	if kind == models.RunSessionTurnConfirm && result.UserStopped {
+	if result.UserStopped {
+		if kind == models.RunSessionTurnAutomatic {
+			// An automatic visit has no human confirmation action. Leave it at
+			// the current node for an explicit retry, with no automatic rollback.
+			advance(run, visit, node, "", prompts.Text(language, prompts.StatusTurnStopped, nil), false)
+		}
+		return
+	}
+	if kind == models.RunSessionTurnConfirm && result.NotDispatched && models.WorkflowTurnStatus(result.Status) == models.WorkflowTurnSucceeded {
+		// A local context command did not authorize an Agent to finish.
 		return
 	}
 	transport := models.WorkflowTurnStatus(result.Status) != models.WorkflowTurnSucceeded

@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/blob"
@@ -51,10 +52,6 @@ func (s *SoloService) lookup(id string) *soloChat {
 	return s.runtime.Lookup(id)
 }
 
-func (s *SoloService) acquire(id string) *soloChat {
-	return s.runtime.Acquire(id)
-}
-
 // RestoreQueuedTurns restores previously unfinished turns once the sandbox hooks are wired.
 func (s *SoloService) RestoreQueuedTurns() {
 	s.runtime.RestoreQueuedTurns()
@@ -68,7 +65,7 @@ func (s *SoloService) clearDeferredQueue(id string) {
 	s.runtime.ClearDeferred(id)
 }
 
-func (s *SoloService) newChat(id string) *soloChat {
+func (s *SoloService) newChat(id string, workflow bool) *soloChat {
 	c := &soloChat{svc: s, id: id}
 	hooks := soloflow.QueueHooks{
 		Execute: c.execute,
@@ -98,8 +95,10 @@ func (s *SoloService) newChat(id string) *soloChat {
 		},
 		Backend: func() any { return s.chat },
 	}
-	if row, err := s.Load(id); err == nil && row.RunID != nil {
+	// Queue identity comes from the validated session, never a best-effort read.
+	if workflow {
 		hooks.Workflow = s.workflowTurns
+		hooks.DeferSteer = s.runtime.DeferSteer
 	}
 	c.sess, c.stream = soloflow.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), hooks)
 	return c
@@ -134,6 +133,9 @@ func (s *SoloService) SendPreview(id, user, text string, images []models.PromptI
 }
 
 func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inputs []ReferenceInput) (int, error) {
+	if (row.RunID != nil) != (turn.Workflow != nil) {
+		return 0, errors.New("turn does not match session ownership")
+	}
 	submitter := soloflow.Submitter{
 		Reload: func() (soloflow.SubmitTarget, error) {
 			if err := s.ReloadSession(row); err != nil {
@@ -212,12 +214,11 @@ func (s *SoloService) ReorderQueued(id, user string, ids []string) error {
 // Subscribe streams a session: queue_state snapshot, the active turn, then
 // live frames. The returned func unsubscribes.
 func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsession.Event, func(), error) {
-	if _, err := s.Require(id, user); err != nil {
+	row, err := s.Require(id, user)
+	if err != nil {
 		return nil, nil, err
 	}
-	c := s.acquire(id)
-	// KeepNone status and model frames use the row from subscription time.
-	row, rowErr := s.Load(id)
+	c := s.runtime.Acquire(id, row.RunID != nil)
 	ch, unsub := soloflow.Subscribe(c.sess, c.stream, afterSeq, func(qs map[string]any, busy bool) {
 		c.mu.Lock()
 		if busy && c.phase != SoloPhaseIdle {
@@ -229,11 +230,9 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsessi
 		}
 		c.mu.Unlock()
 	}, func(qs map[string]any) {
-		if rowErr == nil {
-			applySoloResumeSnapshot(qs, row)
-			if s.sbx != nil && row.SandboxID != 0 {
-				qs["steerable"] = s.sbx.SupportsSteer(row.SandboxID)
-			}
+		applySoloResumeSnapshot(qs, row)
+		if s.sbx != nil && row.SandboxID != 0 {
+			qs["steerable"] = s.sbx.SupportsSteer(row.SandboxID)
 		}
 	})
 	return ch, unsub, nil

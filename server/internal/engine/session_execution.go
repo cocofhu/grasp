@@ -57,6 +57,12 @@ func (e *Engine) sessionDriver() sessionexec.Engine {
 
 // CancelClarifyTurn interrupts the active turn while preserving its queue.
 func (e *Engine) CancelClarifyTurn(runID, nodeID string) error {
+	return e.CancelSessionTurn(runID, nodeID, 0, "")
+}
+
+// CancelSessionTurn fences a delayed stop against both a repeated visit to
+// the same node and the next turn in that visit.
+func (e *Engine) CancelSessionTurn(runID, nodeID string, visitID uint, turnID string) error {
 	ctx := context.Background()
 	run, _, err := e.SessionRecords.Read(ctx, runID)
 	if err != nil {
@@ -65,6 +71,24 @@ func (e *Engine) CancelClarifyTurn(runID, nodeID string) error {
 	if run.Status.IsTerminal() || run.SessionFlow == nil || run.SessionFlow.NodeID != nodeID || run.SessionID == "" {
 		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
+	flow := run.SessionFlow
+	if visitID != 0 && flow.VisitID != visitID {
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+	}
+	if turnID != "" {
+		found := false
+		for _, t := range flow.Turns {
+			if !t.Settled && t.DeliveryID(run.ID) == turnID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+		}
+	}
+	scope := models.WorkflowTurnScope{RunID: run.ID, NodeID: nodeID, StateRunID: flow.VisitID, TurnID: turnID}
+	ctx = scope.WithContext(ctx)
 	session, err := e.Sessions.Get(ctx, run.SessionID)
 	if err != nil {
 		return err
@@ -281,6 +305,11 @@ func (e *Engine) sessionProducts(run models.Run, node *models.Node) []sessionexe
 
 // Reply submits a user message or confirmation to the current visit.
 func (e *Engine) Reply(runID, nodeID, key, text string, images []models.PromptImage, annotations []models.ReactAnnotation, refs []models.MessageReference, confirm, abort bool) error {
+	return e.ReplyToVisit(0, runID, nodeID, key, text, images, annotations, refs, confirm, abort)
+}
+
+// ReplyToVisit binds a session request to the visit seen at authorization.
+func (e *Engine) ReplyToVisit(visitID uint, runID, nodeID, key, text string, images []models.PromptImage, annotations []models.ReactAnnotation, refs []models.MessageReference, confirm, abort bool) error {
 	if e.IsHalted() {
 		return errServerHalting
 	}
@@ -298,7 +327,7 @@ func (e *Engine) Reply(runID, nodeID, key, text string, images []models.PromptIm
 		return err
 	}
 	err = e.sessionDriver().Reply(ctx, runID, sessionexec.Reply{
-		NodeID: nodeID, ClientID: key, Confirm: confirm, Abort: abort, UserConfirmation: confirm && hasInput,
+		VisitID: visitID, NodeID: nodeID, ClientID: key, Confirm: confirm, Abort: abort, UserConfirmation: confirm && hasInput,
 		Input: models.CompositeText{Text: text, Images: images, References: refs}, Annotations: annotations,
 	})
 	if err == nil {

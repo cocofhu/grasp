@@ -36,6 +36,8 @@ None.
 
 Workspace, drawer, and public entry points submit work through the same Solo flow.
 
+Workflow clients can send `X-Workflow-Visit` on submission and cancellation and `X-Workflow-Turn` on cancellation. A stale target is rejected. After a lost enqueue acknowledgement the queue checks the saved receipt by ID. A confirmed steering delivery keeps the active turn ID so recovery can finish settlement without sending the input again.
+
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->

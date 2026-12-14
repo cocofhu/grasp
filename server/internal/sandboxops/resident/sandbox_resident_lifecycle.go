@@ -102,7 +102,7 @@ func (s *Service) runSoloChat(ctx context.Context, id uint, timeout time.Duratio
 	result, err := s.codex.Turn(chatCtx, id, func() (*sandbox.ChatResult, error) {
 		ls.acp.WithExecution(execution)
 		result, err := chat(chatCtx, ls)
-		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(row.ThreadID, row.ID), result, err)
+		recordTurnUsage(chatCtx, s.ledger, sandboxChatUsage(chatCtx, row.ThreadID, row.ID), result, err)
 		return result, err
 	})
 	return s.soloChatUsageResult(chatCtx, id, ls, result, err)

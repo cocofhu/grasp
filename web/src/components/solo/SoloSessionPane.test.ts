@@ -71,6 +71,7 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     queued: box.queued,
     displayQueued: ref([]),
     busy: box.busy,
+    canCancel: ref(true),
     steerable: ref(false),
     sandboxPaused: box.sandboxPaused,
     sandboxWaking: box.sandboxWaking,

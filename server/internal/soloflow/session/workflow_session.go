@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	flowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 )
@@ -126,6 +127,7 @@ func (s *SoloService) WorkflowTranscript(ctx context.Context, runID, sessionID s
 
 // SubmittedWorkflowID only looks up an existing receipt, even after a lost acknowledgement.
 func (s *SoloService) SubmittedWorkflowID(ctx context.Context, id, runID, requestID string) (string, error) {
+	s.runtime.RetryWorkflowSettlement(id)
 	row, err := s.workflowTurns.Find(ctx, id, models.WorkflowDeliveryID(runID, requestID))
 	if err != nil || row == nil {
 		return "", err
@@ -149,6 +151,7 @@ func (s *SoloService) SubmitWorkflow(ctx context.Context, id string, in flowapi.
 		return "", errors.New("workflow turn belongs to another run")
 	}
 	turnID := models.WorkflowDeliveryID(in.RunID, in.RequestID)
+	s.runtime.RetryWorkflowSettlement(id)
 	prior, err := s.workflowTurns.Find(ctx, id, turnID)
 	if err != nil {
 		return "", err
@@ -267,15 +270,22 @@ func (s *SoloService) CancelWorkflowTurn(ctx context.Context, id string, clearQu
 	if _, err := s.RequireWorkflowSession(id); err != nil {
 		return err
 	}
+	target := models.WorkflowTurnScopeFromContext(ctx)
 	if queue := s.findQueue(id); queue != nil {
-		active, ok := queue.Active()
-		if !ok || active == nil {
-			return nil
+		if active, ok := queue.Active(); ok && active != nil {
+			if target.RunID != "" && (active.Workflow == nil || target.RunID != active.Workflow.RunID || target.NodeID != active.Workflow.NodeID || target.StateRunID != active.Workflow.StateRunID || target.TurnID != "" && target.TurnID != active.ID) {
+				return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+			}
+			if err := s.workflowTurns.RequestStop(ctx, id, active.ID); err != nil {
+				return err
+			}
+			if queue.CancelActive(active.ID, false) {
+				return nil
+			}
 		}
-		if err := s.workflowTurns.RequestStop(ctx, id, active.ID); err != nil {
-			return err
-		}
-		queue.CancelActive(active.ID, false)
+	}
+	if target.TurnID != "" {
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
 	return nil
 }

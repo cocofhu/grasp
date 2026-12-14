@@ -175,19 +175,8 @@ func workflowTurnReply(result *models.WorkflowTurnResult) *engineapi.TurnReply {
 	}
 }
 
-func (s workflowSession) ReadArtifact(_ context.Context, revision engineapi.ArtifactRevision) (string, bool, error) {
-	live, ok := s.artifacts.GetByID(revision.ArtifactID)
-	if !ok || live.RunID != s.runID || live.Name != revision.Name {
-		return "", false, nil
-	}
-	if live.Revision == revision.Revision {
-		return live.Content, true, nil
-	}
-	version, ok := s.artifacts.GetVersion(revision.ArtifactID, revision.Revision)
-	if !ok {
-		return "", false, nil
-	}
-	return version.Content, true, nil
+func (s workflowSession) ReadArtifact(ctx context.Context, revision engineapi.ArtifactRevision) (string, bool, error) {
+	return s.artifacts.ReadWorkflowRevision(ctx, s.runID, artifactapi.WorkflowRevision(revision))
 }
 
 func (s workflowSession) Events(ctx context.Context, after int) (<-chan engineapi.Event, func(), error) {

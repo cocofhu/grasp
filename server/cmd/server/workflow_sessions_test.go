@@ -2,9 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -294,5 +297,53 @@ func TestWorkflowRecoveredReplyEndsBudgetAtSave(t *testing.T) {
 	result, err := session.Result(ctx, id)
 	if err != nil || result == nil || result.Status != string(models.WorkflowTurnSucceeded) || !result.StartedAt.Equal(start) || result.SettledAt.Sub(start) != 10*time.Second {
 		t.Fatalf("expected 10s execution despite 120s recovery: %+v %v", result, err)
+	}
+}
+
+func TestWorkflowReviewReadFailurePreservesFailedMark(t *testing.T) {
+
+	db := persistenceDB(t)
+	if err := db.AutoMigrate(&models.WorkflowTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	runID := "workflow-correct"
+	if err := db.Create(&models.SoloSession{ID: "sess", RunID: &runID, UserID: "alice"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	turns := chatsession.NewWorkflowTurns(db)
+	arts := artifact.NewLegacyService(db)
+	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
+	host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}
+	writer.host = host.Host
+	host.AddScopeSource(func(id string) (string, bool, bool) { return "review-token", id == runID, id == runID })
+	startReviewReceipt(t, turns, chatsession.WorkflowReceipt{ID: "review-turn", SessionID: "sess", RunID: runID, StateRunID: 1, NodeID: "review"})
+	host.BeginWorkflowTurn(runID, "review", nil, "", true)
+	callFailedCompletion(t, host.Host, runID, false)
+	if err := turns.Settle(ctx, "sess", "review-turn", models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
+		t.Fatal(err)
+	}
+	port := workflowSessions{solo: solosession.NewSoloService(db, nil, nil, nil), artifacts: arts}
+	session, err := port.Get(ctx, "sess")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fault := errors.New("transient read failure")
+	injected := false
+	if err := db.Callback().Query().Before("gorm:query").Register("fail-mark-read", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*models.Artifact); ok && !injected {
+			injected = true
+			_ = tx.AddError(fault)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := session.Result(ctx, "review-turn"); result != nil || !errors.Is(err, fault) {
+		t.Fatalf("unexpected result on storage error: %+v %v", result, err)
+	}
+	next, err := session.Result(ctx, "review-turn")
+	if err != nil || next == nil || !strings.Contains(string(next.Completion), "offline") {
+		t.Fatalf("lost original failure: %+v %v", next, err)
 	}
 }

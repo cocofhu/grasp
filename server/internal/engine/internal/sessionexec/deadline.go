@@ -70,6 +70,11 @@ func (e Engine) pollTurns(ctx context.Context, run models.Run, visit models.Stat
 		}
 		status := models.WorkflowTurnStatus(receipt.Status)
 		if status.Terminal() {
+			// Keep the authoritative receipt until every accepted supplement has
+			// been delivered or retired, even if the primary turn finished first.
+			if turn.Kind == models.RunSessionTurnAutomatic && pendingSupplement(run.SessionFlow) {
+				continue
+			}
 			return e.settle(ctx, run, visit, node, session, turn, receipt)
 		}
 		if status == models.WorkflowTurnRunning {

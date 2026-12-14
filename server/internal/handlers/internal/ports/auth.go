@@ -23,6 +23,7 @@ type AuthenticationSessions interface {
 	LogoutHandler(c *gin.Context)
 	MeHandler(c *gin.Context)
 	RequireSession(c *gin.Context) (*identityapi.Session, bool)
+	SessionFromRequest(c *gin.Context) (*identityapi.Session, error)
 	SandboxRedirectMiddleware() gin.HandlerFunc
 }
 

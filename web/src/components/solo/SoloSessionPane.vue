@@ -63,7 +63,7 @@ const { t, te, locale } = useI18n()
 const router = useRouter()
 const store = useSoloSessions()
 const toast = useToast()
-const chat = useSoloChat(toRef(props, 'sessionId'), props.embedded)
+const chat = useSoloChat(toRef(props, 'sessionId'), props.embedded, props.presentation ? () => props.presentation?.revision : undefined)
 const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, stopped, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 const steerable = computed(() => busy.value && chat.steerable.value)
 /** The turn still waits for its sandbox; the server defers steering until it runs. */
@@ -860,6 +860,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
                 kind="stop"
                 :label="t('pages.solo.chat.stop')"
                 testid="solo-stop"
+                :disabled="!!presentation && !chat.canCancel.value"
                 @click="chat.cancel()"
               />
               <ComposerPrimaryAction

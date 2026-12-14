@@ -25,7 +25,7 @@ type RestoreTarget struct {
 
 // RuntimePorts supply the existing chat, stored records and resident access.
 type RuntimePorts[C any] struct {
-	NewChat         func(string) *C
+	NewChat         func(id string, workflow bool) *C
 	QueueOf         func(*C) *chatsession.Session[*Turn]
 	ChatReady       func() bool
 	IngestImages    func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
@@ -47,6 +47,7 @@ type Runtime[C any] struct {
 
 	restoreMu          sync.Mutex
 	deferredRestores   map[string]bool
+	deferredJoins      map[string]map[string]string
 	restoreEnabled     bool
 	workflowScanFailed bool
 }
@@ -55,6 +56,7 @@ type Runtime[C any] struct {
 func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
 	r.deferredRestores = make(map[string]bool)
+	r.deferredJoins = make(map[string]map[string]string)
 	if _, keys, err := pending.Load(PendingSurface); err == nil {
 		for _, id := range keys {
 			r.deferredRestores[id] = true
@@ -84,12 +86,12 @@ func (r *Runtime[C]) Lookup(id string) *C {
 }
 
 // Acquire creates the chat and its worker once, under the registry lock.
-func (r *Runtime[C]) Acquire(id string) *C {
+func (r *Runtime[C]) Acquire(id string, workflow bool) *C {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := r.chats[id]
 	if c == nil {
-		c = r.ports.NewChat(id)
+		c = r.ports.NewChat(id, workflow)
 		r.chats[id] = c
 	}
 	return c
@@ -141,7 +143,12 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	}
 	turn.Text = strings.TrimSpace(turn.Text)
 	turn.Images = images
-	return r.ports.QueueOf(r.Acquire(id)).Enqueue(turn, nil)
+	n, err := r.ports.QueueOf(r.Acquire(id, turn.Workflow != nil)).Enqueue(turn, nil)
+	if errors.Is(err, errAcceptanceUnknown) {
+		// Hold off later inputs until the committed queue tail is known.
+		r.deferredRestores[id] = true
+	}
+	return n, err
 }
 
 // RestoreQueuedTurns returns unfinished turns from the previous process to their FIFO.
@@ -204,7 +211,7 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 		}
 		return
 	}
-	r.ports.QueueOf(r.Acquire(id)).Restore(turns)
+	r.ports.QueueOf(r.Acquire(id, target.Workflow)).Restore(turns)
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("solo: queued turns restored")
 }
 
@@ -241,6 +248,7 @@ func (r *Runtime[C]) ClearDeferred(id string) {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
 	if r.deferredRestores[id] {
+		delete(r.deferredJoins, id)
 		delete(r.deferredRestores, id)
 		if err := r.pending.Clear(PendingSurface, id); err != nil {
 			log.Warn().Err(err).Str("session", id).Msg("solo: clear deferred queue failed")

@@ -19,6 +19,19 @@ func (r *Runtime[C]) DeferWorkflowSettlement(id string) {
 	r.deferredRestores[id] = true
 }
 
+// DeferSteer records the target only if the bridge confirmed delivery.
+func (r *Runtime[C]) DeferSteer(sessionID, id, joinedTo string) {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	if joinedTo != "" {
+		if r.deferredJoins[sessionID] == nil {
+			r.deferredJoins[sessionID] = make(map[string]string)
+		}
+		r.deferredJoins[sessionID][id] = joinedTo
+	}
+	r.deferredRestores[sessionID] = true
+}
+
 // RetryWorkflowSettlement allows a normal receipt poll to drive recovery.
 // Startup recovery still waits for resident hooks to be ready.
 func (r *Runtime[C]) RetryWorkflowSettlement(id string) {
@@ -66,6 +79,7 @@ func (r *Runtime[C]) restoreWorkflowQueuesLocked(only map[string]bool) {
 		}
 		if target, err := r.ports.LoadSession(id); err == nil && target.Workflow {
 			delete(r.deferredRestores, id)
+			delete(r.deferredJoins, id)
 		}
 	}
 }
@@ -102,13 +116,23 @@ func (r *Runtime[C]) restoreWorkflowQueue(id string, rows []chatsession.Workflow
 		return nil
 	}
 	delete(r.deferredRestores, id)
+	delete(r.deferredJoins, id)
 	if len(ready) != 0 {
-		r.ports.QueueOf(r.Acquire(id)).Restore(ready)
+		r.ports.QueueOf(r.Acquire(id, true)).Restore(ready)
 	}
 	return nil
 }
 
 func (r *Runtime[C]) workflowRestoreInput(ctx context.Context, row chatsession.WorkflowReceipt, ended, canAttach bool) (*Turn, error) {
+	if row.Status == models.WorkflowTurnSteering {
+		target := r.deferredJoins[row.SessionID][row.ID]
+		if target == "" && row.Result != nil {
+			target = row.Result.JoinedTurnID
+		}
+		if target != "" {
+			return nil, r.ports.Workflow.Settle(ctx, row.SessionID, row.ID, models.WorkflowTurnJoined, models.WorkflowTurnResult{JoinedTurnID: target})
+		}
+	}
 	var q Turn
 	if ended || (row.Result != nil && row.Result.UserStopped) || json.Unmarshal(row.Payload, &q) != nil || q.ID != row.ID || q.Workflow == nil || *q.Workflow != row.Scope() {
 		return nil, r.ports.SettleWorkflow(ctx, row)
