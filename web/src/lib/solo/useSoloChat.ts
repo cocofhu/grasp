@@ -7,7 +7,7 @@ import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/lib/shared/
 import { createWsReconnectController } from '@/lib/run/wsReconnect'
 import { createReviewStateCursor } from '@/lib/chat/sessionQueue'
 import {
-  bindTurnIdentity, matchSend, mergeQueue, reconcileTranscript, sendKey, subscriptionHistory,
+  bindTurnIdentity, historyCoversLive, matchSend, mergeQueue, reconcileTranscript, sendKey, subscriptionHistory,
   type LocalSend, type SoloQueueItem,
 } from './soloMessageSync'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
@@ -486,6 +486,31 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     return promise
   }
 
+  // A live socket can still be replaying. Only replace its interrupted
+  // stream when a terminal reply covers the output and the queue is idle.
+  async function settleDisconnectedReply(controller: AbortController, current: () => boolean) {
+    const turn = activeId.value
+    const interrupted = () => link.value === 'reconnecting' && activeId.value === turn && !queued.value.length
+    if (!turn || !interrupted()) return
+    const reply = loadedMessages.find(row => row.role === 'assistant' &&
+      (row.turnId ? row.turnId === turn : row.id === `reply:${turn}`))
+    if (!reply || !['ok', 'failed', 'stopped'].includes(reply.status ?? '')) return
+    const saved = persistedHistory.find(row => row.id === `a:${reply.id}`)
+    if (!historyCoversLive(saved, activeTurn.value ?? undefined)) return
+    const id = sessionId.value
+    try {
+      const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
+      if (!current() || controller.signal.aborted || !interrupted() || row.busy !== false || row.waiting !== 0) return
+      if (!transport.soloChatProtocols && row.id !== id) return
+      endActive()
+      busy.value = false
+      renderHistory()
+      patchSession({ busy: false, waiting: 0 })
+    } catch {
+      // Keep the live output until the next poll or socket snapshot.
+    }
+  }
+
   async function readLatestPage(controller: AbortController) {
     const id = sessionId.value
     const epoch = chatEpoch
@@ -499,6 +524,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         historySyncFailures.value = 0
         const replaced = mergeLatestPage(page)
         applyMessages(loadedMessages, replaced, checkMissing)
+        await settleDisconnectedReply(controller, current)
       }
     } catch {
       if (current()) {

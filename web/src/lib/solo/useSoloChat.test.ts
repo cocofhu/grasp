@@ -207,6 +207,37 @@ describe('useSoloChat', () => {
     next.app.unmount()
   })
 
+  it('folds an early saved file into the live stream before a late POST receipt', async () => {
+    const { chat, app, ws } = await openChat()
+    ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [], echoesClientMessageId: true })
+    let accept!: () => void
+    mocks.sendSoloTurn.mockImplementationOnce(() => new Promise(resolve => {
+      accept = () => resolve({ userMsgId: 'report', waiting: 0 })
+    }))
+    const sending = chat.send('make a report')
+    const item = { id: 'report', text: 'make a report', images: [], clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId }
+    const file = { artifactId: 'one', revision: 1, name: 'one.pdf', kind: 'pdf', sizeBytes: 90 }
+    const questions = [{ id: 'q' }]
+    const forms = [{ id: 'f' }]
+    mocks.listSoloMessages.mockResolvedValue([
+      { id: item.id, role: 'user', content: item.text },
+      { id: 'reply:report', turnId: item.id, role: 'assistant', content: '', files: [file], questions, forms },
+    ])
+    await chat.retryHistory()
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: item, items: [] })
+    ws.emit({ type: 'session', event: 'turn_begin', item })
+    ws.emit({ type: 'session', event: 'artifact', userMsgId: item.id, file })
+    ws.emit(acp('first'))
+    expect(chat.turns.value.flatMap(turn => turn.files || [])).toEqual([file])
+    accept()
+    expect(await sending).toBe(true)
+    ws.emit(acp(' second'))
+    expect(chat.turns.value.map(turn => turn.id)).toEqual(['u:report', 'live:report'])
+    expect(chat.turns.value[1]).toMatchObject({ text: 'first second', streaming: true, files: [file], questions, forms })
+    expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+    app.unmount()
+  })
+
   it('folds the delivery placeholder into the live turn when reopened mid-turn', async () => {
     const file = { artifactId: 'artifact-1', revision: 1, name: 'shot.png', kind: 'image', sizeBytes: 100 }
     mocks.getSoloSession.mockResolvedValue(session({ busy: true }))
@@ -2182,6 +2213,42 @@ describe('useSoloChat', () => {
     vi.useRealTimers()
     app.unmount()
   })
+
+  it.each(['idle', 'busy', 'partial history', 'no status', 'later turn', 'reconnected'])(
+    'checks the disconnected stream against a saved terminal reply and fresh session state (%s)', async state => {
+      if (state === 'reconnected') vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      const item = { id: 'q1', text: 'hi', images: [] }
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: item, items: [] })
+      ws.emit(acp('initial fragment'))
+      const answer = 'initial fragment and full answer'
+      mocks.listSoloMessages.mockResolvedValue([
+        { id: 'q1', role: 'user', content: item.text },
+        { id: state === 'later turn' ? 'reply:q2' : 'reply:q1', role: 'assistant',
+          content: state === 'partial history' ? 'initial' : answer, status: state === 'no status' ? '' : 'ok' },
+      ])
+      let finish!: () => void
+      const idle = session({ busy: state === 'busy', waiting: 0 })
+      mocks.getSoloSession.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(idle) }))
+      ws.onclose?.()
+      await flushPromises()
+      if (state === 'reconnected') {
+        await vi.advanceTimersByTimeAsync(1500)
+        vi.useRealTimers()
+        const next = FakeSocket.all.at(-1)!
+        next.open()
+        await flushPromises()
+        next.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: item, items: [] })
+      }
+      finish?.()
+      await flushPromises()
+      const done = state === 'idle'
+      expect(chat.turns.value[1]).toMatchObject({ text: done ? answer : 'initial fragment', streaming: !done })
+      expect(chat.busy.value).toBe(!done)
+      if (done) expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+      app.unmount()
+    },
+  )
 
   it('settles a missing terminal frame from persisted history after reconnect idle', async () => {
     vi.useFakeTimers()

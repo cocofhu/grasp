@@ -84,13 +84,19 @@ export function bindTurnIdentity(turns: SoloTurn[], activeId: string, send: Loca
   const local = turns.find(row => row.id === `u:${localId}`)
   if (!local && activeId !== localId) return { turns, activeId }
   const live = turns.find(row => row.id === `live:${serverId}`)
+  const placeholder = turns.find(row => row.id === `live:${localId}`)
+  const saved = turns.find(row => row.id === `a:reply:${serverId}`)
+  const stream = live ?? (placeholder && { ...placeholder, id: `live:${serverId}`, turnId: serverId })
   const next: SoloTurn[] = []
   for (const row of turns) {
     if (row === user && local) next.push(mergeUser(row, local))
     else if (row === local) {
       if (!user) next.push({ ...row, id: `u:${serverId}` })
-    } else if (row.id === `live:${localId}`) {
-      if (!live) next.push({ ...row, id: `live:${serverId}`, turnId: serverId })
+    } else if (row === saved && stream) {
+      // An artifact can persist a partial reply before either acknowledgement.
+      next.push(mergeReply(stream, row))
+    } else if (row === placeholder || row === live) {
+      if (!saved && stream && row === (live ?? placeholder)) next.push(stream)
     } else next.push(row)
   }
   return { turns: next, activeId: activeId === localId ? serverId : activeId }
@@ -118,7 +124,7 @@ export function mergeQueue(current: SoloQueueItem[], sends: LocalSend[], { items
   return { items: [...items, ...current.filter(item => item.local && pending.has(item.id))], missing }
 }
 
-function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefined): boolean {
+export function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefined): boolean {
   if (!saved || saved.role !== 'agent') return false
   if (!live) return true
   if (!saved.text.trim().startsWith(live.text.trim())) return false
