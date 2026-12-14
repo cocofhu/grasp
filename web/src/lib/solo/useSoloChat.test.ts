@@ -326,6 +326,93 @@ describe('useSoloChat', () => {
       return { ...mounted, ws: FakeSocket.all[0]! }
     }
 
+    it('shows history before the socket opens and catches up if a turn finished during the handshake', async () => {
+      mocks.getSoloSession.mockResolvedValueOnce(session({ busy: true }))
+      mocks.listSoloMessagePage.mockResolvedValueOnce({ messages: [msg(0)], hasMore: false })
+        .mockResolvedValueOnce({ messages: range(0, 1), hasMore: false })
+      const { chat, app } = mountChat()
+      await flushPromises()
+      expect(chat.link.value).toBe('connecting')
+      expect(chat.historyState.value).toBe('ready')
+      expect(ids(chat)).toEqual(['m0'])
+      FakeSocket.all[0]!.open()
+      await flushPromises()
+      expect(ids(chat)).toEqual(['m0', 'm1'])
+      app.unmount()
+    })
+
+    it('catches up when the first page is still pending across a reconnect', async () => {
+      vi.useFakeTimers()
+      let release!: (page: unknown) => void
+      mocks.getSoloSession.mockResolvedValueOnce(session({ busy: true }))
+      mocks.listSoloMessagePage.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+        .mockResolvedValueOnce({ messages: range(0, 1), hasMore: false })
+      const { chat, app } = mountChat()
+      try {
+        await flushPromises()
+        FakeSocket.all[0]!.onclose?.()
+        await vi.advanceTimersByTimeAsync(1500)
+        FakeSocket.all[1]!.open()
+        await flushPromises()
+        expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(1)
+        release({ messages: [msg(0)], hasMore: false })
+        await flushPromises()
+        expect(ids(chat)).toEqual(['m0', 'm1'])
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
+    it('shares one slow first page across polling and socket replay, including an empty result', async () => {
+      vi.useFakeTimers()
+      let release!: (page: unknown) => void
+      mocks.listSoloMessagePage.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+      const { chat, app } = mountChat()
+      try {
+        await flushPromises()
+        expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(1)
+        const ws = FakeSocket.all[0]!
+        ws.open()
+        ws.emit({ type: 'session', event: 'turn_begin', userMsgId: 'live', text: 'next' })
+        await vi.advanceTimersByTimeAsync(7500)
+        expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(1)
+        expect(chat.historyState.value).toBe('loading')
+        expect(chat.canSend.value).toBe(false)
+        expect(chat.turns.value).toEqual([])
+        release({ messages: [], hasMore: false })
+        await flushPromises()
+        expect(chat.historyState.value).toBe('ready')
+        expect(chat.canSend.value).toBe(true)
+        expect(chat.turns.value.map(row => row.id)).toEqual(['u:live', 'live:live'])
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
+    it('allows retry on a stopped session, ignoring the previous session’s late failure', async () => {
+      let reject!: (error: Error) => void
+      mocks.listSoloMessagePage.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail }))
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce({ messages: range(0, 1), hasMore: false })
+      const { chat, app, id } = mountChat()
+      await flushPromises()
+      mocks.getSoloSession.mockResolvedValue(session({ id: 's2', status: 'stopped' }))
+      id.value = 's2'
+      await flushPromises()
+      expect(chat.historyState.value).toBe('error')
+      const retry = chat.retryHistory()
+      expect(chat.historyState.value).toBe('loading')
+      await retry
+      reject(new Error('previous session'))
+      await flushPromises()
+      expect(chat.historyState.value).toBe('ready')
+      expect(ids(chat)).toEqual(['m0', 'm1'])
+      expect(chat.canSend.value).toBe(false)
+      app.unmount()
+    })
+
     it('opens on the latest page and prepends older pages on request', async () => {
       const { chat, app } = await opened({ messages: range(4, 7), hasMore: true })
       expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 20)

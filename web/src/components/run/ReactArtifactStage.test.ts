@@ -2040,6 +2040,31 @@ describe('ReactArtifactStage split drawer', () => {
     resetStageOpenStateForTests(':run-')
   })
 
+  it('defers card previews and version lists until the artifact drawer opens', async () => {
+    const entry = ensureConversationDrawer('run-split')!
+    vi.mocked(api.artifactContent).mockClear()
+    vi.mocked(api.artifactVersions).mockClear()
+    const wrapper = mountSplit('resources', {
+      artifacts: [art({ id: 'demo', name: 'demo.html', kind: 'html', nodeId: 'clarify', runId: 'run-split' })],
+    })
+    try {
+      await flushPromises()
+      expect(api.artifactContent).not.toHaveBeenCalled()
+      expect(api.artifactVersions).not.toHaveBeenCalled()
+      entry.mode = 'artifacts'
+      await flushPromises()
+      expect(api.artifactContent).toHaveBeenCalledTimes(1)
+      expect(api.artifactVersions).toHaveBeenCalledTimes(1)
+      entry.mode = null
+      await flushPromises()
+      entry.mode = 'artifacts'
+      await flushPromises()
+      expect(api.artifactVersions).toHaveBeenCalledTimes(1)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('opens a registered Solo app and surfaces its explicit artifact pin in the artifact drawer', async () => {
     const runId = 'solo-preview'
     const entry = ensureConversationDrawer(runId)!

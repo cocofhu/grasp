@@ -102,6 +102,65 @@ test.describe('mobile browser contract', () => {
     expect(pageErrors).toEqual([])
   })
 
+  test('Solo scrolls wide content locally without shifting the entire transcript', async ({ page }) => {
+    const session = { id: 'mobile-transcript', title: 'Solo', agentName: 'Demo', status: 'running' }
+    const title = 'Checking the results of the most recent changes to the workspace configuration'
+    const command = '/bin/bash -lc "echo ' + 'example'.repeat(30) + '"'
+    const error = 'Check https://example.com/settings/organization/status-and-access?request=' + 'a'.repeat(120) + ' before retrying.'
+    const table = ['Field', '---', 'Value'].map(value => ('| ' + value + ' ').repeat(8) + '|')
+    const messages = [
+      { id: 'notice', role: 'system', content: 'Task ' + 'a'.repeat(80) },
+      { id: 'example', role: 'assistant', content: ['```sh', command, '```', '', ...table].join('\n') },
+      { id: 'failed', role: 'assistant', status: 'failed', content: 'Request failed.', error },
+    ]
+    await installWorkspaceApiDefaults(page)
+    await routeApi(page, '**/api/solo/sessions**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (path.endsWith('/messages')) return route.fulfill({ json: { messages, hasMore: false } })
+      return route.fulfill({ json: session })
+    })
+    await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+      const update = (body: Record<string, unknown>) => ws.send(JSON.stringify({ type: 'acp', data: { op: 'event', data: { type: 'session_update', update: body } } }))
+      ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] }))
+      ws.send(JSON.stringify({ type: 'session', event: 'turn_begin', item: { id: 'q', text: '检查任务', images: [] } }))
+      update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: `**${title}** Details` } })
+      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '正在检查任务的处理情况。'.repeat(8) } })
+      update({ sessionUpdate: 'tool_call', toolCallId: 'cmd', title: command, status: 'completed', rawInput: { command } })
+    })
+    await page.goto(`/workspace-config.html?view=/solo/${session.id}`)
+    const transcript = page.getByTestId('solo-transcript')
+    await expect(transcript.getByTestId('agent-thought-label')).toHaveText(title)
+    await transcript.getByTestId('agent-tool-row-toggle').tap()
+    await expect(transcript.getByTestId('agent-tool-input')).toBeVisible()
+    const errorCard = transcript.getByText(error, { exact: true })
+    await expect(errorCard).toBeVisible()
+    for (const width of [393, 320, 760]) {
+      await page.setViewportSize({ width, height: 695 })
+      // Check the text itself, including landscape outside the narrow pane rules.
+      expect(await errorCard.evaluate(el => {
+        const text = document.createRange()
+        text.selectNodeContents(el)
+        const box = el.getBoundingClientRect()
+        const style = getComputedStyle(el)
+        const lines = Array.from(text.getClientRects())
+        return lines.length > 1 && lines.every(line =>
+          line.left >= box.left + parseFloat(style.paddingLeft) - 1 && line.right <= box.right - parseFloat(style.paddingRight) + 1,
+        )
+      })).toBe(true)
+      await expect.poll(() => transcript.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      const summary = transcript.getByTestId('thought-summary-state')
+      expect(await summary.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      for (const block of ['pre > code', 'table']) {
+        expect(await transcript.locator(block).evaluate(el => {
+          el.scrollLeft = 50
+          return el.scrollLeft
+        })).toBeGreaterThan(0)
+      }
+      await assertViewportContract(page)
+    }
+  })
+
   test('Solo reference types stay visible and can be selected in one tap on a phone', async ({ page }) => {
     const session = { id: 'mobile-references', title: 'Solo references', agentName: 'Solo', status: 'running' }
     const candidates = {

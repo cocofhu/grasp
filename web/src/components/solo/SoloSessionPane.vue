@@ -10,6 +10,7 @@ import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import ChatImageThumb from '@/components/ui/ChatImageThumb.vue'
+import LazyMedia from '@/components/ui/LazyMedia.vue'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
 import AgentTimeline from '@/components/run/AgentTimeline.vue'
 import ChatUserMessage from '@/components/run/ChatUserMessage.vue'
@@ -62,6 +63,7 @@ const router = useRouter()
 const store = useSoloSessions()
 const toast = useToast()
 const chat = useSoloChat(toRef(props, 'sessionId'), props.embedded)
+const { historyState } = chat
 const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, stopped, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 const steerable = computed(() => busy.value && chat.steerable.value)
 /** The turn still waits for its sandbox; the server defers steering until it runs. */
@@ -123,31 +125,33 @@ const { preview: imagePreview, openChatImagePreview, closeChatImagePreview } = u
 
 // A preview iframe may not have the login cookie. Fetch only attachments belonging
 // to this session's messages with the drawer's existing bearer.
-const transcriptImageURLs = shallowReactive(new Map<string, string>())
-const attachmentRequests = new Set<string>()
-const attachmentController = new AbortController()
 const embedded = props.embedded
-if (embedded) {
-  watch(turns, (rows) => {
-    for (const turn of rows) {
-      if (turn.role !== 'user' || !turn.id.startsWith('u:')) continue
-      for (const image of turn.images || []) {
-        const id = image.ref?.startsWith('blob:') ? image.ref.slice(5) : ''
-        if (!id || attachmentRequests.has(id)) continue
-        attachmentRequests.add(id)
-        void embedded.attachment(turn.id.slice(2), id, attachmentController.signal).then(blob => {
-          if (!attachmentController.signal.aborted) transcriptImageURLs.set(id, URL.createObjectURL(blob))
-        }).catch(() => undefined)
-      }
-    }
-  })
-  onBeforeUnmount(() => {
-    attachmentController.abort()
-    for (const url of transcriptImageURLs.values()) URL.revokeObjectURL(url)
-  })
+const attachmentURLs = shallowReactive(new Map<string, string>())
+const attachmentRequests = shallowReactive(new Set<string>())
+let attachmentController = new AbortController()
+function clearAttachments() {
+  attachmentController.abort()
+  attachmentRequests.clear()
+  for (const url of attachmentURLs.values()) URL.revokeObjectURL(url)
+  attachmentURLs.clear()
+}
+onBeforeUnmount(clearAttachments)
+async function loadAttachment(turnId: string, image: ClarifyImage) {
+  const ref = image.ref
+  if (!embedded || !turnId.startsWith('u:') || !ref?.startsWith('blob:') || attachmentRequests.has(ref) || attachmentURLs.has(ref)) return
+  const { signal } = attachmentController
+  attachmentRequests.add(ref)
+  try {
+    const blob = await embedded.attachment(turnId.slice(2), ref.slice(5), signal)
+    if (!signal.aborted) attachmentURLs.set(ref, URL.createObjectURL(blob))
+  } catch {
+    // Leave the attachment available for a manual retry.
+  } finally {
+    if (!signal.aborted) attachmentRequests.delete(ref)
+  }
 }
 function transcriptImageSrc(image: ClarifyImage) {
-  if (embedded && image.ref?.startsWith('blob:')) return transcriptImageURLs.get(image.ref.slice(5)) || ''
+  if (embedded && image.ref?.startsWith('blob:')) return attachmentURLs.get(image.ref) || ''
   return chatImageSrc(image)
 }
 
@@ -240,6 +244,9 @@ function onMessageNavigate() {
 watch(
   () => props.sessionId,
   () => {
+    clearAttachments()
+    attachmentController = new AbortController()
+    closeChatImagePreview()
     followBottom.value = true
     mention.clear()
     attach.clearAttachments()
@@ -561,12 +568,12 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
 
 <template>
   <div class="chat-pane solo-pane flex min-h-0 min-w-0 flex-1 flex-col" data-testid="solo-session-pane">
-    <div v-if="loading && !session" class="flex flex-1 items-center justify-center text-txt3">
-      <Icon name="spinner" :size="18" />
+    <div v-if="loading && !session" class="flex flex-1 items-center justify-center gap-2 text-sm text-txt2" role="status">
+      <Icon name="spinner" :size="18" />{{ t('common.loading.inProgress') }}
     </div>
     <div v-else-if="loadError" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
       <Icon name="alert" :size="22" class="text-err" />
-      <p class="text-[13px] text-txt2">{{ loadError }}</p>
+      <p class="solo-error-text text-[13px] text-txt2">{{ loadError }}</p>
       <AppButton size="sm" @click="chat.load()">{{ t('common.buttons.retry') }}</AppButton>
     </div>
 
@@ -616,8 +623,28 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         @navigate="onMessageNavigate"
         @load-earlier="showOlder"
       />
-      <div ref="scroller" class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto" data-testid="solo-transcript" @scroll.passive="onTranscriptScroll">
+      <!-- Inline images can grow after the text renders. scrollDown respects readers who scrolled up. -->
+      <div
+        ref="scroller"
+        class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto"
+        data-testid="solo-transcript"
+        :aria-busy="historyState === 'loading'"
+        @scroll.passive="onTranscriptScroll"
+        @load.capture="scrollDown()"
+      >
+        <div
+          v-if="historyState === 'loading' && !turns.length && !showStartup && status !== 'error'"
+          class="flex h-full items-center justify-center gap-2 text-sm text-txt2"
+          role="status"
+          data-testid="solo-history-loading"
+        >
+          <Icon name="spinner" :size="16" />{{ t('pages.solo.chat.loadingHistory') }}
+        </div>
         <div class="chat-pane-column space-y-6">
+          <div v-if="historyState === 'error'" class="flex items-center justify-center gap-2 text-sm text-txt2" role="alert" data-testid="solo-history-error">
+            <Icon name="alert" :size="16" class="text-err" />{{ t('pages.solo.chat.historyFailed') }}
+            <AppButton size="sm" @click="chat.retryHistory()">{{ t('common.buttons.retry') }}</AppButton>
+          </div>
           <div v-if="hasOlder" class="flex justify-center">
             <AppButton size="sm" variant="ghost" icon="arrow-up" :loading="loadingOlder" data-testid="solo-load-older" @click="showOlder">
               {{ t(loadingOlder ? 'pages.chatNavigation.loadingEarlier' : 'pages.chatNavigation.loadEarlier') }}
@@ -630,7 +657,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
               <Icon name="alert" :size="15" class="mt-0.5 shrink-0 text-err" />
               <div class="min-w-0 flex-1">
                 <div class="text-[13px] font-medium text-txt">{{ t('pages.solo.errorCard.title') }}</div>
-                <p class="mt-1 whitespace-pre-wrap break-words text-[12px] text-txt2">{{ session.error || t('pages.solo.errorCard.unknown') }}</p>
+                <p class="solo-error-text mt-1 whitespace-pre-wrap text-[12px] text-txt2">{{ session.error || t('pages.solo.errorCard.unknown') }}</p>
               </div>
             </div>
             <div v-if="!embedded" class="mt-3 flex flex-wrap gap-2">
@@ -659,18 +686,42 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             <div v-else-if="turn.role === 'user'" class="flex justify-end" :data-chat-message-id="turn.id">
               <div class="min-w-0 max-w-[88%] space-y-1.5">
                 <div v-if="turn.images?.length" class="flex flex-wrap justify-end gap-1.5">
-                  <template v-for="(im, ii) in turn.images" :key="ii">
-                    <ChatImageThumb
+                  <template v-for="(im, ii) in turn.images" :key="`${ii}:${im.ref || ''}`">
+                    <LazyMedia
                       v-if="isImageAttachment(im) && im.readState !== 'reading'"
-                      mode="previewable"
-                      size="md"
-                      thumb-class="rounded-md"
+                      placeholder-class="h-20 w-20 rounded-md bg-elevated"
+                      @visible="loadAttachment(turn.id, im)"
+                    >
+                      <button
+                        v-if="embedded && im.ref?.startsWith('blob:') && !attachmentURLs.has(im.ref)"
+                        type="button"
+                        class="flex h-20 w-20 items-center justify-center rounded-md border border-line text-xs text-txt2"
+                        :disabled="attachmentRequests.has(im.ref)"
+                        :aria-label="attachmentDisplayName(im, ii)"
+                        @click="loadAttachment(turn.id, im)"
+                      >
+                        <Icon v-if="attachmentRequests.has(im.ref)" name="spinner" :size="16" />
+                        <span v-else>{{ t('common.chatImage.retry') }}</span>
+                      </button>
+                      <ChatImageThumb
+                        v-else
+                        lazy
+                        mode="previewable"
+                        size="md"
+                        thumb-class="rounded-md"
+                        :src="transcriptImageSrc(im)"
+                        :label="attachmentDisplayName(im, ii)"
+                        :alt="attachmentDisplayName(im, ii)"
+                        @preview="openChatImagePreview(transcriptImageSrc(im), attachmentDisplayName(im, ii))"
+                      />
+                    </LazyMedia>
+                    <ChatFileAttachment
+                      v-else
+                      :attachment="im"
                       :src="transcriptImageSrc(im)"
-                      :label="attachmentDisplayName(im, ii)"
-                      :alt="attachmentDisplayName(im, ii)"
-                      @preview="openChatImagePreview(transcriptImageSrc(im), attachmentDisplayName(im, ii))"
+                      :loading="!!im.ref && attachmentRequests.has(im.ref)"
+                      @open="loadAttachment(turn.id, im)"
                     />
-                    <ChatFileAttachment v-else :attachment="im" :src="transcriptImageSrc(im)" />
                   </template>
                 </div>
                 <div v-if="asideReferences(turn).length" class="flex flex-wrap justify-end gap-1.5" data-testid="solo-turn-references">
@@ -714,7 +765,9 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
                 <ThinkingBusyCue :label="phase === 'preparing' && !turn.steps.length ? t('pages.solo.phase.preparing') : t('pages.solo.phase.running')" />
               </div>
               <div v-if="turn.status === 'stopped' && !turn.streaming" class="chat-meta">{{ t('pages.solo.chat.stopped') }}</div>
-              <div v-else-if="turn.error || turn.status === 'failed'" class="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">{{ turn.error || t('pages.solo.chat.turnFailed') }}</div>
+              <div v-else-if="turn.error || turn.status === 'failed'" class="solo-error-text rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
+                {{ turn.error || t('pages.solo.chat.turnFailed') }}
+              </div>
             </div>
           </template>
         </div>
@@ -753,12 +806,12 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       </div>
       <div v-else-if="stopped" class="chat-pane-composer py-3" data-testid="solo-stopped-bar">
         <div class="chat-pane-column">
-          <p v-if="actionError" class="mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
+          <p v-if="actionError" class="solo-error-text mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
           <div class="solo-closed">
             <Icon :name="status === 'stopping' ? 'spinner' : 'stop'" :size="15" class="mt-0.5 shrink-0 text-txt3" />
             <div class="min-w-0 flex-1 text-[12.5px] leading-relaxed text-txt2">
               <p>{{ status === 'stopping' ? t('pages.solo.stoppedBar.stopping') : t('pages.solo.stoppedBar.text') }}</p>
-              <p v-if="status === 'stopped' && session.error" class="mt-1 text-[12px] text-err" data-testid="solo-stopped-error">{{ session.error }}</p>
+              <p v-if="status === 'stopped' && session.error" class="solo-error-text mt-1 text-[12px] text-err" data-testid="solo-stopped-error">{{ session.error }}</p>
               <p v-else-if="status === 'stopped' && backupSummary" class="mt-1 text-[11.5px] text-txt3">{{ backupSummary }}</p>
             </div>
             <AppButton
@@ -775,7 +828,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       </div>
       <div v-else class="chat-pane-composer shrink-0 py-3">
         <div class="chat-pane-column">
-          <p v-if="actionError" class="mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
+          <p v-if="actionError" class="solo-error-text mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
           <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.solo.pausedStage.saving') }}</p>
           <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="solo-model-invalid-notice">{{ t('pages.solo.modelSelect.unavailableSelection') }}</p>
           <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-[12px] text-txt2" role="status" data-testid="solo-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailed') }}</p>
@@ -927,6 +980,10 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
 }
 .solo-workspace {
   background: rgb(var(--c-surface));
+}
+/* Provider errors can contain long URLs or request IDs without spaces. */
+.solo-error-text {
+  overflow-wrap: anywhere;
 }
 .solo-error-link {
   display: inline-flex;

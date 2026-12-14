@@ -40,6 +40,8 @@ const box = vi.hoisted(() => ({
   send: vi.fn(async () => true),
   resumeSoloSession: vi.fn(),
   load: vi.fn(),
+  historyState: undefined as undefined | import('vue').Ref<string>,
+  retryHistory: vi.fn(),
   busy: undefined as undefined | import('vue').Ref<boolean>,
   queued: undefined as undefined | import('vue').Ref<unknown[]>,
   sandboxPaused: undefined as undefined | import('vue').Ref<boolean>,
@@ -78,6 +80,8 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     phase: box.phase,
     link: box.link,
     loading: ref(false),
+    historyState: box.historyState,
+    retryHistory: box.retryHistory,
     loadError: ref(''),
     actionError: box.actionError,
     status: box.status,
@@ -118,6 +122,7 @@ const sessionState = (box.session = ref<NonNullable<typeof box.session>['value']
 const statusState = (box.status = ref('running'))
 const phaseState = (box.phase = ref(''))
 const linkState = (box.link = ref('open'))
+const historyState = (box.historyState = ref('ready'))
 const currentModelId = (box.currentModelId = ref(''))
 const currentReasoningEffort = (box.currentReasoningEffort = ref(''))
 const modelChangePending = (box.modelChangePending = ref(false))
@@ -185,6 +190,28 @@ describe('SoloSessionPane', () => {
     } finally {
       wrapper.unmount()
       sessionState.value = previous
+    }
+  })
+
+  it('offers a retry for failed history and removes the prompt after an empty result', async () => {
+    historyState.value = 'loading'
+    const wrapper = mountPane(pages)
+    try {
+      const transcript = wrapper.get('[data-testid="solo-transcript"]')
+      expect(transcript.get('[role="status"]').text()).toBe('正在加载历史消息…')
+      historyState.value = 'error'
+      await flushPromises()
+      const error = transcript.get('[role="alert"]')
+      expect(error.text()).toContain('历史消息加载失败')
+      await error.get('button').trigger('click')
+      expect(box.retryHistory).toHaveBeenCalledOnce()
+      historyState.value = 'ready'
+      await flushPromises()
+      expect(transcript.find('[role="alert"], [role="status"]').exists()).toBe(false)
+      expect(transcript.attributes('aria-busy')).toBe('false')
+    } finally {
+      historyState.value = 'ready'
+      wrapper.unmount()
     }
   })
 

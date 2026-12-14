@@ -75,6 +75,7 @@ function openPreview(image: { url: string; name: string }) {
         <span class="agent-steer-badge agent-steer-image-badge" data-testid="agent-steer-image-badge">{{ label }}</span>
         <ChatImageThumb
           mode="previewable"
+          lazy
           size="md"
           thumb-class="rounded-md"
           :src="image.url"

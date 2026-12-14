@@ -993,13 +993,14 @@ watch(
 
 watch(
   () =>
-    gridArtifacts.value
+    !showArtifactCards.value ? null : gridArtifacts.value
       .filter((a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a))
       .map((a) => artifactFingerprint(a))
       .join('|'),
-  async () => {
+  async (fingerprint) => {
     const gen = ++summaryThumbGen
     summaryThumbAbort?.abort()
+    if (fingerprint === null) return
     const ac = new AbortController()
     summaryThumbAbort = ac
     const thumbArts = gridArtifacts.value.filter(
@@ -1275,9 +1276,14 @@ onBeforeUnmount(() => {
   if (busyRefreshTimer) clearTimeout(busyRefreshTimer)
 })
 
+// A split drawer stays mounted while hidden. Avoid a request per artifact
+// until its cards are opened, and reuse the list across drawer toggles.
+let loadedRevisions = ''
 watch(
-  () => stageArtifacts.value.map((a) => `${a.id}:${a.revision ?? ''}`).join('|'),
-  () => {
+  () => showArtifactCards.value ? stageArtifacts.value.map((a) => `${a.id}:${a.revision ?? ''}`).join('|') : null,
+  (revisions) => {
+    if (revisions === null || revisions === loadedRevisions) return
+    loadedRevisions = revisions
     for (const a of stageArtifacts.value) {
       if (a.id) void versions.ensureVersions(a.id, undefined, true)
     }

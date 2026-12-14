@@ -88,7 +88,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const phase = ref<SoloPhase>('')
   const link = ref<SoloLink>('idle')
   const loading = ref(false)
-  const historyReady = ref(false)
+  const historyState = ref<'loading' | 'ready' | 'error'>('loading')
+  let latestPageRequest: Promise<void> | undefined
   const loadError = ref('')
   const actionError = ref('')
 
@@ -150,7 +151,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const sessionOpen = computed(() => !!session.value && (status.value === 'starting' || status.value === 'running'))
   // Establish the old message identities before accepting a new send. An old
   // same-text row from a delayed initial read must never acknowledge it.
-  const canSend = computed(() => sessionOpen.value && historyReady.value)
+  const canSend = computed(() => sessionOpen.value && historyState.value === 'ready')
   // The platform paused a running sandbox. Sending still works: the server
   // wakes the same sandbox before the turn starts.
   const sandboxPaused = computed(() => status.value === 'running' && !!session.value?.sandbox?.paused)
@@ -231,12 +232,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (disposed) return
     const st = session.value?.status
     const boot = st === 'starting'
-    const catchUp = st === 'running' && (link.value !== 'open' || !historyReady.value)
+    const catchUp = st === 'running' && (link.value !== 'open' || historyState.value !== 'ready')
     if (!boot && !catchUp) return
     pollTimer = setTimeout(() => {
       pollTimer = undefined
       if (session.value?.status === 'starting') void refreshSession()
-      else void refetchMessages()
+      if (!latestPageRequest && (catchUp || historyState.value === 'error')) void refetchMessages()
       schedulePoll()
     }, SANDBOX_POLL_MS)
   }
@@ -249,6 +250,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     try {
       const row = await transport.getSoloSession(id)
       if (generation === sessionGeneration && sequence === settingSequence) setSession(row)
+      return row
     } catch {
       schedulePoll()
     }
@@ -443,22 +445,34 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
     for (const key of retained) mergePair(key)
     turns.value = history
-    historyReady.value = true
+    historyState.value = 'ready'
     schedulePoll()
   }
 
-  async function refetchMessages() {
+  function refetchMessages() {
+    // Polling and reconnects must not keep superseding a slow first page.
+    if (latestPageRequest && historyState.value !== 'ready') return latestPageRequest
+    const request = readLatestPage().finally(() => {
+      if (latestPageRequest === request) latestPageRequest = undefined
+    })
+    latestPageRequest = request
+    return request
+  }
+
+  async function readLatestPage() {
     const id = sessionId.value
     const epoch = chatEpoch
     const seq = ++refetchSeq
+    const current = () => !disposed && epoch === chatEpoch && seq === refetchSeq && id === sessionId.value
+    if (historyState.value !== 'ready') historyState.value = 'loading'
     try {
       const page = await transport.listSoloMessagePage(id, HISTORY_PAGE)
-      if (!disposed && epoch === chatEpoch && seq === refetchSeq && id === sessionId.value) {
+      if (current()) {
         const replaced = mergeLatestPage(page)
         applyMessages(loadedMessages, replaced)
       }
     } catch {
-      /* keep the current transcript */
+      if (current() && historyState.value !== 'ready') historyState.value = 'error'
     }
   }
 
@@ -827,10 +841,14 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     closeWs(false)
     const id = sessionId.value
     if (!id || disposed) return
-    link.value = link.value === 'idle' ? 'connecting' : 'reconnecting'
+    const initial = link.value === 'idle'
+    link.value = initial ? 'connecting' : 'reconnecting'
     const sock = new WebSocket(transport.soloChatWsUrl(id, ackedSeq >= 0 ? ackedSeq : undefined), transport.soloChatProtocols)
     ws = sock
     held = []
+    // Paint saved messages independently of the first socket handshake.
+    const openingSession = session.value
+    const firstPage = initial ? refetchMessages() : undefined
     let firstFrame = true
     const receive = (frame: any) => {
       const first = firstFrame
@@ -884,17 +902,18 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       schedulePoll()
       // KeepNone status/model frames are not replayed; refresh the session row
       // and also accept the subscribe snapshot below.
-      void refreshSession()
-      try {
-        const page = await transport.listSoloMessagePage(id, HISTORY_PAGE)
-        if (ws === sock) {
-          const replaced = mergeLatestPage(page)
-          applyMessages(loadedMessages, replaced)
-        }
-      } catch {
-        /* live frames still render */
-      }
+      const refreshed = refreshSession()
+      // A reconnect may still be sharing the initial read. Otherwise start
+      // a fresh read after subscribing to cover the disconnected interval.
+      const earlyPage = firstPage ?? (historyState.value === 'loading' ? latestPageRequest : undefined)
+      await (earlyPage ?? refetchMessages())
       if (ws !== sock) return
+      // A turn could have finished between the early HTTP read and subscription.
+      if (earlyPage && openingSession) void refreshed.then(row => {
+        if (ws === sock && row && (row.updatedAt !== openingSession.updatedAt || row.busy !== openingSession.busy)) {
+          void refetchMessages()
+        }
+      })
       const pending = held ?? []
       held = null
       for (const frame of pending) deliver(frame)
@@ -928,6 +947,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   async function load() {
     executions.clear()
+    if (pollTimer) clearTimeout(pollTimer)
+    pollTimer = undefined
     const id = sessionId.value
     chatEpoch++
     const generation = ++sessionGeneration
@@ -951,7 +972,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     loadedMessages = []
     hasOlder.value = false
     loadingOlder.value = false
-    historyReady.value = false
+    latestPageRequest = undefined
+    historyState.value = 'loading'
     busy.value = false
     sandboxWaking.value = false
     phase.value = ''
@@ -965,8 +987,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     loadError.value = ''
     actionError.value = ''
     session.value = null
+    loading.value = !!id
     if (!id) return
-    loading.value = true
     try {
       const v = await transport.getSoloSession(id)
       if (id !== sessionId.value || generation !== sessionGeneration || disposed) return
@@ -1281,6 +1303,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     phase,
     link,
     loading,
+    historyState,
+    retryHistory: refetchMessages,
     loadError,
     actionError,
     status,
