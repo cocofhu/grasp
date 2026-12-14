@@ -351,6 +351,55 @@ test.describe('mobile browser contract', () => {
     })
   }
 
+  test('Solo sync ignores a late withdrawal conflict after the queued turn has finished', async ({ page }) => {
+    await installSoloComposer(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const session = { id: 'late-delete', title: 'Queue', agentName: 'Demo', status: 'running', busy: true, waiting: 1 }
+    const item = { id: 'queued', text: 'second task', images: [] }
+    const history = [
+      { id: item.id, role: 'user', content: item.text },
+      { id: 'reply:queued', role: 'assistant', content: 'second task complete' },
+    ]
+    let release!: () => void
+    const delay = new Promise<void>(resolve => { release = resolve })
+    await routeApi(page, '**/api/solo/sessions**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (path.endsWith('/messages')) return route.fulfill({ json: session.busy ? [] : history })
+      if (path.endsWith('/queue/queued') && route.request().method() === 'DELETE') {
+        await delay
+        return route.fulfill({ status: 409, json: { error: 'already started' } })
+      }
+      return route.fulfill({ json: session })
+    })
+    let finish!: () => void
+    await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+      const send = (event: string, fields = {}) => ws.send(JSON.stringify({ type: 'session', event, ...fields }))
+      send('queue_state', { busy: true, activeItem: { id: 'first', text: 'first task' }, items: [item] })
+      finish = () => {
+        session.busy = false
+        session.waiting = 0
+        send('turn_done')
+        send('turn_begin', { item })
+        send('turn_done')
+        send('queue_state', { busy: false, items: [] })
+      }
+    })
+    await page.goto('/workspace-config.html?view=/solo/late-delete&lang=zh-CN')
+    const request = page.waitForRequest('**/queue/queued')
+    await page.getByTestId('clarify-queue-cancel').tap()
+    expect((await request).method()).toBe('DELETE')
+    finish()
+    await expect(page.getByTestId('solo-transcript')).toContainText('second task complete')
+    await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
+    const response = page.waitForResponse('**/queue/queued')
+    release()
+    await (await response).finished()
+    await page.getByTestId('solo-input').fill('next task')
+    await expect(page.getByTestId('solo-queue')).toHaveCount(0)
+    await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
+  })
+
   async function checkWithdrawnReceipt(page: Page, other: Page, receiptLast: boolean) {
     const session = { id: 'withdraw', title: 'Queue', agentName: 'Demo', status: 'running', busy: true, waiting: 0 }
     const item = { id: 'queued', text: 'cancel this', clientMessageId: '' }

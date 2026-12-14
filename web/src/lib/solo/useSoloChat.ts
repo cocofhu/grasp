@@ -133,6 +133,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   let receiptCheck: AbortController | undefined
   let echoesClientMessageId = false
   let receiptSequence = 0
+  let queueRevision = 0
 
   let ws: WebSocket | null = null
   let held: any[] | null = null
@@ -765,6 +766,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (Number.isSafeInteger(frame.sessionGeneration) && frame.sessionGeneration >= 0) streamGeneration = frame.sessionGeneration
     switch (frame.event) {
       case 'queue_state': {
+        queueRevision++
         const serverItems: SoloQueueItem[] = Array.isArray(frame.items) ? frame.items.map(queueItem) : []
         if (frame.activeItem) {
           // The active item precedes queued items, including identical prompts.
@@ -1272,6 +1274,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   async function dropQueued(turnId: string): Promise<boolean> {
     const id = sessionId.value
     const epoch = chatEpoch
+    const revision = queueRevision
     const before = queued.value
     queued.value = before.filter((q) => q.id !== turnId)
     let ok = false
@@ -1283,11 +1286,16 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       ok = true
     } catch {
       if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
+      // The item may already have finished or been removed in another tab.
+      // Only undo our optimistic removal while the original snapshot is current.
+      if (revision !== queueRevision || activeId.value === turnId || turns.value.some(row => row.id === `u:${turnId}`)) return false
       const removed = before.find((row) => row.id === turnId)
-      if (removed && activeId.value !== turnId && !queued.value.some((row) => row.id === turnId)) {
+      if (removed && !queued.value.some((row) => row.id === turnId)) {
         const next = queued.value.slice()
         next.splice(Math.min(before.indexOf(removed), next.length), 0, removed)
         queued.value = next
+        // A lost DELETE response is ambiguous. Recheck without repeating the DELETE.
+        requestResync()
       }
     }
     patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 })

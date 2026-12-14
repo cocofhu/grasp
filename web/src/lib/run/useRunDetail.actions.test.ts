@@ -342,16 +342,63 @@ describe('useRunDetail actions', () => {
     detail.closeDeleteConfirm()
     expect(detail.showDeleteConfirm.value).toBe(false)
 
+    mocks.deleteRun.mockRejectedValueOnce(new Error('nope'))
     detail.openDeleteConfirm()
     await detail.confirmDeleteRun()
-    await flushPromises()
-    expect(mocks.deleteRun).toHaveBeenCalledWith('run-1')
-    expect(router.currentRoute.value.fullPath).toContain('/runs')
-
-    mocks.deleteRun.mockRejectedValueOnce(new Error('nope'))
-    await detail.confirmDeleteRun()
     expect(detail.deleteRunError.value).toBe('nope')
+    expect(detail.showDeleteConfirm.value).toBe(true)
+    await detail.confirmDeleteRun()
+    await flushPromises()
+    expect(mocks.deleteRun.mock.calls).toEqual([['run-1'], ['run-1']])
+    expect(router.currentRoute.value.fullPath).toBe('/runs?wf=wf-1')
+    app.unmount()
+  })
 
+  it.each(['unsubmitted', 'failed', 'successful'])('invalidates a %s deletion on navigation', async result => {
+    mocks.getRun.mockImplementation(async (id: string) => sampleRun({ id, status: 'completed', workflowSession: { canWrite: true } }))
+    const { detail, app, router } = await withRunDetail()
+    let finish!: () => void
+    if (result !== 'unsubmitted') mocks.deleteRun.mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+      finish = () => result === 'failed' ? reject(new Error('503')) : resolve()
+    }))
+    detail.openDeleteConfirm()
+    const pending = result === 'unsubmitted' ? undefined : detail.confirmDeleteRun()
+    await router.push('/runs/run-2')
+    await flushPromises()
+    expect(detail.canDeleteRun.value).toBe(true)
+    if (pending) finish()
+    await pending
+    expect(detail.showDeleteConfirm.value).toBe(false)
+    expect(detail.deleteRunError.value).toBe('')
+    expect(detail.deletingRun.value).toBe(false)
+    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/runs/run-2')
+    await detail.confirmDeleteRun()
+    expect(mocks.deleteRun.mock.calls).toEqual(pending ? [['run-1']] : [])
+    app.unmount()
+  })
+
+  it('keeps the new deletion locked when the same run is revisited before the first response', async () => {
+    mocks.getRun.mockImplementation(async (id: string) => sampleRun({ id, status: 'completed', workflowSession: { canWrite: true } }))
+    const { detail, app, router } = await withRunDetail()
+    const finish: (() => void)[] = []
+    mocks.deleteRun.mockImplementation(() => new Promise<void>(resolve => finish.push(resolve)))
+    detail.openDeleteConfirm()
+    const first = detail.confirmDeleteRun()
+    await router.push('/runs/run-2')
+    await flushPromises()
+    await router.push('/runs/run-1')
+    await flushPromises()
+    detail.openDeleteConfirm()
+    const second = detail.confirmDeleteRun()
+    finish[0]!()
+    await first
+    expect(detail.showDeleteConfirm.value).toBe(true)
+    expect(detail.deletingRun.value).toBe(true)
+    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    finish[1]!()
+    await second
+    expect(mocks.toastSuccess).toHaveBeenCalledOnce()
     app.unmount()
   })
 

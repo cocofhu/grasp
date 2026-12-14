@@ -954,8 +954,8 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
-  async function openChat() {
-    const context = mountChat()
+  async function openChat(workflowVisit?: () => string) {
+    const context = mountChat(workflowVisit)
     await flushPromises()
     const ws = FakeSocket.all[0]!
     ws.open()
@@ -1218,12 +1218,15 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
-  it.each(['history queue http', 'history http queue', 'http history queue', 'queue history http', 'queue http history', 'http queue history'])(
-    'merges a single POST with saved and live rows in order %s', async order => {
-      const { chat, app, ws } = await openChat()
+  const arrivalOrders = ['history queue http', 'history http queue', 'http history queue', 'queue history http', 'queue http history', 'http queue history']
+  it.each(arrivalOrders.flatMap(order => ['solo', 'workflow'].map(kind => ({ order, kind }))))(
+    'merges a single $kind POST with saved and live rows in order $order', async ({ order, kind }) => {
+      const workflow = kind === 'workflow'
+      const { chat, app, ws } = await openChat(workflow ? () => '12' : undefined)
+      if (workflow) ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
       let accept!: () => void
       mocks.sendSoloTurn.mockImplementationOnce(() => new Promise(resolve => {
-        accept = () => resolve({ waiting: 1, userMsgId: 'new' })
+        accept = () => resolve({ waiting: workflow ? 0 : 1, userMsgId: 'new' })
       }))
       const images = [{ mimeType: 'image/png', data: 'inline', name: 'image.png' }]
       const ref = { kind: 'github_pr' as const, target: 'acme/web#7', title: 'Picked' }
@@ -2488,6 +2491,52 @@ describe('useSoloChat', () => {
       expect(chat.turns.value.map(row => row.id)).toEqual(['u:qa', 'live:qa'])
       expect(chat.turns.value[1]?.text).toBe('started')
       app.unmount()
+    })
+
+    it.each(['completed', 'completed before snapshot', 'withdrawn elsewhere'])(
+      'ignores a late withdrawal conflict after the item was %s', async state => {
+        const { chat, app, ws } = await openChat()
+        ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: qa, items: [qb] })
+        const del = pending()
+        mocks.removeSoloQueued.mockReturnValueOnce(del.promise)
+        const taking = chat.takeQueued(qb.id)
+        ws.emit({ type: 'session', event: 'turn_done' })
+        if (state !== 'withdrawn elsewhere') {
+          ws.emit({ type: 'session', event: 'turn_begin', item: qb })
+          mocks.listSoloMessages.mockResolvedValue([{ id: qb.id, role: 'user', content: qb.text }])
+          ws.emit({ type: 'session', event: 'turn_done' })
+        }
+        if (state !== 'completed before snapshot') ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+        await flushPromises()
+        del.reject(Object.assign(new Error('already removed'), { status: 409 }))
+        expect(await taking).toBeNull()
+        await chat.retryHistory()
+        expect(shownIds(chat)).toEqual([])
+        expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+        app.unmount()
+      },
+    )
+
+    it('rechecks an ambiguous withdrawal once without replaying the request', async () => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [qb] })
+        mocks.removeSoloQueued.mockRejectedValueOnce(new Error('response lost'))
+        expect(await chat.takeQueued(qb.id)).toBeNull()
+        expect(shownIds(chat)).toEqual([qb.id])
+        await vi.advanceTimersByTimeAsync(1500)
+        const next = FakeSocket.all[1]!
+        next.open()
+        await flushPromises()
+        next.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+        expect(shownIds(chat)).toEqual([])
+        expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+        expect(mocks.removeSoloQueued).toHaveBeenCalledOnce()
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
     })
 
     it('puts a failed withdrawal back in place and returns nothing', async () => {

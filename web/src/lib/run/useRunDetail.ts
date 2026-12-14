@@ -537,21 +537,32 @@ const showDeleteConfirm = ref(false)
 const deletingRun = ref(false)
 const deleteRunError = ref('')
 
+// Each dialog belongs to one visit, even when the user returns to the same ID.
+let deleteTarget: { id: string } | undefined
+
 function openDeleteConfirm() {
-  if (!canDeleteRun.value || deletingRun.value) return
+  if (!canDeleteRun.value || deletingRun.value || run.value.id !== runId.value) return
+  deleteTarget = { id: run.value.id }
   deleteRunError.value = ''
   showDeleteConfirm.value = true
 }
 
-function closeDeleteConfirm() {
-  if (deletingRun.value) return
+function resetDeleteConfirm() {
+  deleteTarget = undefined
+  deletingRun.value = false
   showDeleteConfirm.value = false
   deleteRunError.value = ''
 }
 
-watch(canDeleteRun, (allowed) => {
-  if (!allowed) closeDeleteConfirm()
-})
+function closeDeleteConfirm() {
+  if (!deletingRun.value) resetDeleteConfirm()
+}
+
+watch(runId, resetDeleteConfirm, { flush: 'sync' })
+watch(canDeleteRun, allowed => {
+  if (!allowed) resetDeleteConfirm()
+}, { flush: 'sync' })
+onUnmounted(resetDeleteConfirm)
 
 function mapDeleteRunError(e: unknown): string {
   const status = (e as { status?: number })?.status
@@ -562,20 +573,23 @@ function mapDeleteRunError(e: unknown): string {
 }
 
 async function confirmDeleteRun() {
-  if (!canDeleteRun.value || deletingRun.value) return
+  const target = deleteTarget
+  if (!target || !showDeleteConfirm.value || !canDeleteRun.value || deletingRun.value) return
+  if (target.id !== runId.value || target.id !== run.value.id) return
   const wfId = run.value?.workflowId || ''
   deletingRun.value = true
   deleteRunError.value = ''
   try {
-    await api.deleteRun(runId.value)
+    await api.deleteRun(target.id)
+    if (deleteTarget !== target) return
     showDeleteConfirm.value = false
     toast.success(t('pages.runDetail.deleteSuccess'))
     const qs = wfId ? `?wf=${encodeURIComponent(wfId)}` : ''
     await router.push('/runs' + qs)
   } catch (e) {
-    deleteRunError.value = mapDeleteRunError(e)
+    if (deleteTarget === target) deleteRunError.value = mapDeleteRunError(e)
   } finally {
-    deletingRun.value = false
+    if (deleteTarget === target) deletingRun.value = false
   }
 }
 
