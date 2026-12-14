@@ -373,9 +373,16 @@ function clearComposer() {
   picks.value = []
 }
 
+// A delayed rejection still belongs to its own draft after another send.
+// Restoring is explicit and never replaces current text or attachments.
+const failedDrafts = shallowReactive(new Map<string, { text: string; error: string; restore: () => void }>())
+const hasDraft = computed(() => !!input.value || canSubmit.value)
+watch(() => props.sessionId, () => failedDrafts.clear(), { flush: 'sync' })
 watch(chat.sendRecovery, recovery => {
-  if (recovery?.confirmed && restored?.id === recovery.id && restored.revision === draftRevision) clearComposer()
-})
+  if (!recovery?.confirmed) return
+  failedDrafts.delete(recovery.id)
+  if (restored?.id === recovery.id && restored.revision === draftRevision) clearComposer()
+}, { flush: 'sync' })
 
 function addPick(payload: AppPreviewPickPayload) {
   appendPreviewPick(picks.value, payload, 8)
@@ -393,13 +400,29 @@ async function send() {
   clearComposer()
   followBottom.value = true
   const revision = draftRevision
-  const ok = await chat.send(text, images, refs, selected)
-  const recovery = chat.sendRecovery.value
-  if (!ok && revision === draftRevision && !recovery?.confirmed) {
+  const sessionId = props.sessionId
+  let failedId = ''
+  function restoreDraft(id: string) {
     restore()
     attach.attachments.value = images
     picks.value = selected
-    if (recovery) restored = { id: recovery.id, revision: draftRevision }
+    restored = { id, revision: draftRevision }
+  }
+  const ok = await chat.send(text, images, refs, selected, (id, error) => {
+    failedId = id
+    if (revision === draftRevision || sessionId !== props.sessionId) return false
+    failedDrafts.set(id, {
+      text, error,
+      restore: () => {
+        if (hasDraft.value || !failedDrafts.delete(id)) return
+        restoreDraft(id)
+      },
+    })
+    return true
+  })
+  const recovery = chat.sendRecovery.value
+  if (!ok && revision === draftRevision && !(recovery?.confirmed && (!failedId || recovery.id === failedId))) {
+    restoreDraft(failedId || recovery?.id || '')
   }
   scrollDown(true)
 }
@@ -920,6 +943,16 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       <div v-else class="chat-pane-composer shrink-0 py-3">
         <div class="chat-pane-column">
           <p v-if="actionError" class="solo-error-text mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
+          <div v-if="failedDrafts.size" class="mb-2 max-h-28 overflow-y-auto">
+            <div v-for="[id, failure] in failedDrafts" :key="id" class="flex items-center gap-2" data-testid="solo-failed-draft">
+              <div class="min-w-0 flex-1 text-[12px]">
+                <p class="solo-error-text text-err" role="alert">{{ failure.error }}</p>
+                <p class="truncate">{{ failure.text || t('pages.solo.chat.unsent') }}</p>
+              </div>
+              <AppButton size="sm" variant="ghost" :disabled="hasDraft" data-testid="solo-recover-draft" @click="failure.restore()">{{ t('pages.solo.chat.restoreDraft') }}</AppButton>
+              <AppButton size="sm" variant="ghost" @click="failedDrafts.delete(id)">{{ t('pages.solo.chat.discardDraft') }}</AppButton>
+            </div>
+          </div>
           <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.solo.pausedStage.saving') }}</p>
           <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="solo-model-invalid-notice">{{ t('pages.solo.modelSelect.unavailableSelection') }}</p>
           <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-[12px] text-txt2" role="status" data-testid="solo-model-catalog-notice">{{ t('pages.solo.modelSelect.catalogFailed') }}</p>

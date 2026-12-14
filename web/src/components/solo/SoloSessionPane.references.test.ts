@@ -145,7 +145,7 @@ describe('SoloSessionPane @ references', () => {
 
     await key(w, 'Enter')
     await flushPromises()
-    expect(box.send).toHaveBeenCalledWith('看看 @登录重构', [], [{ kind: 'solo', target: 's2', title: '登录重构' }], [])
+    expect(box.send).toHaveBeenCalledWith('看看 @登录重构', [], [{ kind: 'solo', target: 's2', title: '登录重构' }], [], expect.any(Function))
     expect(ta.value).toBe('')
   })
 
@@ -158,7 +158,7 @@ describe('SoloSessionPane @ references', () => {
     expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(false)
     await key(w, 'Enter')
     await flushPromises()
-    expect(box.send).toHaveBeenCalledWith('a @b', [], [], [])
+    expect(box.send).toHaveBeenCalledWith('a @b', [], [], [], expect.any(Function))
   })
 
   it.skipIf(withoutReference)('turns a pasted GitHub URL into a short #n token and drops it on edit', async () => {
@@ -214,7 +214,7 @@ describe('SoloSessionPane @ references', () => {
     expect(box.send).toHaveBeenCalledWith('@#24 @design.md', [], [
       { kind: 'github_discussion', target: 'acme/web#24', title: '' },
       { kind: 'artifact', target: 'art-design', title: 'design.md' },
-    ], [])
+    ], [], expect.any(Function))
   })
 
   it.skipIf(withoutReference)('opens the picker from the + menu, and chips can be removed', async () => {

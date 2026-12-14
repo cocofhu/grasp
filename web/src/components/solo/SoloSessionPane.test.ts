@@ -366,7 +366,7 @@ describe('SoloSessionPane', () => {
       expect(input.element.value).toBe('/skill review ')
       await input.setValue('/skill review check the draft')
       await input.trigger('keydown', { key: 'Enter' })
-      expect(box.send).toHaveBeenCalledWith('/skill review check the draft', [], [], [])
+      expect(box.send).toHaveBeenCalledWith('/skill review check the draft', [], [], [], expect.any(Function))
     } finally {
       wrapper.unmount()
       sessionState.value = { ...sessionState.value, skills: undefined }

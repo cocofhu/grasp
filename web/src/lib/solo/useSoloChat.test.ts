@@ -150,6 +150,58 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
+  it('stops only the confirmed workflow turn and ignores a stale cancellation error', async () => {
+    let visit = '12'
+    const { chat, app } = mountChat(() => visit)
+    await flushPromises()
+    const ws = FakeSocket.all[0]!
+    ws.open()
+    await flushPromises()
+    await chat.send('follow up')
+    const clientMessageId = mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId
+    expect(clientMessageId).toMatch(/^[0-9a-f-]{36}$/)
+    await chat.cancel()
+    expect(mocks.cancelSoloTurn).not.toHaveBeenCalled()
+    const item = { id: 'server-active', text: 'follow up', clientMessageId }
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [item] })
+    expect(chat.canCancel.value).toBe(false)
+    ws.emit({ type: 'session', event: 'turn_begin', item })
+    let reject!: (err: Error) => void
+    mocks.cancelSoloTurn.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+    const stopping = chat.cancel()
+    expect(mocks.cancelSoloTurn).toHaveBeenCalledWith('s1', item.id, '12')
+    visit = '13'
+    reject(new Error('obsolete visit'))
+    await stopping
+    expect(chat.actionError.value).toBe('')
+    ws.close()
+    ws.onclose?.()
+    await chat.cancel()
+    expect(mocks.cancelSoloTurn).toHaveBeenCalledOnce()
+    app.unmount()
+  })
+
+  it.each([409, undefined])('reports an earlier failed send after another success (%s)', async status => {
+    const { chat, app, ws } = await openChat()
+    let reject!: (err: Error) => void
+    mocks.sendSoloTurn.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+    const first = chat.send('A')
+    const [a, b] = ['first', 'second']
+    mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: b })
+    await chat.send('B')
+    const id = (n: number) => mocks.sendSoloTurn.mock.calls[n]![1].clientMessageId
+    const second = { id: b, text: 'B', clientMessageId: id(1) }
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [second] })
+    reject(Object.assign(new Error('failed A'), { status }))
+    expect(await first).toBe(false)
+    expect(chat.actionError.value).toBeTruthy()
+    expect(chat.queued.value.map(item => item.id)).toEqual([b])
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [{ id: a, text: 'A', clientMessageId: id(0) }, second] })
+    expect(chat.actionError.value === '').toBe(!status)
+    expect(mocks.sendSoloTurn).toHaveBeenCalledTimes(2)
+    app.unmount()
+  })
+
   it('deduplicates file delivery, rejects another turn and retains files after reload', async () => {
     const file = { artifactId: 'artifact-1', revision: 2, name: 'report.pdf', kind: 'pdf', sizeBytes: 100 }
     const { chat, app } = mountChat()
@@ -1256,6 +1308,36 @@ describe('useSoloChat', () => {
       expect(chat.confirmedActiveId.value).toBe('')
       expect(chat.busy.value).toBe(false)
       expect(chat.session.value?.waiting).toBe(0)
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([true, false])('checks a receipt that arrives after the idle snapshot exactly once (withdrawn: %s)', async withdrawn => {
+    vi.useFakeTimers()
+    const { chat, app, ws } = await openChat()
+    try {
+      let resolve!: (receipt: { userMsgId: string; waiting: number }) => void
+      mocks.sendSoloTurn.mockImplementationOnce(() => new Promise(accept => { resolve = accept }))
+      const posting = chat.send('remote removal')
+      const frame = { type: 'session', event: 'queue_state', busy: false, items: [] }
+      ws.emit(frame)
+      await flushPromises()
+      resolve({ userMsgId: 'late', waiting: 1 })
+      expect(await posting).toBe(true)
+      expect(chat.queued.value).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(FakeSocket.all).toHaveLength(2)
+      const newer = FakeSocket.all[1]!
+      newer.open()
+      const clientMessageId = mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId
+      newer.emit(withdrawn ? frame : { ...frame, busy: true, items: [{ id: 'late', text: 'remote removal', clientMessageId }] })
+      await flushPromises()
+      expect(chat.queued.value.map(item => item.id)).toEqual(withdrawn ? [] : ['late'])
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(FakeSocket.all).toHaveLength(2)
+      expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
     } finally {
       app.unmount()
       vi.useRealTimers()

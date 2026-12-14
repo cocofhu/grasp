@@ -36,6 +36,8 @@ None.
 
 Workspace, drawer, and public entry points submit work through the same Solo flow.
 
+Solo and workflow submissions correlate a composer UUID with a server turn ID. Workflow replies use the existing idempotency header when present and otherwise use the submitted UUID. Only the server turn ID identifies the target of a stop request.
+
 Workflow clients can send `X-Workflow-Visit` on submission and cancellation and `X-Workflow-Turn` on cancellation. A stale target is rejected. After a lost enqueue acknowledgement the queue checks the saved receipt by ID. A confirmed steering delivery keeps the active turn ID so recovery can finish settlement without sending the input again.
 
 ## Allowed dependencies

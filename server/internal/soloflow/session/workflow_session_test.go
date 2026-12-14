@@ -77,8 +77,13 @@ func TestWorkflowSessionOpensOnceAndRemembersDeliveredRequests(t *testing.T) {
 	}
 
 	queued := input
-	queued.RequestID = "discarded-request"
+	const clientID = "a4697f43-bf2f-4bb6-bcd2-b5068f424647"
+	queued.RequestID = models.WorkflowReplyRequest(queued.StateRunID, clientID)
 	discarded := submitWorkflowTestTurn(t, solo, id, queued)
+	snapshot := solo.findQueue(id).Snapshot()
+	if len(snapshot.Items) != 1 || snapshot.Items[0]["clientMessageId"] != clientID || snapshot.Items[0]["id"] != discarded {
+		t.Fatalf("workflow queue did not echo the accepted reply: %+v", snapshot.Items)
+	}
 	if err := solo.RemoveQueued(id, "alice", discarded); err != nil {
 		t.Fatal(err)
 	}

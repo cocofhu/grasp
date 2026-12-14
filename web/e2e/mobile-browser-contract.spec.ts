@@ -107,7 +107,7 @@ test.describe('mobile browser contract', () => {
       window.WebSocket = new Proxy(window.WebSocket, {
         construct(target, args) {
           const socket = Reflect.construct(target, args) as WebSocket
-          if (String(args[0]).includes('/solo/sessions/') && String(args[0]).includes('/chat')) {
+          if (document.documentElement.dataset.soloHandshake !== 'held' && String(args[0]).includes('/solo/sessions/') && String(args[0]).includes('/chat')) {
             socket.addEventListener('open', event => {
               event.stopImmediatePropagation()
               window.addEventListener('release-solo-open', () => socket.dispatchEvent(new Event('open')), { once: true })
@@ -291,56 +291,127 @@ test.describe('mobile browser contract', () => {
     expect(posts).toBe(1)
   })
 
-  test('Solo sync rechecks a queued receipt withdrawn in a second tab before subscription', async ({ page, context }) => {
-    const other = await context.newPage()
-    const session = { id: 'withdraw', title: 'Queue', agentName: 'Demo', status: 'running', busy: true }
-    const item = { id: 'queued', text: 'cancel this', clientMessageId: '' }
-    let removed = false
-    let snapshot!: () => void
-    for (const tab of [page, other]) {
-      await installSoloComposer(tab)
-      await tab.setViewportSize({ width: 390, height: 844 })
-      await routeApi(tab, '**/api/solo/sessions**', async route => {
+  for (const draft of ['', 'new draft C']) {
+    test(`Solo sync retains an earlier failure after a later send succeeds (draft: ${draft})`, async ({ page }) => {
+      await installSoloComposer(page)
+      const session = { id: 'reverse', title: 'Reverse', agentName: 'Demo', status: 'running', busy: true }
+      let reject!: () => void
+      const delayed = new Promise<void>(resolve => { reject = resolve })
+      let confirm!: (clientMessageId: string) => void
+      const posts: string[] = []
+      await routeApi(page, '**/api/solo/sessions**', async route => {
         const path = new URL(route.request().url()).pathname
         if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
         if (path.endsWith('/messages')) return route.fulfill({ json: [] })
-        if (path.endsWith('/turns')) {
-          item.clientMessageId = route.request().postDataJSON().clientMessageId
-          return route.fulfill({ json: { waiting: 1, userMsgId: item.id } })
+        if (!path.endsWith('/turns')) return route.fulfill({ json: session })
+        const { text, clientMessageId } = route.request().postDataJSON()
+        posts.push(text)
+        if (text === 'A') {
+          await delayed
+          return route.fulfill({ status: 409, json: { code: 'solo_queue_full', message: 'queue full' } })
         }
-        if (path.endsWith('/queue/queued') && route.request().method() === 'DELETE') {
-          removed = true
-          session.busy = false
-          return route.fulfill({ json: { ok: true } })
-        }
-        return route.fulfill({ json: session })
+        confirm(clientMessageId)
+        return route.fulfill({ json: { waiting: 1, userMsgId: 'second' } })
       })
-      await tab.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
-        const publish = () => ws.send(JSON.stringify({
-          type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: session.busy, items: removed ? [] : [item],
-        }))
-        if (tab === page) snapshot = publish
-        else publish()
+      await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+        const frame = { type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: true, activeItem: { id: 'active', text: 'running' } }
+        ws.send(JSON.stringify({ ...frame, items: [] }))
+        confirm = clientMessageId => ws.send(JSON.stringify({ ...frame, items: [{ id: 'second', text: 'B', clientMessageId }] }))
       })
-    }
-    const open = await holdSoloHandshake(page)
-    const url = '/workspace-config.html?view=/solo/withdraw&lang=zh-CN'
-    await page.goto(url)
-    await page.getByTestId('solo-input').fill(item.text)
-    const accepted = page.waitForResponse('**/api/solo/sessions/*/turns')
-    await page.getByTestId('solo-send').tap()
-    await accepted
-    await expect(page.getByTestId('solo-queue')).toContainText(item.text)
-    await other.goto(url)
-    await other.getByTestId('clarify-queue-cancel').tap()
-    await expect.poll(() => removed).toBe(true)
-    await open()
-    snapshot()
-    await expect(page.getByTestId('solo-queue')).toHaveCount(0)
-    await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
-    await expect(page.getByTestId('solo-transcript').getByText(item.text)).toHaveCount(0)
-    await other.close()
-  })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/workspace-config.html?view=/solo/reverse&lang=zh-CN')
+      const input = page.getByTestId('solo-input')
+      for (const text of ['A', 'B']) {
+        await input.fill(text)
+        await page.getByTestId('solo-send').tap()
+        await expect.poll(() => posts.includes(text)).toBe(true)
+      }
+      await expect(page.getByTestId('clarify-queue-edit')).toBeVisible()
+      if (draft) await input.fill(draft)
+      reject()
+      const failure = page.getByTestId('solo-failed-draft')
+      await expect(failure).toContainText('A')
+      await expect(failure.getByRole('alert')).toBeVisible()
+      const recover = page.getByTestId('solo-recover-draft')
+      await expect(input).toHaveValue(draft)
+      if (draft) {
+        await expect(recover).toBeDisabled()
+        await input.fill('')
+      }
+      await recover.tap()
+      await expect(input).toHaveValue('A')
+      await expect(failure).toHaveCount(0)
+      await expect(page.getByTestId('solo-queue')).toContainText('B')
+      expect(posts).toEqual(['A', 'B'])
+    })
+  }
+
+  for (const late of [true, false]) {
+    test(`Solo sync rechecks a queued receipt withdrawn in a second tab (late receipt: ${late})`, async ({ page, context }) => {
+      const other = await context.newPage()
+      const session = { id: 'withdraw', title: 'Queue', agentName: 'Demo', status: 'running', busy: true }
+      const item = { id: 'queued', text: 'cancel this', clientMessageId: '' }
+      let release!: () => void
+      const response = new Promise<void>(resolve => { release = resolve })
+      let first = true
+      let removed = false
+      let snapshot!: () => void
+      for (const tab of [page, other]) {
+        await installSoloComposer(tab)
+        await tab.setViewportSize({ width: 390, height: 844 })
+        await routeApi(tab, '**/api/solo/sessions**', async route => {
+          const path = new URL(route.request().url()).pathname
+          if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+          if (path.endsWith('/messages')) return route.fulfill({ json: [] })
+          if (path.endsWith('/turns')) {
+            item.clientMessageId = route.request().postDataJSON().clientMessageId
+            if (late) await response
+            return route.fulfill({ json: { waiting: 1, userMsgId: item.id } })
+          }
+          if (path.endsWith('/queue/queued') && route.request().method() === 'DELETE') {
+            removed = true
+            session.busy = false
+            return route.fulfill({ json: { ok: true } })
+          }
+          return route.fulfill({ json: session })
+        })
+        await tab.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+          const publish = () => ws.send(JSON.stringify({
+            type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: session.busy, items: removed ? [] : [item],
+          }))
+          if (tab === page && first) {
+            snapshot = publish
+            first = false
+          } else publish()
+        })
+      }
+      const open = await holdSoloHandshake(page)
+      const url = '/workspace-config.html?view=/solo/withdraw&lang=zh-CN'
+      await page.goto(url)
+      await page.getByTestId('solo-input').fill(item.text)
+      const accepted = page.waitForResponse('**/api/solo/sessions/*/turns')
+      await page.getByTestId('solo-send').tap()
+      if (!late) await accepted
+      await expect.poll(() => item.clientMessageId).toBeTruthy()
+      await expect(page.getByTestId('solo-queue')).toContainText(item.text)
+      await other.goto(url)
+      await other.getByTestId('clarify-queue-cancel').tap()
+      await expect.poll(() => removed).toBe(true)
+      await page.bringToFront()
+      await open()
+      const read = late && page.waitForResponse('**/api/solo/sessions/*/messages*')
+      snapshot()
+      if (late) {
+        await read
+        release()
+        await accepted
+      }
+      await expect(page.getByTestId('solo-queue')).toHaveCount(0)
+      await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
+      await expect(page.getByTestId('solo-transcript').getByText(item.text)).toHaveCount(0)
+      await other.close()
+    })
+  }
 
   async function checkEarlySend(page: Page, result: 409 | 503 | 'offline' | 'queued' | 'history' | 'fresh') {
     const waiting = result === 409 ? 16 : 1
@@ -477,6 +548,8 @@ test.describe('mobile browser contract', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/workspace-config.html?view=/solo/${session.id}`)
     const transcript = page.getByTestId('solo-transcript')
+    await expect(transcript).toHaveAttribute('aria-busy', 'false')
+    await expect(transcript.locator('[data-chat-message-id="u:anchor"]')).toBeAttached()
     const anchor = position === 'previous message' ? transcript.locator('[data-chat-message-id="u:anchor"]') : transcript.getByText('Reading here', { exact: true })
     const top = () => anchor.evaluate(el => el.getBoundingClientRect().top)
     await expect.poll(() => transcript.evaluate(el => el.scrollTop)).toBeGreaterThan(1000)
@@ -527,6 +600,7 @@ test.describe('mobile browser contract', () => {
     })
     await page.goto(`/workspace-config.html?view=/solo/${session.id}`)
     const transcript = page.getByTestId('solo-transcript')
+    await expect(transcript).toHaveAttribute('aria-busy', 'false')
     await expect(transcript.getByTestId('agent-thought-label')).toHaveText(title)
     await transcript.getByTestId('agent-tool-row-toggle').tap()
     await expect(transcript.getByTestId('agent-tool-input')).toBeVisible()

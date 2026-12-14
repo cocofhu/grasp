@@ -3111,6 +3111,9 @@
       "chat": {
         "loadingHistory": "正在加载历史消息…",
         "historyFailed": "历史消息加载失败",
+        "unsent": "未发送的消息",
+        "restoreDraft": "取回草稿",
+        "discardDraft": "丢弃",
         "historySyncFailed": "最新消息同步失败",
         "placeholder": "给 {agent} 发消息，Enter 发送，Shift+Enter 换行",
         "send": "发送",

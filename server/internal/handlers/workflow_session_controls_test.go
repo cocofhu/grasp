@@ -102,9 +102,27 @@ func TestWorkflowSessionControlsFollowCurrentVisit(t *testing.T) {
 		}
 	}
 	checkTargetedWorkflowStop(t, hn, base, r.SessionFlow.VisitID, calls)
-	resp := hn.do(http.MethodPost, base+"/turns", map[string]any{"text": "extra requirement"})
-	if resp.Code != http.StatusOK {
-		t.Fatalf("automatic supplement: %d %s", resp.Code, resp.Body.String())
+	const clientID = "a4697f43-bf2f-4bb6-bcd2-b5068f424647"
+	requestID := models.WorkflowReplyRequest(r.SessionFlow.VisitID, clientID)
+	expected := models.WorkflowDeliveryID(r.ID, requestID)
+	for range 2 {
+		resp := hn.do(http.MethodPost, base+"/turns", map[string]any{"text": "extra requirement", "clientMessageId": clientID})
+		if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"userMsgId":"`+expected+`"`) {
+			t.Fatalf("automatic supplement: %d %s", resp.Code, resp.Body.String())
+		}
+	}
+	current, _, err := engine.SessionRecords.Read(t.Context(), r.ID)
+	if err != nil || current.SessionFlow == nil {
+		t.Fatalf("cannot read accepted workflow input: %v", err)
+	}
+	var received int
+	for _, turn := range current.SessionFlow.Turns {
+		if turn.RequestID == requestID {
+			received++
+		}
+	}
+	if received != 1 {
+		t.Fatalf("received %d copies of workflow supplement", received)
 	}
 }
 

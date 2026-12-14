@@ -123,7 +123,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   // Only the most recent failed send can own the error and restored draft.
   // Keep its UUID, never the attachment bytes or a request to resend.
   const sendRecovery = shallowRef<{ id: string; error: string; expires: number; confirmed: boolean }>()
-  let latestSend = ''
+  const uncertainSends = new Map<string, { error: string; expires: number }>()
+  let errorSend = ''
+  let receiptTimer: ReturnType<typeof setTimeout> | undefined
+  let observedThrough = 0
   let echoesClientMessageId = false
   let receiptSequence = 0
 
@@ -295,10 +298,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   function adoptLocalSend(item: SoloQueueItem, source: 'history' | 'snapshot' | 'live') {
     if (!item.id) return
-    const recovery = sendRecovery.value
-    if (recovery && !recovery.confirmed && item.clientMessageId === recovery.id && Date.now() < recovery.expires) {
-      if (actionError.value === recovery.error) actionError.value = ''
-      sendRecovery.value = { ...recovery, confirmed: true }
+    const recovery = item.clientMessageId && uncertainSends.get(item.clientMessageId)
+    if (item.clientMessageId && recovery) {
+      uncertainSends.delete(item.clientMessageId)
+      if (Date.now() < recovery.expires) {
+        if (errorSend === item.clientMessageId && actionError.value === recovery.error) actionError.value = ''
+        sendRecovery.value = { ...recovery, id: item.clientMessageId, confirmed: true }
+      }
     }
     const send = matchSend(openSends, item, source, !echoesClientMessageId && !knownServerIds.has(item.id))
     knownServerIds.add(item.id)
@@ -707,6 +713,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (Number.isSafeInteger(frame.sessionGeneration) && frame.sessionGeneration >= 0) streamGeneration = frame.sessionGeneration
     switch (frame.event) {
       case 'queue_state': {
+        observedThrough = Math.max(observedThrough, through)
         const serverItems: SoloQueueItem[] = Array.isArray(frame.items) ? frame.items.map(queueItem) : []
         if (frame.activeItem) {
           // The active item precedes queued items, including identical prompts.
@@ -959,7 +966,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     orderOverlay.value = null
     openSends.splice(0, openSends.length)
     knownServerIds.clear()
-    latestSend = ''
+    uncertainSends.clear()
+    errorSend = ''
+    observedThrough = 0
+    if (receiptTimer) clearTimeout(receiptTimer)
+    receiptTimer = undefined
     sendRecovery.value = undefined
     receiptSequence = 0
     echoesClientMessageId = false
@@ -1000,7 +1011,21 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
   }
 
-  async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: ReactAnnotation[] = []) {
+  // The last frame may predate a delayed POST receipt. Ask for one fresh
+  // subscription snapshot if no subsequent frame accounted for the receipt.
+  // Only mergeQueue plus a later history read can remove the pending item.
+  function recheckReceipts() {
+    if (receiptTimer) return
+    receiptTimer = setTimeout(() => {
+      receiptTimer = undefined
+      if (link.value !== 'open' || disposed) return
+      if (openSends.some(send => !send.serverId && !send.started && send.accepted?.userMsgId && send.accepted.sequence > observedThrough)) {
+        resubscribe()
+      }
+    }, 1500)
+  }
+
+  async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: ReactAnnotation[] = [], retainFailure?: (id: string, error: string) => boolean) {
     const id = sessionId.value
     const epoch = chatEpoch
     if (!id || disposed || !canSend.value || (!text.trim() && !images.length && !references.length && !annotations.length)) return false
@@ -1011,7 +1036,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const refs = references.length ? references : undefined
     const local: SoloQueueItem = { id: newClientMessageId(), text: body, images, references: refs, annotations, local: true }
     const send: LocalSend = { localId: local.id, text: body, images, references, annotations, started: false }
-    latestSend = send.localId
+    errorSend = ''
+    for (const [key, attempt] of uncertainSends) {
+      if (attempt.expires <= Date.now()) uncertainSends.delete(key)
+    }
     sendRecovery.value = undefined
     openSends.push(send)
     const started = new Date().toISOString()
@@ -1059,7 +1087,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         renderHistory()
       } else if (!receipt?.userMsgId && send.possibleMatch) {
         forgetSend(send)
-      } else return true
+      } else {
+        if (receipt?.userMsgId) recheckReceipts()
+        return true
+      }
       patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 || !!activeId.value })
       return true
     } catch (e: any) {
@@ -1070,11 +1101,15 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       if (openSends.includes(send)) forgetSend(send, !!send.serverId)
       else if (!rejected) return false
       patchSession({ waiting: queued.value.length, busy: queued.value.length > 0 || !!activeId.value })
-      if (send.localId === latestSend) {
-        actionError.value = soloErrorText(e, t, te, locale.value)
-        if (!rejected) {
-          sendRecovery.value = { id: send.localId, error: actionError.value, expires: Date.now() + LATE_RECEIPT_MS, confirmed: false }
-        }
+      const error = soloErrorText(e, t, te, locale.value)
+      if (!retainFailure?.(send.localId, error)) {
+        actionError.value = error
+        errorSend = send.localId
+      }
+      if (!rejected) {
+        const attempt = { error, expires: Date.now() + LATE_RECEIPT_MS }
+        uncertainSends.set(send.localId, attempt)
+        sendRecovery.value = { id: send.localId, ...attempt, confirmed: false }
       }
       if (wakes && !wakeRequests) sandboxWaking.value = false
       return false
@@ -1322,6 +1357,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   watch([busy, link], scheduleStallCheck)
 
   onBeforeUnmount(() => {
+    if (receiptTimer) clearTimeout(receiptTimer)
+    uncertainSends.clear()
     disposed = true
     latestPageRequest?.controller.abort()
     if (pollTimer) clearTimeout(pollTimer)

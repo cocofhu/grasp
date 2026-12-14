@@ -3111,6 +3111,9 @@
       "chat": {
         "loadingHistory": "Loading messages…",
         "historyFailed": "Couldn’t load messages",
+        "unsent": "Unsent message",
+        "restoreDraft": "Restore",
+        "discardDraft": "Discard",
         "historySyncFailed": "Couldn’t sync the latest messages",
         "placeholder": "Message {agent}. Enter to send, Shift+Enter for a new line",
         "send": "Send",

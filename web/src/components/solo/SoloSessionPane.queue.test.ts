@@ -179,7 +179,7 @@ describe('SoloSessionPane queue', () => {
     expect(w.get('[data-testid="solo-preview-pick"]').text()).toBe('#headline')
     await w.find('[data-testid="solo-send"]').trigger('click')
     await flushPromises()
-    expect(box.send).toHaveBeenCalledWith('修一下 @#3', [image], [issue], [pick])
+    expect(box.send).toHaveBeenCalledWith('修一下 @#3', [image], [issue], [pick], expect.any(Function))
   })
 
   it('queues an unsent draft before withdrawing the target', async () => {
