@@ -18,9 +18,9 @@ func (s *Records) MarkSoloStarting(id string, now time.Time) (bool, error) {
 	return result.RowsAffected != 0, result.Error
 }
 
-func (s *Records) MarkSoloClosed(id string, now time.Time) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
-		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""})
+func (s *Records) MarkSoloClosed(id string, now time.Time) error {
+	return s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
+		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""}).Error
 }
 
 func (s *Records) SaveSoloCloseError(id, message string) {

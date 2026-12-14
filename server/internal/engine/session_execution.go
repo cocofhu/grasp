@@ -38,7 +38,7 @@ type SessionRunRecords interface {
 	PendingCloses(context.Context) ([]models.Run, error)
 }
 
-// Serialize the first open and cancellation cleanup of a run. The durable
+// Serialize opening, reopening and cancellation cleanup of a run. The durable
 // close intent covers a process loss while either side holds this lock.
 func (e *Engine) lockSession(id string) func() {
 	mu := &e.sessionLocks[crc32.ChecksumIEEE([]byte(id))%uint32(len(e.sessionLocks))]
@@ -81,6 +81,10 @@ func (e *Engine) Cancel(runID string) error {
 	err := e.sessionDriver().Cancel(context.Background(), runID)
 	if err != nil {
 		e.signalCleanup()
+		if errors.Is(err, sessionexec.ErrClosePending) {
+			log.Warn().Err(err).Str("run", runID).Msg("retry cancelled workflow session cleanup")
+			return nil
+		}
 	}
 	return err
 }

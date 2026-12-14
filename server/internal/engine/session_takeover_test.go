@@ -18,6 +18,8 @@ type quotaSession struct {
 	occupied         atomic.Bool
 	opening, release chan struct{}
 	failLookup       atomic.Bool
+	failClose        atomic.Bool
+	beforeReopen     func()
 }
 
 func (q *quotaSession) Open(ctx context.Context, in api.SessionSpec) (api.Session, error) {
@@ -46,12 +48,53 @@ func (q *quotaSession) Get(ctx context.Context, id string) (api.Session, error) 
 	if _, err := q.sessionExecutionFixture.Get(ctx, id); err != nil {
 		return nil, err
 	}
+	if pause := q.beforeReopen; pause != nil {
+		q.beforeReopen = nil
+		pause()
+	}
 	return q, nil
 }
 
+func (q *quotaSession) Reopen(ctx context.Context) error {
+	if q.opening != nil {
+		close(q.opening)
+		<-q.release
+	}
+	q.occupied.Store(true)
+	return q.sessionExecutionFixture.Reopen(ctx)
+}
+
 func (q *quotaSession) Close(ctx context.Context) error {
+	if q.failClose.Load() {
+		return errors.New("cleanup write unavailable")
+	}
 	q.occupied.Store(false)
 	return q.sessionExecutionFixture.Close(ctx)
+}
+
+func TestSessionCloseRetriesOnline(t *testing.T) {
+	db, run, s := sessionRecoveryFixture(t, models.InteractionClarify)
+	q := &quotaSession{sessionExecutionFixture: s}
+	e := recoveringEngine(db, s)
+	e.Sessions = q
+	driveRecoveredRun(t, e, run.ID)
+	e.Start()
+	defer e.Close()
+	q.failClose.Store(true)
+	requireStep(t, e.Cancel(run.ID))
+	pending, _, err := e.SessionRecords.Read(t.Context(), run.ID)
+	requireStep(t, err)
+	if pending.Status != models.RunStatusCancelled || !pending.SessionFlow.CloseQueued || !q.occupied.Load() {
+		t.Fatal("lost the close intent while the resident was still allocated")
+	}
+	if err := e.ResumeFrom(run.ID, "agent"); err == nil {
+		t.Fatal("resumed before the previous resident was released")
+	}
+	q.failClose.Store(false)
+	waitAdmissionUntil(t, func() bool {
+		current, _, err := e.SessionRecords.Read(t.Context(), run.ID)
+		return err == nil && !current.SessionFlow.CloseQueued && !q.occupied.Load()
+	}, waitPollTimeout)
 }
 
 func TestSessionCancelBeforeBindingReleasesQuota(t *testing.T) {
@@ -123,6 +166,48 @@ func TestSessionCancellationDuringOpen(t *testing.T) {
 	requireStep(t, e.recoverSessionCloses())
 	if q.occupied.Load() || len(s.opens) != 1 || s.closed != 1 || len(s.deliveries) != 0 {
 		t.Fatalf("late session: opens=%d closed=%d deliveries=%d", len(s.opens), s.closed, len(s.deliveries))
+	}
+}
+
+func TestSessionCancellationFencesReopen(t *testing.T) {
+	for _, phase := range []string{"before", "during"} {
+		t.Run(phase, func(t *testing.T) {
+			db, run, s := sessionRecoveryFixture(t, models.InteractionClarify)
+			e := recoveringEngine(db, s)
+			q := &quotaSession{sessionExecutionFixture: s}
+			e.Sessions = q
+			driveRecoveredRun(t, e, run.ID)
+			requireStep(t, e.Cancel(run.ID))
+			requireStep(t, e.ResumeFrom(run.ID, "agent"))
+			requireStep(t, db.Model(run).Update("status", models.RunStatusRunning).Error)
+			want := 0
+			if phase == "before" {
+				// The driver has already loaded the old visit and session.
+				q.beforeReopen = func() { requireStep(t, e.Cancel(run.ID)) }
+				driveRecoveredRun(t, e, run.ID)
+			} else {
+				want = 1
+				q.opening, q.release = make(chan struct{}), make(chan struct{})
+				driven, cancelled := make(chan error, 1), make(chan error, 1)
+				go func() { driven <- e.sessionDriver().Drive(t.Context(), run.ID) }()
+				select {
+				case <-q.opening:
+				case <-time.After(waitPollTimeout):
+					t.Fatal("session did not reopen")
+				}
+				go func() { cancelled <- e.Cancel(run.ID) }()
+				waitRunStatus(t, db, run.ID, string(models.RunStatusCancelled))
+				close(q.release)
+				requireStep(t, <-driven)
+				requireStep(t, <-cancelled)
+			}
+			requireStep(t, e.recoverSessionCloses())
+			saved, _, err := e.SessionRecords.Read(t.Context(), run.ID)
+			requireStep(t, err)
+			if saved.Status != models.RunStatusCancelled || saved.SessionFlow.CloseQueued || q.occupied.Load() || s.reopens != want || s.closed != 2 {
+				t.Fatalf("status=%s pending=%t occupied=%t reopens=%d closes=%d", saved.Status, saved.SessionFlow.CloseQueued, q.occupied.Load(), s.reopens, s.closed)
+			}
+		})
 	}
 }
 

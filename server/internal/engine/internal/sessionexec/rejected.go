@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
@@ -24,7 +25,22 @@ func invalidInput(err error) bool {
 }
 
 func clearInput(turn *models.RunSessionTurn) {
-	turn.Input, turn.Annotations, turn.Instruction, turn.InstructionImages = nil, nil, "", nil
+	turn.Input, turn.Annotations, turn.Confirmation = nil, nil, ""
+	turn.Instruction, turn.InstructionImages = "", nil
+}
+
+// Preserve only the frozen task, including for outboxes written before the
+// confirmation text was stored separately.
+func retainTask(turn *models.RunSessionTurn, node *models.Node) {
+	if turn.Kind == models.RunSessionTurnConfirm && turn.Confirmation == "" {
+		suffix := prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
+		if turn.Instruction == suffix {
+			turn.Instruction = ""
+		} else {
+			turn.Instruction = strings.TrimSuffix(turn.Instruction, "\n\n"+suffix)
+		}
+	}
+	turn.Input, turn.Annotations, turn.Confirmation = nil, nil, ""
 }
 
 // rejectInput also handles commands saved before validation, or a skill
@@ -39,17 +55,15 @@ func (e Engine) rejectInput(ctx context.Context, run models.Run, visit models.St
 		turn.Settled = true
 		turn.Failure = prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowInvalidInput, nil)
 		v.Error = turn.Failure
-		clearInput(turn)
 		if turn.Kind == models.RunSessionTurnAutomatic {
+			clearInput(turn)
 			advance(r, v, node, "", v.Error, false)
 		} else {
 			if turn.Kind == models.RunSessionTurnOpening {
 				r.FirstMessage = nil
 			}
-			if queued.Kind != models.RunSessionTurnConfirm {
-				turn.Instruction, turn.InstructionImages = queued.Instruction, queued.InstructionImages
-				passUndeliveredInstruction(flow.Turns, node)
-			}
+			retainTask(turn, node)
+			passUndeliveredInstruction(flow.Turns)
 		}
 		return true, nil
 	})
@@ -61,7 +75,7 @@ func hasInstruction(turn models.RunSessionTurn) bool {
 
 // A settled dialogue turn keeps its private task only when the provider
 // confirms non-delivery. Move it once, without copying visible user content.
-func passUndeliveredInstruction(turns []models.RunSessionTurn, node *models.Node) {
+func passUndeliveredInstruction(turns []models.RunSessionTurn) {
 	var source *models.RunSessionTurn
 	for i := range turns {
 		turn := &turns[i]
@@ -72,9 +86,10 @@ func passUndeliveredInstruction(turns []models.RunSessionTurn, node *models.Node
 		if source == nil || turn.Settled || turn.TurnID != "" {
 			continue
 		}
-		turn.Instruction, turn.InstructionImages = source.Instruction, source.InstructionImages
-		if turn.Kind == models.RunSessionTurnConfirm {
-			turn.Instruction = confirmInstruction(node, turn.Instruction)
+		// An automatic retry already carries the original request, including
+		// the combined instruction in an older outbox.
+		if !hasInstruction(*turn) {
+			turn.Instruction, turn.InstructionImages = source.Instruction, source.InstructionImages
 		}
 		clearInput(source)
 		return

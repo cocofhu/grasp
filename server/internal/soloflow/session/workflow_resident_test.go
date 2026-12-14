@@ -50,6 +50,52 @@ func TestWorkflowResidentGoneThenRestart(t *testing.T) {
 	}
 }
 
+func TestWorkflowCloseRetriesFailedWrites(t *testing.T) {
+	for _, tc := range []struct{ name, write string }{
+		{"session", "UPDATE OF closed_at ON solo_sessions WHEN NEW.closed_at IS NOT NULL"},
+		{"cleanup", "UPDATE OF cleanup_pending ON sandboxes WHEN NEW.cleanup_pending = 1"},
+		{"release", "UPDATE OF status ON sandboxes WHEN OLD.cleanup_pending = 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			acp, port := fakeACPServer(t)
+			defer acp.Close()
+			solo, sbx, gateway, db := newSoloFixture(t, port, 1)
+			row := openReadyWorkflow(t, solo, "retry-close")
+			box, err := sbx.Get(row.SandboxID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Exec("CREATE TRIGGER reject_close BEFORE " + tc.write + " BEGIN SELECT RAISE(ABORT, 'close write failed'); END").Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := solo.CloseWorkflow(t.Context(), row.ID); err == nil {
+				t.Fatal("acknowledged close while the resident still occupied a slot")
+			}
+			if !gateway.Has(box.Name) {
+				t.Fatal("released the resident without persisting the transition")
+			}
+			if tc.name == "release" {
+				pending, err := sbx.Get(row.SandboxID)
+				if err != nil || !pending.CleanupPending || pending.Status != models.SandboxStatusRunning {
+					t.Fatalf("expected a live resident marked for cleanup: %+v, %v", pending, err)
+				}
+			}
+			if err := db.Exec("DROP TRIGGER reject_close").Error; err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if err := solo.CloseWorkflow(t.Context(), row.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			closed, err := solo.Load(row.ID)
+			if err != nil || closed.Status != models.SoloStatusClosed || gateway.Has(box.Name) {
+				t.Fatalf("close did not converge: %+v, %v", closed, err)
+			}
+		})
+	}
+}
+
 func TestWorkflowDeletionReleasesLiveResident(t *testing.T) {
 	for _, target := range []string{"run", "workflow"} {
 		t.Run(target, func(t *testing.T) {

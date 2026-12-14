@@ -21,17 +21,7 @@ func (e Engine) stepAgent(ctx context.Context, run models.Run, visit models.Stat
 		return false, e.attach(ctx, run.ID, session)
 	}
 	if run.SessionFlow.Reopen {
-		reopenable, ok := session.(api.ReopenableSession)
-		if !ok {
-			return true, e.retryAgent(ctx, run, visit, node, errors.New("workflow session cannot reopen"))
-		}
-		if err := reopenable.Reopen(ctx); err != nil {
-			return true, e.retryAgent(ctx, run, visit, node, err)
-		}
-		return false, e.withVisit(ctx, run, visit, func(r *models.Run, _ *models.StateRun) (bool, error) {
-			r.SessionFlow.Reopen = false
-			return true, nil
-		})
+		return e.reopen(ctx, run, visit, node, session)
 	}
 	if !run.SessionFlow.AgentReady {
 		if err := session.UseAgent(ctx, models.AgentProfile(node.Config)); err != nil {
@@ -44,6 +34,31 @@ func (e Engine) stepAgent(ctx context.Context, run models.Run, visit models.Stat
 		return false, e.beginAgent(ctx, run, visit, node)
 	}
 	return e.pollTurns(ctx, run, visit, node, session)
+}
+
+// A retry can acquire a new resident even if its session was already closed.
+// Serialize that acquisition with CloseCancelled, including the cursor check.
+func (e Engine) reopen(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session) (bool, error) {
+	defer e.LockSession(run.ID)()
+	current, active, err := e.Records.Read(ctx, run.ID)
+	if err != nil {
+		return false, err
+	}
+	if current.Status != models.RunStatusRunning || current.Attempt != run.Attempt || active.ID != visit.ID ||
+		current.SessionID != run.SessionID || !current.SessionFlow.Reopen {
+		return false, nil
+	}
+	reopenable, ok := session.(api.ReopenableSession)
+	if !ok {
+		return true, e.retryAgent(ctx, run, visit, node, errors.New("workflow session cannot reopen"))
+	}
+	if err := reopenable.Reopen(ctx); err != nil {
+		return true, e.retryAgent(ctx, run, visit, node, err)
+	}
+	return false, e.withVisit(ctx, run, visit, func(r *models.Run, _ *models.StateRun) (bool, error) {
+		r.SessionFlow.Reopen = false
+		return true, nil
+	})
 }
 
 func readyToSubmit(turns []models.RunSessionTurn) *models.RunSessionTurn {
@@ -190,7 +205,7 @@ func (e Engine) submit(ctx context.Context, run models.Run, visit models.StateRu
 	}
 	id, err := session.Submit(ctx, api.Turn{
 		RunID: run.ID, NodeID: visit.NodeID, StateRunID: visit.ID, RequestID: queued.RequestID,
-		Message: *queued.Input, Instruction: queued.Instruction, InstructionImages: queued.InstructionImages, Annotations: queued.Annotations,
+		Message: *queued.Input, Instruction: deliveryInstruction(queued), InstructionImages: queued.InstructionImages, Annotations: queued.Annotations,
 		Capabilities: node.Caps, Language: node.EffectiveLanguage(),
 		AllowCompletion: queued.Kind == models.RunSessionTurnConfirm || queued.Kind == models.RunSessionTurnAutomatic,
 	})

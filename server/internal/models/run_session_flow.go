@@ -52,6 +52,7 @@ type RunSessionTurn struct {
 	Input             *CompositeText     `json:"input,omitempty"`
 	Instruction       string             `json:"instruction,omitempty"`
 	InstructionImages []PromptImage      `json:"instructionImages,omitempty"`
+	Confirmation      string             `json:"confirmation,omitempty"` // Request-specific, never transferred with the task.
 	Failure           string             `json:"failure,omitempty"`
 	Annotations       []ReactAnnotation  `json:"annotations,omitempty"`
 	Abort             bool               `json:"abort,omitempty"`

@@ -2,6 +2,7 @@ package sessionexec
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -22,6 +23,10 @@ type Reply struct {
 }
 
 const pendingReplyLimit = 16
+
+// ErrClosePending means cancellation committed but the session still needs
+// cleanup. The run's CloseQueued flag remains the durable retry request.
+var ErrClosePending = errors.New("cancelled workflow session still needs cleanup")
 
 // Reply saves the user request before waking the dispatcher. A confirm seals
 // the visit's queue until the agent has finished the wrap-up turn.
@@ -59,11 +64,11 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 		}
 		command := makeReply(v.ID, len(r.SessionFlow.Turns), reply, prompt)
 		if reply.Confirm {
-			command.Instruction = confirmInstruction(node, command.Instruction)
+			command.Confirmation = prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
 		}
 		changed, err := enqueueReply(r, v, command)
 		if changed {
-			passUndeliveredInstruction(r.SessionFlow.Turns, node)
+			passUndeliveredInstruction(r.SessionFlow.Turns)
 		}
 		return changed, err
 	})
@@ -88,11 +93,11 @@ func needsInstruction(turns []models.RunSessionTurn) bool {
 	return true
 }
 
-func confirmInstruction(node *models.Node, instruction string) string {
-	if instruction != "" {
-		instruction += "\n\n"
+func deliveryInstruction(turn models.RunSessionTurn) string {
+	if turn.Instruction == "" || turn.Confirmation == "" {
+		return turn.Instruction + turn.Confirmation
 	}
-	return instruction + prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
+	return turn.Instruction + "\n\n" + turn.Confirmation
 }
 
 func makeReply(visitID uint, index int, reply Reply, instruction models.CompositeText) models.RunSessionTurn {
@@ -233,7 +238,7 @@ func (e Engine) CloseCancelled(ctx context.Context, run models.Run) error {
 	}
 	if session != nil {
 		if err := session.Close(ctx); err != nil {
-			return err
+			return errors.Join(ErrClosePending, err)
 		}
 	}
 	_, _, err = e.Records.Edit(ctx, run.ID, func(r *models.Run, _ *models.StateRun) (bool, error) {

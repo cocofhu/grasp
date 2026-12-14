@@ -53,9 +53,8 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 		}
 		finished := *command
 		command.Settled = true
-		if receipt.NotDispatched && (command.Kind == models.RunSessionTurnOpening || command.Kind == models.RunSessionTurnReply) {
-			command.Input, command.Annotations = nil, nil
-			passUndeliveredInstruction(r.SessionFlow.Turns, node)
+		if receipt.NotDispatched && command.Kind != models.RunSessionTurnAutomatic {
+			retainTask(command, node)
 		} else {
 			clearInput(command)
 		}
@@ -63,6 +62,11 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 		r.SessionFlow.Products = judged.products
 		saveReply(v, receipt.Reply)
 		e.applyResult(r, v, node, finished, receipt, judged)
+		// applyResult may just have enqueued a retry. Move the task once,
+		// leaving no stale copy after that retry is dispatched.
+		if receipt.NotDispatched {
+			passUndeliveredInstruction(r.SessionFlow.Turns)
+		}
 		return true, nil
 	})
 }
@@ -232,6 +236,7 @@ func appendRetry(flow *models.RunSessionFlow, node *models.Node, turn models.Run
 		flow.Turns = append(flow.Turns, models.RunSessionTurn{
 			RequestID: models.WorkflowFollowupRequest(flow.VisitID, len(flow.Turns)), Kind: turn.Kind,
 			Input: turn.Input, Annotations: turn.Annotations, Instruction: turn.Instruction, InstructionImages: turn.InstructionImages,
+			Confirmation: turn.Confirmation,
 		})
 		return
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func TestSessionRetryUsesDispatchEvidence(t *testing.T) {
@@ -77,6 +78,77 @@ func assertRetryDelivery(t *testing.T, deliveries []api.Turn, secret string, uns
 		}
 	} else if next.Instruction != "" || len(next.InstructionImages) != 0 || next.Message.Text == first.Message.Text {
 		t.Fatal("uncertain delivery replayed the original request")
+	}
+}
+
+func TestSessionFirstConfirmTaskAfterNonDelivery(t *testing.T) {
+	for _, tc := range []struct {
+		name                      string
+		confirm, stopped, unknown bool
+		retries                   int
+	}{
+		{name: "confirm again", confirm: true},
+		{name: "ordinary reply"},
+		{name: "retry exhausted", retries: 1},
+		{name: "stopped before dispatch", stopped: true, retries: 1},
+		{name: "uncertain delivery", unknown: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, run, s := sessionRecoveryFixture(t, models.InteractionClarify)
+			run.FirstMessage = nil
+			node := run.Graph.FindNode("agent")
+			node.Config["prompt"] = "Task {{vars.photo}}"
+			requireStep(t, db.Select("Graph", "FirstMessage").Updates(run).Error)
+			value := models.CompositeText{Text: "frozen", Images: []models.PromptImage{{Ref: "blob:variable", MimeType: "image/png"}}}
+			requireStep(t, db.Create(&models.RunVariable{RunID: run.ID, Name: "photo", Value: value}).Error)
+			e := recoveringEngine(db, s)
+			e.SetAutoRetryMax(tc.retries)
+			driveRecoveredRun(t, e, run.ID)
+			send := func(key, text string, confirm bool) {
+				t.Helper()
+				requireStep(t, e.Reply(run.ID, "agent", key, text, nil, nil, nil, confirm, false))
+				requireStep(t, db.Model(run).Update("status", models.RunStatusRunning).Error)
+				driveRecoveredRun(t, e, run.ID)
+			}
+			s.complete = func(_ api.Turn, out *api.TurnResult) error {
+				out.Status, out.Completion = string(models.WorkflowTurnFailed), nil
+				out.NotDispatched, out.UserStopped = !tc.unknown, tc.stopped
+				return nil
+			}
+			send("first", "", true)
+			want := 1
+			if !tc.stopped {
+				want += tc.retries
+			}
+			if len(s.deliveries) != want {
+				t.Fatalf("got %d confirmations, want %d", len(s.deliveries), want)
+			}
+			s.complete = nil
+			requireStep(t, db.Model(&models.RunVariable{}).Where("run_id = ?", run.ID).Select("Value").Updates(models.RunVariable{Value: models.CompositeText{Text: "changed"}}).Error)
+			e = recoveringEngine(db, s)
+			send("second", "new message", tc.confirm)
+			if len(s.deliveries) != want+1 {
+				t.Fatal("missing replacement message")
+			}
+			next := s.deliveries[want]
+			suffix := prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
+			if next.Message.Text != "new message" || next.AllowCompletion != tc.confirm || strings.Contains(next.Instruction, suffix) != tc.confirm {
+				t.Fatal("previous confirmation or user input leaked into the next message")
+			}
+			if tc.unknown {
+				if next.Instruction != "" || len(next.InstructionImages) != 0 {
+					t.Fatal("replayed a possibly dispatched task")
+				}
+			} else if !strings.Contains(next.Instruction, "Task frozen") || !reflect.DeepEqual(next.InstructionImages, value.Images) || strings.Count(next.Instruction, suffix) > 1 {
+				t.Fatal("missing frozen task or duplicated confirmation")
+			}
+			if !tc.confirm {
+				send("later", "follow up", false)
+				if len(s.deliveries) != want+2 || s.deliveries[want+1].Instruction != "" || len(s.deliveries[want+1].InstructionImages) != 0 {
+					t.Fatal("transferred the task more than once")
+				}
+			}
+		})
 	}
 }
 
