@@ -8,7 +8,7 @@ import MarkdownViewToggle, { type MarkdownViewMode } from '@/components/agent/Ma
 import { renderMarkdown } from '@/lib/shared/markdown'
 import {
   parseFrontmatter,
-  buildFrontmatter,
+  updateFrontmatter,
   frontmatterTypeForPath,
   hasFrontmatter,
   type FrontmatterFields,
@@ -132,9 +132,7 @@ function syncFormFromContent() {
 
 function syncContentFromForm() {
   if (syncing.value || !fmType.value) return
-  const { body } = parseFrontmatter(props.modelValue)
-  const built = buildFrontmatter(fmFields.value, fmType.value) + body
-  emit('update:modelValue', built)
+  emit('update:modelValue', updateFrontmatter(props.modelValue, fmFields.value, fmType.value))
 }
 
 function onEditorInput(v: string) {

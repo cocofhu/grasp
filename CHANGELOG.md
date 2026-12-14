@@ -22,6 +22,8 @@ All notable public-release changes are documented here.
 
 - 澄清待办遇到已缺失的节点时继续处理其余条目。
 
+- Agent 设置中通过表单修改规则或技能的描述、`alwaysApply`、名称时，保留 `globs`、`paths`、`allowed-tools` 等其他 frontmatter 字段和注释，不再为没有该字段的规则添加 `alwaysApply: false`；含引号的描述会正确转义。此前带 `paths` 的条件规则在保存一次后，会在 Claude Code 和 CodeBuddy 中变成常驻规则。
+
 ## 5.1.0 — 2026-12-10
 
 - 侧栏的 Run 与 Solo 菜单仅在沙箱网关确认支持空闲回收时显示「永不自动回收」。Docker 和 Kubernetes 环境在沙箱创建和服务重启期间也会隐藏该选项。
