@@ -68,7 +68,7 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 		}
 		changed, err := enqueueReply(r, v, command)
 		if changed {
-			passUndeliveredInstruction(r.SessionFlow.Turns)
+			passUndeliveredInstruction(r.SessionFlow.Turns, node)
 		}
 		return changed, err
 	})

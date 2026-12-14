@@ -29,17 +29,22 @@ func clearInput(turn *models.RunSessionTurn) {
 	turn.Instruction, turn.InstructionImages = "", nil
 }
 
-// Preserve only the frozen task, including for outboxes written before the
-// confirmation text was stored separately.
-func retainTask(turn *models.RunSessionTurn, node *models.Node) {
-	if turn.Kind == models.RunSessionTurnConfirm && turn.Confirmation == "" {
-		suffix := prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
-		if turn.Instruction == suffix {
-			turn.Instruction = ""
-		} else {
-			turn.Instruction = strings.TrimSuffix(turn.Instruction, "\n\n"+suffix)
-		}
+// Older outboxes stored the confirmation in Instruction, even when a
+// preceding message still held the only copy of the task.
+func splitLegacyConfirmation(turn *models.RunSessionTurn, node *models.Node) {
+	if turn.Kind != models.RunSessionTurnConfirm || turn.Confirmation != "" {
+		return
 	}
+	suffix := prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
+	if turn.Instruction == suffix {
+		turn.Instruction, turn.Confirmation = "", suffix
+	} else if task, ok := strings.CutSuffix(turn.Instruction, "\n\n"+suffix); ok {
+		turn.Instruction, turn.Confirmation = task, suffix
+	}
+}
+
+func retainTask(turn *models.RunSessionTurn, node *models.Node) {
+	splitLegacyConfirmation(turn, node)
 	turn.Input, turn.Annotations, turn.Confirmation = nil, nil, ""
 }
 
@@ -63,7 +68,7 @@ func (e Engine) rejectInput(ctx context.Context, run models.Run, visit models.St
 				r.FirstMessage = nil
 			}
 			retainTask(turn, node)
-			passUndeliveredInstruction(flow.Turns)
+			passUndeliveredInstruction(flow.Turns, node)
 		}
 		return true, nil
 	})
@@ -75,7 +80,7 @@ func hasInstruction(turn models.RunSessionTurn) bool {
 
 // A settled dialogue turn keeps its private task only when the provider
 // confirms non-delivery. Move it once, without copying visible user content.
-func passUndeliveredInstruction(turns []models.RunSessionTurn) {
+func passUndeliveredInstruction(turns []models.RunSessionTurn, node *models.Node) {
 	var source *models.RunSessionTurn
 	for i := range turns {
 		turn := &turns[i]
@@ -86,8 +91,9 @@ func passUndeliveredInstruction(turns []models.RunSessionTurn) {
 		if source == nil || turn.Settled || turn.TurnID != "" {
 			continue
 		}
-		// An automatic retry already carries the original request, including
-		// the combined instruction in an older outbox.
+		// A queued confirmation may hold only the permission to finish,
+		// while an automatic retry already carries the original request.
+		splitLegacyConfirmation(turn, node)
 		if !hasInstruction(*turn) {
 			turn.Instruction, turn.InstructionImages = source.Instruction, source.InstructionImages
 		}

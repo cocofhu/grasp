@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"gorm.io/gorm"
 )
 
 func (s *Records) MarkSoloStopping(id string) (bool, error) {
@@ -19,8 +20,12 @@ func (s *Records) MarkSoloStarting(id string, now time.Time) (bool, error) {
 }
 
 func (s *Records) MarkSoloClosed(id string, now time.Time) error {
-	return s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
-		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""}).Error
+	result := s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
+		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""})
+	if result.Error == nil && result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return result.Error
 }
 
 func (s *Records) SaveSoloCloseError(id, message string) {

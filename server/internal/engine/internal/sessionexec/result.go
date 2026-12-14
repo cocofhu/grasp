@@ -65,7 +65,7 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 		// applyResult may just have enqueued a retry. Move the task once,
 		// leaving no stale copy after that retry is dispatched.
 		if receipt.NotDispatched {
-			passUndeliveredInstruction(r.SessionFlow.Turns)
+			passUndeliveredInstruction(r.SessionFlow.Turns, node)
 		}
 		return true, nil
 	})
