@@ -156,6 +156,37 @@ function transcriptImageSrc(image: ClarifyImage) {
 }
 
 const { scroller, followBottom, onScroll, scrollDown } = useChatTailScroll()
+const transcriptColumn = ref<HTMLElement | null>(null)
+let readingAnchor: { node: Element; offset: number } | undefined
+
+// Find the first message starting in the viewport without measuring the entire
+// history on every scroll. Inside a long reply use the block at the reading line.
+function rememberReadingPosition(el: HTMLElement) {
+  const rows = transcriptColumn.value?.children
+  if (!rows?.length) return
+  const view = el.getBoundingClientRect()
+  let start = 0
+  let end = rows.length
+  while (start < end) {
+    const mid = (start + end) >>> 1
+    if (rows[mid]!.getBoundingClientRect().top < view.top) start = mid + 1
+    else end = mid
+  }
+  let node = rows.item(start)
+  if (!node || node.getBoundingClientRect().top >= view.bottom) {
+    node = document.elementFromPoint(view.left + view.width / 2, view.top + 16)
+  }
+  if (node && el.contains(node)) return { node, offset: node.getBoundingClientRect().top - view.top }
+}
+
+function onTranscriptLoad(event: Event) {
+  if (followBottom.value) return scrollDown()
+  const el = scroller.value
+  if (!el || !readingAnchor || !(event.target instanceof HTMLImageElement)) return
+  const { node, offset } = readingAnchor
+  if (!el.contains(node) || !(event.target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) return
+  el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - offset
+}
 
 /** Loads an older history page and keeps what the viewer was reading in place. */
 async function showOlder() {
@@ -173,6 +204,7 @@ const OLDER_PAGE_THRESHOLD = 400
 function onTranscriptScroll() {
   onScroll()
   const el = scroller.value
+  readingAnchor = el && !followBottom.value ? rememberReadingPosition(el) : undefined
   if (!el || followBottom.value || !hasOlder.value || loadingOlder.value) return
   if (el.scrollTop <= OLDER_PAGE_THRESHOLD) void showOlder()
 }
@@ -247,6 +279,7 @@ watch(
     clearAttachments()
     attachmentController = new AbortController()
     closeChatImagePreview()
+    readingAnchor = undefined
     followBottom.value = true
     mention.clear()
     attach.clearAttachments()
@@ -623,14 +656,13 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         @navigate="onMessageNavigate"
         @load-earlier="showOlder"
       />
-      <!-- Inline images can grow after the text renders. scrollDown respects readers who scrolled up. -->
       <div
         ref="scroller"
         class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto"
         data-testid="solo-transcript"
         :aria-busy="historyState === 'loading'"
         @scroll.passive="onTranscriptScroll"
-        @load.capture="scrollDown()"
+        @load.capture="onTranscriptLoad"
       >
         <div
           v-if="historyState === 'loading' && !turns.length && !showStartup && status !== 'error'"
@@ -640,7 +672,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         >
           <Icon name="spinner" :size="16" />{{ t('pages.solo.chat.loadingHistory') }}
         </div>
-        <div class="chat-pane-column space-y-6">
+        <div ref="transcriptColumn" class="chat-pane-column space-y-6">
           <div v-if="historyState === 'error'" class="flex items-center justify-center gap-2 text-sm text-txt2" role="alert" data-testid="solo-history-error">
             <Icon name="alert" :size="16" class="text-err" />{{ t('pages.solo.chat.historyFailed') }}
             <AppButton size="sm" @click="chat.retryHistory()">{{ t('common.buttons.retry') }}</AppButton>

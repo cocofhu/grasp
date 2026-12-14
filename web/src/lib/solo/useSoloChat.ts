@@ -26,6 +26,7 @@ const STALL_CHECK_MS = 30_000
 const REPLAY_QUIET_MS = 120
 // Messages per history page; a turn is a user message and its reply.
 const HISTORY_PAGE = 20
+const HISTORY_TIMEOUT_MS = 30_000
 
 function parseFrame(data: unknown): any {
   if (typeof data !== 'string') return null
@@ -89,7 +90,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const link = ref<SoloLink>('idle')
   const loading = ref(false)
   const historyState = ref<'loading' | 'ready' | 'error'>('loading')
-  let latestPageRequest: Promise<void> | undefined
+  let latestPageRequest: { promise: Promise<void>; controller: AbortController } | undefined
   const loadError = ref('')
   const actionError = ref('')
 
@@ -297,13 +298,16 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     return send
   }
 
-  function forgetSend(send: LocalSend) {
+  function forgetSend(send: LocalSend, preserveServer = false) {
     const key = sendKey(send)
     const index = openSends.indexOf(send)
     if (index >= 0) openSends.splice(index, 1)
     missingQueuedIds.delete(key)
+    // A rejected POST may have matched an older same-text turn in the snapshot.
+    // Keep the actual server turn or queue item, removing only optimistic rows.
+    if (preserveServer && send.serverId && send.started) return
     turns.value = turns.value.filter((turn) => turn.id !== `u:${key}` && turn.id !== `live:${key}`)
-    queued.value = queued.value.filter((item) => item.id !== key && item.id !== send.localId)
+    queued.value = queued.value.filter((item) => item.id !== send.localId && (preserveServer || item.id !== key))
     if (activeId.value === key) {
       activeId.value = ''
       phase.value = ''
@@ -451,28 +455,39 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   function refetchMessages() {
     // Polling and reconnects must not keep superseding a slow first page.
-    if (latestPageRequest && historyState.value !== 'ready') return latestPageRequest
-    const request = readLatestPage().finally(() => {
-      if (latestPageRequest === request) latestPageRequest = undefined
+    if (latestPageRequest && historyState.value !== 'ready') return latestPageRequest.promise
+    latestPageRequest?.controller.abort()
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), HISTORY_TIMEOUT_MS)
+    const promise = readLatestPage(controller.signal).finally(() => {
+      clearTimeout(timer)
+      if (latestPageRequest?.controller === controller) latestPageRequest = undefined
     })
-    latestPageRequest = request
-    return request
+    latestPageRequest = { promise, controller }
+    return promise
   }
 
-  async function readLatestPage() {
+  async function readLatestPage(signal: AbortSignal) {
     const id = sessionId.value
     const epoch = chatEpoch
     const seq = ++refetchSeq
     const current = () => !disposed && epoch === chatEpoch && seq === refetchSeq && id === sessionId.value
     if (historyState.value !== 'ready') historyState.value = 'loading'
     try {
-      const page = await transport.listSoloMessagePage(id, HISTORY_PAGE)
+      // Release buffered socket frames even if a transport ignores cancellation.
+      const aborted = new Promise<never>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+      const page = await Promise.race([transport.listSoloMessagePage(id, HISTORY_PAGE, undefined, signal), aborted])
       if (current()) {
         const replaced = mergeLatestPage(page)
         applyMessages(loadedMessages, replaced)
       }
     } catch {
-      if (current() && historyState.value !== 'ready') historyState.value = 'error'
+      if (current() && historyState.value !== 'ready') {
+        historyState.value = 'error'
+        schedulePoll()
+      }
     }
   }
 
@@ -905,15 +920,19 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       const refreshed = refreshSession()
       // A reconnect may still be sharing the initial read. Otherwise start
       // a fresh read after subscribing to cover the disconnected interval.
-      const earlyPage = firstPage ?? (historyState.value === 'loading' ? latestPageRequest : undefined)
+      const earlyPage = firstPage ?? (historyState.value === 'loading' ? latestPageRequest?.promise : undefined)
       await (earlyPage ?? refetchMessages())
       if (ws !== sock) return
-      // A turn could have finished between the early HTTP read and subscription.
-      if (earlyPage && openingSession) void refreshed.then(row => {
-        if (ws === sock && row && (row.updatedAt !== openingSession.updatedAt || row.busy !== openingSession.busy)) {
-          void refetchMessages()
-        }
-      })
+      // A reconnect may already see updated metadata from the previous socket.
+      // Only a successful first handshake can verify that the early read is fresh.
+      if (earlyPage && historyState.value === 'ready') {
+        if (!initial) void refetchMessages()
+        else void refreshed.then(row => {
+          if (ws === sock && (!row || row.updatedAt !== openingSession?.updatedAt || row.busy !== openingSession?.busy)) {
+            void refetchMessages()
+          }
+        })
+      }
       const pending = held ?? []
       held = null
       for (const frame of pending) deliver(frame)
@@ -972,6 +991,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     loadedMessages = []
     hasOlder.value = false
     loadingOlder.value = false
+    latestPageRequest?.controller.abort()
     latestPageRequest = undefined
     historyState.value = 'loading'
     busy.value = false
@@ -1053,10 +1073,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       return !disposed && epoch === chatEpoch && id === sessionId.value
     } catch (e: any) {
       if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
-      // The socket can confirm acceptance before the HTTP connection fails.
-      if (send.serverId) return true
-      if (!openSends.includes(send)) return false
-      forgetSend(send)
+      // A socket match can cover a lost HTTP response, never an explicit refusal.
+      const rejected = (e?.status >= 400 && e.status < 500) || e?.code === 'solo_queue_full'
+      if (send.serverId && !rejected) return true
+      if (openSends.includes(send)) forgetSend(send, rejected)
+      else if (!rejected) return false
       patchSession({ waiting: queued.value.length, busy: queued.value.length > 0 || !!activeId.value })
       actionError.value = soloErrorText(e, t, te, locale.value)
       if (wakes && !wakeRequests) sandboxWaking.value = false
@@ -1288,6 +1309,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   onBeforeUnmount(() => {
     disposed = true
+    latestPageRequest?.controller.abort()
     if (pollTimer) clearTimeout(pollTimer)
     if (stallTimer) clearTimeout(stallTimer)
     closeWs()

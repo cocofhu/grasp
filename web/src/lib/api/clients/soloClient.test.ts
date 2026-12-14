@@ -7,10 +7,11 @@ describe('createSoloChatClient.listSoloMessagePage', () => {
   it('reads a page of the latest or older messages', async () => {
     const req = vi.fn().mockResolvedValue({ messages: [row], hasMore: true })
     const client = createSoloChatClient(req as never, (p) => p, (id) => `/solo/sessions/${encodeURIComponent(id)}`)
-    await expect(client.listSoloMessagePage('s/1', 40)).resolves.toEqual({ messages: [row], hasMore: true })
-    expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40')
+    const { signal } = new AbortController()
+    await expect(client.listSoloMessagePage('s/1', 40, undefined, signal)).resolves.toEqual({ messages: [row], hasMore: true })
+    expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40', { signal })
     await client.listSoloMessagePage('s/1', 40, 'm 1')
-    expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40&cursor=m%201')
+    expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40&cursor=m%201', { signal: undefined })
   })
 
   it('treats a whole-history answer as one page', async () => {

@@ -2065,6 +2065,42 @@ describe('ReactArtifactStage split drawer', () => {
     }
   })
 
+  it('keeps each summary with its revision when closing the drawer halfway through a refresh', async () => {
+    const entry = ensureConversationDrawer('run-split')!
+    const cards = (revision: number) => ['A', 'B'].map(id =>
+      art({ id, name: `${id}.json`, runId: 'run-split', nodeId: 'clarify', revision }))
+    let version = 1
+    let reads = 0
+    const content = vi.mocked(api.artifactContent)
+    await content.withImplementation(async (id, options) => {
+      if (version === 2 && ++reads === 2) {
+        return new Promise<never>((_, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new DOMException('Closed', 'AbortError')))
+        })
+      }
+      return art({ id, name: `${id}.json`, content: JSON.stringify({ title: `version-${id}${version}` }) })
+    }, async () => {
+      const wrapper = mountSplit('artifacts', { artifacts: cards(1) })
+      try {
+        await flushPromises()
+        expect(wrapper.text()).toContain('version-A1')
+        expect(wrapper.text()).toContain('version-B1')
+        version = 2
+        await wrapper.setProps({ artifacts: cards(2) })
+        await flushPromises()
+        expect(reads).toBe(2)
+        entry.mode = null
+        await flushPromises()
+        entry.mode = 'artifacts'
+        await flushPromises()
+        expect(wrapper.text()).toContain('version-A2')
+        expect(wrapper.text()).toContain('version-B2')
+      } finally {
+        wrapper.unmount()
+      }
+    })
+  })
+
   it('opens a registered Solo app and surfaces its explicit artifact pin in the artifact drawer', async () => {
     const runId = 'solo-preview'
     const entry = ensureConversationDrawer(runId)!

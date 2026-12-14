@@ -341,23 +341,46 @@ describe('useSoloChat', () => {
       app.unmount()
     })
 
-    it('catches up when the first page is still pending across a reconnect', async () => {
+    it('catches up if the handshake cannot verify the early history against session metadata', async () => {
+      mocks.getSoloSession.mockResolvedValueOnce(session({ busy: true })).mockRejectedValueOnce(new Error('offline'))
+      mocks.listSoloMessagePage.mockResolvedValueOnce({ messages: [msg(0)], hasMore: false })
+        .mockResolvedValueOnce({ messages: range(0, 1), hasMore: false })
+      const { chat, app } = mountChat()
+      await flushPromises()
+      const ws = FakeSocket.all[0]!
+      ws.open()
+      ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      await flushPromises()
+      expect(ids(chat)).toEqual(['m0', 'm1'])
+      expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(2)
+      app.unmount()
+    })
+
+    it.each([false, true])('catches up when the first page spans a reconnect (first socket opened: %s)', async firstOpened => {
       vi.useFakeTimers()
       let release!: (page: unknown) => void
-      mocks.getSoloSession.mockResolvedValueOnce(session({ busy: true }))
+      mocks.getSoloSession.mockResolvedValueOnce(session({ busy: true, updatedAt: 't1' }))
+        .mockResolvedValue(session({ busy: false, updatedAt: 't2' }))
       mocks.listSoloMessagePage.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
         .mockResolvedValueOnce({ messages: range(0, 1), hasMore: false })
       const { chat, app } = mountChat()
       try {
         await flushPromises()
+        if (firstOpened) {
+          FakeSocket.all[0]!.open()
+          await flushPromises()
+          expect(chat.session.value?.updatedAt).toBe('t2')
+        }
         FakeSocket.all[0]!.onclose?.()
         await vi.advanceTimersByTimeAsync(1500)
         FakeSocket.all[1]!.open()
+        FakeSocket.all[1]!.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
         await flushPromises()
         expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(1)
         release({ messages: [msg(0)], hasMore: false })
         await flushPromises()
         expect(ids(chat)).toEqual(['m0', 'm1'])
+        expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(2)
       } finally {
         app.unmount()
         vi.useRealTimers()
@@ -391,6 +414,33 @@ describe('useSoloChat', () => {
       }
     })
 
+    it('releases held frames and retries a hung first read, ignoring its late response', async () => {
+      vi.useFakeTimers()
+      let release!: (page: unknown) => void
+      mocks.listSoloMessagePage.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+        .mockResolvedValueOnce({ messages: range(0, 1), hasMore: false })
+      const { chat, app } = mountChat()
+      try {
+        await flushPromises()
+        const ws = FakeSocket.all[0]!
+        ws.open()
+        ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [{ id: 'waiting', text: 'next' }] })
+        await vi.advanceTimersByTimeAsync(30_000)
+        expect(chat.historyState.value).toBe('error')
+        expect(mocks.listSoloMessagePage.mock.calls[0]![3].aborted).toBe(true)
+        expect(chat.queued.value.map(item => item.id)).toEqual(['waiting'])
+        await vi.advanceTimersByTimeAsync(2500)
+        expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(2)
+        expect(chat.canSend.value).toBe(true)
+        release({ messages: range(4, 7), hasMore: false })
+        await flushPromises()
+        expect(ids(chat)).toEqual(['m0', 'm1'])
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
     it('allows retry on a stopped session, ignoring the previous session’s late failure', async () => {
       let reject!: (error: Error) => void
       mocks.listSoloMessagePage.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail }))
@@ -401,6 +451,7 @@ describe('useSoloChat', () => {
       mocks.getSoloSession.mockResolvedValue(session({ id: 's2', status: 'stopped' }))
       id.value = 's2'
       await flushPromises()
+      expect(mocks.listSoloMessagePage.mock.calls[0]![3].aborted).toBe(true)
       expect(chat.historyState.value).toBe('error')
       const retry = chat.retryHistory()
       expect(chat.historyState.value).toBe('loading')
@@ -415,7 +466,7 @@ describe('useSoloChat', () => {
 
     it('opens on the latest page and prepends older pages on request', async () => {
       const { chat, app } = await opened({ messages: range(4, 7), hasMore: true })
-      expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 20)
+      expect(mocks.listSoloMessagePage).toHaveBeenLastCalledWith('s1', 20, undefined, expect.any(AbortSignal))
       expect(ids(chat)).toEqual(['m4', 'm5', 'm6', 'm7'])
       expect(chat.hasOlder.value).toBe(true)
 
@@ -878,6 +929,28 @@ describe('useSoloChat', () => {
     await flushPromises()
     expect(chat.turns.value.some(row => row.text === 'do not execute')).toBe(false)
     expect(chat.queued.value).toEqual([])
+    app.unmount()
+  })
+
+  it.each([false, true])('reports an explicit rejection despite matching the initial snapshot (active match: %s)', async activeMatch => {
+    mocks.getSoloSession.mockResolvedValue(session({ busy: true, waiting: 16 }))
+    let reject!: (error: Error) => void
+    mocks.sendSoloTurn.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+    const { chat, app } = mountChat()
+    await flushPromises()
+    const pending = chat.send('continue')
+    const ws = FakeSocket.all[0]!
+    ws.open()
+    const activeItem = { id: 'current', text: activeMatch ? 'continue' : 'active', images: [] }
+    const items = Array.from({ length: 16 }, (_, i) => ({ id: `old-${i}`, text: i ? `waiting ${i}` : 'continue', images: [] }))
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem, items })
+    await flushPromises()
+    reject(Object.assign(new Error('queue full'), { status: 409, code: 'solo_queue_full' }))
+    expect(await pending).toBe(false)
+    expect(chat.actionError.value).toBe('Solo 会话排队已满，请稍候')
+    expect(chat.queued.value).toEqual(items)
+    expect(chat.turns.value.map(row => row.id)).toEqual(['u:current', 'live:current'])
+    expect(chat.session.value?.waiting).toBe(16)
     app.unmount()
   })
 
