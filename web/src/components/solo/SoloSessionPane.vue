@@ -297,6 +297,7 @@ watch(
     closeChatImagePreview()
     readingAnchor = undefined
     followBottom.value = true
+    failedDrafts.clear()
     mention.clear()
     attach.clearAttachments()
     picks.value = []
@@ -359,9 +360,25 @@ function clearComposer() {
   picks.value = []
 }
 
-watch(chat.sendRecovery, recovery => {
-  if (recovery?.confirmed && restored?.id === recovery.id && restored.revision === draftRevision) clearComposer()
-})
+// A failed send may belong to an older edit. Keep the original token positions,
+// attachments and preview picks until the user retrieves it or the server confirms it.
+type FailedDraft = { id: string; title: string; error: string; uncertain: boolean; restore?: () => void }
+const failedDrafts = shallowReactive(new Map<string, FailedDraft>())
+const composerOccupied = computed(() => !!input.value || canSubmit.value)
+
+function recoverDraft(id: string) {
+  const failure = failedDrafts.get(id)
+  if (!failure?.restore || composerOccupied.value) return
+  failure.restore()
+  failedDrafts.set(id, { ...failure, restore: undefined })
+  restored = { id, revision: draftRevision }
+  void nextTick(() => textareaComponent.value?.resize())
+}
+
+function confirmDraft(id: string) {
+  failedDrafts.delete(id)
+  if (restored?.id === id && restored.revision === draftRevision) clearComposer()
+}
 
 function addPick(payload: AppPreviewPickPayload) {
   appendPreviewPick(picks.value, payload, 8)
@@ -375,18 +392,27 @@ async function send() {
   const selected = picks.value
   if (!canSubmit.value || !canSend.value || selectionInvalid.value) return
   if (attach.blockSendIfOversized(images)) return
-  const restore = mention.snapshot()
+  const restoreText = mention.snapshot()
+  const restore = () => {
+    restoreText()
+    attach.attachments.value = images
+    picks.value = selected
+  }
+  for (const [id, failed] of failedDrafts) {
+    if (!failed.restore) failedDrafts.delete(id)
+  }
   clearComposer()
   followBottom.value = true
   const revision = draftRevision
-  const ok = await chat.send(text, images, refs, selected)
-  const recovery = chat.sendRecovery.value
-  if (!ok && revision === draftRevision && !recovery?.confirmed) {
-    restore()
-    attach.attachments.value = images
-    picks.value = selected
-    if (recovery) restored = { id: recovery.id, revision: draftRevision }
-  }
+  const ok = await chat.send(text, images, refs, selected, {
+    failed(id, error, uncertain) {
+      const title = text || images[0]?.name || refs[0]?.title || selected[0]?.label || t('pages.solo.chat.unsent')
+      failedDrafts.set(id, { id, title, error, uncertain, restore })
+      if (revision === draftRevision) recoverDraft(id)
+    },
+    confirmed: confirmDraft,
+  })
+  if (!ok && revision === draftRevision) restore()
   scrollDown(true)
 }
 
@@ -844,6 +870,31 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       <div v-if="historySyncFailed" class="flex shrink-0 items-center justify-center gap-2 py-2 text-sm text-txt2" role="alert" data-testid="solo-history-sync-error">
         <Icon name="alert" :size="16" class="text-err" />{{ t('pages.solo.chat.historySyncFailed') }}
         <AppButton size="sm" @click="chat.retryHistory()">{{ t('common.buttons.retry') }}</AppButton>
+      </div>
+
+      <div v-if="failedDrafts.size" class="chat-pane-composer max-h-32 shrink-0 overflow-y-auto pt-2">
+        <div class="chat-pane-column space-y-2">
+          <div v-for="failure in failedDrafts.values()" :key="failure.id" class="flex min-w-0 items-center gap-2" data-testid="solo-send-failure">
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[12px] text-txt2" :title="failure.title">{{ failure.title }}</p>
+              <p class="solo-error-text text-[12px] text-err" role="alert">
+                <span v-if="failure.uncertain">{{ t('pages.solo.chat.sendUnconfirmed') }} </span>
+                <span>{{ failure.error }}</span>
+              </p>
+            </div>
+            <AppButton
+              v-if="failure.restore"
+              size="sm"
+              variant="outline"
+              data-testid="solo-recover-draft"
+              :disabled="composerOccupied"
+              @click="recoverDraft(failure.id)"
+            >{{ t(composerOccupied ? 'pages.solo.chat.recoverWhenEmpty' : 'pages.solo.chat.recover') }}</AppButton>
+            <button type="button" class="shrink-0 p-2 text-txt3" :aria-label="t('common.buttons.close')" @click="failedDrafts.delete(failure.id)">
+              <Icon name="close" :size="14" />
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- queue -->
