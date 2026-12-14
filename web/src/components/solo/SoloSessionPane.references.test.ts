@@ -54,6 +54,7 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     loading: ref(false),
     loadError: ref(''),
     actionError: ref(''),
+    sendRecovery: ref(),
     status: ref('running'),
     sandboxPaused: ref(false),
     sandboxWaking: ref(false),

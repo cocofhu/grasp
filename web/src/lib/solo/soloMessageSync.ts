@@ -7,7 +7,8 @@ export type SoloQueueItem = { id: string; clientMessageId?: string; text: string
 export type LocalSend = {
   localId: string
   serverId?: string
-  accepted?: { userMsgId?: string }
+  echoed?: boolean
+  accepted?: { userMsgId?: string; sequence: number }
   possibleMatch?: boolean
   text: string
   images: ClarifyImage[]
@@ -50,12 +51,12 @@ function samePayload(send: LocalSend, item: SoloQueueItem): boolean {
 
 // Text can be repeated by another viewer. Only servers without correlation
 // IDs need the content fallback, and a passive read cannot confirm a lost POST.
-export function matchSend(sends: LocalSend[], item: SoloQueueItem, source: 'history' | 'snapshot' | 'live', fresh: boolean) {
+export function matchSend(sends: LocalSend[], item: SoloQueueItem, source: 'history' | 'snapshot' | 'live', allowContentMatch: boolean) {
   const bound = sends.find(s => s.serverId === item.id || s.localId === item.id)
   if (bound) return bound
   if (item.clientMessageId) return sends.find(s => !s.serverId && s.localId === item.clientMessageId)
   const accepted = sends.find(s => !s.serverId && s.accepted?.userMsgId === item.id)
-  if (accepted || !fresh) return accepted
+  if (accepted || !allowContentMatch) return accepted
   const legacy = sends.find(s => !s.serverId && !s.accepted?.userMsgId && samePayload(s, item))
   if (legacy && !legacy.accepted && source !== 'live') {
     legacy.possibleMatch = true
@@ -81,6 +82,7 @@ export function bindTurnIdentity(turns: SoloTurn[], activeId: string, send: Loca
   if (!serverId) return { turns, activeId }
   const user = turns.find(row => row.id === `u:${serverId}`)
   const local = turns.find(row => row.id === `u:${localId}`)
+  if (!local && activeId !== localId) return { turns, activeId }
   const live = turns.find(row => row.id === `live:${serverId}`)
   const next: SoloTurn[] = []
   for (const row of turns) {
@@ -94,20 +96,29 @@ export function bindTurnIdentity(turns: SoloTurn[], activeId: string, send: Loca
   return { turns: next, activeId: activeId === localId ? serverId : activeId }
 }
 
-export function mergeQueue(current: SoloQueueItem[], items: SoloQueueItem[], sends: LocalSend[], active: string, busy: boolean) {
+type QueueSnapshot = {
+  items: SoloQueueItem[]
+  active: string
+  busy: boolean
+  // Only receipts already returned when the queue was observed can be missing.
+  through: number
+}
+
+export function mergeQueue(current: SoloQueueItem[], sends: LocalSend[], { items, active, busy, through }: QueueSnapshot) {
   const present = new Set(items.map(item => item.id))
   const pending = new Set<string>()
   const missing = new Set<string>()
   for (const send of sends) {
     if (!send.serverId) pending.add(send.localId)
-    else if (!send.started && !present.has(send.serverId) && active !== send.serverId && (!busy || active)) {
-      missing.add(send.serverId)
-    }
+    if (send.started || (busy && !active)) continue
+    const receipt = send.accepted
+    const id = send.serverId ?? (receipt && receipt.sequence <= through ? receipt.userMsgId : undefined)
+    if (id && !present.has(id) && active !== id) missing.add(id)
   }
   return { items: [...items, ...current.filter(item => item.local && pending.has(item.id))], missing }
 }
 
-export function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefined): boolean {
+function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefined): boolean {
   if (!saved || saved.role !== 'agent') return false
   if (!live) return true
   if (!saved.text.trim().startsWith(live.text.trim())) return false
@@ -139,7 +150,7 @@ function mergeReply(live: SoloTurn, saved: SoloTurn): SoloTurn {
 
 // Use saved order first, then the order of active and optimistic turns.
 // Replace a saved reply only with its own retained live stream.
-export function mergeTranscript(saved: SoloTurn[], visible: SoloTurn[], retained: Set<string>): SoloTurn[] {
+function mergeTranscript(saved: SoloTurn[], visible: SoloTurn[], retained: Set<string>): SoloTurn[] {
   const existing = new Map(visible.map(row => [row.id, row]))
   const merged: SoloTurn[] = []
   const remaining = new Set(retained)

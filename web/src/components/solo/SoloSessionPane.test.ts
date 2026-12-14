@@ -38,6 +38,7 @@ const box = vi.hoisted(() => ({
   setCurrentModel: undefined as undefined | ReturnType<typeof vi.fn>,
   stop: vi.fn(async () => true),
   send: vi.fn(async () => true),
+  sendRecovery: undefined as undefined | import('vue').Ref<{ id: string; confirmed: boolean } | undefined>,
   resumeSoloSession: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
@@ -97,6 +98,7 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     load: box.load,
     stop: box.stop,
     send: (...args: unknown[]) => box.send(...args),
+    sendRecovery: box.sendRecovery,
     setCurrentModel: (...args: unknown[]) => box.setCurrentModel?.(...args),
     removeQueued: vi.fn(),
     hasOlder: box.hasOlder,
@@ -126,6 +128,7 @@ const phaseState = (box.phase = ref(''))
 const linkState = (box.link = ref('open'))
 const historyState = (box.historyState = ref('ready'))
 const historySyncFailed = (box.historySyncFailed = ref(false))
+const sendRecovery = (box.sendRecovery = ref<{ id: string; confirmed: boolean }>())
 const currentModelId = (box.currentModelId = ref(''))
 const currentReasoningEffort = (box.currentReasoningEffort = ref(''))
 const modelChangePending = (box.modelChangePending = ref(false))
@@ -287,7 +290,7 @@ describe('SoloSessionPane', () => {
     }
   })
 
-  it('offers slash commands and lets the user add a task before sending a skill', async () => {
+  async function prepareComposerModel() {
     resetCliCatalog()
     const { api } = await import('@/lib/api/api')
     vi.mocked(api.listAgents).mockResolvedValueOnce([
@@ -298,6 +301,43 @@ describe('SoloSessionPane', () => {
     })
     vi.mocked(api.cliModels).mockResolvedValueOnce({ models: [{ id: 'primary', name: 'Primary', vendor: 'cursor' }] } as never)
     currentModelId.value = 'primary'
+  }
+
+  it.each(['before', 'after', 'attachment', 'unchanged', 'session'])('protects the draft across a network error and late confirmation (%s)', async change => {
+    await prepareComposerModel()
+    let fail!: () => void
+    box.send.mockImplementationOnce(() => new Promise<boolean>(resolve => { fail = () => resolve(false) }))
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="solo-input"]')
+      const draft = wrapper.getComponent({ name: 'ChatComposer' }).props('draft') as import('@/lib/chat/useChatComposerDraft').ChatComposerDraft
+      await input.setValue('A')
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(input.element.value).toBe('')
+      const image = { mimeType: 'image/png', data: 'new-image', name: 'B.png' }
+      if (change === 'before') await input.setValue('B')
+      if (change === 'attachment') draft.attach.attachments.value = [image]
+      if (change === 'session') await wrapper.setProps({ sessionId: 's2' })
+      sendRecovery.value = { id: 'A', confirmed: false }
+      fail()
+      await flushPromises()
+      if (change === 'after' || change === 'unchanged') expect(input.element.value).toBe('A')
+      if (change === 'after') await input.setValue('B')
+      sendRecovery.value = { id: 'A', confirmed: true }
+      await flushPromises()
+      expect(input.element.value).toBe(['before', 'after'].includes(change) ? 'B' : '')
+      expect(draft.attach.attachments.value).toEqual(change === 'attachment' ? [image] : [])
+    } finally {
+      wrapper.unmount()
+      sendRecovery.value = undefined
+      currentModelId.value = ''
+      resetCliCatalog()
+    }
+  })
+
+  it('offers slash commands and lets the user add a task before sending a skill', async () => {
+    await prepareComposerModel()
     sessionState.value = { ...sessionState.value, skills: ['review'] }
     box.send.mockClear()
     const wrapper = mountPane(pages)

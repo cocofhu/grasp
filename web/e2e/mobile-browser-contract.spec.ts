@@ -235,6 +235,126 @@ test.describe('mobile browser contract', () => {
     })
   }
 
+  test('Solo sync preserves the next draft when the previous send is confirmed after a network error', async ({ page }) => {
+    await installSoloComposer(page)
+    const session = { id: 'draft', title: 'Draft', agentName: 'Demo', status: 'running', busy: true }
+    const next = { ...session, id: 'next', title: 'Next session', busy: false }
+    let release!: () => void
+    const response = new Promise<void>(resolve => { release = resolve })
+    let posts = 0
+    const message = { id: 'accepted', role: 'user', content: 'A' }
+    let reconnected = false
+    await routeApi(page, '**/api/solo/sessions**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session, next], maxSandboxes: 8 } })
+      if (path.endsWith('/messages')) {
+        if (path.includes('/next/')) return route.fulfill({ json: [{ id: 'other', role: 'user', content: 'next question' }] })
+        return route.fulfill({ json: reconnected ? [message, { id: 'reply:accepted', role: 'assistant', content: 'saved on reconnect' }] : [] })
+      }
+      if (path.endsWith('/turns')) {
+        posts++
+        await response
+        return route.abort('failed')
+      }
+      return route.fulfill({ json: path.endsWith('/next') ? next : session })
+    })
+    let confirm!: (clientMessageId: string) => void
+    let disconnect!: () => Promise<void>
+    await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+      const snapshot = { type: 'session', event: 'queue_state', echoesClientMessageId: true }
+      if (ws.url().includes('/next/') || reconnected) {
+        ws.send(JSON.stringify({ ...snapshot, busy: false, items: [] }))
+        return
+      }
+      confirm = clientMessageId => ws.send(JSON.stringify({
+        ...snapshot, busy: true, items: [{ id: message.id, text: message.content, clientMessageId }],
+      }))
+      disconnect = async () => {
+        reconnected = true
+        session.busy = false
+        await ws.close()
+      }
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/workspace-config.html?view=/solo/draft&lang=zh-CN')
+    const input = page.getByTestId('solo-input')
+    const error = page.locator('.solo-error-text[role="alert"]')
+    await input.fill('A')
+    const post = page.waitForRequest('**/api/solo/sessions/*/turns')
+    await page.getByTestId('solo-send').tap()
+    const { clientMessageId } = (await post).postDataJSON()
+    await input.fill('new draft B')
+    release()
+    await expect(error).toBeVisible()
+    await expect(input).toHaveValue('new draft B')
+    confirm(clientMessageId)
+    await expect(page.getByTestId('clarify-queue-edit')).toBeVisible()
+    await expect(error).toHaveCount(0)
+    await expect(input).toHaveValue('new draft B')
+    await disconnect()
+    const transcript = page.getByTestId('solo-transcript')
+    await expect(transcript.getByText('saved on reconnect')).toBeVisible()
+    await expect(page.getByTestId('solo-queue')).toHaveCount(0)
+    await expect(input).toHaveValue('new draft B')
+    await page.getByTestId('conversation-mobile-nav').tap()
+    await page.getByTestId('mobile-nav-drawer').getByText('Next session', { exact: true }).tap()
+    await expect(transcript.getByText('next question')).toBeVisible()
+    await expect(transcript.getByText('saved on reconnect')).toHaveCount(0)
+    await expect(input).toHaveValue('')
+    expect(posts).toBe(1)
+  })
+
+  test('Solo sync rechecks a queued receipt withdrawn in a second tab before subscription', async ({ page, context }) => {
+    const other = await context.newPage()
+    const session = { id: 'withdraw', title: 'Queue', agentName: 'Demo', status: 'running', busy: true }
+    const item = { id: 'queued', text: 'cancel this', clientMessageId: '' }
+    let removed = false
+    let snapshot!: () => void
+    for (const tab of [page, other]) {
+      await installSoloComposer(tab)
+      await tab.setViewportSize({ width: 390, height: 844 })
+      await routeApi(tab, '**/api/solo/sessions**', async route => {
+        const path = new URL(route.request().url()).pathname
+        if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+        if (path.endsWith('/messages')) return route.fulfill({ json: [] })
+        if (path.endsWith('/turns')) {
+          item.clientMessageId = route.request().postDataJSON().clientMessageId
+          return route.fulfill({ json: { waiting: 1, userMsgId: item.id } })
+        }
+        if (path.endsWith('/queue/queued') && route.request().method() === 'DELETE') {
+          removed = true
+          session.busy = false
+          return route.fulfill({ json: { ok: true } })
+        }
+        return route.fulfill({ json: session })
+      })
+      await tab.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+        const publish = () => ws.send(JSON.stringify({
+          type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: session.busy, items: removed ? [] : [item],
+        }))
+        if (tab === page) snapshot = publish
+        else publish()
+      })
+    }
+    const open = await holdSoloHandshake(page)
+    const url = '/workspace-config.html?view=/solo/withdraw&lang=zh-CN'
+    await page.goto(url)
+    await page.getByTestId('solo-input').fill(item.text)
+    const accepted = page.waitForResponse('**/api/solo/sessions/*/turns')
+    await page.getByTestId('solo-send').tap()
+    await accepted
+    await expect(page.getByTestId('solo-queue')).toContainText(item.text)
+    await other.goto(url)
+    await other.getByTestId('clarify-queue-cancel').tap()
+    await expect.poll(() => removed).toBe(true)
+    await open()
+    snapshot()
+    await expect(page.getByTestId('solo-queue')).toHaveCount(0)
+    await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
+    await expect(page.getByTestId('solo-transcript').getByText(item.text)).toHaveCount(0)
+    await other.close()
+  })
+
   async function checkEarlySend(page: Page, result: 409 | 503 | 'offline' | 'queued' | 'history' | 'fresh') {
     const waiting = result === 409 ? 16 : 1
     const session = { id: 'early-send', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting }

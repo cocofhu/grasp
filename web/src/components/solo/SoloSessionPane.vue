@@ -344,6 +344,25 @@ function asideReferences(turn: { text?: string; references?: MessageReference[] 
 const picks = ref<ReactAnnotation[]>([])
 const canSubmit = computed(() => !!input.value.trim() || !!attach.attachments.value.length || !!mention.refs.value.length || !!picks.value.length)
 
+// An empty composer can also be the result of an edit or of a second send.
+// Only the revision cleared by this attempt belongs to its failure handler.
+let draftRevision = 0
+let restored: { id: string; revision: number } | undefined
+watch([() => props.sessionId, input, mention.refs, () => attach.attachments.value.slice(), () => picks.value.slice()], () => {
+  draftRevision++
+  restored = undefined
+}, { flush: 'sync' })
+
+function clearComposer() {
+  mention.clear()
+  attach.clearAttachments()
+  picks.value = []
+}
+
+watch(chat.sendRecovery, recovery => {
+  if (recovery?.confirmed && restored?.id === recovery.id && restored.revision === draftRevision) clearComposer()
+})
+
 function addPick(payload: AppPreviewPickPayload) {
   appendPreviewPick(picks.value, payload, 8)
 }
@@ -357,15 +376,16 @@ async function send() {
   if (!canSubmit.value || !canSend.value || selectionInvalid.value) return
   if (attach.blockSendIfOversized(images)) return
   const restore = mention.snapshot()
-  mention.clear()
-  attach.clearAttachments()
+  clearComposer()
   followBottom.value = true
-  picks.value = []
+  const revision = draftRevision
   const ok = await chat.send(text, images, refs, selected)
-  if (!ok) {
+  const recovery = chat.sendRecovery.value
+  if (!ok && revision === draftRevision && !recovery?.confirmed) {
     restore()
     attach.attachments.value = images
-    picks.value = [...selected, ...picks.value].slice(0, 8)
+    picks.value = selected
+    if (recovery) restored = { id: recovery.id, revision: draftRevision }
   }
   scrollDown(true)
 }

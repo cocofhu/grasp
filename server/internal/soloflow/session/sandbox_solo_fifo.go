@@ -256,6 +256,9 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsessi
 				qs["steerable"] = s.sbx.SupportsSteer(row.SandboxID)
 			}
 		}
+		// A client that supplied a correlation ID can distinguish its
+		// turns from untagged inputs from shared previews or older clients.
+		qs["echoesClientMessageId"] = true
 	})
 	return ch, unsub, nil
 }

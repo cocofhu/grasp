@@ -24,7 +24,7 @@ describe('Solo message sync', () => {
     const second = { ...item('second'), clientMessageId: 'two' }
     expect(matchSend(sends, second, 'snapshot', true)).toBe(sends[1])
     sends[1]!.serverId = second.id
-    const merged = mergeQueue(sends.map(s => ({ ...item(s.localId), local: true })), [second], sends, '', true)
+    const merged = mergeQueue(sends.map(s => ({ ...item(s.localId), local: true })), sends, { items: [second], active: '', busy: true, through: 0 })
     expect(merged.items.map(q => q.id)).toEqual(['second', 'one'])
     expect(matchSend(sends, { ...item('first'), clientMessageId: 'one' }, 'live', true)).toBe(sends[0])
   })
