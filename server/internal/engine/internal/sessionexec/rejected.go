@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
@@ -24,7 +25,27 @@ func invalidInput(err error) bool {
 }
 
 func clearInput(turn *models.RunSessionTurn) {
-	turn.Input, turn.Annotations, turn.Instruction, turn.InstructionImages = nil, nil, "", nil
+	turn.Input, turn.Annotations, turn.Confirmation = nil, nil, ""
+	turn.Instruction, turn.InstructionImages = "", nil
+}
+
+// Older outboxes stored the confirmation in Instruction, even when a
+// preceding message still held the only copy of the task.
+func splitLegacyConfirmation(turn *models.RunSessionTurn, node *models.Node) {
+	if turn.Kind != models.RunSessionTurnConfirm || turn.Confirmation != "" {
+		return
+	}
+	suffix := prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
+	if turn.Instruction == suffix {
+		turn.Instruction, turn.Confirmation = "", suffix
+	} else if task, ok := strings.CutSuffix(turn.Instruction, "\n\n"+suffix); ok {
+		turn.Instruction, turn.Confirmation = task, suffix
+	}
+}
+
+func retainTask(turn *models.RunSessionTurn, node *models.Node) {
+	splitLegacyConfirmation(turn, node)
+	turn.Input, turn.Annotations, turn.Confirmation = nil, nil, ""
 }
 
 // rejectInput also handles commands saved before validation, or a skill
@@ -39,17 +60,15 @@ func (e Engine) rejectInput(ctx context.Context, run models.Run, visit models.St
 		turn.Settled = true
 		turn.Failure = prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowInvalidInput, nil)
 		v.Error = turn.Failure
-		clearInput(turn)
 		if turn.Kind == models.RunSessionTurnAutomatic {
+			clearInput(turn)
 			advance(r, v, node, "", v.Error, false)
 		} else {
 			if turn.Kind == models.RunSessionTurnOpening {
 				r.FirstMessage = nil
 			}
-			if queued.Kind != models.RunSessionTurnConfirm {
-				turn.Instruction, turn.InstructionImages = queued.Instruction, queued.InstructionImages
-				passUndeliveredInstruction(flow.Turns, node)
-			}
+			retainTask(turn, node)
+			passUndeliveredInstruction(flow.Turns, node)
 		}
 		return true, nil
 	})
@@ -72,9 +91,11 @@ func passUndeliveredInstruction(turns []models.RunSessionTurn, node *models.Node
 		if source == nil || turn.Settled || turn.TurnID != "" {
 			continue
 		}
-		turn.Instruction, turn.InstructionImages = source.Instruction, source.InstructionImages
-		if turn.Kind == models.RunSessionTurnConfirm {
-			turn.Instruction = confirmInstruction(node, turn.Instruction)
+		// A queued confirmation may hold only the permission to finish,
+		// while an automatic retry already carries the original request.
+		splitLegacyConfirmation(turn, node)
+		if !hasInstruction(*turn) {
+			turn.Instruction, turn.InstructionImages = source.Instruction, source.InstructionImages
 		}
 		clearInput(source)
 		return

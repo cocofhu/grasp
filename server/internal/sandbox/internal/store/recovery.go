@@ -92,7 +92,20 @@ func (s *Records) RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error
 
 func (s *Records) MarkCleanupPending(id uint) (bool, error) {
 	result := s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("cleanup_pending", true)
-	return result.RowsAffected != 0, result.Error
+	if result.Error != nil || result.RowsAffected != 0 {
+		return result.RowsAffected != 0, result.Error
+	}
+	// MySQL can report zero changed rows on a retry. Only a missing
+	// resident is already gone. A pending resident still needs removal.
+	var row models.Sandbox
+	check := s.connection().Select("cleanup_pending").Find(&row, id)
+	if check.Error != nil || check.RowsAffected == 0 {
+		return false, check.Error
+	}
+	if !row.CleanupPending {
+		return false, errors.New("sandbox cleanup was not recorded")
+	}
+	return true, nil
 }
 
 func (s *Records) ReconcileRecovery(id uint, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error {

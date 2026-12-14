@@ -93,8 +93,8 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 	if err != nil {
 		return nil, err
 	}
-	soloflow.CloseSession(ctx, soloLifecycleTarget(row), soloflow.CloseSteps{
-		MarkClosed: func(now time.Time) { s.MarkSoloClosed(id, now) },
+	err = soloflow.CloseSession(ctx, soloLifecycleTarget(row), soloflow.CloseSteps{
+		MarkClosed: func(now time.Time) error { return s.MarkSoloClosed(id, now) },
 		CancelQueue: func() {
 			if c := s.lookup(id); c != nil {
 				c.sess.Cancel(true)
@@ -102,12 +102,21 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 		},
 		ClearDeferred: func() { s.clearDeferredQueue(id) },
 		Destroy:       s.destroySandbox,
+		CleanupAccepted: func(sandboxID uint) bool {
+			resident, err := s.residentRecords.Get(sandboxID)
+			// A busy resident can still occupy the last slot after the intent
+			// was saved. Keep workflow cleanup active until compute is free.
+			return err == nil && resident.CleanupPending && (row.RunID == nil || resident.Status == models.SandboxStatusStopped)
+		},
 		RecordFailure: func(err error) {
 			s.SaveSoloCloseError(id, prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": err})))
 		},
 		AppendNotice: func(key prompts.Key) { s.AppendSystem(id, key, nil) },
 		Publish:      func() { s.publishStatus(id) },
 	})
+	if err != nil {
+		return nil, err
+	}
 	return s.Get(ctx, id, user)
 }
 
