@@ -7,7 +7,7 @@ import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/lib/shared/
 import { createWsReconnectController } from '@/lib/run/wsReconnect'
 import { createReviewStateCursor } from '@/lib/chat/sessionQueue'
 import {
-  bindTurnIdentity, historyCoversLive, matchSend, mergeQueue, reconcileTranscript, sendKey, subscriptionHistory,
+  bindTurnIdentity, completedStream, matchSend, mergeQueue, reconcileTranscript, sendKey, subscriptionHistory,
   type LocalSend, type SoloQueueItem,
 } from './soloMessageSync'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
@@ -135,6 +135,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   let reportedSend = ''
   let receiptTimer: ReturnType<typeof setTimeout> | undefined
   let receiptCheck: AbortController | undefined
+  let disconnectedCheck: AbortController | undefined
   let echoesClientMessageId = false
   let receiptSequence = 0
   let queueRevision = 0
@@ -357,6 +358,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }, RECEIPT_CHECK_MS)
   }
 
+  // The Go session view reads busy and waiting from one queue snapshot.
+  async function isSessionIdle(id: string, controller: AbortController) {
+    const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
+    return !controller.signal.aborted && (transport.soloChatProtocols || row.id === id) &&
+      row.busy === false && row.waiting === 0
+  }
+
   async function checkReceipts() {
     const pending = new Set<string>()
     for (const send of openSends) {
@@ -370,11 +378,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     receiptCheck?.abort()
     receiptCheck = controller
     try {
-      // The Go session view reads busy and waiting from one queue snapshot.
       // Only a fresh empty queue proves absence without knowing every item ID.
-      const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
-      if (controller.signal.aborted || queue !== missingQueuedIds || row.busy !== false || row.waiting !== 0) return
-      if (!transport.soloChatProtocols && row.id !== id) return
+      if (!await isSessionIdle(id, controller) || controller.signal.aborted || queue !== missingQueuedIds) return
       // A new set ties the absence check to a history read begun after this
       // snapshot. Never include a receipt that arrived while it was in flight.
       missingQueuedIds = new Set([...queue, ...pending])
@@ -391,6 +396,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     receiptTimer = undefined
     receiptCheck?.abort()
     receiptCheck = undefined
+    disconnectedCheck?.abort()
+    disconnectedCheck = undefined
     for (const send of uncertainSends.values()) clearTimeout(send.timeout)
     uncertainSends.clear()
     reportedSend = ''
@@ -465,10 +472,35 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
     historyState.value = 'ready'
     schedulePoll()
+    if (link.value === 'reconnecting') void checkDisconnectedTurn()
+  }
+
+  async function checkDisconnectedTurn() {
+    const turn = activeId.value
+    const complete = () => link.value === 'reconnecting' && activeId.value === turn && !queued.value.length &&
+      completedStream(persistedHistory, activeTurn.value)
+    if (disconnectedCheck || !turn || !complete()) return
+    const controller = new AbortController()
+    disconnectedCheck = controller
+    try {
+      // A later socket, send or history read can supersede this check.
+      if (!await isSessionIdle(sessionId.value, controller) || controller.signal.aborted || !complete()) return
+      endActive()
+      busy.value = false
+      patchSession({ busy: false, waiting: 0 })
+      renderHistory()
+    } catch {
+      // Keep the live output until a later history read or socket confirms it.
+    } finally {
+      if (disconnectedCheck === controller) disconnectedCheck = undefined
+    }
   }
 
   function renderHistory() {
-    const result = reconcileTranscript(persistedHistory, turns.value, openSends, activeId.value, confirmedActiveId.value)
+    // An interrupted stream still needs an idle check, even if its only
+    // output so far is an attachment.
+    const streaming = link.value === 'reconnecting' && busy.value ? activeId.value : confirmedActiveId.value
+    const result = reconcileTranscript(persistedHistory, turns.value, openSends, activeId.value, streaming)
     if (result.settled) endActive()
     openSends.splice(0, openSends.length, ...result.pending)
     turns.value = result.turns
@@ -486,31 +518,6 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     return promise
   }
 
-  // A live socket can still be replaying. Only replace its interrupted
-  // stream when a terminal reply covers the output and the queue is idle.
-  async function settleDisconnectedReply(controller: AbortController, current: () => boolean) {
-    const turn = activeId.value
-    const interrupted = () => link.value === 'reconnecting' && activeId.value === turn && !queued.value.length
-    if (!turn || !interrupted()) return
-    const reply = loadedMessages.find(row => row.role === 'assistant' &&
-      (row.turnId ? row.turnId === turn : row.id === `reply:${turn}`))
-    if (!reply || !['ok', 'failed', 'stopped'].includes(reply.status ?? '')) return
-    const saved = persistedHistory.find(row => row.id === `a:${reply.id}`)
-    if (!historyCoversLive(saved, activeTurn.value ?? undefined)) return
-    const id = sessionId.value
-    try {
-      const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
-      if (!current() || controller.signal.aborted || !interrupted() || row.busy !== false || row.waiting !== 0) return
-      if (!transport.soloChatProtocols && row.id !== id) return
-      endActive()
-      busy.value = false
-      renderHistory()
-      patchSession({ busy: false, waiting: 0 })
-    } catch {
-      // Keep the live output until the next poll or socket snapshot.
-    }
-  }
-
   async function readLatestPage(controller: AbortController) {
     const id = sessionId.value
     const epoch = chatEpoch
@@ -524,7 +531,6 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         historySyncFailures.value = 0
         const replaced = mergeLatestPage(page)
         applyMessages(loadedMessages, replaced, checkMissing)
-        await settleDisconnectedReply(controller, current)
       }
     } catch {
       if (current()) {
@@ -970,6 +976,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
     sock.onopen = async () => {
       if (ws !== sock) return
+      disconnectedCheck?.abort()
+      disconnectedCheck = undefined
       subscribedThrough = receiptSequence
       reconnect.markOpened()
       link.value = 'open'
