@@ -155,6 +155,42 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
+  it.each(['queue', 'http'])('folds a file saved before the first %s confirmation into one streaming reply', async first => {
+    const { chat, app, ws } = await openChat()
+    let accept!: () => void
+    mocks.sendSoloTurn.mockReturnValueOnce(new Promise(resolve => {
+      accept = () => resolve({ waiting: 0, userMsgId: 'report' })
+    }))
+    const sending = chat.send('make a report')
+    const item = { id: 'report', clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId, text: 'make a report', images: [] }
+    const file = { artifactId: 'pdf', revision: 1, name: 'one.pdf', kind: 'pdf', sizeBytes: 100 }
+    const questions = [{ id: 'q1', question: 'Ready?' }]
+    const forms = [{ id: 'form1', title: 'Confirm' }]
+    mocks.listSoloMessages.mockResolvedValue([
+      { id: item.id, role: 'user', content: item.text },
+      { id: 'reply:report', turnId: item.id, role: 'assistant', content: '', files: [file], questions, forms },
+    ])
+    await chat.retryHistory()
+    if (first === 'http') {
+      accept()
+      await sending
+    }
+    ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: true, activeItem: item, items: [] })
+    ws.emit({ type: 'session', event: 'turn_begin', item })
+    ws.emit({ type: 'session', event: 'artifact', userMsgId: item.id, file })
+    ws.emit(acp('first'))
+    expect(chat.turns.value.map(row => row.id)).toEqual(['u:report', 'live:report'])
+    if (first === 'queue') accept()
+    expect(await sending).toBe(true)
+    ws.emit(acp(' second'))
+    const next = { ...file, revision: 2 }
+    ws.emit({ type: 'session', event: 'artifact', userMsgId: item.id, file: next })
+    expect(chat.turns.value).toHaveLength(2)
+    expect(chat.turns.value[1]).toMatchObject({ text: 'first second', streaming: true, files: [file, next], questions, forms })
+    expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+    app.unmount()
+  })
+
   it.each(['turn_done', 'error'] as const)('rejects an older busy queue snapshot after %s', async (event) => {
     const { chat, app } = mountChat()
     await flushPromises()
@@ -2106,6 +2142,102 @@ describe('useSoloChat', () => {
     again.emit({ ...acp('!'), seq: 3 })
     expect(chat.turns.value.find((t) => t.id === 'live:q1')!.text).toBe('Hello!')
     vi.useRealTimers()
+    app.unmount()
+  })
+
+  it.each(['ok', 'failed', 'stopped'])('finishes a disconnected stream before reconnect when history is %s and the server is idle', async status => {
+    const { chat, app, ws } = await openChat()
+    ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'q1', text: 'ask' } })
+    ws.emit(acp('initial fragment'))
+    mocks.listSoloMessages.mockResolvedValue([
+      { id: 'q1', role: 'user', content: 'ask' },
+      { id: 'reply:q1', turnId: 'q1', role: 'assistant', content: 'initial fragment and full answer', status },
+    ])
+    await chat.retryHistory()
+    expect(chat.turns.value[1]).toMatchObject({ text: 'initial fragment', streaming: true })
+    mocks.getSoloSession.mockClear()
+    ws.onclose?.()
+    await flushPromises()
+    expect(chat.turns.value[1]).toMatchObject({ text: 'initial fragment and full answer', streaming: false })
+    expect(chat.busy.value).toBe(false)
+    expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+    await chat.retryHistory()
+    expect(mocks.getSoloSession).toHaveBeenCalledOnce()
+    app.unmount()
+  })
+
+  it.each(['short', 'delivery', 'other', 'busy', 'unavailable'])('keeps disconnected output if completion is not proven (%s)', async reason => {
+    const { chat, app, ws } = await openChat()
+    ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'q1', text: 'ask' } })
+    ws.emit(acp('live text'))
+    const reply = { id: 'reply:q1', turnId: 'q1', role: 'assistant', content: 'live text plus more', status: 'ok' }
+    if (reason === 'short') reply.content = 'live'
+    if (reason === 'delivery') reply.status = ''
+    if (reason === 'other') reply.turnId = 'other'
+    if (reason === 'busy') mocks.getSoloSession.mockResolvedValue(session({ busy: true }))
+    if (reason === 'unavailable') mocks.getSoloSession.mockRejectedValue(new Error('offline'))
+    mocks.listSoloMessages.mockResolvedValue([{ id: 'q1', role: 'user', content: 'ask' }, reply])
+    ws.onclose?.()
+    await flushPromises()
+    expect(chat.turns.value[1]).toMatchObject({ text: 'live text', streaming: true })
+    expect(chat.busy.value).toBe(true)
+    app.unmount()
+  })
+
+  it.each(['send', 'reconnect'])('ignores a delayed idle check after a new %s', async change => {
+    vi.useFakeTimers()
+    const { chat, app, ws } = await openChat()
+    try {
+      const item = { id: 'q1', text: 'ask' }
+      ws.emit({ type: 'session', event: 'turn_begin', item })
+      ws.emit(acp('first'))
+      mocks.listSoloMessages.mockResolvedValue([
+        { id: item.id, role: 'user', content: item.text },
+        { id: 'reply:q1', turnId: item.id, role: 'assistant', content: 'first complete', status: 'ok' },
+      ])
+      let resolve!: (row: ReturnType<typeof session>) => void
+      mocks.getSoloSession.mockReturnValueOnce(new Promise(done => { resolve = done }))
+      ws.onclose?.()
+      await flushPromises()
+      if (change === 'send') {
+        await chat.send('next task')
+        expect(chat.queued.value).toHaveLength(1)
+      } else {
+        await vi.advanceTimersByTimeAsync(1500)
+        const next = FakeSocket.all.at(-1)!
+        next.open()
+        await flushPromises()
+        next.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: item, items: [] })
+        next.emit(acp(' more'))
+      }
+      resolve(session())
+      await flushPromises()
+      expect(chat.turns.value[1]).toMatchObject({ text: change === 'send' ? 'first' : 'first more', streaming: true })
+      expect(chat.busy.value).toBe(true)
+      expect(chat.session.value?.busy).toBe(true)
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps an in-progress file delivery until an explicit terminal reply arrives during disconnection', async () => {
+    const { chat, app, ws } = await openChat()
+    const file = { artifactId: 'report', revision: 1, name: 'one.pdf', kind: 'file' }
+    ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'q1', text: 'ask' } })
+    const user = { id: 'q1', role: 'user', content: 'ask' }
+    const delivery = { id: 'reply:q1', turnId: 'q1', role: 'assistant', content: '', files: [file] }
+    mocks.listSoloMessages.mockResolvedValue([user, delivery])
+    mocks.getSoloSession.mockClear()
+    ws.onclose?.()
+    await flushPromises()
+    expect(chat.turns.value[1]).toMatchObject({ streaming: true, files: [file] })
+    expect(mocks.getSoloSession).not.toHaveBeenCalled()
+    mocks.listSoloMessages.mockResolvedValue([user, { ...delivery, status: 'ok' }])
+    await chat.retryHistory()
+    await flushPromises()
+    expect(chat.turns.value[1]).toMatchObject({ streaming: false, files: [file] })
+    expect(chat.busy.value).toBe(false)
     app.unmount()
   })
 

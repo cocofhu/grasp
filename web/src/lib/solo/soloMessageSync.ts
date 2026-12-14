@@ -75,6 +75,10 @@ function mergeUser(saved: SoloTurn, local: SoloTurn): SoloTurn {
   }
 }
 
+function savedReplyFor(turns: SoloTurn[], id: string) {
+  return turns.find(row => row.id.startsWith('a:') && (row.turnId ? row.turnId === id : row.id === `a:reply:${id}`))
+}
+
 // Either HTTP or the socket can provide the identity after history has painted
 // the same user row. Merge in place in transcript order, including early output.
 export function bindTurnIdentity(turns: SoloTurn[], activeId: string, send: LocalSend) {
@@ -84,13 +88,19 @@ export function bindTurnIdentity(turns: SoloTurn[], activeId: string, send: Loca
   const local = turns.find(row => row.id === `u:${localId}`)
   if (!local && activeId !== localId) return { turns, activeId }
   const live = turns.find(row => row.id === `live:${serverId}`)
+  const draft = turns.find(row => row.id === `live:${localId}`)
+  const stream = live ?? (draft && { ...draft, id: `live:${serverId}`, turnId: serverId })
+  // A mid-turn file delivery can persist a reply before the first queue
+  // acknowledgement. Keep its position, folding it into the same stream.
+  const reply = stream && savedReplyFor(turns, serverId)
   const next: SoloTurn[] = []
   for (const row of turns) {
     if (row === user && local) next.push(mergeUser(row, local))
     else if (row === local) {
       if (!user) next.push({ ...row, id: `u:${serverId}` })
-    } else if (row.id === `live:${localId}`) {
-      if (!live) next.push({ ...row, id: `live:${serverId}`, turnId: serverId })
+    } else if (row === reply && stream) next.push(mergeReply(stream, row))
+    else if (row === live || row === draft) {
+      if (!reply && stream && row === (live ?? draft)) next.push(stream)
     } else next.push(row)
   }
   return { turns: next, activeId: activeId === localId ? serverId : activeId }
@@ -132,6 +142,14 @@ function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefin
     (!['completed', 'failed'].includes(tool.status) || other.status === tool.status) &&
     (!tool.input || (other.input || '').startsWith(tool.input)) &&
     (!tool.output || (other.output || '').startsWith(tool.output))))
+}
+
+// A delivery row has no terminal status. A partial stream can only give way
+// to an explicit result for the same turn that includes all output seen.
+export function completedStream(saved: SoloTurn[], live: SoloTurn | null) {
+  if (!live?.turnId) return false
+  const reply = savedReplyFor(saved, live.turnId)
+  return !!reply?.finalized && historyCoversLive(reply, live)
 }
 
 function mergeReply(live: SoloTurn, saved: SoloTurn): SoloTurn {
@@ -191,9 +209,12 @@ export function reconcileTranscript(saved: SoloTurn[], visible: SoloTurn[], send
   }
   const live = new Map(visible.filter(row => row.id.startsWith('live:')).map(row => [row.id.slice(5), row]))
   const current = live.get(active)
+  const reply = replies.get(active)
   const placeholder = active !== confirmedActive && !current?.steps.length && !current?.text && !current?.tools.length &&
-    !current?.plan.length && !current?.files?.length && !current?.error && !current?.status
-  const settled = commands.has(active) || (placeholder && replies.get(active)?.role === 'agent')
+    !current?.plan.length && !current?.error && !current?.status &&
+    (!current?.files?.length || historyCoversLive(reply, current))
+  const deliveryOnly = reply?.files?.length && !reply.text && !reply.finalized
+  const settled = commands.has(active) || (placeholder && reply?.role === 'agent' && !deliveryOnly)
   const retained = new Set<string>()
   if (active && !settled) retained.add(active)
   const pending = sends.filter(send => {
