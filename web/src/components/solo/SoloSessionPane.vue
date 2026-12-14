@@ -929,6 +929,9 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             @reorder="(from: number, to: number) => chat.reorderQueued(from, to)"
           >
             <template #row-extra="{ index }">
+              <span v-if="displayQueued[index]?.awaitingDispatch" class="shrink-0 text-[11px] text-txt3">
+                {{ t('pages.solo.chat.awaitingDispatch') }}
+              </span>
               <span v-if="displayQueued[index]?.references?.length" class="flex shrink-0 gap-1">
                 <ReferenceChip v-for="r in displayQueued[index]!.references" :key="r.target" :reference="r" :default-repo="defaultRepo" />
               </span>

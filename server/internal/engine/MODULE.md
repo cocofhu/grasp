@@ -36,7 +36,7 @@ HTTP uses the engine for workflow launch, replies, cancellation and retries. The
 
 ## Invariants
 
-Run owns the cursor and visit records. ChatSession owns the durable receipts. The engine records a stable request ID before submitting a turn and checks the run, visit and turn of a terminal receipt before advancing. Only artifacts from the current visit count toward required products.
+Run owns the cursor and visit records. ChatSession owns the durable receipts. The engine records a stable request ID before submitting a turn and checks the run, visit and turn of a terminal receipt before advancing. Only artifacts from the current visit count toward required products. Once a required product establishes a failing verdict, the visit takes the failure route even if a different product is missing. A request for missing products must never overwrite that verdict.
 
 A failed artifact read leaves the receipt pending for another read of the same revision. An automatic visit accepts supplemental messages while its controlling turn is active. Only that turn may complete the visit. A newer supplemental review can veto delivery. It cannot replace a primary failure or provide a missing primary output. A failed plan lookup leaves the receipt pending for another read. A user stop without a committed verdict leaves the automatic visit failed until an explicit retry.
 

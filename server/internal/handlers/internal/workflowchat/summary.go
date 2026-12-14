@@ -26,3 +26,22 @@ func Summary(run models.Run, canWrite bool) SessionSummary {
 	}
 	return view
 }
+
+// PendingReplyIDs distinguishes an empty workflow outbox from an unknown one.
+// Only the delivery IDs of replies awaiting dispatch may leave the run.
+func (a Access) PendingReplyIDs() []string {
+	flow := a.Run.SessionFlow
+	if !a.CanWrite || flow == nil {
+		return nil
+	}
+	ids := []string{}
+	if a.Run.Status.IsTerminal() {
+		return ids
+	}
+	for _, turn := range flow.Turns {
+		if turn.Kind == models.RunSessionTurnReply && turn.TurnID == "" && !turn.Settled && turn.Failure == "" {
+			ids = append(ids, turn.DeliveryID(a.Run.ID))
+		}
+	}
+	return ids
+}

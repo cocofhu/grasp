@@ -583,6 +583,7 @@ export interface SoloSession {
   updatedAt: string
   busy: boolean
   waiting: number
+  workflowPendingIds?: string[]
   steerable?: boolean
   sandbox?: SoloSandboxInfo
   backend?: BackendId | string

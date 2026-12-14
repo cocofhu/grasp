@@ -35,6 +35,8 @@ the authorized workspace and embedded HTTP surface.
 
 ## Public API
 
+On an authorized workflow writer's session detail read, the HTTP handler projects the stable IDs of replies still waiting for dispatch as `workflowPendingIds`. An empty array confirms no such replies remain. An absent field provides no evidence of dispatch. The Solo queue's `busy` and `waiting` values describe the queue alone.
+
 Consumers read and write sessions and messages through the Solo API and record store.
 
 ## Allowed dependencies

@@ -235,41 +235,55 @@ test.describe('mobile browser contract', () => {
     })
   }
 
-  test('Solo sync finishes a partial stream from history while the next socket is held', async ({ page }) => {
-    await installSoloComposer(page)
-    const session = { id: 'partial', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: 0 }
-    const question = { id: 'q1', role: 'user', content: 'ask' }
-    const reply = { id: 'reply:q1', role: 'assistant', turnId: 'q1', content: 'first part and final part', status: 'ok' }
-    await routeApi(page, '**/api/solo/sessions**', async route => {
-      const path = new URL(route.request().url()).pathname
-      if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-      if (path.endsWith('/messages')) return route.fulfill({ json: session.busy ? [question] : [question, reply] })
-      return route.fulfill({ json: session })
+  for (const outcome of ['empty', 'completed', 'withdrawn']) {
+    test(`Solo sync finishes a partial stream while the next socket is held (${outcome} queue)`, async ({ page }) => {
+      await installSoloComposer(page)
+      const items = outcome === 'empty' ? [] : [{ id: 'q2', text: 'follow-up' }]
+      const session = { id: 'partial', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: items.length }
+      const question = { id: 'q1', role: 'user', content: 'ask' }
+      const reply = { id: 'reply:q1', role: 'assistant', turnId: 'q1', content: 'first part and final part', status: 'ok' }
+      const history = outcome === 'completed' ? [
+        question, reply,
+        { id: 'q2', role: 'user', content: 'follow-up' },
+        { id: 'reply:q2', role: 'assistant', turnId: 'q2', content: 'second answer', status: 'ok' },
+      ] : [question, reply]
+      await routeApi(page, '**/api/solo/sessions**', async route => {
+        const path = new URL(route.request().url()).pathname
+        if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+        if (path.endsWith('/messages')) return route.fulfill({ json: session.busy ? [question] : history })
+        return route.fulfill({ json: session })
+      })
+      let disconnect!: () => Promise<void>
+      await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+        if (!session.busy) return
+        ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, activeItem: { id: question.id, text: question.content }, items }))
+        ws.send(JSON.stringify({ type: 'acp', data: { op: 'event', data: { type: 'session_update', update: {
+          sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'first part' },
+        } } } }))
+        disconnect = async () => {
+          session.busy = false
+          session.waiting = 0
+          await ws.close()
+        }
+      })
+      const open = await holdSoloHandshake(page)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/workspace-config.html?view=/solo/partial&lang=zh-CN')
+      const transcript = page.getByTestId('solo-transcript')
+      await expect(transcript.getByText(question.content, { exact: true })).toBeVisible({ timeout: 15_000 })
+      await open()
+      await expect(transcript.getByText('first part', { exact: true })).toBeVisible()
+      await expect(page.getByTestId('solo-stop-sandbox')).toBeDisabled()
+      const queue = page.getByTestId('solo-queue')
+      if (items.length) await expect(queue).toContainText('follow-up')
+      await disconnect()
+      await expect(transcript.getByText(reply.content)).toBeVisible()
+      await expect(queue).toHaveCount(0)
+      await expect(transcript.getByText('follow-up', { exact: true })).toHaveCount(outcome === 'completed' ? 1 : 0)
+      if (outcome === 'completed') await expect(transcript.getByText('second answer')).toBeVisible()
+      await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
     })
-    let disconnect!: () => Promise<void>
-    await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
-      if (!session.busy) return
-      ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, activeItem: { id: question.id, text: question.content }, items: [] }))
-      ws.send(JSON.stringify({ type: 'acp', data: { op: 'event', data: { type: 'session_update', update: {
-        sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'first part' },
-      } } } }))
-      disconnect = async () => {
-        session.busy = false
-        await ws.close()
-      }
-    })
-    const open = await holdSoloHandshake(page)
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/workspace-config.html?view=/solo/partial&lang=zh-CN')
-    const transcript = page.getByTestId('solo-transcript')
-    await expect(transcript.getByText(question.content, { exact: true })).toBeVisible({ timeout: 15_000 })
-    await open()
-    await expect(transcript.getByText('first part', { exact: true })).toBeVisible()
-    await expect(page.getByTestId('solo-stop-sandbox')).toBeDisabled()
-    await disconnect()
-    await expect(transcript.getByText(reply.content)).toBeVisible()
-    await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
-  })
+  }
 
   test('Solo sync preserves the next draft when the previous send is confirmed after a network error', async ({ page }) => {
     await installSoloComposer(page)

@@ -350,22 +350,22 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   // A successful POST can arrive after the last idle frame, e.g. if a second
   // tab already withdrew the message. Give normal queue events a chance first.
-  function scheduleReceiptCheck() {
+  function scheduleReceiptCheck(delay = RECEIPT_CHECK_MS) {
     if (receiptTimer || link.value !== 'open') return
     receiptTimer = setTimeout(() => {
       receiptTimer = undefined
-      void checkReceipts()
-    }, RECEIPT_CHECK_MS)
+      void checkReceipts(delay)
+    }, delay)
   }
 
   // The Go session view reads busy and waiting from one queue snapshot.
-  async function isSessionIdle(id: string, controller: AbortController) {
+  async function readIdleSession(id: string, controller: AbortController) {
     const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
-    return !controller.signal.aborted && (transport.soloChatProtocols || row.id === id) &&
-      row.busy === false && row.waiting === 0
+    if (controller.signal.aborted || (!transport.soloChatProtocols && row.id !== id)) return
+    if (row.busy === false && row.waiting === 0) return row
   }
 
-  async function checkReceipts() {
+  async function checkReceipts(delay: number) {
     const pending = new Set<string>()
     for (const send of openSends) {
       const id = send.accepted?.userMsgId
@@ -374,18 +374,32 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (!pending.size || disposed || link.value !== 'open') return
     const id = sessionId.value
     const queue = missingQueuedIds
+    const socket = ws
+    const retry = () => scheduleReceiptCheck(Math.min(delay * 2, STALL_CHECK_MS))
     const controller = new AbortController()
     receiptCheck?.abort()
     receiptCheck = controller
     try {
-      // Only a fresh empty queue proves absence without knowing every item ID.
-      if (!await isSessionIdle(id, controller) || controller.signal.aborted || queue !== missingQueuedIds) return
+      const idle = await readIdleSession(id, controller)
+      if (!idle || controller.signal.aborted || queue !== missingQueuedIds || socket !== ws) return
+      if (workflowVisit) {
+        // A workflow POST commits the reply before the scheduler submits it
+        // to Solo. Older servers cannot prove absence from this first queue.
+        if (!idle.workflowPendingIds) return
+        const before = pending.size
+        for (const key of idle.workflowPendingIds) pending.delete(key)
+        // Rejection before dispatch can leave the Solo socket silent.
+        if (pending.size < before) retry()
+        if (!pending.size) return
+      }
       // A new set ties the absence check to a history read begun after this
       // snapshot. Never include a receipt that arrived while it was in flight.
       missingQueuedIds = new Set([...queue, ...pending])
       void refetchMessages()
     } catch {
-      // An unavailable snapshot cannot prove removal. Leave reconciliation to the socket.
+      // An unavailable snapshot cannot prove removal. Ordinary Solo can
+      // rely on the socket, but an outbox may change without a queue event.
+      if (workflowVisit && receiptCheck === controller && socket === ws && queue === missingQueuedIds) retry()
     } finally {
       if (receiptCheck === controller) receiptCheck = undefined
     }
@@ -477,14 +491,41 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   async function checkDisconnectedTurn() {
     const turn = activeId.value
-    const complete = () => link.value === 'reconnecting' && activeId.value === turn && !queued.value.length &&
+    const snapshot = queued.value
+    // A new send replaces the snapshot. An unacknowledged local send
+    // cannot be ruled out by an idle session or by the message history.
+    const complete = () => link.value === 'reconnecting' && activeId.value === turn && queued.value === snapshot &&
       completedStream(persistedHistory, activeTurn.value)
     if (disconnectedCheck || !turn || !complete()) return
+    // HTTP can acknowledge a send just before the socket loses its first
+    // queue frame. Never use this read to settle a later or unconfirmed send.
+    const receipts = new Set<string>()
+    for (const item of snapshot) {
+      if (!item.local) continue
+      const id = openSends.find(send => send.localId === item.id)?.accepted?.userMsgId
+      if (!id) return
+      receipts.add(id)
+    }
     const controller = new AbortController()
     disconnectedCheck = controller
     try {
       // A later socket, send or history read can supersede this check.
-      if (!await isSessionIdle(sessionId.value, controller) || controller.signal.aborted || !complete()) return
+      const idle = await readIdleSession(sessionId.value, controller)
+      if (!idle || controller.signal.aborted || !complete()) return
+      if (workflowVisit && receipts.size && (!idle.workflowPendingIds || idle.workflowPendingIds.some(id => receipts.has(id)))) return
+      if (snapshot.length) {
+        // A previously queued turn could have run between the first history
+        // read and the idle snapshot. Read again before retiring its receipt.
+        const history = refetchMessages()
+        const read = refetchSeq
+        await history
+        if (controller.signal.aborted || read !== refetchSeq || historySyncFailures.value || !complete()) return
+        for (const send of [...openSends]) {
+          if (!send.started && snapshot.some(item => item.id === sendKey(send))) forgetSend(send)
+        }
+        queued.value = []
+        orderOverlay.value = null
+      }
       endActive()
       busy.value = false
       patchSession({ busy: false, waiting: 0 })
@@ -819,7 +860,14 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         }
         const serverActiveId = String(frame.activeItem?.id || frame.userMsgId || '')
         confirmedActiveId.value = frame.busy ? serverActiveId : ''
-        const merged = mergeQueue(queued.value, openSends, { items: serverItems, active: serverActiveId, busy: !!frame.busy, through })
+        // A Solo snapshot covers bound items, but cannot retire a workflow
+        // receipt that has not yet reached this queue.
+        const merged = mergeQueue(queued.value, openSends, {
+          items: serverItems, active: serverActiveId, busy: !!frame.busy, through: workflowVisit ? 0 : through,
+        })
+        if (workflowVisit && !frame.busy && openSends.some(send => send.accepted?.userMsgId && !send.serverId && !send.started)) {
+          scheduleReceiptCheck()
+        }
         missingQueuedIds = merged.missing
         queued.value = merged.items
         orderOverlay.value = null
@@ -1156,8 +1204,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         renderHistory()
       } else if (!receipt?.userMsgId && send.possibleMatch) {
         forgetSend(send)
-      } else if (receipt?.userMsgId) scheduleReceiptCheck()
-      else return true
+      } else if (receipt?.userMsgId) {
+        if (workflowVisit) {
+          const item = queued.value.find(row => row.id === send.localId)
+          if (item) item.awaitingDispatch = true
+        }
+        scheduleReceiptCheck()
+      } else return true
       patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 || !!activeId.value })
       return true
     } catch (e: any) {

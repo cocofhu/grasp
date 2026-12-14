@@ -63,3 +63,26 @@ func TestTranscriptSeparatesVisitsAndGeneratedTurns(t *testing.T) {
 		t.Fatal("list must not query or embed dialogue")
 	}
 }
+
+func TestPendingReplyIDs(t *testing.T) {
+	access := Access{Run: models.Run{ID: "r", Status: models.RunStatusQueued, SessionFlow: &models.RunSessionFlow{
+		Turns: []models.RunSessionTurn{
+			{Kind: models.RunSessionTurnAutomatic, RequestID: "private"},
+			{Kind: models.RunSessionTurnReply, RequestID: "awaiting"},
+			{Kind: models.RunSessionTurnReply, RequestID: "done", Settled: true},
+			{Kind: models.RunSessionTurnReply, RequestID: "failed", Failure: "invalid"},
+			{Kind: models.RunSessionTurnReply, RequestID: "accepted", TurnID: "dispatched"},
+		},
+	}}}
+	if access.PendingReplyIDs() != nil {
+		t.Fatal("read-only session received outbox metadata")
+	}
+	access.CanWrite = true
+	if ids := access.PendingReplyIDs(); len(ids) != 1 || ids[0] != models.WorkflowDeliveryID("r", "awaiting") {
+		t.Fatalf("pending: %v", ids)
+	}
+	access.Run.Status = models.RunStatusCancelled
+	if ids := access.PendingReplyIDs(); ids == nil || len(ids) != 0 {
+		t.Fatalf("terminal session should confirm an empty outbox, got %#v", ids)
+	}
+}
