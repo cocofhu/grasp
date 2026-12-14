@@ -81,8 +81,29 @@ describe('workflow routing', () => {
   it('requires a reachable success route and preserves an implicit fail rollback', () => {
     const g = graph({ agent_profile: 'agent' })
     g.edges[1]!.sourceHandle = 'fail'
+    g.edges[1]!.target = 'a'
     expect(workflowGraphError(g, { t })).toContain('successMissing')
     g.edges.push({ id: 'pass', source: 'a', sourceHandle: 'pass', target: 'out' })
     expect(workflowGraphError(g, { t })).toBe('')
+  })
+
+  it('requires one rollback that leads back to the reviewer, including legacy edges', () => {
+    const g = graph({ agent_profile: 'agent', prompt: 'task' })
+    g.nodes.push({ ...g.nodes[1]!, id: 'review' }, { ...g.nodes[1]!, id: 'deliver' })
+    g.edges[1]!.target = 'review'
+    g.edges.push({ id: 'pass', source: 'review', sourceHandle: 'pass', target: 'deliver' },
+      { id: 'done', source: 'deliver', target: 'out' })
+    const back: WFEdge = { id: 'back', source: 'review', sourceHandle: 'fail', target: 'a' }
+    g.edges.push(back)
+    expect(workflowGraphError(g, { t })).toBe('')
+    for (const target of ['out', 'deliver']) {
+      back.target = target
+      expect(workflowGraphError(g, { t })).toContain('rollbackTarget')
+      expect(collectGraphIssues(g, null, t).some((i) => i.nodeId === 'review' && i.message.includes('rollbackTarget'))).toBe(true)
+    }
+    back.target = 'a'
+    g.edges.push({ id: 'again', source: 'review', target: 'review', kind: 'rollback' })
+    expect(workflowGraphError(g, { t })).toContain('duplicateFanOut')
+    expect(collectGraphIssues(g, null, t).some((i) => i.message.includes('duplicateFanOut'))).toBe(true)
   })
 })

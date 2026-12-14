@@ -16,7 +16,7 @@ import (
 // Records owns the transaction that edits the run and its current visit.
 type Records interface {
 	Read(context.Context, string) (models.Run, models.StateRun, error)
-	Edit(context.Context, string, func(*models.Run, *models.StateRun) (bool, error)) (models.Run, bool, error)
+	Edit(context.Context, string, func(context.Context, *models.Run, *models.StateRun) (bool, error)) (models.Run, bool, error)
 }
 
 type Product struct {
@@ -65,6 +65,9 @@ func (e Engine) Drive(ctx context.Context, id string) error {
 		// executed visit. The graph is immutable for the rest of this drive.
 		if !checked {
 			if err := run.Graph.ValidateElements(); err != nil {
+				return e.failInvalidGraph(ctx, run, visit, err)
+			}
+			if err := run.Graph.ValidateTransitions(); err != nil {
 				return e.failInvalidGraph(ctx, run, visit, err)
 			}
 			checked = true
@@ -129,7 +132,7 @@ func (e Engine) step(ctx context.Context, run models.Run, visit models.StateRun)
 }
 
 func (e Engine) withVisit(ctx context.Context, before models.Run, visit models.StateRun, apply func(*models.Run, *models.StateRun) (bool, error)) error {
-	after, changed, err := e.Records.Edit(ctx, before.ID, func(r *models.Run, v *models.StateRun) (bool, error) {
+	after, changed, err := e.Records.Edit(ctx, before.ID, func(_ context.Context, r *models.Run, v *models.StateRun) (bool, error) {
 		if r.Status != models.RunStatusRunning || r.SessionFlow.NodeID != before.SessionFlow.NodeID || v.ID != visit.ID {
 			return false, nil
 		}

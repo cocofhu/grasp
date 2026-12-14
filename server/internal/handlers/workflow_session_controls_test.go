@@ -26,6 +26,9 @@ type controlWorker struct {
 
 func (s controlSessions) Get(context.Context, string) (api.Session, error) { return s.worker, nil }
 func (s controlSessions) ValidateInput(string, api.Turn) error             { return nil }
+func (s controlSessions) CanSupplement(context.Context, string, api.TurnScope) (bool, error) {
+	return true, nil
+}
 func (w *controlWorker) CancelTurn(ctx context.Context, _ bool) error {
 	w.cancellations <- models.WorkflowTurnScopeFromContext(ctx)
 	return nil

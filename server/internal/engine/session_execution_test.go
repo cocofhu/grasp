@@ -19,6 +19,7 @@ import (
 )
 
 type sessionExecutionFixture struct {
+	inSubmit   sync.Map
 	mu         sync.Mutex
 	opens      []api.SessionSpec
 	agents     []string
@@ -37,6 +38,16 @@ type sessionExecutionFixture struct {
 
 func newSessionExecutionFixture() *sessionExecutionFixture {
 	return &sessionExecutionFixture{receipts: make(map[string]*api.TurnResult), artifacts: make(map[string]string)}
+}
+
+func (f *sessionExecutionFixture) CanSupplement(_ context.Context, id string, target api.TurnScope) (bool, error) {
+	if _, ok := f.inSubmit.Load(target.TurnID); ok {
+		return true, nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.receipts[target.TurnID]
+	return id == f.ID() && r != nil && r.Scope == target && !r.UserStopped && !models.WorkflowTurnStatus(r.Status).Terminal(), nil
 }
 
 func (f *sessionExecutionFixture) ValidateInput(agent string, in api.Turn) error {
@@ -90,6 +101,10 @@ func (f *sessionExecutionFixture) Submit(_ context.Context, turn api.Turn) (stri
 	if _, exists := f.receipts[id]; exists {
 		return id, nil
 	}
+	// Replies can arrive before Submit has returned its fixture-specific ID.
+	key := models.WorkflowDeliveryID(turn.RunID, turn.RequestID)
+	f.inSubmit.Store(key, true)
+	defer f.inSubmit.Delete(key)
 	f.deliveries = append(f.deliveries, turn)
 	result := &api.TurnResult{
 		Scope:  api.TurnScope{RunID: turn.RunID, NodeID: turn.NodeID, StateRunID: turn.StateRunID, TurnID: id},

@@ -171,7 +171,7 @@
       "agentBadCaps": "Agent {name} has invalid capabilities: {reason}",
       "noGoal": "No goal set",
       "staleOutlet": "Outlet \"{handle}\" no longer exists; reconnect it",
-      "duplicateFanOut": "One outlet has several unconditional connections; only the first runs"
+      "duplicateFanOut": "Keep only one connection per outcome."
     },
     "inspector": {
       "close": "Close",

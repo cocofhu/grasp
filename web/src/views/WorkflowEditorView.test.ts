@@ -95,7 +95,7 @@ function workflow(over: Record<string, unknown> = {}) {
     edges: [
       { id: 'e1', source: 'in', target: 'test' },
       { id: 'e2', source: 'test', sourceHandle: 'pass', target: 'out' },
-      { id: 'e3', source: 'test', sourceHandle: 'fail', target: 'out' },
+      { id: 'e3', source: 'test', sourceHandle: 'fail', target: 'test' },
     ],
     ...over,
   }
@@ -503,6 +503,20 @@ describe('WorkflowEditorView', () => {
     expect(canvasSpy.editor!.selectedNodeIds.value).toEqual(['blank'])
     expect(canvasSpy.centerOn).toHaveBeenCalledWith('blank')
     expect(wrapper.find('[data-testid="editor-issues-list"]').exists()).toBe(false)
+  })
+
+  it('blocks publication of a failed review routed to output', async () => {
+    const broken = workflow()
+    broken.edges[2]!.target = 'out'
+    apiMocks.getWorkflow.mockResolvedValue(broken)
+    const { wrapper } = await mountEditor()
+    expect(wrapper.get('[data-testid="editor-issues"]').text()).not.toBe(t('canvas.issues.none'))
+    await wrapper.get('[data-testid="editor-name"]').setValue('invalid workflow')
+    await wrapper.get('[data-testid="editor-publish"]').trigger('click')
+    await wrapper.get('[data-testid="editor-publish-confirm"]').trigger('click')
+    await flushPromises()
+    expect(apiMocks.saveWorkflow).not.toHaveBeenCalled()
+    expect(apiMocks.publishWorkflow).not.toHaveBeenCalled()
   })
 
   it('reports no issues for a valid graph', async () => {

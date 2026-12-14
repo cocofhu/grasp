@@ -171,7 +171,7 @@
       "agentBadCaps": "Agent {name} 的能力有误:{reason}",
       "noGoal": "未填写目标",
       "staleOutlet": "出口「{handle}」已不存在,请重新连线",
-      "duplicateFanOut": "同一个出口有多条无条件连线,只有第一条会执行"
+      "duplicateFanOut": "同一结果只能有一条连线，请删除多余的连线。"
     },
     "inspector": {
       "close": "关闭",

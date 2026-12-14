@@ -42,7 +42,7 @@ func readSessionExecution(db *gorm.DB, id string) (models.Run, models.StateRun, 
 
 // Edit serializes a pure state change with cancellation, replies and other
 // drivers. The lock is acquired before any read, including on SQLite.
-func (s *SessionExecution) Edit(ctx context.Context, id string, apply func(*models.Run, *models.StateRun) (bool, error)) (models.Run, bool, error) {
+func (s *SessionExecution) Edit(ctx context.Context, id string, apply func(context.Context, *models.Run, *models.StateRun) (bool, error)) (models.Run, bool, error) {
 	var run models.Run
 	changed := false
 	err := s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
@@ -57,7 +57,7 @@ func (s *SessionExecution) Edit(ctx context.Context, id string, apply func(*mode
 			return err
 		}
 		hadOpening := run.FirstMessage != nil
-		if changed, err = apply(&run, &visit); err != nil || !changed {
+		if changed, err = apply(database.WithTx(ctx, tx), &run, &visit); err != nil || !changed {
 			return err
 		}
 		if err := saveSessionVisit(tx, &run, &visit); err != nil {

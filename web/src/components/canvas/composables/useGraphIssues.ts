@@ -1,7 +1,7 @@
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 import { capabilityIssueKey, validateCapabilities } from '@/lib/workflow/agentCapabilities'
-import { draftIssue, isKnownNodeType, missingSuccess } from '@/lib/workflow/graphValidation'
-import { edgeKind, isNodeOutlet } from '@/lib/workflow/nodeOutlets'
+import { draftIssue, isKnownNodeType, missingSuccess, transitionIssues } from '@/lib/workflow/graphValidation'
+import { isNodeOutlet } from '@/lib/workflow/nodeOutlets'
 import { agentLookup, findAgent, normHandle, type CanvasAgent, type Translate } from './outlets'
 
 interface GraphIssue {
@@ -31,12 +31,7 @@ export function collectGraphIssues(
   const issue = draftIssue(graph)
   if (issue === 'pages.workflowEditor.graphErrors.successCycle') issues.push({ message: t(issue) })
   const orphan = inputs.length === 1 ? missingSuccess(graph, inputs[0]!.id) : undefined
-  const plainCount = new Map<string, number>()
-  for (const e of edges) {
-    if (edgeKind(e) !== 'success' || String(e.when ?? '').trim()) continue
-    const key = `${e.source}\u0000${normHandle(e.sourceHandle)}`
-    plainCount.set(key, (plainCount.get(key) ?? 0) + 1)
-  }
+  const transitions = transitionIssues(graph)
 
   for (const n of nodes) {
     const add = (key: string, named?: Record<string, unknown>) => issues.push({ nodeId: n.id, message: t(key, named) })
@@ -74,8 +69,9 @@ export function collectGraphIssues(
       }
       for (const h of stale) add('canvas.issues.staleOutlet', { handle: h })
     }
-    const dup = [...plainCount].filter(([k, c]) => c > 1 && k.startsWith(`${n.id}\u0000`))
-    if (dup.length) add('canvas.issues.duplicateFanOut')
+    const problem = transitions.get(n.id)
+    if (problem === 'duplicate') add('canvas.issues.duplicateFanOut')
+    if (!invalid && problem === 'rollback') add('pages.workflowEditor.graphErrors.rollbackTarget', { label: n.label || n.id })
   }
   return issues
 }

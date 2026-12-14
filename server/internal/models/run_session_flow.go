@@ -56,7 +56,10 @@ type RunSessionTurn struct {
 	Failure           string             `json:"failure,omitempty"`
 	Annotations       []ReactAnnotation  `json:"annotations,omitempty"`
 	Abort             bool               `json:"abort,omitempty"`
-	Settled           bool               `json:"settled,omitempty"`
+	// VerdictPending marks a terminal automatic turn whose execution time
+	// is charged while earlier accepted supplements finish.
+	VerdictPending bool `json:"verdictPending,omitempty"`
+	Settled        bool `json:"settled,omitempty"`
 }
 
 // IsControl reports whether the visible input was supplied by the engine.

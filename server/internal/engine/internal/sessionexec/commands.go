@@ -40,7 +40,7 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 	if node == nil || node.Type != models.NodeTypeAgent || (reply.VisitID != 0 && reply.VisitID != visit.ID) {
 		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
-	if reply.ClientID != "" && !reply.Confirm && findTurn(before.SessionFlow, models.WorkflowReplyRequest(visit.ID, reply.ClientID)) != nil {
+	if reply.duplicate(before.SessionFlow, visit.ID) {
 		return nil
 	}
 	if !canReply(&before, &visit, node, reply) {
@@ -58,9 +58,15 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 			return err
 		}
 	}
-	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, v *models.StateRun) (bool, error) {
+	run, changed, err := e.Records.Edit(ctx, id, func(tx context.Context, r *models.Run, v *models.StateRun) (bool, error) {
+		if v.ID == visit.ID && reply.duplicate(r.SessionFlow, v.ID) {
+			return false, nil
+		}
 		if v.ID != visit.ID || !canReply(r, v, node, reply) {
 			return false, prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+		}
+		if err := e.checkReplyTarget(tx, node, &before, r); err != nil {
+			return false, err
 		}
 		// A concurrent reply may already have claimed the initial instruction.
 		if !needsInstruction(r.SessionFlow.Turns) {
@@ -82,6 +88,32 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 	return err
 }
 
+func (reply Reply) duplicate(flow *models.RunSessionFlow, visitID uint) bool {
+	return reply.ClientID != "" && !reply.Confirm && findTurn(flow, models.WorkflowReplyRequest(visitID, reply.ClientID)) != nil
+}
+
+// Check the controlling delivery under the same transaction that appends the
+// input. A retry may have replaced the automatic turn within the same visit.
+func (e Engine) checkReplyTarget(ctx context.Context, node *models.Node, before, run *models.Run) error {
+	if node.Caps.Clarify() {
+		return nil
+	}
+	original, target := automaticTurn(before.SessionFlow), automaticTurn(run.SessionFlow)
+	if e.Sessions == nil || original == nil || target == nil || original.RequestID != target.RequestID {
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+	}
+	open, err := e.Sessions.CanSupplement(ctx, run.SessionID, api.TurnScope{
+		RunID: run.ID, StateRunID: run.SessionFlow.VisitID, NodeID: run.SessionFlow.NodeID, TurnID: target.DeliveryID(run.ID),
+	})
+	if err != nil {
+		return err
+	}
+	if !open {
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+	}
+	return nil
+}
+
 func canReply(run *models.Run, visit *models.StateRun, node *models.Node, reply Reply) bool {
 	flow := run.SessionFlow
 	if run.Status.IsTerminal() || visit.ID == 0 || visit.NodeID != node.ID || flow.NodeID != node.ID || !flow.AgentReady {
@@ -95,12 +127,17 @@ func canReply(run *models.Run, visit *models.StateRun, node *models.Node, reply 
 	if reply.Confirm || reply.Abort || run.Status != models.RunStatusRunning {
 		return false
 	}
-	for _, turn := range flow.Turns {
-		if turn.Kind == models.RunSessionTurnAutomatic && !turn.Settled {
-			return true
+	return automaticTurn(flow) != nil
+}
+
+func automaticTurn(flow *models.RunSessionFlow) *models.RunSessionTurn {
+	for i := range flow.Turns {
+		turn := &flow.Turns[i]
+		if turn.Kind == models.RunSessionTurnAutomatic && !turn.Settled && !turn.VerdictPending {
+			return turn
 		}
 	}
-	return false
+	return nil
 }
 
 func pendingSupplement(flow *models.RunSessionFlow) bool {
@@ -180,7 +217,7 @@ func enqueueReply(run *models.Run, visit *models.StateRun, command models.RunSes
 }
 
 func (e Engine) Cancel(ctx context.Context, id string) error {
-	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, v *models.StateRun) (bool, error) {
+	run, changed, err := e.Records.Edit(ctx, id, func(_ context.Context, r *models.Run, v *models.StateRun) (bool, error) {
 		if r.Status == models.RunStatusCompleted {
 			return false, prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 		}
@@ -215,7 +252,7 @@ func (e Engine) Cancel(ctx context.Context, id string) error {
 
 // Retry puts a failed or cancelled run back into admission at a fresh visit.
 func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
-	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, _ *models.StateRun) (bool, error) {
+	run, changed, err := e.Records.Edit(ctx, id, func(_ context.Context, r *models.Run, _ *models.StateRun) (bool, error) {
 		if r.Status != models.RunStatusFailed && r.Status != models.RunStatusCancelled {
 			return false, apperr.New(http.StatusConflict, apperr.ResumeStatusInvalid, "a run in status "+string(r.Status)+" cannot be resumed", map[string]any{"status": string(r.Status)})
 		}
@@ -269,7 +306,7 @@ func (e Engine) CloseCancelled(ctx context.Context, run models.Run) error {
 			return errors.Join(ErrClosePending, err)
 		}
 	}
-	_, _, err = e.Records.Edit(ctx, run.ID, func(r *models.Run, _ *models.StateRun) (bool, error) {
+	_, _, err = e.Records.Edit(ctx, run.ID, func(_ context.Context, r *models.Run, _ *models.StateRun) (bool, error) {
 		if !r.SessionFlow.CloseQueued || r.Status != models.RunStatusCancelled {
 			return false, nil
 		}

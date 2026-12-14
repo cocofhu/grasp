@@ -125,6 +125,11 @@ func (s *SoloService) WorkflowTranscript(ctx context.Context, runID, sessionID s
 	return s.workflowTurns.Transcript(ctx, runID, sessionID)
 }
 
+// CanSupplementWorkflow deliberately avoids queue recovery in the run transaction.
+func (s *SoloService) CanSupplementWorkflow(ctx context.Context, id string, target models.WorkflowTurnScope) (bool, error) {
+	return s.workflowTurns.CanSupplement(ctx, id, target)
+}
+
 // SubmittedWorkflowID only looks up an existing receipt, even after a lost acknowledgement.
 func (s *SoloService) SubmittedWorkflowID(ctx context.Context, id, runID, requestID string) (string, error) {
 	s.runtime.RetryWorkflowSettlement(id)

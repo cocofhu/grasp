@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -31,7 +32,7 @@ func TestSessionInvalidLegacyVisitStopsWithoutTraceLoop(t *testing.T) {
 	run.Graph.Nodes[0].ID, run.SessionFlow.NodeID = "", ""
 	requireStep(t, db.Select("Graph", "SessionFlow").Updates(run).Error)
 	eng := recoveringEngine(db, sessions)
-	_, changed, err := eng.SessionRecords.Edit(t.Context(), run.ID, func(r *models.Run, v *models.StateRun) (bool, error) {
+	_, changed, err := eng.SessionRecords.Edit(t.Context(), run.ID, func(_ context.Context, r *models.Run, v *models.StateRun) (bool, error) {
 		v.RunID, v.Status = r.ID, models.NodeRunStatusRunning
 		r.Trace = append(r.Trace, models.TraceEntry{Event: models.TraceEventEnter})
 		return true, nil
