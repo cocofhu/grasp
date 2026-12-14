@@ -89,8 +89,7 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 func (c *soloChat) claimWorkflowInput(ctx context.Context, q *soloTurn) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
 	if !q.RecoveredAt.IsZero() {
-		saved, err := c.svc.WorkflowTurn(ctx, c.id, q.ID)
-		return saved != nil && saved.Status == models.WorkflowTurnRunning && saved.Scope() == *q.Workflow, err
+		return c.recheckRecoveredInput(ctx, q), nil
 	}
 	// The FIFO has already removed q. Keep its position and stable ID
 	// while reconciling the write instead of abandoning a queued receipt.
@@ -103,6 +102,22 @@ func (c *soloChat) claimWorkflowInput(ctx context.Context, q *soloTurn) (bool, e
 	}
 	log.Error().Err(err).Str("turn", q.ID).Msg("reserve workflow turn")
 	return false, prompts.NewError(prompts.SessionFlowUnavailable, nil)
+}
+
+func (c *soloChat) recheckRecoveredInput(ctx context.Context, q *soloTurn) bool {
+	saved, err := c.svc.workflowTurns.Find(ctx, c.id, q.ID)
+	for retry := 1; err != nil && retry < 3; retry++ {
+		time.Sleep(time.Duration(retry) * 25 * time.Millisecond)
+		saved, err = c.svc.workflowTurns.Find(ctx, c.id, q.ID)
+	}
+	if err == nil {
+		return saved != nil && saved.Status == models.WorkflowTurnRunning && saved.Scope() == *q.Workflow
+	}
+	// This operation may still own the active slot. Drain only the in-memory
+	// copies and let the next receipt poll restore the entire durable FIFO.
+	c.svc.runtime.DeferWorkflowSettlement(c.id)
+	log.Error().Err(err).Str("turn", q.ID).Msg("defer workflow reattachment after receipt read failure")
+	return false
 }
 
 func (c *soloChat) startWorkflowInput(ctx context.Context, scope models.WorkflowTurnScope) error {
