@@ -160,10 +160,11 @@ export const runsClient = {
       body: JSON.stringify({ nodeId }),
     }),
   runEventsWsUrl: (id: string) => wsUrl(`/runs/${id}/events`),
-  confirmWorkflowNode: (runId: string, nodeId: string) =>
+  confirmWorkflowNode: (runId: string, nodeId: string, visitId: number, clientMessageId: string) =>
     req<{ status: string }>(`/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/reply`, {
       method: 'POST',
-      body: JSON.stringify({ text: '', force: true }),
+      headers: { 'X-Workflow-Visit': String(visitId) },
+      body: JSON.stringify({ text: '', force: true, clientMessageId }),
     }),
   exportRunLogsUrl: (id: string) => `${origin()}/api/runs/${id}/logs/export`,
   // Every node execution with full prompts (run detail only carries previews).

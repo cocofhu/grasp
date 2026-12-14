@@ -187,7 +187,8 @@ func TestSessionInterruptedConfirmation(t *testing.T) {
 				requireStep(t, e.Reply(run.ID, "agent", key, "confirm", nil, nil, nil, true, false))
 				requireStep(t, db.Model(run).Update("status", models.RunStatusRunning).Error)
 			}
-			confirm("first")
+			const first = "f060b13b-86c8-4002-8bd8-dc549df9370f"
+			confirm(first)
 			crash := errors.New("restart before engine settlement")
 			s.resultHook = func(_ context.Context, r *api.TurnResult) error {
 				if tc.user {
@@ -211,7 +212,10 @@ func TestSessionInterruptedConfirmation(t *testing.T) {
 				if len(s.deliveries) != 2 {
 					t.Fatalf("unexpected automatic confirmation: %d deliveries", len(s.deliveries))
 				}
-				confirm("second")
+				e = recoveringEngine(db, s)
+				requireStep(t, e.ReplyToVisit(s.deliveries[0].StateRunID, run.ID, "agent", first, "confirm", nil, nil, nil, true, false))
+				assertRecoveredSessionNodes(t, db, run.ID, models.RunStatusWaitingHuman, []string{"agent"})
+				confirm("6303cde2-d405-44ae-9bbd-4d7479c5f65c")
 				driveRecoveredRun(t, e, run.ID)
 			}
 			assertRecoveredSessionNodes(t, db, run.ID, models.RunStatusCompleted, []string{"agent", "output"})

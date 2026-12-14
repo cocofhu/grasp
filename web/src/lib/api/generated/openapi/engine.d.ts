@@ -57,7 +57,10 @@ export interface operations {
     replyToRunNode: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description StateRun ID observed when starting the reply. Required to confirm a repeated visit to a node. */
+                "X-Workflow-Visit"?: string;
+            };
             path: {
                 id: string;
                 nodeId: string;

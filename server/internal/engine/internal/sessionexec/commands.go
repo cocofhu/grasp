@@ -76,7 +76,7 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 		if reply.Confirm {
 			command.Confirmation = prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowConfirm, nil)
 		}
-		changed, err := enqueueReply(r, v, command)
+		changed, err := enqueueReply(r, v, command, reply.ClientID == "")
 		if changed {
 			passUndeliveredInstruction(r.SessionFlow.Turns, node)
 		}
@@ -89,7 +89,20 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 }
 
 func (reply Reply) duplicate(flow *models.RunSessionFlow, visitID uint) bool {
-	return reply.ClientID != "" && !reply.Confirm && findTurn(flow, models.WorkflowReplyRequest(visitID, reply.ClientID)) != nil
+	return reply.ClientID != "" && findTurn(flow, models.WorkflowReplyRequest(visitID, reply.key(0))) != nil
+}
+
+func (reply Reply) key(index int) string {
+	if reply.Confirm {
+		if reply.ClientID == "" {
+			return models.WorkflowConfirmKey(index)
+		}
+		return "confirm-" + reply.ClientID
+	}
+	if reply.ClientID == "" {
+		return uuid.NewString()
+	}
+	return reply.ClientID
 }
 
 // Check the controlling delivery under the same transaction that appends the
@@ -120,7 +133,8 @@ func canReply(run *models.Run, visit *models.StateRun, node *models.Node, reply 
 		return false
 	}
 	if node.Caps.Clarify() {
-		return true
+		// Older clients cannot distinguish repeated visits to the same node.
+		return !reply.Confirm || reply.VisitID != 0 || visit.Iteration <= 1
 	}
 	// Only an active automatic visit may take supplemental input. It never
 	// delegates the authority to finish or interrupt the controlling turn.
@@ -166,23 +180,18 @@ func deliveryInstruction(turn models.RunSessionTurn) string {
 }
 
 func makeReply(visitID uint, index int, reply Reply, instruction models.CompositeText) models.RunSessionTurn {
-	key := reply.ClientID
-	if key == "" {
-		key = uuid.NewString()
-	}
 	kind := models.RunSessionTurnReply
 	if reply.Confirm {
-		key = models.WorkflowConfirmKey(index)
 		kind = models.RunSessionTurnConfirm
 	}
 	return models.RunSessionTurn{
-		RequestID: models.WorkflowReplyRequest(visitID, key), UserConfirmation: reply.UserConfirmation,
+		RequestID: models.WorkflowReplyRequest(visitID, reply.key(index)), UserConfirmation: reply.UserConfirmation,
 		Kind: kind, Input: &reply.Input, Annotations: reply.Annotations,
 		Instruction: instruction.Text, InstructionImages: instruction.Images, Abort: reply.Confirm && reply.Abort,
 	}
 }
 
-func enqueueReply(run *models.Run, visit *models.StateRun, command models.RunSessionTurn) (bool, error) {
+func enqueueReply(run *models.Run, visit *models.StateRun, command models.RunSessionTurn, unkeyed bool) (bool, error) {
 	flow := run.SessionFlow
 	pending := 0
 	for _, turn := range flow.Turns {
@@ -193,7 +202,9 @@ func enqueueReply(run *models.Run, visit *models.StateRun, command models.RunSes
 			continue
 		}
 		if turn.Kind == models.RunSessionTurnConfirm {
-			if command.Kind == models.RunSessionTurnConfirm {
+			// Acknowledge a legacy double click. A different keyed intent
+			// cannot be acknowledged unless it is durably recorded.
+			if unkeyed && command.Kind == models.RunSessionTurnConfirm {
 				return false, nil
 			}
 			return false, prompts.NewError(prompts.SessionFlowConfirming, nil)

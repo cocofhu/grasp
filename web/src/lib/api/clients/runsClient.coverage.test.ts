@@ -130,10 +130,12 @@ describe('runsClient request coverage', () => {
   })
 
   it('confirms the selected node once and issues preview requests', async () => {
-    await runsClient.confirmWorkflowNode('r', 'n')
+    const clientMessageId = '810af880-57ce-46c9-94a0-c981c989a3de'
+    await runsClient.confirmWorkflowNode('r', 'n', 31, clientMessageId)
     expect(fetchMock).toHaveBeenLastCalledWith('/api/runs/r/nodes/n/reply', expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ text: '', force: true }),
+      headers: expect.objectContaining({ 'X-Workflow-Visit': '31' }),
+      body: JSON.stringify({ text: '', force: true, clientMessageId }),
     }))
     await runsClient.nodePreview('r', 'n')
     expect(fetchMock).toHaveBeenLastCalledWith('/api/runs/r/nodes/n/preview', expect.anything())

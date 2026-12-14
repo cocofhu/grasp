@@ -19,6 +19,7 @@ type Store interface {
 }
 
 type readStore interface {
+	LookupContent(ctx context.Context, runID, name string) (string, bool, error)
 	GetRecord(ctx context.Context, runID, name string) (api.Artifact, bool)
 	Get(ctx context.Context, runID, name string) (string, bool)
 	GetByID(ctx context.Context, id string) (api.Artifact, bool)
@@ -116,6 +117,9 @@ func checkRevisions(t *testing.T, store Store) {
 	if _, ok := store.GetVersion(ctx, id, 3); ok {
 		t.Error("GetVersion returned the current revision as an archived snapshot")
 	}
+	if got, found, err := store.LookupContent(ctx, activeRun, name); err != nil || !found || got != updated {
+		t.Fatalf("LookupContent = %q, %t, %v", got, found, err)
+	}
 	if got, ok := store.Get(ctx, activeRun, name); !ok || got != updated {
 		t.Errorf("Get = %q, found=%v", got, ok)
 	}
@@ -129,6 +133,9 @@ func checkMissing(t *testing.T, store Store) {
 	const unknown = "absent"
 	if record, ok := store.GetRecord(ctx, activeRun, unknown); ok || record != (api.Artifact{}) {
 		t.Errorf("missing GetRecord = %+v, found=%v", record, ok)
+	}
+	if got, found, err := store.LookupContent(ctx, activeRun, unknown); err != nil || found || got != "" {
+		t.Fatalf("missing LookupContent = %q, %t, %v", got, found, err)
 	}
 	if content, ok := store.Get(ctx, activeRun, unknown); ok || content != "" {
 		t.Errorf("missing Get = %q, found=%v", content, ok)

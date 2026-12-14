@@ -155,7 +155,7 @@ describe('api req helpers', () => {
     await expect(api.deleteRun('r1')).resolves.toEqual({ status: 'deleted' })
     await expect(api.resumeRun('r1')).resolves.toEqual({ status: 'ok' })
     await expect(api.resumeRun('r1', 'n1')).resolves.toEqual({ status: 'ok' })
-    await expect(api.confirmWorkflowNode('r1', 'n1')).resolves.toEqual({ status: 'ok' })
+    await expect(api.confirmWorkflowNode('r1', 'n1', 22, '198f535b-51be-459e-a9f6-2822aa97aa44')).resolves.toEqual({ status: 'ok' })
 
     expect(apiState.online).toBe(true)
     expect(apiState.checked).toBe(true)

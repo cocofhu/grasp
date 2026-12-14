@@ -26,6 +26,10 @@ func APIOf(legacy *LegacyService) api.Service {
 	return serviceAdapter{legacy: legacy}
 }
 
+func (s serviceAdapter) LookupContent(ctx context.Context, runID, name string) (string, bool, error) {
+	return s.legacy.LookupContent(ctx, runID, name)
+}
+
 func (s serviceAdapter) GetRecord(_ context.Context, runID, name string) (api.Artifact, bool) {
 	row, ok := s.legacy.GetRecord(runID, name)
 	return app.ToArtifact(row), ok

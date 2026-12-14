@@ -143,14 +143,29 @@ func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, 
 
 // GetRecord returns the full artifact row for a run+name lookup.
 func (s *ArtifactService) GetRecord(runID, name string) (models.Artifact, bool) {
+	row, found, _ := s.lookupRecord(context.Background(), runID, name)
+	return row, found
+}
+
+func (s *ArtifactService) lookupRecord(ctx context.Context, runID, name string) (models.Artifact, bool, error) {
 	if !visibleArtifactName(name) {
-		return models.Artifact{}, false
+		return models.Artifact{}, false, nil
 	}
 	var a models.Artifact
-	if err := s.db.For(context.Background()).Where("run_id = ? AND name = ?", runID, name).First(&a).Error; err != nil {
-		return models.Artifact{}, false
+	err := s.db.For(ctx).Where("run_id = ? AND name = ?", runID, name).First(&a).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.Artifact{}, false, nil
 	}
-	return a, true
+	if err != nil {
+		return models.Artifact{}, false, err
+	}
+	return a, true, nil
+}
+
+// LookupContent distinguishes missing optional input from a storage failure.
+func (s *ArtifactService) LookupContent(ctx context.Context, runID, name string) (string, bool, error) {
+	row, found, err := s.lookupRecord(ctx, runID, name)
+	return row.Content, found, err
 }
 
 // Get returns an artifact's content within a run.

@@ -24,5 +24,4 @@ type Engine interface {
 	CancelClarifyTurn(runID, nodeID string) error
 	CancelSessionTurn(runID, nodeID string, visitID uint, turnID string) error
 	ReplyToVisit(visitID uint, runID, nodeID, key, text string, images []models.PromptImage, annotations []models.ReactAnnotation, refs []models.MessageReference, confirm, abort bool) error
-	Reply(runID, nodeID, key, text string, images []models.PromptImage, picks []models.ReactAnnotation, refs []models.MessageReference, confirm, abort bool) error
 }

@@ -279,11 +279,24 @@ func (e *Engine) sessionControl(run models.Run, node *models.Node) (string, map[
 	return result.Markdown, result.Outputs, nil
 }
 
-func (e *Engine) sessionProducts(run models.Run, node *models.Node) []sessionexec.Product {
+func (e *Engine) sessionProducts(ctx context.Context, run models.Run, node *models.Node) ([]sessionexec.Product, error) {
 	language := run.Graph.LanguageOf(node)
-	plan, _ := e.store.Get(run.ID, mcp.PlanArtifactName)
+	var workKind, plan string
+	var err error
+	if node.Caps.WritesSchema(models.SchemaRootCause) {
+		workKind, err = e.runWorkKind(ctx, run.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if node.Caps.WritesSchema(models.SchemaTestResult) {
+		plan, _, err = e.store.LookupContent(ctx, run.ID, mcp.PlanArtifactName)
+		if err != nil {
+			return nil, err
+		}
+	}
 	required := make(map[string]bool)
-	for _, schema := range nodereg.RequiredSchemas(node.Caps, e.runWorkKind(run.ID)) {
+	for _, schema := range nodereg.RequiredSchemas(node.Caps, workKind) {
 		required[schema.Name] = true
 	}
 	var products []sessionexec.Product
@@ -300,7 +313,7 @@ func (e *Engine) sessionProducts(run models.Run, node *models.Node) []sessionexe
 		}
 		products = append(products, product)
 	}
-	return products
+	return products, nil
 }
 
 // Reply submits a user message or confirmation to the current visit.

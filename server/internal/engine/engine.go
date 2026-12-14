@@ -42,7 +42,7 @@ type Engine struct {
 	workflows       workflowLaunchCatalog
 	db              *gorm.DB
 	host            *mcp.Host
-	store           mcp.Store
+	store           mcp.WorkflowStore
 	broker          *Broker
 	// sem bounds the number of runs actively executing (in the "running"
 	// state). Its capacity follows the effective max_sandboxes and can be
@@ -95,7 +95,7 @@ type Engine struct {
 func (e *Engine) SetBlobStore(store blob.Store) { e.blobs = store }
 
 // New creates the engine and its scheduling state for Start.
-func New(db *gorm.DB, host *mcp.Host, store mcp.Store, maxRuns int, modelsForLaunch modelconfigapi.Selection, projects projectapi.Lookup, workflows workflowLaunchCatalog) *Engine {
+func New(db *gorm.DB, host *mcp.Host, store mcp.WorkflowStore, maxRuns int, modelsForLaunch modelconfigapi.Selection, projects projectapi.Lookup, workflows workflowLaunchCatalog) *Engine {
 	return &Engine{
 		db: db, active: make(map[string]bool), host: host, store: store,
 		modelsForLaunch: modelsForLaunch,

@@ -38,7 +38,9 @@ HTTP uses the engine for workflow launch, replies, cancellation and retries. The
 
 Run owns the cursor and visit records. ChatSession owns the durable receipts. The engine records a stable request ID before submitting a turn and checks the run, visit and turn of a terminal receipt before advancing. Only artifacts from the current visit count toward required products.
 
-A failed artifact read leaves the receipt pending for another read of the same revision. An automatic visit accepts supplemental messages while its controlling turn is active. Only that turn can supply the verdict. A user stop without a committed verdict leaves the automatic visit failed until an explicit retry.
+A failed artifact read leaves the receipt pending for another read of the same revision. An automatic visit accepts supplemental messages while its controlling turn is active. Only that turn may complete the visit. A newer supplemental review can veto delivery. It cannot replace a primary failure or provide a missing primary output. A failed plan lookup leaves the receipt pending for another read. A user stop without a committed verdict leaves the automatic visit failed until an explicit retry.
+
+Confirmation requests carry the visit the user saw and a client UUID. Replaying that UUID within the visit cannot authorize another turn. A subsequent clarification starts with a generated opening containing the new task and handoff in its private instruction.
 
 The Reply unit of work checks the controlling receipt and records a supplemental request in the same transaction. A terminal automatic turn contributes its execution interval once, even while its verdict waits for earlier accepted inputs. Recovery validates the same rollback destinations and outlet uniqueness as launch.
 
