@@ -77,13 +77,13 @@ const session = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function mountChat() {
+function mountChat(workflowVisit?: () => string | undefined) {
   let chat!: ReturnType<typeof useSoloChat>
   const id = ref('s1')
   const app = createApp(
     defineComponent({
       setup() {
-        chat = useSoloChat(id)
+        chat = useSoloChat(id, undefined, workflowVisit)
         return () => null
       },
     }),
@@ -109,6 +109,46 @@ describe('useSoloChat', () => {
     mocks.listSoloMessagePage.mockImplementation(async (id: string) => ({ messages: await mocks.listSoloMessages(id), hasMore: false }))
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('targets the current workflow turn and waits for queue state before clearing busy', async () => {
+    let visit = '1'
+    const { chat, app } = mountChat(() => visit)
+    await flushPromises()
+    const socket = FakeSocket.all[0]!
+    socket.open()
+    await flushPromises()
+    visit = '2'
+    const turn = { id: 'workflow-active', text: 'implement', images: [] }
+    const pending = { id: 'workflow-extra', text: 'extra', images: [] }
+    socket.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: turn, items: [pending] })
+    mocks.cancelSoloTurn.mockRejectedValueOnce(new Error('stale visit'))
+    await chat.cancel()
+    expect(mocks.cancelSoloTurn).toHaveBeenCalledWith('s1', turn.id, '2')
+    expect(socket.sent).toEqual([])
+    expect(chat.actionError.value).toContain('stale visit')
+    expect(chat.busy.value).toBe(true)
+    expect(chat.queued.value[0]?.id).toBe(pending.id)
+    await chat.cancel()
+    expect(chat.actionError.value).toBe('')
+    expect(chat.busy.value).toBe(true)
+    expect(chat.queued.value[0]?.id).toBe(pending.id)
+    socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+    expect(chat.busy.value).toBe(false)
+    app.unmount()
+  })
+
+  it('binds workflow messages to a visit and never sends a local stop id', async () => {
+    const { chat, app } = mountChat(() => '12')
+    await flushPromises()
+    FakeSocket.all[0]!.open()
+    await flushPromises()
+    await chat.send('supplement')
+    expect(mocks.sendSoloTurn).toHaveBeenCalledWith('s1', { text: 'supplement', images: [] }, '12')
+    expect(chat.canCancel.value).toBe(false)
+    await chat.cancel()
+    expect(mocks.cancelSoloTurn).not.toHaveBeenCalled()
+    app.unmount()
+  })
 
   it('deduplicates file delivery, rejects another turn and retains files after reload', async () => {
     const file = { artifactId: 'artifact-1', revision: 2, name: 'report.pdf', kind: 'pdf', sizeBytes: 100 }

@@ -3,6 +3,7 @@ package resident
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
@@ -29,9 +30,16 @@ func recordTurnUsage(ctx context.Context, ledger ledgerapi.Writer, e ledgerapi.E
 	}
 }
 
-// sandboxChatUsage is the ledger owner of a chat in a Solo sandbox. Usage is
-// keyed by thread ids and name snapshots, never by live rows, so it survives
-// deleting the Solo session.
-func sandboxChatUsage(threadID string, sandboxID uint) ledgerapi.Entry {
+// sandboxChatUsage attributes workflow turns to the run and personal turns
+// to the Solo thread. The ledger retains the snapshot after session deletion.
+func sandboxChatUsage(ctx context.Context, threadID string, sandboxID uint) ledgerapi.Entry {
+	if scope := models.WorkflowTurnScopeFromContext(ctx); scope.RunID != "" && scope.TurnID != "" {
+		// The ledger resolves the workflow and title from the frozen run ID.
+		return ledgerapi.Entry{
+			Source: ledgerapi.SourceWorkflow, Phase: ledgerapi.PhaseProduction,
+			RunID: scope.RunID, NodeID: scope.NodeID, NodeType: string(models.NodeTypeAgent),
+			ThreadID: threadID, SandboxID: sandboxID,
+		}
+	}
 	return ledgerapi.Entry{Source: ledgerapi.SourceSolo, Phase: ledgerapi.PhaseChat, ThreadID: threadID, SandboxID: sandboxID}
 }

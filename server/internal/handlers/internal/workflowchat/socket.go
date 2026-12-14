@@ -29,7 +29,7 @@ type Socket struct {
 	Unsubscribe func()
 	Pump        func(*websocket.Conn, <-chan chatsession.Event, func(any) error, <-chan time.Time, <-chan struct{})
 	Write       func(*websocket.Conn, any) error
-	Cancel      func()
+	Cancel      func(turnID string) error
 }
 
 func (s Socket) Serve(c *gin.Context) {
@@ -78,9 +78,17 @@ func (s Socket) read(conn *websocket.Conn) {
 		if s.Cancel == nil || !s.ExpiresAt.IsZero() {
 			continue
 		}
-		var message struct{ Type string }
+		var message struct {
+			Type   string
+			TurnID string
+		}
 		if json.Unmarshal(data, &message) == nil && message.Type == cancelTurn {
-			s.Cancel()
+			if err := s.Cancel(message.TurnID); err != nil {
+				// Legacy clients optimistically clear the queue. A reconnect forces
+				// a new authorized snapshot without a second data writer on the socket.
+				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseTryAgainLater, "cancel failed"), time.Now().Add(time.Second))
+				return
+			}
 		}
 	}
 }

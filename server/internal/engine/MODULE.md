@@ -38,6 +38,8 @@ HTTP uses the engine for workflow launch, replies, cancellation and retries. The
 
 Run owns the cursor and visit records. ChatSession owns the durable receipts. The engine records a stable request ID before submitting a turn and checks the run, visit and turn of a terminal receipt before advancing. Only artifacts from the current visit count toward required products.
 
+A failed artifact read leaves the receipt pending for another read of the same revision. An automatic visit accepts supplemental messages while its controlling turn is active. Only that turn can supply the verdict. A user stop without a committed verdict leaves the automatic visit failed until an explicit retry.
+
 ## In-process state
 
 Workers, capacity signals and progress subscriptions are transient. On restart the scheduler resumes admission and reconciles pending work from the database. Only the session adapter handles the resident sandbox.

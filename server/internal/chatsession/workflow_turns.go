@@ -155,6 +155,14 @@ func (s *WorkflowTurns) ReleaseSteer(ctx context.Context, sessionID, id string) 
 		Update("status", models.WorkflowTurnQueued).Error
 }
 
+// RememberJoin preserves positive delivery evidence if final settlement
+// could not be saved. A claim alone must never be treated as delivery.
+func (s *WorkflowTurns) RememberJoin(ctx context.Context, sessionID, id, activeID string) error {
+	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
+		Where("session_id = ? AND id = ? AND status = ?", sessionID, id, models.WorkflowTurnSteering).
+		Select("result").UpdateColumns(models.WorkflowTurn{Result: &models.WorkflowTurnResult{JoinedTurnID: activeID}}).Error
+}
+
 // Transcript only reads the lightweight identifiers needed to group dialogue.
 func (s *WorkflowTurns) Transcript(ctx context.Context, runID, sessionID string) ([]models.WorkflowTurnScope, error) {
 	var scopes []models.WorkflowTurnScope
@@ -306,7 +314,8 @@ func (s *WorkflowTurns) trySettle(ctx context.Context, sessionID, id string, sta
 			outcome.UserStopped = row.Result.UserStopped
 			outcome.CompletionDigest = row.Result.CompletionDigest
 		}
-		outcome.NotDispatched = undispatched != nil || row.Status == models.WorkflowTurnPreparing && status != models.WorkflowTurnSucceeded
+		// A successful local context command never crosses Start either.
+		outcome.NotDispatched = undispatched != nil || row.Status == models.WorkflowTurnPreparing
 		outcome.StartedAt = time.Time{}
 		if row.Status == models.WorkflowTurnRunning && !outcome.NotDispatched {
 			outcome.StartedAt = row.UpdatedAt

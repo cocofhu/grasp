@@ -264,7 +264,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a turn to the Solo worker
-         * @description The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
+         * @description The worker preserves the turn after the submitting request returns. A running automatic workflow step accepts supplementary input without granting completion permission. Set steer to try delivering the turn into the running conversation now.
          */
         post: operations["startSoloTurn"];
         delete?: never;
@@ -282,7 +282,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel the active Solo turn and clear its waiting queue */
+        /**
+         * Stop the active turn
+         * @description Workflow sessions preserve queued messages. Personal Solo sessions clear the waiting queue.
+         */
         post: operations["cancelSoloTurn"];
         delete?: never;
         options?: never;
@@ -1176,7 +1179,10 @@ export interface operations {
     startSoloTurn: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reject the request if the workflow has moved to another visit. */
+                "X-Workflow-Visit"?: string;
+            };
             path: {
                 /** @description The owned Solo session. */
                 id: components["parameters"]["SoloQueueSessionID"];
@@ -1233,7 +1239,12 @@ export interface operations {
     cancelSoloTurn: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reject the request if the workflow has moved to another visit. */
+                "X-Workflow-Visit"?: string;
+                /** @description Stop only this active workflow delivery, identified by the userMsgId from the stream. */
+                "X-Workflow-Turn"?: string;
+            };
             path: {
                 /** @description The owned Solo session. */
                 id: components["parameters"]["SoloQueueSessionID"];
@@ -1242,7 +1253,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cancellation and pending cleanup were requested. */
+            /** @description The stop request was accepted. The stream reports subsequent queue state. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1255,6 +1266,15 @@ export interface operations {
             403: components["responses"]["ArtifactCrossOrigin"];
             /** @description The Solo session is missing or belongs to another user. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The workflow visit or target turn is no longer current. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

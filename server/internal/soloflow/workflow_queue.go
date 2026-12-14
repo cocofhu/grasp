@@ -1,6 +1,7 @@
 package soloflow
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 )
+
+var errAcceptanceUnknown = errors.New("workflow queue commit could not be verified")
 
 var ErrWorkflowTurnAccepted = errors.New("workflow turn has already been accepted")
 
@@ -62,10 +65,28 @@ func bindWorkflowQueue(sessionID string, turns *chatsession.WorkflowTurns, cfg *
 			ID: q.ID, SessionID: sessionID, RunID: scope.RunID, StateRunID: scope.StateRunID,
 			NodeID: scope.NodeID, Payload: payload,
 		})
-		if err == nil && !accepted {
+		if err != nil {
+			// COMMIT can succeed even when its acknowledgement is lost. The
+			// queue lock still protects this slot, so complete admission in place.
+			saved, readErr := turns.Find(context.Background(), sessionID, q.ID)
+			if readErr != nil {
+				return errors.Join(errAcceptanceUnknown, err, readErr)
+			}
+			if saved == nil {
+				return err
+			}
+			if saved.Scope() != *scope || saved.Status != models.WorkflowTurnQueued {
+				return ErrWorkflowTurnAccepted
+			}
+			if !bytes.Equal(saved.Payload, payload) {
+				return errors.Join(errAcceptanceUnknown, err)
+			}
+			return nil
+		}
+		if !accepted {
 			return ErrWorkflowTurnAccepted
 		}
-		return err
+		return nil
 	}
 	cfg.Drop = func(items []*Turn) error {
 		return turns.DropPending(context.Background(), sessionID, workflowTurnIDs(items))
@@ -83,10 +104,11 @@ func workflowTurnIDs(items []*Turn) []string {
 	return ids
 }
 
-func steerWorkflowTurn(ctx context.Context, store *chatsession.WorkflowTurns, sessionID string, active, q *Turn, deliver func() chatsession.SteerResult) chatsession.SteerResult {
+func steerWorkflowTurn(ctx context.Context, hooks QueueHooks, sessionID string, active, q *Turn, deliver func() chatsession.SteerResult) chatsession.SteerResult {
 	if active.Workflow == nil || q.Workflow == nil || active.Workflow.StateRunID != q.Workflow.StateRunID {
 		return chatsession.SteerDeferred
 	}
+	store := hooks.Workflow
 	ctx = context.WithoutCancel(ctx)
 	started, err := store.BeginSteer(ctx, sessionID, q.ID)
 	if err != nil || !started {
@@ -98,10 +120,14 @@ func steerWorkflowTurn(ctx context.Context, store *chatsession.WorkflowTurns, se
 		}
 		// Keep the durable delivery claim after a storage failure. Recovery
 		// can settle it, but must not send the same input a second time.
+		hooks.DeferSteer(sessionID, q.ID, "")
 		return chatsession.SteerJoined
 	}
 	if err := store.Settle(ctx, sessionID, q.ID, models.WorkflowTurnJoined, models.WorkflowTurnResult{JoinedTurnID: active.ID}); err != nil {
-		log.Error().Err(err).Str("turn", q.ID).Msg("save joined workflow turn")
+		// Keep the target for online retry even while all writes fail.
+		rememberErr := store.RememberJoin(ctx, sessionID, q.ID, active.ID)
+		hooks.DeferSteer(sessionID, q.ID, active.ID)
+		log.Error().Err(errors.Join(err, rememberErr)).Str("turn", q.ID).Msg("defer joined workflow turn")
 	}
 	return chatsession.SteerJoined
 }

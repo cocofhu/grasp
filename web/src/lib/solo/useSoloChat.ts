@@ -58,7 +58,7 @@ type SoloChatTransport = Pick<typeof api, 'getSoloSession' | 'listSoloMessagePag
   soloChatProtocols?: string[]
 }
 
-export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport = api) {
+export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport = api, workflowVisit?: () => string | undefined) {
   const { t, te, locale } = useI18n()
   const label = (key: string) => {
     const k = `pages.solo.tools.${key}`
@@ -1023,11 +1023,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     queued.value = [...queued.value, local]
     patchSession({ waiting: queued.value.length, busy: true })
     try {
-      await transport.sendSoloTurn(id, {
+      const input = {
         text: body, images,
         ...(refs ? { references: refs.map(toReferenceInput) } : {}),
         ...(annotations.length ? { annotations } : {}),
-      })
+      }
+      if (workflowVisit) await transport.sendSoloTurn(id, input, workflowVisit())
+      else await transport.sendSoloTurn(id, input)
       return !disposed && epoch === chatEpoch && id === sessionId.value
     } catch (e: any) {
       if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
@@ -1131,10 +1133,29 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   function setCurrentReasoningEffort(effort: string) { return saveModelSetting('effort', effort) }
   function setCurrentServiceTier(serviceTier: string) { return saveModelSetting('serviceTier', serviceTier) }
 
+  const canCancel = computed(() => !workflowVisit || (
+    !!activeId.value && activeId.value !== 'pending' && !activeId.value.startsWith('local-')
+  ))
+
   async function cancel() {
     const id = sessionId.value
     const epoch = chatEpoch
     if (!id) return
+    if (workflowVisit) {
+      // The same socket spans visits. Bind the request to the actual server
+      // turn and let queue_state drive busy and pending messages after stop.
+      const target = activeId.value
+      if (!canCancel.value) return
+      actionError.value = ''
+      try {
+        await transport.cancelSoloTurn(id, target, workflowVisit())
+      } catch (error) {
+        if (!disposed && epoch === chatEpoch && id === sessionId.value && activeId.value === target) {
+          actionError.value = soloErrorText(error, t, te, locale.value)
+        }
+      }
+      return
+    }
     if (!transport.soloChatProtocols && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'cancel' }))
     else await transport.cancelSoloTurn(id).catch(() => undefined)
     if (disposed || epoch !== chatEpoch || id !== sessionId.value) return
@@ -1301,6 +1322,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     setCurrentReasoningEffort,
     setCurrentServiceTier,
     cancel,
+    canCancel,
     removeQueued,
     steerQueued,
     takeQueued,

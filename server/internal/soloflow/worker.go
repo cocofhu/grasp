@@ -59,6 +59,7 @@ type QueueHooks struct {
 	SteerTarget func() (sandboxID uint, running bool)
 	Backend     func() any
 	Workflow    *chatsession.WorkflowTurns
+	DeferSteer  func(sessionID, id, joinedTo string)
 }
 
 // NewQueue builds the single FIFO and replay stream for a Solo session.
@@ -92,7 +93,7 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 				return SteerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images)
 			}
 			if hooks.Workflow != nil {
-				return steerWorkflowTurn(ctx, hooks.Workflow, id, active, q, deliver)
+				return steerWorkflowTurn(ctx, hooks, id, active, q, deliver)
 			}
 			return deliver()
 		},

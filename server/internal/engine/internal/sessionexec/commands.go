@@ -16,6 +16,7 @@ import (
 
 type Reply struct {
 	NodeID, ClientID string
+	VisitID          uint
 	Input            models.CompositeText
 	Annotations      []models.ReactAnnotation
 	Confirm, Abort   bool
@@ -36,11 +37,14 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 		return err
 	}
 	node := before.Graph.FindNode(reply.NodeID)
-	if node == nil || !node.Caps.Clarify() {
+	if node == nil || node.Type != models.NodeTypeAgent || (reply.VisitID != 0 && reply.VisitID != visit.ID) {
 		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
 	if reply.ClientID != "" && !reply.Confirm && findTurn(before.SessionFlow, models.WorkflowReplyRequest(visit.ID, reply.ClientID)) != nil {
 		return nil
+	}
+	if !canReply(&before, &visit, node, reply) {
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 	}
 	if e.Sessions != nil {
 		if err := e.Sessions.ValidateInput(models.AgentProfile(node.Config), api.Turn{Message: reply.Input, Annotations: reply.Annotations}); err != nil {
@@ -48,14 +52,14 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 		}
 	}
 	var prompt models.CompositeText
-	if needsInstruction(before.SessionFlow.Turns) {
+	if node.Caps.Clarify() && needsInstruction(before.SessionFlow.Turns) {
 		prompt, err = e.Prepare(before, node)
 		if err != nil {
 			return err
 		}
 	}
 	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, v *models.StateRun) (bool, error) {
-		if v.ID != visit.ID || !canReply(r, v, node) {
+		if v.ID != visit.ID || !canReply(r, v, node, reply) {
 			return false, prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 		}
 		// A concurrent reply may already have claimed the initial instruction.
@@ -78,10 +82,34 @@ func (e Engine) Reply(ctx context.Context, id string, reply Reply) error {
 	return err
 }
 
-func canReply(run *models.Run, visit *models.StateRun, node *models.Node) bool {
+func canReply(run *models.Run, visit *models.StateRun, node *models.Node, reply Reply) bool {
 	flow := run.SessionFlow
-	return !run.Status.IsTerminal() && visit.ID != 0 && visit.NodeID == node.ID && flow.AgentReady &&
-		node.Caps.Clarify()
+	if run.Status.IsTerminal() || visit.ID == 0 || visit.NodeID != node.ID || flow.NodeID != node.ID || !flow.AgentReady {
+		return false
+	}
+	if node.Caps.Clarify() {
+		return true
+	}
+	// Only an active automatic visit may take supplemental input. It never
+	// delegates the authority to finish or interrupt the controlling turn.
+	if reply.Confirm || reply.Abort || run.Status != models.RunStatusRunning {
+		return false
+	}
+	for _, turn := range flow.Turns {
+		if turn.Kind == models.RunSessionTurnAutomatic && !turn.Settled {
+			return true
+		}
+	}
+	return false
+}
+
+func pendingSupplement(flow *models.RunSessionFlow) bool {
+	for _, t := range flow.Turns {
+		if t.Kind == models.RunSessionTurnReply && !t.Settled {
+			return true
+		}
+	}
+	return false
 }
 
 func needsInstruction(turns []models.RunSessionTurn) bool {

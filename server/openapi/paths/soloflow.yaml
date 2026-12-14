@@ -525,10 +525,14 @@
     operationId: startSoloTurn
     tags: [soloflow]
     summary: Submit a turn to the Solo worker
-    description: The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
+    description: The worker preserves the turn after the submitting request returns. A running automatic workflow step accepts supplementary input without granting completion permission. Set steer to try delivering the turn into the running conversation now.
     security: [{WorkspaceSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      - in: header
+        name: X-Workflow-Visit
+        description: Reject the request if the workflow has moved to another visit.
+        schema: {type: string}
     requestBody:
       required: true
       content:
@@ -565,13 +569,22 @@
   post:
     operationId: cancelSoloTurn
     tags: [soloflow]
-    summary: Cancel the active Solo turn and clear its waiting queue
+    summary: Stop the active turn
+    description: Workflow sessions preserve queued messages. Personal Solo sessions clear the waiting queue.
     security: [{WorkspaceSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SoloQueueSessionID'}
+      - in: header
+        name: X-Workflow-Visit
+        description: Reject the request if the workflow has moved to another visit.
+        schema: {type: string}
+      - in: header
+        name: X-Workflow-Turn
+        description: Stop only this active workflow delivery, identified by the userMsgId from the stream.
+        schema: {type: string}
     responses:
       '200':
-        description: Cancellation and pending cleanup were requested.
+        description: The stop request was accepted. The stream reports subsequent queue state.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SoloQueueAcknowledged'}
@@ -579,6 +592,11 @@
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404':
         description: The Solo session is missing or belongs to another user.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '409':
+        description: The workflow visit or target turn is no longer current.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}

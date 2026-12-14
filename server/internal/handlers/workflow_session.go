@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 // WorkflowSoloAccess authorizes an authenticated request for a bound session.
@@ -90,26 +92,71 @@ func (h *Handlers) authorizeWorkflowRunWrite(c *gin.Context, runID string) {
 	workflowchat.CheckRunWrite(c, run, actor, h.isWorkflowAdmin(c, actor), writeError, h.recordAudit)
 }
 
-func (h *Handlers) soloSocketCancel(c *gin.Context, id, user string) func() {
+func (h *Handlers) soloSocketCancel(c *gin.Context, id, user string) func(string) error {
 	access, scoped := workflowchat.From(c)
 	if scoped && !access.CanWrite {
 		return nil
 	}
-	return func() {
-		if err := h.cancelSoloSessionTurn(c, id, user); err == nil && scoped && access.Actor != access.Owner {
+	return func(turnID string) error {
+		if !scoped {
+			return h.Solo.Cancel(id, user)
+		}
+		// A connection spans multiple visits. Recheck the actor and binding on
+		// each command, not just when upgrading the request.
+		if h.Auth != nil {
+			sess, err := h.Auth.SessionFromRequest(c)
+			if err != nil || sess.Username != access.Actor {
+				return errAuthenticationRequired
+			}
+		}
+		run, owner, err := h.WorkflowSessionLink(id)
+		if err != nil {
+			return err
+		}
+		if run.ID != access.Run.ID || run.SessionID != id || run.SessionFlow == nil || owner != access.Owner || access.Actor != owner && !h.isWorkflowAdmin(c, access.Actor) {
+			return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+		}
+		if err := h.stopWorkflowTurn(run, turnID); err != nil {
+			return err
+		}
+		if access.Actor != owner {
 			h.recordAudit(access.Audit("cancel turn"))
 		}
+		return nil
 	}
+}
+
+func (h *Handlers) stopWorkflowTurn(run models.Run, turnID string) error {
+	if turnID == "" {
+		// Compatibility for clients predating targeted cancellation.
+		return h.Eng.CancelClarifyTurn(run.ID, run.SessionFlow.NodeID)
+	}
+	return h.Eng.CancelSessionTurn(run.ID, run.SessionFlow.NodeID, run.SessionFlow.VisitID, turnID)
+}
+
+func checkWorkflowVisit(c *gin.Context, run models.Run) error {
+	visit := c.GetHeader("X-Workflow-Visit")
+	if run.SessionFlow == nil || visit != "" && visit != strconv.FormatUint(uint64(run.SessionFlow.VisitID), 10) {
+		return prompts.NewError(prompts.SessionFlowVisitChanged, nil)
+	}
+	return nil
 }
 
 func (h *Handlers) cancelSoloSessionTurn(c *gin.Context, id, user string) error {
 	if access, ok := workflowchat.From(c); ok {
-		return h.Eng.CancelClarifyTurn(access.Run.ID, access.Run.SessionFlow.NodeID)
+		if err := checkWorkflowVisit(c, access.Run); err != nil {
+			return err
+		}
+		return h.stopWorkflowTurn(access.Run, c.GetHeader("X-Workflow-Turn"))
 	}
 	return h.Solo.Cancel(id, user)
 }
 
 func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, body soloTurnRequest) {
+	if err := checkWorkflowVisit(c, access.Run); err != nil {
+		writeErrorStatus(c, http.StatusConflict, err)
+		return
+	}
 	key := c.GetHeader("Idempotency-Key")
 	if !validClientMessageID(key) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
@@ -128,7 +175,7 @@ func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, 
 			return
 		}
 	}
-	if err := h.Eng.Reply(access.Run.ID, access.Run.SessionFlow.NodeID,
+	if err := h.Eng.ReplyToVisit(access.Run.SessionFlow.VisitID, access.Run.ID, access.Run.SessionFlow.NodeID,
 		key, body.Text, body.Images, body.Annotations, refs, false, false); err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
