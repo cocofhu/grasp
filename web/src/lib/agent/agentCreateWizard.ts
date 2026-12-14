@@ -2,6 +2,7 @@ import type { Agent, AgentCapabilities, AgentFile, AgentIcon, MCPServer, ModelBi
 import { validateAgentName, normalizeAgentName } from '@/lib/agent/agentIO'
 import { stripSecretKeysFromKV, stripSecretKeysFromRecord } from '@/lib/agent/secretEnvKeys'
 import type { AgentLanguage } from '@/lib/shared/types'
+import { buildFrontmatter } from '@/lib/shared/frontmatter'
 import {
   ACP_BACKENDS,
   normalizeRegions,
@@ -163,12 +164,13 @@ export function buildDefaultRule(name: string, description = '', language: Agent
   const n = name.trim() || 'agent'
   const text = STARTER_TEXT[language]
   const intro = description.trim() ? `${description.trim()}\n\n` : ''
-  return `---\ndescription: ${n} ${text.identity}\nalwaysApply: true\n---\n\n# ${n}\n\n${intro}${text.rule}`
+  const fm = buildFrontmatter({ description: `${n} ${text.identity}`, alwaysApply: true }, 'rules')
+  return `${fm}\n# ${n}\n\n${intro}${text.rule}`
 }
 
 function defaultSkillTemplate(name: string, language: AgentLanguage): string {
   const n = name.trim() || 'skill'
-  return `---\nname: ${n}\ndescription: \n---\n\n# ${n}\n\n${STARTER_TEXT[language].skill}\n`
+  return `${buildFrontmatter({ name: n, description: '' }, 'skill')}\n# ${n}\n\n${STARTER_TEXT[language].skill}\n`
 }
 
 function defaultCommandTemplate(name: string, language: AgentLanguage): string {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { assembleCreatePayload, applyAcpBackend, buildDefaultRule, buildReviewSummary, configRootFor, freshDraft, hasPathDeps, validateBasics, WIZARD_STEPS, ACP_BACKENDS } from './agentCreateWizard'
+import { parseFrontmatter } from '@/lib/shared/frontmatter'
 describe('Agent creation data contract', () => {
  it('has one combined tool and named-model step and no Git step', () => {
   expect(WIZARD_STEPS.map(step => [step.id, step.skip])).toEqual([['basics', false], ['acp', false], ['review', false]])
@@ -39,8 +40,16 @@ describe('Agent creation data contract', () => {
   d.commands = [{ name: 'ship', content: '' }]
   const files = assembleCreatePayload(d).files ?? []
   expect(files.map(f => f.content).join('\n')).not.toMatch(/\p{Script=Han}/u)
-  expect(files[0].content).toContain('description: reviewer identity')
+  expect(files[0].content).toContain('description: "reviewer identity"')
+  expect(files[1].content).toContain('name: "git"\ndescription: ""\n---\n\n# git')
   expect(buildDefaultRule('reviewer')).toContain('reviewer 身份')
+ })
+ it('quotes Agent names that are not plain YAML scalars', () => {
+  for (const name of ['API: 助手', '@bot', '"引号"']) {
+   const { fm, body } = parseFrontmatter(buildDefaultRule(name))
+   expect(fm).toEqual({ description: `${name} 身份`, alwaysApply: true })
+   expect(body.startsWith(`\n# ${name}\n`)).toBe(true)
+  }
  })
  it('uses role packs without synthesizing identity files or capabilities', () => {
   const d = freshDraft(); d.name = 'planner'; d.templateId = '需求澄清工程师'
