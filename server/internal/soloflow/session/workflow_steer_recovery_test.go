@@ -47,38 +47,13 @@ func checkUndeliveredSteer(t *testing.T, name string) {
 	waitFor(t, "main started", chat.started)
 	tail := submitWorkflowTestTurn(t, svc, row.ID, workflowMessage(row, "tail"))
 	extra := submitWorkflowTestTurn(t, svc, row.ID, workflowMessage(row, "extra"))
-	begin := name == "begin-ack" || name == "begin-offline"
-	var lost, online atomic.Bool
-	var failed atomic.Int32
-	if err := db.Callback().Update().After("gorm:commit_or_rollback_transaction").Register("lose-steer-ack", func(tx *gorm.DB) {
-		status := steerUpdate(tx)
-		if tx.RowsAffected == 1 && (begin && status == models.WorkflowTurnSteering || name == "release-ack" && status == models.WorkflowTurnQueued) && lost.CompareAndSwap(false, true) {
-			_ = tx.AddError(errors.New("commit response lost"))
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Callback().Update().Before("gorm:update").Register("reject-release", func(tx *gorm.DB) {
-		if steerUpdate(tx) == models.WorkflowTurnQueued && !online.Load() && (name == "offline" || name == "restart" || name == "cancel" || name == "declined" && failed.Load() == 0) {
-			failed.Add(1)
-			_ = tx.AddError(errors.New("cannot requeue"))
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Callback().Query().Before("gorm:query").Register("reject-claim-read", func(tx *gorm.DB) {
-		if name == "begin-offline" && lost.Load() && !online.Load() && tx.Statement.Table == "workflow_turns" {
-			failed.Add(1)
-			_ = tx.AddError(errors.New("cannot read claim"))
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
+	fault := steerFault{name: name, begin: name == "begin-ack" || name == "begin-offline"}
+	fault.inject(t, db)
 	outcome, err := svc.SteerQueued(t.Context(), row.ID, row.UserID, extra)
-	checkSteerResponse(t, name, begin, outcome, err, lost.Load(), failed.Load(), len(chat.steered()))
+	fault.check(t, outcome, err, len(chat.steered()))
 	chat.release()
 	waitFor(t, "drain queue", svc.findQueue(row.ID).Ready)
-	online.Store(true)
+	fault.online.Store(true)
 	if name == "cancel" {
 		if err := svc.cancelWorkflowSession(t.Context(), row.ID); err != nil {
 			t.Fatal(err)
@@ -110,13 +85,49 @@ func checkUndeliveredSteer(t *testing.T, name string) {
 	}
 }
 
-func checkSteerResponse(t *testing.T, name string, begin bool, outcome chatsession.SteerOutcome, err error, lost bool, failures int32, deliveries int) {
+type steerFault struct {
+	name         string
+	begin        bool
+	lost, online atomic.Bool
+	failed       atomic.Int32
+}
+
+func (f *steerFault) inject(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if lost != (begin || name == "release-ack") || (failures > 0) != (name != "begin-ack" && name != "release-ack") {
+	if err := db.Callback().Update().After("gorm:commit_or_rollback_transaction").Register("lose-steer-ack", func(tx *gorm.DB) {
+		status := steerUpdate(tx)
+		if tx.RowsAffected == 1 && (f.begin && status == models.WorkflowTurnSteering || f.name == "release-ack" && status == models.WorkflowTurnQueued) && f.lost.CompareAndSwap(false, true) {
+			_ = tx.AddError(errors.New("commit response lost"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Update().Before("gorm:update").Register("reject-release", func(tx *gorm.DB) {
+		if steerUpdate(tx) == models.WorkflowTurnQueued && !f.online.Load() && (f.name == "offline" || f.name == "restart" || f.name == "cancel" || f.name == "declined" && f.failed.Load() == 0) {
+			f.failed.Add(1)
+			_ = tx.AddError(errors.New("cannot requeue"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Query().Before("gorm:query").Register("reject-claim-read", func(tx *gorm.DB) {
+		if f.name == "begin-offline" && f.lost.Load() && !f.online.Load() && tx.Statement.Table == "workflow_turns" {
+			f.failed.Add(1)
+			_ = tx.AddError(errors.New("cannot read claim"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *steerFault) check(t *testing.T, outcome chatsession.SteerOutcome, err error, deliveries int) {
+	t.Helper()
+	lost, failures := f.lost.Load(), f.failed.Load()
+	if lost != (f.begin || f.name == "release-ack") || (failures > 0) != (f.name != "begin-ack" && f.name != "release-ack") {
 		t.Fatalf("fault not exercised: lost=%v failures=%d", lost, failures)
 	}
 	want, calls := chatsession.SteerOutcomeQueued, 1
-	if begin {
+	if f.begin {
 		want, calls = chatsession.SteerOutcomeNext, 0
 	}
 	if err != nil || outcome != want || deliveries != calls {
