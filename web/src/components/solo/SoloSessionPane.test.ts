@@ -37,8 +37,7 @@ const box = vi.hoisted(() => ({
   actionError: undefined as undefined | import('vue').Ref<string>,
   setCurrentModel: undefined as undefined | ReturnType<typeof vi.fn>,
   stop: vi.fn(async () => true),
-  send: vi.fn(async () => true),
-  sendRecovery: undefined as undefined | import('vue').Ref<{ id: string; confirmed: boolean } | undefined>,
+  send: vi.fn(async (..._args: unknown[]) => true),
   resumeSoloSession: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
@@ -99,7 +98,6 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     load: box.load,
     stop: box.stop,
     send: (...args: unknown[]) => box.send(...args),
-    sendRecovery: box.sendRecovery,
     setCurrentModel: (...args: unknown[]) => box.setCurrentModel?.(...args),
     removeQueued: vi.fn(),
     hasOlder: box.hasOlder,
@@ -129,7 +127,6 @@ const phaseState = (box.phase = ref(''))
 const linkState = (box.link = ref('open'))
 const historyState = (box.historyState = ref('ready'))
 const historySyncFailed = (box.historySyncFailed = ref(false))
-const sendRecovery = (box.sendRecovery = ref<{ id: string; confirmed: boolean }>())
 const currentModelId = (box.currentModelId = ref(''))
 const currentReasoningEffort = (box.currentReasoningEffort = ref(''))
 const modelChangePending = (box.modelChangePending = ref(false))
@@ -307,7 +304,11 @@ describe('SoloSessionPane', () => {
   it.each(['before', 'after', 'attachment', 'unchanged', 'session'])('protects the draft across a network error and late confirmation (%s)', async change => {
     await prepareComposerModel()
     let fail!: () => void
-    box.send.mockImplementationOnce(() => new Promise<boolean>(resolve => { fail = () => resolve(false) }))
+    let observer!: import('@/lib/solo/useSoloChat').SoloSendObserver
+    box.send.mockImplementationOnce((...args) => new Promise<boolean>(resolve => {
+      observer = args[4] as typeof observer
+      fail = () => resolve(false)
+    }))
     const wrapper = mountPane(pages)
     try {
       await flushPromises()
@@ -320,18 +321,17 @@ describe('SoloSessionPane', () => {
       if (change === 'before') await input.setValue('B')
       if (change === 'attachment') draft.attach.attachments.value = [image]
       if (change === 'session') await wrapper.setProps({ sessionId: 's2' })
-      sendRecovery.value = { id: 'A', confirmed: false }
+      if (change !== 'session') observer.failed('A', 'offline', true)
       fail()
       await flushPromises()
       if (change === 'after' || change === 'unchanged') expect(input.element.value).toBe('A')
       if (change === 'after') await input.setValue('B')
-      sendRecovery.value = { id: 'A', confirmed: true }
+      observer.confirmed('A')
       await flushPromises()
       expect(input.element.value).toBe(['before', 'after'].includes(change) ? 'B' : '')
       expect(draft.attach.attachments.value).toEqual(change === 'attachment' ? [image] : [])
     } finally {
       wrapper.unmount()
-      sendRecovery.value = undefined
       currentModelId.value = ''
       resetCliCatalog()
     }
@@ -366,7 +366,7 @@ describe('SoloSessionPane', () => {
       expect(input.element.value).toBe('/skill review ')
       await input.setValue('/skill review check the draft')
       await input.trigger('keydown', { key: 'Enter' })
-      expect(box.send).toHaveBeenCalledWith('/skill review check the draft', [], [], [], expect.any(Function))
+      expect(box.send).toHaveBeenCalledWith('/skill review check the draft', [], [], [], expect.any(Object))
     } finally {
       wrapper.unmount()
       sessionState.value = { ...sessionState.value, skills: undefined }

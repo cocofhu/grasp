@@ -20,6 +20,11 @@ import { toReferenceInput } from './referenceTokens'
 
 export type { SoloQueueItem } from './soloMessageSync'
 
+export type SoloSendObserver = {
+  failed: (id: string, error: string, uncertain: boolean) => void
+  confirmed: (id: string) => void
+}
+
 type SoloPhase = '' | 'preparing' | 'running'
 type SoloLink = 'idle' | 'connecting' | 'open' | 'reconnecting'
 
@@ -35,6 +40,7 @@ const HISTORY_PAGE = 20
 const HISTORY_TIMEOUT_MS = 30_000
 const HISTORY_SYNC_RETRIES = 2
 const LATE_RECEIPT_MS = 60_000
+const RECEIPT_CHECK_MS = 1_000
 
 // Bound both reads used to verify history on subscribe. Release the caller
 // even when the transport ignores cancellation.
@@ -120,13 +126,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   let subscriptionCheck: AbortController | undefined
   const loadError = ref('')
   const actionError = ref('')
-  // Only the most recent failed send can own the error and restored draft.
-  // Keep its UUID, never the attachment bytes or a request to resend.
-  const sendRecovery = shallowRef<{ id: string; error: string; expires: number; confirmed: boolean }>()
-  const uncertainSends = new Map<string, { error: string; expires: number }>()
-  let errorSend = ''
+  // Retain only the confirmation handler. Draft contents belong to the composer.
+  const uncertainSends = new Map<string, { confirm: (id: string) => void; expires: number; timeout: ReturnType<typeof setTimeout> }>()
+  let reportedSend = ''
   let receiptTimer: ReturnType<typeof setTimeout> | undefined
-  let observedThrough = 0
+  let receiptCheck: AbortController | undefined
   let echoesClientMessageId = false
   let receiptSequence = 0
 
@@ -298,13 +302,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   function adoptLocalSend(item: SoloQueueItem, source: 'history' | 'snapshot' | 'live') {
     if (!item.id) return
-    const recovery = item.clientMessageId && uncertainSends.get(item.clientMessageId)
-    if (item.clientMessageId && recovery) {
-      uncertainSends.delete(item.clientMessageId)
-      if (Date.now() < recovery.expires) {
-        if (errorSend === item.clientMessageId && actionError.value === recovery.error) actionError.value = ''
-        sendRecovery.value = { ...recovery, id: item.clientMessageId, confirmed: true }
-      }
+    const clientId = item.clientMessageId
+    const recovery = clientId && uncertainSends.get(clientId)
+    if (recovery && clientId) {
+      clearTimeout(recovery.timeout)
+      uncertainSends.delete(clientId)
+      if (Date.now() < recovery.expires) recovery.confirm(clientId)
     }
     const send = matchSend(openSends, item, source, !echoesClientMessageId && !knownServerIds.has(item.id))
     knownServerIds.add(item.id)
@@ -337,6 +340,55 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     for (const send of [...openSends]) {
       if (!send.started) forgetSend(send)
     }
+  }
+
+  // A successful POST can arrive after the last idle frame, e.g. if a second
+  // tab already withdrew the message. Give normal queue events a chance first.
+  function scheduleReceiptCheck() {
+    if (receiptTimer || link.value !== 'open') return
+    receiptTimer = setTimeout(() => {
+      receiptTimer = undefined
+      void checkReceipts()
+    }, RECEIPT_CHECK_MS)
+  }
+
+  async function checkReceipts() {
+    const pending = new Set<string>()
+    for (const send of openSends) {
+      const id = send.accepted?.userMsgId
+      if (id && !send.started && !send.serverId && !missingQueuedIds.has(id)) pending.add(id)
+    }
+    if (!pending.size || disposed || link.value !== 'open') return
+    const id = sessionId.value
+    const queue = missingQueuedIds
+    const controller = new AbortController()
+    receiptCheck?.abort()
+    receiptCheck = controller
+    try {
+      // The Go session view reads busy and waiting from one queue snapshot.
+      // Only a fresh empty queue proves absence without knowing every item ID.
+      const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
+      if (controller.signal.aborted || queue !== missingQueuedIds || row.busy !== false || row.waiting !== 0) return
+      if (!transport.soloChatProtocols && row.id !== id) return
+      // A new set ties the absence check to a history read begun after this
+      // snapshot. Never include a receipt that arrived while it was in flight.
+      missingQueuedIds = new Set([...queue, ...pending])
+      void refetchMessages()
+    } catch {
+      // An unavailable snapshot cannot prove removal. Leave reconciliation to the socket.
+    } finally {
+      if (receiptCheck === controller) receiptCheck = undefined
+    }
+  }
+
+  function resetReceiptChecks() {
+    if (receiptTimer) clearTimeout(receiptTimer)
+    receiptTimer = undefined
+    receiptCheck?.abort()
+    receiptCheck = undefined
+    for (const send of uncertainSends.values()) clearTimeout(send.timeout)
+    uncertainSends.clear()
+    reportedSend = ''
   }
 
   /**
@@ -713,7 +765,6 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (Number.isSafeInteger(frame.sessionGeneration) && frame.sessionGeneration >= 0) streamGeneration = frame.sessionGeneration
     switch (frame.event) {
       case 'queue_state': {
-        observedThrough = Math.max(observedThrough, through)
         const serverItems: SoloQueueItem[] = Array.isArray(frame.items) ? frame.items.map(queueItem) : []
         if (frame.activeItem) {
           // The active item precedes queued items, including identical prompts.
@@ -966,12 +1017,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     orderOverlay.value = null
     openSends.splice(0, openSends.length)
     knownServerIds.clear()
-    uncertainSends.clear()
-    errorSend = ''
-    observedThrough = 0
-    if (receiptTimer) clearTimeout(receiptTimer)
-    receiptTimer = undefined
-    sendRecovery.value = undefined
+    resetReceiptChecks()
     receiptSequence = 0
     echoesClientMessageId = false
     missingQueuedIds.clear()
@@ -1011,21 +1057,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
   }
 
-  // The last frame may predate a delayed POST receipt. Ask for one fresh
-  // subscription snapshot if no subsequent frame accounted for the receipt.
-  // Only mergeQueue plus a later history read can remove the pending item.
-  function recheckReceipts() {
-    if (receiptTimer) return
-    receiptTimer = setTimeout(() => {
-      receiptTimer = undefined
-      if (link.value !== 'open' || disposed) return
-      if (openSends.some(send => !send.serverId && !send.started && send.accepted?.userMsgId && send.accepted.sequence > observedThrough)) {
-        resubscribe()
-      }
-    }, 1500)
-  }
-
-  async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: ReactAnnotation[] = [], retainFailure?: (id: string, error: string) => boolean) {
+  async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: ReactAnnotation[] = [], observer?: SoloSendObserver) {
     const id = sessionId.value
     const epoch = chatEpoch
     if (!id || disposed || !canSend.value || (!text.trim() && !images.length && !references.length && !annotations.length)) return false
@@ -1036,11 +1068,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const refs = references.length ? references : undefined
     const local: SoloQueueItem = { id: newClientMessageId(), text: body, images, references: refs, annotations, local: true }
     const send: LocalSend = { localId: local.id, text: body, images, references, annotations, started: false }
-    errorSend = ''
-    for (const [key, attempt] of uncertainSends) {
-      if (attempt.expires <= Date.now()) uncertainSends.delete(key)
-    }
-    sendRecovery.value = undefined
+    reportedSend = ''
     openSends.push(send)
     const started = new Date().toISOString()
     // A send behind a running turn stays in the queue until its turn_begin,
@@ -1087,10 +1115,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         renderHistory()
       } else if (!receipt?.userMsgId && send.possibleMatch) {
         forgetSend(send)
-      } else {
-        if (receipt?.userMsgId) recheckReceipts()
-        return true
-      }
+      } else if (receipt?.userMsgId) scheduleReceiptCheck()
+      else return true
       patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 || !!activeId.value })
       return true
     } catch (e: any) {
@@ -1100,16 +1126,23 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       if (send.serverId && !rejected) return true
       if (openSends.includes(send)) forgetSend(send, !!send.serverId)
       else if (!rejected) return false
-      patchSession({ waiting: queued.value.length, busy: queued.value.length > 0 || !!activeId.value })
+      patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 || !!activeId.value })
       const error = soloErrorText(e, t, te, locale.value)
-      if (!retainFailure?.(send.localId, error)) {
+      const key = send.localId
+      if (observer) observer.failed(key, error, !rejected)
+      else {
+        reportedSend = key
         actionError.value = error
-        errorSend = send.localId
       }
       if (!rejected) {
-        const attempt = { error, expires: Date.now() + LATE_RECEIPT_MS }
-        uncertainSends.set(send.localId, attempt)
-        sendRecovery.value = { id: send.localId, ...attempt, confirmed: false }
+        const confirm = observer?.confirmed ?? ((id: string) => {
+          if (reportedSend === id && actionError.value === error) actionError.value = ''
+        })
+        uncertainSends.set(key, {
+          confirm,
+          expires: Date.now() + LATE_RECEIPT_MS,
+          timeout: setTimeout(() => uncertainSends.delete(key), LATE_RECEIPT_MS),
+        })
       }
       if (wakes && !wakeRequests) sandboxWaking.value = false
       return false
@@ -1357,9 +1390,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   watch([busy, link], scheduleStallCheck)
 
   onBeforeUnmount(() => {
-    if (receiptTimer) clearTimeout(receiptTimer)
-    uncertainSends.clear()
     disposed = true
+    resetReceiptChecks()
     latestPageRequest?.controller.abort()
     if (pollTimer) clearTimeout(pollTimer)
     if (stallTimer) clearTimeout(stallTimer)
@@ -1382,7 +1414,6 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     retryHistory: () => latestPageRequest?.promise ?? refetchMessages(),
     loadError,
     actionError,
-    sendRecovery,
     status,
     closed,
     stopped,
