@@ -573,6 +573,8 @@ test.describe('mobile browser contract', () => {
     const transcript = page.getByTestId('solo-transcript')
     const anchor = position === 'previous message' ? transcript.locator('[data-chat-message-id="u:anchor"]') : transcript.getByText('Reading here', { exact: true })
     const top = () => anchor.evaluate(el => el.getBoundingClientRect().top)
+    // Start measuring scroll behavior only once the history containing the anchor has rendered.
+    await expect(anchor).toBeAttached({ timeout: 15_000 })
     await expect.poll(() => transcript.evaluate(el => el.scrollTop)).toBeGreaterThan(1000)
     await anchor.evaluate(async el => {
       const view = el.closest('[data-testid="solo-transcript"]')!
