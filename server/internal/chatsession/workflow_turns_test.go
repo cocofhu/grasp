@@ -1,6 +1,7 @@
 package chatsession
 
 import (
+	"context"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -287,4 +288,49 @@ func TestWorkflowTurnDropsOnlyQueuedRequests(t *testing.T) {
 	if row, err := store.Find(ctx, "session", "waiting"); err != nil || row == nil || row.Status != models.WorkflowTurnStopped || len(row.Payload) != 0 {
 		t.Fatalf("discarded request lost its receipt or kept its payload: %+v %v", row, err)
 	}
+}
+
+func TestWorkflowSupplementAdmissionUsesCurrentTransaction(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	acceptWorkflowTurn(t, store, "active", 1)
+	target := models.WorkflowTurnScope{RunID: "run", StateRunID: 1, NodeID: "clarify", TurnID: "active"}
+	check := func(ctx context.Context, target models.WorkflowTurnScope, want bool) {
+		t.Helper()
+		got, err := store.CanSupplement(ctx, "session", target)
+		if err != nil || got != want {
+			t.Fatalf("target %+v accepting=%v, want %v: %v", target, got, want, err)
+		}
+	}
+	check(ctx, target, true)
+	stale := target
+	stale.StateRunID++
+	check(ctx, stale, false)
+	if started, err := store.Start(ctx, "session", "active"); err != nil || !started {
+		t.Fatalf("start: %v %v", started, err)
+	}
+	check(ctx, target, true)
+	tx := store.db.For(ctx).Begin()
+	if tx.Error != nil {
+		t.Fatal(tx.Error)
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	stopping := database.WithTx(ctx, tx)
+	if err := store.RequestStop(stopping, "session", "active"); err != nil {
+		t.Fatal(err)
+	}
+	check(stopping, target, false)
+	if err := tx.Rollback().Error; err != nil {
+		t.Fatal(err)
+	}
+	tx = nil
+	check(ctx, target, true)
+	if err := store.Settle(ctx, "session", "active", models.WorkflowTurnSucceeded, models.WorkflowTurnResult{}); err != nil {
+		t.Fatal(err)
+	}
+	check(ctx, target, false)
 }

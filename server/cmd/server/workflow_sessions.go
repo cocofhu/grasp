@@ -45,6 +45,12 @@ func workflowSessionLink(load func(string) (string, string, error), getRun func(
 	}
 }
 
+func (s workflowSessions) CanSupplement(ctx context.Context, id string, target engineapi.TurnScope) (bool, error) {
+	return s.solo.CanSupplementWorkflow(ctx, id, models.WorkflowTurnScope{
+		RunID: target.RunID, StateRunID: target.StateRunID, NodeID: target.NodeID, TurnID: target.TurnID,
+	})
+}
+
 func (s workflowSessions) ValidateInput(agent string, in engineapi.Turn) error {
 	return s.solo.ValidateWorkflowInput(agent, soloapi.WorkflowInput(in))
 }

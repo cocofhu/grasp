@@ -76,6 +76,30 @@ export function missingSuccess(graph: Draft, input: string) {
   }
 }
 
+// A verdict has one effective success route and one optional rollback,
+// including legacy edges without an explicit kind or handle.
+export function transitionIssues(graph: Draft) {
+  const types = new Map(graph.nodes.map((n) => [n.id, n.type]))
+  const next = new Map<string, string>()
+  const rollback = new Map<string, string>()
+  const issues = new Map<string, 'duplicate' | 'rollback'>()
+  for (const e of graph.edges) {
+    if (e.when) continue
+    const routes = edgeKind(e) === 'rollback' ? rollback : next
+    if (routes.has(e.source)) issues.set(e.source, 'duplicate')
+    routes.set(e.source, e.target)
+  }
+  for (const [source, target] of rollback) {
+    if (issues.has(source)) continue
+    let id: string | undefined = target
+    for (let steps = 0; id && id !== source && types.get(id) === 'agent' && steps < types.size; steps++) {
+      id = next.get(id)
+    }
+    if (types.get(source) !== 'agent' || id !== source) issues.set(source, 'rollback')
+  }
+  return issues
+}
+
 /** First problem in the graph as a user-facing message, or '' when valid. */
 export function workflowGraphError(
   graph: { nodes: Pick<WFNode, 'id' | 'type' | 'label' | 'config'>[]; edges: WFEdge[] },
@@ -94,18 +118,6 @@ export function workflowGraphError(
   if (incoming.has(inputs[0].id)) return t('pages.workflowEditor.graphErrors.inputHasIncoming')
   if (outputs.some((o) => outgoing.has(o.id))) return t('pages.workflowEditor.graphErrors.outputHasOutgoing')
 
-  const counts = new Map<string, number>()
-  for (const e of edges) {
-    if (edgeKind(e) === 'rollback') continue
-    const key = `${e.source}\u0000${e.sourceHandle ?? ''}`
-    const n = (counts.get(key) ?? 0) + 1
-    counts.set(key, n)
-    if (n > 1) {
-      const node = nodes.find((nn) => nn.id === e.source)
-      return t('pages.workflowEditor.graphErrors.duplicateSuccessFanOut', { label: node?.label || e.source })
-    }
-  }
-
   for (const n of nodes) {
     if (n.type === 'agent' && !String(n.config?.agent_profile ?? '').trim()) {
       return t('pages.workflowEditor.graphErrors.agentMissingProfile', { label: n.label || n.id })
@@ -114,6 +126,13 @@ export function workflowGraphError(
 
   const orphan = missingSuccess(graph, inputs[0].id)
   if (orphan) return t('pages.workflowEditor.graphErrors.successMissing', { label: nodes.find((n) => n.id === orphan)?.label || orphan })
+
+  for (const [id, problem] of transitionIssues(graph)) {
+    const label = nodes.find((n) => n.id === id)?.label || id
+    return problem === 'duplicate'
+      ? t('pages.workflowEditor.graphErrors.duplicateFanOut', { label })
+      : t('pages.workflowEditor.graphErrors.rollbackTarget', { label })
+  }
 
   if (agents) {
     for (const n of nodes) {

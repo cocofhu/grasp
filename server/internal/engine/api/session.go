@@ -77,6 +77,9 @@ var ErrSessionCapacity = errors.New("workflow session capacity unavailable")
 // Sessions is implemented by the session layer and bound at the server entry
 // point. Open is idempotent by run, including across server restarts.
 type Sessions interface {
+	// CanSupplement checks the controlling delivery in the caller's run
+	// transaction. It must not submit work or drive queue recovery.
+	CanSupplement(ctx context.Context, sessionID string, target TurnScope) (bool, error)
 	ValidateInput(agent string, input Turn) error
 	Open(context.Context, SessionSpec) (Session, error)
 	Get(ctx context.Context, id string) (Session, error)

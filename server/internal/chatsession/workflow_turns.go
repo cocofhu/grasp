@@ -57,6 +57,23 @@ func (s *WorkflowTurns) Accept(ctx context.Context, receipt WorkflowReceipt) (bo
 	return accepted && err == nil, err
 }
 
+// CanSupplement serializes a new input with settlement and user stop. The
+// run transaction already holds the writer lock on SQLite.
+func (s *WorkflowTurns) CanSupplement(ctx context.Context, sessionID string, target models.WorkflowTurnScope) (bool, error) {
+	var row models.WorkflowTurn
+	err := s.db.For(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Select("status", "result").
+		Take(&row, "id = ? AND session_id = ? AND run_id = ? AND state_run_id = ? AND node_id = ?",
+			target.TurnID, sessionID, target.RunID, target.StateRunID, target.NodeID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil || row.Result != nil && row.Result.UserStopped {
+		return false, err
+	}
+	return row.Status == models.WorkflowTurnQueued || row.Status == models.WorkflowTurnPreparing || row.Status == models.WorkflowTurnRunning, nil
+}
+
 func (s *WorkflowTurns) Statuses(ctx context.Context, sessionID, runID string, ids []string) ([]WorkflowReceipt, error) {
 	var rows []WorkflowReceipt
 	if len(ids) == 0 {

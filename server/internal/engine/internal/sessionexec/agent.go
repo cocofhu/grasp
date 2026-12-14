@@ -77,7 +77,7 @@ func readyToSubmit(turns []models.RunSessionTurn) *models.RunSessionTurn {
 }
 
 func (e Engine) attach(ctx context.Context, id string, session api.Session) error {
-	run, changed, err := e.Records.Edit(ctx, id, func(r *models.Run, v *models.StateRun) (bool, error) {
+	run, changed, err := e.Records.Edit(ctx, id, func(_ context.Context, r *models.Run, v *models.StateRun) (bool, error) {
 		if r.SessionID != "" {
 			if r.SessionID != session.ID() {
 				return false, fmt.Errorf("workflow provider returned conflicting session ids")

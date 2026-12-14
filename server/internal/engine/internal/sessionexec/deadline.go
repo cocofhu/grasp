@@ -42,12 +42,13 @@ func (e Engine) pollTurns(ctx context.Context, run models.Run, visit models.Stat
 	polledAt := time.Now()
 	var started time.Time
 	pending := false
+	draining := pendingSupplement(run.SessionFlow)
 	result, err := receiptReader(ctx, session, run.SessionFlow.Turns)
 	if err != nil {
 		return false, err
 	}
 	for _, turn := range run.SessionFlow.Turns {
-		if turn.Settled || turn.TurnID == "" {
+		if turn.Settled || turn.TurnID == "" || (turn.VerdictPending && draining) {
 			continue
 		}
 		pending = true
@@ -70,11 +71,6 @@ func (e Engine) pollTurns(ctx context.Context, run models.Run, visit models.Stat
 		}
 		status := models.WorkflowTurnStatus(receipt.Status)
 		if status.Terminal() {
-			// Keep the authoritative receipt until every accepted supplement has
-			// been delivered or retired, even if the primary turn finished first.
-			if turn.Kind == models.RunSessionTurnAutomatic && pendingSupplement(run.SessionFlow) {
-				continue
-			}
 			return e.settle(ctx, run, visit, node, session, turn, receipt)
 		}
 		if status == models.WorkflowTurnRunning {
@@ -104,7 +100,7 @@ func receiptReader(ctx context.Context, session api.Session, turns []models.RunS
 	}
 	var ids []string
 	for _, turn := range turns {
-		if !turn.Settled && turn.TurnID != "" {
+		if !turn.Settled && turn.TurnID != "" && !turn.VerdictPending {
 			ids = append(ids, turn.TurnID)
 		}
 	}

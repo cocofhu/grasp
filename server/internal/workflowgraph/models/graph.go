@@ -330,7 +330,7 @@ func (g Graph) Validate() error {
 			return err
 		}
 	}
-	if err := g.validateSuccessFanout(); err != nil {
+	if err := g.ValidateTransitions(); err != nil {
 		return err
 	}
 	return g.validateRoutes(inputs[0].ID)
@@ -395,22 +395,43 @@ func validateNodeLimits(n Node) error {
 	return nil
 }
 
-// validateSuccessFanout rejects ambiguous success edges on the same outlet.
-func (g Graph) validateSuccessFanout() error {
-	type outlet struct{ source, handle string }
-	counts := map[outlet]int{}
-	for _, e := range g.Edges {
-		if e.KindOrDefault() != EdgeSuccess {
-			continue
+// ValidateTransitions is shared by launch and recovery. A failed review must
+// return to the reviewer before the workflow can proceed to delivery.
+func (g Graph) ValidateTransitions() error {
+	next := make(map[string]string)
+	rollbacks := make(map[string]Edge)
+	for _, edge := range g.Edges {
+		_, duplicate := next[edge.Source]
+		if edge.KindOrDefault() == EdgeRollback {
+			_, duplicate = rollbacks[edge.Source]
+			rollbacks[edge.Source] = edge
+		} else {
+			next[edge.Source] = edge.Target
 		}
-		key := outlet{e.Source, e.SourceHandle}
-		counts[key]++
-		if counts[key] > 1 {
-			name := e.Source
-			if n := g.FindNode(e.Source); n != nil && strings.TrimSpace(n.Label) != "" {
+		if duplicate {
+			name := edge.Source
+			if n := g.FindNode(name); n != nil && strings.TrimSpace(n.Label) != "" {
 				name = n.Label
 			}
 			return prompts.NewError(prompts.GraphFanoutAmbiguous, prompts.Args{"Node": name})
+		}
+	}
+	types := make(map[string]NodeType, len(g.Nodes))
+	for _, node := range g.Nodes {
+		types[node.ID] = node.Type
+	}
+	for _, edge := range rollbacks {
+		// A bounded self-retry is supported by existing snapshots. Every
+		// other target must lead back by success edges alone.
+		id := edge.Target
+		for steps := 0; id != edge.Source && id != "" && steps < len(g.Nodes); steps++ {
+			if types[id] != NodeTypeAgent {
+				break
+			}
+			id = next[id]
+		}
+		if types[edge.Source] != NodeTypeAgent || id != edge.Source {
+			return prompts.NewError(prompts.GraphEdgeMismatch, prompts.Args{"Edge": edge.ID})
 		}
 	}
 	return nil

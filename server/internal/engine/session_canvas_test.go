@@ -55,3 +55,38 @@ func TestSessionCanvasReviewRollback(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionRollbackCannotSkipReview(t *testing.T) {
+	for _, target := range []string{"output", "deliver", "duplicate"} {
+		t.Run(target, func(t *testing.T) {
+			db, r, s := sessionRecoveryFixture(t, models.InteractionAuto)
+			graph := defaultWorkflowGraph(t)
+			for i, edge := range graph.Edges {
+				if edge.KindOrDefault() != models.EdgeRollback {
+					continue
+				}
+				if target == "duplicate" {
+					graph.Edges = append(graph.Edges, models.Edge{ID: "legacy", Source: edge.Source, SourceHandle: "fail", Target: "clarify"})
+				} else {
+					if graph.FindNode(target) == nil {
+						t.Fatalf("fixture missing %s", target)
+					}
+					graph.Edges[i].Target = target
+				}
+				break
+			}
+			if graph.Validate() == nil {
+				t.Fatal("invalid rollback accepted")
+			}
+			r.Graph, r.SessionFlow.NodeID = graph, "test_review"
+			requireStep(t, db.Select("Graph", "SessionFlow").Updates(r).Error)
+			e := recoveringEngine(db, s)
+			driveRecoveredRun(t, e, r.ID)
+			state, _, err := e.SessionRecords.Read(t.Context(), r.ID)
+			requireStep(t, err)
+			if state.Status != models.RunStatusFailed || len(s.deliveries) != 0 {
+				t.Fatalf("recovery status=%v submissions=%d", state.Status, len(s.deliveries))
+			}
+		})
+	}
+}

@@ -39,24 +39,44 @@ type judgement struct {
 
 func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session, turn models.RunSessionTurn, receipt *api.TurnResult) (bool, error) {
 	elapsed := turnElapsed(receipt.StartedAt, receipt.SettledAt)
+	if turn.VerdictPending {
+		elapsed = 0 // Already charged when the automatic turn finished.
+	}
 	if elapsed > e.remaining(run.SessionFlow, node) {
 		return e.timeout(ctx, run, visit, node, session)
 	}
-	judged, err := e.judge(ctx, run, node, session, turn.Kind, receipt)
-	if err != nil {
-		return false, err
+	hold := turn.Kind == models.RunSessionTurnAutomatic && pendingSupplement(run.SessionFlow)
+	var judged judgement
+	if !hold {
+		var err error
+		judged, err = e.judge(ctx, run, node, session, turn.Kind, receipt)
+		if err != nil {
+			return false, err
+		}
 	}
 	return false, e.withVisit(ctx, run, visit, func(r *models.Run, v *models.StateRun) (bool, error) {
 		command := findTurn(r.SessionFlow, turn.RequestID)
 		if command == nil || command.Settled || command.TurnID != turn.TurnID {
 			return false, nil
 		}
-		// A supplement may have been admitted since the poll snapshot.
-		if command.Kind == models.RunSessionTurnAutomatic && pendingSupplement(r.SessionFlow) {
+		if command.VerdictPending != turn.VerdictPending {
 			return false, nil
 		}
+		// A supplement can arrive between the initial run read and the worker's
+		// terminal write. Only the verdict waits for those accepted inputs.
+		if command.Kind == models.RunSessionTurnAutomatic && pendingSupplement(r.SessionFlow) {
+			if command.VerdictPending {
+				return false, nil
+			}
+			r.SessionFlow.AgentElapsed += elapsed
+			command.VerdictPending = true
+			return true, nil
+		}
+		if hold {
+			return false, nil // Another driver drained the tail. Judge on the next read.
+		}
 		finished := *command
-		command.Settled = true
+		command.Settled, command.VerdictPending = true, false
 		if receipt.NotDispatched && command.Kind != models.RunSessionTurnAutomatic {
 			retainTask(command, node)
 		} else {

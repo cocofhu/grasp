@@ -40,6 +40,8 @@ Run owns the cursor and visit records. ChatSession owns the durable receipts. Th
 
 A failed artifact read leaves the receipt pending for another read of the same revision. An automatic visit accepts supplemental messages while its controlling turn is active. Only that turn can supply the verdict. A user stop without a committed verdict leaves the automatic visit failed until an explicit retry.
 
+The Reply unit of work checks the controlling receipt and records a supplemental request in the same transaction. A terminal automatic turn contributes its execution interval once, even while its verdict waits for earlier accepted inputs. Recovery validates the same rollback destinations and outlet uniqueness as launch.
+
 ## In-process state
 
 Workers, capacity signals and progress subscriptions are transient. On restart the scheduler resumes admission and reconciles pending work from the database. Only the session adapter handles the resident sandbox.
