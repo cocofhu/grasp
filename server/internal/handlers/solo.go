@@ -205,7 +205,11 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, soloflowhttp.Session(v))
+	view := soloflowhttp.Session(v)
+	if access, ok := workflowchat.From(c); ok && view != nil && c.Request.Method == http.MethodGet {
+		view.WorkflowPendingIDs = access.PendingReplyIDs()
+	}
+	c.JSON(http.StatusOK, view)
 }
 
 func (h *Handlers) GetSoloTaskInfo(c *gin.Context) {

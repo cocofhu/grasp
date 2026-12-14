@@ -2405,6 +2405,10 @@ schemas:
       updatedAt: {type: string, format: date-time}
       busy: {type: boolean}
       waiting: {type: integer}
+      workflowPendingIds:
+        type: array
+        items: {type: string}
+        description: Delivery IDs of user replies awaiting workflow dispatch. Present on session detail reads by a workflow writer. An empty array confirms none are pending.
       sandbox: {$ref: '#/components/schemas/SoloResidentView'}
       artifactRunId: {type: string}
       capabilities: {$ref: '#/components/schemas/SoloAgentCapabilities'}

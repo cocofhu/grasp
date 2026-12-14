@@ -401,6 +401,62 @@ for (const suffix of ['/live', '']) {
   })
 }
 
+test('a workflow reply stays visible while Solo is idle before dispatch', async ({ page }) => {
+  const { session, run, chat, refresh } = await fixture(page, true)
+  const item = { id: 'workflow-pending', text: 'Keep the original files', clientMessageId: '' }
+  const queuedRun = run()
+  queuedRun.status = 'queued'
+  queuedRun.workflowSession.confirmNodeId = undefined
+  queuedRun.workflowSession.transcript.turns = { [item.id]: { nodeId: 'clarify', visitId: 11 } }
+  const idle = { type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] }
+  let posts = 0
+  let workflowPendingIds: string[] = []
+  await page.route(url => url.pathname === sessionPath, route => route.fulfill({ json: { ...session, workflowPendingIds } }))
+  await page.route(url => url.pathname === sessionPath + '/messages', route => route.fulfill({ json: [] }))
+  await page.route(url => url.pathname === runPath, route => route.fulfill({ json: posts ? queuedRun : run() }))
+  await page.route(url => url.pathname === sessionPath + '/turns', route => {
+    posts++
+    expect(route.request().headers()['x-workflow-visit']).toBe('11')
+    item.clientMessageId = route.request().postDataJSON().clientMessageId
+    expect(item.clientMessageId).toBeTruthy()
+    workflowPendingIds = [item.id]
+    return route.fulfill({ json: { waiting: 0, userMsgId: item.id } })
+  })
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
+  await expect(page.getByTestId('workflow-session-confirm')).toBeVisible()
+  await expect.poll(() => !!chat()).toBe(true)
+  chat()!.send(JSON.stringify(idle))
+  const queue = page.getByTestId('solo-queue')
+  const message = page.getByTestId('solo-transcript').getByText(item.text, { exact: true })
+  await page.getByTestId('solo-input').fill(item.text)
+  const accepted = page.waitForResponse('**' + sessionPath + '/turns')
+  await page.getByTestId('solo-send').click()
+  await accepted
+  const checked = page.waitForResponse(response => new URL(response.url()).pathname === sessionPath && posts === 1)
+  const history = page.waitForEvent('requestfinished', request => new URL(request.url()).pathname === sessionPath + '/messages')
+  const snapshot = page.waitForResponse('**' + runPath)
+  refresh()
+  await snapshot
+  await expect(queue).toContainText(item.text)
+  await expect(message).toBeVisible()
+
+  // The post-receipt session check and a fresh idle frame both precede dispatch.
+  await (await checked).finished()
+  chat()!.send(JSON.stringify(idle))
+  await history
+  await expect(queue).toContainText('Awaiting dispatch')
+  await expect(queue).toContainText(item.text)
+  await expect(message).toBeVisible()
+
+  workflowPendingIds = []
+  chat()!.send(JSON.stringify({ ...idle, busy: true, activeItem: item }))
+  chat()!.send(JSON.stringify({ type: 'session', event: 'turn_begin', userMsgId: item.id, item }))
+  await expect(page.getByTestId('solo-stop')).toBeEnabled()
+  await expect(queue).toHaveCount(0)
+  await expect(message).toHaveCount(1)
+  expect(posts).toBe(1)
+})
+
 test('a busy conversation keeps the native stop action until the queue is idle', async ({ page }) => {
   const { session, chat } = await fixture(page, true)
   await page.route('**' + sessionPath, route => route.fulfill({ json: { ...session, sandboxId: 42 } }))

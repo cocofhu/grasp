@@ -102,6 +102,9 @@ func TestWorkflowSessionControlsFollowCurrentVisit(t *testing.T) {
 		}
 	}
 	checkTargetedWorkflowStop(t, hn, base, r.SessionFlow.VisitID, calls)
+	if view := hn.do(http.MethodGet, base, nil); view.Code != http.StatusOK || !strings.Contains(view.Body.String(), `"workflowPendingIds":[]`) {
+		t.Fatalf("missing empty workflow outbox: %d %s", view.Code, view.Body.String())
+	}
 	const clientID = "a4697f43-bf2f-4bb6-bcd2-b5068f424647"
 	requestID := models.WorkflowReplyRequest(r.SessionFlow.VisitID, clientID)
 	expected := models.WorkflowDeliveryID(r.ID, requestID)
@@ -123,6 +126,14 @@ func TestWorkflowSessionControlsFollowCurrentVisit(t *testing.T) {
 	}
 	if received != 1 {
 		t.Fatalf("received %d copies of workflow supplement", received)
+	}
+	// The POST acknowledged the workflow outbox before Solo saw any turn.
+	view := hn.do(http.MethodGet, base, nil)
+	if view.Code != http.StatusOK ||
+		!strings.Contains(view.Body.String(), `"workflowPendingIds":["`+expected+`"]`) ||
+		!strings.Contains(view.Body.String(), `"waiting":0`) ||
+		strings.Contains(view.Body.String(), "extra requirement") {
+		t.Fatalf("undispatched reply in session: %d %s", view.Code, view.Body.String())
 	}
 }
 

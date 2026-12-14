@@ -3115,6 +3115,7 @@
         "unsent": "Unsent message",
         "sendUnconfirmed": "Delivery unconfirmed. Check the conversation before resending.",
         "recover": "Restore draft",
+        "awaitingDispatch": "Awaiting dispatch",
         "recoverWhenEmpty": "Empty the composer to restore",
         "placeholder": "Message {agent}. Enter to send, Shift+Enter for a new line",
         "send": "Send",

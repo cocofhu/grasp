@@ -773,6 +773,8 @@ export interface components {
             updatedAt: string;
             busy: boolean;
             waiting: number;
+            /** @description Delivery IDs of user replies awaiting workflow dispatch. Present on session detail reads by a workflow writer. An empty array confirms none are pending. */
+            workflowPendingIds?: string[];
             sandbox?: components["schemas"]["SoloResidentView"];
             artifactRunId?: string;
             capabilities?: components["schemas"]["SoloAgentCapabilities"];

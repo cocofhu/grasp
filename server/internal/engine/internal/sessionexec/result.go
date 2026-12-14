@@ -222,7 +222,9 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 		return
 	}
 	language := node.EffectiveLanguage()
-	if j.verdict && len(j.missing) == 0 {
+	// A nudge for another product could overwrite the failed revision in
+	// this visit. Route the failure before considering missing products.
+	if j.verdict {
 		visit.Outputs = j.outputs
 		if j.failure == "" {
 			j.failure = prompts.Text(language, prompts.SessionFlowAgentFailed, nil)

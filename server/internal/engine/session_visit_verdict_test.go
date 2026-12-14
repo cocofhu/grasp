@@ -11,8 +11,83 @@ import (
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	runmodule "github.com/cocofhu/grasp/internal/run"
 )
+
+func TestSessionPartialReviewVerdict(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		failed            bool
+		nudges, rollbacks int
+	}{
+		{"failed test cannot be replaced by a nudge", true, 2, 1},
+		{"failed test with nudges disabled", true, 0, 1},
+		{"passing test still needs the missing review", false, 2, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			graph := defaultWorkflowGraph(t)
+			review := graph.FindNode("test_review")
+			review.Config["nudgeRetries"] = tc.nudges
+			e, db := setupEngineGraph(t, graph)
+			s := newSessionExecutionFixture()
+			e.Sessions = s
+			write := defaultSessionProducts(e.store, graph, s, 0)
+			var reviews []uint
+			var testID string
+			s.complete = func(in api.Turn, out *api.TurnResult) error {
+				if in.NodeID != review.ID {
+					return write(in, out)
+				}
+				reviews = append(reviews, in.StateRunID)
+				name := mcp.TestResultArtifactName
+				if len(reviews) == 1 {
+					// Successful node_complete, but review.json is missing.
+					body := sessionTestProduct(tc.failed)
+					id, err := e.store.Save(in.RunID, in.NodeID, name, "json", body)
+					if err != nil {
+						return err
+					}
+					testID = id
+					s.artifacts[id+"@1"] = body
+					out.Artifacts = []api.ArtifactRevision{{ArtifactID: id, Name: name, Revision: 1}}
+					return nil
+				}
+				// A follow-up and a fresh review would both supply passing results.
+				// Only a fresh visit after repair may supersede a failed verdict.
+				if err := write(in, out); err != nil {
+					return err
+				}
+				for i, ref := range out.Artifacts {
+					if ref.Name == name {
+						s.artifacts[testID+"@2"] = s.artifacts[ref.ArtifactID]
+						out.Artifacts[i] = api.ArtifactRevision{ArtifactID: testID, Name: name, Revision: 2}
+					}
+				}
+				return nil
+			}
+			run := startAndConfirmSessionWorkflow(t, e, db)
+			var saved models.Run
+			waitAdmissionUntil(t, func() bool {
+				return db.Select("status").Take(&saved, "id = ?", run.ID).Error == nil && saved.Status.IsTerminal() && e.ActiveDrivers() == 0
+			}, waitPollTimeout)
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if saved.Status != models.RunStatusCompleted || len(reviews) != 2 || (reviews[0] != reviews[1]) != tc.failed {
+				t.Fatalf("terminal status = %s, review visits = %v", saved.Status, reviews)
+			}
+			assertSessionWorkflowResult(t, e, db, run.ID, models.RunStatusCompleted, tc.rollbacks, tc.rollbacks)
+			if tc.failed {
+				var first models.StateRun
+				requireStep(t, db.Take(&first, reviews[0]).Error)
+				want := prompts.Text(graph.LanguageOf(review), prompts.VerdictTestsFailed, prompts.Args{"Failed": 1})
+				if first.Error != want {
+					t.Fatalf("first verdict = %q, want %q", first.Error, want)
+				}
+			}
+		})
+	}
+}
 
 func TestSessionSupplementVerdict(t *testing.T) {
 	for _, tc := range []struct {

@@ -29,7 +29,7 @@ If an older graph contains an assignment, branch, human gate, failure edge or `w
 
 ## Failure, rollback, and retry {#failure}
 
-When `test_review` reports a failed verdict, `implement` fixes the issue in the same workspace. The next review must produce fresh artifacts. Each rollback edge allows three rollbacks by default. Exhausting the limit fails the run and notifies the initiator. Select a visit in run details to inspect its results and failure reason.
+In the default workflow, a failed test or review triggers rollback even when another required file is missing. The workflow requests missing files only if no result has established a failure. When `test_review` reports a failed verdict, `implement` fixes the issue in the same workspace. The next review must produce fresh artifacts. Each rollback edge allows three rollbacks by default. Exhausting the limit fails the run and notifies the initiator. Select a visit in run details to inspect its results and failure reason.
 
 ## Variables and environment {#variables}
 

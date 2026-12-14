@@ -2,7 +2,7 @@ import type { MessageReference, QueueSteerMark, SoloSession } from '@/lib/api/ap
 import type { ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import type { SoloTurn } from './acpTurn'
 
-export type SoloQueueItem = { id: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
+export type SoloQueueItem = { id: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; awaitingDispatch?: boolean; steer?: QueueSteerMark }
 
 export type LocalSend = {
   localId: string
