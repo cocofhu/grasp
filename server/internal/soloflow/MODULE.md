@@ -36,6 +36,8 @@ None.
 
 Workspace, drawer, and public entry points submit work through the same Solo flow.
 
+A failed steering reservation never contacts the Agent. An explicit decline keeps the input pending. Online retry retains the attempt ID, and restart requeues only inputs with durable evidence of non-delivery.
+
 Workflow clients can send `X-Workflow-Visit` on submission and cancellation and `X-Workflow-Turn` on cancellation. A stale target is rejected. After a lost enqueue acknowledgement the queue checks the saved receipt by ID. A confirmed steering delivery keeps the active turn ID so recovery can finish settlement without sending the input again.
 
 ## Allowed dependencies

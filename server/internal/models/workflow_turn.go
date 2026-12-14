@@ -59,6 +59,8 @@ type WorkflowTurnResult struct {
 	CompletionDigest string `json:"completionDigest,omitempty"`
 	// FinishedAt preserves the time of a reply saved before recovery.
 	FinishedAt time.Time `json:"finishedAt,omitzero"`
+	// SteerClaim identifies the single attempt allowed to return a declined input.
+	SteerClaim string `json:"steerClaim,omitempty"`
 	// Only positive evidence of a failure before dispatch permits replay.
 	NotDispatched bool              `json:"notDispatched,omitempty"`
 	StartedAt     time.Time         `json:"startedAt,omitzero"`

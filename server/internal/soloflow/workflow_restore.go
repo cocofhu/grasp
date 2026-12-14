@@ -19,16 +19,19 @@ func (r *Runtime[C]) DeferWorkflowSettlement(id string) {
 	r.deferredRestores[id] = true
 }
 
-// DeferSteer records the target only if the bridge confirmed delivery.
-func (r *Runtime[C]) DeferSteer(sessionID, id, joinedTo string) {
+// SteerRecovery retains the bridge outcome while the receipt store is unavailable.
+type SteerRecovery struct {
+	JoinedTo     string
+	ReleaseClaim string
+}
+
+func (r *Runtime[C]) DeferSteer(sessionID, id string, recovery SteerRecovery) {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	if joinedTo != "" {
-		if r.deferredJoins[sessionID] == nil {
-			r.deferredJoins[sessionID] = make(map[string]string)
-		}
-		r.deferredJoins[sessionID][id] = joinedTo
+	if r.deferredSteers[sessionID] == nil {
+		r.deferredSteers[sessionID] = make(map[string]SteerRecovery)
 	}
+	r.deferredSteers[sessionID][id] = recovery
 	r.deferredRestores[sessionID] = true
 }
 
@@ -79,7 +82,7 @@ func (r *Runtime[C]) restoreWorkflowQueuesLocked(only map[string]bool) {
 		}
 		if target, err := r.ports.LoadSession(id); err == nil && target.Workflow {
 			delete(r.deferredRestores, id)
-			delete(r.deferredJoins, id)
+			delete(r.deferredSteers, id)
 		}
 	}
 }
@@ -116,21 +119,39 @@ func (r *Runtime[C]) restoreWorkflowQueue(id string, rows []chatsession.Workflow
 		return nil
 	}
 	delete(r.deferredRestores, id)
-	delete(r.deferredJoins, id)
+	delete(r.deferredSteers, id)
 	if len(ready) != 0 {
 		r.ports.QueueOf(r.Acquire(id, true)).Restore(ready)
 	}
 	return nil
 }
 
+func (r *Runtime[C]) restoreSteer(ctx context.Context, row *chatsession.WorkflowReceipt, ended bool) (bool, error) {
+	recovery := r.deferredSteers[row.SessionID][row.ID]
+	if row.Result != nil && row.Result.JoinedTurnID != "" {
+		recovery.JoinedTo = row.Result.JoinedTurnID
+	}
+	if recovery.JoinedTo != "" {
+		return true, r.ports.Workflow.Settle(ctx, row.SessionID, row.ID, models.WorkflowTurnJoined, models.WorkflowTurnResult{JoinedTurnID: recovery.JoinedTo})
+	}
+	if ended || row.Result == nil || row.Result.UserStopped || row.Result.SteerClaim == "" {
+		return false, nil
+	}
+	claim := row.Result.SteerClaim
+	if !row.Result.NotDispatched && recovery.ReleaseClaim != claim {
+		return false, nil
+	}
+	if err := r.ports.Workflow.ReleaseSteer(ctx, row.SessionID, row.ID, claim); err != nil {
+		return true, err
+	}
+	row.Status, row.Result = models.WorkflowTurnQueued, nil
+	return false, nil
+}
+
 func (r *Runtime[C]) workflowRestoreInput(ctx context.Context, row chatsession.WorkflowReceipt, ended, canAttach bool) (*Turn, error) {
 	if row.Status == models.WorkflowTurnSteering {
-		target := r.deferredJoins[row.SessionID][row.ID]
-		if target == "" && row.Result != nil {
-			target = row.Result.JoinedTurnID
-		}
-		if target != "" {
-			return nil, r.ports.Workflow.Settle(ctx, row.SessionID, row.ID, models.WorkflowTurnJoined, models.WorkflowTurnResult{JoinedTurnID: target})
+		if done, err := r.restoreSteer(ctx, &row, ended); done {
+			return nil, err
 		}
 	}
 	var q Turn
