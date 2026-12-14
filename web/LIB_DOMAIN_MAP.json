@@ -278,6 +278,7 @@
       "soloBoot.ts",
       "soloEmbedClient.ts",
       "soloErrors.ts",
+      "soloMessageSync.ts",
       "soloPrefs.ts",
       "useReferenceComposer.ts",
       "useReferenceSearch.ts",
@@ -313,7 +314,7 @@
     "run": 78,
     "sandbox": 3,
     "shared": 44,
-    "solo": 18,
+    "solo": 19,
     "workflow": 4,
     "workspace": 6
   }

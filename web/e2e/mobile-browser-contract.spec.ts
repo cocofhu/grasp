@@ -102,6 +102,139 @@ test.describe('mobile browser contract', () => {
     expect(pageErrors).toEqual([])
   })
 
+  async function installSoloComposer(page: Page) {
+    await installWorkspaceApiDefaults(page)
+    const modelBinding = { kind: 'configuration', configurationId: 'demo' }
+    await routeApi(page, '**/api/agents', route => route.fulfill({ json: [{ name: 'Demo', modelBinding }] }))
+    await routeApi(page, '**/api/workspace/credentials', route => route.fulfill({ json: { items: [{ id: 'demo-key', configured: true }] } }))
+    await routeApi(page, '**/api/workspace/model-configurations', route => route.fulfill({ json: { items: [{
+      id: 'demo', name: 'Demo', state: 'active', backend: 'claude_code',
+      binding: { kind: 'platform', credentialId: 'demo-key', modelId: 'model-a' },
+    }] } }))
+    await routeApi(page, '**/api/acp-backends/*/models*', route => route.fulfill({ json: { models: [{ id: 'model-a', name: 'Model A' }] } }))
+  }
+
+  // Delay the browser's open event, independently of message delivery and GETs.
+  async function holdSoloHandshake(page: Page) {
+    await page.addInitScript(() => {
+      window.WebSocket = new Proxy(window.WebSocket, {
+        construct(target, args) {
+          const socket = Reflect.construct(target, args) as WebSocket
+          if (String(args[0]).includes('/solo/sessions/') && String(args[0]).includes('/chat')) {
+            socket.addEventListener('open', event => {
+              event.stopImmediatePropagation()
+              window.addEventListener('release-solo-open', () => socket.dispatchEvent(new Event('open')), { once: true })
+              document.documentElement.dataset.soloHandshake = 'held'
+            }, { once: true })
+          }
+          return socket
+        },
+      })
+    })
+    return async () => {
+      await expect(page.locator('html')).toHaveAttribute('data-solo-handshake', 'held')
+      await page.evaluate(() => window.dispatchEvent(new Event('release-solo-open')))
+    }
+  }
+
+  for (const mode of ['automatic', 'manual']) {
+    test(`Solo sync verifies a delayed ${mode} history retry after subscription`, async ({ page }) => {
+      await installSoloComposer(page)
+      const session = { id: 'retry', title: 'Solo', agentName: 'Demo', status: 'running', busy: true }
+      const question = { id: 'first', role: 'user', content: 'question' }
+      let reads = 0
+      let release!: () => void
+      const retry = new Promise<void>(resolve => { release = resolve })
+      await routeApi(page, '**/api/solo/sessions**', async route => {
+        const path = new URL(route.request().url()).pathname
+        if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+        if (!path.endsWith('/messages')) return route.fulfill({ json: session })
+        if (++reads === 1) return route.fulfill({ status: 502, json: { message: 'offline' } })
+        if (reads === 2) {
+          await retry
+          return route.fulfill({ json: [question] })
+        }
+        return route.fulfill({ json: [question, { id: 'reply:first', role: 'assistant', content: 'final answer' }] })
+      })
+      let idle!: () => void
+      await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+        idle = () => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] }))
+      })
+      const open = await holdSoloHandshake(page)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/workspace-config.html?view=/solo/retry&lang=zh-CN')
+      if (mode === 'manual') await page.getByTestId('solo-history-error').getByRole('button').tap()
+      await expect.poll(() => reads, { timeout: 15_000 }).toBe(2)
+      session.busy = false
+      const metadata = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/sessions/retry'))
+      await open()
+      idle()
+      await metadata
+      release()
+      await expect(page.getByTestId('solo-transcript').getByText('final answer')).toBeVisible()
+      expect(reads).toBe(3)
+    })
+  }
+
+  for (const first of ['queue', 'http']) {
+    test(`Solo sync keeps one user row when history precedes ${first} confirmation`, async ({ page }) => {
+      await installSoloComposer(page)
+      const session = { id: 'sync', title: 'Solo', agentName: 'Demo', status: 'running', busy: false }
+      let posts = 0
+      let release!: () => void
+      const receipt = new Promise<void>(resolve => { release = resolve })
+      await routeApi(page, '**/api/solo/sessions**', async route => {
+        const path = new URL(route.request().url()).pathname
+        if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+        if (path.endsWith('/messages')) {
+          return route.fulfill({ json: session.busy ? [{ id: 'new', role: 'user', content: 'second task' }] : [] })
+        }
+        if (path.endsWith('/turns')) {
+          posts++
+          await receipt
+          return route.fulfill({ json: { waiting: 1, userMsgId: 'new' } })
+        }
+        return route.fulfill({ json: session })
+      })
+      let stream!: (id: string) => void
+      await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+        stream = clientMessageId => {
+          const item = { id: 'new', text: 'second task', clientMessageId }
+          ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, activeItem: item, items: [] }))
+          ws.send(JSON.stringify({ type: 'session', event: 'turn_begin', item }))
+          ws.send(JSON.stringify({ type: 'acp', data: { op: 'event', data: { type: 'session_update', update: {
+            sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'streamed reply' },
+          } } } }))
+        }
+      })
+      const open = await holdSoloHandshake(page)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/workspace-config.html?view=/solo/sync&lang=zh-CN')
+      await page.getByTestId('solo-input').fill('second task')
+      const post = page.waitForRequest('**/api/solo/sessions/*/turns')
+      await page.getByTestId('solo-send').tap()
+      const { clientMessageId } = (await post).postDataJSON()
+      session.busy = true
+      await open()
+      const transcript = page.getByTestId('solo-transcript')
+      const user = transcript.locator('[data-chat-message-id="u:new"]')
+      await expect(user).toHaveCount(1)
+      const confirm = async () => {
+        const response = page.waitForResponse('**/api/solo/sessions/*/turns')
+        release()
+        await response
+        await expect(page.getByTestId('solo-queue')).toHaveCount(0)
+      }
+      if (first === 'http') await confirm()
+      stream(clientMessageId)
+      await expect(transcript.getByText('streamed reply')).toBeVisible()
+      if (first === 'queue') await confirm()
+      await expect(user).toHaveCount(1)
+      await expect(transcript.locator('[data-chat-message-id]')).toHaveCount(1)
+      expect(posts).toBe(1)
+    })
+  }
+
   async function checkEarlySend(page: Page, result: 409 | 503 | 'offline' | 'queued' | 'history' | 'fresh') {
     const waiting = result === 409 ? 16 : 1
     const session = { id: 'early-send', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting }
@@ -117,15 +250,7 @@ test.describe('mobile browser contract', () => {
     let posts = 0
     let release!: () => void
     const response = new Promise<void>(resolve => { release = resolve })
-    await installWorkspaceApiDefaults(page)
-    const modelBinding = { kind: 'configuration', configurationId: 'demo' }
-    await routeApi(page, '**/api/agents', route => route.fulfill({ json: [{ name: 'Demo', modelBinding }] }))
-    await routeApi(page, '**/api/workspace/credentials', route => route.fulfill({ json: { items: [{ id: 'demo-key', configured: true }] } }))
-    await routeApi(page, '**/api/workspace/model-configurations', route => route.fulfill({ json: { items: [{
-      id: 'demo', name: 'Demo', state: 'active', backend: 'claude_code',
-      binding: { kind: 'platform', credentialId: 'demo-key', modelId: 'model-a' },
-    }] } }))
-    await routeApi(page, '**/api/acp-backends/*/models*', route => route.fulfill({ json: { models: [{ id: 'model-a', name: 'Model A' }] } }))
+    await installSoloComposer(page)
     await routeApi(page, '**/api/solo/sessions**', async route => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })

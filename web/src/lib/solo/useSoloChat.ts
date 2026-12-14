@@ -2,10 +2,14 @@ import { parseModelRoute } from '@/lib/agent/modelBindings'
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
-import { queueSteerMark, type MessageReference, type QueueSteerMark, type SoloMessage, type SoloMessagePage, type SoloSession } from '@/lib/api/apiTypes'
+import { queueSteerMark, type MessageReference, type SoloMessage, type SoloMessagePage, type SoloSession } from '@/lib/api/apiTypes'
 import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import { createWsReconnectController } from '@/lib/run/wsReconnect'
 import { createReviewStateCursor } from '@/lib/chat/sessionQueue'
+import {
+  bindTurnIdentity, matchSend, mergeQueue, reconcileTranscript, sendKey, subscriptionHistory,
+  type LocalSend, type SoloQueueItem,
+} from './soloMessageSync'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
 import { applyAcp } from '@/lib/run/acpReply'
 import { emptyAgentTurn, turnsFromMessages, type SoloTurn } from './acpTurn'
@@ -14,7 +18,8 @@ import { defaultReasoningEffort, listedEfforts } from './configuredModels'
 import { useSoloSessions } from './useSoloSessions'
 import { toReferenceInput } from './referenceTokens'
 
-export type SoloQueueItem = { id: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
+export type { SoloQueueItem } from './soloMessageSync'
+
 type SoloPhase = '' | 'preparing' | 'running'
 type SoloLink = 'idle' | 'connecting' | 'open' | 'reconnecting'
 
@@ -118,6 +123,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   let ws: WebSocket | null = null
   let held: any[] | null = null
   const activeId = ref('')
+  const confirmedActiveId = ref('')
   const executions = new Map<string, ChatExecution>()
   let disposed = false
   let pollTimer: ReturnType<typeof setTimeout> | undefined
@@ -140,22 +146,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const modelChangePending = ref(false)
   // 真实帧按序号和事件类型去重；订阅快照不进入此表，避免吞掉同序号的开场帧。
   const seenSeq = new Map<number, Set<string>>()
-  type LocalSend = {
-    localId: string
-    serverId?: string
-    accepted?: { userMsgId?: string }
-    possibleMatch?: boolean
-    text: string
-    images: ClarifyImage[]
-    references: MessageReference[]
-    annotations: ReactAnnotation[]
-    started: boolean
-  }
   // The local identity survives HTTP, queue acknowledgement and turn_begin.
   // A server identity can be assigned once; repeated text is never a turn id.
   const openSends: LocalSend[] = []
   const knownServerIds = new Set<string>()
-  const missingQueuedIds = new Set<string>()
+  let missingQueuedIds = new Set<string>()
   let persistedHistory: SoloTurn[] = []
   // Saved messages loaded so far, oldest first: the latest page and any older
   // pages the viewer opened.
@@ -283,55 +278,16 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
   }
 
-  const sendKey = (send: LocalSend) => send.serverId || send.localId
-
-  function samePayload(send: LocalSend, item: SoloQueueItem): boolean {
-    const refs = item.references || []
-    if (refs.length && (refs.length !== send.references.length || refs.some((ref, i) => ref.target !== send.references[i]!.target))) return false
-    const annotations = item.annotations || []
-    if (annotations.length !== send.annotations.length || annotations.some((pick, i) => pick.selector !== send.annotations[i]?.selector || pick.url !== send.annotations[i]?.url)) return false
-    return send.text === item.text && send.images.length === item.images.length && send.images.every((image, i) => {
-      const other = item.images[i]!
-      if (image.mimeType !== other.mimeType) return false
-      if (image.name && other.name && image.name !== other.name) return false
-      if (image.sizeBytes && other.sizeBytes && image.sizeBytes !== other.sizeBytes) return false
-      const imageRef = image.ref || (image.data?.startsWith('blob:') ? image.data : '')
-      const otherRef = other.ref || (other.data?.startsWith('blob:') ? other.data : '')
-      if (imageRef && otherRef) return imageRef === otherRef
-      if (!imageRef && !otherRef && image.data && other.data) return image.data === other.data
-      // Inline uploads become opaque blob references on the server.
-      return true
-    })
-  }
-
-  function adoptLocalSend(item: SoloQueueItem, source: 'history' | 'snapshot' | 'live'): LocalSend | undefined {
-    if (!item.id) return undefined
-    const bound = openSends.find((send) => send.serverId === item.id || send.localId === item.id)
-    if (bound) return bound
-    const fresh = !knownServerIds.has(item.id)
+  function adoptLocalSend(item: SoloQueueItem, source: 'history' | 'snapshot' | 'live') {
+    if (!item.id) return
+    const send = matchSend(openSends, item, source, !knownServerIds.has(item.id))
     knownServerIds.add(item.id)
-    let send = openSends.find(row => !row.serverId && (item.clientMessageId
-      ? row.localId === item.clientMessageId
-      : row.accepted?.userMsgId === item.id))
-    // Older servers have no correlation IDs. A repeated prompt in history or
-    // the initial queue can predate this POST. Leave the send available for a
-    // new live item, even if the old turn starts or finishes in the meantime.
-    if (!send && fresh && !item.clientMessageId) {
-      send = openSends.find(row => !row.serverId && !row.accepted?.userMsgId && samePayload(row, item))
-      if (send && !send.accepted && source !== 'live') {
-        send.possibleMatch = true
-        return undefined
-      }
-    }
-    if (!send) return undefined
-    const old = send.localId
+    if (!send || send.serverId || item.id === send.localId) return send
     send.serverId = item.id
-    for (const row of turns.value) {
-      if (row.id === `u:${old}`) row.id = `u:${item.id}`
-      if (row.id === `live:${old}`) row.id = `live:${item.id}`
-    }
-    if (activeId.value === old) activeId.value = item.id
-    queued.value = queued.value.filter((row) => row.id !== old)
+    const bound = bindTurnIdentity(turns.value, activeId.value, send)
+    turns.value = bound.turns
+    activeId.value = bound.activeId
+    queued.value = queued.value.filter(row => row.id !== send.localId)
     return send
   }
 
@@ -359,22 +315,6 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     for (const send of [...openSends]) {
       if (!send.started) forgetSend(send)
     }
-  }
-
-  function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefined): boolean {
-    if (!saved || saved.role !== 'agent') return false
-    if (!live) return true
-    if (!saved.text.trim().startsWith(live.text.trim())) return false
-    if (live.error && !(saved.error || '').includes(live.error)) return false
-    if (live.status && live.status !== saved.status) return false
-    const thoughts = (turn: SoloTurn) => turn.steps.flatMap((step) => step.kind === 'thought' ? [step.text] : []).join('')
-    if (!thoughts(saved).startsWith(thoughts(live))) return false
-    if (live.plan.length && !saved.plan.length) return false
-    if (live.files?.some(file => !saved.files?.some(other => other.artifactId === file.artifactId && other.revision === file.revision))) return false
-    return live.tools.every((tool) => saved.tools.some((other) => other.id === tool.id &&
-      (!['completed', 'failed'].includes(tool.status) || other.status === tool.status) &&
-      (!tool.input || (other.input || '').startsWith(tool.input)) &&
-      (!tool.output || (other.output || '').startsWith(tool.output))))
   }
 
   /**
@@ -423,75 +363,30 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     // already reconciled from an earlier response, unless the loaded pages
     // were replaced.
     if (replace || incoming.length >= persistedHistory.length) persistedHistory = incoming
-    const history = persistedHistory.slice()
-    const completedCommands = new Set<string>()
-    for (const turn of history) {
+    for (const turn of persistedHistory) {
       if (turn.role !== 'user' && !turn.contextCommand) continue
-      const id = turn.id.slice(2)
-      if (turn.contextCommand) completedCommands.add(id)
-      const send = adoptLocalSend({ id, text: turn.text, images: turn.images || [], annotations: turn.annotations }, 'history')
+      const send = adoptLocalSend({ id: turn.id.slice(2), text: turn.text, images: turn.images || [], annotations: turn.annotations }, 'history')
       if (send) send.started = true
     }
-    if (completedCommands.has(activeId.value)) endActive()
     // A queue item can be removed in another viewer. Confirm its absence
     // against a history read started after the queue frame, since a missing
     // queue item may also have completed while this socket was disconnected.
     for (const id of [...missingQueuedIds]) {
       const send = openSends.find((row) => row.serverId === id)
-      if (send && !send.started && !history.some((row) => row.id === `u:${id}`)) forgetSend(send)
+      if (send && !send.started) forgetSend(send)
       missingQueuedIds.delete(id)
     }
 
-    const mergePair = (key: string) => {
-      const user = turns.value.find((turn) => turn.id === `u:${key}`)
-      const agent = turns.value.find((turn) => turn.id === `live:${key}`)
-      const index = history.findIndex((turn) => turn.id === `u:${key}`)
-      if (index < 0) {
-        if (user) history.push(user)
-        if (agent) history.push(agent)
-      } else if (agent) {
-        const saved = history[index + 1]
-        if (saved?.role === 'agent' && saved.files?.length) {
-          const files = [...(agent.files ?? [])]
-          for (const file of saved.files) {
-            if (!files.some(other => other.artifactId === file.artifactId && other.revision === file.revision)) files.push(file)
-          }
-          agent.files = files
-        }
-        if (saved?.role === 'agent') {
-          if (saved.questions?.length) agent.questions = saved.questions
-          if (saved.forms?.length) agent.forms = saved.forms
-        }
-        if (history[index + 1]?.role === 'agent') history.splice(index + 1, 1, agent)
-        else history.splice(index + 1, 0, agent)
-      }
-    }
-
-    const retained = new Set<string>()
-    for (const send of [...openSends]) {
-      const key = sendKey(send)
-      const index = history.findIndex((turn) => turn.id === `u:${key}`)
-      const live = turns.value.find((turn) => turn.id === `live:${key}`)
-      // Keep an active stream until its terminal/idle frame: history may be
-      // persisted before the last output frames have reached this browser.
-      if (completedCommands.has(key) || (activeId.value !== key && index >= 0 && historyCoversLive(history[index + 1], live))) {
-        openSends.splice(openSends.indexOf(send), 1)
-      } else {
-        retained.add(key)
-      }
-    }
-    if (activeId.value) retained.add(activeId.value)
-    // Use transcript order, including turns started in another viewer, so an
-    // active remote turn always remains before locally queued sends.
-    for (const turn of turns.value) {
-      if (turn.role !== 'user') continue
-      const key = turn.id.slice(2)
-      if (retained.delete(key)) mergePair(key)
-    }
-    for (const key of retained) mergePair(key)
-    turns.value = history
+    renderHistory()
     historyState.value = 'ready'
     schedulePoll()
+  }
+
+  function renderHistory() {
+    const result = reconcileTranscript(persistedHistory, turns.value, openSends, activeId.value, confirmedActiveId.value)
+    if (result.settled) endActive()
+    openSends.splice(0, openSends.length, ...result.pending)
+    turns.value = result.turns
   }
 
   function refetchMessages() {
@@ -548,6 +443,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       if (error) turn.error = error
       if (interrupted) turn.status = 'stopped'
     }
+    confirmedActiveId.value = ''
     executions.delete(activeId.value)
     activeId.value = ''
     phase.value = ''
@@ -571,7 +467,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const send = adoptLocalSend({ ...item, id }, fromSnapshot ? 'snapshot' : 'live')
     // A matching filename and byte count do not identify an opaque server blob.
     const preview = send && (send.accepted || item.clientMessageId === send.localId) && send.images.some(image => image.data)
-    const images = preview ? send.images : item.images
+    const savedUser = turns.value.find(row => row.id === `u:${id}`)
+    const images = preview ? send.images : item.images.length ? item.images : savedUser?.images ?? []
     if (send) send.started = true
     queued.value = queued.value.filter((q) => q.id !== id)
     if (activeId.value && activeId.value !== id) {
@@ -582,7 +479,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const existing = turns.value.find((x) => x.id === `live:${id}`)
     if (existing) {
       activeId.value = id
-      const shown = turns.value.find((x) => x.id === `u:${id}`)
+      const shown = savedUser
       if (shown && item.images.length) shown.images = images
       // The server copy carries the send-time access check; prefer it over the optimistic one.
       if (shown && item.references?.length) shown.references = item.references
@@ -624,7 +521,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const next = turns.value.filter((x) => x.id !== `u:${id}` && x.id !== `live:${id}` && x !== saved)
     const firstPending = next.findIndex((turn) => openSends.some((row) => !row.started && turn.id === `u:${sendKey(row)}`))
     next.splice(firstPending < 0 ? next.length : firstPending, 0,
-      { id: `u:${id}`, role: 'user', text: item.text, tools: [], steps: [], plan: [], streaming: false, images: images.length ? images : undefined, references: item.references, annotations: item.annotations, createdAt: started },
+      { id: `u:${id}`, role: 'user', text: item.text, tools: [], steps: [], plan: [], streaming: false, images: images.length ? images : undefined, references: item.references ?? savedUser?.references, annotations: item.annotations ?? savedUser?.annotations, createdAt: savedUser?.createdAt || started },
       live,
     )
     turns.value = next
@@ -801,13 +698,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
           if (send) send.started = true
         }
         const serverActiveId = String(frame.activeItem?.id || frame.userMsgId || '')
-        for (const send of openSends) {
-          if (!send.serverId || send.started) continue
-          if (serverItems.some((item) => item.id === send.serverId) || serverActiveId === send.serverId) missingQueuedIds.delete(send.serverId)
-          else if (!frame.busy || serverActiveId) missingQueuedIds.add(send.serverId)
-        }
-        const locals = queued.value.filter((item) => item.local && openSends.some((send) => send.localId === item.id && !send.serverId))
-        queued.value = [...serverItems, ...locals]
+        confirmedActiveId.value = frame.busy ? serverActiveId : ''
+        const merged = mergeQueue(queued.value, serverItems, openSends, serverActiveId, !!frame.busy)
+        missingQueuedIds = merged.missing
+        queued.value = merged.items
         orderOverlay.value = null
         busy.value = !!frame.busy
         if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
@@ -823,6 +717,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       }
       case 'turn_begin':
         beginTurn(frame)
+        confirmedActiveId.value = String(frame.item?.id || frame.userMsgId || '')
         applyExecution(frame)
         patchSession({ busy: true, waiting: queued.value.length })
         break
@@ -908,7 +803,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     held = []
     // Paint saved messages independently of the first socket handshake.
     const openingSession = session.value
-    const firstPage = initial ? refetchMessages() : undefined
+    if (initial) void refetchMessages()
     let firstFrame = true
     const receive = (frame: any) => {
       const first = firstFrame
@@ -964,20 +859,18 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       // and also accept the subscribe snapshot below.
       subscriptionCheck = new AbortController()
       const refreshed = refreshSession(subscriptionCheck)
-      // A reconnect may still be sharing the initial read. Otherwise start
-      // a fresh read after subscribing to cover the disconnected interval.
-      const earlyPage = firstPage ?? (historyState.value === 'loading' ? latestPageRequest?.promise : undefined)
-      await (earlyPage ?? refetchMessages())
+      // Join whichever read is active at subscribe time, including a retry.
+      const sync = subscriptionHistory(initial, latestPageRequest?.promise, openingSession)
+      const read = refetchSeq
+      await (sync.fetchNow ? refetchMessages() : sync.pending)
       if (ws !== sock) return
-      // A reconnect may already see updated metadata from the previous socket.
-      // Only a successful first handshake can verify that the early read is fresh.
-      if (earlyPage && historyState.value === 'ready') {
-        if (!initial) void refetchMessages()
-        else void refreshed.then(row => {
-          if (ws === sock && (!row || row.updatedAt !== openingSession?.updatedAt || row.busy !== openingSession?.busy)) {
-            void refetchMessages()
-          }
-        })
+      if (!sync.fetchNow && historyState.value === 'ready') {
+        // Metadata must not hold up replay. A newer read already covers the gap.
+        const verify = (row?: SoloSession) => {
+          if (ws === sock && refetchSeq === read && sync.needsRefresh(row)) void refetchMessages()
+        }
+        if (initial) void refreshed.then(verify)
+        else verify()
       }
       const pending = held ?? []
       held = null
@@ -993,6 +886,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       flushReplay(true)
       if (ws !== sock) return
       subscriptionCheck?.abort()
+      confirmedActiveId.value = ''
       ws = null
       held = null
       if (disposed) return
@@ -1005,6 +899,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   function closeWs(intentional = true) {
     subscriptionCheck?.abort()
+    confirmedActiveId.value = ''
     const sock = ws
     ws = null
     held = null
@@ -1120,7 +1015,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       send.accepted = receipt ?? {}
       // History may have already rendered the accepted turn before HTTP
       // completed. Retire only its local placeholder, never the saved row.
-      if (!send.serverId && (receipt?.userMsgId ? knownServerIds.has(receipt.userMsgId) : send.possibleMatch)) {
+      if (!send.serverId && receipt?.userMsgId && knownServerIds.has(receipt.userMsgId)) {
+        adoptLocalSend({ id: receipt.userMsgId, clientMessageId: send.localId, text: body, images }, 'history')
+        send.started = true
+        renderHistory()
+        patchSession({ waiting: queued.value.length, busy: queued.value.length > 0 || !!activeId.value })
+      } else if (!send.serverId && !receipt?.userMsgId && send.possibleMatch) {
         forgetSend(send)
         patchSession({ waiting: queued.value.length, busy: queued.value.length > 0 || !!activeId.value })
       }
@@ -1374,6 +1274,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     turns,
     queued,
     displayQueued,
+    confirmedActiveId: computed(() => confirmedActiveId.value),
     busy,
     steerable,
     phase,

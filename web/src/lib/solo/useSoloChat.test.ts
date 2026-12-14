@@ -447,6 +447,38 @@ describe('useSoloChat', () => {
       }
     })
 
+    it.each(['automatic', 'manual'])('verifies the %s retry in progress when the socket opens after a 502', async mode => {
+      vi.useFakeTimers()
+      let release!: (page: unknown) => void
+      mocks.getSoloSession.mockResolvedValueOnce(session({ busy: true, updatedAt: 'before' }))
+        .mockResolvedValue(session({ busy: false, updatedAt: 'after' }))
+      mocks.listSoloMessagePage.mockRejectedValueOnce(new Error('502'))
+        .mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+        .mockResolvedValue({ messages: range(0, 1), hasMore: false })
+      const { chat, app } = mountChat()
+      try {
+        await flushPromises()
+        expect(chat.historyState.value).toBe('error')
+        if (mode === 'automatic') await vi.advanceTimersByTimeAsync(2500)
+        else void chat.retryHistory()
+        expect(chat.historyState.value).toBe('loading')
+        const ws = FakeSocket.all[0]!
+        ws.open()
+        ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+        await flushPromises()
+        expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(2)
+        expect(mocks.listSoloMessagePage.mock.calls[1]![3].aborted).toBe(false)
+        release({ messages: [msg(0)], hasMore: false })
+        await vi.advanceTimersByTimeAsync(90_000)
+        expect(ids(chat)).toEqual(['m0', 'm1'])
+        expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(3)
+        expect(chat.canSend.value).toBe(true)
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
     it.each([false, true])('catches up when the first page spans a reconnect (first socket opened: %s)', async firstOpened => {
       vi.useFakeTimers()
       let release!: (page: unknown) => void
@@ -1114,6 +1146,43 @@ describe('useSoloChat', () => {
     expect(chat.queued.value).toEqual([])
     app.unmount()
   })
+
+  it.each(['history queue http', 'history http queue', 'http history queue', 'queue history http', 'queue http history', 'http queue history'])(
+    'merges a single POST with saved and live rows in order %s', async order => {
+      const { chat, app, ws } = await openChat()
+      let accept!: () => void
+      mocks.sendSoloTurn.mockImplementationOnce(() => new Promise(resolve => {
+        accept = () => resolve({ waiting: 1, userMsgId: 'new' })
+      }))
+      const images = [{ mimeType: 'image/png', data: 'inline', name: 'image.png' }]
+      const ref = { kind: 'github_pr' as const, target: 'acme/web#7', title: 'Picked' }
+      const pending = chat.send('second task', images, [ref])
+      const { clientMessageId } = mocks.sendSoloTurn.mock.calls[0]![1]
+      const stored = [{ mimeType: 'image/png', ref: 'blob:new', name: 'image.png' }]
+      const pinned = [{ ...ref, id: 'ref-1', access: 'ok' }]
+      const item = { id: 'new', text: 'second task', clientMessageId, images: stored, references: pinned }
+      for (const event of order.split(' ')) {
+        if (event === 'history') {
+          mocks.listSoloMessages.mockResolvedValue([{ id: 'new', role: 'user', content: item.text, images: stored, references: pinned }])
+          await chat.retryHistory()
+        } else if (event === 'queue') {
+          ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: item, items: [] })
+          ws.emit({ type: 'session', event: 'turn_begin', item })
+          ws.emit(acp('streamed'))
+        } else {
+          accept()
+          expect(await pending).toBe(true)
+        }
+        expect(new Set(chat.turns.value.map(row => row.id)).size).toBe(chat.turns.value.length)
+      }
+      expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+      expect(chat.turns.value.map(row => row.id)).toEqual(['u:new', 'live:new'])
+      expect(chat.turns.value[0]).toMatchObject({ images, references: pinned })
+      expect(chat.turns.value[1]).toMatchObject({ turnId: 'new', text: 'streamed', streaming: true })
+      expect(chat.queued.value).toEqual([])
+      app.unmount()
+    },
+  )
 
   it('keeps the older server image when an identical-looking upload is refused', async () => {
     mocks.getSoloSession.mockResolvedValue(session({ busy: true, waiting: 1 }))
