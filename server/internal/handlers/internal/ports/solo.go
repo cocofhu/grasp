@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	"github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
@@ -61,10 +62,10 @@ type SoloTranscript interface {
 // SoloTurnQueue submits and controls the owner’s queued turns.
 type SoloTurnQueue interface {
 	Cancel(id string, user string) error
+	QueueTurn(id, user string, input session.SoloTurnInput) (soloflowapi.TurnWaiting, error)
 	RemoveQueued(id string, user string, turnID string) error
 	ReorderQueued(id string, user string, ids []string) error
 	SendAndSteer(ctx context.Context, id string, user string, text string, images []models.PromptImage, refs []session.ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error)
-	SendWithReferences(id string, user string, text string, images []models.PromptImage, refs []session.ReferenceInput, picks ...models.ReactAnnotation) (int, error)
 	SteerQueued(ctx context.Context, id string, user string, turnID string) (chatsession.SteerOutcome, error)
 }
 

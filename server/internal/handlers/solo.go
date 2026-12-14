@@ -519,24 +519,19 @@ func useReferenceScope(c *gin.Context, scope refapi.Scope, err error, fail func(
 	}))
 }
 
-type soloTurnRequest struct {
-	Text        string                   `json:"text"`
-	Images      []models.PromptImage     `json:"images"`
-	Annotations []models.ReactAnnotation `json:"annotations"`
-	References  []refapi.ReferenceInput  `json:"references"`
-	// Steer handles the turn now instead of in queue order.
-	Steer bool `json:"steer"`
-}
-
 // StartSoloTurn handles POST /api/solo/sessions/:id/turns.
 func (h *Handlers) StartSoloTurn(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
 	}
-	var body soloTurnRequest
+	var body solosession.SoloTurnInput
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
+		return
+	}
+	if !validClientMessageID(body.ClientMessageID) {
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
 	if access, scoped := workflowchat.From(c); scoped {
@@ -552,12 +547,12 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
 		return
 	}
-	waiting, err := h.Solo.SendWithReferences(c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
+	result, err := h.Solo.QueueTurn(c.Param("id"), user, body)
 	if err != nil {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, soloflowapi.TurnWaiting{Waiting: waiting})
+	c.JSON(http.StatusOK, result)
 }
 
 // CancelSoloTurn handles POST /api/solo/sessions/:id/turns/cancel.

@@ -10,6 +10,8 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
+	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 // WorkflowSoloAccess authorizes an authenticated request for a bound session.
@@ -152,12 +154,15 @@ func (h *Handlers) cancelSoloSessionTurn(c *gin.Context, id, user string) error 
 	return h.Solo.Cancel(id, user)
 }
 
-func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, body soloTurnRequest) {
+func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, body solosession.SoloTurnInput) {
 	if err := checkWorkflowVisit(c, access.Run); err != nil {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	key := c.GetHeader("Idempotency-Key")
+	if key == "" {
+		key = body.ClientMessageID
+	}
 	if !validClientMessageID(key) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
@@ -180,7 +185,12 @@ func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, 
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"waiting": 0})
+	var receipt soloflowapi.TurnWaiting
+	if key != "" {
+		requestID := models.WorkflowReplyRequest(access.Run.SessionFlow.VisitID, key)
+		receipt.UserMsgID = models.WorkflowDeliveryID(access.Run.ID, requestID)
+	}
+	c.JSON(http.StatusOK, receipt)
 }
 
 func (h *Handlers) runDetailForCaller(c *gin.Context, run models.Run) gin.H {

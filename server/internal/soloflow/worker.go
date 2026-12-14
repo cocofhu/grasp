@@ -25,6 +25,7 @@ const (
 // Turn is the persisted payload of one waiting Solo turn.
 type Turn struct {
 	ID                string
+	ClientMessageID   string `json:",omitempty"`
 	Text              string
 	Images            []models.PromptImage
 	Annotations       []models.ReactAnnotation  `json:",omitempty"`
@@ -70,7 +71,7 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 		Full:     apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
 		Language: language,
 		View: func(q *Turn) chatsession.ItemView {
-			return chatsession.ItemView{ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
+			return chatsession.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
 		},
 		Execute: hooks.Execute,
 		Publish: hooks.Publish,

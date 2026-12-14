@@ -3109,6 +3109,9 @@
         "editRepo": "Edit {name}"
       },
       "chat": {
+        "loadingHistory": "Loading messages…",
+        "historyFailed": "Couldn’t load messages",
+        "historySyncFailed": "Couldn’t sync the latest messages",
         "placeholder": "Message {agent}. Enter to send, Shift+Enter for a new line",
         "send": "Send",
         "stop": "Stop",

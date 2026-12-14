@@ -175,7 +175,8 @@ func (s *SoloService) SubmitWorkflow(ctx context.Context, id string, in flowapi.
 		return "", workflowTurnsBusy()
 	}
 	q := &soloTurn{
-		ID: turnID, Text: in.Message.Text, Images: in.Message.Images,
+		ClientMessageID: models.WorkflowReplyClientID(in.StateRunID, in.RequestID),
+		ID:              turnID, Text: in.Message.Text, Images: in.Message.Images,
 		Instruction: in.Instruction, InstructionImages: in.InstructionImages,
 		WorkflowCaps: in.Capabilities, WorkflowLang: in.Language,
 		AllowCompletion: in.AllowCompletion,

@@ -60,7 +60,7 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   if (mutationsBlocked() && isMutationMethod(method)) {
     const msg = shutdownState.message || i18n.global.t('common.shutdown.notAcceptingRequests')
     showDrainToast(msg)
-    throw new Error(msg)
+    throw Object.assign(new Error(msg), { code: 'server_halting' })
   }
 
   const sentAt = Date.now()
@@ -81,7 +81,7 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
     if (res.status === 503 && body?.status === 'shutting_down') {
       const msg = i18n.global.t('common.shutdown.notAcceptingRequests')
       if (isMutationMethod(method)) showDrainToast(msg)
-      throw new Error(msg)
+      throw Object.assign(new Error(msg), { status: res.status, code: apiErrorCode(body) || 'server_halting' })
     }
     if (!isDraining()) apiState.online = false
     const msg = apiErrorText(body, `${res.status} ${path}`)

@@ -178,7 +178,8 @@ const openNames = ref<string[]>(initialOpen?.openNames || [])
 const tabUnread = ref<Record<string, StageTabUnreadKind>>({})
 /** Seeded fingerprint map for clarify auto-pin; null until first observe. */
 const autoPinFingerprints = ref<ArtifactFingerprintMap | null>(null)
-const summaryThumbs = ref<Record<string, StageCardThumb>>({})
+type CachedSummary = { fingerprint: string; thumb: StageCardThumb }
+const summaryThumbs = ref<Record<string, CachedSummary>>({})
 const novncOpen = ref(!!initialOpen?.novncOpen)
 const fixedOpen = ref<string[]>([...(initialOpen?.fixedOpen || [])])
 const fixedMounted = ref<Record<string, boolean>>({})
@@ -206,7 +207,6 @@ const { desktopImage } = useDesktopImage(() => sandboxId.value, {
 })
 let summaryThumbGen = 0
 let summaryThumbAbort: AbortController | null = null
-const summaryThumbFp: Record<string, string> = {}
 const selectedVersionIndex = ref<Record<string, number>>({})
 const versions = useArtifactVersions()
 
@@ -476,12 +476,12 @@ function metaLine(a: Artifact): string {
 }
 
 function textThumb(a: Artifact): { title: string; summary: string } | null {
-  const thumb = summaryThumbs.value[a.id]
+  const thumb = summaryThumbs.value[a.id]?.thumb
   return thumb?.kind === 'text' ? thumb : null
 }
 
 function htmlThumbContent(a: Artifact): string | null {
-  const thumb = summaryThumbs.value[a.id]
+  const thumb = summaryThumbs.value[a.id]?.thumb
   return thumb?.kind === 'html' ? thumb.html : null
 }
 
@@ -918,49 +918,47 @@ watch(
 
 watch(
   () =>
-    gridArtifacts.value
+    !showArtifactCards.value ? null : gridArtifacts.value
       .filter((a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a))
       .map((a) => artifactFingerprint(a))
       .join('|'),
-  async () => {
+  async (fingerprint) => {
     const gen = ++summaryThumbGen
     summaryThumbAbort?.abort()
+    if (fingerprint === null) return
     const ac = new AbortController()
     summaryThumbAbort = ac
     const thumbArts = gridArtifacts.value.filter(
       (a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a),
     )
-    const next: Record<string, StageCardThumb> = {}
+    // A cancelled batch must never mark a previous summary as the new revision.
+    const next: Record<string, CachedSummary> = {}
     for (const a of thumbArts) {
       const fp = artifactFingerprint(a)
+      const cached = summaryThumbs.value[a.id]
       let content: string | undefined
       if (typeof a.content === 'string') {
         content = a.content
-        summaryThumbFp[a.id] = fp
       } else if (props.inlineContent) {
         continue
-      } else if (summaryThumbFp[a.id] === fp && summaryThumbs.value[a.id] !== undefined) {
-        next[a.id] = summaryThumbs.value[a.id]
+      } else if (cached?.fingerprint === fp) {
+        next[a.id] = cached
         continue
       } else {
         try {
           const full = await api.artifactContent(a.id, { signal: ac.signal })
           if (gen !== summaryThumbGen) return
           content = full.content ?? ''
-          summaryThumbFp[a.id] = fp
         } catch (e) {
           if (isAbortError(e) || gen !== summaryThumbGen) return
-          if (summaryThumbs.value[a.id] !== undefined) next[a.id] = summaryThumbs.value[a.id]
+          if (cached) next[a.id] = cached
           continue
         }
       }
       const thumb = buildStageCardThumb(a, content)
-      if (thumb) next[a.id] = thumb
+      if (thumb) next[a.id] = { fingerprint: fp, thumb }
     }
     if (gen !== summaryThumbGen) return
-    for (const id of Object.keys(summaryThumbFp)) {
-      if (!thumbArts.some((a) => a.id === id)) delete summaryThumbFp[id]
-    }
     summaryThumbs.value = next
   },
   { immediate: true },
@@ -1198,9 +1196,14 @@ onBeforeUnmount(() => {
   if (busyRefreshTimer) clearTimeout(busyRefreshTimer)
 })
 
+// A split drawer stays mounted while hidden. Avoid a request per artifact
+// until its cards are opened, and reuse the list across drawer toggles.
+let loadedRevisions = ''
 watch(
-  () => stageArtifacts.value.map((a) => `${a.id}:${a.revision ?? ''}`).join('|'),
-  () => {
+  () => showArtifactCards.value ? stageArtifacts.value.map((a) => `${a.id}:${a.revision ?? ''}`).join('|') : null,
+  (revisions) => {
+    if (revisions === null || revisions === loadedRevisions) return
+    loadedRevisions = revisions
     for (const a of stageArtifacts.value) {
       if (a.id) void versions.ensureVersions(a.id, undefined, true)
     }

@@ -1,4 +1,5 @@
 import { test, expect, type FrameLocator, type Page, type WebSocketRoute } from '@playwright/test'
+import { fileURLToPath } from 'node:url'
 import type { SoloMessage } from '../src/lib/api/apiTypes'
 import type { Locator } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
@@ -73,6 +74,77 @@ test('Solo opens a registered app and the pinned HTML from its thumbnail', async
   await card.locator('.artifact-card-cover').click()
   await expect(page.getByTestId('react-artifact-tab-demo.html')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('react-artifact-preview-demo.html').frameLocator('iframe:visible').getByText('Solo preview smoke')).toBeVisible()
+})
+
+test('mobile Solo shows pending history and fetches thumbnails as the reader scrolls', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  const session = { id: 'slow-history', title: 'Solo', agentName: 'Demo', status: 'running' }
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let releaseImage!: () => void
+  const slowImage = new Promise<void>(resolve => { releaseImage = resolve })
+  const messages = [
+    { id: 'old', role: 'user', content: 'Older message', images: [{ mimeType: 'image/png', name: 'old.png', ref: 'blob:old' }] },
+    { id: 'files', role: 'assistant', content: 'Files', files: [
+      { artifactId: 'photo', revision: 1, kind: 'image', name: 'photo.png', sizeBytes: 68 },
+      { artifactId: 'film', revision: 2, kind: 'video', name: 'film.mp4', sizeBytes: 200 },
+    ] },
+    { id: 'long', role: 'assistant', content: 'One line of history.\n'.repeat(160) },
+    { id: 'recent', role: 'user', content: 'Latest message', images: [{ mimeType: 'image/png', name: 'recent.png', ref: 'blob:recent' }] },
+    { id: 'reply', role: 'assistant', content: '![result](/api/blobs/result)\n\nEnd of reply' },
+  ]
+  let reads = 0
+  await routeApi(page, '**/api/solo/sessions**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path.endsWith('/messages')) {
+      reads++
+      await pending
+      return route.fulfill({ json: { messages, hasMore: false } })
+    }
+    await route.fulfill({ json: session })
+  })
+  const media = new Set<string>()
+  await routeApi(page, /\/api\/(blobs|artifacts)\//, async route => {
+    const path = new URL(route.request().url()).pathname
+    media.add(path)
+    if (path.endsWith('/result')) {
+      await slowImage
+      return route.fulfill({ path: fileURLToPath(new URL('../../media/screenshots/artifacts.webp', import.meta.url)) })
+    }
+    if (path.includes('/film/')) return route.fulfill({ status: 404 })
+    await route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/7fkAAAAASUVORK5CYII=', 'base64'),
+    })
+  })
+  await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/workspace-config.html?view=/solo/${session.id}`)
+  const transcript = page.getByTestId('solo-transcript')
+  await expect(page.getByTestId('solo-history-loading')).toBeVisible()
+  await expect(page.getByTestId('solo-input')).toBeDisabled()
+  await expect(transcript).toHaveAttribute('aria-busy', 'true')
+  release()
+  await expect(page.getByTestId('solo-history-loading')).toHaveCount(0)
+  await expect(transcript.getByText('Latest message')).toBeInViewport()
+  await expect(page.getByTestId('solo-input')).toBeEnabled()
+  await expect(transcript.getByAltText('result')).toHaveAttribute('loading', 'lazy')
+  await expect(transcript.getByText('End of reply')).toBeInViewport()
+  releaseImage()
+  await expect.poll(() => transcript.getByAltText('result').evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+  await expect(transcript.getByText('End of reply')).toBeInViewport()
+  await expect.poll(() => media.has('/api/blobs/recent')).toBe(true)
+  expect(media.has('/api/blobs/old')).toBe(false)
+  expect(media.has('/api/artifacts/photo/raw')).toBe(false)
+  expect(media.has('/api/artifacts/film/raw')).toBe(false)
+  expect(reads).toBe(1)
+  await transcript.evaluate(el => { el.scrollTop = 0 })
+  await expect(transcript.getByAltText('old.png')).toBeInViewport()
+  await expect.poll(() => media.has('/api/blobs/old')).toBe(true)
+  await expect.poll(() => media.has('/api/artifacts/photo/raw')).toBe(true)
+  await expect.poll(() => media.has('/api/artifacts/film/raw')).toBe(true)
+  await expect(transcript.getByText('Older message')).toBeInViewport()
 })
 
 test('390px Solo keeps composer actions on one row and moves navigation into the header', async ({ page }) => {
