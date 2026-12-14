@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { mayDeleteRun } from '@/lib/run/runPermissions'
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -75,6 +74,7 @@ const {
   openCancelConfirm,
   closeCancelConfirm,
   confirmCancelRun,
+  showDeleteRun,
   canDeleteRun,
   deleteRunHint,
   showDeleteConfirm,
@@ -335,11 +335,12 @@ const toolbar = computed<ConversationToolbarContext>(() => {
               @click="openCancelConfirm"
             >{{ cancellingRun ? t('common.buttons.cancelling') : t('common.buttons.cancelRun') }}</AppButton>
             <AppButton
+              v-if="showDeleteRun"
               data-testid="delete-run-btn"
               variant="danger"
               size="sm"
               icon="trash"
-              :disabled="!canDeleteRun || deletingRun || !mayDeleteRun(run)"
+              :disabled="!canDeleteRun || deletingRun"
               :title="deleteRunHint || t('common.buttons.deleteRun')"
               @click="openDeleteConfirm"
             >{{ t('common.buttons.deleteRun') }}</AppButton>

@@ -118,6 +118,14 @@ test.describe('CancelRun UI acceptance', () => {
       await openRunDetail(page, 'running', { role })
       await expect(page.getByText('取消验收工作流').first()).toBeVisible()
       await expect(page.getByTestId('cancel-run-btn')).toHaveCount(0)
+      await expect(page.getByTestId('delete-run-btn')).toHaveCount(0)
+      await expect(page.getByTestId('delete-run-hint')).toHaveCount(0)
+    })
+
+    test(role + ' sees no delete action on a completed run', async ({ page }) => {
+      await openRunDetail(page, 'completed', { role })
+      await expect(page.getByTestId('run-header-actions')).toBeVisible()
+      await expect(page.getByTestId('delete-run-btn')).toHaveCount(0)
     })
   }
 

@@ -18,6 +18,7 @@ import {
   writeSharedOuterSashMem,
 } from '@/lib/inbox/reviewLayoutBudget'
 import { resolveNodeDisplayLabelFromNode } from '@/lib/run/resolveNodeDisplayLabel'
+import { mayDeleteRun } from '@/lib/run/runPermissions'
 import {
   artifactsListFingerprint,
   runSnapshotUnchanged,
@@ -516,13 +517,15 @@ async function confirmCancelRun() {
   }
 }
 
+const showDeleteRun = computed(() => mayDeleteRun(run.value))
 const canDeleteRun = computed(() => {
+  if (!showDeleteRun.value) return false
   const s = run.value?.status
   return s === 'completed' || s === 'failed' || s === 'cancelled'
 })
 
 const deleteRunHint = computed(() => {
-  if (canDeleteRun.value) return ''
+  if (!showDeleteRun.value || canDeleteRun.value) return ''
   const s = run.value?.status
   if (s === 'queued' || s === 'running' || s === 'waiting_human') {
     return t('pages.runDetail.deleteHintActive')
@@ -545,6 +548,10 @@ function closeDeleteConfirm() {
   showDeleteConfirm.value = false
   deleteRunError.value = ''
 }
+
+watch(canDeleteRun, (allowed) => {
+  if (!allowed) closeDeleteConfirm()
+})
 
 function mapDeleteRunError(e: unknown): string {
   const status = (e as { status?: number })?.status
@@ -1194,6 +1201,7 @@ function locateExecution(nodeId: string, idx: number) {
   closeCancelConfirm,
   mapCancelRunError,
   confirmCancelRun,
+  showDeleteRun,
   canDeleteRun,
   deleteRunHint,
   showDeleteConfirm,

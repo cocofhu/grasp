@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { useAuth } from '@/lib/composables/useAuth'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { Run, WFNode, Workflow } from '@/lib/shared/types'
@@ -288,7 +289,36 @@ describe('useRunDetail actions', () => {
     app.unmount()
   })
 
+  it('limits historical deletion to admins and closes confirmation if access changes', async () => {
+    const auth = useAuth()
+    const member = { username: 'operator', expiresAt: '2099-01-01', isAdmin: false }
+    auth.setUser(member)
+    mocks.getRun.mockResolvedValue(sampleRun({ status: 'completed' }))
+    const { detail, app } = await withRunDetail()
+    try {
+      expect(detail.showDeleteRun.value).toBe(false)
+      detail.openDeleteConfirm()
+      expect(detail.showDeleteConfirm.value).toBe(false)
+
+      auth.setUser({ ...member, isAdmin: true })
+      expect(detail.showDeleteRun.value).toBe(true)
+      detail.openDeleteConfirm()
+      expect(detail.showDeleteConfirm.value).toBe(true)
+      await nextTick()
+
+      auth.setUser(member)
+      await nextTick()
+      expect(detail.showDeleteConfirm.value).toBe(false)
+      await detail.confirmDeleteRun()
+      expect(mocks.deleteRun).not.toHaveBeenCalled()
+    } finally {
+      app.unmount()
+      auth.clearUser()
+    }
+  })
+
   it('maps and performs run deletion, then routes back to the run list', async () => {
+    mocks.getRun.mockResolvedValue(sampleRun({ workflowSession: { canWrite: true } }))
     const { detail, app, router } = await withRunDetail()
 
     expect(detail.canDeleteRun.value).toBe(false)
