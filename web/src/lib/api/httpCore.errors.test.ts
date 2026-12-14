@@ -60,6 +60,14 @@ describe('req error mapping', () => {
     await expect(req('/x')).rejects.toMatchObject({ code: 'unmigrated_code', message: '仓库凭据不可用：expired' })
   })
 
+  it('preserves a shutdown refusal alongside the localized drain message', async () => {
+    i18n.global.setLocaleMessage('zh-CN', await loadLocaleMessages('zh-CN'))
+    respond(503, { code: 'server_halting', status: 'shutting_down' })
+    await expect(req('/solo/sessions/s1/turns', { method: 'POST' })).rejects.toMatchObject({
+      status: 503, code: 'server_halting', message: i18n.global.t('common.shutdown.notAcceptingRequests'),
+    })
+  })
+
   it('keeps metadata and message for a non-draining 503', async () => {
     respond(503, { code: 'unknown_code', message: 'service is unavailable', error: 'old message' })
     await expect(req('/solo/sessions')).rejects.toMatchObject({ status: 503, code: 'unknown_code', message: 'service is unavailable' })

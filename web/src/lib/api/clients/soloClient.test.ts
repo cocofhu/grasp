@@ -8,6 +8,8 @@ describe('createSoloChatClient.listSoloMessagePage', () => {
     const req = vi.fn().mockResolvedValue({ messages: [row], hasMore: true })
     const client = createSoloChatClient(req as never, (p) => p, (id) => `/solo/sessions/${encodeURIComponent(id)}`)
     const { signal } = new AbortController()
+    await client.getSoloSession('s/1', signal)
+    expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1', { signal })
     await expect(client.listSoloMessagePage('s/1', 40, undefined, signal)).resolves.toEqual({ messages: [row], hasMore: true })
     expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40', { signal })
     await client.listSoloMessagePage('s/1', 40, 'm 1')

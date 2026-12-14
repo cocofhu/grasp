@@ -102,9 +102,10 @@ test.describe('mobile browser contract', () => {
     expect(pageErrors).toEqual([])
   })
 
-  test('Solo restores a rejected draft matching an older item in the first queue snapshot', async ({ page }) => {
-    const session = { id: 'full-queue', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: 16 }
-    const items = Array.from({ length: 16 }, (_, i) => ({ id: `old-${i}`, text: i ? `queued ${i}` : 'continue', images: [] }))
+  async function checkEarlySend(page: Page, result: 409 | 503 | 'offline' | 'queued') {
+    const waiting = result === 409 ? 16 : 1
+    const session = { id: 'early-send', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting }
+    const items = Array.from({ length: waiting }, (_, i) => ({ id: `old-${i}`, text: i ? `queued ${i}` : 'continue', images: [] }))
     const activeItem = { id: 'active', text: 'earlier turn', images: [] }
     let release!: () => void
     const response = new Promise<void>(resolve => { release = resolve })
@@ -123,6 +124,9 @@ test.describe('mobile browser contract', () => {
       if (path.endsWith('/messages')) return route.fulfill({ json: [] })
       if (path.endsWith('/turns')) {
         await response
+        if (result === 'offline') return route.abort('failed')
+        if (result === 'queued') return route.fulfill({ json: { waiting: 2 } })
+        if (result === 503) return route.fulfill({ status: 503, json: { code: 'server_halting', status: 'shutting_down' } })
         return route.fulfill({ status: 409, json: { code: 'solo_queue_full', message: 'Queue full' } })
       }
       return route.fulfill({ json: session })
@@ -134,7 +138,7 @@ test.describe('mobile browser contract', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/workspace-config.html?view=/solo/${session.id}&lang=zh-CN`)
     const input = page.getByTestId('solo-input')
-    await input.fill('continue')
+    await input.fill(result === 'queued' ? 'next task' : 'continue')
     await expect(page.getByTestId('solo-send')).toBeEnabled()
     const post = page.waitForRequest('**/api/solo/sessions/*/turns')
     await page.getByTestId('solo-send').tap()
@@ -143,20 +147,47 @@ test.describe('mobile browser contract', () => {
     await expect.poll(() => typeof snapshot).toBe('function')
     snapshot()
     const queue = page.getByTestId('solo-queue')
-    await expect(queue.getByText('queued 15', { exact: true })).toBeVisible()
+    const transcript = page.getByTestId('solo-transcript')
+    await expect(transcript.locator('[data-chat-message-id="u:active"]')).toBeVisible()
+    if (result === 'queued') {
+      items.push({ id: 'new', text: 'next task', images: [] })
+      snapshot()
+    }
     release()
-    await expect(input).toHaveValue('continue')
-    await expect(page.getByText('Solo 会话排队已满，请稍候')).toBeVisible()
-    await expect(queue.getByTestId('clarify-queue-item')).toHaveCount(16)
+    if (result === 'queued') {
+      await expect(input).toHaveValue('')
+      await expect(queue.locator('[title="next task"]')).toHaveCount(1)
+    } else {
+      await expect(input).toHaveValue('continue')
+      if (result === 409) await expect(page.getByText('Solo 会话排队已满，请稍候')).toBeVisible()
+      if (result === 503) await expect(page.getByText('服务正在关闭，请在服务重启后重试。')).toBeVisible()
+    }
+    await expect(transcript.locator('[data-chat-message-id]')).toHaveCount(1)
+    await expect(queue.getByTestId('clarify-queue-item')).toHaveCount(items.length)
     await expect(queue.getByText('continue', { exact: true })).toHaveCount(1)
+  }
+
+  for (const result of [409, 503, 'offline'] as const) {
+    test(`Solo restores a rejected draft matching an older item in the first queue snapshot (${result})`, async ({ page }) => {
+      await checkEarlySend(page, result)
+    })
+  }
+
+  test('Solo keeps an accepted early send in the queue until execution', async ({ page }) => {
+    await checkEarlySend(page, 'queued')
   })
 
-  test('Solo keeps the reading position when a Markdown image above the viewport finishes loading', async ({ page }) => {
+  async function checkReadingPosition(page: Page, position: 'previous message' | 'above text' | 'below text') {
     const session = { id: 'slow-image', title: 'Solo', agentName: 'Demo', status: 'running' }
+    const image = '![report](/api/blobs/tall)'
+    const marker = '**Reading here**'
+    const reply = position === 'previous message' ? `${image}\n\nEnd of report`
+      : position === 'above text' ? `${image}\n${'History.\n'.repeat(10)}${marker}\n${'More.\n'.repeat(60)}`
+        : `${'History.\n'.repeat(10)}${marker}\nMore.\n${image}`
     const messages = [
       { id: 'intro', role: 'assistant', content: 'Earlier history.\n'.repeat(80) },
-      { id: 'image', role: 'assistant', content: '![report](/api/blobs/tall)\n\nEnd of report' },
-      { id: 'anchor', role: 'user', content: 'Reading here' },
+      { id: 'image', role: 'assistant', content: reply },
+      { id: 'anchor', role: 'user', content: 'Next question' },
       { id: 'more', role: 'assistant', content: 'Long reply.\n'.repeat(90) },
     ]
     let release!: () => void
@@ -176,7 +207,7 @@ test.describe('mobile browser contract', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/workspace-config.html?view=/solo/${session.id}`)
     const transcript = page.getByTestId('solo-transcript')
-    const anchor = transcript.locator('[data-chat-message-id="u:anchor"]')
+    const anchor = position === 'previous message' ? transcript.locator('[data-chat-message-id="u:anchor"]') : transcript.getByText('Reading here', { exact: true })
     const top = () => anchor.evaluate(el => el.getBoundingClientRect().top)
     await expect.poll(() => transcript.evaluate(el => el.scrollTop)).toBeGreaterThan(1000)
     await anchor.evaluate(async el => {
@@ -185,11 +216,18 @@ test.describe('mobile browser contract', () => {
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     })
     await expect(anchor).toBeInViewport()
+    if (position === 'below text') await expect(transcript.locator('[data-chat-message-id="u:anchor"]')).toBeInViewport()
     const before = await top()
     release()
     await expect.poll(() => transcript.locator('img[alt="report"]').evaluate(el => el.clientHeight)).toBeGreaterThan(600)
     await expect.poll(async () => Math.abs(await top() - before)).toBeLessThan(2)
-  })
+  }
+
+  for (const position of ['previous message', 'above text', 'below text'] as const) {
+    test(`Solo keeps the reading position when a Markdown image finishes loading (${position})`, async ({ page }) => {
+      await checkReadingPosition(page, position)
+    })
+  }
 
   test('Solo scrolls wide content locally without shifting the entire transcript', async ({ page }) => {
     const session = { id: 'mobile-transcript', title: 'Solo', agentName: 'Demo', status: 'running' }

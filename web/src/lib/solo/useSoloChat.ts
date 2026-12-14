@@ -28,6 +28,21 @@ const REPLAY_QUIET_MS = 120
 const HISTORY_PAGE = 20
 const HISTORY_TIMEOUT_MS = 30_000
 
+// Bound both reads used to verify history on subscribe. Release the caller
+// even when the transport ignores cancellation.
+async function readWithTimeout<T>(controller: AbortController, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const { signal } = controller
+  const timer = setTimeout(() => controller.abort(), HISTORY_TIMEOUT_MS)
+  try {
+    const aborted = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+    return await Promise.race([read(signal), aborted])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function parseFrame(data: unknown): any {
   if (typeof data !== 'string') return null
   try {
@@ -91,6 +106,9 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const loading = ref(false)
   const historyState = ref<'loading' | 'ready' | 'error'>('loading')
   let latestPageRequest: { promise: Promise<void>; controller: AbortController } | undefined
+  // A readable first page can still be missing a reply saved before subscribe.
+  let historySyncPending = false
+  let subscriptionCheck: AbortController | undefined
   const loadError = ref('')
   const actionError = ref('')
 
@@ -122,6 +140,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   type LocalSend = {
     localId: string
     serverId?: string
+    matchedSnapshot?: boolean
     text: string
     images: ClarifyImage[]
     references: MessageReference[]
@@ -226,14 +245,14 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     sessions.upsert(next)
   }
 
-  /** Polls while the sandbox boots, and again while a running session has no live socket. */
+  /** Poll while booting, disconnected, or waiting for a successful history sync. */
   function schedulePoll() {
     if (pollTimer) clearTimeout(pollTimer)
     pollTimer = undefined
     if (disposed) return
     const st = session.value?.status
     const boot = st === 'starting'
-    const catchUp = st === 'running' && (link.value !== 'open' || historyState.value !== 'ready')
+    const catchUp = st === 'running' && (link.value !== 'open' || historyState.value !== 'ready' || historySyncPending)
     if (!boot && !catchUp) return
     pollTimer = setTimeout(() => {
       pollTimer = undefined
@@ -243,13 +262,15 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }, SANDBOX_POLL_MS)
   }
 
-  async function refreshSession() {
+  async function refreshSession(controller?: AbortController) {
     const id = sessionId.value
     if (!id || pendingSettings) return
     const generation = sessionGeneration
     const sequence = settingSequence
     try {
-      const row = await transport.getSoloSession(id)
+      const row = controller
+        ? await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
+        : await transport.getSoloSession(id)
       if (generation === sessionGeneration && sequence === settingSequence) setSession(row)
       return row
     } catch {
@@ -279,7 +300,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   /** Bind the first unacknowledged matching send, once, including image-only sends. */
-  function adoptLocalSend(item: SoloQueueItem): LocalSend | undefined {
+  function adoptLocalSend(item: SoloQueueItem, fromSnapshot = false): LocalSend | undefined {
     if (!item.id) return undefined
     const bound = openSends.find((send) => send.serverId === item.id || send.localId === item.id)
     if (bound) return bound
@@ -289,6 +310,9 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (!send) return undefined
     const old = send.localId
     send.serverId = item.id
+    // A subscription can replay the same prompt from before this POST. Keep
+    // its identity for rendering, but do not treat it as a receipt for the POST.
+    send.matchedSnapshot = fromSnapshot
     for (const row of turns.value) {
       if (row.id === `u:${old}`) row.id = `u:${item.id}`
       if (row.id === `live:${old}`) row.id = `live:${item.id}`
@@ -306,8 +330,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     // A rejected POST may have matched an older same-text turn in the snapshot.
     // Keep the actual server turn or queue item, removing only optimistic rows.
     if (preserveServer && send.serverId && send.started) return
-    turns.value = turns.value.filter((turn) => turn.id !== `u:${key}` && turn.id !== `live:${key}`)
     queued.value = queued.value.filter((item) => item.id !== send.localId && (preserveServer || item.id !== key))
+    removePlaceholder(key)
+  }
+
+  function removePlaceholder(key: string) {
+    turns.value = turns.value.filter((turn) => turn.id !== `u:${key}` && turn.id !== `live:${key}`)
     if (activeId.value === key) {
       activeId.value = ''
       phase.value = ''
@@ -458,34 +486,30 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (latestPageRequest && historyState.value !== 'ready') return latestPageRequest.promise
     latestPageRequest?.controller.abort()
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), HISTORY_TIMEOUT_MS)
-    const promise = readLatestPage(controller.signal).finally(() => {
-      clearTimeout(timer)
+    const promise = readLatestPage(controller).finally(() => {
       if (latestPageRequest?.controller === controller) latestPageRequest = undefined
     })
     latestPageRequest = { promise, controller }
     return promise
   }
 
-  async function readLatestPage(signal: AbortSignal) {
+  async function readLatestPage(controller: AbortController) {
     const id = sessionId.value
     const epoch = chatEpoch
     const seq = ++refetchSeq
     const current = () => !disposed && epoch === chatEpoch && seq === refetchSeq && id === sessionId.value
     if (historyState.value !== 'ready') historyState.value = 'loading'
     try {
-      // Release buffered socket frames even if a transport ignores cancellation.
-      const aborted = new Promise<never>((_, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-      })
-      const page = await Promise.race([transport.listSoloMessagePage(id, HISTORY_PAGE, undefined, signal), aborted])
+      const page = await readWithTimeout(controller, signal => transport.listSoloMessagePage(id, HISTORY_PAGE, undefined, signal))
       if (current()) {
+        historySyncPending = false
         const replaced = mergeLatestPage(page)
         applyMessages(loadedMessages, replaced)
       }
     } catch {
-      if (current() && historyState.value !== 'ready') {
-        historyState.value = 'error'
+      if (current()) {
+        if (historyState.value === 'ready') historySyncPending = true
+        else historyState.value = 'error'
         schedulePoll()
       }
     }
@@ -528,13 +552,19 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (execution.startedAt) turn.startedAt = execution.startedAt
   }
 
-  function beginTurn(frame: any) {
+  function beginTurn(frame: any, fromSnapshot = false) {
     const item = queueItem(frame.item)
     const id = item.id || String(frame.userMsgId ?? '')
-    const send = adoptLocalSend({ ...item, id })
+    const send = adoptLocalSend({ ...item, id }, fromSnapshot)
+    // A queued send no longer has a transcript placeholder holding its inline preview.
+    const images = send?.images.some(image => image.data) ? send.images : item.images
     if (send) send.started = true
     queued.value = queued.value.filter((q) => q.id !== id)
-    if (activeId.value && activeId.value !== id) endActive()
+    if (activeId.value && activeId.value !== id) {
+      // A delayed handshake can reveal another turn already in progress.
+      if (openSends.some(row => !row.started && sendKey(row) === activeId.value)) removePlaceholder(activeId.value)
+      else endActive()
+    }
     const existing = turns.value.find((x) => x.id === `live:${id}`)
     if (existing) {
       activeId.value = id
@@ -552,7 +582,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
           steps: [],
           plan: [],
           streaming: false,
-          images: item.images.length ? item.images : undefined,
+          images: images.length ? images : undefined,
           references: item.references,
           annotations: item.annotations,
           createdAt: started,
@@ -579,7 +609,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const next = turns.value.filter((x) => x.id !== `u:${id}` && x.id !== `live:${id}` && x !== saved)
     const firstPending = next.findIndex((turn) => openSends.some((row) => !row.started && turn.id === `u:${sendKey(row)}`))
     next.splice(firstPending < 0 ? next.length : firstPending, 0,
-      { id: `u:${id}`, role: 'user', text: item.text, tools: [], steps: [], plan: [], streaming: false, images: item.images.length ? item.images : undefined, references: item.references, annotations: item.annotations, createdAt: started },
+      { id: `u:${id}`, role: 'user', text: item.text, tools: [], steps: [], plan: [], streaming: false, images: images.length ? images : undefined, references: item.references, annotations: item.annotations, createdAt: started },
       live,
     )
     turns.value = next
@@ -665,11 +695,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   function resubscribe() {
-    const sock = ws
-    ws = null
-    held = null
+    closeWs(false)
     link.value = 'reconnecting'
-    sock?.close()
     void refetchMessages()
     schedulePoll()
     reconnect.onClose()
@@ -748,9 +775,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         if (frame.activeItem) {
           // The active item precedes queued items, including identical prompts.
           // Rebuild it even when replay has no turn_begin after our cursor.
-          beginTurn({ item: frame.activeItem })
+          beginTurn({ item: frame.activeItem }, subscriptionSnapshot)
         }
-        for (const item of serverItems) adoptLocalSend(item)
+        for (const item of serverItems) {
+          const send = adoptLocalSend(item, subscriptionSnapshot)
+          if (send && !send.started && activeId.value === item.id) removePlaceholder(item.id)
+        }
         if (frame.userMsgId) {
           const send = openSends.find((row) => row.serverId === String(frame.userMsgId))
           if (send) send.started = true
@@ -917,7 +947,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       schedulePoll()
       // KeepNone status/model frames are not replayed; refresh the session row
       // and also accept the subscribe snapshot below.
-      const refreshed = refreshSession()
+      subscriptionCheck = new AbortController()
+      const refreshed = refreshSession(subscriptionCheck)
       // A reconnect may still be sharing the initial read. Otherwise start
       // a fresh read after subscribing to cover the disconnected interval.
       const earlyPage = firstPage ?? (historyState.value === 'loading' ? latestPageRequest?.promise : undefined)
@@ -946,6 +977,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     sock.onclose = () => {
       flushReplay(true)
       if (ws !== sock) return
+      subscriptionCheck?.abort()
       ws = null
       held = null
       if (disposed) return
@@ -957,6 +989,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   function closeWs(intentional = true) {
+    subscriptionCheck?.abort()
     const sock = ws
     ws = null
     held = null
@@ -993,6 +1026,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     loadingOlder.value = false
     latestPageRequest?.controller.abort()
     latestPageRequest = undefined
+    historySyncPending = false
     historyState.value = 'loading'
     busy.value = false
     sandboxWaking.value = false
@@ -1041,7 +1075,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const started = new Date().toISOString()
     // A send behind a running turn stays in the queue until its turn_begin,
     // matching the persisted transcript a reload shows.
-    if (!activeId.value) {
+    if (!activeId.value && !session.value?.busy) {
       turns.value = [
         ...turns.value,
         {
@@ -1073,11 +1107,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       return !disposed && epoch === chatEpoch && id === sessionId.value
     } catch (e: any) {
       if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
-      // A socket match can cover a lost HTTP response, never an explicit refusal.
-      const rejected = (e?.status >= 400 && e.status < 500) || e?.code === 'solo_queue_full'
-      if (send.serverId && !rejected) return true
-      if (openSends.includes(send)) forgetSend(send, rejected)
-      else if (!rejected) return false
+      // Only a live acknowledgement can cover a lost HTTP response.
+      const rejected = (e?.status >= 400 && e.status < 500) || e?.code === 'solo_queue_full' || e?.code === 'server_halting'
+      if (send.serverId && !send.matchedSnapshot && !rejected) return true
+      if (openSends.includes(send)) forgetSend(send, !!send.serverId)
+      else if (!rejected && !send.matchedSnapshot) return false
       patchSession({ waiting: queued.value.length, busy: queued.value.length > 0 || !!activeId.value })
       actionError.value = soloErrorText(e, t, te, locale.value)
       if (wakes && !wakeRequests) sandboxWaking.value = false

@@ -157,14 +157,30 @@ function transcriptImageSrc(image: ClarifyImage) {
 
 const { scroller, followBottom, onScroll, scrollDown } = useChatTailScroll()
 const transcriptColumn = ref<HTMLElement | null>(null)
-let readingAnchor: { node: Element; offset: number } | undefined
+let readingAnchor: { node: Node; target: Element | Range; offset: number } | undefined
 
-// Find the first message starting in the viewport without measuring the entire
-// history on every scroll. Inside a long reply use the block at the reading line.
+// A single Markdown paragraph can span several screens and include images
+// on either side of the visible line. Anchor the character at the reading line.
 function rememberReadingPosition(el: HTMLElement) {
   const rows = transcriptColumn.value?.children
   if (!rows?.length) return
   const view = el.getBoundingClientRect()
+  const x = view.left + view.width / 2
+  const y = view.top + Math.min(80, view.height * .2)
+  const caret = document.caretPositionFromPoint?.(x, y)
+  const range = caret ? document.createRange() : document.caretRangeFromPoint?.(x, y)
+  if (caret && range) {
+    range.setStart(caret.offsetNode, caret.offset)
+    range.collapse(true)
+  }
+  if (range && range.startContainer.nodeType === Node.TEXT_NODE && el.contains(range.startContainer)) {
+    const rect = range.getBoundingClientRect()
+    if (rect.height && rect.bottom > view.top && rect.top < view.bottom) {
+      return { node: range.startContainer, target: range, offset: rect.top - view.top }
+    }
+  }
+
+  // In a gap or a non-text block fall back to the nearest message boundary.
   let start = 0
   let end = rows.length
   while (start < end) {
@@ -176,16 +192,16 @@ function rememberReadingPosition(el: HTMLElement) {
   if (!node || node.getBoundingClientRect().top >= view.bottom) {
     node = document.elementFromPoint(view.left + view.width / 2, view.top + 16)
   }
-  if (node && el.contains(node)) return { node, offset: node.getBoundingClientRect().top - view.top }
+  if (node && el.contains(node)) return { node, target: node, offset: node.getBoundingClientRect().top - view.top }
 }
 
 function onTranscriptLoad(event: Event) {
   if (followBottom.value) return scrollDown()
   const el = scroller.value
   if (!el || !readingAnchor || !(event.target instanceof HTMLImageElement)) return
-  const { node, offset } = readingAnchor
+  const { node, target, offset } = readingAnchor
   if (!el.contains(node) || !(event.target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) return
-  el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - offset
+  el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - offset
 }
 
 /** Loads an older history page and keeps what the viewer was reading in place. */
