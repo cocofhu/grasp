@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
@@ -14,6 +17,18 @@ import (
 )
 
 func TestWorkflowRecoveryReattachesClaimedTurnWithoutRepeatingIt(t *testing.T) {
+	checkWorkflowReattach(t, false, 0)
+}
+
+func TestWorkflowRecoveryReadFailures(t *testing.T) {
+	t.Run("reattach read", func(t *testing.T) { checkWorkflowReattach(t, false, 1) })
+	t.Run("deferred reattach", func(t *testing.T) { checkWorkflowReattach(t, false, 3) })
+	t.Run("solo queue read", func(t *testing.T) { checkWorkflowReattach(t, true, 1) })
+	t.Run("solo queue unavailable", func(t *testing.T) { checkWorkflowReattach(t, true, 100) })
+}
+
+func checkWorkflowReattach(t *testing.T, soloQueue bool, failures int32) {
+	t.Helper()
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	old, _, _, db := newSoloFixture(t, port, 2)
@@ -33,8 +48,36 @@ func TestWorkflowRecoveryReattachesClaimedTurnWithoutRepeatingIt(t *testing.T) {
 	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
 	chat := &recoveryChat{gateChat: newGateChat(false), attached: make(chan models.WorkflowTurnScope, 2)}
 	restarted.SetChatterForTest(chat)
+	var reads atomic.Int32
+	if failures > 0 {
+		err := db.Callback().Query().Before("gorm:query").Register("interrupt-restore", func(tx *gorm.DB) {
+			_, pending := tx.Statement.Dest.(*[]models.ChatPendingTurn)
+			_, receipt := tx.Statement.Dest.(*models.WorkflowTurn)
+			if ((soloQueue && pending) || (!soloQueue && receipt)) && reads.Add(1) <= failures {
+				_ = tx.AddError(errors.New("recovery read interrupted"))
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	restarted.RestoreQueuedTurns()
-	restarted.RestoreQueuedTurns()
+	if failures == 0 {
+		restarted.RestoreQueuedTurns()
+	} else {
+		// Allow the worker to consume the fault before polling individual receipts.
+		q := restarted.findQueue(row.ID)
+		if q == nil {
+			t.Fatal("workflow recovery did not start independently of the Solo scan")
+		}
+		waitFor(t, "restored FIFO drained", q.Ready)
+		if reads.Load() == 0 {
+			t.Fatal("restore read fault was not exercised")
+		}
+		if !soloQueue {
+			checkRecoveredQueue(t, restarted, row, active, next, failures == 3)
+		}
+	}
 	receipt := waitForWorkflowStatus(t, restarted, row.ID, active, models.WorkflowTurnSucceeded)
 	waitForWorkflowStatus(t, restarted, row.ID, next, models.WorkflowTurnSucceeded)
 	select {
@@ -50,6 +93,30 @@ func TestWorkflowRecoveryReattachesClaimedTurnWithoutRepeatingIt(t *testing.T) {
 	}
 	if got := chat.snapshot(); len(got) != 1 || got[0] != next {
 		t.Fatalf("recovery submitted %v, want only the previously queued message", got)
+	}
+}
+
+func checkRecoveredQueue(t *testing.T, svc *SoloService, row models.SoloSession, active, next string, deferred bool) {
+	t.Helper()
+	first, err := svc.workflowTurns.Find(t.Context(), row.ID, active)
+	if err != nil || first == nil {
+		t.Fatalf("active receipt: %+v, %v", first, err)
+	}
+	tail, err := svc.workflowTurns.Find(t.Context(), row.ID, next)
+	if err != nil || tail == nil {
+		t.Fatalf("queued receipt: %+v, %v", tail, err)
+	}
+	if !deferred {
+		if first.Status != models.WorkflowTurnSucceeded || tail.Status != models.WorkflowTurnSucceeded {
+			t.Fatalf("transient read left active=%s, tail=%s", first.Status, tail.Status)
+		}
+		return
+	}
+	if !svc.runtime.Deferred(row.ID) || first.Status != models.WorkflowTurnRunning || tail.Status != models.WorkflowTurnQueued {
+		t.Fatalf("deferred recovery lost FIFO: active=%s, tail=%s", first.Status, tail.Status)
+	}
+	if _, err := svc.WorkflowTurnStatuses(t.Context(), row.ID, *row.RunID, []string{active, next}); err != nil {
+		t.Fatal(err)
 	}
 }
 

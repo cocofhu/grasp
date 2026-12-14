@@ -20,6 +20,7 @@ const props = withDefaults(
     /** previewable: click opens preview; locked: ReAct agent/draft guard */
     mode?: 'previewable' | 'locked'
     size?: 'md' | 'sm' | 'xs'
+    lazy?: boolean
     /**
      * cover: fixed square crop (composer, locked, other chats).
      * contain: full aspect ratio, width limited by the parent column.
@@ -208,6 +209,8 @@ function onPreviewClick() {
   >
     <img
       v-if="allowImg"
+      :loading="lazy ? 'lazy' : undefined"
+      decoding="async"
       :src="displaySrc"
       :class="imgClass"
       :alt="alt"
@@ -230,6 +233,8 @@ function onPreviewClick() {
   >
     <img
       v-if="allowImg"
+      :loading="lazy ? 'lazy' : undefined"
+      decoding="async"
       :src="displaySrc"
       :class="imgClass"
       :alt="alt"

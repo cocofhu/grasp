@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -57,10 +58,12 @@ func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports 
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
 	r.deferredRestores = make(map[string]bool)
 	r.deferredSteers = make(map[string]map[string]SteerRecovery)
-	if _, keys, err := pending.Load(PendingSurface); err == nil {
+	if _, keys, err := r.loadSoloQueues(); err == nil {
 		for _, id := range keys {
 			r.deferredRestores[id] = true
 		}
+	} else {
+		log.Error().Err(err).Msg("scan Solo queues before admission")
 	}
 	if ports.Workflow != nil {
 		if rows, err := ports.Workflow.Unfinished(context.Background()); err == nil {
@@ -158,7 +161,11 @@ func (r *Runtime[C]) RestoreQueuedTurns() {
 	if !r.ports.ChatReady() {
 		return
 	}
-	sessions, keys, err := r.pending.Load(PendingSurface)
+	// The workflow receipts have their own store. An unavailable Solo
+	// pending queue must not disable workflow recovery or future retries.
+	r.restoreEnabled = true
+	r.restoreWorkflowQueuesLocked(nil)
+	sessions, keys, err := r.loadSoloQueues()
 	if err != nil {
 		log.Error().Err(err).Msg("solo: load queued turns failed")
 		return
@@ -169,8 +176,17 @@ func (r *Runtime[C]) RestoreQueuedTurns() {
 		}
 		r.restoreSessionLocked(id, sessions[id])
 	}
-	r.restoreWorkflowQueuesLocked(nil)
-	r.restoreEnabled = true
+}
+
+// A transient read can affect either the pre-admission scan or the startup
+// restore. Retry only the read, never replay an already restored live FIFO.
+func (r *Runtime[C]) loadSoloQueues() (map[string][]chatsession.PendingTurn, []string, error) {
+	sessions, keys, err := r.pending.Load(PendingSurface)
+	for retry := 1; err != nil && retry < 3; retry++ {
+		time.Sleep(time.Duration(retry) * 25 * time.Millisecond)
+		sessions, keys, err = r.pending.Load(PendingSurface)
+	}
+	return sessions, keys, err
 }
 
 func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.PendingTurn) {

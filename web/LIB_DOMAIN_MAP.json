@@ -40,6 +40,7 @@
       "artifactUnread.ts",
       "chatCommands.ts",
       "chatScroll.ts",
+      "clientMessageId.ts",
       "composerKeys.ts",
       "conversationArtifacts.ts",
       "conversationDrawer.ts",
@@ -233,6 +234,7 @@
       "soloBoot.ts",
       "soloEmbedClient.ts",
       "soloErrors.ts",
+      "soloMessageSync.ts",
       "soloPrefs.ts",
       "useReferenceComposer.ts",
       "useReferenceSearch.ts",
@@ -260,7 +262,7 @@
     "agent": 22,
     "api": 6,
     "artifacts": 1,
-    "chat": 13,
+    "chat": 14,
     "composables": 22,
     "icons": 2,
     "inbox": 18,
@@ -268,7 +270,7 @@
     "run": 65,
     "sandbox": 3,
     "shared": 44,
-    "solo": 18,
+    "solo": 19,
     "workflow": 4,
     "workspace": 6
   }

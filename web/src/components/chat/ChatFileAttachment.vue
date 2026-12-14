@@ -7,7 +7,8 @@ import { attachmentByteLength, attachmentDetails, attachmentDisplayName, attachm
 import { imgSrc } from '@/lib/shared/compositeText'
 import type { ClarifyImage } from '@/lib/shared/types'
 
-const props = defineProps<{ attachment: ClarifyImage; label?: string; src?: string; compact?: boolean }>()
+const props = defineProps<{ attachment: ClarifyImage; label?: string; src?: string; compact?: boolean; loading?: boolean }>()
+const emit = defineEmits<{ open: [] }>()
 defineOptions({ inheritAttrs: false })
 const { t } = useI18n()
 const open = ref(false)
@@ -36,7 +37,7 @@ watch([open, src], () => {
     :disabled="reading"
     :aria-busy="reading"
     :data-attachment-kind="kind"
-    @click="open = true"
+    @click="open = true; emit('open')"
   >
     <Icon :name="icon" :size="18" class="shrink-0 text-txt2" />
     <span class="min-w-0">
@@ -47,7 +48,8 @@ watch([open, src], () => {
   <AppModal :open="open" :title="label" :width="880" close-on-esc trap-focus @close="open = false">
     <template v-if="open">
       <p class="mb-3 text-xs text-txt3">{{ attachmentDetails(attachment) }}</p>
-      <p v-if="!src || failed || tooLarge || (kind !== 'audio' && kind !== 'video')" class="py-8 text-center text-sm text-txt2" role="status" data-testid="attachment-preview-fallback">
+      <p v-if="loading" class="py-8 text-center text-sm text-txt2" role="status">{{ t('common.loading.inProgress') }}</p>
+      <p v-else-if="!src || failed || tooLarge || (kind !== 'audio' && kind !== 'video')" class="py-8 text-center text-sm text-txt2" role="status" data-testid="attachment-preview-fallback">
         {{ !src ? t('common.attachments.unavailable') : tooLarge ? t('common.attachments.tooLarge') : failed ? t('common.attachments.previewFailed') : t('common.attachments.unsupported') }}
       </p>
       <component

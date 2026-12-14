@@ -3109,6 +3109,13 @@
         "editRepo": "Edit {name}"
       },
       "chat": {
+        "loadingHistory": "Loading messages…",
+        "historyFailed": "Couldn’t load messages",
+        "historySyncFailed": "Couldn’t sync the latest messages",
+        "unsent": "Unsent message",
+        "sendUnconfirmed": "Delivery unconfirmed. Check the conversation before resending.",
+        "recover": "Restore draft",
+        "recoverWhenEmpty": "Empty the composer to restore",
         "placeholder": "Message {agent}. Enter to send, Shift+Enter for a new line",
         "send": "Send",
         "stop": "Stop",

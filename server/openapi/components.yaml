@@ -2479,6 +2479,10 @@ schemas:
     type: object
     nullable: true
     properties:
+      clientMessageId:
+        type: string
+        format: uuid
+        description: Optional correlation ID echoed in queued and active items for a regular turn.
       text: {type: string}
       images:
         type: array
@@ -2529,6 +2533,9 @@ schemas:
     type: object
     required: [waiting]
     properties:
+      userMsgId:
+        type: string
+        description: Server-assigned user message ID when the request supplied a clientMessageId.
       waiting:
         type: integer
         description: Pending count when this turn joins the queue. It includes this turn and excludes the active turn.

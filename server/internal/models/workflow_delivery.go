@@ -3,6 +3,9 @@ package models
 import (
 	"crypto/sha256"
 	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
 )
 
 // WorkflowDeliveryID is the stable message id shared by retries, receipts
@@ -18,6 +21,16 @@ func WorkflowInitialRequest(visitID uint, kind RunSessionTurnKind) string {
 
 func WorkflowReplyRequest(visitID uint, key string) string {
 	return fmt.Sprintf("visit-%d-user-%s", visitID, key)
+}
+
+// WorkflowReplyClientID extracts only user reply UUIDs. Internal prompts and
+// force confirmations must never be matched to a pending composer send.
+func WorkflowReplyClientID(visitID uint, requestID string) string {
+	key, ok := strings.CutPrefix(requestID, WorkflowReplyRequest(visitID, ""))
+	if !ok || uuid.Validate(key) != nil {
+		return ""
+	}
+	return key
 }
 
 func WorkflowConfirmKey(index int) string {

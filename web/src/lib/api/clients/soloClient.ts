@@ -43,7 +43,7 @@ export function referenceQuery(params: ReferenceSearchParams) {
 /** The Solo page and the bearer-scoped drawer use the same chat contract. */
 export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) => Promise<T>, wsUrl: (path: string) => string, path: (id: string) => string) {
   return {
-    getSoloSession: (id: string) => req<SoloSession>(path(id)),
+    getSoloSession: (id: string, signal?: AbortSignal) => req<SoloSession>(path(id), { signal }),
     /** Empty modelId selects the primary model. The sandbox changes on the next turn. */
     setSoloSessionModel: (id: string, modelId: string, reasoningEffort?: string, configurationId?: string) =>
       req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ modelId, ...(reasoningEffort === undefined ? {} : { reasoningEffort }), ...(configurationId === undefined ? {} : { configurationId }) } satisfies SoloModelInput) }),
@@ -55,11 +55,11 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
       req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier } satisfies SoloModelInput) }),
     listSoloMessages: (id: string) => req<SoloMessage[]>(`${path(id)}/messages`),
     /** The latest limit messages, or those before the message cursor. A server without paging answers the whole history. */
-    listSoloMessagePage: async (id: string, limit: number, cursor?: string): Promise<SoloMessagePage> => {
-      const page = await req<SoloMessagePage | SoloMessage[]>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`)
+    listSoloMessagePage: async (id: string, limit: number, cursor?: string, signal?: AbortSignal): Promise<SoloMessagePage> => {
+      const page = await req<SoloMessagePage | SoloMessage[]>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal })
       return Array.isArray(page) ? { messages: cursor ? [] : page, hasMore: false } : page
     },
-    sendSoloTurn: (id: string, body: { text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }, visit?: string) =>
+    sendSoloTurn: (id: string, body: { clientMessageId?: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }, visit?: string) =>
       req<SoloSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', ...(visit && { headers: { 'X-Workflow-Visit': visit } }), body: JSON.stringify(body satisfies SoloSubmitInput) }),
     searchSoloReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
       req<ReferenceSearchResult<T>>(`${path(id)}/references/search?${referenceQuery(params)}`, { signal }),

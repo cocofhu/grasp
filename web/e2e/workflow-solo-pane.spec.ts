@@ -409,8 +409,21 @@ test('a busy conversation keeps the native stop action until the queue is idle',
   await expect(page.getByTestId('workflow-session-confirm')).toBeVisible()
   await expect.poll(() => !!chat()).toBe(true)
   chat()!.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, items: [] }))
-  await expect(page.getByTestId('solo-stop')).toBeVisible()
+  const stop = page.getByTestId('solo-stop')
+  await expect(stop).toBeVisible()
+  await expect(stop).toBeDisabled()
   await expect(page.getByTestId('workflow-session-confirm')).toHaveCount(0)
+  const activeItem = { id: 'workflow-actual', text: 'Implement', images: [] }
+  chat()!.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, activeItem, items: [] }))
+  await expect(stop).toBeEnabled()
+  await page.route(url => url.pathname === `${sessionPath}/turns/cancel`, async route => {
+    expect(route.request().headers()).toMatchObject({ 'x-workflow-visit': '11', 'x-workflow-turn': activeItem.id })
+    await route.fulfill({ json: { ok: true } })
+  })
+  const stopped = page.waitForResponse(response => new URL(response.url()).pathname === `${sessionPath}/turns/cancel`)
+  await stop.click()
+  await stopped
+  await expect(stop).toBeVisible()
   chat()!.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] }))
   await expect(page.getByTestId('workflow-session-confirm')).toBeVisible()
   await page.getByTestId('conversation-resource-toggle').click()

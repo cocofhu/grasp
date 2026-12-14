@@ -37,9 +37,12 @@ const box = vi.hoisted(() => ({
   actionError: undefined as undefined | import('vue').Ref<string>,
   setCurrentModel: undefined as undefined | ReturnType<typeof vi.fn>,
   stop: vi.fn(async () => true),
-  send: vi.fn(async () => true),
+  send: vi.fn(async (..._args: unknown[]) => true),
   resumeSoloSession: vi.fn(),
   load: vi.fn(),
+  historyState: undefined as undefined | import('vue').Ref<string>,
+  historySyncFailed: undefined as undefined | import('vue').Ref<boolean>,
+  retryHistory: vi.fn(),
   busy: undefined as undefined | import('vue').Ref<boolean>,
   queued: undefined as undefined | import('vue').Ref<unknown[]>,
   sandboxPaused: undefined as undefined | import('vue').Ref<boolean>,
@@ -79,6 +82,9 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     phase: box.phase,
     link: box.link,
     loading: ref(false),
+    historyState: box.historyState,
+    historySyncFailed: box.historySyncFailed,
+    retryHistory: box.retryHistory,
     loadError: ref(''),
     actionError: box.actionError,
     status: box.status,
@@ -119,6 +125,8 @@ const sessionState = (box.session = ref<NonNullable<typeof box.session>['value']
 const statusState = (box.status = ref('running'))
 const phaseState = (box.phase = ref(''))
 const linkState = (box.link = ref('open'))
+const historyState = (box.historyState = ref('ready'))
+const historySyncFailed = (box.historySyncFailed = ref(false))
 const currentModelId = (box.currentModelId = ref(''))
 const currentReasoningEffort = (box.currentReasoningEffort = ref(''))
 const modelChangePending = (box.modelChangePending = ref(false))
@@ -189,6 +197,47 @@ describe('SoloSessionPane', () => {
     }
   })
 
+  it('offers a retry for failed history and removes the prompt after an empty result', async () => {
+    historyState.value = 'loading'
+    const wrapper = mountPane(pages)
+    try {
+      const transcript = wrapper.get('[data-testid="solo-transcript"]')
+      expect(transcript.get('[role="status"]').text()).toBe('正在加载历史消息…')
+      historyState.value = 'error'
+      await flushPromises()
+      const error = transcript.get('[role="alert"]')
+      expect(error.text()).toContain('历史消息加载失败')
+      await error.get('button').trigger('click')
+      expect(box.retryHistory).toHaveBeenCalledOnce()
+      historyState.value = 'ready'
+      await flushPromises()
+      expect(transcript.find('[role="alert"], [role="status"]').exists()).toBe(false)
+      expect(transcript.attributes('aria-busy')).toBe('false')
+    } finally {
+      historyState.value = 'ready'
+      wrapper.unmount()
+    }
+  })
+
+  it('offers a retry beside the readable transcript when final sync fails', async () => {
+    box.retryHistory.mockClear()
+    historySyncFailed.value = true
+    const wrapper = mountPane(pages)
+    try {
+      const error = wrapper.get('[data-testid="solo-history-sync-error"]')
+      expect(error.text()).toContain('最新消息同步失败')
+      expect(wrapper.get('[data-testid="solo-transcript"]').attributes('aria-busy')).toBe('false')
+      await error.get('button').trigger('click')
+      expect(box.retryHistory).toHaveBeenCalledOnce()
+      historySyncFailed.value = false
+      await flushPromises()
+      expect(wrapper.find('[data-testid="solo-history-sync-error"]').exists()).toBe(false)
+    } finally {
+      historySyncFailed.value = false
+      wrapper.unmount()
+    }
+  })
+
   it('loads older history from the top of the transcript', async () => {
     box.loadOlder.mockClear()
     const wrapper = mountPane(pages)
@@ -239,7 +288,7 @@ describe('SoloSessionPane', () => {
     }
   })
 
-  it('offers slash commands and lets the user add a task before sending a skill', async () => {
+  async function prepareComposerModel() {
     resetCliCatalog()
     const { api } = await import('@/lib/api/api')
     vi.mocked(api.listAgents).mockResolvedValueOnce([
@@ -250,6 +299,46 @@ describe('SoloSessionPane', () => {
     })
     vi.mocked(api.cliModels).mockResolvedValueOnce({ models: [{ id: 'primary', name: 'Primary', vendor: 'cursor' }] } as never)
     currentModelId.value = 'primary'
+  }
+
+  it.each(['before', 'after', 'attachment', 'unchanged', 'session'])('protects the draft across a network error and late confirmation (%s)', async change => {
+    await prepareComposerModel()
+    let fail!: () => void
+    let observer!: import('@/lib/solo/useSoloChat').SoloSendObserver
+    box.send.mockImplementationOnce((...args) => new Promise<boolean>(resolve => {
+      observer = args[4] as typeof observer
+      fail = () => resolve(false)
+    }))
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="solo-input"]')
+      const draft = wrapper.getComponent({ name: 'ChatComposer' }).props('draft') as import('@/lib/chat/useChatComposerDraft').ChatComposerDraft
+      await input.setValue('A')
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(input.element.value).toBe('')
+      const image = { mimeType: 'image/png', data: 'new-image', name: 'B.png' }
+      if (change === 'before') await input.setValue('B')
+      if (change === 'attachment') draft.attach.attachments.value = [image]
+      if (change === 'session') await wrapper.setProps({ sessionId: 's2' })
+      if (change !== 'session') observer.failed('A', 'offline', true)
+      fail()
+      await flushPromises()
+      if (change === 'after' || change === 'unchanged') expect(input.element.value).toBe('A')
+      if (change === 'after') await input.setValue('B')
+      observer.confirmed('A')
+      await flushPromises()
+      expect(input.element.value).toBe(['before', 'after'].includes(change) ? 'B' : '')
+      expect(draft.attach.attachments.value).toEqual(change === 'attachment' ? [image] : [])
+    } finally {
+      wrapper.unmount()
+      currentModelId.value = ''
+      resetCliCatalog()
+    }
+  })
+
+  it('offers slash commands and lets the user add a task before sending a skill', async () => {
+    await prepareComposerModel()
     sessionState.value = { ...sessionState.value, skills: ['review'] }
     box.send.mockClear()
     const wrapper = mountPane(pages)
@@ -277,7 +366,7 @@ describe('SoloSessionPane', () => {
       expect(input.element.value).toBe('/skill review ')
       await input.setValue('/skill review check the draft')
       await input.trigger('keydown', { key: 'Enter' })
-      expect(box.send).toHaveBeenCalledWith('/skill review check the draft', [], [], [])
+      expect(box.send).toHaveBeenCalledWith('/skill review check the draft', [], [], [], expect.any(Object))
     } finally {
       wrapper.unmount()
       sessionState.value = { ...sessionState.value, skills: undefined }

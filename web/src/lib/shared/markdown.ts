@@ -344,6 +344,9 @@ chatMarked.use({
     html({ text }) {
       return escapeHtml(text)
     },
+    image(token) {
+      return Renderer.prototype.image.call(this, token).replace(/^<img /, '<img loading="lazy" decoding="async" ')
+    },
     link(token) {
       return Renderer.prototype.link.call(this, token).replace(/^<a /, '<a target="_blank" rel="noopener noreferrer" ')
     },
@@ -380,7 +383,7 @@ chatMarked.use({
 })
 
 /** Raw HTML is already text here, so `target` can only come from the link renderer. */
-const CHAT_SANITIZE = { ADD_ATTR: ['target'] }
+const CHAT_SANITIZE = { ADD_ATTR: ['target', 'loading', 'decoding'] }
 
 /**
  * ReAct assistant markdown. Script, style, iframe, noscript and xmp keep

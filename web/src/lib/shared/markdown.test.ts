@@ -117,6 +117,16 @@ describe('renderChatMarkdown', () => {
     expect(renderChatMarkdown('##上游交接')).toMatch(/<h2[^>]*>上游交接<\/h2>/)
   })
 
+  it('defers inline images in both saved and streaming chat messages', () => {
+    const text = '![frame](/shot.png "Page")'
+    for (const html of [renderChatMarkdown(text), ...renderChatMarkdownBlocks(text, new Map())]) {
+      expect(html).toContain('loading="lazy"')
+      expect(html).toContain('decoding="async"')
+      expect(html).toContain('src="/shot.png" alt="frame" title="Page"')
+    }
+    expect(renderMarkdown(text)).not.toContain('loading="lazy"')
+  })
+
   it('opens chat links in a new window', () => {
     const html = renderChatMarkdown('见 [#1087](https://github.com/acme/web/pull/1087) 和 http://127.0.0.1:5173/')
     expect(html).toContain('<a target="_blank" rel="noopener noreferrer" href="https://github.com/acme/web/pull/1087">#1087</a>')

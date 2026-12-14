@@ -17,6 +17,20 @@ function render(attachment: ClarifyImage) {
 }
 
 describe('ChatFileAttachment', () => {
+  it('waits for the scoped download when opening an embedded attachment', async () => {
+    const w = render({ mimeType: 'video/mp4', name: 'clip.mp4', ref: 'blob:scoped' })
+    await w.setProps({ src: '' })
+    expect(w.emitted('open')).toBeUndefined()
+    await w.get('button').trigger('click')
+    expect(w.emitted('open')).toHaveLength(1)
+    await w.setProps({ loading: true })
+    expect(w.get('[role="status"]').text()).toContain('加载中')
+    expect(w.find('video, a').exists()).toBe(false)
+    await w.setProps({ src: 'blob:local', loading: false })
+    expect(w.get('video source').attributes('src')).toBe('blob:local')
+    w.unmount()
+  })
+
   it.each([['audio/wav', 'voice.wav', 'audio'], ['video/mp4', '演示.mp4', 'video'], ['application/octet-stream', 'clip.webm', 'video']])('previews %s using its existing blob URL and native controls', async (mimeType, name, tag) => {
     const w = render({ mimeType, name, ref: 'blob:abc123', sizeBytes: 1024 })
     expect(w.get('[data-testid="file-chip"]').attributes('data-attachment-kind')).toBe(tag)
