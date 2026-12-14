@@ -32,7 +32,7 @@ type Engine struct {
 	LockSession func(string) func()
 	Prepare     func(models.Run, *models.Node) (models.CompositeText, error)
 	Control     func(models.Run, *models.Node) (string, map[string]any, error)
-	Products    func(models.Run, *models.Node) []Product
+	Products    func(context.Context, models.Run, *models.Node) ([]Product, error)
 	Changed     func(models.Run)
 	Terminal    func(models.Run)
 	Halted      func() bool

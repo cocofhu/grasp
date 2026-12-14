@@ -10,6 +10,7 @@ const sessionPath = `/api/solo/sessions/${sessionId}`
 async function fixture(page: Page, canWrite: boolean) {
   await installWorkspaceApiDefaults(page)
   let confirmed = false
+  let visitId = 11
   let runSocket: WebSocketRoute | undefined
   let chat: WebSocketRoute | undefined
   const session = {
@@ -39,7 +40,10 @@ async function fixture(page: Page, canWrite: boolean) {
     id: runId, workflowId: 'wf-session-pane', workflowName: 'Default Workflow',
     title: 'Workflow session', status: confirmed ? 'running' : 'waiting_human',
     trigger: 'manual', startedAt: now, durationSec: 3, progress: 20,
-    workflowSession: { id: sessionId, canWrite, confirmNodeId: canWrite && !confirmed ? 'clarify' : undefined },
+    workflowSession: {
+      id: sessionId, canWrite, confirmNodeId: canWrite && !confirmed ? 'clarify' : undefined,
+      transcript: { nodeId: confirmed ? 'implement' : 'clarify', visitId, agentReady: true, turns: {} },
+    },
     currentNode: { id: confirmed ? 'implement' : 'clarify', iteration: 1, kind: 'clarify', mode: 'manual', state: 'waiting_human' },
     nodes: [
       { id: 'clarify', type: 'agent', label: 'Clarify', position: { x: 0, y: 0 }, config: {} },
@@ -57,7 +61,10 @@ async function fixture(page: Page, canWrite: boolean) {
   })
   await page.route(url => url.pathname === runPath, route => route.fulfill({ json: run() }))
   await page.route(url => url.pathname === `${runPath}/nodes/clarify/reply`, async route => {
-    expect(route.request().postDataJSON()).toMatchObject({ force: true, text: '' })
+    expect(route.request().headers()['x-workflow-visit']).toBe(String(visitId))
+    expect(route.request().postDataJSON()).toMatchObject({
+      force: true, text: '', clientMessageId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+    })
     confirmed = true
     await route.fulfill({ json: { status: 'ok' } })
     runSocket?.send(JSON.stringify({ type: 'snapshot', run: run() }))
@@ -76,6 +83,7 @@ async function fixture(page: Page, canWrite: boolean) {
   ] }))
   await page.route(url => url.pathname === `${sessionPath}/resources`, route => route.fulfill({ json: { runId, artifacts: [] } }))
   return { session, catalog, run, confirmed: () => confirmed, chat: () => chat,
+    setVisit: (id: number) => { visitId = id },
     refresh: () => runSocket?.send(JSON.stringify({ type: 'snapshot', run: run() })),
   }
 }
@@ -326,15 +334,43 @@ test('a workflow uses the Solo pane in both run pages and confirms through its c
   await expectOnlyPersonalSoloRow(page)
 })
 
+test('confirmation stays bound to the opened visit and retries reuse the same key', async ({ page }) => {
+  const { setVisit, refresh, confirmed } = await fixture(page, true)
+  const keys: string[] = []
+  await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }))
+  await page.route(url => url.pathname === `${runPath}/nodes/clarify/reply`, async route => {
+    expect(route.request().headers()['x-workflow-visit']).toBe('13')
+    keys.push(route.request().postDataJSON().clientMessageId)
+    if (keys.length === 1) return route.abort()
+    await route.fallback()
+  })
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
+  const confirm = page.getByTestId('workflow-session-confirm')
+  const accept = page.getByTestId('confirm-flow-dialog-accept')
+  await confirm.click()
+  await expect(accept).toBeEnabled()
+  setVisit(13)
+  refresh()
+  await expect(accept).toBeHidden()
+  expect(keys).toHaveLength(0)
+  await confirm.click()
+  await accept.click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+  await accept.click()
+  await expect.poll(confirmed).toBe(true)
+  expect(keys).toHaveLength(2)
+  expect(keys[0]).toBe(keys[1])
+})
+
 for (const suffix of ['/live', '']) {
   test(`a delayed confirmation can be retried after the same node returns to waiting (${suffix || 'detail'})`, async ({ page }) => {
     const { chat, refresh } = await fixture(page, true)
-    let requests = 0
+    const keys: string[] = []
     let acknowledge!: () => void
     const pending = new Promise<void>((resolve) => { acknowledge = resolve })
     await page.route(url => url.pathname === `${runPath}/nodes/clarify/reply`, async route => {
-      requests++
-      if (requests !== 1) return route.fallback()
+      keys.push(route.request().postDataJSON().clientMessageId)
+      if (keys.length !== 1) return route.fallback()
       await pending
       await route.fulfill({ json: { status: 'ok' } })
     })
@@ -343,7 +379,7 @@ for (const suffix of ['/live', '']) {
     const accept = page.getByTestId('confirm-flow-dialog-accept')
     await confirm.click()
     await accept.click()
-    await expect.poll(() => requests).toBe(1)
+    await expect.poll(() => keys.length).toBe(1)
     await expect(accept).toBeDisabled()
     chat()!.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, items: [] }))
     await expect(page.getByTestId('solo-stop')).toBeVisible()
@@ -359,7 +395,8 @@ for (const suffix of ['/live', '']) {
     await expect(confirm).toBeEnabled({ timeout: 6500 })
     await confirm.click()
     await accept.click()
-    await expect.poll(() => requests).toBe(2)
+    await expect.poll(() => keys.length).toBe(2)
+    expect(keys[0]).not.toBe(keys[1])
     await expect(confirm).toHaveCount(0)
   })
 }

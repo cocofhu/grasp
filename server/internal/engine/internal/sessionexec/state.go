@@ -1,6 +1,7 @@
 package sessionexec
 
 import (
+	"net/url"
 	"strings"
 	"time"
 
@@ -78,7 +79,10 @@ func rollbackEdge(run *models.Run, node *models.Node, outlet, failure string, no
 		return nil
 	}
 	flow := run.SessionFlow
-	key := edge.Source + ":" + edge.Target
+	key := rollbackKey(edge.Source, edge.Target)
+	if legacy := edge.Source + ":" + edge.Target; legacy != key && flow.Rollbacks[legacy] > 0 {
+		migrateRollbackCounts(run, legacy)
+	}
 	limit := edge.MaxAttempts
 	if limit == 0 {
 		limit = defaultMaxRollbacks
@@ -97,6 +101,38 @@ func rollbackEdge(run *models.Run, node *models.Node, outlet, failure string, no
 		Detail: prompts.Text(run.Graph.AgreedLanguage(), prompts.SessionFlowRollback, prompts.Args{"Detail": failure}),
 	}, now)
 	return edge
+}
+
+// Retain the original keys for simple IDs. Escaped pairs contain no
+// colon, so they can never collide with an existing persisted key.
+func rollbackKey(source, target string) string {
+	if !strings.Contains(source, ":") && !strings.Contains(target, ":") {
+		return source + ":" + target
+	}
+	return url.QueryEscape(source) + "/" + url.QueryEscape(target)
+}
+
+func migrateRollbackCounts(run *models.Run, legacy string) {
+	counts := run.SessionFlow.Rollbacks
+	remaining := counts[legacy]
+	restored := make(map[string]int)
+	// Only the last N matching events belong to the current budget. An
+	// explicit retry resets counts but keeps the earlier trace.
+	for i := len(run.Trace) - 1; i >= 0 && remaining > 0; i-- {
+		event := run.Trace[i]
+		if event.Event == models.TraceEventRollback && event.NodeID+":"+event.To == legacy {
+			restored[rollbackKey(event.NodeID, event.To)]++
+			remaining--
+		}
+	}
+	for _, edge := range run.Graph.Edges {
+		if edge.KindOrDefault() == models.EdgeRollback && edge.Source+":"+edge.Target == legacy {
+			key := rollbackKey(edge.Source, edge.Target)
+			// Charge untraceable uses conservatively to every possible pair.
+			counts[key] = restored[key] + remaining
+		}
+	}
+	delete(counts, legacy)
 }
 
 func targetEdge(graph models.Graph, nodeID string, kind models.EdgeKind, outlet string) *models.Edge {

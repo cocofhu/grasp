@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,8 +25,14 @@ type controlWorker struct {
 	cancellations chan models.WorkflowTurnScope
 }
 
-func (s controlSessions) Get(context.Context, string) (api.Session, error) { return s.worker, nil }
-func (s controlSessions) ValidateInput(string, api.Turn) error             { return nil }
+func (s controlSessions) Get(context.Context, string) (api.Session, error) {
+	if s.worker == nil {
+		// Leave accepted confirmations in the outbox for queue assertions.
+		return nil, api.ErrSessionCapacity
+	}
+	return s.worker, nil
+}
+func (s controlSessions) ValidateInput(string, api.Turn) error { return nil }
 func (s controlSessions) CanSupplement(context.Context, string, api.TurnScope) (bool, error) {
 	return true, nil
 }
@@ -126,5 +133,51 @@ func checkTargetedWorkflowStop(t *testing.T, hn *harness, base string, visit uin
 				t.Fatalf("target: %+v", got)
 			}
 		}
+	}
+}
+
+func TestWorkflowConfirmationBindsVisit(t *testing.T) {
+	hn := newHarness(t)
+	r := models.Run{ID: "confirm-run", WorkflowID: "wf-confirm", Status: models.RunStatusWaitingHuman, ExecutionVersion: models.RunExecutionSession, SessionID: "confirm-session",
+		SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "clarify", AgentReady: true},
+		Graph:       models.Graph{Nodes: []models.Node{{ID: "clarify", Type: models.NodeTypeAgent, Caps: &models.AgentCapabilities{Interaction: models.InteractionClarify}}}}}
+	seedPublishedWorkflow(t, hn, r.WorkflowID)
+	seedM4HTTPRows(t, hn, &r, &models.SoloSession{ID: r.SessionID, UserID: "admin", RunID: &r.ID, Status: models.SoloStatusRunning})
+	previous := models.StateRun{RunID: r.ID, NodeID: "clarify", NodeType: models.NodeTypeAgent, Status: models.NodeRunStatusCompleted, Iteration: 1}
+	seedM4HTTPRows(t, hn, &previous)
+	v := models.StateRun{RunID: r.ID, NodeID: "clarify", NodeType: models.NodeTypeAgent, Status: models.NodeRunStatusWaitingHuman, Iteration: 2}
+	seedM4HTTPRows(t, hn, &v)
+	r.SessionFlow.VisitID = v.ID
+	if err := hn.db.Select("SessionFlow").Updates(&r).Error; err != nil {
+		t.Fatal(err)
+	}
+	engine := hn.engine()
+	engine.Sessions = controlSessions{}
+	submit := func(visit string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/runs/"+r.ID+"/nodes/clarify/reply", strings.NewReader(`{"force":true,"clientMessageId":"6a84cfc1-440a-42c5-a86e-da02e6dde8e1"}`))
+		req.Header = hn.wsHeader()
+		if visit != "" {
+			req.Header.Set("X-Workflow-Visit", visit)
+		}
+		resp := httptest.NewRecorder()
+		hn.r.ServeHTTP(resp, req)
+		if resp.Code != want {
+			t.Fatalf("visit %q: %d %s", visit, resp.Code, resp.Body.String())
+		}
+	}
+	for _, visit := range []string{strconv.Itoa(int(previous.ID)), "0", "bad", ""} {
+		submit(visit, http.StatusConflict)
+	}
+	saved, _, err := engine.SessionRecords.Read(t.Context(), r.ID)
+	if err != nil || len(saved.SessionFlow.Turns) != 0 {
+		t.Fatalf("stale confirmation changed queue: %v, %v", saved.SessionFlow, err)
+	}
+	for range 2 {
+		submit(strconv.Itoa(int(v.ID)), http.StatusOK)
+	}
+	saved, _, err = engine.SessionRecords.Read(t.Context(), r.ID)
+	if err != nil || len(saved.SessionFlow.Turns) != 1 {
+		t.Fatalf("confirmation queue: %v, %v", saved.SessionFlow, err)
 	}
 }

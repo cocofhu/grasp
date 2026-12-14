@@ -138,6 +138,9 @@ func (f *sessionExecutionFixture) Result(ctx context.Context, id string) (*api.T
 func (f *sessionExecutionFixture) ReadArtifact(_ context.Context, ref api.ArtifactRevision) (string, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if body, ok := f.artifacts[fmt.Sprintf("%s@%d", ref.ArtifactID, ref.Revision)]; ok {
+		return body, true, nil
+	}
 	body, ok := f.artifacts[ref.ArtifactID]
 	return body, ok, nil
 }

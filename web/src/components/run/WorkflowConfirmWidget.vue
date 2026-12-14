@@ -18,10 +18,19 @@ const { t } = useI18n()
 // before offering the action again, even if the same node is waiting.
 const awaitingSnapshot = ref(false)
 watch(() => run?.value.workflowSession, () => { awaitingSnapshot.value = false })
+const runId = computed(() => run?.value.id)
+const visitId = computed(() => {
+  const session = run?.value.workflowSession
+  const transcript = session?.transcript
+  if (transcript && transcript.nodeId === session?.confirmNodeId && Number.isSafeInteger(transcript.visitId) && transcript.visitId > 0) {
+    return transcript.visitId
+  }
+  return undefined
+})
 const confirmNode = computed(() => {
   const current = run?.value
   if (awaitingSnapshot.value || !composer?.ready.value || current?.status !== 'waiting_human' || !current.workflowSession?.canWrite) return
-  return current.workflowSession.confirmNodeId
+  return visitId.value ? current.workflowSession.confirmNodeId : undefined
 })
 const open = ref(false)
 const visible = ref(false)
@@ -31,8 +40,22 @@ const error = ref('')
 let timer: ReturnType<typeof setTimeout> | undefined
 bindConfirmFlowWindow(visible)
 
+// A retry in the same dialog must replay exactly the same authorization.
+let intent: { runId: string; node: string; visitId: number; clientMessageId: string } | undefined
+
+function confirmationId() {
+  if (crypto.randomUUID) return crypto.randomUUID()
+  // randomUUID requires a secure context. getRandomValues also works over HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
 function show() {
-  if (!confirmNode.value || busy.value || accepted.value) return
+  if (!runId.value || !confirmNode.value || !visitId.value || open.value || busy.value || accepted.value) return
+  intent = { runId: runId.value, node: confirmNode.value, visitId: visitId.value, clientMessageId: confirmationId() }
   error.value = ''
   open.value = visible.value = true
 }
@@ -55,7 +78,7 @@ if (composer && run) {
   onBeforeUnmount(() => { action.value = undefined })
 }
 
-watch(confirmNode, () => {
+watch([runId, confirmNode, visitId], () => {
   if (!busy.value && !accepted.value) open.value = false
 })
 
@@ -67,21 +90,25 @@ function afterLeave() {
 onBeforeUnmount(() => clearTimeout(timer))
 
 async function confirm() {
-  const node = confirmNode.value
-  const runId = run?.value.id
-  if (!node || !runId || !open.value || busy.value || accepted.value) return
+  if (!intent || !open.value || busy.value || accepted.value) return
+  if (intent.runId !== runId.value || intent.node !== confirmNode.value || intent.visitId !== visitId.value) {
+    dismiss()
+    return
+  }
+  const { runId: id, node, visitId: visit, clientMessageId } = intent
   busy.value = true
   error.value = ''
   try {
-    armSidebarHandoff(runId, node)
-    await api.confirmWorkflowNode(runId, node)
+    armSidebarHandoff(id, node)
+    await api.confirmWorkflowNode(id, node, visit, clientMessageId)
     notifyRecentActivity()
     accepted.value = true
     awaitingSnapshot.value = true
     timer = setTimeout(dismiss, 880)
   } catch (e) {
-    clearSidebarHandoff(runId)
-    error.value = codedErrorMessage(e)
+    clearSidebarHandoff(id)
+    if (id !== runId.value || visit !== visitId.value) open.value = false
+    error.value = codedErrorMessage(e) || t('pages.clarify.confirmFlowDialogRetry')
   } finally {
     busy.value = false
   }

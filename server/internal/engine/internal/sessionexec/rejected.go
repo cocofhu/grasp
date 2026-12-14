@@ -64,7 +64,7 @@ func (e Engine) rejectInput(ctx context.Context, run models.Run, visit models.St
 			clearInput(turn)
 			advance(r, v, node, "", v.Error, false)
 		} else {
-			if turn.Kind == models.RunSessionTurnOpening {
+			if turn.Kind == models.RunSessionTurnOpening && !turn.GeneratedOpening {
 				r.FirstMessage = nil
 			}
 			retainTask(turn, node)

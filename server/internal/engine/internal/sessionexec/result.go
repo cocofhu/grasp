@@ -32,6 +32,7 @@ type completion struct {
 type judgement struct {
 	outputs           map[string]any
 	products          map[string]models.RunSessionProduct
+	supplement        map[string]models.RunSessionProduct
 	handoff, failure  string
 	missing           []string
 	finished, verdict bool
@@ -77,6 +78,7 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 		}
 		finished := *command
 		command.Settled, command.VerdictPending = true, false
+		command.SupplementalProducts = judged.supplement
 		if receipt.NotDispatched && command.Kind != models.RunSessionTurnAutomatic {
 			retainTask(command, node)
 		} else {
@@ -95,21 +97,30 @@ func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRu
 	})
 }
 
+func mergeProducts(products map[string]models.RunSessionProduct, artifacts []api.ArtifactRevision) {
+	for _, rev := range artifacts {
+		// A reordered queue can settle an older write last. Revisions are
+		// comparable only within the same artifact in this visit.
+		if previous, ok := products[rev.Name]; ok && previous.ArtifactID == rev.ArtifactID && previous.Revision >= rev.Revision {
+			continue
+		}
+		products[rev.Name] = models.RunSessionProduct{ArtifactID: rev.ArtifactID, Revision: rev.Revision}
+	}
+}
+
 func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, session api.Session, kind models.RunSessionTurnKind, receipt *api.TurnResult) (judgement, error) {
 	j := judgement{products: make(map[string]models.RunSessionProduct)}
 	maps.Copy(j.products, run.SessionFlow.Products)
 	if kind == models.RunSessionTurnReply && !node.Caps.Clarify() {
-		// Only the controlling turn can supply an automatic visit's verdict.
+		// A supplement may veto a pass, but cannot complete the visit,
+		// supply missing primary products or replace an explicit failure.
+		if len(receipt.Artifacts) != 0 {
+			j.supplement = make(map[string]models.RunSessionProduct)
+			mergeProducts(j.supplement, receipt.Artifacts)
+		}
 		return j, nil
 	}
-	for _, rev := range receipt.Artifacts {
-		// A reordered queue can settle an older write last. Revisions are
-		// comparable only within the same artifact in this visit.
-		if previous, ok := j.products[rev.Name]; ok && previous.ArtifactID == rev.ArtifactID && previous.Revision >= rev.Revision {
-			continue
-		}
-		j.products[rev.Name] = models.RunSessionProduct{ArtifactID: rev.ArtifactID, Revision: rev.Revision}
-	}
+	mergeProducts(j.products, receipt.Artifacts)
 	if kind == models.RunSessionTurnReply || kind == models.RunSessionTurnOpening {
 		return j, nil
 	}
@@ -136,16 +147,43 @@ func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, se
 		j.verdict = true
 		return j, nil
 	}
-	for _, product := range e.Products(run, node) {
-		if err := j.checkProduct(ctx, session, product); err != nil {
+	products, err := e.Products(ctx, run, node)
+	if err != nil {
+		return judgement{}, err
+	}
+	for _, product := range products {
+		if err := j.checkProduct(ctx, session, product, run.SessionFlow.Turns); err != nil {
 			return judgement{}, err
 		}
 	}
 	return j, nil
 }
 
-func (j *judgement) checkProduct(ctx context.Context, session api.Session, product Product) error {
-	ref, present := j.products[product.Name]
+func (j *judgement) checkProduct(ctx context.Context, session api.Session, product Product, turns []models.RunSessionTurn) error {
+	primary := j.products[product.Name]
+	if err := j.checkRevision(ctx, session, product, primary); err != nil {
+		return err
+	}
+	if product.Verdict == nil || j.verdict || primary.ArtifactID == "" {
+		return nil
+	}
+	for _, turn := range turns {
+		ref, ok := turn.SupplementalProducts[product.Name]
+		if !ok || (ref.ArtifactID == primary.ArtifactID && ref.Revision <= primary.Revision) {
+			continue
+		}
+		if err := j.checkRevision(ctx, session, product, ref); err != nil {
+			return err
+		}
+		if j.verdict {
+			break
+		}
+	}
+	return nil
+}
+
+func (j *judgement) checkRevision(ctx context.Context, session api.Session, product Product, ref models.RunSessionProduct) error {
+	present := ref.ArtifactID != ""
 	var content string
 	if present {
 		var err error

@@ -2014,6 +2014,7 @@
       "confirmFlowDialogDiscardDraft": "未发送的草稿将被丢弃。",
       "confirmFlowDialogDiscardBoth": "未保存的编辑和未发送的草稿将被丢弃。",
       "confirmFlowDialogConfirm": "确认流转",
+      "confirmFlowDialogRetry": "未收到确认回执。请检查网络后，在当前窗口重试。",
       "confirmFlowDialogDone": "已提交确认",
       "sandboxBusy": "沙箱中仍有未结束的 Agent 回合，确认会排在它后面。请先中止该回合再确认。",
       "abortAndConfirm": "中止当前回合并确认",

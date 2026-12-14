@@ -1,14 +1,17 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
-
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
 type nodeReplyBody struct {
@@ -44,13 +47,30 @@ func (h *Handlers) NodeReply(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
+	var visitID uint
+	if header := c.GetHeader("X-Workflow-Visit"); header != "" {
+		value, err := strconv.ParseUint(header, 10, strconv.IntSize)
+		if err != nil || value == 0 {
+			writeErrorStatus(c, http.StatusConflict, prompts.NewError(prompts.SessionFlowVisitChanged, nil))
+			return
+		}
+		visitID = uint(value)
+	}
+	if b.Force && b.ClientMessageID != "" {
+		b.ClientMessageID = uuid.MustParse(b.ClientMessageID).String()
+	}
 	runID, nodeID := c.Param("id"), c.Param("nodeId")
 	refs, ok := h.prepareRunReferences(c, runID, nodeID, b.References)
 	if !ok {
 		return
 	}
-	if err := h.Eng.Reply(runID, nodeID, b.ClientMessageID, b.Text, b.Images, b.Annotations, refs, b.Force, b.AbortRunning); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+	if err := h.Eng.ReplyToVisit(visitID, runID, nodeID, b.ClientMessageID, b.Text, b.Images, b.Annotations, refs, b.Force, b.AbortRunning); err != nil {
+		var changed *prompts.Error
+		status := http.StatusBadRequest
+		if errors.As(err, &changed) && changed.Key == prompts.SessionFlowVisitChanged {
+			status = http.StatusConflict
+		}
+		writeErrorStatus(c, status, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": string(models.NodeTurnStatusOK)})

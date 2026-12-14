@@ -9,6 +9,11 @@
       Sends a clarification turn to the active Agent. Set force to confirm and advance the workflow.
     tags: [engine]
     security: [{WorkspaceSession: []}]
+    parameters:
+      - in: header
+        name: X-Workflow-Visit
+        description: StateRun ID observed when starting the reply. Required to confirm a repeated visit to a node.
+        schema: {type: string, pattern: '^[1-9][0-9]*$'}
     requestBody:
       required: true
       content:

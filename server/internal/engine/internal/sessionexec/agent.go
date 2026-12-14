@@ -136,16 +136,11 @@ func (e Engine) retryAgent(ctx context.Context, run models.Run, visit models.Sta
 }
 
 func (e Engine) beginAgent(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node) error {
-	var first *models.RunSessionTurn
-	if !node.Caps.Clarify() || (run.FirstMessage != nil && run.FirstMessageDeliveredAt == nil) {
+	first := openingTurn(run, visit.ID, node)
+	if first != nil {
 		input, err := e.Prepare(run, node)
 		if err != nil {
 			return err
-		}
-		if node.Caps.Clarify() {
-			first = initialTurn(visit.ID, models.RunSessionTurnOpening, *run.FirstMessage)
-		} else {
-			first = initialTurn(visit.ID, models.RunSessionTurnAutomatic, stepMessage(node))
 		}
 		first.Instruction, first.InstructionImages = input.Text, input.Images
 	}
@@ -164,6 +159,32 @@ func (e Engine) beginAgent(ctx context.Context, run models.Run, visit models.Sta
 		}
 		return true, nil
 	})
+}
+
+func openingTurn(run models.Run, visitID uint, node *models.Node) *models.RunSessionTurn {
+	if !node.Caps.Clarify() {
+		return initialTurn(visitID, models.RunSessionTurnAutomatic, stepMessage(node))
+	}
+	if run.FirstMessage != nil && run.FirstMessageDeliveredAt == nil {
+		return initialTurn(visitID, models.RunSessionTurnOpening, *run.FirstMessage)
+	}
+	// Keep a manually started first dialogue idle. Subsequent Agents need
+	// their own task and handoff before asking the user for clarification.
+	if run.FirstMessageDeliveredAt == nil && run.SessionFlow.Handoff == "" && !hasCompletedAgent(run) {
+		return nil
+	}
+	turn := initialTurn(visitID, models.RunSessionTurnOpening, stepMessage(node))
+	turn.GeneratedOpening = true
+	return turn
+}
+
+func hasCompletedAgent(run models.Run) bool {
+	for _, node := range run.Graph.Nodes {
+		if node.Type == models.NodeTypeAgent && run.SessionFlow.Completed[node.ID] {
+			return true
+		}
+	}
+	return false
 }
 
 func stepMessage(node *models.Node) models.CompositeText {
@@ -247,7 +268,7 @@ func (e Engine) acknowledge(ctx context.Context, run models.Run, visit models.St
 			turn.Input, turn.Annotations = nil, nil
 		}
 		turn.TurnID = id
-		if turn.Kind == models.RunSessionTurnOpening {
+		if turn.Kind == models.RunSessionTurnOpening && !turn.GeneratedOpening {
 			now := time.Now()
 			r.FirstMessageDeliveredAt = &now
 		}

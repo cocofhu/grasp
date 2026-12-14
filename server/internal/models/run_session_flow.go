@@ -48,6 +48,7 @@ type RunSessionTurn struct {
 	RequestID         string             `json:"requestId"`
 	TurnID            string             `json:"turnId,omitempty"`
 	Kind              RunSessionTurnKind `json:"kind"`
+	GeneratedOpening  bool               `json:"generatedOpening,omitempty"`
 	UserConfirmation  bool               `json:"userConfirmation,omitempty"`
 	Input             *CompositeText     `json:"input,omitempty"`
 	Instruction       string             `json:"instruction,omitempty"`
@@ -56,6 +57,9 @@ type RunSessionTurn struct {
 	Failure           string             `json:"failure,omitempty"`
 	Annotations       []ReactAnnotation  `json:"annotations,omitempty"`
 	Abort             bool               `json:"abort,omitempty"`
+	// SupplementalProducts preserves the evidence of an automatic visit's
+	// extra turns separately from the controlling turn's required outputs.
+	SupplementalProducts map[string]RunSessionProduct `json:"supplementalProducts,omitempty"`
 	// VerdictPending marks a terminal automatic turn whose execution time
 	// is charged while earlier accepted supplements finish.
 	VerdictPending bool `json:"verdictPending,omitempty"`
@@ -65,7 +69,7 @@ type RunSessionTurn struct {
 // IsControl reports whether the visible input was supplied by the engine.
 // A confirmation with user content still authorizes completion.
 func (t RunSessionTurn) IsControl() bool {
-	return t.Kind == RunSessionTurnAutomatic || (t.Kind == RunSessionTurnConfirm && !t.UserConfirmation)
+	return t.GeneratedOpening || t.Kind == RunSessionTurnAutomatic || (t.Kind == RunSessionTurnConfirm && !t.UserConfirmation)
 }
 
 // DeliveryID also covers a submission accepted just before a lost acknowledgement.

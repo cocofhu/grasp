@@ -222,9 +222,9 @@ func TestSessionReorderedArtifactsAtConfirmation(t *testing.T) {
 	}
 	var selected int
 	d := e.sessionDriver()
-	d.Products = func(now models.Run, _ *models.Node) []sessionexec.Product {
+	d.Products = func(_ context.Context, now models.Run, _ *models.Node) ([]sessionexec.Product, error) {
 		selected = now.SessionFlow.Products["plan.json"].Revision
-		return nil
+		return nil, nil
 	}
 	requireStep(t, d.Drive(t.Context(), r.ID))
 	if selected != 2 {
