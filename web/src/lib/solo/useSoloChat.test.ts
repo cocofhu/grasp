@@ -2493,30 +2493,6 @@ describe('useSoloChat', () => {
       app.unmount()
     })
 
-    it.each(['completed', 'completed before snapshot', 'withdrawn elsewhere'])(
-      'ignores a late withdrawal conflict after the item was %s', async state => {
-        const { chat, app, ws } = await openChat()
-        ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: qa, items: [qb] })
-        const del = pending()
-        mocks.removeSoloQueued.mockReturnValueOnce(del.promise)
-        const taking = chat.takeQueued(qb.id)
-        ws.emit({ type: 'session', event: 'turn_done' })
-        if (state !== 'withdrawn elsewhere') {
-          ws.emit({ type: 'session', event: 'turn_begin', item: qb })
-          mocks.listSoloMessages.mockResolvedValue([{ id: qb.id, role: 'user', content: qb.text }])
-          ws.emit({ type: 'session', event: 'turn_done' })
-        }
-        if (state !== 'completed before snapshot') ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
-        await flushPromises()
-        del.reject(Object.assign(new Error('already removed'), { status: 409 }))
-        expect(await taking).toBeNull()
-        await chat.retryHistory()
-        expect(shownIds(chat)).toEqual([])
-        expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
-        app.unmount()
-      },
-    )
-
     it('rechecks an ambiguous withdrawal once without replaying the request', async () => {
       vi.useFakeTimers()
       const { chat, app, ws } = await openChat()
@@ -2537,6 +2513,70 @@ describe('useSoloChat', () => {
         app.unmount()
         vi.useRealTimers()
       }
+    })
+
+    it.each(['completed', 'completed before snapshot', 'removed in another tab'])('keeps the queue idle when a late DELETE fails after the item was %s', async outcome => {
+      const { chat, app, ws } = await openChat()
+      ws.emit({ type: 'session', event: 'queue_state', activeItem: qa, busy: true, items: [qb] })
+      const del = pending()
+      mocks.removeSoloQueued.mockReturnValueOnce(del.promise)
+      const taking = chat.takeQueued(qb.id)
+      expect(shownIds(chat)).toEqual([])
+      ws.emit({ type: 'session', event: 'turn_done', userMsgId: qa.id })
+      if (outcome !== 'removed in another tab') {
+        ws.emit({ type: 'session', event: 'turn_begin', item: qb })
+        mocks.listSoloMessages.mockResolvedValue([
+          { id: qb.id, role: 'user', content: qb.text, createdAt: '' },
+          { id: 'reply:qb', turnId: qb.id, role: 'assistant', content: 'finished', createdAt: '' },
+        ])
+        ws.emit({ type: 'session', event: 'turn_done', userMsgId: qb.id })
+      }
+      if (outcome !== 'completed before snapshot') ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      await flushPromises()
+      expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+      del.reject(Object.assign(new Error('not queued'), { status: 409 }))
+      expect(await taking).toBeNull()
+      await chat.retryHistory()
+      expect(chat.queued.value).toEqual([])
+      expect(shownIds(chat)).toEqual([])
+      expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+      expect(chat.turns.value.some(row => row.text === 'finished')).toBe(outcome !== 'removed in another tab')
+      app.unmount()
+    })
+
+    it('reveals failed withdrawals in server order even if other withdrawals are pending', async () => {
+      const { chat, app, ws } = await openChat()
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [qa, qb, qc] })
+      const first = pending()
+      const second = pending()
+      mocks.removeSoloQueued.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      const removeB = chat.removeQueued(qb.id)
+      const removeA = chat.removeQueued(qa.id)
+      expect(shownIds(chat)).toEqual(['qc'])
+      first.reject(new Error('offline'))
+      await removeB
+      expect(shownIds(chat)).toEqual(['qb', 'qc'])
+      second.reject(new Error('offline'))
+      await removeA
+      expect(shownIds(chat)).toEqual(['qa', 'qb', 'qc'])
+      app.unmount()
+    })
+
+    it('hides a pending withdrawal across snapshots and removes it once on success', async () => {
+      const { chat, app, ws } = await openChat()
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [qa, qb] })
+      const del = pending()
+      mocks.removeSoloQueued.mockReturnValueOnce(del.promise)
+      const taking = chat.takeQueued(qb.id)
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [qc, qb, qa] })
+      expect(shownIds(chat)).toEqual(['qc', 'qa'])
+      expect(await chat.takeQueued(qb.id)).toBeNull()
+      del.resolve({ ok: true })
+      expect(await taking).toEqual(qb)
+      expect(mocks.removeSoloQueued).toHaveBeenCalledTimes(1)
+      expect(chat.queued.value.map(item => item.id)).toEqual(['qc', 'qa'])
+      expect(chat.session.value?.waiting).toBe(2)
+      app.unmount()
     })
 
     it('puts a failed withdrawal back in place and returns nothing', async () => {
