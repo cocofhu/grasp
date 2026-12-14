@@ -6,6 +6,7 @@ import { queueSteerMark, type MessageReference, type QueueSteerMark, type SoloMe
 import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import { createWsReconnectController } from '@/lib/run/wsReconnect'
 import { createReviewStateCursor } from '@/lib/chat/sessionQueue'
+import { newClientMessageId } from '@/lib/chat/clientMessageId'
 import { applyAcp } from '@/lib/run/acpReply'
 import { emptyAgentTurn, turnsFromMessages, type SoloTurn } from './acpTurn'
 import { soloErrorText } from './soloErrors'
@@ -13,7 +14,7 @@ import { defaultReasoningEffort, listedEfforts } from './configuredModels'
 import { useSoloSessions } from './useSoloSessions'
 import { toReferenceInput } from './referenceTokens'
 
-export type SoloQueueItem = { id: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
+export type SoloQueueItem = { id: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
 type SoloPhase = '' | 'preparing' | 'running'
 type SoloLink = 'idle' | 'connecting' | 'open' | 'reconnecting'
 
@@ -27,6 +28,7 @@ const REPLAY_QUIET_MS = 120
 // Messages per history page; a turn is a user message and its reply.
 const HISTORY_PAGE = 20
 const HISTORY_TIMEOUT_MS = 30_000
+const HISTORY_SYNC_RETRIES = 2
 
 // Bound both reads used to verify history on subscribe. Release the caller
 // even when the transport ignores cancellation.
@@ -56,6 +58,7 @@ function queueItem(raw: any): SoloQueueItem {
   const steer = queueSteerMark(raw?.steer)
   return {
     id: String(raw?.id ?? ''),
+    ...(raw?.clientMessageId ? { clientMessageId: String(raw.clientMessageId) } : {}),
     text: String(raw?.text ?? ''),
     images: Array.isArray(raw?.images) ? raw.images : [],
     ...(Array.isArray(raw?.annotations) && raw.annotations.length ? { annotations: raw.annotations } : {}),
@@ -107,7 +110,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const historyState = ref<'loading' | 'ready' | 'error'>('loading')
   let latestPageRequest: { promise: Promise<void>; controller: AbortController } | undefined
   // A readable first page can still be missing a reply saved before subscribe.
-  let historySyncPending = false
+  const historySyncFailures = ref(0)
   let subscriptionCheck: AbortController | undefined
   const loadError = ref('')
   const actionError = ref('')
@@ -140,7 +143,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   type LocalSend = {
     localId: string
     serverId?: string
-    matchedSnapshot?: boolean
+    accepted?: { userMsgId?: string }
+    possibleMatch?: boolean
     text: string
     images: ClarifyImage[]
     references: MessageReference[]
@@ -252,7 +256,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (disposed) return
     const st = session.value?.status
     const boot = st === 'starting'
-    const catchUp = st === 'running' && (link.value !== 'open' || historyState.value !== 'ready' || historySyncPending)
+    const retrySync = historySyncFailures.value > 0 && historySyncFailures.value <= HISTORY_SYNC_RETRIES
+    const catchUp = retrySync || (st === 'running' && (link.value !== 'open' || historyState.value !== 'ready'))
     if (!boot && !catchUp) return
     pollTimer = setTimeout(() => {
       pollTimer = undefined
@@ -299,20 +304,28 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     })
   }
 
-  /** Bind the first unacknowledged matching send, once, including image-only sends. */
-  function adoptLocalSend(item: SoloQueueItem, fromSnapshot = false): LocalSend | undefined {
+  function adoptLocalSend(item: SoloQueueItem, source: 'history' | 'snapshot' | 'live'): LocalSend | undefined {
     if (!item.id) return undefined
     const bound = openSends.find((send) => send.serverId === item.id || send.localId === item.id)
     if (bound) return bound
-    if (knownServerIds.has(item.id)) return undefined
-    const send = openSends.find((row) => !row.serverId && samePayload(row, item))
+    const fresh = !knownServerIds.has(item.id)
     knownServerIds.add(item.id)
+    let send = openSends.find(row => !row.serverId && (item.clientMessageId
+      ? row.localId === item.clientMessageId
+      : row.accepted?.userMsgId === item.id))
+    // Older servers have no correlation IDs. A repeated prompt in history or
+    // the initial queue can predate this POST. Leave the send available for a
+    // new live item, even if the old turn starts or finishes in the meantime.
+    if (!send && fresh && !item.clientMessageId) {
+      send = openSends.find(row => !row.serverId && !row.accepted?.userMsgId && samePayload(row, item))
+      if (send && !send.accepted && source !== 'live') {
+        send.possibleMatch = true
+        return undefined
+      }
+    }
     if (!send) return undefined
     const old = send.localId
     send.serverId = item.id
-    // A subscription can replay the same prompt from before this POST. Keep
-    // its identity for rendering, but do not treat it as a receipt for the POST.
-    send.matchedSnapshot = fromSnapshot
     for (const row of turns.value) {
       if (row.id === `u:${old}`) row.id = `u:${item.id}`
       if (row.id === `live:${old}`) row.id = `live:${item.id}`
@@ -416,7 +429,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       if (turn.role !== 'user' && !turn.contextCommand) continue
       const id = turn.id.slice(2)
       if (turn.contextCommand) completedCommands.add(id)
-      const send = adoptLocalSend({ id, text: turn.text, images: turn.images || [], annotations: turn.annotations })
+      const send = adoptLocalSend({ id, text: turn.text, images: turn.images || [], annotations: turn.annotations }, 'history')
       if (send) send.started = true
     }
     if (completedCommands.has(activeId.value)) endActive()
@@ -502,13 +515,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     try {
       const page = await readWithTimeout(controller, signal => transport.listSoloMessagePage(id, HISTORY_PAGE, undefined, signal))
       if (current()) {
-        historySyncPending = false
+        historySyncFailures.value = 0
         const replaced = mergeLatestPage(page)
         applyMessages(loadedMessages, replaced)
       }
     } catch {
       if (current()) {
-        if (historyState.value === 'ready') historySyncPending = true
+        if (historyState.value === 'ready') historySyncFailures.value++
         else historyState.value = 'error'
         schedulePoll()
       }
@@ -555,9 +568,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   function beginTurn(frame: any, fromSnapshot = false) {
     const item = queueItem(frame.item)
     const id = item.id || String(frame.userMsgId ?? '')
-    const send = adoptLocalSend({ ...item, id }, fromSnapshot)
-    // A queued send no longer has a transcript placeholder holding its inline preview.
-    const images = send?.images.some(image => image.data) ? send.images : item.images
+    const send = adoptLocalSend({ ...item, id }, fromSnapshot ? 'snapshot' : 'live')
+    // A matching filename and byte count do not identify an opaque server blob.
+    const preview = send && (send.accepted || item.clientMessageId === send.localId) && send.images.some(image => image.data)
+    const images = preview ? send.images : item.images
     if (send) send.started = true
     queued.value = queued.value.filter((q) => q.id !== id)
     if (activeId.value && activeId.value !== id) {
@@ -569,6 +583,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (existing) {
       activeId.value = id
       const shown = turns.value.find((x) => x.id === `u:${id}`)
+      if (shown && item.images.length) shown.images = images
       // The server copy carries the send-time access check; prefer it over the optimistic one.
       if (shown && item.references?.length) shown.references = item.references
       if (shown && item.annotations?.length) shown.annotations = item.annotations
@@ -778,7 +793,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
           beginTurn({ item: frame.activeItem }, subscriptionSnapshot)
         }
         for (const item of serverItems) {
-          const send = adoptLocalSend(item, subscriptionSnapshot)
+          const send = adoptLocalSend(item, subscriptionSnapshot ? 'snapshot' : 'live')
           if (send && !send.started && activeId.value === item.id) removePlaceholder(item.id)
         }
         if (frame.userMsgId) {
@@ -1026,7 +1041,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     loadingOlder.value = false
     latestPageRequest?.controller.abort()
     latestPageRequest = undefined
-    historySyncPending = false
+    historySyncFailures.value = 0
     historyState.value = 'loading'
     busy.value = false
     sandboxWaking.value = false
@@ -1056,10 +1071,6 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
   }
 
-  function newLocalId() {
-    return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-  }
-
   async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: ReactAnnotation[] = []) {
     const id = sessionId.value
     const epoch = chatEpoch
@@ -1069,7 +1080,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (wakes) sandboxWaking.value = true
     const body = text.trim()
     const refs = references.length ? references : undefined
-    const local: SoloQueueItem = { id: newLocalId(), text: body, images, references: refs, annotations, local: true }
+    const local: SoloQueueItem = { id: newClientMessageId(), text: body, images, references: refs, annotations, local: true }
     const send: LocalSend = { localId: local.id, text: body, images, references, annotations, started: false }
     openSends.push(send)
     const started = new Date().toISOString()
@@ -1099,19 +1110,28 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     queued.value = [...queued.value, local]
     patchSession({ waiting: queued.value.length, busy: true })
     try {
-      await transport.sendSoloTurn(id, {
+      const receipt = await transport.sendSoloTurn(id, {
+        clientMessageId: local.id,
         text: body, images,
         ...(refs ? { references: refs.map(toReferenceInput) } : {}),
         ...(annotations.length ? { annotations } : {}),
       })
-      return !disposed && epoch === chatEpoch && id === sessionId.value
+      if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
+      send.accepted = receipt ?? {}
+      // History may have already rendered the accepted turn before HTTP
+      // completed. Retire only its local placeholder, never the saved row.
+      if (!send.serverId && (receipt?.userMsgId ? knownServerIds.has(receipt.userMsgId) : send.possibleMatch)) {
+        forgetSend(send)
+        patchSession({ waiting: queued.value.length, busy: queued.value.length > 0 || !!activeId.value })
+      }
+      return true
     } catch (e: any) {
       if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
-      // Only a live acknowledgement can cover a lost HTTP response.
+      // An echoed ID or a new live item can cover a lost HTTP response.
       const rejected = (e?.status >= 400 && e.status < 500) || e?.code === 'solo_queue_full' || e?.code === 'server_halting'
-      if (send.serverId && !send.matchedSnapshot && !rejected) return true
+      if (send.serverId && !rejected) return true
       if (openSends.includes(send)) forgetSend(send, !!send.serverId)
-      else if (!rejected && !send.matchedSnapshot) return false
+      else if (!rejected) return false
       patchSession({ waiting: queued.value.length, busy: queued.value.length > 0 || !!activeId.value })
       actionError.value = soloErrorText(e, t, te, locale.value)
       if (wakes && !wakeRequests) sandboxWaking.value = false
@@ -1360,7 +1380,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     link,
     loading,
     historyState,
-    retryHistory: refetchMessages,
+    historySyncFailed: computed(() => historySyncFailures.value > HISTORY_SYNC_RETRIES),
+    retryHistory: () => latestPageRequest?.promise ?? refetchMessages(),
     loadError,
     actionError,
     status,

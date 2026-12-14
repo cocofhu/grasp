@@ -41,6 +41,7 @@ const box = vi.hoisted(() => ({
   resumeSoloSession: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
+  historySyncFailed: undefined as undefined | import('vue').Ref<boolean>,
   retryHistory: vi.fn(),
   busy: undefined as undefined | import('vue').Ref<boolean>,
   queued: undefined as undefined | import('vue').Ref<unknown[]>,
@@ -81,6 +82,7 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     link: box.link,
     loading: ref(false),
     historyState: box.historyState,
+    historySyncFailed: box.historySyncFailed,
     retryHistory: box.retryHistory,
     loadError: ref(''),
     actionError: box.actionError,
@@ -123,6 +125,7 @@ const statusState = (box.status = ref('running'))
 const phaseState = (box.phase = ref(''))
 const linkState = (box.link = ref('open'))
 const historyState = (box.historyState = ref('ready'))
+const historySyncFailed = (box.historySyncFailed = ref(false))
 const currentModelId = (box.currentModelId = ref(''))
 const currentReasoningEffort = (box.currentReasoningEffort = ref(''))
 const modelChangePending = (box.modelChangePending = ref(false))
@@ -211,6 +214,25 @@ describe('SoloSessionPane', () => {
       expect(transcript.attributes('aria-busy')).toBe('false')
     } finally {
       historyState.value = 'ready'
+      wrapper.unmount()
+    }
+  })
+
+  it('offers a retry beside the readable transcript when final sync fails', async () => {
+    box.retryHistory.mockClear()
+    historySyncFailed.value = true
+    const wrapper = mountPane(pages)
+    try {
+      const error = wrapper.get('[data-testid="solo-history-sync-error"]')
+      expect(error.text()).toContain('最新消息同步失败')
+      expect(wrapper.get('[data-testid="solo-transcript"]').attributes('aria-busy')).toBe('false')
+      await error.get('button').trigger('click')
+      expect(box.retryHistory).toHaveBeenCalledOnce()
+      historySyncFailed.value = false
+      await flushPromises()
+      expect(wrapper.find('[data-testid="solo-history-sync-error"]').exists()).toBe(false)
+    } finally {
+      historySyncFailed.value = false
       wrapper.unmount()
     }
   })

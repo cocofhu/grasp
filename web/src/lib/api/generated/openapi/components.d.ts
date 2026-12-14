@@ -1497,6 +1497,11 @@ export interface components {
             serviceTier?: string | null;
         } | null;
         SoloSubmitInput: {
+            /**
+             * Format: uuid
+             * @description Optional correlation ID echoed in queued and active items for a regular turn.
+             */
+            clientMessageId?: string;
             text?: string;
             images?: components["schemas"]["SoloSubmitImage"][] | null;
             annotations?: components["schemas"]["SoloSubmitAnnotation"][] | null;
@@ -1533,6 +1538,8 @@ export interface components {
             revision?: number;
         };
         SoloSubmitWaiting: {
+            /** @description Server-assigned user message ID when the request supplied a clientMessageId. */
+            userMsgId?: string;
             /** @description Pending count when this turn joins the queue. It includes this turn and excludes the active turn. */
             waiting: number;
         };

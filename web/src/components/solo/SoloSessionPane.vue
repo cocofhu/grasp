@@ -63,7 +63,7 @@ const router = useRouter()
 const store = useSoloSessions()
 const toast = useToast()
 const chat = useSoloChat(toRef(props, 'sessionId'), props.embedded)
-const { historyState } = chat
+const { historyState, historySyncFailed } = chat
 const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, stopped, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 const steerable = computed(() => busy.value && chat.steerable.value)
 /** The turn still waits for its sandbox; the server defers steering until it runs. */
@@ -819,6 +819,11 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             </div>
           </template>
         </div>
+      </div>
+
+      <div v-if="historySyncFailed" class="flex shrink-0 items-center justify-center gap-2 py-2 text-sm text-txt2" role="alert" data-testid="solo-history-sync-error">
+        <Icon name="alert" :size="16" class="text-err" />{{ t('pages.solo.chat.historySyncFailed') }}
+        <AppButton size="sm" @click="chat.retryHistory()">{{ t('common.buttons.retry') }}</AppButton>
       </div>
 
       <!-- queue -->

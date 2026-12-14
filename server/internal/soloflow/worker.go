@@ -23,12 +23,13 @@ const (
 
 // Turn is the persisted payload of one waiting Solo turn.
 type Turn struct {
-	ID            string
-	Text          string
-	Images        []models.PromptImage
-	Annotations   []models.ReactAnnotation `json:",omitempty"`
-	PreviewShared bool                     `json:",omitempty"`
-	Command       chatcmd.Command          `json:",omitzero"`
+	ID              string
+	ClientMessageID string `json:",omitempty"`
+	Text            string
+	Images          []models.PromptImage
+	Annotations     []models.ReactAnnotation `json:",omitempty"`
+	PreviewShared   bool                     `json:",omitempty"`
+	Command         chatcmd.Command          `json:",omitzero"`
 	// References were validated at send time; Solo anchors are pinned when
 	// the turn begins.
 	References []models.MessageReference `json:",omitempty"`
@@ -59,7 +60,7 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 		Full:     apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
 		Language: language,
 		View: func(q *Turn) chatsession.ItemView {
-			return chatsession.ItemView{ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
+			return chatsession.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
 		},
 		Execute: hooks.Execute,
 		Publish: hooks.Publish,

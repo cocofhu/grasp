@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/soloflow"
+	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 )
 
 func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
@@ -105,15 +106,42 @@ func (s *SoloService) findQueue(id string) *chatsession.Session[*soloTurn] {
 	return nil
 }
 
+// SoloTurnInput carries a Solo message and the optional ID used to match queue events.
+type SoloTurnInput struct {
+	ClientMessageID string                   `json:"clientMessageId"`
+	Text            string                   `json:"text"`
+	Images          []models.PromptImage     `json:"images"`
+	Annotations     []models.ReactAnnotation `json:"annotations"`
+	References      []ReferenceInput         `json:"references"`
+	// Steer handles the turn now instead of in queue order.
+	Steer bool `json:"steer"`
+}
+
 // SendWithReferences queues a user turn with explicit @ picks and returns the
 // number of turns ahead of it. References only come from refs; the text is
 // never parsed for @.
 func (s *SoloService) SendWithReferences(id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
+	result, err := s.QueueTurn(id, user, SoloTurnInput{Text: text, Images: images, References: refs, Annotations: picks})
+	return result.Waiting, err
+}
+
+// QueueTurn keeps the caller's correlation ID separate from the server-assigned
+// user message ID used by the queue and saved history.
+func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowapi.TurnWaiting, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
-		return 0, err
+		return soloflowapi.TurnWaiting{}, err
 	}
-	return s.sendSoloTurn(row, &soloTurn{Text: text, Images: images, Annotations: picks}, refs)
+	turn := &soloTurn{ClientMessageID: input.ClientMessageID, Text: input.Text, Images: input.Images, Annotations: input.Annotations}
+	waiting, err := s.sendSoloTurn(row, turn, input.References)
+	if err != nil {
+		return soloflowapi.TurnWaiting{}, err
+	}
+	result := soloflowapi.TurnWaiting{Waiting: waiting}
+	if input.ClientMessageID != "" {
+		result.UserMsgID = turn.ID
+	}
+	return result, nil
 }
 
 // SendPreview queues a share turn with references already validated without the owner's credentials.

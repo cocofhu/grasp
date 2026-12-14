@@ -102,11 +102,19 @@ test.describe('mobile browser contract', () => {
     expect(pageErrors).toEqual([])
   })
 
-  async function checkEarlySend(page: Page, result: 409 | 503 | 'offline' | 'queued') {
+  async function checkEarlySend(page: Page, result: 409 | 503 | 'offline' | 'queued' | 'history' | 'fresh') {
     const waiting = result === 409 ? 16 : 1
     const session = { id: 'early-send', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting }
     const items = Array.from({ length: waiting }, (_, i) => ({ id: `old-${i}`, text: i ? `queued ${i}` : 'continue', images: [] }))
     const activeItem = { id: 'active', text: 'earlier turn', images: [] }
+    const history = [
+      { id: 'active', role: 'user', content: activeItem.text },
+      { id: 'reply:active', role: 'assistant', content: 'first reply' },
+      { id: 'old', role: 'user', content: 'continue' },
+      { id: 'reply:old', role: 'assistant', content: 'saved reply' },
+    ]
+    let subscribed = false
+    let posts = 0
     let release!: () => void
     const response = new Promise<void>(resolve => { release = resolve })
     await installWorkspaceApiDefaults(page)
@@ -121,10 +129,11 @@ test.describe('mobile browser contract', () => {
     await routeApi(page, '**/api/solo/sessions**', async route => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-      if (path.endsWith('/messages')) return route.fulfill({ json: [] })
+      if (path.endsWith('/messages')) return route.fulfill({ json: result === 'history' ? history.slice(0, subscribed ? 4 : 1) : [] })
       if (path.endsWith('/turns')) {
+        posts++
         await response
-        if (result === 'offline') return route.abort('failed')
+        if (result === 'offline' || result === 'history' || result === 'fresh') return route.abort('failed')
         if (result === 'queued') return route.fulfill({ json: { waiting: 2 } })
         if (result === 503) return route.fulfill({ status: 503, json: { code: 'server_halting', status: 'shutting_down' } })
         return route.fulfill({ status: 409, json: { code: 'solo_queue_full', message: 'Queue full' } })
@@ -133,7 +142,11 @@ test.describe('mobile browser contract', () => {
     })
     let snapshot!: () => void
     await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
-      snapshot = () => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: true, activeItem, items }))
+      snapshot = () => {
+        subscribed = true
+        const state = result === 'history' ? { busy: false, items: [] } : { busy: true, activeItem, items }
+        ws.send(JSON.stringify({ type: 'session', event: 'queue_state', ...state }))
+      }
     })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/workspace-config.html?view=/solo/${session.id}&lang=zh-CN`)
@@ -142,19 +155,35 @@ test.describe('mobile browser contract', () => {
     await expect(page.getByTestId('solo-send')).toBeEnabled()
     const post = page.waitForRequest('**/api/solo/sessions/*/turns')
     await page.getByTestId('solo-send').tap()
-    await post
+    expect((await post).postDataJSON().clientMessageId).toMatch(/^[0-9a-f-]{36}$/)
     await expect(input).toHaveValue('')
     await expect.poll(() => typeof snapshot).toBe('function')
     snapshot()
     const queue = page.getByTestId('solo-queue')
     const transcript = page.getByTestId('solo-transcript')
     await expect(transcript.locator('[data-chat-message-id="u:active"]')).toBeVisible()
-    if (result === 'queued') {
-      items.push({ id: 'new', text: 'next task', images: [] })
-      snapshot()
+    if (result === 'history') {
+      await expect(transcript.getByText('saved reply')).toBeVisible()
+      release()
+      await expect(input).toHaveValue('continue')
+      await expect(transcript.locator('[data-chat-message-id]')).toHaveCount(2)
+      await expect(queue).toHaveCount(0)
+      expect(posts).toBe(1)
+      return
     }
+    if (result === 'queued' || result === 'fresh') {
+      items.push({ id: 'new', text: result === 'fresh' ? 'continue' : 'next task', images: [] })
+      snapshot()
+      await expect(queue.locator('[data-testid="clarify-queue-item"][draggable="true"]')).toHaveCount(2)
+    }
+    const failed = result === 'fresh' ? page.waitForEvent('requestfailed', req => req.url().endsWith('/turns')) : null
     release()
-    if (result === 'queued') {
+    if (failed) {
+      await failed
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      await expect(input).toHaveValue('')
+      await expect(page.locator('.solo-error-text[role="alert"]')).toHaveCount(0)
+    } else if (result === 'queued') {
       await expect(input).toHaveValue('')
       await expect(queue.locator('[title="next task"]')).toHaveCount(1)
     } else {
@@ -164,7 +193,8 @@ test.describe('mobile browser contract', () => {
     }
     await expect(transcript.locator('[data-chat-message-id]')).toHaveCount(1)
     await expect(queue.getByTestId('clarify-queue-item')).toHaveCount(items.length)
-    await expect(queue.getByText('continue', { exact: true })).toHaveCount(1)
+    await expect(queue.getByText('continue', { exact: true })).toHaveCount(result === 'fresh' ? 2 : 1)
+    expect(posts).toBe(1)
   }
 
   for (const result of [409, 503, 'offline'] as const) {
@@ -175,6 +205,14 @@ test.describe('mobile browser contract', () => {
 
   test('Solo keeps an accepted early send in the queue until execution', async ({ page }) => {
     await checkEarlySend(page, 'queued')
+  })
+
+  test('Solo restores a lost draft after history loads an older identical turn', async ({ page }) => {
+    await checkEarlySend(page, 'history')
+  })
+
+  test('Solo keeps a new matching queue item when the HTTP response is lost', async ({ page }) => {
+    await checkEarlySend(page, 'fresh')
   })
 
   async function checkReadingPosition(page: Page, position: 'previous message' | 'above text' | 'below text') {

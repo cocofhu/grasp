@@ -86,9 +86,8 @@ func TestM4SoloSocketContract(t *testing.T) {
 	if initial.Event != "queue_state" || initial.Busy || initial.Status != "running" || initial.SandboxID != sandbox.ID {
 		t.Fatalf("initial Solo queue state: %+v", initial)
 	}
-	if w := hn.do(http.MethodPost, browserURI+"/turns", map[string]any{"text": "hold this turn"}); w.Code != http.StatusOK {
-		t.Fatalf("start resident turn: %d %s", w.Code, w.Body)
-	}
+	const clientMessageID = "10bfcf5e-5007-4b56-a63b-daf75771598f"
+	userMsgID := startM4SoloSocketTurn(t, hn, first, browserURI, clientMessageID)
 	var active m4SoloSocketCall
 	select {
 	case active = <-chatter.begin:
@@ -104,6 +103,9 @@ func TestM4SoloSocketContract(t *testing.T) {
 	active.chunk("later")
 	reconnected := connect(plain, fmt.Sprintf("%s/chat?after=%d", browserURI, seen.Seq), browserHeaders, "")
 	current := readM4SoloSocketFrame(t, reconnected)
+	if current.ActiveItem.ClientMessageID != clientMessageID || current.UserMsgID != userMsgID {
+		t.Fatalf("wrong reconnect correlation: %+v", current)
+	}
 	later := readM4SoloSocketFrame(t, reconnected)
 	if current.Event != "queue_state" || !current.Busy || current.UserMsgID == "" || later.Seq != seen.Seq+1 || later.Type != "acp" || later.Data.Data.Update.Content.Text != "later" {
 		t.Fatalf("wrong head and replay: %+v and %+v", current, later)
@@ -126,6 +128,34 @@ func TestM4SoloSocketContract(t *testing.T) {
 				t.Fatalf("wrong browser terminal frame: %+v", terminal)
 			}
 			return
+		}
+	}
+}
+
+func startM4SoloSocketTurn(t *testing.T, hn *harness, first *websocket.Conn, browserURI, clientMessageID string) string {
+	t.Helper()
+	if w := hn.do(http.MethodPost, browserURI+"/turns", map[string]any{"text": "invalid", "clientMessageId": "invalid"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("invalid client message ID: %d %s", w.Code, w.Body)
+	}
+	w := hn.do(http.MethodPost, browserURI+"/turns", map[string]any{"text": "hold this turn", "clientMessageId": clientMessageID})
+	if w.Code != http.StatusOK {
+		t.Fatalf("start resident turn: %d %s", w.Code, w.Body)
+	}
+	var accepted struct{ UserMsgID string }
+	if err := json.Unmarshal(w.Body.Bytes(), &accepted); err != nil || accepted.UserMsgID == "" || accepted.UserMsgID == clientMessageID {
+		t.Fatalf("missing independent server message ID: %s", w.Body)
+	}
+	queued := readM4SoloSocketFrame(t, first)
+	if queued.Event != "queue_state" || len(queued.Items) != 1 || queued.Items[0].ClientMessageID != clientMessageID || queued.Items[0].ID != accepted.UserMsgID {
+		t.Fatalf("wrong queue correlation: %+v", queued)
+	}
+	for {
+		frame := readM4SoloSocketFrame(t, first)
+		if frame.Event == "turn_begin" {
+			if frame.Item.ClientMessageID != clientMessageID || frame.Item.ID != accepted.UserMsgID {
+				t.Fatalf("wrong turn correlation: %+v", frame)
+			}
+			return accepted.UserMsgID
 		}
 	}
 }
@@ -201,7 +231,12 @@ func assertM4SoloDrawerCannotCancel(t *testing.T, embedded *websocket.Conn, acti
 	}
 }
 
+type m4SoloSocketItem struct{ ID, ClientMessageID string }
+
 type m4SoloSocketFrame struct {
+	Items       []m4SoloSocketItem
+	Item        m4SoloSocketItem
+	ActiveItem  m4SoloSocketItem
 	Seq         int
 	Type        string
 	Event       string
