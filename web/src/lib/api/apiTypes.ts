@@ -541,6 +541,7 @@ export interface SessionRepo {
 }
 
 export interface SoloSession {
+  turnStates?: Record<string, components['schemas']['SoloTurnState']>
   id: string
   userId: string
   title: string

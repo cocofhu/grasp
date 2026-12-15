@@ -172,8 +172,8 @@ func startM4SoloSocketTurn(t *testing.T, hn *harness, first *websocket.Conn, bro
 	if w.Code != http.StatusOK {
 		t.Fatalf("start resident turn: %d %s", w.Code, w.Body)
 	}
-	var accepted struct{ UserMsgID string }
-	if err := json.Unmarshal(w.Body.Bytes(), &accepted); err != nil || accepted.UserMsgID == "" || accepted.UserMsgID == clientMessageID {
+	var accepted struct{ UserMsgID, Admission string }
+	if err := json.Unmarshal(w.Body.Bytes(), &accepted); err != nil || accepted.UserMsgID == "" || accepted.UserMsgID == clientMessageID || accepted.Admission != "queue" {
 		t.Fatalf("missing independent server message ID: %s", w.Body)
 	}
 	queued := readM4SoloSocketFrame(t, first)

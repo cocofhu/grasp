@@ -10,6 +10,8 @@ describe('createSoloChatClient.listSoloMessagePage', () => {
     const { signal } = new AbortController()
     await client.getSoloSession('s/1', signal)
     expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1', { signal })
+    await client.getSoloSession('s/1', signal, ['m&1', 'm:2'])
+    expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1?turnId=m%261&turnId=m%3A2', { signal })
     await expect(client.listSoloMessagePage('s/1', 40, undefined, signal)).resolves.toEqual({ messages: [row], hasMore: true })
     expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40', { signal })
     await client.listSoloMessagePage('s/1', 40, 'm 1')

@@ -140,6 +140,7 @@ func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowa
 	result := soloflowapi.TurnWaiting{Waiting: waiting}
 	if input.ClientMessageID != "" {
 		result.UserMsgID = turn.ID
+		result.Admission = soloflowapi.AdmissionQueue
 	}
 	return result, nil
 }

@@ -8,7 +8,7 @@ export type LocalSend = {
   localId: string
   serverId?: string
   echoed?: boolean
-  accepted?: { userMsgId?: string; sequence: number }
+  accepted?: { userMsgId?: string; sequence: number; admission?: 'queue' | 'scheduler' }
   possibleMatch?: boolean
   text: string
   images: ClarifyImage[]
@@ -122,10 +122,26 @@ export function mergeQueue(current: SoloQueueItem[], sends: LocalSend[], { items
     if (!send.serverId) pending.add(send.localId)
     if (send.started || (busy && !active)) continue
     const receipt = send.accepted
-    const id = send.serverId ?? (receipt && receipt.sequence <= through ? receipt.userMsgId : undefined)
+    // A snapshot cannot retire a receipt that predates dispatch. New servers
+    // expose a keyed status read for unbound sends. Keep the old queue
+    // watermark only for servers without that contract.
+    const id = send.serverId ?? (receipt && !receipt.admission && receipt.sequence <= through ? receipt.userMsgId : undefined)
     if (id && !present.has(id) && active !== id) missing.add(id)
   }
   return { items: [...items, ...current.filter(item => item.local && pending.has(item.id))], missing }
+}
+
+// A terminal delivery or a verified absence can retire an acknowledged
+// placeholder after the corresponding history read. Never infer a withdrawal
+// from one page of history or from a missing key in a partial response.
+export function receiptResolved(row: SoloSession, key: string): boolean {
+  if (!row.turnStates) return row.busy === false && row.waiting === 0
+  switch (row.turnStates[key]) {
+    case 'absent': case 'joined': case 'recorded': case 'succeeded': case 'stopped': case 'failed':
+      return true
+    default:
+      return false
+  }
 }
 
 function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefined): boolean {

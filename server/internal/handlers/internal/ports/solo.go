@@ -52,6 +52,7 @@ type SoloResidents interface {
 
 // SoloTranscript reads a session transcript and subscribes to live updates.
 type SoloTranscript interface {
+	TurnStates(ctx context.Context, id, user string, ids []string) (map[string]soloapi.TurnState, error)
 	Env(id string, user string) ([]soloapi.EnvEntry, error)
 	MessageHasAttachment(sessionID string, messageID string, ref string) bool
 	MessagePage(id string, user string, before string, limit int) (solo.MessagePage, error)

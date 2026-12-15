@@ -7,7 +7,7 @@ import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/lib/shared/
 import { createWsReconnectController } from '@/lib/run/wsReconnect'
 import { createReviewStateCursor } from '@/lib/chat/sessionQueue'
 import {
-  bindTurnIdentity, completedStream, matchSend, mergeQueue, reconcileTranscript, sendKey, subscriptionHistory,
+  bindTurnIdentity, completedStream, matchSend, mergeQueue, receiptResolved, reconcileTranscript, sendKey, subscriptionHistory,
   type LocalSend, type SoloQueueItem,
 } from './soloMessageSync'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
@@ -352,22 +352,21 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   // A successful POST can arrive after the last idle frame, e.g. if a second
   // tab already withdrew the message. Give normal queue events a chance first.
-  function scheduleReceiptCheck() {
+  function scheduleReceiptCheck(delay = RECEIPT_CHECK_MS) {
     if (receiptTimer || link.value !== 'open') return
     receiptTimer = setTimeout(() => {
       receiptTimer = undefined
-      void checkReceipts()
-    }, RECEIPT_CHECK_MS)
+      void checkReceipts(delay)
+    }, delay)
   }
 
-  // The Go session view reads busy and waiting from one queue snapshot.
-  async function readIdleSession(id: string, controller: AbortController) {
-    const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
-    if (controller.signal.aborted || (!transport.soloChatProtocols && row.id !== id)) return
-    if (row.busy === false && row.waiting === 0) return row
+  async function readReceiptSession(id: string, controller: AbortController, receipts: Set<string>) {
+    const keys = [...receipts].slice(0, 32)
+    const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal, keys))
+    if (!controller.signal.aborted && (transport.soloChatProtocols || row.id === id)) return row
   }
 
-  async function checkReceipts() {
+  async function checkReceipts(delay: number) {
     const pending = new Set<string>()
     for (const send of openSends) {
       const id = send.accepted?.userMsgId
@@ -376,18 +375,24 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (!pending.size || disposed || link.value !== 'open') return
     const id = sessionId.value
     const queue = missingQueuedIds
+    const socket = ws
+    const current = () => !disposed && queue === missingQueuedIds && socket === ws
+    const retry = () => scheduleReceiptCheck(Math.min(delay * 2, STALL_CHECK_MS))
     const controller = new AbortController()
     receiptCheck?.abort()
     receiptCheck = controller
     try {
-      // Only a fresh empty queue proves absence without knowing every item ID.
-      if (!await readIdleSession(id, controller) || controller.signal.aborted || queue !== missingQueuedIds) return
+      const row = await readReceiptSession(id, controller, pending)
+      if (!row || !current()) return
+      const resolved = [...pending].filter(key => receiptResolved(row, key))
+      if (row.turnStates && resolved.length < pending.size) retry()
+      if (!resolved.length) return
       // A new set ties the absence check to a history read begun after this
       // snapshot. Never include a receipt that arrived while it was in flight.
-      missingQueuedIds = new Set([...queue, ...pending])
+      missingQueuedIds = new Set([...queue, ...resolved])
       void refetchMessages()
     } catch {
-      // An unavailable snapshot cannot prove removal. Leave reconciliation to the socket.
+      if (current() && receiptCheck === controller && openSends.some(send => send.accepted?.admission)) retry()
     } finally {
       if (receiptCheck === controller) receiptCheck = undefined
     }
@@ -507,8 +512,9 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     disconnectedCheck = controller
     try {
       // A later socket, send or history read can supersede this check.
-      const idle = await readIdleSession(sessionId.value, controller)
-      if (!idle || controller.signal.aborted || !current()) return
+      const idle = await readReceiptSession(sessionId.value, controller, receipts)
+      if (!idle || !current() || idle.busy !== false || idle.waiting !== 0) return
+      if ([...receipts].some(key => !receiptResolved(idle, key))) return
       if (snapshot.length || !complete()) {
         // A previously queued turn could have run between the first history
         // read and the idle snapshot. Read again before retiring its receipt.
@@ -881,6 +887,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         const serverActiveId = String(frame.activeItem?.id || frame.userMsgId || '')
         confirmedActiveId.value = frame.busy ? serverActiveId : ''
         const merged = mergeQueue(queued.value, openSends, { items: serverItems, active: serverActiveId, busy: !!frame.busy, through })
+        if (!frame.busy && openSends.some(send => send.accepted?.admission && !send.serverId && !send.started)) scheduleReceiptCheck()
         missingQueuedIds = merged.missing
         queued.value = merged.items
         orderOverlay.value = null
@@ -1209,7 +1216,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         ...(annotations.length ? { annotations } : {}),
       })
       if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
-      send.accepted = { userMsgId: receipt?.userMsgId, sequence: ++receiptSequence }
+      send.accepted = { userMsgId: receipt?.userMsgId, sequence: ++receiptSequence, admission: receipt?.admission }
       if (send.serverId || !openSends.includes(send)) return true
       // History may have already painted the user row before HTTP completed.
       if (receipt?.userMsgId && knownServerIds.has(receipt.userMsgId)) {

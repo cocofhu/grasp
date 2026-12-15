@@ -183,12 +183,12 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 	if !ok {
 		return
 	}
-	v, err := h.Solo.Get(c.Request.Context(), c.Param("id"), user)
+	view, err := soloflowhttp.ReadSession(c.Request.Context(), h.Solo, c.Param("id"), user, c.QueryArray("turnId"))
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, soloflowhttp.Session(v))
+	c.JSON(http.StatusOK, view)
 }
 
 func (h *Handlers) GetSoloTaskInfo(c *gin.Context) {

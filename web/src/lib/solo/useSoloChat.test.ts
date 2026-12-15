@@ -1421,6 +1421,27 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
+  it.each(['unknown', 'queued', 'active', 'pending', undefined])('retains an acknowledged send until its own receipt resolves (%s)', async state => {
+    vi.useFakeTimers()
+    const { chat, app, ws } = await openChat()
+    try {
+      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'receipt', admission: 'queue' })
+      mocks.getSoloSession.mockResolvedValue(session({ turnStates: state ? { receipt: state } : {} }))
+      await chat.send('unresolved')
+      ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(mocks.getSoloSession).toHaveBeenLastCalledWith('s1', expect.anything(), ['receipt'])
+      expect(chat.queued.value).toHaveLength(1)
+      mocks.getSoloSession.mockResolvedValue(session({ busy: true, waiting: 1, turnStates: { receipt: 'absent' } }))
+      await vi.advanceTimersByTimeAsync(2100)
+      expect(chat.queued.value).toHaveLength(0)
+      expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['empty', 'waiting', 'completed', 'confirmed', 'unavailable', 'switched'])('verifies a receipt arriving after an empty subscription just once (%s)', async state => {
     vi.useFakeTimers()
     mocks.getSoloSession.mockResolvedValue(session({ busy: true }))

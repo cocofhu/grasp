@@ -1402,6 +1402,11 @@ export interface components {
             /** @description Typically credential, project, agent, platform or system. */
             source: string;
         };
+        /**
+         * @description A server message's queue or saved state. Absent means no evidence in this session, not authorization to resend. Unknown means recovery is pending.
+         * @enum {string}
+         */
+        SoloTurnState: "unknown" | "pending" | "queued" | "active" | "recorded" | "succeeded" | "failed" | "stopped" | "joined" | "absent";
         SoloSessionView: {
             id: string;
             userId: string;
@@ -1433,6 +1438,10 @@ export interface components {
             updatedAt: string;
             busy: boolean;
             waiting: number;
+            /** @description Present only when turnId is supplied. Keys are server user message IDs. */
+            turnStates?: {
+                [key: string]: components["schemas"]["SoloTurnState"];
+            };
             sandbox?: components["schemas"]["SoloResidentView"];
             artifactRunId?: string;
             capabilities?: components["schemas"]["SoloAgentCapabilities"];
@@ -1538,6 +1547,11 @@ export interface components {
             revision?: number;
         };
         SoloSubmitWaiting: {
+            /**
+             * @description Admission stage for a correlated request. The scheduler can accept a request before the queue sees it.
+             * @enum {string}
+             */
+            admission?: "queue" | "scheduler";
             /** @description Server-assigned user message ID when the request supplied a clientMessageId. */
             userMsgId?: string;
             /** @description Pending count when this turn joins the queue. It includes this turn and excludes the active turn. */

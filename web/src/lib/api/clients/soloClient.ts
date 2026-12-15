@@ -43,7 +43,11 @@ export function referenceQuery(params: ReferenceSearchParams) {
 /** The Solo page and the bearer-scoped drawer use the same chat contract. */
 export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) => Promise<T>, wsUrl: (path: string) => string, path: (id: string) => string) {
   return {
-    getSoloSession: (id: string, signal?: AbortSignal) => req<SoloSession>(path(id), { signal }),
+    getSoloSession: (id: string, signal?: AbortSignal, turnIds?: readonly string[]) => {
+      const query = new URLSearchParams()
+      for (const key of turnIds ?? []) query.append('turnId', key)
+      return req<SoloSession>(path(id) + (query.size ? '?' + query : ''), { signal })
+    },
     /** Empty modelId selects the primary model. The sandbox changes on the next turn. */
     setSoloSessionModel: (id: string, modelId: string, reasoningEffort?: string, configurationId?: string) =>
       req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ modelId, ...(reasoningEffort === undefined ? {} : { reasoningEffort }), ...(configurationId === undefined ? {} : { configurationId }) } satisfies SoloModelInput) }),
