@@ -27,6 +27,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	runmodule "github.com/cocofhu/grasp/internal/run"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
@@ -173,7 +174,11 @@ type soloTurn = soloflow.Turn
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
 func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
-	s := &SoloService{soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects, pausedSandboxes: map[uint]bool{}, workflowTurns: chatsession.NewWorkflowTurns(db)}
+	s := &SoloService{
+		soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects,
+		pausedSandboxes: map[uint]bool{},
+		workflowTurns:   chatsession.NewWorkflowTurns(db).WithRunFilter(runmodule.DispatchableRuns),
+	}
 	s.runtime = s.newSoloRuntime()
 	if sbx != nil {
 		s.chat = sbx

@@ -39,10 +39,14 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 	var result models.WorkflowTurnResult
 	if ctx.Err() != nil {
 		result.Error = prompts.Text(language, prompts.StatusTurnStopped, nil)
-		return true, s.workflowTurns.Settle(context.WithoutCancel(ctx), c.id, q.ID, models.WorkflowTurnStopped, result)
+		return true, c.settleWorkflowTurn(ctx, q.ID, models.WorkflowTurnStopped, result)
 	}
 	ctx = q.Workflow.WithContext(ctx)
 	claimed, err := c.claimWorkflowInput(ctx, q)
+	if errors.Is(err, soloflow.ErrWorkflowEnded) {
+		result.Error = prompts.Text(language, prompts.StatusTurnStopped, nil)
+		return true, c.settleWorkflowTurn(ctx, q.ID, models.WorkflowTurnStopped, result)
+	}
 	if err != nil || !claimed {
 		return false, err
 	}
@@ -50,12 +54,8 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 		if status == models.WorkflowTurnFailed && result.Error == "" {
 			result.Error = prompts.Text(language, prompts.StatusTurnPanicked, nil)
 		}
-		if saveErr := s.workflowTurns.Settle(context.WithoutCancel(ctx), c.id, q.ID, status, result); saveErr != nil {
-			s.runtime.DeferWorkflowSettlement(c.id)
-			log.Error().Err(saveErr).Str("turn", q.ID).Msg("persist workflow turn result")
-			if err == nil {
-				err = saveErr
-			}
+		if saveErr := c.settleWorkflowTurn(ctx, q.ID, status, result); err == nil {
+			err = saveErr
 		}
 		if s.workflowTools != nil && q.AllowCompletion {
 			s.workflowTools.EndWorkflowTurn(q.Workflow.RunID)
@@ -86,10 +86,23 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 	return interrupted, err
 }
 
+func (c *soloChat) settleWorkflowTurn(ctx context.Context, id string, status models.WorkflowTurnStatus, result models.WorkflowTurnResult) error {
+	err := c.svc.workflowTurns.Settle(context.WithoutCancel(ctx), c.id, id, status, result)
+	if err != nil {
+		c.svc.runtime.DeferWorkflowSettlement(c.id)
+		log.Error().Err(err).Str("turn", id).Msg("persist workflow turn result")
+	}
+	return err
+}
+
 func (c *soloChat) claimWorkflowInput(ctx context.Context, q *soloTurn) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
 	if !q.RecoveredAt.IsZero() {
-		return c.recheckRecoveredInput(ctx, q), nil
+		if !c.recheckRecoveredInput(ctx, q) {
+			return false, nil
+		}
+		err := c.checkWorkflowOwner(ctx, *q.Workflow)
+		return err == nil, err
 	}
 	// The FIFO has already removed q. Keep its position and stable ID
 	// while reconciling the write instead of abandoning a queued receipt.
@@ -97,11 +110,23 @@ func (c *soloChat) claimWorkflowInput(ctx context.Context, q *soloTurn) (bool, e
 	claimed, err := c.retryWorkflowWrite(ctx, *q.Workflow, models.WorkflowTurnQueued, models.WorkflowTurnPreparing, func() (bool, error) {
 		return store.Claim(ctx, c.id, *q.Workflow)
 	})
-	if err == nil {
-		return claimed, nil
+	if err != nil && !errors.Is(err, soloflow.ErrWorkflowEnded) {
+		log.Error().Err(err).Str("turn", q.ID).Msg("reserve workflow turn")
+		return false, prompts.NewError(prompts.SessionFlowUnavailable, nil)
 	}
-	log.Error().Err(err).Str("turn", q.ID).Msg("reserve workflow turn")
-	return false, prompts.NewError(prompts.SessionFlowUnavailable, nil)
+	return claimed, err
+}
+
+func (c *soloChat) checkWorkflowOwner(ctx context.Context, scope models.WorkflowTurnScope) error {
+	allowed, err := c.svc.workflowTurns.CanDispatch(ctx, c.id, scope.RunID)
+	if err != nil {
+		c.svc.runtime.DeferWorkflowSettlement(c.id)
+		return prompts.NewError(prompts.SessionFlowUnavailable, nil)
+	}
+	if !allowed {
+		return soloflow.ErrWorkflowEnded
+	}
+	return nil
 }
 
 func (c *soloChat) recheckRecoveredInput(ctx context.Context, q *soloTurn) bool {
@@ -124,6 +149,9 @@ func (c *soloChat) startWorkflowInput(ctx context.Context, scope models.Workflow
 	started, err := c.retryWorkflowWrite(ctx, scope, models.WorkflowTurnPreparing, models.WorkflowTurnRunning, func() (bool, error) {
 		return c.svc.workflowTurns.Start(ctx, c.id, scope.TurnID)
 	})
+	if errors.Is(err, soloflow.ErrWorkflowEnded) {
+		return err
+	}
 	if err != nil {
 		log.Error().Err(err).Str("turn", scope.TurnID).Msg("dispatch workflow turn")
 		return prompts.NewError(prompts.SessionFlowUnavailable, nil)
@@ -146,7 +174,10 @@ func (c *soloChat) retryWorkflowWrite(ctx context.Context, scope models.Workflow
 		if !changed {
 			changed, cause = write()
 			if cause == nil {
-				return changed, nil
+				if !changed {
+					return false, c.checkWorkflowOwner(ctx, scope)
+				}
+				return true, nil
 			}
 		}
 		row, err := c.svc.workflowTurns.Find(ctx, c.id, scope.TurnID)
@@ -158,7 +189,13 @@ func (c *soloChat) retryWorkflowWrite(ctx context.Context, scope models.Workflow
 			return false, cause
 		}
 		if row.Status != before {
-			return changed && row.Status == after, nil
+			if !changed || row.Status != after {
+				return false, nil
+			}
+			// A lost acknowledgement can outlive the run that authorized
+			// the write. Recheck before allowing the worker to continue.
+			err := c.checkWorkflowOwner(ctx, scope)
+			return err == nil, err
 		}
 		changed = false
 	}

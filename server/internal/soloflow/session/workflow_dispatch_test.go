@@ -146,6 +146,54 @@ func TestWorkflowRechecksCommittedReceipt(t *testing.T) {
 	}
 }
 
+func TestWorkflowEarlyStopRecoversFailedSettlement(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	svc, _, _, db := newSoloFixture(t, port, 2)
+	agent := newGateChat(false)
+	svc.SetChatterForTest(agent)
+	row := openReadyWorkflow(t, svc, "stop-before-claim")
+	svc.RestoreQueuedTurns()
+	const id = "cancelled-input"
+	acceptWorkflowReceipt(t, svc, row, id)
+	saved, err := svc.workflowTurns.Find(t.Context(), row.ID, id)
+	if err != nil || saved == nil {
+		t.Fatalf("queued receipt: %+v, %v", saved, err)
+	}
+	scope := saved.Scope()
+	if err := svc.workflowTurns.RequestStop(t.Context(), row.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	unavailable := errors.New("stop settlement unavailable")
+	var offline atomic.Bool
+	offline.Store(true)
+	if err := db.Callback().Update().Before("gorm:update").Register("reject-stop", func(tx *gorm.DB) {
+		if update, ok := tx.Statement.Dest.(models.WorkflowTurn); ok && update.Status == models.WorkflowTurnStopped && offline.Load() {
+			_ = tx.AddError(unavailable)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The queue was cancelled between selecting this turn and entering the worker.
+	chat := svc.runtime.Acquire(row.ID, true)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	stopped, err := chat.executeWorkflow(ctx, &soloTurn{ID: id, Text: id, Workflow: &scope})
+	if !stopped || !errors.Is(err, unavailable) || !svc.runtime.Deferred(row.ID) {
+		t.Fatalf("stop lost after settlement failure: stopped=%t, err=%v, deferred=%t", stopped, err, svc.runtime.Deferred(row.ID))
+	}
+	offline.Store(false)
+	receipt, err := svc.WorkflowTurn(t.Context(), row.ID, id)
+	if err != nil || receipt == nil || receipt.Status != models.WorkflowTurnStopped ||
+		receipt.Result == nil || !receipt.Result.UserStopped || !receipt.Result.NotDispatched {
+		t.Fatalf("receipt after recovery: %+v, %v", receipt, err)
+	}
+	if svc.runtime.Deferred(row.ID) || agent.count() != 0 {
+		t.Fatal("stopped input was left for recovery or sent to the Agent")
+	}
+}
+
 func TestWorkflowSettlementPreservesSavedReply(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

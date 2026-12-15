@@ -27,7 +27,7 @@ func TestWorkflowFileExportRequiresMatchingResidentAndRunningTurn(t *testing.T) 
 		t.Fatal(err)
 	}
 	bridge := solosession.NewSoloService(db, nil, nil, nil)
-	turns := chatsession.NewWorkflowTurns(db)
+	turns := newReviewTurns(t, db, runID, session.ID)
 	writer := workflowArtifactWriter{active: turns.ActiveScope, sessions: solo.NewRecords(db)}
 	if _, err := writer.fileScope(ctx, runID, "review"); err == nil {
 		t.Fatal("idle workflow accepted an upload")

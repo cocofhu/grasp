@@ -21,7 +21,7 @@ import (
 type RestoreTarget struct {
 	Status    models.SoloStatus
 	SandboxID uint
-	Workflow  bool
+	RunID     *string
 }
 
 // RuntimePorts supply the existing chat, stored records and resident access.
@@ -255,7 +255,7 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 		return
 	}
 	delete(r.deferredRestores, id)
-	r.ports.QueueOf(r.Acquire(id, target.Workflow)).Restore(turns)
+	r.ports.QueueOf(r.Acquire(id, target.RunID != nil)).Restore(turns)
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("solo: queued turns restored")
 }
 
@@ -310,7 +310,7 @@ func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 		if err != nil {
 			continue
 		}
-		if target.Workflow {
+		if target.RunID != nil {
 			targets[id] = true
 			continue
 		}
