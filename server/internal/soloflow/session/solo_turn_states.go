@@ -12,7 +12,7 @@ func (s *SoloService) TurnStates(ctx context.Context, id, user string, ids []str
 	if _, err := s.Require(id, user); err != nil {
 		return nil, err
 	}
-	if s.runtime.Deferred(id) {
+	if s.runtime.SoloRecoveryPending(id) {
 		states := make(map[string]api.TurnState, len(ids))
 		for _, key := range ids {
 			states[key] = api.TurnUnknown

@@ -109,6 +109,14 @@ func (r *Runtime[C]) ActiveCount() int {
 func (r *Runtime[C]) Deferred(id string) bool {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
+	return r.deferredRestores[id]
+}
+
+// SoloRecoveryPending gates admission and status reads until the first scan
+// succeeds. Only Deferred identifies actual work that may wake a resident.
+func (r *Runtime[C]) SoloRecoveryPending(id string) bool {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
 	return r.soloScanFailed || r.deferredRestores[id]
 }
 
