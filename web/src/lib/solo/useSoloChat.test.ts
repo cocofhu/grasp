@@ -1019,6 +1019,27 @@ describe('useSoloChat', () => {
     }
   })
 
+  it('uses an empty legacy subscription for previous server waiters only', async () => {
+    vi.useFakeTimers()
+    const { chat, app, ws } = await openChat()
+    try {
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [{ id: 'A', text: 'previous' }] })
+      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B', admission: 'queue' })
+      await chat.send('new')
+      mocks.getSoloSession.mockResolvedValue(session({ waiting: undefined }))
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(1600)
+      const again = FakeSocket.all.at(-1)!
+      again.open()
+      again.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      await flushPromises()
+      expect(chat.queued.value.map(item => item.text)).toEqual(['new'])
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['', 'partial message'])('idle reconnect keeps the stopped status and partial output (saved=%j)', async content => {
     vi.useFakeTimers()
     const { chat, app, ws } = await openChat()

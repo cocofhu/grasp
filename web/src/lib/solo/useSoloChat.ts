@@ -373,12 +373,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   async function checkReceipts(delay: number) {
-    const pending = new Set<string>()
+    const waiters = new Set<string>()
     if (verifyingWaiters) {
       for (const item of queued.value) {
-        if (!item.local && !missingQueuedIds.has(item.id)) pending.add(item.id)
+        if (!item.local && !missingQueuedIds.has(item.id)) waiters.add(item.id)
       }
     }
+    const pending = new Set(waiters)
     for (const send of openSends) {
       const id = send.accepted?.userMsgId
       if (id && !send.started && !send.serverId && !missingQueuedIds.has(id)) pending.add(id)
@@ -395,7 +396,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     try {
       const row = await readReceiptSession(id, controller, pending)
       if (!row || !current()) return
-      const resolved = [...pending].filter(key => receiptResolved(row, key))
+      // Older servers omit both turnStates and waiting. Their idle socket
+      // snapshot covers only the server IDs already seen in that FIFO.
+      const legacyIdle = !row.turnStates && row.busy === false && row.waiting == null
+      const resolved = [...pending].filter(key => receiptResolved(row, key) || (legacyIdle && waiters.has(key)))
       if ((verifyingWaiters || row.turnStates) && resolved.length < pending.size) retry()
       if (!resolved.length) return
       // A new set ties the absence check to a history read begun after this
