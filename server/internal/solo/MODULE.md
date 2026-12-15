@@ -18,6 +18,8 @@ record. Pagination keeps a turn together and breaks a same-time tie by ID.
 
 SavedTurnStates reads message identities and status for a bounded set of user message IDs in one session. This lookup is independent of the transcript page and does not load message bodies.
 
+On restart, a reply created by early file delivery may still lack a final status. Recovery stops that reply in place together with its user row, preserving the original files and leaving completed replies untouched.
+
 Solo flow owns the FIFO, its single worker and publication. It provides
 artifact delivery facts to the transcript write and calls the existing workspace
 changes cleanup on the same transaction between message and session deletion.
