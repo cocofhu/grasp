@@ -1036,7 +1036,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             </template>
             <template #actions>
               <ComposerPrimaryAction
-                v-if="busy"
+                v-if="busy || (!presentation && !embedded && queued.some(item => !item.local))"
                 kind="stop"
                 :label="t('pages.solo.chat.stop')"
                 testid="solo-stop"
