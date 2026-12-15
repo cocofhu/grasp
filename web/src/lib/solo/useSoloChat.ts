@@ -302,7 +302,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const bound = bindTurnIdentity(turns.value, activeId.value, send)
     turns.value = bound.turns
     activeId.value = bound.activeId
-    queued.value = queued.value.filter(row => row.id !== send.localId)
+    // Binding a receipt during a history read consumes its own placeholder
+    // within the same queue snapshot. New sends and queue frames replace it.
+    const index = queued.value.findIndex(row => row.id === send.localId)
+    if (index >= 0) queued.value.splice(index, 1)
   }
 
   function adoptLocalSend(item: SoloQueueItem, source: 'history' | 'snapshot' | 'live') {
@@ -358,10 +361,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   // The Go session view reads busy and waiting from one queue snapshot.
-  async function isSessionIdle(id: string, controller: AbortController) {
+  async function readIdleSession(id: string, controller: AbortController) {
     const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
-    return !controller.signal.aborted && (transport.soloChatProtocols || row.id === id) &&
-      row.busy === false && row.waiting === 0
+    if (controller.signal.aborted || (!transport.soloChatProtocols && row.id !== id)) return
+    if (row.busy === false && row.waiting === 0) return row
   }
 
   async function checkReceipts() {
@@ -378,7 +381,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     receiptCheck = controller
     try {
       // Only a fresh empty queue proves absence without knowing every item ID.
-      if (!await isSessionIdle(id, controller) || controller.signal.aborted || queue !== missingQueuedIds) return
+      if (!await readIdleSession(id, controller) || controller.signal.aborted || queue !== missingQueuedIds) return
       // A new set ties the absence check to a history read begun after this
       // snapshot. Never include a receipt that arrived while it was in flight.
       missingQueuedIds = new Set([...queue, ...pending])
@@ -476,23 +479,38 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   async function checkDisconnectedTurn() {
     const turn = activeId.value
-    // A server queue snapshot can go stale while disconnected. Local sends
-    // still awaiting confirmation must survive an empty server snapshot.
-    const queue = queued.value
-    if (disconnectedCheck || !turn || queue.some(item => item.local)) return
+    const snapshot = queued.value
+    // A new send replaces the snapshot. An unacknowledged local send
+    // cannot be ruled out by an idle session or by the message history.
+    const complete = () => link.value === 'reconnecting' && activeId.value === turn && queued.value === snapshot &&
+      completedStream(persistedHistory, activeTurn.value)
+    if (disconnectedCheck || !turn || !complete()) return
+    // HTTP can acknowledge a send just before the socket loses its first
+    // queue frame. Never use this read to settle a later or unconfirmed send.
+    const receipts = new Set<string>()
+    for (const item of snapshot) {
+      if (!item.local) continue
+      const id = openSends.find(send => send.localId === item.id)?.accepted?.userMsgId
+      if (!id) return
+      receipts.add(id)
+    }
     const controller = new AbortController()
-    const complete = () => !controller.signal.aborted && link.value === 'reconnecting' &&
-      activeId.value === turn && queued.value === queue && completedStream(persistedHistory, activeTurn.value)
-    if (!complete()) return
     disconnectedCheck = controller
     try {
-      if (!await isSessionIdle(sessionId.value, controller) || !complete()) return
-      if (queue.length) {
-        // A queued turn may have run between the first history read and the
-        // idle snapshot. Let fresh history claim completed sends before
-        // retiring the rest as withdrawn. A newer queue invalidates both reads.
-        if (!await refetchMessages(controller) || !complete()) return
-        dropQueuedSends()
+      // A later socket, send or history read can supersede this check.
+      const idle = await readIdleSession(sessionId.value, controller)
+      if (!idle || controller.signal.aborted || !complete()) return
+      if (snapshot.length) {
+        // A previously queued turn could have run between the first history
+        // read and the idle snapshot. Read again before retiring its receipt.
+        const history = refetchMessages(controller)
+        const read = refetchSeq
+        if (!await history || controller.signal.aborted || read !== refetchSeq || !complete()) return
+        for (const send of [...openSends]) {
+          if (send.started) continue
+          const id = send.accepted?.userMsgId
+          if ((id && receipts.has(id)) || snapshot.some(item => item.id === sendKey(send))) forgetSend(send)
+        }
         queued.value = []
         orderOverlay.value = null
       }

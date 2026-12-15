@@ -248,14 +248,15 @@ test.describe('mobile browser contract', () => {
     })
   }
 
-  for (const outcome of ['empty', 'completed', 'withdrawn']) {
+  for (const outcome of ['empty', 'completed', 'withdrawn', 'withdrawn after HTTP receipt']) {
     test(`Solo sync finishes a partial stream from history while the next socket is held (queue: ${outcome})`, async ({ page }) => {
       await installSoloComposer(page)
       const question = { id: 'q1', role: 'user', content: 'ask' }
       const reply = { id: 'reply:q1', role: 'assistant', turnId: 'q1', content: 'first part and final part', status: 'ok' }
       const next = { id: 'q2', role: 'user', content: 'queued question' }
       const answer = { id: 'reply:q2', role: 'assistant', turnId: 'q2', content: 'second answer', status: 'ok' }
-      const items = outcome === 'empty' ? [] : [{ id: next.id, text: next.content }]
+      const sendHere = outcome === 'withdrawn after HTTP receipt'
+      const items = outcome === 'empty' || sendHere ? [] : [{ id: next.id, text: next.content }]
       const history = outcome === 'completed' ? [question, reply, next, answer] : [question, reply]
       const session = { id: 'partial', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: items.length }
       let idleChecks = 0
@@ -263,6 +264,10 @@ test.describe('mobile browser contract', () => {
         const path = new URL(route.request().url()).pathname
         if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
         if (path.endsWith('/messages')) return route.fulfill({ json: session.busy ? [question] : history })
+        if (path.endsWith('/turns')) {
+          session.waiting = 1
+          return route.fulfill({ json: { waiting: 1, userMsgId: next.id } })
+        }
         if (!session.busy && path.endsWith('/sessions/partial')) idleChecks++
         return route.fulfill({ json: session })
       })
@@ -287,7 +292,14 @@ test.describe('mobile browser contract', () => {
       await expect(transcript.getByText(question.content, { exact: true })).toBeVisible({ timeout: 15_000 })
       await open()
       await expect(transcript.getByText('first part', { exact: true })).toBeVisible()
-      if (items.length) await expect(queue.getByText(next.content, { exact: true })).toBeVisible()
+      if (sendHere) {
+        // Another viewer withdraws this send before its first queue frame reaches us.
+        await page.getByTestId('solo-input').fill(next.content)
+        const receipt = page.waitForResponse('**/api/solo/sessions/*/turns')
+        await page.getByTestId('solo-send').tap()
+        await (await receipt).finished()
+      }
+      if (outcome !== 'empty') await expect(queue.getByText(next.content, { exact: true })).toBeVisible()
       await expect(page.getByTestId('solo-stop-sandbox')).toBeDisabled()
       await disconnect()
       await expect(transcript.getByText(reply.content)).toBeVisible()

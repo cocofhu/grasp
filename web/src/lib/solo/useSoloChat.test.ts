@@ -2207,6 +2207,31 @@ describe('useSoloChat', () => {
       app.unmount()
     })
 
+    it.each(['withdrawn', 'completed', 'unconfirmed'])('checks a send disconnected before its first queue snapshot (%s)', async outcome => {
+      const { chat, app, ws } = await openChat()
+      ws.emit({ type: 'session', event: 'turn_begin', item: first })
+      ws.emit(acp('first'))
+      if (outcome !== 'unconfirmed') mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: next.id })
+      await chat.send(next.text)
+      expect(chat.queued.value).toMatchObject([{ text: next.text, local: true }])
+      const history = outcome === 'completed' ? [
+        ...completed,
+        { id: next.id, role: 'user', content: next.text },
+        { id: 'reply:q2', turnId: next.id, role: 'assistant', content: 'second complete', status: 'ok' },
+      ] : completed
+      mocks.getSoloSession.mockClear()
+      mocks.listSoloMessages.mockResolvedValueOnce(completed).mockResolvedValue(history)
+      ws.onclose?.()
+      await flushPromises()
+      const pending = outcome === 'unconfirmed'
+      expect(chat.queued.value.map(row => row.text)).toEqual(pending ? [next.text] : [])
+      expect(chat.turns.value.map(row => row.text)).toEqual(pending ? [first.text, 'first'] : history.map(row => row.content))
+      expect(chat.busy.value).toBe(pending)
+      expect(mocks.getSoloSession).toHaveBeenCalledTimes(pending ? 0 : 1)
+      expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+      app.unmount()
+    })
+
     it('retires a withdrawn local send already acknowledged by the queue even if HTTP returns last', async () => {
       const { chat, app, ws } = await streamingWithQueue()
       let accept!: () => void
