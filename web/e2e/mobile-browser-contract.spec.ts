@@ -176,6 +176,85 @@ test.describe('mobile browser contract', () => {
     })
   }
 
+  for (const later of [9, 10]) {
+    test(`Solo sync restores the interrupted reply after a failed offline read and ${later} later turns`, async ({ page }) => {
+      await installSoloComposer(page)
+      const session = { id: 'paged', title: '会议记录', agentName: 'Demo', status: 'running', busy: false, waiting: 0 }
+      const first = { id: 'A', text: '汇总会议纪要', clientMessageId: '' }
+      const tail = Array.from({ length: later }, (_, i) => ({ id: 'B' + i, text: '进度查询 ' + (i + 1) }))
+      const history = [first, ...tail].flatMap((item, i) => [
+        { id: item.id, role: 'user', content: item.text },
+        { id: 'reply:' + item.id, role: 'assistant', turnId: item.id, content: i ? '第 ' + i + ' 次查询完成。' : '会议纪要已整理完毕。', status: 'ok' },
+      ])
+      let offline = false
+      let reads = 0
+      let connections = 0
+      await routeApi(page, '**/api/solo/sessions**', async route => {
+        const url = new URL(route.request().url())
+        if (url.pathname === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+        if (url.pathname.endsWith('/messages')) {
+          if (!offline) return route.fulfill({ json: { messages: [], hasMore: false } })
+          if (++reads === 1) return route.fulfill({ status: 502, json: { error: 'offline' } })
+          const limit = Number(url.searchParams.get('limit'))
+          const cursor = url.searchParams.get('cursor')
+          const end = cursor ? history.findIndex(row => row.id === cursor) : history.length
+          return route.fulfill({ json: { messages: history.slice(Math.max(0, end - limit), end), hasMore: end > limit } })
+        }
+        if (url.pathname.endsWith('/turns')) {
+          first.clientMessageId = route.request().postDataJSON().clientMessageId
+          return route.fulfill({ json: { waiting: 1, userMsgId: first.id } })
+        }
+        return route.fulfill({ json: session })
+      })
+      let begin!: () => void
+      let disconnect!: () => Promise<void>
+      await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+        connections++
+        const frame = (obj: object) => ws.send(JSON.stringify(obj))
+        frame({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, waiting: 0, items: [] })
+        if (offline) return
+        begin = () => {
+          session.busy = true
+          session.waiting = tail.length
+          frame({ type: 'session', event: 'turn_begin', item: first, userMsgId: first.id })
+          frame({ type: 'acp', data: { op: 'event', data: { type: 'session_update', update: {
+            sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '会议纪要已' },
+          } } } })
+          frame({ type: 'session', event: 'queue_state', activeItem: first, busy: true, waiting: tail.length, items: tail })
+        }
+        disconnect = async () => {
+          session.busy = false
+          session.waiting = 0
+          offline = true
+          await ws.close()
+        }
+      })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/workspace-config.html?view=/solo/paged&lang=zh-CN')
+      const transcript = page.getByTestId('solo-transcript')
+      await expect(page.getByTestId('solo-input')).toBeEnabled({ timeout: 15000 })
+      await expect.poll(() => connections).toBe(1)
+      await page.getByTestId('solo-input').fill(first.text)
+      const posted = page.waitForResponse('**/api/solo/sessions/*/turns')
+      await page.getByTestId('solo-send').tap()
+      await (await posted).finished()
+      begin()
+      await expect(transcript.getByText('会议纪要已', { exact: true })).toBeVisible()
+      await expect(page.getByTestId('solo-queue')).toHaveCount(1)
+      await disconnect()
+      await expect.poll(() => connections).toBe(2)
+      await expect(page.getByTestId('solo-queue')).toHaveCount(0)
+      await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
+      await expect(transcript.getByText(history.at(-1)!.content, { exact: true })).toBeVisible()
+      await expect(transcript.getByText(history[1]!.content, { exact: true })).toHaveCount(1)
+      await expect(transcript.getByText('会议纪要已', { exact: true })).toHaveCount(0)
+      const questions = transcript.locator('[data-chat-message-id]')
+      await expect(questions).toHaveCount(later + 1)
+      await expect(questions.first()).toContainText(first.text)
+      await expect(questions.last()).toContainText(tail.at(-1)!.text)
+    })
+  }
+
   for (const first of ['queue', 'http']) {
     test(`Solo sync keeps one user row when history precedes ${first} confirmation`, async ({ page }) => {
       await installSoloComposer(page)

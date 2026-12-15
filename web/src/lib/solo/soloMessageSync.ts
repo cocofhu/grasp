@@ -168,6 +168,25 @@ export function completedStream(saved: SoloTurn[], live: SoloTurn | null) {
   return !!reply?.finalized && historyCoversLive(reply, live)
 }
 
+// A local send can still be waiting behind another viewer. Its provisional
+// ID never occurs in history, and an HTTP receipt alone does not prove it ran.
+export function streamHistoryId(live: SoloTurn | null, sends: LocalSend[]): string {
+  const id = live?.turnId
+  if (!id) return ''
+  const local = sends.find(send => send.localId === id)
+  if (!local) return id
+  return local.started ? local.accepted?.userMsgId ?? '' : ''
+}
+
+// A turn_done frame can clear the active ID just before disconnection.
+// The sender retains its identity until the saved reply covers the stream.
+export function interruptedStreamId(saved: SoloTurn[], live: SoloTurn | null, sends: LocalSend[], next: string): string {
+  const pending = sends.find(send => send.started && send.serverId && send.serverId !== next)
+  if (pending?.serverId) return pending.serverId
+  const id = streamHistoryId(live, sends)
+  return id !== next && !completedStream(saved, live) ? id : ''
+}
+
 function mergeReply(live: SoloTurn, saved: SoloTurn): SoloTurn {
   const result = { ...live }
   if (saved.files?.length) {

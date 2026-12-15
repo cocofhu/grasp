@@ -2313,25 +2313,108 @@ describe('useSoloChat', () => {
       app.unmount()
     })
 
-    it.each([9, 10, 20])('finds the original stream after %i later replies while offline', async count => {
-      const { chat, app, ws } = await openChat()
+    function pagedHistory(count: number, beforeOlder?: () => void) {
       const items = Array.from({ length: count }, (_, i) => ({ id: 'other' + i, text: 'next' + i }))
-      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: first, items: items.slice(0, 16) })
-      ws.emit(acp('first'))
       const history = [...completed, ...items.flatMap(item => [
         { id: item.id, role: 'user', content: item.text },
         { id: 'reply:' + item.id, turnId: item.id, role: 'assistant', content: item.text + ' complete', status: 'ok' },
       ])]
       mocks.listSoloMessagePage.mockImplementation(async (_id: string, limit: number, cursor?: string) => {
+        if (cursor) beforeOlder?.()
         const end = cursor ? history.findIndex(row => row.id === cursor) : history.length
         return { messages: history.slice(Math.max(end - limit, 0), end), hasMore: end > limit }
       })
+      return { history, items }
+    }
+
+    it.each([9, 10, 20])('finds the original stream after %i later replies while offline', async count => {
+      const { chat, app, ws } = await openChat()
+      const { history, items } = pagedHistory(count)
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: first, items: items.slice(0, 16) })
+      ws.emit(acp('first'))
       ws.onclose?.()
       await flushPromises()
       expect(chat.queued.value).toEqual([])
       expect(chat.busy.value).toBe(false)
       expect(chat.turns.value.map(row => row.text)).toEqual(history.map(row => row.content))
       app.unmount()
+    })
+
+    it.each(['offline read stalled', 'offline read failed', 'still busy', 'next turn', 'cursor failed', 'between turns'])('reconnects past the first page of a local stream (%s)', async mode => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: first.id })
+        await chat.send(first.text)
+        const activeItem = { ...first, clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId }
+        let olderReads = 0
+        const { history, items } = pagedHistory(10, () => {
+          olderReads++
+          if (mode === 'cursor failed' && olderReads === 1) throw new Error('offline')
+        })
+        ws.emit({ type: 'session', event: 'turn_begin', item: activeItem })
+        ws.emit(acp('first'))
+        ws.emit({ type: 'session', event: 'queue_state', activeItem, busy: true, items })
+
+        if (mode === 'between turns') ws.emit({ type: 'session', event: 'turn_done', items, busy: true })
+        if (mode === 'offline read stalled') mocks.listSoloMessagePage.mockReturnValueOnce(new Promise(() => {}))
+        else if (mode === 'offline read failed') mocks.listSoloMessagePage.mockRejectedValueOnce(new Error('offline'))
+        else mocks.getSoloSession.mockResolvedValueOnce(session({ busy: true }))
+        ws.onclose?.()
+        await flushPromises()
+        const pending = mocks.listSoloMessagePage.mock.calls.at(-1)![3] as AbortSignal
+        await vi.advanceTimersByTimeAsync(1500)
+        const again = FakeSocket.all.at(-1)!
+        const running = mode === 'next turn'
+        again.open()
+        again.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: running, activeItem: running ? next : undefined, items: [] })
+        if (running) {
+          again.emit(acp('second answer'))
+          // Neither a new history request nor a superseded one can block replay.
+          expect(chat.turns.value.at(-1)?.text).toBe('second answer')
+        }
+        await flushPromises()
+
+        if (mode === 'cursor failed') {
+          await vi.advanceTimersByTimeAsync(2500)
+          expect(olderReads).toBe(2)
+        }
+        if (mode === 'offline read stalled') expect(pending.aborted).toBe(true)
+        expect(chat.link.value).toBe('open')
+        expect(chat.busy.value).toBe(running)
+        expect(chat.queued.value).toEqual([])
+        const expected = history.map(row => row.content)
+        if (running) expected.push(next.text, 'second answer')
+        expect(chat.turns.value.map(row => row.text)).toEqual(expected)
+        expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
+    it('never looks for an unconfirmed send in older pages on reconnect', async () => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        await chat.send('unconfirmed')
+        const older = vi.fn()
+        pagedHistory(10, older)
+        ws.onclose?.()
+        await vi.advanceTimersByTimeAsync(1500)
+        const again = FakeSocket.all.at(-1)!
+        again.open()
+        again.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        await flushPromises()
+        expect(older).not.toHaveBeenCalled()
+        expect(chat.queued.value).toMatchObject([{ text: 'unconfirmed', local: true }])
+        expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
     })
 
     it.each(['missing reply', 'stalled cursor', 'read error'])('keeps a stream across an unverified history gap (%s)', async reason => {
