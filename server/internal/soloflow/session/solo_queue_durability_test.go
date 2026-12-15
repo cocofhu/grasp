@@ -52,25 +52,30 @@ func TestSoloQueueEditsSurviveRestart(t *testing.T) {
 			if tc.fail && !errors.Is(reported, chatsession.ErrPendingSave) || !tc.fail && reported != nil {
 				t.Fatalf("unexpected error after queue edit: %v", reported)
 			}
-			total, started := pendingTurnCount(t, solo, id)
-			want := tc.want
-			if memory := len(q.Snapshot().Items); started != 1 || memory != want || total-started != want {
-				t.Fatalf("queued in memory=%d on disk=%d active=%d, want %d queued and one active", memory, total-started, started, want)
-			}
-			// No later mutation in the old process can repair the snapshot.
-			restarted := NewSoloService(db, solo.sbx, solo.agents, solo.projects)
-			after := newRestoreChat(false)
-			restarted.SetChatterForTest(after)
-			restarted.SetModelAlignerForTest(&recordAligner{})
-			restarted.RestoreQueuedTurns()
-			if next := restarted.findQueue(id); next != nil {
-				waitFor(t, "restored worker idle", next.Idle)
-			}
-			seen := after.seen()
-			if len(seen) != want || want == 1 && !strings.HasSuffix(seen[0], "second") {
-				t.Fatalf("restored Agent prompts=%v, want %d second prompts", seen, want)
-			}
+			assertQueueAfterRestart(t, solo, db, id, tc.want)
 		})
+	}
+}
+
+func assertQueueAfterRestart(t *testing.T, solo *SoloService, db *gorm.DB, id string, want int) {
+	t.Helper()
+	total, started := pendingTurnCount(t, solo, id)
+	q := solo.findQueue(id)
+	if memory := len(q.Snapshot().Items); started != 1 || memory != want || total-started != want {
+		t.Fatalf("queued in memory=%d on disk=%d active=%d, want %d queued and one active", memory, total-started, started, want)
+	}
+	// No later mutation in the old process can repair the snapshot.
+	restarted := NewSoloService(db, solo.sbx, solo.agents, solo.projects)
+	after := newRestoreChat(false)
+	restarted.SetChatterForTest(after)
+	restarted.SetModelAlignerForTest(&recordAligner{})
+	restarted.RestoreQueuedTurns()
+	if next := restarted.findQueue(id); next != nil {
+		waitFor(t, "restored worker idle", next.Idle)
+	}
+	seen := after.seen()
+	if len(seen) != want || want == 1 && !strings.HasSuffix(seen[0], "second") {
+		t.Fatalf("restored Agent prompts=%v, want %d second prompts", seen, want)
 	}
 }
 
