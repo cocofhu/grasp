@@ -60,6 +60,14 @@ func TestWorkflowTurnReceiptsPreserveQueueOrderAndFirstResult(t *testing.T) {
 	if err != nil || len(pending) != 3 || pending[0].ID != "latest" || pending[2].ID != "third" {
 		t.Fatalf("recovered order: %+v %v", pending, err)
 	}
+	other, err := store.UnfinishedSession(ctx, "another-session")
+	if err != nil || len(other) != 0 {
+		t.Fatalf("session cleanup saw unrelated receipts: %+v %v", other, err)
+	}
+	own, err := store.UnfinishedSession(ctx, "session")
+	if err != nil || len(own) != 3 || own[0].ID != "latest" {
+		t.Fatalf("session cleanup lost unfinished receipts: %+v %v", own, err)
+	}
 	row, err := store.Find(ctx, "session", "first")
 	if err != nil || row == nil || row.Status != models.WorkflowTurnStopped || row.Result == nil || row.Result.Text != string(models.WorkflowTurnStopped) {
 		t.Fatalf("late completion overwrote the result: %+v %v", row, err)
