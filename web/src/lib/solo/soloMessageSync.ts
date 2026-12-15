@@ -19,7 +19,7 @@ export type LocalSend = {
 
 // A readable page and a page verified against the subscription are different
 // things. Only the first connection has a pre-handshake metadata baseline.
-export function subscriptionHistory(initial: boolean, pending: Promise<void> | undefined, opening: SoloSession | null) {
+export function subscriptionHistory(initial: boolean, pending: Promise<unknown> | undefined, opening: SoloSession | null) {
   return {
     pending,
     fetchNow: !initial && !pending,

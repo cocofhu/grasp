@@ -1013,6 +1013,124 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
+  describe('offline HTTP receipt without a queue frame', () => {
+    const saved = (id: string) => [
+      { id, role: 'user', content: 'ask ' + id },
+      { id: 'reply:' + id, turnId: id, role: 'assistant', content: 'answer ' + id, status: 'ok' },
+    ]
+
+    it('keeps a first workflow reply until both the outbox and Solo confirm its absence', async () => {
+      const { chat, app, ws } = await openChat(() => '12')
+      try {
+        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 0, userMsgId: 'B' })
+        await chat.send('ask B')
+        mocks.getSoloSession.mockResolvedValue(session({ busy: false, waiting: 0, workflowPendingIds: ['B'] }))
+        ws.onclose?.()
+        await flushPromises()
+        expect(chat.queued.value).toMatchObject([{ text: 'ask B', local: true }])
+        mocks.getSoloSession.mockResolvedValue(session({ busy: false, waiting: 0, workflowPendingIds: [] }))
+        await chat.retryHistory()
+        await flushPromises()
+        expect(chat.queued.value).toHaveLength(0)
+        expect(chat.turns.value).toHaveLength(0)
+        expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+      } finally {
+        app.unmount()
+      }
+    })
+
+    it('retires an optimistic first send withdrawn before this tab saw the other active turn', async () => {
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        // Another tab starts A. B is accepted behind it and withdrawn before any queue frames arrive here.
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
+        await chat.send('ask B')
+        mocks.getSoloSession.mockResolvedValue(session({ busy: false, waiting: 0 }))
+        mocks.listSoloMessages.mockResolvedValue(saved('A'))
+        ws.onclose?.()
+        await flushPromises()
+        expect(chat.queued.value).toHaveLength(0)
+        expect(chat.turns.value.map(row => row.text)).toEqual(['ask A', 'answer A'])
+        expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+        expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+      } finally {
+        app.unmount()
+      }
+    })
+
+    it.each(['unacknowledged', 'busy', 'read failed'])('keeps an unverified first send (%s)', async reason => {
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        if (reason !== 'unacknowledged') mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
+        await chat.send('ask B')
+        mocks.getSoloSession.mockClear().mockResolvedValue(session({ busy: reason === 'busy', waiting: 0 }))
+        mocks.listSoloMessages.mockResolvedValueOnce(saved('A')).mockRejectedValueOnce(new Error('offline'))
+        ws.onclose?.()
+        await flushPromises()
+        expect(chat.queued.value).toMatchObject([{ text: 'ask B', local: true }])
+        expect(chat.turns.value.at(-1)?.streaming).toBe(true)
+        expect(mocks.getSoloSession).toHaveBeenCalledTimes(reason === 'unacknowledged' ? 0 : 1)
+      } finally {
+        app.unmount()
+      }
+    })
+
+    it('stops paging once the first acknowledged send is on the latest page', async () => {
+      const { chat, app, ws } = await openChat()
+      try {
+        const earlier = Array.from({ length: 34 }, (_, i) => saved('old-' + i)).flat()
+        const completed = [...earlier, ...saved('B')]
+        let available = earlier
+        const cursors: string[] = []
+        mocks.listSoloMessagePage.mockImplementation(async (_id: string, limit: number, cursor?: string) => {
+          if (cursor) cursors.push(cursor)
+          const end = cursor ? available.findIndex(row => row.id === cursor) : available.length
+          return { messages: available.slice(Math.max(0, end - limit), end), hasMore: end > limit }
+        })
+        await chat.retryHistory()
+        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
+        await chat.send('ask B')
+        // B finishes between the first offline read and the idle check.
+        mocks.getSoloSession.mockImplementation(async () => {
+          available = completed
+          return session({ busy: false, waiting: 0 })
+        })
+        ws.onclose?.()
+        await flushPromises()
+        expect(chat.turns.value.at(-1)?.text).toBe('answer B')
+        expect(cursors).toEqual([])
+      } finally {
+        app.unmount()
+      }
+    })
+
+    it('clears busy if offline history consumes the last local queue entry between turns', async () => {
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: true,
+          activeItem: { id: 'A', text: 'ask A' }, items: [] })
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
+        await chat.send('ask B')
+        // A's terminal frame was in flight when B arrived at the server.
+        ws.emit({ type: 'session', event: 'turn_done', userMsgId: 'A', busy: false, waiting: 0, items: [] })
+        mocks.getSoloSession.mockResolvedValue(session({ busy: false, waiting: 0 }))
+        mocks.listSoloMessages.mockResolvedValue([...saved('A'), ...saved('B')])
+        ws.onclose?.()
+        await flushPromises()
+        expect(chat.turns.value.map(row => row.text)).toEqual(['ask A', 'answer A', 'ask B', 'answer B'])
+        expect(chat.queued.value).toHaveLength(0)
+        expect(chat.busy.value).toBe(false)
+        expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+      } finally {
+        app.unmount()
+      }
+    })
+  })
+
   async function openChat(workflowVisit?: () => string) {
     const context = mountChat(workflowVisit)
     await flushPromises()
@@ -2403,6 +2521,234 @@ describe('useSoloChat', () => {
     expect(chat.queued.value.map(item => item.text)).toEqual(reason === 'new send' ? ['next', 'later'] : ['next'])
     expect(chat.busy.value).toBe(true)
     app.unmount()
+  })
+
+  describe('disconnect with a server queue', () => {
+    const first = { id: 'q1', text: 'first', images: [] }
+    const next = { id: 'q2', text: 'second', images: [] }
+    const completed = [
+      { id: first.id, role: 'user', content: first.text },
+      { id: 'reply:q1', turnId: first.id, role: 'assistant', content: 'first complete', status: 'ok' },
+    ]
+
+    async function streamingWithQueue() {
+      const context = await openChat()
+      const { ws } = context
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [next] })
+      ws.emit(acp('first'))
+      mocks.getSoloSession.mockClear()
+      mocks.listSoloMessages.mockClear().mockResolvedValue(completed)
+      return context
+    }
+
+    it.each(['turn_done', 'error'])('reconciles a queue disconnected between %s and the next turn', async event => {
+      const { chat, app, ws } = await streamingWithQueue()
+      ws.emit({ type: 'session', event, busy: true, items: [next], waiting: 1 })
+      ws.onclose?.()
+      await flushPromises()
+      expect(chat.queued.value).toEqual([])
+      expect(chat.busy.value).toBe(false)
+      expect(mocks.getSoloSession).toHaveBeenCalledOnce()
+      app.unmount()
+    })
+
+    it.each([9, 10, 20])('finds the original stream after %i later replies while offline', async count => {
+      const { chat, app, ws } = await openChat()
+      const items = Array.from({ length: count }, (_, i) => ({ id: 'other' + i, text: 'next' + i }))
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: first, items: items.slice(0, 16) })
+      ws.emit(acp('first'))
+      const history = [...completed, ...items.flatMap(item => [
+        { id: item.id, role: 'user', content: item.text },
+        { id: 'reply:' + item.id, turnId: item.id, role: 'assistant', content: item.text + ' complete', status: 'ok' },
+      ])]
+      mocks.listSoloMessagePage.mockImplementation(async (_id: string, limit: number, cursor?: string) => {
+        const end = cursor ? history.findIndex(row => row.id === cursor) : history.length
+        return { messages: history.slice(Math.max(end - limit, 0), end), hasMore: end > limit }
+      })
+      ws.onclose?.()
+      await flushPromises()
+      expect(chat.queued.value).toEqual([])
+      expect(chat.busy.value).toBe(false)
+      expect(chat.turns.value.map(row => row.text)).toEqual(history.map(row => row.content))
+      app.unmount()
+    })
+
+    it.each(['missing reply', 'stalled cursor', 'read error'])('keeps a stream across an unverified history gap (%s)', async reason => {
+      const { chat, app, ws } = await streamingWithQueue()
+      const page = { messages: [{ id: next.id, role: 'user', content: next.text }], hasMore: true }
+      mocks.listSoloMessagePage.mockClear().mockImplementation(async (_id: string, _limit: number, cursor?: string) => {
+        if (!cursor || reason === 'stalled cursor') return page
+        if (reason === 'read error') throw new Error('offline')
+        return { messages: [completed[0]], hasMore: false }
+      })
+      ws.onclose?.()
+      await flushPromises()
+      expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(3)
+      expect(chat.queued.value).toEqual([next])
+      expect(chat.busy.value).toBe(true)
+      expect(chat.turns.value.filter(row => row.id === 'u:q2')).toHaveLength(1)
+      expect(chat.turns.value.find(row => row.turnId === first.id)).toMatchObject({ text: 'first', streaming: true })
+      app.unmount()
+    })
+
+    it.each(['completed', 'withdrawn'])('checks fresh history before retiring a %s item', async outcome => {
+      const { chat, app, ws } = await streamingWithQueue()
+      const history = outcome === 'withdrawn' ? completed : [
+        ...completed,
+        { id: next.id, role: 'user', content: next.text },
+        { id: 'reply:q2', turnId: next.id, role: 'assistant', content: 'second complete', status: 'ok' },
+      ]
+      // The initial history can predate the queued turn finishing.
+      mocks.listSoloMessages.mockResolvedValueOnce(completed).mockResolvedValue(history)
+      ws.onclose?.()
+      await flushPromises()
+      expect(chat.link.value).toBe('reconnecting')
+      expect(chat.turns.value.map(row => row.text)).toEqual(history.map(row => row.content))
+      expect(chat.turns.value.some(row => row.streaming)).toBe(false)
+      expect(chat.queued.value).toEqual([])
+      expect(chat.busy.value).toBe(false)
+      expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+      expect(mocks.listSoloMessages).toHaveBeenCalledTimes(2)
+      await chat.retryHistory()
+      expect(mocks.getSoloSession).toHaveBeenCalledOnce()
+      app.unmount()
+    })
+
+    it.each(['withdrawn', 'completed', 'unconfirmed'])('checks a send disconnected before its first queue snapshot (%s)', async outcome => {
+      const { chat, app, ws } = await openChat()
+      ws.emit({ type: 'session', event: 'turn_begin', item: first })
+      ws.emit(acp('first'))
+      if (outcome !== 'unconfirmed') mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: next.id })
+      await chat.send(next.text)
+      expect(chat.queued.value).toMatchObject([{ text: next.text, local: true }])
+      const history = outcome === 'completed' ? [
+        ...completed,
+        { id: next.id, role: 'user', content: next.text },
+        { id: 'reply:q2', turnId: next.id, role: 'assistant', content: 'second complete', status: 'ok' },
+      ] : completed
+      mocks.getSoloSession.mockClear()
+      mocks.listSoloMessages.mockResolvedValueOnce(completed).mockResolvedValue(history)
+      ws.onclose?.()
+      await flushPromises()
+      const pending = outcome === 'unconfirmed'
+      expect(chat.queued.value.map(row => row.text)).toEqual(pending ? [next.text] : [])
+      expect(chat.turns.value.map(row => row.text)).toEqual(pending ? [first.text, 'first'] : history.map(row => row.content))
+      expect(chat.busy.value).toBe(pending)
+      expect(mocks.getSoloSession).toHaveBeenCalledTimes(pending ? 0 : 1)
+      expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
+      app.unmount()
+    })
+
+    it('retires a withdrawn local send already acknowledged by the queue even if HTTP returns last', async () => {
+      const { chat, app, ws } = await streamingWithQueue()
+      let accept!: () => void
+      mocks.sendSoloTurn.mockReturnValueOnce(new Promise(resolve => {
+        accept = () => resolve({ waiting: 2, userMsgId: 'q3' })
+      }))
+      const sending = chat.send('third')
+      const third = { id: 'q3', text: 'third', clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId }
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [next, third] })
+      expect(chat.queued.value.map(row => row.id)).toEqual(['q2', 'q3'])
+      mocks.listSoloMessages.mockResolvedValue([
+        ...completed,
+        { id: next.id, role: 'user', content: next.text },
+        { id: 'reply:q2', turnId: next.id, role: 'assistant', content: 'second complete', status: 'ok' },
+      ])
+      ws.onclose?.()
+      await flushPromises()
+      accept()
+      expect(await sending).toBe(true)
+      expect(chat.queued.value).toEqual([])
+      expect(chat.turns.value.map(row => row.text)).toEqual(['first', 'first complete', 'second', 'second complete'])
+      expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
+      app.unmount()
+    })
+
+    it.each(['busy', 'waiting', 'unavailable', 'history failed', 'local send'])('retains unverified queue entries (%s)', async reason => {
+      const { chat, app, ws } = await streamingWithQueue()
+      if (reason === 'busy') mocks.getSoloSession.mockResolvedValue(session({ busy: true }))
+      if (reason === 'waiting') mocks.getSoloSession.mockResolvedValue(session({ waiting: 1 }))
+      if (reason === 'unavailable') mocks.getSoloSession.mockRejectedValue(new Error('offline'))
+      if (reason === 'history failed') mocks.listSoloMessages.mockResolvedValueOnce(completed).mockRejectedValueOnce(new Error('offline'))
+      if (reason === 'local send') await chat.send('pending')
+      ws.onclose?.()
+      await flushPromises()
+      expect(chat.turns.value[1]).toMatchObject({ text: 'first', streaming: true })
+      expect(chat.queued.value.map(row => row.text)).toEqual(reason === 'local send' ? ['second', 'pending'] : ['second'])
+      expect(chat.busy.value).toBe(true)
+      expect(mocks.getSoloSession).toHaveBeenCalledTimes(reason === 'local send' ? 0 : 1)
+      expect(mocks.listSoloMessages).toHaveBeenCalledTimes(reason === 'history failed' ? 2 : 1)
+      if (reason === 'history failed') {
+        await chat.retryHistory()
+        await flushPromises()
+        expect(chat.queued.value).toEqual([])
+        expect(chat.busy.value).toBe(false)
+      }
+      app.unmount()
+    })
+
+    it.each(['history', 'snapshot'])('replays the next turn despite a stalled post-idle read (%s first)', async firstResponse => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await streamingWithQueue()
+      try {
+        mocks.listSoloMessages.mockResolvedValueOnce(completed).mockImplementationOnce(() => new Promise(() => {}))
+        ws.onclose?.()
+        await flushPromises()
+        const pending = mocks.listSoloMessagePage.mock.calls.at(-1)![3] as AbortSignal
+        expect(pending.aborted).toBe(false)
+        await vi.advanceTimersByTimeAsync(1500)
+        const again = FakeSocket.all.at(-1)!
+        mocks.getSoloSession.mockResolvedValue(session({ busy: true }))
+        let release!: (page: typeof completed) => void
+        if (firstResponse === 'snapshot') mocks.listSoloMessages.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+        again.open()
+        if (firstResponse === 'history') await flushPromises()
+        again.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: { id: 'q3', text: 'third' }, items: [] })
+        again.emit(acp('third answer'))
+        await flushPromises()
+        if (firstResponse === 'snapshot') {
+          expect(chat.turns.value.at(-1)?.text).toBe('third answer')
+          release(completed)
+          await flushPromises()
+        }
+        expect(chat.turns.value.map(row => row.text)).toEqual(['first', 'first complete', 'third', 'third answer'])
+        expect(chat.queued.value).toEqual([])
+        expect(pending.aborted).toBe(true)
+        expect(mocks.listSoloMessages).toHaveBeenCalledTimes(3)
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
+    it.each(['send', 'reconnect'])('ignores a delayed post-idle history read after a new %s', async change => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await streamingWithQueue()
+      try {
+        let release!: (messages: typeof completed) => void
+        mocks.listSoloMessages.mockResolvedValueOnce(completed).mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+        ws.onclose?.()
+        await flushPromises()
+        expect(mocks.listSoloMessages).toHaveBeenCalledTimes(2)
+        expect(chat.queued.value).toEqual([next])
+        if (change === 'send') await chat.send('pending')
+        else {
+          await vi.advanceTimersByTimeAsync(1500)
+          const again = FakeSocket.all.at(-1)!
+          again.open()
+          again.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [{ ...next, text: 'updated' }] })
+          again.emit(acp(' more'))
+        }
+        release(completed)
+        await flushPromises()
+        expect(chat.turns.value[1]).toMatchObject({ text: change === 'send' ? 'first' : 'first more', streaming: true })
+        expect(chat.queued.value.map(row => row.text)).toEqual(change === 'send' ? ['second', 'pending'] : ['updated'])
+        expect(chat.busy.value).toBe(true)
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
   })
 
   it.each(['short', 'delivery', 'other', 'busy', 'unavailable'])('keeps disconnected output if completion is not proven (%s)', async reason => {

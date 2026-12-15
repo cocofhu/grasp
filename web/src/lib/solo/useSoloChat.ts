@@ -124,7 +124,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const link = ref<SoloLink>('idle')
   const loading = ref(false)
   const historyState = ref<'loading' | 'ready' | 'error'>('loading')
-  let latestPageRequest: { promise: Promise<void>; controller: AbortController } | undefined
+  let latestPageRequest: { promise: Promise<boolean>; controller: AbortController } | undefined
   // A readable first page can still be missing a reply saved before subscribe.
   const historySyncFailures = ref(0)
   let subscriptionCheck: AbortController | undefined
@@ -303,7 +303,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const bound = bindTurnIdentity(turns.value, activeId.value, send)
     turns.value = bound.turns
     activeId.value = bound.activeId
-    queued.value = queued.value.filter(row => row.id !== send.localId)
+    // Binding a receipt during a history read consumes its own placeholder
+    // within the same queue snapshot. New sends and queue frames replace it.
+    const index = queued.value.findIndex(row => row.id === send.localId)
+    if (index >= 0) queued.value.splice(index, 1)
   }
 
   function adoptLocalSend(item: SoloQueueItem, source: 'history' | 'snapshot' | 'live') {
@@ -494,34 +497,44 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const snapshot = queued.value
     // A new send replaces the snapshot. An unacknowledged local send
     // cannot be ruled out by an idle session or by the message history.
-    const complete = () => link.value === 'reconnecting' && activeId.value === turn && queued.value === snapshot &&
-      completedStream(persistedHistory, activeTurn.value)
-    if (disconnectedCheck || !turn || !complete()) return
+    const current = () => link.value === 'reconnecting' && activeId.value === turn && queued.value === snapshot
+    // History can consume the last queued receipt between turns while the
+    // socket's busy flag still needs an authoritative idle snapshot.
+    if (disconnectedCheck || (!turn && !snapshot.length && !busy.value)) return
     // HTTP can acknowledge a send just before the socket loses its first
     // queue frame. Never use this read to settle a later or unconfirmed send.
     const receipts = new Set<string>()
+    let throughTurn = turn
     for (const item of snapshot) {
       if (!item.local) continue
-      const id = openSends.find(send => send.localId === item.id)?.accepted?.userMsgId
+      const send = openSends.find(send => send.localId === item.id)
+      const id = send?.accepted?.userMsgId
       if (!id) return
       receipts.add(id)
+      // A first send may still be queued behind another viewer's turn.
+      // Only an actual stream needs older pages. Local IDs never occur there.
+      if (item.id === turn) throughTurn = send.started ? id : ''
     }
+    const complete = () => !throughTurn || completedStream(persistedHistory, activeTurn.value)
+    const gap = activeTurn.value?.turnId && hasOlder.value && !loadedMessages.some(row => row.id === throughTurn)
+    if (!complete() && !gap) return
     const controller = new AbortController()
     disconnectedCheck = controller
     try {
       // A later socket, send or history read can supersede this check.
       const idle = await readIdleSession(sessionId.value, controller)
-      if (!idle || controller.signal.aborted || !complete()) return
+      if (!idle || controller.signal.aborted || !current()) return
       if (workflowVisit && receipts.size && (!idle.workflowPendingIds || idle.workflowPendingIds.some(id => receipts.has(id)))) return
-      if (snapshot.length) {
+      if (snapshot.length || !complete()) {
         // A previously queued turn could have run between the first history
         // read and the idle snapshot. Read again before retiring its receipt.
-        const history = refetchMessages()
+        const history = refetchMessages(controller, throughTurn)
         const read = refetchSeq
-        await history
-        if (controller.signal.aborted || read !== refetchSeq || historySyncFailures.value || !complete()) return
+        if (!await history || controller.signal.aborted || read !== refetchSeq || !current() || !complete()) return
         for (const send of [...openSends]) {
-          if (!send.started && snapshot.some(item => item.id === sendKey(send))) forgetSend(send)
+          if (send.started) continue
+          const id = send.accepted?.userMsgId
+          if ((id && receipts.has(id)) || snapshot.some(item => item.id === sendKey(send))) forgetSend(send)
         }
         queued.value = []
         orderOverlay.value = null
@@ -547,19 +560,19 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     turns.value = result.turns
   }
 
-  function refetchMessages() {
+  function refetchMessages(controller = new AbortController(), throughTurn = '') {
     // Polling and reconnects must not keep superseding a slow first page.
     if (latestPageRequest && historyState.value !== 'ready') return latestPageRequest.promise
     latestPageRequest?.controller.abort()
-    const controller = new AbortController()
-    const promise = readLatestPage(controller).finally(() => {
+    const promise = readLatestPage(controller, throughTurn).finally(() => {
       if (latestPageRequest?.controller === controller) latestPageRequest = undefined
     })
     latestPageRequest = { promise, controller }
     return promise
   }
 
-  async function readLatestPage(controller: AbortController) {
+  // Only a successfully applied page can verify a preceding queue snapshot.
+  async function readLatestPage(controller: AbortController, throughTurn: string): Promise<boolean> {
     const id = sessionId.value
     const epoch = chatEpoch
     const checkMissing = missingQueuedIds
@@ -567,11 +580,28 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const current = () => !disposed && epoch === chatEpoch && seq === refetchSeq && id === sessionId.value
     if (historyState.value !== 'ready') historyState.value = 'loading'
     try {
-      const page = await readWithTimeout(controller, signal => transport.listSoloMessagePage(id, HISTORY_PAGE, undefined, signal))
+      const page = await readWithTimeout(controller, async signal => {
+        let page = await transport.listSoloMessagePage(id, HISTORY_PAGE, undefined, signal)
+        // Only an idle, disconnected stream needs earlier pages. Its reply
+        // can fall outside the latest page while the rest of the FIFO drains.
+        if (!throughTurn || !page.hasMore) return page
+        const pages = [page.messages]
+        const cursors = new Set<string>()
+        while (page.hasMore && !page.messages.some(row => row.id === throughTurn)) {
+          const cursor = page.messages[0]?.id
+          if (!cursor || signal.aborted || !current()) break
+          cursors.add(cursor)
+          page = await transport.listSoloMessagePage(id, HISTORY_PAGE, cursor, signal)
+          if (cursors.has(page.messages[0]?.id ?? '')) break
+          pages.push(page.messages)
+        }
+        return { messages: pages.reverse().flat(), hasMore: page.hasMore }
+      })
       if (current()) {
         historySyncFailures.value = 0
         const replaced = mergeLatestPage(page)
         applyMessages(loadedMessages, replaced, checkMissing)
+        return true
       }
     } catch {
       if (current()) {
@@ -580,6 +610,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         schedulePoll()
       }
     }
+    return false
   }
 
   /** A turn that woke the sandbox ended: re-read the live paused flag. */
@@ -633,7 +664,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (activeId.value && activeId.value !== id) {
       // A delayed handshake can reveal another turn already in progress.
       if (openSends.some(row => !row.started && sendKey(row) === activeId.value)) removePlaceholder(activeId.value)
-      else endActive()
+      else {
+        // A reconnect may already be running the next turn. The previous
+        // stream can now give way to its complete, persisted answer.
+        const completed = fromSnapshot && completedStream(persistedHistory, activeTurn.value)
+        endActive()
+        if (completed) renderHistory()
+      }
     }
     const existing = turns.value.find((x) => x.id === `live:${id}`)
     if (existing) {
@@ -1024,6 +1061,9 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
     sock.onopen = async () => {
       if (ws !== sock) return
+      // Release held frames without counting the interrupted verification
+      // as a history failure. The subscription will read a fresh page.
+      if (disconnectedCheck && latestPageRequest?.controller === disconnectedCheck) refetchSeq++
       disconnectedCheck?.abort()
       disconnectedCheck = undefined
       subscribedThrough = receiptSequence
@@ -1512,7 +1552,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     loading,
     historyState,
     historySyncFailed: computed(() => historySyncFailures.value > HISTORY_SYNC_RETRIES),
-    retryHistory: () => latestPageRequest?.promise ?? refetchMessages(),
+    retryHistory: async () => { await (latestPageRequest?.promise ?? refetchMessages()) },
     loadError,
     actionError,
     status,

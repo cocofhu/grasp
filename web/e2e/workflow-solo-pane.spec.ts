@@ -121,7 +121,7 @@ test('handoff folds the correct visit, hides generated bubbles and keeps rollbac
           { nodeId: 'implement', visitId: retry.visitId, iteration: 2, status: 'running' }],
         review: [{ nodeId: 'review', visitId: review.visitId, iteration: 1, status: 'failed' }],
       },
-      workflowSession: { ...run.workflowSession, transcript: { ...current, turns } },
+      workflowSession: { ...run.workflowSession, transcript: { ...current, agentReady: true, turns } },
     } })
   })
   await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
