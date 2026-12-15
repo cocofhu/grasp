@@ -2255,6 +2255,40 @@ describe('useSoloChat', () => {
       app.unmount()
     })
 
+    it.each(['history', 'snapshot'])('replays the next turn despite a stalled post-idle read (%s first)', async firstResponse => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await streamingWithQueue()
+      try {
+        mocks.listSoloMessages.mockResolvedValueOnce(completed).mockImplementationOnce(() => new Promise(() => {}))
+        ws.onclose?.()
+        await flushPromises()
+        const pending = mocks.listSoloMessagePage.mock.calls.at(-1)![3] as AbortSignal
+        expect(pending.aborted).toBe(false)
+        await vi.advanceTimersByTimeAsync(1500)
+        const again = FakeSocket.all.at(-1)!
+        mocks.getSoloSession.mockResolvedValue(session({ busy: true }))
+        let release!: (page: typeof completed) => void
+        if (firstResponse === 'snapshot') mocks.listSoloMessages.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+        again.open()
+        if (firstResponse === 'history') await flushPromises()
+        again.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: { id: 'q3', text: 'third' }, items: [] })
+        again.emit(acp('third answer'))
+        await flushPromises()
+        if (firstResponse === 'snapshot') {
+          expect(chat.turns.value.at(-1)?.text).toBe('third answer')
+          release(completed)
+          await flushPromises()
+        }
+        expect(chat.turns.value.map(row => row.text)).toEqual(['first', 'first complete', 'third', 'third answer'])
+        expect(chat.queued.value).toEqual([])
+        expect(pending.aborted).toBe(true)
+        expect(mocks.listSoloMessages).toHaveBeenCalledTimes(3)
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
     it.each(['send', 'reconnect'])('ignores a delayed post-idle history read after a new %s', async change => {
       vi.useFakeTimers()
       const { chat, app, ws } = await streamingWithQueue()

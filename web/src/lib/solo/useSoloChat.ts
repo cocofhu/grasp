@@ -491,7 +491,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         // A queued turn may have run between the first history read and the
         // idle snapshot. Let fresh history claim completed sends before
         // retiring the rest as withdrawn. A newer queue invalidates both reads.
-        if (!await refetchMessages() || !complete()) return
+        if (!await refetchMessages(controller) || !complete()) return
         dropQueuedSends()
         queued.value = []
         orderOverlay.value = null
@@ -517,11 +517,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     turns.value = result.turns
   }
 
-  function refetchMessages() {
+  function refetchMessages(controller = new AbortController()) {
     // Polling and reconnects must not keep superseding a slow first page.
     if (latestPageRequest && historyState.value !== 'ready') return latestPageRequest.promise
     latestPageRequest?.controller.abort()
-    const controller = new AbortController()
     const promise = readLatestPage(controller).finally(() => {
       if (latestPageRequest?.controller === controller) latestPageRequest = undefined
     })
@@ -606,7 +605,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (activeId.value && activeId.value !== id) {
       // A delayed handshake can reveal another turn already in progress.
       if (openSends.some(row => !row.started && sendKey(row) === activeId.value)) removePlaceholder(activeId.value)
-      else endActive()
+      else {
+        // A reconnect may already be running the next turn. The previous
+        // stream can now give way to its complete, persisted answer.
+        const completed = fromSnapshot && completedStream(persistedHistory, activeTurn.value)
+        endActive()
+        if (completed) renderHistory()
+      }
     }
     const existing = turns.value.find((x) => x.id === `live:${id}`)
     if (existing) {
@@ -989,6 +994,9 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
     sock.onopen = async () => {
       if (ws !== sock) return
+      // Release held frames without counting the interrupted verification
+      // as a history failure. The subscription will read a fresh page.
+      if (disconnectedCheck && latestPageRequest?.controller === disconnectedCheck) refetchSeq++
       disconnectedCheck?.abort()
       disconnectedCheck = undefined
       subscribedThrough = receiptSequence
