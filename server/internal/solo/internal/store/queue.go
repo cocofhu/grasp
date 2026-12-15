@@ -3,10 +3,11 @@ package store
 import (
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func (s *Records) SessionsUsingSandbox(sandboxID uint) []string {

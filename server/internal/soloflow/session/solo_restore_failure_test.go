@@ -6,10 +6,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo/api"
-	"gorm.io/gorm"
 )
 
 func TestSoloRestoreKeepsUnreadableWork(t *testing.T) {
@@ -35,6 +36,48 @@ func checkSoloRestoreFailure(t *testing.T, failure string) {
 	if err := db.Create(&models.SoloMessage{ID: id, SessionID: row.ID, Role: models.SoloMessageRoleUser, Content: "first"}).Error; err != nil {
 		t.Fatal(err)
 	}
+	recoverStorage := injectSoloRestoreFailure(t, db, failure)
+	svc := NewSoloService(db, old.sbx, old.agents, old.projects)
+	svc.SetChatterForTest(newRestoreChat(false))
+	if failure == "clear" {
+		if err := svc.Cancel(row.ID, row.UserID); err == nil {
+			t.Fatal("failed deferred cancellation reported success")
+		}
+	} else {
+		svc.RestoreQueuedTurns()
+	}
+	if failure == "scan" {
+		if _, err := svc.SendWithReferences(row.ID, row.UserID, "later", nil, nil); err == nil {
+			t.Fatal("accepted input before the first successful startup scan")
+		}
+		states, err := svc.TurnStates(t.Context(), row.ID, row.UserID, []string{id})
+		if err != nil || states[id] != api.TurnUnknown {
+			t.Fatalf("lost recovery state: %v %v", states, err)
+		}
+	}
+	recoverStorage()
+	if n, _ := pendingTurnCount(t, svc, row.ID); n != 1 || !svc.runtime.Deferred(row.ID) || svc.lookup(row.ID) != nil {
+		t.Fatalf("storage failure lost pending work or started a worker, pending=%d", n)
+	}
+	if failure == "clear" {
+		if err := svc.Cancel(row.ID, row.UserID); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		svc.RestoreQueuedTurns()
+		svc.RestoreQueuedTurns()
+		states, err := svc.TurnStates(t.Context(), row.ID, row.UserID, []string{id})
+		if err != nil || states[id] != api.TurnStopped {
+			t.Fatalf("interrupted turn did not settle: %v %v", states, err)
+		}
+	}
+	if n, _ := pendingTurnCount(t, svc, row.ID); n != 0 || svc.runtime.Deferred(row.ID) || svc.lookup(row.ID) != nil {
+		t.Fatalf("restart replayed an accepted input or kept the old FIFO, pending=%d", n)
+	}
+}
+
+func injectSoloRestoreFailure(t *testing.T, db *gorm.DB, failure string) func() {
+	t.Helper()
 	var broken atomic.Bool
 	broken.Store(true)
 	fault := errors.New("temporary storage failure")
@@ -74,41 +117,5 @@ func checkSoloRestoreFailure(t *testing.T, failure string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewSoloService(db, old.sbx, old.agents, old.projects)
-	svc.SetChatterForTest(newRestoreChat(false))
-	if failure == "clear" {
-		if err := svc.Cancel(row.ID, row.UserID); err == nil {
-			t.Fatal("failed deferred cancellation reported success")
-		}
-	} else {
-		svc.RestoreQueuedTurns()
-	}
-	if failure == "scan" {
-		if _, err := svc.SendWithReferences(row.ID, row.UserID, "later", nil, nil); err == nil {
-			t.Fatal("accepted input before the first successful startup scan")
-		}
-		states, err := svc.TurnStates(t.Context(), row.ID, row.UserID, []string{id})
-		if err != nil || states[id] != api.TurnUnknown {
-			t.Fatalf("lost recovery state: %v %v", states, err)
-		}
-	}
-	broken.Store(false)
-	if n, _ := pendingTurnCount(t, svc, row.ID); n != 1 || !svc.runtime.Deferred(row.ID) || svc.lookup(row.ID) != nil {
-		t.Fatalf("storage failure lost pending work or started a worker, pending=%d", n)
-	}
-	if failure == "clear" {
-		if err := svc.Cancel(row.ID, row.UserID); err != nil {
-			t.Fatal(err)
-		}
-	} else {
-		svc.RestoreQueuedTurns()
-		svc.RestoreQueuedTurns()
-		states, err := svc.TurnStates(t.Context(), row.ID, row.UserID, []string{id})
-		if err != nil || states[id] != api.TurnStopped {
-			t.Fatalf("interrupted turn did not settle: %v %v", states, err)
-		}
-	}
-	if n, _ := pendingTurnCount(t, svc, row.ID); n != 0 || svc.runtime.Deferred(row.ID) || svc.lookup(row.ID) != nil {
-		t.Fatalf("restart replayed an accepted input or kept the old FIFO, pending=%d", n)
-	}
+	return func() { broken.Store(false) }
 }
