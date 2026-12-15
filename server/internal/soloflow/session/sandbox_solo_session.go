@@ -191,7 +191,7 @@ func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, pro
 					return true
 				}
 			}
-			return s.runtime.Deferred(row.ID)
+			return s.runtime.RecoveryPending(row.ID, row.RunID != nil)
 		})
 	}
 	// In-flight stops are reconciled by the common recovery worker after the

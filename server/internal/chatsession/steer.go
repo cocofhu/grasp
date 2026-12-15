@@ -170,8 +170,11 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 			s.mu.Unlock()
 			return SteerOutcomeUnset, &frame, err
 		}
+	} else {
+		// The Agent already consumed the item. Keep it out of the worker
+		// even if checkpointing this irreversible delivery needs a retry.
+		s.queue = remaining
 	}
-	s.queue = remaining
 	if result == SteerDeclined && s.hasActive {
 		if s.steerMarks == nil {
 			s.steerMarks = map[string]SteerMark{}
@@ -188,7 +191,9 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 	state := s.persistStateLocked()
 	s.mu.Unlock()
 
-	s.persist(state)
+	if result == SteerJoined {
+		s.finishPersist(state)
+	}
 	if interrupt {
 		if cancelFn != nil {
 			cancelFn()

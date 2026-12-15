@@ -1,10 +1,13 @@
 package store
 
 import (
+	"errors"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
 )
 
 func (s *Records) SessionsUsingSandbox(sandboxID uint) []string {
@@ -19,25 +22,30 @@ func (s *Records) SessionsUsingSandbox(sandboxID uint) []string {
 
 // SettleInterruptedTurn closes a turn the restart cut off. It reports false
 // when the turn never reached the transcript, so it can simply run again.
-func (s *Records) SettleInterruptedTurn(sessionID, turnID string) bool {
+func (s *Records) SettleInterruptedTurn(sessionID, turnID string) (bool, error) {
 	var user models.SoloMessage
-	if err := s.connection().First(&user, "id = ? AND session_id = ?", turnID, sessionID).Error; err != nil {
-		return false
+	db := s.connection()
+	if err := db.First(&user, "id = ? AND session_id = ?", turnID, sessionID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		return false, err
 	}
-	if user.Role == models.SoloMessageRoleSystem {
-		return true
+	if user.Role == models.SoloMessageRoleSystem || user.Status != models.SoloMessageStatusUnset {
+		return true, nil
 	}
 	var replies int64
-	s.connection().Model(&models.SoloMessage{}).
-		Where("session_id = ? AND role = ? AND created_at >= ?", sessionID, "assistant", user.CreatedAt).Count(&replies)
-	if replies > 0 || user.Status != models.SoloMessageStatusUnset {
-		return true
+	err := db.Model(&models.SoloMessage{}).
+		Where("session_id = ? AND role = ? AND (turn_id = ? OR ((turn_id = '' OR turn_id IS NULL) AND created_at >= ?))", sessionID, models.SoloMessageRoleAssistant, turnID, user.CreatedAt).Count(&replies).Error
+	if err != nil || replies > 0 {
+		return true, err
 	}
 	reply := models.SoloMessage{ID: uuid.NewString(), SessionID: sessionID, TurnID: turnID, ContextID: user.ContextID, Role: models.SoloMessageRoleAssistant,
 		Status: models.SoloMessageStatusStopped, Error: prompts.Text(s.SessionLanguage(sessionID), prompts.StatusRestartStopped, nil)}
-	if err := s.connection().Create(&reply).Error; err != nil {
-		log.Warn().Err(err).Str("session", sessionID).Msg("solo: record interrupted turn failed")
-	}
-	s.connection().Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", models.SoloMessageStatusStopped)
-	return true
+	return true, db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&reply).Error; err != nil {
+			return err
+		}
+		return tx.Model(&models.SoloMessage{}).Where("id = ? AND session_id = ?", turnID, sessionID).Update("status", models.SoloMessageStatusStopped).Error
+	})
 }

@@ -12,9 +12,11 @@ import (
 	"maps"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -126,10 +128,9 @@ type Config[T any] struct {
 	// e.g. a machine-readable code. Its keys override message/interrupted.
 	ErrorExtra func(err error) map[string]any
 	// Persist (optional) receives the unfinished turns, the active one first,
-	// whenever they change. Calls are serialized and never regress to an older
-	// state. Enqueue returns only after its call, so an accepted turn survives
-	// a restart.
-	Persist func(active T, hasActive bool, pending []T)
+	// whenever they change. A failed edit leaves the previous FIFO in place.
+	// Calls are serialized and may hold the state lock. Do not re-enter Session.
+	Persist func(active T, hasActive bool, pending []T) error
 }
 
 // Session is one chat's FIFO and pump. Use New.
@@ -231,6 +232,7 @@ var (
 	ErrRemoveActive      = errors.New("cannot remove active item")
 	ErrItemCountMismatch = errors.New("item count mismatch")
 	ErrDuplicateItemID   = errors.New("duplicate item id")
+	ErrPendingSave       = apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not persist the message queue", nil)
 )
 
 var (
@@ -258,17 +260,18 @@ func (s *Session[T]) Enqueue(item T, admit Admit[T]) (int, error) {
 			return 0, err
 		}
 	}
-	s.queue = append(s.queue, item)
+	if err := s.replacePendingLocked(append(s.queue, item)); err != nil {
+		s.mu.Unlock()
+		return 0, err
+	}
 	waiting := len(s.queue)
 	startPump := !s.pumping
 	if startPump {
 		s.pumping = true
 	}
 	frame := s.queueFrameLocked(true)
-	state := s.persistStateLocked()
 	s.mu.Unlock()
 
-	s.persist(state)
 	s.publish(frame)
 	if startPump {
 		go s.pump()
@@ -289,10 +292,8 @@ func (s *Session[T]) Restore(items []T) {
 		s.pumping = true
 	}
 	frame := s.queueFrameLocked(true)
-	state := s.persistStateLocked()
 	s.mu.Unlock()
 
-	s.persist(state)
 	s.publish(frame)
 	if startPump {
 		go s.pump()
@@ -319,16 +320,13 @@ func (s *Session[T]) Remove(id string) error {
 		s.mu.Unlock()
 		return ErrNotFound
 	}
-	if err := s.dropLocked(s.queue[idx:idx+1], DropWithdrawal); err != nil {
+	if err := s.dropLocked(s.queue[idx:idx+1], slices.Delete(slices.Clone(s.queue), idx, idx+1), DropWithdrawal); err != nil {
 		s.mu.Unlock()
 		return err
 	}
-	s.queue = append(s.queue[:idx], s.queue[idx+1:]...)
 	delete(s.steerMarks, id)
 	frame := s.queueFrameLocked(s.hasActive)
-	state := s.persistStateLocked()
 	s.mu.Unlock()
-	s.persist(state)
 	s.publish(frame)
 	return nil
 }
@@ -371,11 +369,8 @@ func (s *Session[T]) Reorder(ids []string) error {
 		s.mu.Unlock()
 		return err
 	}
-	s.queue = reordered
 	frame := s.queueFrameLocked(s.hasActive)
-	state := s.persistStateLocked()
 	s.mu.Unlock()
-	s.persist(state)
 	s.publish(frame)
 	return nil
 }
@@ -396,11 +391,16 @@ func (s *Session[T]) CancelChecked(clearQueue bool) error {
 // cancel share the pump's transition gate, so a stale request cannot affect a
 // later turn or clear its queue. Empty IDs never authorize cancellation.
 func (s *Session[T]) CancelActive(turnID string, clearQueue bool) bool {
-	if turnID == "" {
-		return false
-	}
-	cancelled, _ := s.cancel(clearQueue, turnID)
+	cancelled, _ := s.CancelActiveChecked(turnID, clearQueue)
 	return cancelled
+}
+
+// CancelActiveChecked distinguishes a stale target from a failed queue write.
+func (s *Session[T]) CancelActiveChecked(turnID string, clearQueue bool) (bool, error) {
+	if turnID == "" {
+		return false, nil
+	}
+	return s.cancel(clearQueue, turnID)
 }
 
 func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
@@ -417,25 +417,20 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
 		return false, nil
 	}
 	var dropped []T
-	if clearQueue {
+	if clearQueue && len(s.queue) > 0 {
 		dropped = s.queue
-		if err := s.dropLocked(dropped, DropCleanup); err != nil {
+		if err := s.dropLocked(dropped, nil, DropCleanup); err != nil {
 			s.mu.Unlock()
 			s.transitionMu.Unlock()
 			return false, err
 		}
-		s.queue = nil
 		clear(s.steerMarks)
 	}
 	s.cancelRequested = true
 	frame := s.queueFrameLocked(s.hasActive)
-	state := s.persistStateLocked()
 	cancelFn := s.cancelFn
 	s.mu.Unlock()
 
-	if len(dropped) > 0 {
-		s.persist(state)
-	}
 	// Settle removed items before cancellation releases the active turn's
 	// finalization (e.g. chat failure persistence against the same thread).
 	// Keep the transition gate, but never the state mutex, across callbacks.
@@ -455,18 +450,22 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
 	return true, nil
 }
 
-func (s *Session[T]) dropLocked(items []T, reason DropReason) error {
+func (s *Session[T]) dropLocked(items, remaining []T, reason DropReason) error {
 	if s.cfg.Drop != nil && len(items) != 0 {
-		return s.cfg.Drop(items, reason)
+		if err := s.cfg.Drop(items, reason); err != nil {
+			return err
+		}
 	}
-	return nil
+	return s.replacePendingLocked(remaining)
 }
 
 func (s *Session[T]) orderLocked(items []T) error {
 	if s.cfg.Order != nil {
-		return s.cfg.Order(items)
+		if err := s.cfg.Order(items); err != nil {
+			return err
+		}
 	}
-	return nil
+	return s.replacePendingLocked(items)
 }
 
 // Snapshot returns the current queue view.
@@ -620,6 +619,7 @@ func (s *Session[T]) publish(frame sessionFrame) {
 
 func (s *Session[T]) pump() {
 	defer s.pumpExit()
+	var delay time.Duration
 	for {
 		s.transitionMu.Lock()
 		s.mu.Lock()
@@ -629,6 +629,16 @@ func (s *Session[T]) pump() {
 			return
 		}
 		item := s.queue[0]
+		// Avoid calling the Agent while this turn is still a waiter on disk.
+		// Let cancellation, removal and reordering run between attempts.
+		if err := s.persist(persistState[T]{revision: s.revision + 1, active: item, hasActive: true, pending: s.queue[1:]}); err != nil {
+			s.mu.Unlock()
+			s.transitionMu.Unlock()
+			delay = min(time.Second, max(25*time.Millisecond, delay*2))
+			time.Sleep(delay)
+			continue
+		}
+		delay = 0
 		s.queue = s.queue[1:]
 		s.active, s.hasActive = item, true
 		s.cancelRequested = false
@@ -640,69 +650,67 @@ func (s *Session[T]) pump() {
 		begin := s.snapshotLocked().QueueState()
 		begin["item"] = s.cfg.View(item).Frame()
 		beginFrame := s.frameLocked(EventTurnBegin, begin)
-		beginState := s.persistStateLocked()
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
 
-		s.persist(beginState)
-		var interrupted bool
-		var err error
-		if s.cfg.BeforeTurn != nil {
-			err = guardTurn(func() { s.cfg.BeforeTurn(item, ctx.Done()) })
-		}
-		s.publish(queueFrame)
-		if s.cfg.TurnBeginExtra != nil {
-			for k, v := range s.cfg.TurnBeginExtra(item) {
-				begin[k] = v
-			}
-		}
-		s.publish(beginFrame)
-
-		if err == nil {
-			var execErr error
-			if err = guardTurn(func() { interrupted, execErr = s.cfg.Execute(ctx, item) }); err == nil {
-				err = execErr
-			}
-		}
-
-		cancel()
-		if s.cfg.AfterTurn != nil {
-			if afterErr := guardTurn(func() { s.cfg.AfterTurn(item) }); err == nil {
-				err = afterErr
-			}
-		}
-		s.transitionMu.Lock()
-		s.mu.Lock()
-		var zero T
-		s.active, s.hasActive = zero, false
-		s.cancelFn, s.turnCtx = nil, nil
-		s.liveEvents = nil
-		clear(s.steerMarks)
-		wasCancel := s.cancelRequested || interrupted
-		s.cancelRequested = false
-		terminal := s.snapshotLocked().QueueState()
-		terminal["item"] = s.cfg.View(item).Frame()
-		terminal["interrupted"] = wasCancel
-		terminalEvent := EventTurnDone
-		if err != nil && !wasCancel {
-			terminalEvent = EventError
-			terminal["message"] = prompts.Message(s.cfg.Language, err)
-		}
-		terminalFrame := s.frameLocked(terminalEvent, terminal)
-		terminalState := s.persistStateLocked()
-		s.mu.Unlock()
-		s.transitionMu.Unlock()
-
-		s.persist(terminalState)
-		if err != nil && !wasCancel {
-			if s.cfg.ErrorExtra != nil {
-				for k, v := range s.cfg.ErrorExtra(err) {
-					terminal[k] = v
-				}
-			}
-		}
-		s.publish(terminalFrame)
+		s.runTurn(ctx, cancel, item, queueFrame, beginFrame)
 	}
+}
+
+func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, item T, queueFrame, beginFrame sessionFrame) {
+	var interrupted bool
+	var err error
+	if s.cfg.BeforeTurn != nil {
+		err = guardTurn(func() { s.cfg.BeforeTurn(item, ctx.Done()) })
+	}
+	s.publish(queueFrame)
+	if s.cfg.TurnBeginExtra != nil {
+		maps.Copy(beginFrame.payload, s.cfg.TurnBeginExtra(item))
+	}
+	s.publish(beginFrame)
+
+	if err == nil {
+		var execErr error
+		if err = guardTurn(func() { interrupted, execErr = s.cfg.Execute(ctx, item) }); err == nil {
+			err = execErr
+		}
+	}
+
+	cancel()
+	if s.cfg.AfterTurn != nil {
+		if afterErr := guardTurn(func() { s.cfg.AfterTurn(item) }); err == nil {
+			err = afterErr
+		}
+	}
+	s.transitionMu.Lock()
+	s.mu.Lock()
+	var zero T
+	s.active, s.hasActive = zero, false
+	s.cancelFn, s.turnCtx = nil, nil
+	s.liveEvents = nil
+	clear(s.steerMarks)
+	wasCancel := s.cancelRequested || interrupted
+	s.cancelRequested = false
+	terminal := s.snapshotLocked().QueueState()
+	terminal["item"] = s.cfg.View(item).Frame()
+	terminal["interrupted"] = wasCancel
+	terminalEvent := EventTurnDone
+	if err != nil && !wasCancel {
+		terminalEvent = EventError
+		terminal["message"] = prompts.Message(s.cfg.Language, err)
+	}
+	terminalFrame := s.frameLocked(terminalEvent, terminal)
+	terminalState := s.persistStateLocked()
+	s.mu.Unlock()
+	s.transitionMu.Unlock()
+
+	s.finishPersist(terminalState)
+	if err != nil && !wasCancel {
+		if s.cfg.ErrorExtra != nil {
+			maps.Copy(terminal, s.cfg.ErrorExtra(err))
+		}
+	}
+	s.publish(terminalFrame)
 }
 
 // guardTurn turns a panic in surface code into a turn error: the pump runs on
@@ -726,19 +734,49 @@ func (s *Session[T]) persistStateLocked() persistState[T] {
 		pending: append([]T(nil), s.queue...)}
 }
 
+// replacePendingLocked commits an edit before exposing it to the worker or
+// readers. The caller reserves the matching queue frame before releasing mu.
+func (s *Session[T]) replacePendingLocked(next []T) error {
+	if err := s.persist(persistState[T]{revision: s.revision + 1, active: s.active, hasActive: s.hasActive, pending: next}); err != nil {
+		return err
+	}
+	s.queue = next
+	return nil
+}
+
 // persist hands st to Config.Persist unless a newer state was already stored.
-func (s *Session[T]) persist(st persistState[T]) {
+func (s *Session[T]) persist(st persistState[T]) error {
 	if s.cfg.Persist == nil {
-		return
+		return nil
 	}
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
 	if st.revision <= s.persistedRev {
-		return
+		return nil
+	}
+	var saveErr error
+	if err := guardTurn(func() { saveErr = s.cfg.Persist(st.active, st.hasActive, st.pending) }); err != nil {
+		return ErrPendingSave
+	}
+	if saveErr != nil {
+		log.Warn().Err(saveErr).Msg("chat pending turns save failed")
+		return ErrPendingSave
 	}
 	s.persistedRev = st.revision
-	if err := guardTurn(func() { s.cfg.Persist(st.active, st.hasActive, st.pending) }); err != nil {
-		log.Error().Err(err).Msg("chat session persist panicked")
+	return nil
+}
+
+// An already executed turn cannot be rolled back. Retry its final snapshot
+// briefly unless a newer edit supersedes it. On restart the durable started
+// marker allows recovery to reconcile the saved answer.
+func (s *Session[T]) finishPersist(st persistState[T]) {
+	for attempt := range 3 {
+		if attempt != 0 {
+			time.Sleep(time.Duration(attempt) * 25 * time.Millisecond)
+		}
+		if s.persist(st) == nil {
+			return
+		}
 	}
 }
 

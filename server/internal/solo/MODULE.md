@@ -16,6 +16,8 @@ results. HTTP projects those values into the existing workspace and drawer
 responses. The stored language is preserved and defaults as before for an old
 record. Pagination keeps a turn together and breaks a same-time tie by ID.
 
+SavedTurnStates reads message identities and status for a bounded set of user message IDs in one session. This lookup is independent of the transcript page and does not load message bodies.
+
 Solo flow owns the FIFO, its single worker and publication. It provides
 artifact delivery facts to the transcript write and calls the existing workspace
 changes cleanup on the same transaction between message and session deletion.

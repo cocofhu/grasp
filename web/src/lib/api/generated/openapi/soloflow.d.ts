@@ -530,7 +530,7 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
-            /** @description The session's workspace and queue are still recovering. */
+            /** @description The session is recovering or the queue could not be saved. */
             503: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
@@ -567,6 +567,16 @@ export interface operations {
             401: components["responses"]["SoloQueueEmbedUnauthorized"];
             /** @description The Solo session is missing or belongs to another user. */
             404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The queue change could not be saved. */
+            503: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
                     [name: string]: unknown;
@@ -634,6 +644,16 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
+            /** @description The queue change could not be saved. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
         };
     };
     removeSoloEmbedQueuedTurn: {
@@ -681,6 +701,16 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
+            /** @description The queue change could not be saved. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
         };
     };
     steerSoloEmbedQueuedTurn: {
@@ -720,6 +750,16 @@ export interface operations {
             };
             /** @description The queue transition could not be applied. */
             409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
+                };
+            };
+            /** @description The queue change could not be saved. */
+            503: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
                     [name: string]: unknown;
