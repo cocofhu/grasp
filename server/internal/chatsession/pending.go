@@ -5,7 +5,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -107,31 +106,32 @@ func (p *PendingStore) Load(surface string) (map[string][]PendingTurn, []string,
 	return out, keys, nil
 }
 
-// Persister adapts a store to Config.Persist for one session. Items are
-// stored as their JSON encoding; a failed write is logged and the session
-// keeps running from memory.
-func Persister[T any](p *PendingStore, surface, key string, id func(T) string) func(active T, hasActive bool, pending []T) {
+// Persister builds complete FIFO snapshots. A failed encoding must never
+// replace the durable queue with a partial list.
+func Persister[T any](p *PendingStore, surface, key string, id func(T) string) func(T, bool, []T) error {
 	if !p.enabled() {
 		return nil
 	}
-	return func(active T, hasActive bool, pending []T) {
+	return func(active T, hasActive bool, pending []T) error {
 		turns := make([]PendingTurn, 0, len(pending)+1)
-		add := func(item T, started bool) {
+		add := func(item T, started bool) error {
 			payload, err := json.Marshal(item)
 			if err != nil {
-				log.Warn().Err(err).Str("surface", surface).Str("session", key).Msg("chat pending turn encode failed")
-				return
+				return err
 			}
 			turns = append(turns, PendingTurn{ID: id(item), Started: started, Payload: payload})
+			return nil
 		}
 		if hasActive {
-			add(active, true)
+			if err := add(active, true); err != nil {
+				return err
+			}
 		}
 		for _, item := range pending {
-			add(item, false)
+			if err := add(item, false); err != nil {
+				return err
+			}
 		}
-		if err := p.Save(surface, key, turns); err != nil {
-			log.Warn().Err(err).Str("surface", surface).Str("session", key).Msg("chat pending turns save failed")
-		}
+		return p.Save(surface, key, turns)
 	}
 }

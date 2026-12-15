@@ -27,7 +27,9 @@ func (q QueueActions) Cancel(id, user string) error {
 		return err
 	}
 	if queue := q.Lookup(id); queue != nil {
-		queue.Cancel(true)
+		if err := queue.CancelChecked(true); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -37,8 +39,10 @@ func (q QueueActions) CancelPreview(id, user, turnID string) error {
 	if err := q.RequireOwner(id, user); err != nil {
 		return err
 	}
-	if queue := q.Lookup(id); queue != nil && queue.CancelActive(turnID, true) {
-		return nil
+	if queue := q.Lookup(id); queue != nil {
+		if cancelled, err := queue.CancelActiveChecked(turnID, true); cancelled || err != nil {
+			return err
+		}
 	}
 	return apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil)
 }

@@ -181,7 +181,7 @@ func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind m
 	if kind == models.ConversationKindClarify {
 		full = errClarifyQueueFull
 	}
-	var persist func(*reviewQueueItem, bool, []*reviewQueueItem)
+	var persist func(*reviewQueueItem, bool, []*reviewQueueItem) error
 	if lane == "" {
 		persist = chatsession.Persister(e.pendingTurns, pendingSurface(kind), e.reviewSessionKey(runID, producerID),
 			func(it *reviewQueueItem) string { return it.ID })
