@@ -248,7 +248,7 @@ test.describe('mobile browser contract', () => {
     })
   }
 
-  for (const outcome of ['empty', 'completed', 'withdrawn', 'withdrawn after HTTP receipt']) {
+  for (const outcome of ['empty', 'completed', 'withdrawn', 'withdrawn after HTTP receipt', 'completed after turn_done', 'withdrawn after turn_done']) {
     test(`Solo sync finishes a partial stream from history while the next socket is held (queue: ${outcome})`, async ({ page }) => {
       await installSoloComposer(page)
       const question = { id: 'q1', role: 'user', content: 'ask' }
@@ -257,7 +257,8 @@ test.describe('mobile browser contract', () => {
       const answer = { id: 'reply:q2', role: 'assistant', turnId: 'q2', content: 'second answer', status: 'ok' }
       const sendHere = outcome === 'withdrawn after HTTP receipt'
       const items = outcome === 'empty' || sendHere ? [] : [{ id: next.id, text: next.content }]
-      const history = outcome === 'completed' ? [question, reply, next, answer] : [question, reply]
+      const completed = outcome.startsWith('completed')
+      const history = completed ? [question, reply, next, answer] : [question, reply]
       const session = { id: 'partial', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: items.length }
       let idleChecks = 0
       await routeApi(page, '**/api/solo/sessions**', async route => {
@@ -279,6 +280,9 @@ test.describe('mobile browser contract', () => {
           sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'first part' },
         } } } }))
         disconnect = async () => {
+          if (outcome.endsWith('after turn_done')) {
+            ws.send(JSON.stringify({ type: 'session', event: 'turn_done', busy: true, items, waiting: 1 }))
+          }
           session.busy = false
           session.waiting = 0
           await ws.close()
@@ -305,8 +309,8 @@ test.describe('mobile browser contract', () => {
       await expect(transcript.getByText(reply.content)).toBeVisible()
       await expect(queue).toHaveCount(0)
       await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
-      await expect(transcript.getByText(next.content, { exact: true })).toHaveCount(outcome === 'completed' ? 1 : 0)
-      await expect(transcript.getByText(answer.content)).toHaveCount(outcome === 'completed' ? 1 : 0)
+      await expect(transcript.getByText(next.content, { exact: true })).toHaveCount(completed ? 1 : 0)
+      await expect(transcript.getByText(answer.content)).toHaveCount(completed ? 1 : 0)
       await expect(page.getByRole('status').filter({ hasText: '正在重连' })).toBeVisible()
       expect(idleChecks).toBe(1)
     })

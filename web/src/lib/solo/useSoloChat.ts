@@ -482,9 +482,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const snapshot = queued.value
     // A new send replaces the snapshot. An unacknowledged local send
     // cannot be ruled out by an idle session or by the message history.
-    const complete = () => link.value === 'reconnecting' && activeId.value === turn && queued.value === snapshot &&
-      completedStream(persistedHistory, activeTurn.value)
-    if (disconnectedCheck || !turn || !complete()) return
+    const current = () => link.value === 'reconnecting' && activeId.value === turn && queued.value === snapshot
+    // Between turn_done and the next turn_begin only the queue needs proof.
+    if (disconnectedCheck || (!turn && !snapshot.length)) return
+    const complete = () => !turn || completedStream(persistedHistory, activeTurn.value)
+    const gap = activeTurn.value?.turnId && hasOlder.value && !loadedMessages.some(row => row.id === turn)
+    if (!complete() && !gap) return
     // HTTP can acknowledge a send just before the socket loses its first
     // queue frame. Never use this read to settle a later or unconfirmed send.
     const receipts = new Set<string>()
@@ -499,13 +502,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     try {
       // A later socket, send or history read can supersede this check.
       const idle = await readIdleSession(sessionId.value, controller)
-      if (!idle || controller.signal.aborted || !complete()) return
-      if (snapshot.length) {
+      if (!idle || controller.signal.aborted || !current()) return
+      if (snapshot.length || !complete()) {
         // A previously queued turn could have run between the first history
         // read and the idle snapshot. Read again before retiring its receipt.
-        const history = refetchMessages(controller)
+        const history = refetchMessages(controller, turn)
         const read = refetchSeq
-        if (!await history || controller.signal.aborted || read !== refetchSeq || !complete()) return
+        if (!await history || controller.signal.aborted || read !== refetchSeq || !current() || !complete()) return
         for (const send of [...openSends]) {
           if (send.started) continue
           const id = send.accepted?.userMsgId
@@ -535,11 +538,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     turns.value = result.turns
   }
 
-  function refetchMessages(controller = new AbortController()) {
+  function refetchMessages(controller = new AbortController(), throughTurn = '') {
     // Polling and reconnects must not keep superseding a slow first page.
     if (latestPageRequest && historyState.value !== 'ready') return latestPageRequest.promise
     latestPageRequest?.controller.abort()
-    const promise = readLatestPage(controller).finally(() => {
+    const promise = readLatestPage(controller, throughTurn).finally(() => {
       if (latestPageRequest?.controller === controller) latestPageRequest = undefined
     })
     latestPageRequest = { promise, controller }
@@ -547,7 +550,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   // Only a successfully applied page can verify a preceding queue snapshot.
-  async function readLatestPage(controller: AbortController): Promise<boolean> {
+  async function readLatestPage(controller: AbortController, throughTurn: string): Promise<boolean> {
     const id = sessionId.value
     const epoch = chatEpoch
     const checkMissing = missingQueuedIds
@@ -555,7 +558,23 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const current = () => !disposed && epoch === chatEpoch && seq === refetchSeq && id === sessionId.value
     if (historyState.value !== 'ready') historyState.value = 'loading'
     try {
-      const page = await readWithTimeout(controller, signal => transport.listSoloMessagePage(id, HISTORY_PAGE, undefined, signal))
+      const page = await readWithTimeout(controller, async signal => {
+        let page = await transport.listSoloMessagePage(id, HISTORY_PAGE, undefined, signal)
+        // Only an idle, disconnected stream needs earlier pages. Its reply
+        // can fall outside the latest page while the rest of the FIFO drains.
+        if (!throughTurn || !page.hasMore) return page
+        const pages = [page.messages]
+        const cursors = new Set<string>()
+        while (page.hasMore && !page.messages.some(row => row.id === throughTurn)) {
+          const cursor = page.messages[0]?.id
+          if (!cursor || signal.aborted || !current()) break
+          cursors.add(cursor)
+          page = await transport.listSoloMessagePage(id, HISTORY_PAGE, cursor, signal)
+          if (cursors.has(page.messages[0]?.id ?? '')) break
+          pages.push(page.messages)
+        }
+        return { messages: pages.reverse().flat(), hasMore: page.hasMore }
+      })
       if (current()) {
         historySyncFailures.value = 0
         const replaced = mergeLatestPage(page)

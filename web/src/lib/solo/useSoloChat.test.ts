@@ -2184,6 +2184,56 @@ describe('useSoloChat', () => {
       return context
     }
 
+    it.each(['turn_done', 'error'])('reconciles a queue disconnected between %s and the next turn', async event => {
+      const { chat, app, ws } = await streamingWithQueue()
+      ws.emit({ type: 'session', event, busy: true, items: [next], waiting: 1 })
+      ws.onclose?.()
+      await flushPromises()
+      expect(chat.queued.value).toEqual([])
+      expect(chat.busy.value).toBe(false)
+      expect(mocks.getSoloSession).toHaveBeenCalledOnce()
+      app.unmount()
+    })
+
+    it.each([9, 10, 20])('finds the original stream after %i later replies while offline', async count => {
+      const { chat, app, ws } = await openChat()
+      const items = Array.from({ length: count }, (_, i) => ({ id: 'other' + i, text: 'next' + i }))
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: first, items: items.slice(0, 16) })
+      ws.emit(acp('first'))
+      const history = [...completed, ...items.flatMap(item => [
+        { id: item.id, role: 'user', content: item.text },
+        { id: 'reply:' + item.id, turnId: item.id, role: 'assistant', content: item.text + ' complete', status: 'ok' },
+      ])]
+      mocks.listSoloMessagePage.mockImplementation(async (_id: string, limit: number, cursor?: string) => {
+        const end = cursor ? history.findIndex(row => row.id === cursor) : history.length
+        return { messages: history.slice(Math.max(end - limit, 0), end), hasMore: end > limit }
+      })
+      ws.onclose?.()
+      await flushPromises()
+      expect(chat.queued.value).toEqual([])
+      expect(chat.busy.value).toBe(false)
+      expect(chat.turns.value.map(row => row.text)).toEqual(history.map(row => row.content))
+      app.unmount()
+    })
+
+    it.each(['missing reply', 'stalled cursor', 'read error'])('keeps a stream across an unverified history gap (%s)', async reason => {
+      const { chat, app, ws } = await streamingWithQueue()
+      const page = { messages: [{ id: next.id, role: 'user', content: next.text }], hasMore: true }
+      mocks.listSoloMessagePage.mockClear().mockImplementation(async (_id: string, _limit: number, cursor?: string) => {
+        if (!cursor || reason === 'stalled cursor') return page
+        if (reason === 'read error') throw new Error('offline')
+        return { messages: [completed[0]], hasMore: false }
+      })
+      ws.onclose?.()
+      await flushPromises()
+      expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(3)
+      expect(chat.queued.value).toEqual([next])
+      expect(chat.busy.value).toBe(true)
+      expect(chat.turns.value.filter(row => row.id === 'u:q2')).toHaveLength(1)
+      expect(chat.turns.value.find(row => row.turnId === first.id)).toMatchObject({ text: 'first', streaming: true })
+      app.unmount()
+    })
+
     it.each(['completed', 'withdrawn'])('checks fresh history before retiring a %s item', async outcome => {
       const { chat, app, ws } = await streamingWithQueue()
       const history = outcome === 'withdrawn' ? completed : [
