@@ -619,9 +619,7 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	}
 	s.publish(queueFrame)
 	if s.cfg.TurnBeginExtra != nil {
-		for k, v := range s.cfg.TurnBeginExtra(item) {
-			beginFrame.payload[k] = v
-		}
+		maps.Copy(beginFrame.payload, s.cfg.TurnBeginExtra(item))
 	}
 	s.publish(beginFrame)
 
@@ -663,9 +661,7 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	s.finishPersist(terminalState)
 	if err != nil && !wasCancel {
 		if s.cfg.ErrorExtra != nil {
-			for k, v := range s.cfg.ErrorExtra(err) {
-				terminal[k] = v
-			}
+			maps.Copy(terminal, s.cfg.ErrorExtra(err))
 		}
 	}
 	s.publish(terminalFrame)
@@ -728,7 +724,7 @@ func (s *Session[T]) persist(st persistState[T]) error {
 // briefly unless a newer edit supersedes it. On restart the durable started
 // marker allows recovery to reconcile the saved answer.
 func (s *Session[T]) finishPersist(st persistState[T]) {
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := range 3 {
 		if attempt != 0 {
 			time.Sleep(time.Duration(attempt) * 25 * time.Millisecond)
 		}
