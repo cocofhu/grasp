@@ -154,32 +154,11 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 		}
 		return SteerOutcomeUnset, &frame, ErrNotFound
 	}
-	remaining := slices.Delete(slices.Clone(s.queue), idx, idx+1)
-	outcome := SteerOutcomeJoined
-	switch result {
-	case SteerJoined:
-	case SteerDeclined:
-		outcome = SteerOutcomeQueued
-	default:
-		outcome = SteerOutcomeNext
-	}
-	if result != SteerJoined {
-		remaining = append([]T{item}, remaining...)
-		if err := s.replacePendingLocked(remaining); err != nil {
-			frame := s.queueFrameLocked(s.hasActive)
-			s.mu.Unlock()
-			return SteerOutcomeUnset, &frame, err
-		}
-	} else {
-		// The Agent already consumed the item. Keep it out of the worker
-		// even if checkpointing this irreversible delivery needs a retry.
-		s.queue = remaining
-	}
-	if result == SteerDeclined && s.hasActive {
-		if s.steerMarks == nil {
-			s.steerMarks = map[string]SteerMark{}
-		}
-		s.steerMarks[id] = SteerMarkQueued
+	outcome, err := s.applySteerLocked(id, idx, item, result)
+	if err != nil {
+		frame := s.queueFrameLocked(s.hasActive)
+		s.mu.Unlock()
+		return SteerOutcomeUnset, &frame, err
 	}
 	interrupt := hasActive && result == SteerRejected
 	var cancelFn context.CancelFunc
@@ -203,6 +182,31 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 		}
 	}
 	return outcome, &frame, nil
+}
+
+// applySteerLocked removes a delivered item or commits its new position
+// before the active turn can be interrupted.
+func (s *Session[T]) applySteerLocked(id string, idx int, item T, result SteerResult) (SteerOutcome, error) {
+	remaining := slices.Delete(slices.Clone(s.queue), idx, idx+1)
+	if result == SteerJoined {
+		// The Agent already consumed this item. Keep it out of the worker
+		// even if checkpointing this irreversible delivery needs a retry.
+		s.queue = remaining
+		return SteerOutcomeJoined, nil
+	}
+	if err := s.replacePendingLocked(append([]T{item}, remaining...)); err != nil {
+		return SteerOutcomeUnset, err
+	}
+	if result != SteerDeclined {
+		return SteerOutcomeNext, nil
+	}
+	if s.hasActive {
+		if s.steerMarks == nil {
+			s.steerMarks = map[string]SteerMark{}
+		}
+		s.steerMarks[id] = SteerMarkQueued
+	}
+	return SteerOutcomeQueued, nil
 }
 
 func (s *Session[T]) indexLocked(id string) int {

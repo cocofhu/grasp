@@ -78,24 +78,7 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unsubscribe()
-	var state map[string]any
-	select {
-	case event := <-events:
-		state = event.Payload
-	case <-time.After(3 * time.Second):
-		t.Fatal("no current queue snapshot")
-	}
-	pending, _ := state["items"].([]map[string]any)
-	active, _ := state["activeItem"].(map[string]any)
-	if len(pending) != 2 || active["text"] != "browser active" || pending[0]["text"] != "embed waiting" || pending[1]["text"] != "browser waiting" {
-		t.Fatalf("browser and drawer did not share the same FIFO: %v", state)
-	}
-	activeID, _ := active["id"].(string)
-	firstID, _ := pending[0]["id"].(string)
-	secondID, _ := pending[1]["id"].(string)
-	if activeID == "" || firstID == "" || secondID == "" {
-		t.Fatalf("missing existing item identifier: %v", state)
-	}
+	activeID, firstID, secondID := expectM4SoloQueueIDs(t, events)
 	assertTurnStates(t, hn.do(http.MethodGet, browser+"?turnId="+activeID+"&turnId="+firstID, nil), map[string]string{activeID: "active", firstID: "queued"})
 	contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
 	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)
@@ -119,6 +102,29 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, nil), 200)
 	expectM4SoloQueueInterrupted(t, events)
 	contract.assertGolden("solo_m4_queue_contract.json")
+}
+
+func expectM4SoloQueueIDs(t *testing.T, events <-chan chatsession.Event) (string, string, string) {
+	t.Helper()
+	var state map[string]any
+	select {
+	case event := <-events:
+		state = event.Payload
+	case <-time.After(3 * time.Second):
+		t.Fatal("no current queue snapshot")
+	}
+	pending, _ := state["items"].([]map[string]any)
+	active, _ := state["activeItem"].(map[string]any)
+	if len(pending) != 2 || active["text"] != "browser active" || pending[0]["text"] != "embed waiting" || pending[1]["text"] != "browser waiting" {
+		t.Fatalf("browser and drawer did not share the same FIFO: %v", state)
+	}
+	activeID, _ := active["id"].(string)
+	firstID, _ := pending[0]["id"].(string)
+	secondID, _ := pending[1]["id"].(string)
+	if activeID == "" || firstID == "" || secondID == "" {
+		t.Fatalf("missing existing item identifier: %v", state)
+	}
+	return activeID, firstID, secondID
 }
 
 func expectM4SoloQueueInterrupted(t *testing.T, events <-chan chatsession.Event) {
