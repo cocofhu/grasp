@@ -89,7 +89,10 @@ func bindWorkflowQueue(sessionID string, turns *chatsession.WorkflowTurns, cfg *
 		}
 		return nil
 	}
-	cfg.Drop = func(items []*Turn) error {
+	cfg.Drop = func(items []*Turn, reason chatsession.DropReason) error {
+		if reason == chatsession.DropWithdrawal {
+			return turns.WithdrawPending(context.Background(), sessionID, items[0].ID)
+		}
 		return turns.DropPending(context.Background(), sessionID, workflowTurnIDs(items))
 	}
 	cfg.Order = func(items []*Turn) error {

@@ -72,6 +72,15 @@ func (v ItemView) Frame() map[string]any {
 	return out
 }
 
+// DropReason distinguishes a single user withdrawal from queue cleanup.
+// A cleanup can also contain just one turn.
+type DropReason int
+
+const (
+	DropCleanup DropReason = iota
+	DropWithdrawal
+)
+
 // Config wires a Session to its surface. View, Execute and Publish are required.
 type Config[T any] struct {
 	// Capacity caps pending items; 0 means DefaultCapacity.
@@ -103,7 +112,7 @@ type Config[T any] struct {
 	// Accept, Drop and Order persist changes before the queue exposes them.
 	// They run under the state lock and must not call back into Session.
 	Accept func(item T) error
-	Drop   func([]T) error
+	Drop   func([]T, DropReason) error
 	Order  func([]T) error
 	// CancelTurn asks the runtime to stop its turn (e.g. ACP cancel). Cancel
 	// calls it even with no active item, to stop a turn started elsewhere.
@@ -310,7 +319,7 @@ func (s *Session[T]) Remove(id string) error {
 		s.mu.Unlock()
 		return ErrNotFound
 	}
-	if err := s.dropLocked(s.queue[idx : idx+1]); err != nil {
+	if err := s.dropLocked(s.queue[idx:idx+1], DropWithdrawal); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -410,7 +419,7 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
 	var dropped []T
 	if clearQueue {
 		dropped = s.queue
-		if err := s.dropLocked(dropped); err != nil {
+		if err := s.dropLocked(dropped, DropCleanup); err != nil {
 			s.mu.Unlock()
 			s.transitionMu.Unlock()
 			return false, err
@@ -446,9 +455,9 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
 	return true, nil
 }
 
-func (s *Session[T]) dropLocked(items []T) error {
+func (s *Session[T]) dropLocked(items []T, reason DropReason) error {
 	if s.cfg.Drop != nil && len(items) != 0 {
-		return s.cfg.Drop(items)
+		return s.cfg.Drop(items, reason)
 	}
 	return nil
 }

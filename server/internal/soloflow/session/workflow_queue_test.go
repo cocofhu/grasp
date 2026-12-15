@@ -101,13 +101,30 @@ func TestWorkflowQueueCancelAndCloseKeepStableReceipts(t *testing.T) {
 
 	active := submitWorkflowTestTurn(t, solo, row.ID, workflowMessage(row, "cancel-active"))
 	waitFor(t, "active Agent prompt", gate.started)
+	confirm := workflowMessage(row, "withdraw-confirmation")
+	confirm.AllowCompletion = true
+	removed := submitWorkflowTestTurn(t, solo, row.ID, confirm)
+	if err := solo.RemoveQueued(row.ID, row.UserID, removed); err != nil {
+		t.Fatal(err)
+	}
+	receipt := waitForWorkflowStatus(t, solo, row.ID, removed, models.WorkflowTurnStopped)
+	if receipt.Result == nil || !receipt.Result.UserStopped || !receipt.Result.NotDispatched || len(receipt.Payload) != 0 {
+		t.Fatalf("withdrawal did not revoke permission to complete: %+v", receipt)
+	}
+	if retry := submitWorkflowTestTurn(t, solo, row.ID, confirm); retry != removed {
+		t.Fatalf("withdrawn confirmation was submitted again: %q", retry)
+	}
+
 	input := workflowMessage(row, "cancel-pending")
 	queued := submitWorkflowTestTurn(t, solo, row.ID, input)
 	if err := solo.CancelWorkflowTurn(t.Context(), row.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	waitForWorkflowStatus(t, solo, row.ID, active, models.WorkflowTurnStopped)
-	waitForWorkflowStatus(t, solo, row.ID, queued, models.WorkflowTurnStopped)
+	dropped := waitForWorkflowStatus(t, solo, row.ID, queued, models.WorkflowTurnStopped)
+	if dropped.Result != nil && dropped.Result.UserStopped {
+		t.Fatal("queue cleanup was recorded as a user withdrawal")
+	}
 	waitFor(t, "cancelled queue idle", solo.findQueue(row.ID).Ready)
 	if err := solo.CloseWorkflow(t.Context(), row.ID); err != nil {
 		t.Fatal(err)

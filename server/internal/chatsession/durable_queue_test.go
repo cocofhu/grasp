@@ -18,7 +18,7 @@ func TestSessionKeepsQueueWhenDurableTransitionFails(t *testing.T) {
 	}
 	cfg.Order = func([]*testItem) error { return writeErr }
 	canDrop := false
-	cfg.Drop = func([]*testItem) error {
+	cfg.Drop = func([]*testItem, DropReason) error {
 		if !canDrop {
 			return writeErr
 		}

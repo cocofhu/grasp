@@ -386,6 +386,50 @@ func (s *WorkflowTurns) trySettle(ctx context.Context, sessionID, id string, sta
 	}
 }
 
+// WithdrawPending revokes the user's authorization in the same write that
+// removes the payload. The transition gate excludes in-flight steering. A
+// restored active turn can briefly appear in the queue before reattachment.
+func (s *WorkflowTurns) WithdrawPending(ctx context.Context, sessionID, id string) error {
+	db := s.db.For(ctx)
+	row, err := snapshotTurn(db, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if row.SessionID != sessionID {
+		return ErrNotFound
+	}
+	if row.Status != models.WorkflowTurnQueued && row.Status != models.WorkflowTurnSteering {
+		return ErrRemoveActive
+	}
+	if row.Result == nil {
+		row.Result = &models.WorkflowTurnResult{}
+	}
+	if row.Result.JoinedTurnID != "" {
+		return ErrRemoveActive
+	}
+	row.Result.UserStopped, row.Result.NotDispatched = true, true
+	saved := row.guard(db).Select("status", "payload", "result").Updates(models.WorkflowTurn{
+		Status: models.WorkflowTurnStopped, Result: row.Result,
+	})
+	if saved.Error != nil {
+		// A lost commit response must not leave an already withdrawn item
+		// in the live queue. Only its exact terminal receipt proves success.
+		current, readErr := s.Find(ctx, sessionID, id)
+		if readErr != nil || current == nil || current.Status != models.WorkflowTurnStopped ||
+			current.Result == nil || !current.Result.UserStopped || !current.Result.NotDispatched {
+			return errors.Join(saved.Error, readErr)
+		}
+		return nil
+	}
+	if saved.RowsAffected == 0 {
+		return ErrRemoveActive
+	}
+	return nil
+}
+
 // DropPending runs under the transition gate. The pending list can include
 // a declined steer awaiting release, never an in-flight or joined input.
 func (s *WorkflowTurns) DropPending(ctx context.Context, sessionID string, ids []string) error {

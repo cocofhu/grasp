@@ -171,12 +171,13 @@ func TestSessionBudgetChargesOnlyDispatchedTime(t *testing.T) {
 
 func TestSessionInterruptedConfirmation(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		user, outcome bool
+		name                     string
+		user, withdrawn, outcome bool
 	}{
-		{"user stop requires new authorization", true, false},
-		{"restart can retry", false, false},
-		{"committed completion wins", true, true},
+		{name: "user stop requires new authorization", user: true},
+		{name: "queued withdrawal requires new authorization", withdrawn: true},
+		{name: "restart can retry"},
+		{name: "committed completion wins", user: true, outcome: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, run, s := sessionRecoveryFixture(t, models.InteractionClarify)
@@ -195,7 +196,8 @@ func TestSessionInterruptedConfirmation(t *testing.T) {
 					requireStep(t, e.CancelClarifyTurn(run.ID, "agent"))
 				}
 				r.Status = string(models.WorkflowTurnStopped)
-				r.UserStopped = len(s.cancelled) != 0 && !s.cancelled[0]
+				r.NotDispatched = tc.withdrawn
+				r.UserStopped = tc.withdrawn || len(s.cancelled) != 0 && !s.cancelled[0]
 				if !tc.outcome {
 					r.Completion = nil
 				}
@@ -207,7 +209,7 @@ func TestSessionInterruptedConfirmation(t *testing.T) {
 			s.resultHook = nil
 			e = recoveringEngine(db, s)
 			driveRecoveredRun(t, e, run.ID)
-			if tc.user && !tc.outcome {
+			if (tc.user || tc.withdrawn) && !tc.outcome {
 				assertRecoveredSessionNodes(t, db, run.ID, models.RunStatusWaitingHuman, []string{"agent"})
 				if len(s.deliveries) != 2 {
 					t.Fatalf("unexpected automatic confirmation: %d deliveries", len(s.deliveries))
