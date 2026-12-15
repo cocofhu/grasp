@@ -18,6 +18,14 @@ const props = defineProps<{ run: Run }>()
 const { t } = useI18n()
 const session = computed(() => props.run.workflowSession)
 const readOnly = computed(() => session.value?.canWrite === false)
+const outcome = computed(() => {
+  switch (props.run.status) {
+    case 'cancelled': return t('pages.clarify.followEndedCancelled')
+    case 'failed': return t('pages.clarify.followEndedFailed')
+    case 'completed': return t('pages.clarify.followEnded')
+    default: return ''
+  }
+})
 provide(workflowSessionRun, toRef(props, 'run'))
 provide(conversationReadOnly, readOnly)
 
@@ -101,6 +109,9 @@ const viewer = {
         </button>
       </template>
     </SoloSessionPane>
+    <p v-else-if="outcome" role="status" class="m-auto px-6 py-8 text-center text-sm text-txt2">
+      {{ outcome }}
+    </p>
     <ArtifactLoadingPane v-else message-key="pages.runLive.loading" />
   </section>
 </template>
