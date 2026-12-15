@@ -17,10 +17,13 @@ func TestSessionRetryUsesDispatchEvidence(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
 		unsent, confirm bool
+		status          models.WorkflowTurnStatus
 	}{
-		{"preparation failed", true, false},
-		{"first confirmation failed before dispatch", true, true},
-		{"delivery uncertain", false, false},
+		{"preparation failed", true, false, models.WorkflowTurnFailed},
+		{"first confirmation failed before dispatch", true, true, models.WorkflowTurnFailed},
+		{"delivery uncertain", false, false, models.WorkflowTurnFailed},
+		{"resident lost before dispatch", true, false, models.WorkflowTurnStopped},
+		{"resident lost during execution", false, false, models.WorkflowTurnStopped},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mode := models.InteractionAuto
@@ -42,7 +45,7 @@ func TestSessionRetryUsesDispatchEvidence(t *testing.T) {
 			}
 			session.complete = func(_ api.Turn, r *api.TurnResult) error {
 				if len(session.deliveries) == 1 {
-					r.Status = string(models.WorkflowTurnFailed)
+					r.Status = string(tc.status)
 					r.Completion = nil
 					r.NotDispatched = tc.unsent
 				}

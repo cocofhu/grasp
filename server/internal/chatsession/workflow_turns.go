@@ -370,8 +370,10 @@ func (s *WorkflowTurns) trySettle(ctx context.Context, sessionID, id string, sta
 			outcome.UserStopped = row.Result.UserStopped
 			outcome.CompletionDigest = row.Result.CompletionDigest
 		}
-		// A successful local context command never crosses Start either.
-		outcome.NotDispatched = undispatched != nil || row.Status == models.WorkflowTurnPreparing
+		// Queued and preparing inputs have not crossed Start. Steering can
+		// bypass Start, so only a confirmed handback is safe to retry.
+		outcome.NotDispatched = undispatched != nil || row.Status == models.WorkflowTurnQueued ||
+			row.Status == models.WorkflowTurnPreparing || row.declinedSteer()
 		outcome.StartedAt = time.Time{}
 		if row.Status == models.WorkflowTurnRunning && !outcome.NotDispatched {
 			outcome.StartedAt = row.UpdatedAt
@@ -404,28 +406,16 @@ func (s *WorkflowTurns) WithdrawPending(ctx context.Context, sessionID, id strin
 	if row.Status != models.WorkflowTurnQueued && row.Status != models.WorkflowTurnSteering {
 		return ErrRemoveActive
 	}
-	if row.Result == nil {
-		row.Result = &models.WorkflowTurnResult{}
+	err = row.stopPending(db, DropWithdrawal)
+	if err == nil || errors.Is(err, ErrRemoveActive) {
+		return err
 	}
-	if row.Result.JoinedTurnID != "" {
-		return ErrRemoveActive
-	}
-	row.Result.UserStopped, row.Result.NotDispatched = true, true
-	saved := row.guard(db).Select("status", "payload", "result").Updates(models.WorkflowTurn{
-		Status: models.WorkflowTurnStopped, Result: row.Result,
-	})
-	if saved.Error != nil {
-		// A lost commit response must not leave an already withdrawn item
-		// in the live queue. Only its exact terminal receipt proves success.
-		current, readErr := s.Find(ctx, sessionID, id)
-		if readErr != nil || current == nil || current.Status != models.WorkflowTurnStopped ||
-			current.Result == nil || !current.Result.UserStopped || !current.Result.NotDispatched {
-			return errors.Join(saved.Error, readErr)
-		}
-		return nil
-	}
-	if saved.RowsAffected == 0 {
-		return ErrRemoveActive
+	// A lost commit response must not leave an already withdrawn item
+	// in the live queue. Only its exact terminal receipt proves success.
+	current, readErr := s.Find(ctx, sessionID, id)
+	if readErr != nil || current == nil || current.Status != models.WorkflowTurnStopped ||
+		current.Result == nil || !current.Result.UserStopped || !current.Result.NotDispatched {
+		return errors.Join(err, readErr)
 	}
 	return nil
 }
@@ -436,32 +426,64 @@ func (s *WorkflowTurns) DropPending(ctx context.Context, sessionID string, ids [
 	if len(ids) == 0 {
 		return nil
 	}
-	return s.db.For(ctx).Model(&models.WorkflowTurn{}).
-		Where("session_id = ? AND id IN ? AND status IN ?", sessionID, ids, []models.WorkflowTurnStatus{models.WorkflowTurnQueued, models.WorkflowTurnSteering}).
-		Select("status", "payload").Updates(models.WorkflowTurn{Status: models.WorkflowTurnStopped}).Error
+	return s.dropPending(ctx, sessionID, ids)
 }
 
 func (s *WorkflowTurns) DropQueuedSession(ctx context.Context, sessionID string) error {
-	db := s.db.For(ctx)
-	// A paused session can have a declined input only on disk. Cancel that
-	// exact receipt without touching delivered or uncertain bridge requests.
-	var claims []workflowSnapshot
-	if err := db.Model(&models.WorkflowTurn{}).
-		Select("id", "session_id", "status", "result", "result AS previous").
-		Where("session_id = ? AND status = ?", sessionID, models.WorkflowTurnSteering).Find(&claims).Error; err != nil {
-		return err
-	}
-	for _, row := range claims {
-		if row.Result == nil || !row.Result.NotDispatched || row.Result.JoinedTurnID != "" {
-			continue
+	return s.dropPending(ctx, sessionID, nil)
+}
+
+func (row workflowSnapshot) declinedSteer() bool {
+	return row.Status == models.WorkflowTurnSteering && row.Result != nil && row.Result.NotDispatched && row.Result.JoinedTurnID == ""
+}
+
+// A live queue holds the transition gate. During disk-only cleanup the
+// receipt itself must prove that the bridge declined a steering attempt.
+func (s *WorkflowTurns) dropPending(ctx context.Context, sessionID string, liveIDs []string) error {
+	return s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
+		q := tx.Model(&models.WorkflowTurn{}).
+			Select("id", "session_id", "status", "result", "result AS previous").
+			Where("session_id = ? AND status IN ?", sessionID, []models.WorkflowTurnStatus{models.WorkflowTurnQueued, models.WorkflowTurnSteering})
+		if liveIDs != nil {
+			q = q.Where("id IN ?", liveIDs)
 		}
-		if err := row.guard(db).Select("status", "payload").Updates(models.WorkflowTurn{Status: models.WorkflowTurnStopped}).Error; err != nil {
+		var pending []workflowSnapshot
+		if err := q.Find(&pending).Error; err != nil {
 			return err
 		}
+		for _, row := range pending {
+			if row.Status == models.WorkflowTurnSteering && liveIDs == nil && !row.declinedSteer() {
+				continue
+			}
+			if err := row.stopPending(tx, DropCleanup); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (row workflowSnapshot) stopPending(tx *gorm.DB, reason DropReason) error {
+	if row.Result == nil {
+		row.Result = &models.WorkflowTurnResult{}
 	}
-	return db.Model(&models.WorkflowTurn{}).
-		Where("session_id = ? AND status = ?", sessionID, models.WorkflowTurnQueued).
-		Select("status", "payload").Updates(models.WorkflowTurn{Status: models.WorkflowTurnStopped}).Error
+	if row.Result.JoinedTurnID != "" {
+		return ErrRemoveActive
+	}
+	if reason == DropWithdrawal {
+		row.Result.UserStopped = true
+	}
+	row.Result.NotDispatched = true
+	saved := row.guard(tx).Select("status", "payload", "result").Updates(models.WorkflowTurn{
+		Status: models.WorkflowTurnStopped, Result: row.Result,
+	})
+	if saved.Error != nil {
+		return saved.Error
+	}
+	if saved.RowsAffected == 0 {
+		return ErrRemoveActive
+	}
+	return nil
 }
 
 func (s *WorkflowTurns) Reorder(ctx context.Context, sessionID string, ids []string) error {

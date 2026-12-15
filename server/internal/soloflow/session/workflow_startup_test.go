@@ -77,12 +77,15 @@ func checkWorkflowStartupScan(t *testing.T, trigger string) {
 }
 
 func TestWorkflowCloseBeforeQueueRestore(t *testing.T) {
-	for _, mode := range []string{"queued", "preparing", "running", "saved reply", "resident gone", "cleanup read failed"} {
-		t.Run(mode, func(t *testing.T) { checkCloseBeforeRestore(t, mode) })
+	for _, mode := range []string{"queued", "preparing", "running", "saved reply", "cleanup read failed"} {
+		t.Run(mode, func(t *testing.T) { checkCloseBeforeRestore(t, mode, false) })
+	}
+	for _, mode := range []string{"queued", "preparing", "running"} {
+		t.Run("resident gone/"+mode, func(t *testing.T) { checkCloseBeforeRestore(t, mode, true) })
 	}
 }
 
-func checkCloseBeforeRestore(t *testing.T, mode string) {
+func checkCloseBeforeRestore(t *testing.T, mode string, residentGone bool) {
 	t.Helper()
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
@@ -107,7 +110,7 @@ func checkCloseBeforeRestore(t *testing.T, mode string) {
 		}
 	}
 	// Engine startup can finish pending cancellations before FIFO restoration.
-	if mode == "resident gone" {
+	if residentGone {
 		svc.onSandboxGone(row.SandboxID)
 	} else if err := svc.CloseWorkflow(t.Context(), row.ID); err != nil {
 		t.Fatal(err)
@@ -123,6 +126,10 @@ func checkCloseBeforeRestore(t *testing.T, mode string) {
 		}
 	} else if out.Status != models.WorkflowTurnStopped {
 		t.Fatalf("interrupted turn left in %s", out.Status)
+	}
+	unsent := mode == "queued" || mode == "preparing"
+	if out.Result == nil || out.Result.UserStopped || out.Result.NotDispatched != unsent {
+		t.Fatalf("lost dispatch evidence during cleanup: %+v", out.Result)
 	}
 	if _, err := svc.Restart(t.Context(), row.ID, row.UserID); err != nil {
 		t.Fatal(err)

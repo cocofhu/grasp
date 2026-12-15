@@ -293,8 +293,14 @@ func TestWorkflowTurnDropsOnlyQueuedRequests(t *testing.T) {
 	if busy, err := store.HasUnfinished(ctx, "session"); err != nil || !busy {
 		t.Fatalf("dropping queued receipts interrupted the active request: %t %v", busy, err)
 	}
-	if row, err := store.Find(ctx, "session", "waiting"); err != nil || row == nil || row.Status != models.WorkflowTurnStopped || len(row.Payload) != 0 {
-		t.Fatalf("discarded request lost its receipt or kept its payload: %+v %v", row, err)
+	for _, id := range []string{"removed", "waiting"} {
+		row, err := store.Find(ctx, "session", id)
+		if err != nil || row == nil || row.Status != models.WorkflowTurnStopped || len(row.Payload) != 0 {
+			t.Fatalf("discarded request lost its receipt or kept its payload: %+v %v", row, err)
+		}
+		if row.Result == nil || !row.Result.NotDispatched || row.Result.UserStopped {
+			t.Errorf("%s lost proof of non-delivery: %+v", id, row.Result)
+		}
 	}
 }
 

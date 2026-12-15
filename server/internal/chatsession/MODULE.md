@@ -10,6 +10,8 @@ Coordinate pending chat turns, steering, cancellation, and reconnectable event s
 
 For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A failed edit leaves the previous queue visible. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
 
+Workflow receipts keep dispatch evidence separate from a user's stop request. A queued or preparing turn has not reached the Agent. Cancellation clears pending payloads and saves that evidence together. Recovery preserves uncertain steering attempts until their outcome is known.
+
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
