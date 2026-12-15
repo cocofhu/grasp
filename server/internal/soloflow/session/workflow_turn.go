@@ -188,16 +188,24 @@ func (c *soloChat) retryWorkflowWrite(ctx context.Context, scope models.Workflow
 		if row == nil || row.Scope() != scope {
 			return false, cause
 		}
-		if row.Status != before {
-			if !changed || row.Status != after {
-				return false, nil
-			}
-			// A lost acknowledgement can outlive the run that authorized
-			// the write. Recheck before allowing the worker to continue.
-			err := c.checkWorkflowOwner(ctx, scope)
-			return err == nil, err
+		if row.Status == before {
+			changed = false
+			continue
 		}
-		changed = false
+		if !changed || row.Status != after {
+			return false, nil
+		}
+		// A lost acknowledgement can outlive the authorizing run. Keep
+		// ownership while retrying reads so exhaustion proves non-delivery.
+		allowed, err := c.svc.workflowTurns.CanDispatch(ctx, c.id, scope.RunID)
+		if err != nil {
+			cause = err
+			continue
+		}
+		if !allowed {
+			return false, soloflow.ErrWorkflowEnded
+		}
+		return true, nil
 	}
 	// No Agent call has happened. A write that affected no rows cannot
 	// authorize retiring a reservation owned by another worker.

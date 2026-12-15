@@ -70,13 +70,10 @@ func TestWorkflowClaimFailureKeepsFIFO(t *testing.T) {
 	}
 }
 
-// Lose the acknowledgement after the conditional update commits. Don't let
-// the test poll the receipt until the worker has made the failing reads.
-func interruptWorkflowRecheck(t *testing.T, db *gorm.DB, target models.WorkflowTurnStatus, failures int32) <-chan struct{} {
+// Lose the acknowledgement after the conditional update commits.
+func loseWorkflowAck(t *testing.T, db *gorm.DB, target models.WorkflowTurnStatus) *atomic.Bool {
 	t.Helper()
 	var committed atomic.Bool
-	var reads atomic.Int32
-	done := make(chan struct{})
 	err := db.Callback().Update().After("gorm:commit_or_rollback_transaction").Register("lose-receipt-ack", func(tx *gorm.DB) {
 		values, ok := tx.Statement.Dest.(map[string]any)
 		if ok && values["status"] == target && tx.RowsAffected == 1 && committed.CompareAndSwap(false, true) {
@@ -86,7 +83,16 @@ func interruptWorkflowRecheck(t *testing.T, db *gorm.DB, target models.WorkflowT
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = db.Callback().Query().Before("gorm:query").Register("interrupt-receipt-check", func(tx *gorm.DB) {
+	return &committed
+}
+
+// Don't let the test poll the receipt until the worker has made the failing reads.
+func interruptWorkflowRecheck(t *testing.T, db *gorm.DB, target models.WorkflowTurnStatus, failures int32) <-chan struct{} {
+	t.Helper()
+	committed := loseWorkflowAck(t, db, target)
+	var reads atomic.Int32
+	done := make(chan struct{})
+	err := db.Callback().Query().Before("gorm:query").Register("interrupt-receipt-check", func(tx *gorm.DB) {
 		if _, ok := tx.Statement.Dest.(*models.WorkflowTurn); !ok || !committed.Load() {
 			return
 		}
@@ -141,6 +147,47 @@ func TestWorkflowRechecksCommittedReceipt(t *testing.T) {
 			waitForWorkflowStatus(t, svc, row.ID, first, models.WorkflowTurnSucceeded)
 			if got := agent.snapshot(); !slices.Equal(got, []string{"first", "second"}) {
 				t.Fatalf("Agent received %v", got)
+			}
+		})
+	}
+}
+
+func TestWorkflowRechecksOwnerAfterLostDispatchAck(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures int32
+	}{{"transient", 1}, {"exhausted", 3}} {
+		t.Run(tc.name, func(t *testing.T) {
+			acp, port := fakeACPServer(t)
+			defer acp.Close()
+			svc, _, _, db := newSoloFixture(t, port, 2)
+			agent := newGateChat(false)
+			svc.SetChatterForTest(agent)
+			row := openReadyWorkflow(t, svc, "owner-recheck")
+			committed := loseWorkflowAck(t, db, models.WorkflowTurnRunning)
+			var reads atomic.Int32
+			if err := db.Callback().Query().Before("gorm:query").Register("interrupt-owner-check", func(tx *gorm.DB) {
+				if committed.Load() && tx.Statement.Table == "runs" && reads.Add(1) <= tc.failures {
+					_ = tx.AddError(errors.New("run temporarily unavailable"))
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			id := submitWorkflowTestTurn(t, svc, row.ID, workflowMessage(row, "original"))
+			waitFor(t, "worker settled dispatch", svc.findQueue(row.ID).Ready)
+			saved, err := svc.workflowTurns.Find(t.Context(), row.ID, id)
+			if err != nil || saved == nil || saved.Result == nil {
+				t.Fatalf("receipt=%+v err=%v", saved, err)
+			}
+			if tc.failures == 3 {
+				if saved.Status != models.WorkflowTurnFailed || !saved.Result.NotDispatched || !saved.Result.StartedAt.IsZero() || agent.count() != 0 {
+					t.Fatalf("exhausted owner reads: status=%s result=%+v calls=%d", saved.Status, saved.Result, agent.count())
+				}
+			} else if saved.Status != models.WorkflowTurnSucceeded || !slices.Equal(agent.snapshot(), []string{"original"}) {
+				t.Fatalf("transient owner read: status=%s result=%+v calls=%d", saved.Status, saved.Result, agent.count())
+			}
+			if reads.Load() < tc.failures || svc.runtime.Deferred(row.ID) {
+				t.Fatalf("owner reads=%d deferred=%t", reads.Load(), svc.runtime.Deferred(row.ID))
 			}
 		})
 	}
