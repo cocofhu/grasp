@@ -165,6 +165,12 @@ func (r *Runtime[C]) RestoreQueuedTurns() {
 	// pending queue must not disable workflow recovery or future retries.
 	r.restoreEnabled = true
 	r.restoreWorkflowQueuesLocked(nil)
+	// Both startup reads can fail before we know any session IDs. Give a
+	// brief outage time to clear, then let polling or admission retry.
+	for retry := 1; r.workflowScanFailed && retry < 3; retry++ {
+		time.Sleep(time.Duration(retry) * 25 * time.Millisecond)
+		r.restoreWorkflowQueuesLocked(nil)
+	}
 	sessions, keys, err := r.loadSoloQueues()
 	if err != nil {
 		log.Error().Err(err).Msg("solo: load queued turns failed")
@@ -235,7 +241,7 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	if !r.restoreEnabled || len(r.deferredRestores) == 0 {
+	if !r.restoreEnabled || (!r.workflowScanFailed && len(r.deferredRestores) == 0) {
 		return
 	}
 	targets := make(map[string]bool)
