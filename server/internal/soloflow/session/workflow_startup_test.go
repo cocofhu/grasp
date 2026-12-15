@@ -12,7 +12,7 @@ import (
 )
 
 func TestWorkflowStartupScanRecovery(t *testing.T) {
-	for _, trigger := range []string{"startup", "receipt", "batch", "resident", "unrelated submission"} {
+	for _, trigger := range []string{"startup", "background", "receipt", "batch", "resident", "unrelated submission"} {
 		t.Run(trigger, func(t *testing.T) { checkWorkflowStartupScan(t, trigger) })
 	}
 }
@@ -52,6 +52,9 @@ func checkWorkflowStartupScan(t *testing.T, trigger string) {
 	online.Store(true)
 	var err error
 	switch trigger {
+	case "background":
+		restarted.RestoreQueuedTurns()
+		restarted.RestoreQueuedTurns()
 	case "receipt":
 		_, err = restarted.WorkflowTurn(t.Context(), row.ID, "queued")
 	case "batch":
@@ -161,5 +164,30 @@ func prepareInterruptedTurn(t *testing.T, old *SoloService, db *gorm.DB, row mod
 			Content: "already delivered", Status: models.SoloMessageStatusOK}).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestWorkflowRecoveryDuringSoloScanOutage(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	old, _, _, db := newSoloFixture(t, port, 3)
+	row := openReadyWorkflow(t, old, "waiting-workflow")
+	clean := openReadyWorkflow(t, old, "new-workflow")
+	acceptWorkflowReceipt(t, old, row, "queued")
+	recoverStorage := injectSoloRestoreFailure(t, db, "scan")
+	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
+	chat := newGateChat(false)
+	restarted.SetChatterForTest(chat)
+	restarted.RestoreQueuedTurns()
+	if !restarted.runtime.SoloRecoveryPending("ordinary") || restarted.runtime.Deferred("ordinary") {
+		t.Fatal("an incomplete scan must gate Solo admission without waking idle sessions")
+	}
+	id := submitWorkflowTestTurn(t, restarted, clean.ID, workflowMessage(clean, "new"))
+	waitForWorkflowStatus(t, restarted, row.ID, "queued", models.WorkflowTurnSucceeded)
+	waitForWorkflowStatus(t, restarted, clean.ID, id, models.WorkflowTurnSucceeded)
+	recoverStorage()
+	restarted.RestoreQueuedTurns()
+	if restarted.runtime.SoloRecoveryPending("ordinary") || chat.count() != 2 {
+		t.Fatalf("Solo recovery affected independent workflow delivery, calls=%d", chat.count())
 	}
 }

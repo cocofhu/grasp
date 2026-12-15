@@ -8,6 +8,8 @@ Workflows and execution.
 
 Admit runs, advance input, Agent and output nodes, and recover work from durable run and turn records. Follow success edges and bounded rollbacks.
 
+The session executor decides the next action from the persisted receipt, judgement and remaining budgets before mutating the visit. Withdrawing an undelivered confirmation revokes that authorization. A new confirmation requires another user action.
+
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
