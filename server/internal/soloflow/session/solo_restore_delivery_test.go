@@ -52,7 +52,10 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	if finished {
-		old.SaveTurnResult(row.ID, id, start, solo.TurnResult{Status: models.SoloMessageStatusOK, Text: "ready"}, old.deliveredTurnFiles)
+		result := solo.TurnResult{Status: models.SoloMessageStatusOK, Text: "ready"}
+		if err := old.SaveTurnResult(row.ID, id, start, result, old.deliveredTurnFiles); err != nil {
+			t.Fatal(err)
+		}
 	}
 	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
 	restarted.SetChatterForTest(newRestoreChat(false))
