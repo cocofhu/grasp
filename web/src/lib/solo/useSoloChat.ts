@@ -124,7 +124,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const link = ref<SoloLink>('idle')
   const loading = ref(false)
   const historyState = ref<'loading' | 'ready' | 'error'>('loading')
-  let latestPageRequest: { promise: Promise<void>; controller: AbortController } | undefined
+  let latestPageRequest: { promise: Promise<boolean>; controller: AbortController } | undefined
   // A readable first page can still be missing a reply saved before subscribe.
   const historySyncFailures = ref(0)
   let subscriptionCheck: AbortController | undefined
@@ -476,14 +476,26 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   async function checkDisconnectedTurn() {
     const turn = activeId.value
-    const complete = () => link.value === 'reconnecting' && activeId.value === turn && !queued.value.length &&
-      completedStream(persistedHistory, activeTurn.value)
-    if (disconnectedCheck || !turn || !complete()) return
+    // A server queue snapshot can go stale while disconnected. Local sends
+    // still awaiting confirmation must survive an empty server snapshot.
+    const queue = queued.value
+    if (disconnectedCheck || !turn || queue.some(item => item.local)) return
     const controller = new AbortController()
+    const complete = () => !controller.signal.aborted && link.value === 'reconnecting' &&
+      activeId.value === turn && queued.value === queue && completedStream(persistedHistory, activeTurn.value)
+    if (!complete()) return
     disconnectedCheck = controller
     try {
-      // A later socket, send or history read can supersede this check.
-      if (!await isSessionIdle(sessionId.value, controller) || controller.signal.aborted || !complete()) return
+      if (!await isSessionIdle(sessionId.value, controller) || !complete()) return
+      if (queue.length) {
+        // A queued turn may have run between the first history read and the
+        // idle snapshot. Let fresh history claim completed sends before
+        // retiring the rest as withdrawn. A newer queue invalidates both reads.
+        if (!await refetchMessages() || !complete()) return
+        dropQueuedSends()
+        queued.value = []
+        orderOverlay.value = null
+      }
       endActive()
       busy.value = false
       patchSession({ busy: false, waiting: 0 })
@@ -517,7 +529,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     return promise
   }
 
-  async function readLatestPage(controller: AbortController) {
+  // Only a successfully applied page can verify a preceding queue snapshot.
+  async function readLatestPage(controller: AbortController): Promise<boolean> {
     const id = sessionId.value
     const epoch = chatEpoch
     const checkMissing = missingQueuedIds
@@ -530,6 +543,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         historySyncFailures.value = 0
         const replaced = mergeLatestPage(page)
         applyMessages(loadedMessages, replaced, checkMissing)
+        return true
       }
     } catch {
       if (current()) {
@@ -538,6 +552,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         schedulePoll()
       }
     }
+    return false
   }
 
   /** A turn that woke the sandbox ended: re-read the live paused flag. */
@@ -1428,7 +1443,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     loading,
     historyState,
     historySyncFailed: computed(() => historySyncFailures.value > HISTORY_SYNC_RETRIES),
-    retryHistory: () => latestPageRequest?.promise ?? refetchMessages(),
+    retryHistory: async () => { await (latestPageRequest?.promise ?? refetchMessages()) },
     loadError,
     actionError,
     status,
