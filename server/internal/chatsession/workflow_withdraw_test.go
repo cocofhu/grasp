@@ -91,3 +91,63 @@ func TestWithdrawPendingHandlesWriteFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkflowCleanupPreservesStopAndUncertainDelivery(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	for _, id := range []string{"stopped", "uncertain", "joined"} {
+		acceptWorkflowTurn(t, store, id, 1)
+	}
+	if err := store.RequestStop(ctx, "session", "stopped"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"uncertain", "joined"} {
+		if ok, err := store.BeginSteer(ctx, "session", id, "claim"); err != nil || !ok {
+			t.Fatalf("steer %s: %v %v", id, ok, err)
+		}
+	}
+	if err := store.RememberJoin(ctx, "session", "joined", "active"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DropQueuedSession(ctx, "session"); err != nil {
+		t.Fatal(err)
+	}
+	row, err := store.Find(ctx, "session", "stopped")
+	if err != nil || row == nil || row.Status != models.WorkflowTurnStopped || row.Result == nil || !row.Result.UserStopped || !row.Result.NotDispatched {
+		t.Fatalf("cleanup lost a user stop: %+v %v", row, err)
+	}
+	for _, id := range []string{"uncertain", "joined"} {
+		row, err := store.Find(ctx, "session", id)
+		if err != nil || row == nil || row.Status != models.WorkflowTurnSteering || row.Result == nil || row.Result.NotDispatched {
+			t.Fatalf("cleanup authorized replay of %s: %+v %v", id, row, err)
+		}
+	}
+}
+
+func TestWorkflowCleanupRollsBackPartialWrite(t *testing.T) {
+	store := openWorkflowTurnTestStore(t)
+	ctx := t.Context()
+	ids := []string{"a", "b"}
+	for _, id := range ids {
+		acceptWorkflowTurn(t, store, id, 1)
+	}
+	writeErr := errors.New("second receipt write failed")
+	writes := 0
+	if err := store.db.For(ctx).Callback().Update().Before("gorm:update").Register("test:cleanup", func(tx *gorm.DB) {
+		writes++
+		if writes == 2 {
+			_ = tx.AddError(writeErr)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DropPending(ctx, "session", ids); !errors.Is(err, writeErr) {
+		t.Fatalf("drop: %v", err)
+	}
+	for _, id := range ids {
+		row, err := store.Find(ctx, "session", id)
+		if err != nil || row == nil || row.Status != models.WorkflowTurnQueued || row.Result != nil || len(row.Payload) == 0 {
+			t.Fatalf("partial cleanup of %s: %+v %v", id, row, err)
+		}
+	}
+}

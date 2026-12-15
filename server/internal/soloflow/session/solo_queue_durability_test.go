@@ -64,6 +64,14 @@ func assertQueueAfterRestart(t *testing.T, solo *SoloService, db *gorm.DB, id st
 	if memory := len(q.Snapshot().Items); started != 1 || memory != want || total-started != want {
 		t.Fatalf("queued in memory=%d on disk=%d active=%d, want %d queued and one active", memory, total-started, started, want)
 	}
+	seen := restoredQueuePrompts(t, solo, db, id)
+	if len(seen) != want || want == 1 && !strings.HasSuffix(seen[0], "second") {
+		t.Fatalf("restored Agent prompts=%v, want %d second prompts", seen, want)
+	}
+}
+
+func restoredQueuePrompts(t *testing.T, solo *SoloService, db *gorm.DB, id string) []string {
+	t.Helper()
 	// No later mutation in the old process can repair the snapshot.
 	restarted := NewSoloService(db, solo.sbx, solo.agents, solo.projects)
 	after := newRestoreChat(false)
@@ -73,21 +81,36 @@ func assertQueueAfterRestart(t *testing.T, solo *SoloService, db *gorm.DB, id st
 	if next := restarted.findQueue(id); next != nil {
 		waitFor(t, "restored worker idle", next.Idle)
 	}
-	seen := after.seen()
-	if len(seen) != want || want == 1 && !strings.HasSuffix(seen[0], "second") {
-		t.Fatalf("restored Agent prompts=%v, want %d second prompts", seen, want)
-	}
+	return after.seen()
 }
 
 func blockedSoloForQueueEdit(t *testing.T) (*SoloService, *gorm.DB, string, *atomic.Bool) {
+	t.Helper()
+	var failNext atomic.Bool
+	before := newRestoreChat(true)
+	solo, db, id := newSoloForQueueEdit(t, before, func() bool { return failNext.CompareAndSwap(true, false) })
+	if _, err := solo.SendWithReferences(id, "alice", "first", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-before.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first prompt did not start")
+	}
+	if total, started := pendingTurnCount(t, solo, id); total != 1 || started != 1 {
+		t.Fatal("expected first turn on disk")
+	}
+	return solo, db, id, &failNext
+}
+
+func newSoloForQueueEdit(t *testing.T, before soloChatter, failSave func() bool) (*SoloService, *gorm.DB, string) {
 	t.Helper()
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	insertSoloModelConfig(t, db)
-	var failNext atomic.Bool
 	if err := db.Callback().Delete().Before("gorm:delete").Register("solo:fail-pending-save", func(tx *gorm.DB) {
-		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && failNext.CompareAndSwap(true, false) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && failSave() {
 			_ = tx.AddError(errors.New("pending store temporarily unavailable"))
 		}
 	}); err != nil {
@@ -102,25 +125,13 @@ func blockedSoloForQueueEdit(t *testing.T) (*SoloService, *gorm.DB, string, *ato
 		row, err := solo.Require(id, "alice")
 		return err == nil && row.Status == models.SoloStatusRunning
 	})
-	before := newRestoreChat(true)
 	solo.SetChatterForTest(before)
 	solo.SetModelAlignerForTest(&recordAligner{})
-	if _, err := solo.SendWithReferences(id, "alice", "first", nil, nil); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
 		if c := solo.lookup(id); c != nil {
 			c.sess.Cancel(true)
 			waitFor(t, "cleanup", c.sess.Idle)
 		}
 	})
-	select {
-	case <-before.started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("first prompt did not start")
-	}
-	if total, started := pendingTurnCount(t, solo, id); total != 1 || started != 1 {
-		t.Fatal("expected first turn on disk")
-	}
-	return solo, db, id, &failNext
+	return solo, db, id
 }
