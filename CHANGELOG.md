@@ -3,6 +3,8 @@
 All notable public-release changes are documented here.
 
 ## Unreleased
+- 使用 Claude Code 或 CodeBuddy 的 Agent 现在会加载自己的 `AGENTS.md`。这两个工具不读取配置目录中的 `AGENTS.md`，此前内置角色和自定义 Agent 写在其中的职责说明都没有进入模型上下文。Grasp 会在配置目录的 `CLAUDE.md` / `CODEBUDDY.md` 末尾加入 `@AGENTS.md` 导入；Agent 自己编写的 `CLAUDE.md` / `CODEBUDDY.md` 内容保持不变。
+
 - 点击聊天消息中的「@ 产物」文件引用，会在当前页弹窗预览发送时的版本，也可以在窗口内下载原文件。
 
 - 审计、MCP 摘要和 Agent 时间线遮蔽更多凭据格式。审计保留 Token 用量和作者字段，中文及 emoji 在摘要边界处完整显示。

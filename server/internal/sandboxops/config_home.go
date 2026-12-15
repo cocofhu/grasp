@@ -1,6 +1,7 @@
 package sandboxops
 
 import (
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -52,6 +53,7 @@ func (h residentConfigHome) spec() sandbox.ConfigHomeSpec {
 		OpenCode:                backend == modelrouting.BackendOpenCode,
 		Codex:                   backend == modelrouting.BackendCodex,
 		DeepSeekHarness:         backend == modelrouting.BackendDeepSeekHarness,
+		MemoryFile:              clicatalog.MemoryFile(backend),
 		Settings:                h.Settings,
 	}
 }

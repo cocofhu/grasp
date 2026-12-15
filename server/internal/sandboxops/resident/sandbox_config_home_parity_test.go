@@ -81,6 +81,42 @@ func TestReconnectKeepsCodeBuddyStagingSettings(t *testing.T) {
 	}
 }
 
+func TestResidentConfigHomeImportsAgentsMD(t *testing.T) {
+	pinUmask(t)
+	for backend, memory := range map[modelrouting.Backend]string{
+		modelrouting.BackendClaudeCode: "CLAUDE.md",
+		modelrouting.BackendCodeBuddy:  "CODEBUDDY.md",
+		modelrouting.BackendCodex:      "",
+	} {
+		t.Run(string(backend), func(t *testing.T) {
+			s := newSandboxService(t, newTestDB(t), &dockerState{})
+			shared := agentcatalogtest.NewShared(t.TempDir())
+			if err := shared.Save(agentapi.SharedAgentConfig{Files: []agentapi.AgentFile{{Path: "AGENTS.md", Content: "# Team role\n"}}}); err != nil {
+				t.Fatal(err)
+			}
+			s.SetSharedAgent(shared)
+			agent, ok := s.skills.Get("agentA")
+			if !ok {
+				t.Fatal("missing launch fixture agent")
+			}
+			agent.AcpBackend = backend
+
+			launched, rebuilt := launchAndReconnectConfigHomes(t, s, agent, nil, lang.ZH)
+			for _, home := range []string{launched, rebuilt} {
+				for _, name := range []string{"CLAUDE.md", "CODEBUDDY.md"} {
+					b, err := os.ReadFile(filepath.Join(home, name))
+					switch {
+					case name == memory && (err != nil || string(b) != "@AGENTS.md\n"):
+						t.Fatalf("%s = %q, %v; want the AGENTS.md import", name, b, err)
+					case name != memory && !os.IsNotExist(err):
+						t.Fatalf("%s written for %s: %q, %v", name, backend, b, err)
+					}
+				}
+			}
+		})
+	}
+}
+
 func readSettingsJSON(t *testing.T, home string) map[string]any {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(home, "settings.json"))

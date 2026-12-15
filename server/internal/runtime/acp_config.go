@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -46,6 +47,7 @@ func (c *acpProvider) buildConfigHome(req NodeReq, env map[string]string) (strin
 		OpenCode:         backend == modelrouting.BackendOpenCode,
 		Codex:            backend == modelrouting.BackendCodex,
 		DeepSeekHarness:  backend == modelrouting.BackendDeepSeekHarness,
+		MemoryFile:       clicatalog.MemoryFile(backend),
 		Settings:         CodeBuddySettingsForEnv(backend, env),
 	})
 	if err != nil {

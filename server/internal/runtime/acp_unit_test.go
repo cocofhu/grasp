@@ -453,6 +453,43 @@ func TestWorkspaceWorkDirSrc(t *testing.T) {
 	}
 }
 
+func TestWorkflowConfigHomeImportsAgentsMD(t *testing.T) {
+	root := t.TempDir()
+	workDir := filepath.Join(root, "dev", "workspace")
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workDir, "AGENTS.md"), []byte("# Role\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dev", "agent.json"), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for backend, memory := range map[clicatalog.Backend]string{
+		clicatalog.BackendClaudeCode: "CLAUDE.md",
+		clicatalog.BackendCodeBuddy:  "CODEBUDDY.md",
+		clicatalog.BackendCursor:     "",
+	} {
+		t.Run(string(backend), func(t *testing.T) {
+			p := newBaseACPProvider(mcp.NewHost(newMemStore()), withTestProviderDefaults(Options{ProfilesRoot: root}), backend).(*acpProvider)
+			home, err := p.buildConfigHome(NodeReq{NodeID: "n", Config: map[string]any{"agent_profile": "dev"}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer removeHome(home)
+			for _, name := range []string{"CLAUDE.md", "CODEBUDDY.md"} {
+				b, err := os.ReadFile(filepath.Join(home, name))
+				switch {
+				case name == memory && (err != nil || string(b) != "@AGENTS.md\n"):
+					t.Fatalf("%s = %q, %v; want the AGENTS.md import", name, b, err)
+				case name != memory && !os.IsNotExist(err):
+					t.Fatalf("%s written for %s: %q, %v", name, backend, b, err)
+				}
+			}
+		})
+	}
+}
+
 func TestUpstreamArtifacts(t *testing.T) {
 	store := newMemStore()
 	host := mcp.NewHost(store)
