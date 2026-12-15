@@ -812,7 +812,10 @@ export interface operations {
     };
     getEmbeddedSoloSession: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Repeat for each acknowledged server user message ID to reconcile independently of pagination. */
+                turnId?: string[];
+            };
             header?: never;
             path: {
                 runId: string;
@@ -829,6 +832,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SoloSessionView"];
+                };
+            };
+            /** @description Invalid turn ID or too many IDs. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactError"];
                 };
             };
             401: components["responses"]["SoloQueueEmbedUnauthorized"];

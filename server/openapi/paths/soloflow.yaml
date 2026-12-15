@@ -125,7 +125,7 @@
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
       '503':
-        description: The session's workspace and queue are still recovering.
+        description: The session is recovering or the queue could not be saved.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
@@ -149,6 +149,12 @@
       '401': {$ref: '#/components/responses/SoloQueueEmbedUnauthorized'}
       '404':
         description: The Solo session is missing or belongs to another user.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503':
+        description: The queue change could not be saved.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
@@ -193,6 +199,12 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503':
+        description: The queue change could not be saved.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
 /embed-api/solo/{runId}/queue/{turnId}:
   servers: [{url: /}]
   delete:
@@ -223,6 +235,12 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503':
+        description: The queue change could not be saved.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
 /embed-api/solo/{runId}/queue/{turnId}/steer:
   servers: [{url: /}]
   post:
@@ -249,6 +267,12 @@
             schema: {$ref: '#/components/schemas/ArtifactError'}
       '409':
         description: The queue transition could not be applied.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
+      '503':
+        description: The queue change could not be saved.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:

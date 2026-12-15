@@ -4079,7 +4079,7 @@ export interface components {
                 "application/json": components["schemas"]["WorkspaceCredentialView"];
             };
         };
-        /** @description The workspace and queue are recovering, Solo is unavailable, or the server is draining. */
+        /** @description The session is recovering, the queue could not be saved, Solo is unavailable, or the server is draining. */
         SoloSubmitUnavailable: {
             headers: {
                 [name: string]: unknown;
@@ -4111,7 +4111,7 @@ export interface components {
                 "application/json": components["schemas"]["SoloQueueEmbedInvalid"];
             };
         };
-        /** @description The Solo service is unavailable or the server is draining. */
+        /** @description The queue could not be saved, the Solo service is unavailable or the server is draining. */
         SoloQueueUnavailable: {
             headers: {
                 [name: string]: unknown;

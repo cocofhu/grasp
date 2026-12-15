@@ -243,7 +243,7 @@ responses:
         schema:
           $ref: '#/components/schemas/WorkspaceCredentialView'
   SoloSubmitUnavailable:
-    description: The workspace and queue are recovering, Solo is unavailable, or the server is draining.
+    description: The session is recovering, the queue could not be saved, Solo is unavailable, or the server is draining.
     content:
       application/json:
         schema:
@@ -265,7 +265,7 @@ responses:
       application/json:
         schema: {$ref: '#/components/schemas/SoloQueueEmbedInvalid'}
   SoloQueueUnavailable:
-    description: The Solo service is unavailable or the server is draining.
+    description: The queue could not be saved, the Solo service is unavailable or the server is draining.
     content:
       application/json:
         schema:

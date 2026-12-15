@@ -8,6 +8,8 @@ Solo and sessions.
 
 Coordinate pending chat turns, steering, cancellation, and reconnectable event streams.
 
+For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A failed edit leaves the previous queue visible. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
+
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
