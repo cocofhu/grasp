@@ -235,22 +235,28 @@ test.describe('mobile browser contract', () => {
     })
   }
 
-  for (const outcome of ['empty', 'completed', 'withdrawn']) {
-    test(`Solo sync finishes a partial stream while the next socket is held (${outcome} queue)`, async ({ page }) => {
+  for (const outcome of ['empty', 'completed', 'withdrawn', 'withdrawn after HTTP receipt', 'completed after turn_done', 'withdrawn after turn_done']) {
+    test(`Solo sync finishes a partial stream from history while the next socket is held (queue: ${outcome})`, async ({ page }) => {
       await installSoloComposer(page)
-      const items = outcome === 'empty' ? [] : [{ id: 'q2', text: 'follow-up' }]
-      const session = { id: 'partial', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: items.length }
       const question = { id: 'q1', role: 'user', content: 'ask' }
       const reply = { id: 'reply:q1', role: 'assistant', turnId: 'q1', content: 'first part and final part', status: 'ok' }
-      const history = outcome === 'completed' ? [
-        question, reply,
-        { id: 'q2', role: 'user', content: 'follow-up' },
-        { id: 'reply:q2', role: 'assistant', turnId: 'q2', content: 'second answer', status: 'ok' },
-      ] : [question, reply]
+      const next = { id: 'q2', role: 'user', content: 'queued question' }
+      const answer = { id: 'reply:q2', role: 'assistant', turnId: 'q2', content: 'second answer', status: 'ok' }
+      const sendHere = outcome === 'withdrawn after HTTP receipt'
+      const items = outcome === 'empty' || sendHere ? [] : [{ id: next.id, text: next.content }]
+      const completed = outcome.startsWith('completed')
+      const history = completed ? [question, reply, next, answer] : [question, reply]
+      const session = { id: 'partial', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: items.length }
+      let idleChecks = 0
       await routeApi(page, '**/api/solo/sessions**', async route => {
         const path = new URL(route.request().url()).pathname
         if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
         if (path.endsWith('/messages')) return route.fulfill({ json: session.busy ? [question] : history })
+        if (path.endsWith('/turns')) {
+          session.waiting = 1
+          return route.fulfill({ json: { waiting: 1, userMsgId: next.id } })
+        }
+        if (!session.busy && path.endsWith('/sessions/partial')) idleChecks++
         return route.fulfill({ json: session })
       })
       let disconnect!: () => Promise<void>
@@ -261,6 +267,9 @@ test.describe('mobile browser contract', () => {
           sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'first part' },
         } } } }))
         disconnect = async () => {
+          if (outcome.endsWith('after turn_done')) {
+            ws.send(JSON.stringify({ type: 'session', event: 'turn_done', busy: true, items, waiting: 1 }))
+          }
           session.busy = false
           session.waiting = 0
           await ws.close()
@@ -270,18 +279,27 @@ test.describe('mobile browser contract', () => {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto('/workspace-config.html?view=/solo/partial&lang=zh-CN')
       const transcript = page.getByTestId('solo-transcript')
+      const queue = page.getByTestId('solo-queue')
       await expect(transcript.getByText(question.content, { exact: true })).toBeVisible({ timeout: 15_000 })
       await open()
       await expect(transcript.getByText('first part', { exact: true })).toBeVisible()
+      if (sendHere) {
+        // Another viewer withdraws this send before its first queue frame reaches us.
+        await page.getByTestId('solo-input').fill(next.content)
+        const receipt = page.waitForResponse('**/api/solo/sessions/*/turns')
+        await page.getByTestId('solo-send').tap()
+        await (await receipt).finished()
+      }
+      if (outcome !== 'empty') await expect(queue.getByText(next.content, { exact: true })).toBeVisible()
       await expect(page.getByTestId('solo-stop-sandbox')).toBeDisabled()
-      const queue = page.getByTestId('solo-queue')
-      if (items.length) await expect(queue).toContainText('follow-up')
       await disconnect()
       await expect(transcript.getByText(reply.content)).toBeVisible()
       await expect(queue).toHaveCount(0)
-      await expect(transcript.getByText('follow-up', { exact: true })).toHaveCount(outcome === 'completed' ? 1 : 0)
-      if (outcome === 'completed') await expect(transcript.getByText('second answer')).toBeVisible()
       await expect(page.getByTestId('solo-stop-sandbox')).toBeEnabled()
+      await expect(transcript.getByText(next.content, { exact: true })).toHaveCount(completed ? 1 : 0)
+      await expect(transcript.getByText(answer.content)).toHaveCount(completed ? 1 : 0)
+      await expect(page.getByRole('status').filter({ hasText: '正在重连' })).toBeVisible()
+      expect(idleChecks).toBe(1)
     })
   }
 

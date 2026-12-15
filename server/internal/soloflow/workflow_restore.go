@@ -40,9 +40,35 @@ func (r *Runtime[C]) DeferSteer(sessionID, id string, recovery SteerRecovery) {
 func (r *Runtime[C]) RetryWorkflowSettlement(id string) {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	if r.restoreEnabled && r.deferredRestores[id] {
+	if r.restoreEnabled && (r.workflowScanFailed || r.deferredRestores[id]) {
 		r.restoreWorkflowQueuesLocked(map[string]bool{id: true})
 	}
+}
+
+// CancelDeferredWorkflow settles receipts from a previous process before
+// cancellation can discard their recovery state. A live worker owns its
+// own result and must finish cancellation through the normal queue.
+func (r *Runtime[C]) CancelDeferredWorkflow(ctx context.Context, id string) error {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	if !r.deferredRestores[id] && !r.workflowScanFailed {
+		return nil
+	}
+	if chat := r.Lookup(id); chat != nil && !r.ports.QueueOf(chat).Ready() {
+		return nil
+	}
+	rows, err := r.ports.Workflow.UnfinishedSession(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if _, err := r.workflowRestoreInput(ctx, row, true, false); err != nil {
+			return err
+		}
+	}
+	delete(r.deferredRestores, id)
+	delete(r.deferredSteers, id)
+	return nil
 }
 
 // restoreWorkflowQueuesLocked recovers interrupted deliveries from a prior
@@ -55,6 +81,11 @@ func (r *Runtime[C]) restoreWorkflowQueuesLocked(only map[string]bool) {
 	if err != nil {
 		log.Error().Err(err).Msg("load workflow turns for recovery")
 		return
+	}
+	// The first successful scan must recover every affected FIFO, even
+	// when a different session triggered the retry.
+	if r.workflowScanFailed {
+		only = nil
 	}
 	sessions := make(map[string][]chatsession.WorkflowReceipt)
 	for _, row := range rows {

@@ -3,6 +3,8 @@ package session
 import (
 	"context"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/soloflow"
@@ -130,7 +132,11 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 		if c := s.lookup(r.ID); c != nil {
 			c.sess.Cancel(true)
 		}
-		s.clearDeferredQueue(r.ID)
+		if r.RunID == nil {
+			s.clearDeferredQueue(r.ID)
+		} else if err := s.runtime.CancelDeferredWorkflow(context.Background(), r.ID); err != nil {
+			log.Error().Err(err).Str("session", r.ID).Msg("settle workflow after sandbox loss")
+		}
 		s.publishStatus(r.ID)
 	}
 }

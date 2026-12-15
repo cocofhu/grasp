@@ -297,17 +297,16 @@ func (s *SoloService) CancelWorkflowTurn(ctx context.Context, id string, clearQu
 }
 
 func (s *SoloService) cancelWorkflowSession(ctx context.Context, id string) error {
+	if err := s.runtime.CancelDeferredWorkflow(ctx, id); err != nil {
+		return err
+	}
 	if queue := s.findQueue(id); queue != nil {
 		if err := queue.CancelChecked(true); err != nil {
 			return err
 		}
 	}
 	// A paused session can still have recovered receipts waiting on disk.
-	if err := s.workflowTurns.DropQueuedSession(ctx, id); err != nil {
-		return err
-	}
-	s.clearDeferredQueue(id)
-	return nil
+	return s.workflowTurns.DropQueuedSession(ctx, id)
 }
 
 func (s *SoloService) CloseWorkflow(ctx context.Context, id string) error {

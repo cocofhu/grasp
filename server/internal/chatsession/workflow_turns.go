@@ -98,8 +98,16 @@ func (s *WorkflowTurns) Find(ctx context.Context, sessionID, id string) (*Workfl
 }
 
 func (s *WorkflowTurns) Unfinished(ctx context.Context) ([]WorkflowReceipt, error) {
+	return unfinishedWorkflowTurns(s.db.For(ctx))
+}
+
+func (s *WorkflowTurns) UnfinishedSession(ctx context.Context, id string) ([]WorkflowReceipt, error) {
+	return unfinishedWorkflowTurns(s.db.For(ctx).Where("session_id = ?", id))
+}
+
+func unfinishedWorkflowTurns(db *gorm.DB) ([]WorkflowReceipt, error) {
 	var rows []models.WorkflowTurn
-	err := s.db.For(ctx).Where("status IN ?", []models.WorkflowTurnStatus{
+	err := db.Where("status IN ?", []models.WorkflowTurnStatus{
 		models.WorkflowTurnQueued, models.WorkflowTurnSteering, models.WorkflowTurnPreparing, models.WorkflowTurnRunning,
 	}).Order("session_id, position, created_at, id").Find(&rows).Error
 	if err != nil {
