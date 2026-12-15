@@ -129,12 +129,12 @@ func (r *Runtime[C]) Deferred(id string) bool {
 	return r.deferredRestores[id]
 }
 
-// RecoveryPending also covers an incomplete startup scan. The two stores
-// are independent, so a scan failure must only gate its own kind of queue.
-func (r *Runtime[C]) RecoveryPending(id string, workflow bool) bool {
+// SoloRecoveryPending gates admission and status reads until the first scan
+// succeeds. Only Deferred identifies actual work that may wake a resident.
+func (r *Runtime[C]) SoloRecoveryPending(id string) bool {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	return r.recoveryPendingLocked(id, workflow)
+	return r.recoveryPendingLocked(id, false)
 }
 
 func (r *Runtime[C]) recoveryPendingLocked(id string, workflow bool) bool {

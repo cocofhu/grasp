@@ -47,6 +47,9 @@ func checkSoloRestoreFailure(t *testing.T, failure string) {
 		svc.RestoreQueuedTurns()
 	}
 	if failure == "scan" {
+		if svc.runtime.Deferred("idle-session") {
+			t.Fatal("a global scan failure would wake an unrelated idle sandbox")
+		}
 		if _, err := svc.SendWithReferences(row.ID, row.UserID, "later", nil, nil); err == nil {
 			t.Fatal("accepted input before the first successful startup scan")
 		}
@@ -56,7 +59,7 @@ func checkSoloRestoreFailure(t *testing.T, failure string) {
 		}
 	}
 	recoverStorage()
-	if n, _ := pendingTurnCount(t, svc, row.ID); n != 1 || !svc.runtime.RecoveryPending(row.ID, false) || svc.lookup(row.ID) != nil {
+	if n, _ := pendingTurnCount(t, svc, row.ID); n != 1 || !svc.runtime.SoloRecoveryPending(row.ID) || svc.lookup(row.ID) != nil {
 		t.Fatalf("storage failure lost pending work or started a worker, pending=%d", n)
 	}
 	if failure == "clear" {
@@ -71,7 +74,7 @@ func checkSoloRestoreFailure(t *testing.T, failure string) {
 			t.Fatalf("interrupted turn did not settle: %v %v", states, err)
 		}
 	}
-	if n, _ := pendingTurnCount(t, svc, row.ID); n != 0 || svc.runtime.RecoveryPending(row.ID, false) || svc.lookup(row.ID) != nil {
+	if n, _ := pendingTurnCount(t, svc, row.ID); n != 0 || svc.runtime.SoloRecoveryPending(row.ID) || svc.lookup(row.ID) != nil {
 		t.Fatalf("restart replayed an accepted input or kept the old FIFO, pending=%d", n)
 	}
 }

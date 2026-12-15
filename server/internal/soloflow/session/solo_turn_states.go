@@ -17,7 +17,7 @@ func (s *SoloService) TurnStates(ctx context.Context, id, user string, ids []str
 	if row.RunID != nil {
 		return s.workflowTurnStates(ctx, id, *row.RunID, ids)
 	}
-	if s.runtime.RecoveryPending(id, false) {
+	if s.runtime.SoloRecoveryPending(id) {
 		states := make(map[string]api.TurnState, len(ids))
 		for _, key := range ids {
 			states[key] = api.TurnUnknown
