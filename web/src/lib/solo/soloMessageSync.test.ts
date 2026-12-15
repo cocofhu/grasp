@@ -39,6 +39,16 @@ describe('Solo message sync', () => {
     expect(live.id).toBe('live:local')
   })
 
+  it.each(['stopped', 'failed'])('retains %s output without carrying a settled send into the next recovery', status => {
+    const live = { ...emptyAgentTurn('live:id', false), text: 'partial output' }
+    const saved = [user('id'), { ...emptyAgentTurn('a:reply:id', false), turnId: 'id', status, error: 'interrupted', finalized: true }]
+    const sends = [{ ...send('local'), serverId: 'id', started: true }]
+    const done = reconcileTranscript(saved, [user('id'), live], sends, '', '')
+    expect(done.pending).toEqual([])
+    expect(done.turns[1]).toMatchObject({ text: live.text, status, error: 'interrupted' })
+    expect(reconcileTranscript(saved, done.turns, [], '', '').turns).toEqual(done.turns)
+  })
+
   it('lets a completed reply displace an empty placeholder but never a confirmed or partial stream', () => {
     const saved = [user('id'), { ...emptyAgentTurn('a:reply:id', false), text: 'saved' }]
     const visible = [user('id'), emptyAgentTurn('live:id', true)]

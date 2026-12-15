@@ -673,7 +673,12 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 			continue
 		}
 		if m.Type == soloClientMessageCancel && expiresAt.IsZero() {
-			_ = h.Solo.Cancel(id, user)
+			if err := h.Solo.Cancel(id, user); err != nil {
+				// A control frame is safe alongside the subscription writer.
+				// Reconnect to reconcile the queue without repeating the stop.
+				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseTryAgainLater, "cancel failed"), time.Now().Add(time.Second))
+				break
+			}
 		}
 	}
 	// 先退订并关闭连接，再等写泵退出。阻塞中的 WriteJSON 会被 Close 打断，

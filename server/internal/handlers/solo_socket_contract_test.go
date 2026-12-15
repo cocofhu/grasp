@@ -8,16 +8,26 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gorilla/websocket"
+	"gorm.io/gorm"
 )
 
 func TestM4SoloSocketContract(t *testing.T) {
 	hn := newHarness(t)
+	var rejectStop atomic.Bool
+	if err := hn.db.Callback().Delete().Before("gorm:delete").Register("test:fail-cancel", func(tx *gorm.DB) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && rejectStop.Swap(false) {
+			_ = tx.AddError(errors.New("temporary queue write failure"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chatter := &m4SoloSocketChatter{begin: make(chan m4SoloSocketCall, 1)}
@@ -122,7 +132,24 @@ func TestM4SoloSocketContract(t *testing.T) {
 	}
 	assertM4SoloDrawerCannotCancel(t, embedded, active.ctx)
 	assertUntaggedSoloQueue(t, hn, reconnected, session.ID)
-	assertM4SoloBrowserCancel(t, reconnected, current.UserMsgID)
+
+	// Only the requester should reconnect. The original turn and both
+	// waiters must survive a rejected stop until the owner tries again.
+	rejectStop.Store(true)
+	if err := reconnected.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := reconnected.ReadMessage()
+	var closed *websocket.CloseError
+	if !errors.As(err, &closed) || closed.Code != websocket.CloseTryAgainLater || closed.Text != "cancel failed" {
+		t.Fatalf("expected explicit cancel failure, got %v", err)
+	}
+	retry := connect(plain, browserURI+"/chat", browserHeaders, "")
+	head := readM4SoloSocketFrame(t, retry)
+	if !head.Busy || head.UserMsgID != userMsgID || len(head.Items) != 2 {
+		t.Fatalf("rejected cancellation changed queue: %+v", head)
+	}
+	assertM4SoloBrowserCancel(t, retry, current.UserMsgID)
 }
 
 func assertM4SoloBrowserCancel(t *testing.T, conn *websocket.Conn, userMsgID string) {

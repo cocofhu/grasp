@@ -160,12 +160,17 @@ function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefin
     (!tool.output || (other.output || '').startsWith(tool.output))))
 }
 
-// A delivery row has no terminal status. A partial stream can only give way
-// to an explicit result for the same turn that includes all output seen.
+// Interrupted turns can persist only an outcome, with none of the streamed
+// text. A delivery without a final status never proves completion.
+function interrupted(reply: SoloTurn | undefined, id: string): boolean {
+  return !!reply?.finalized && (reply.status === 'stopped' || reply.status === 'failed') &&
+    (reply.turnId ? reply.turnId === id : reply.id === `a:reply:${id}`)
+}
+
 export function completedStream(saved: SoloTurn[], live: SoloTurn | null) {
   if (!live?.turnId) return false
   const reply = savedReplyFor(saved, live.turnId)
-  return !!reply?.finalized && historyCoversLive(reply, live)
+  return interrupted(reply, live.turnId) || (!!reply?.finalized && historyCoversLive(reply, live))
 }
 
 // A local send can still be waiting behind another viewer. Its provisional
@@ -189,6 +194,13 @@ export function interruptedStreamId(saved: SoloTurn[], live: SoloTurn | null, se
 
 function mergeReply(live: SoloTurn, saved: SoloTurn): SoloTurn {
   const result = { ...live }
+  // A stopped or failed reply may store less than was streamed. Its outcome
+  // still belongs to this turn, even when we keep the longer local timeline.
+  if (live.turnId && interrupted(saved, live.turnId)) {
+    result.finalized = true
+    result.status = saved.status
+    if (saved.error) result.error = saved.error
+  }
   if (saved.files?.length) {
     const files = [...(live.files ?? [])]
     for (const file of saved.files) {
@@ -252,9 +264,16 @@ export function reconcileTranscript(saved: SoloTurn[], visible: SoloTurn[], send
   const settled = commands.has(active) || (placeholder && reply?.role === 'agent' && !deliveryOnly)
   const retained = new Set<string>()
   if (active && !settled) retained.add(active)
+  // A viewer may have joined mid-turn and have no local send of its own.
+  for (const [id, stream] of live) {
+    const savedReply = replies.get(id)
+    if (interrupted(savedReply, id) && !historyCoversLive(savedReply, stream)) retained.add(id)
+  }
   const pending = sends.filter(send => {
     const id = sendKey(send)
-    if (commands.has(id) || (!retained.has(id) && historyCoversLive(replies.get(id), live.get(id)))) return false
+    // Keep the displayed output independently of a settled submission.
+    if (commands.has(id) || (id !== active && interrupted(replies.get(id), id))) return false
+    if (!retained.has(id) && historyCoversLive(replies.get(id), live.get(id))) return false
     retained.add(id)
     return true
   })

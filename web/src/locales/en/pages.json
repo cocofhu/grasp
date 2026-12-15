@@ -3483,6 +3483,7 @@
         "send": "Send",
         "stop": "Stop",
         "attach": "Attach files",
+        "cancelFailed": "Could not confirm the stop. Queued messages may still run. Check the queue before retrying.",
         "turnFailed": "This turn failed",
         "stopped": "Stopped",
         "waitingSandbox": "Runs once the sandbox is ready",

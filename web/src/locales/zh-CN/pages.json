@@ -3483,6 +3483,7 @@
         "send": "发送",
         "stop": "停止",
         "attach": "添加附件",
+        "cancelFailed": "未能确认停止，排队的消息仍可能执行。请检查队列后重试。",
         "turnFailed": "本轮执行失败",
         "stopped": "已停止",
         "waitingSandbox": "沙箱就绪后开始执行",
