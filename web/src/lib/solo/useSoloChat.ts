@@ -483,20 +483,26 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     // A new send replaces the snapshot. An unacknowledged local send
     // cannot be ruled out by an idle session or by the message history.
     const current = () => link.value === 'reconnecting' && activeId.value === turn && queued.value === snapshot
-    // Between turn_done and the next turn_begin only the queue needs proof.
-    if (disconnectedCheck || (!turn && !snapshot.length)) return
-    const complete = () => !turn || completedStream(persistedHistory, activeTurn.value)
-    const gap = activeTurn.value?.turnId && hasOlder.value && !loadedMessages.some(row => row.id === turn)
-    if (!complete() && !gap) return
+    // History can consume the last queued receipt between turns while the
+    // socket's busy flag still needs an authoritative idle snapshot.
+    if (disconnectedCheck || (!turn && !snapshot.length && !busy.value)) return
     // HTTP can acknowledge a send just before the socket loses its first
     // queue frame. Never use this read to settle a later or unconfirmed send.
     const receipts = new Set<string>()
+    let throughTurn = turn
     for (const item of snapshot) {
       if (!item.local) continue
-      const id = openSends.find(send => send.localId === item.id)?.accepted?.userMsgId
+      const send = openSends.find(send => send.localId === item.id)
+      const id = send?.accepted?.userMsgId
       if (!id) return
       receipts.add(id)
+      // A first send may still be queued behind another viewer's turn.
+      // Only an actual stream needs older pages. Local IDs never occur there.
+      if (item.id === turn) throughTurn = send.started ? id : ''
     }
+    const complete = () => !throughTurn || completedStream(persistedHistory, activeTurn.value)
+    const gap = activeTurn.value?.turnId && hasOlder.value && !loadedMessages.some(row => row.id === throughTurn)
+    if (!complete() && !gap) return
     const controller = new AbortController()
     disconnectedCheck = controller
     try {
@@ -506,7 +512,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       if (snapshot.length || !complete()) {
         // A previously queued turn could have run between the first history
         // read and the idle snapshot. Read again before retiring its receipt.
-        const history = refetchMessages(controller, turn)
+        const history = refetchMessages(controller, throughTurn)
         const read = refetchSeq
         if (!await history || controller.signal.aborted || read !== refetchSeq || !current() || !complete()) return
         for (const send of [...openSends]) {
