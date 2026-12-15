@@ -174,6 +174,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const openSends: LocalSend[] = []
   const knownServerIds = new Set<string>()
   let missingQueuedIds = new Set<string>()
+  // A cold subscription can report an empty FIFO before recovery finishes.
+  let verifyingWaiters = false
   let persistedHistory: SoloTurn[] = []
   // Saved messages loaded so far, oldest first: the latest page and any older
   // pages the viewer opened.
@@ -221,7 +223,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     // The embed transport is bound to the preview run ID by its bearer.
     if (!transport.soloChatProtocols && v.id !== sessionId.value) return
     const preserveSelection = pendingSettings > 0 && session.value
-    const next = preserveSelection ? { ...v, ...modelSettings(session.value!) } : v
+    const row = verifyingWaiters ? { ...v, waiting: queued.value.length } : v
+    const next = preserveSelection ? { ...row, ...modelSettings(session.value!) } : row
     session.value = next
     steerable.value = next.steerable === true
     if (!preserveSelection) confirmedSettings = modelSettings(v)
@@ -371,7 +374,13 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   async function checkReceipts(delay: number) {
-    const pending = new Set<string>()
+    const waiters = new Set<string>()
+    if (verifyingWaiters) {
+      for (const item of queued.value) {
+        if (!item.local && !missingQueuedIds.has(item.id)) waiters.add(item.id)
+      }
+    }
+    const pending = new Set(waiters)
     for (const send of openSends) {
       const id = send.accepted?.userMsgId
       if (id && !send.started && !send.serverId && !missingQueuedIds.has(id)) pending.add(id)
@@ -388,15 +397,18 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     try {
       const row = await readReceiptSession(id, controller, pending)
       if (!row || !current()) return
-      const resolved = [...pending].filter(key => receiptResolved(row, key, !!workflowVisit))
-      if ((row.turnStates || (workflowVisit && row.workflowPendingIds)) && resolved.length < pending.size) retry()
+      // Older Solo servers omit both turnStates and waiting. Their idle
+      // snapshot covers only the server IDs already seen in that FIFO.
+      const legacyIdle = !workflowVisit && !row.turnStates && row.busy === false && row.waiting == null
+      const resolved = [...pending].filter(key => receiptResolved(row, key, !!workflowVisit) || (legacyIdle && waiters.has(key)))
+      if ((verifyingWaiters || row.turnStates || (workflowVisit && row.workflowPendingIds)) && resolved.length < pending.size) retry()
       if (!resolved.length) return
       // A new set ties the absence check to a history read begun after this
       // snapshot. Never include a receipt that arrived while it was in flight.
       missingQueuedIds = new Set([...queue, ...resolved])
       void refetchMessages()
     } catch {
-      if (current() && receiptCheck === controller && (workflowVisit || openSends.some(send => send.accepted?.admission))) retry()
+      if (current() && receiptCheck === controller && (verifyingWaiters || workflowVisit || openSends.some(send => send.accepted?.admission))) retry()
     } finally {
       if (receiptCheck === controller) receiptCheck = undefined
     }
@@ -470,6 +482,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         const send = openSends.find(row => (row.serverId ?? row.accepted?.userMsgId) === id)
         if (send && !send.started) forgetSend(send)
       }
+      // A waiter from another viewer has no LocalSend to forget.
+      if (verifyingWaiters) {
+        queued.value = queued.value.filter(item => item.local || !checkMissing.has(item.id))
+        verifyingWaiters = queued.value.some(item => !item.local)
+      }
       checkMissing.clear()
     }
 
@@ -497,9 +514,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (turn && !activeTurn.value?.turnId) return
     const throughTurn = streamHistoryId(activeTurn.value, openSends)
     for (const item of snapshot) {
-      if (!item.local) continue
-      const send = openSends.find(send => send.localId === item.id)
-      const id = send?.accepted?.userMsgId
+      const id = item.local ? openSends.find(send => send.localId === item.id)?.accepted?.userMsgId : item.id
       if (!id) return
       receipts.add(id)
     }
@@ -829,6 +844,36 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     scheduleStallCheck()
   }
 
+  function applyQueue(frame: any, serverActiveId: string, subscriptionSnapshot: boolean, through: number) {
+    queueRevision++
+    const serverItems: SoloQueueItem[] = Array.isArray(frame.items) ? frame.items.map(queueItem) : []
+    for (const item of serverItems) {
+      const send = adoptLocalSend(item, subscriptionSnapshot ? 'snapshot' : 'live')
+      if (send && !send.started && activeId.value === item.id) removePlaceholder(item.id)
+    }
+    if (frame.userMsgId) {
+      const send = openSends.find((row) => row.serverId === String(frame.userMsgId))
+      if (send) send.started = true
+    }
+    // The first empty snapshot after reconnect may predate the durable
+    // FIFO. Keep previous waiters until their own receipts resolve.
+    verifyingWaiters = subscriptionSnapshot && !frame.busy && !serverItems.length && queued.value.some(item => !item.local)
+    const merged = mergeQueue(queued.value, openSends, {
+      items: verifyingWaiters ? queued.value.filter(item => !item.local) : serverItems,
+      active: serverActiveId, busy: !!frame.busy, through: workflowVisit ? 0 : through,
+    })
+    // A fresh snapshot supersedes the previous check. A different active
+    // turn says nothing about an unbound receipt missed while offline.
+    receiptCheck?.abort()
+    missingQueuedIds = merged.missing
+    if (openSends.some(send => (workflowVisit ? send.accepted?.userMsgId : send.accepted?.admission) && !send.serverId && !send.started)) {
+      scheduleReceiptCheck()
+    }
+    queued.value = merged.items
+    if (verifyingWaiters) void checkReceipts(RECEIPT_CHECK_MS)
+    orderOverlay.value = null
+  }
+
   function onFrame(frame: any, firstFrame: boolean, through: number) {
     frameCount++
     if (!frame || typeof frame !== 'object') return
@@ -869,8 +914,6 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (Number.isSafeInteger(frame.sessionGeneration) && frame.sessionGeneration >= 0) streamGeneration = frame.sessionGeneration
     switch (frame.event) {
       case 'queue_state': {
-        queueRevision++
-        const serverItems: SoloQueueItem[] = Array.isArray(frame.items) ? frame.items.map(queueItem) : []
         const serverActiveId = String(frame.activeItem?.id || frame.userMsgId || '')
         if (subscriptionSnapshot) {
           reconnectThrough ||= interruptedStreamId(persistedHistory, activeTurn.value, openSends, serverActiveId)
@@ -880,29 +923,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
           // Rebuild it even when replay has no turn_begin after our cursor.
           beginTurn({ item: frame.activeItem }, subscriptionSnapshot)
         }
-        for (const item of serverItems) {
-          const send = adoptLocalSend(item, subscriptionSnapshot ? 'snapshot' : 'live')
-          if (send && !send.started && activeId.value === item.id) removePlaceholder(item.id)
-        }
-        if (frame.userMsgId) {
-          const send = openSends.find((row) => row.serverId === String(frame.userMsgId))
-          if (send) send.started = true
-        }
+        applyQueue(frame, serverActiveId, subscriptionSnapshot, through)
         confirmedActiveId.value = frame.busy ? serverActiveId : ''
-        // A Solo snapshot covers bound items, but cannot retire a workflow
-        // receipt that has not yet reached this queue.
-        const merged = mergeQueue(queued.value, openSends, {
-          items: serverItems, active: serverActiveId, busy: !!frame.busy, through: workflowVisit ? 0 : through,
-        })
-        // A fresh snapshot supersedes the previous check. A different active
-        // turn says nothing about an unbound receipt missed while offline.
-        receiptCheck?.abort()
-        missingQueuedIds = merged.missing
-        if (openSends.some(send => (workflowVisit ? send.accepted?.userMsgId : send.accepted?.admission) && !send.serverId && !send.started)) {
-          scheduleReceiptCheck()
-        }
-        queued.value = merged.items
-        orderOverlay.value = null
         busy.value = !!frame.busy
         if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
         patchSession({ busy: busy.value, waiting: queued.value.length })
@@ -942,6 +964,9 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         applyExecution(frame)
         const error = frame.event === 'error' ? frame.message || t('pages.solo.chat.turnFailed') : undefined
         endActive(error, !!frame.interrupted)
+        // A terminal frame can overtake the older cancellation snapshot.
+        // Its FIFO supersedes that revision, but cannot retire a late POST.
+        if (Array.isArray(frame.items)) applyQueue(frame, '', false, 0)
         // Local rows stay visible until verified, but cannot keep a finished
         // session busy. Older terminal frames may omit the queue snapshot.
         const waiting = frame.waiting ?? frame.items?.length
@@ -1094,11 +1119,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       if (held) held.push(frame)
       else deliver(frame)
     }
-    sock.onclose = () => {
+    sock.onclose = (event) => {
       flushReplay(true)
       if (ws !== sock) return
       detachSocket()
       if (disposed) return
+      if (event?.code === 1013 && event.reason === 'cancel failed') actionError.value = t('pages.solo.chat.cancelFailed')
       link.value = 'reconnecting'
       void refetchMessages()
       schedulePoll()
@@ -1153,6 +1179,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     receiptSequence = 0
     echoesClientMessageId = false
     missingQueuedIds.clear()
+    verifyingWaiters = false
     reconnectThrough = ''
     persistedHistory = []
     loadedMessages = []
@@ -1402,12 +1429,30 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       }
       return
     }
-    if (!transport.soloChatProtocols && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'cancel' }))
-    else await transport.cancelSoloTurn(id).catch(() => undefined)
-    if (disposed || epoch !== chatEpoch || id !== sessionId.value) return
-    dropQueuedSends()
-    queued.value = []
-    patchSession({ waiting: 0, busy: false })
+    actionError.value = ''
+    try {
+      if (!transport.soloChatProtocols && ws?.readyState === WebSocket.OPEN) {
+        // Only the subsequent queue_state confirms the stop. A rejected
+        // cancellation closes the socket and triggers a fresh subscription.
+        ws.send(JSON.stringify({ type: 'cancel' }))
+        return
+      }
+      // A late acknowledgement cannot cancel a newer send or a POST that
+      // the server had not yet accepted when the stop was requested.
+      const waiting = new Set(queued.value.filter(item => !item.local).map(item => item.id))
+      const pending = openSends.filter(send => send.serverId || send.accepted)
+      await transport.cancelSoloTurn(id)
+      if (disposed || epoch !== chatEpoch || id !== sessionId.value) return
+      for (const send of pending) {
+        if (!send.started && openSends.includes(send)) forgetSend(send)
+      }
+      queued.value = queued.value.filter(item => !waiting.has(item.id))
+      patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 })
+    } catch (error) {
+      if (disposed || epoch !== chatEpoch || id !== sessionId.value) return
+      actionError.value = [t('pages.solo.chat.cancelFailed'), soloErrorText(error, t, te, locale.value)].join(' ').trim()
+      void refetchMessages()
+    }
   }
 
   /** True only when the server removed the item for this still-current session. */

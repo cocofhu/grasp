@@ -111,7 +111,7 @@ func (r *Runtime[C]) restoreWorkflowQueuesLocked(only map[string]bool) {
 		if _, restored := sessions[id]; restored || (only != nil && !only[id]) {
 			continue
 		}
-		if target, err := r.ports.LoadSession(id); err == nil && target.Workflow {
+		if target, err := r.ports.LoadSession(id); err == nil && target.RunID != nil {
 			delete(r.deferredRestores, id)
 			delete(r.deferredSteers, id)
 		}
@@ -124,13 +124,22 @@ func (r *Runtime[C]) restoreWorkflowQueue(id string, rows []chatsession.Workflow
 	if err != nil {
 		return err
 	}
-	ended := target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError
+	ended := target.RunID == nil || target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError
+	// A cancellation can commit before the session close, and the
+	// independent cleanup scan can fail. Keep unreadable owners deferred.
+	if !ended {
+		allowed, err := r.ports.Workflow.CanDispatch(ctx, id, *target.RunID)
+		if err != nil {
+			return err
+		}
+		ended = !allowed
+	}
 	paused := target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusStopping
 	canAttach := !ended && !paused && target.SandboxID != 0 && r.ports.RecoverWorkflow != nil
 	var ready []*Turn
 	var active *Turn
 	for _, row := range rows {
-		q, err := r.workflowRestoreInput(ctx, row, ended, canAttach)
+		q, err := r.workflowRestoreInput(ctx, row, ended || row.RunID != *target.RunID, canAttach)
 		if err != nil {
 			return err
 		}

@@ -427,7 +427,7 @@ func main() {
 	references := refapi.Bind(plugins, refapi.Bindings{})
 	soloSvc.UseReferences(references)
 	conversationHistory.UseReferences(references)
-	eng.Start()
+	startWorkflowEngine(eng, settingsSvc, sbxSvc)
 	soloSvc.Records.Start()
 	soloSvc.SetBlobStore(blobStore)
 	soloBackups, err := solobackup.New(cfg.SoloBackup)
@@ -457,8 +457,6 @@ func main() {
 	})
 	browserSvc.Start()
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
-
-	settingsSvc.Bind(eng, sbxSvc)
 
 	sandboxModule := sandboxrecords.New(db)
 	sandboxModule.Start()
@@ -689,6 +687,12 @@ func main() {
 	gatewayTimers.Stop()
 	authModule.Stop()
 	os.Exit(0)
+}
+
+// A driver snapshots the retry limit as soon as Start admits a recovered run.
+func startWorkflowEngine(eng *engine.Engine, settings *workspace.SettingsService, sandboxes workspace.SandboxTuner) {
+	settings.Bind(eng, sandboxes)
+	eng.Start()
 }
 
 // secretsKeyFallback loads or creates the auto-generated secrets key when none

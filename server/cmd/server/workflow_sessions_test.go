@@ -14,6 +14,7 @@ import (
 	engineapi "github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	runmodule "github.com/cocofhu/grasp/internal/run"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
@@ -31,7 +32,7 @@ func TestWorkflowSessionResultQueriesExactArtifactVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	arts := artifact.NewLegacyService(db)
-	turns := chatsession.NewWorkflowTurns(db)
+	turns := newReviewTurns(t, db, runID, sessionID)
 	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
 	host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}
 	writer.host = host.Host
@@ -96,7 +97,7 @@ func TestWorkflowCompletionToolFollowsThePersistedConfirmPermission(t *testing.T
 		t.Fatal(err)
 	}
 	artifacts := artifact.NewLegacyService(db)
-	receipts := chatsession.NewWorkflowTurns(db)
+	receipts := newReviewTurns(t, db, runID, sessionID)
 	rows := solo.NewRecords(db)
 	writer := &workflowArtifactWriter{Service: artifact.APIOf(artifacts), active: receipts.ActiveScope, expect: receipts.ExpectCompletion, sessions: rows}
 	host := mcp.NewHost(mcp.NewArtifactStore(writer))
@@ -176,7 +177,7 @@ func checkRejectedWorkflowCompletion(t *testing.T, previous, retry bool) {
 	if err := db.Create(&models.SoloSession{ID: "sess", RunID: &runID, UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	turns := chatsession.NewWorkflowTurns(db)
+	turns := newReviewTurns(t, db, runID, "sess")
 	arts := artifact.NewLegacyService(db)
 	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
 	host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}
@@ -228,6 +229,15 @@ func callFailedCompletion(t *testing.T, host *mcp.Host, runID string, wantError 
 	}
 }
 
+func newReviewTurns(t *testing.T, db *gorm.DB, runID, sessionID string) *chatsession.WorkflowTurns {
+	t.Helper()
+	run := models.Run{ID: runID, SessionID: sessionID, ExecutionVersion: models.RunExecutionSession, Status: models.RunStatusRunning, SessionFlow: &models.RunSessionFlow{Owner: "alice"}}
+	if err := db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	return chatsession.NewWorkflowTurns(db).WithRunFilter(runmodule.DispatchableRuns)
+}
+
 func startReviewReceipt(t *testing.T, turns *chatsession.WorkflowTurns, receipt chatsession.WorkflowReceipt) {
 	t.Helper()
 	added, err := turns.Accept(t.Context(), receipt)
@@ -275,7 +285,7 @@ func TestWorkflowRecoveredReplyEndsBudgetAtSave(t *testing.T) {
 	if err := db.Create(&models.SoloSession{ID: sessionID, RunID: &runID, UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	turns := chatsession.NewWorkflowTurns(db)
+	turns := newReviewTurns(t, db, runID, sessionID)
 	const id = "saved"
 	startReviewReceipt(t, turns, chatsession.WorkflowReceipt{ID: id, SessionID: sessionID, RunID: runID, StateRunID: 1, NodeID: "agent"})
 	start := time.Now().UTC().Truncate(time.Second).Add(-120 * time.Second)
@@ -311,7 +321,7 @@ func TestWorkflowReviewReadFailurePreservesFailedMark(t *testing.T) {
 	if err := db.Create(&models.SoloSession{ID: "sess", RunID: &runID, UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	turns := chatsession.NewWorkflowTurns(db)
+	turns := newReviewTurns(t, db, runID, "sess")
 	arts := artifact.NewLegacyService(db)
 	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
 	host := workflowMCP{Host: mcp.NewHost(mcp.NewArtifactStore(writer))}

@@ -13,9 +13,12 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+var errMissingRunFilter = errors.New("workflow dispatch requires an owning run filter")
+
 // WorkflowTurns owns the durable queue and result receipts for workflow chat.
 type WorkflowTurns struct {
-	db database.Handle
+	db               database.Handle
+	dispatchableRuns func(context.Context, database.Handle, string) *gorm.DB
 }
 
 // WorkflowReceipt is the record exposed by the workflow queue's store.
@@ -27,6 +30,34 @@ func (t WorkflowReceipt) Scope() models.WorkflowTurnScope {
 
 func NewWorkflowTurns(db *gorm.DB) *WorkflowTurns {
 	return &WorkflowTurns{db: database.NewHandle(db)}
+}
+
+// WithRunFilter guards worker transitions with the owning run's eligibility.
+// The receipt store itself does not own the run table.
+func (s WorkflowTurns) WithRunFilter(filter func(context.Context, database.Handle, string) *gorm.DB) *WorkflowTurns {
+	s.dispatchableRuns = filter
+	return &s
+}
+
+// CanDispatch checks the same run predicate without claiming a receipt.
+func (s *WorkflowTurns) CanDispatch(ctx context.Context, sessionID, runID string) (bool, error) {
+	if s.dispatchableRuns == nil {
+		return false, errMissingRunFilter
+	}
+	var count int64
+	err := s.dispatchableRuns(ctx, s.db, sessionID).Where("id = ?", runID).Count(&count).Error
+	return count != 0, err
+}
+
+// Check the run in the same statement as the claim, including retries
+// after an ambiguous response. The correlated lookup uses the run's key.
+func (s *WorkflowTurns) guardDispatch(ctx context.Context, sessionID string, query *gorm.DB) *gorm.DB {
+	if s.dispatchableRuns == nil {
+		_ = query.AddError(errMissingRunFilter)
+		return query
+	}
+	eligible := s.dispatchableRuns(ctx, s.db, sessionID).Where("id = ?", clause.Column{Table: "workflow_turns", Name: "run_id"})
+	return query.Where("EXISTS (?)", eligible)
 }
 
 // DeleteForRuns removes the run-scoped receipts inside the caller's transaction.
@@ -140,7 +171,7 @@ func (s *WorkflowTurns) HasOtherVisit(ctx context.Context, sessionID string, sta
 // Claim reserves the worker while the sandbox and model are prepared.
 // No Agent invocation or execution time is implied by this state.
 func (s *WorkflowTurns) Claim(ctx context.Context, sessionID string, scope models.WorkflowTurnScope) (bool, error) {
-	result := s.db.For(ctx).Model(&models.WorkflowTurn{}).
+	result := s.guardDispatch(ctx, sessionID, s.db.For(ctx).Model(&models.WorkflowTurn{})).
 		Where("session_id = ? AND id = ? AND run_id = ? AND state_run_id = ? AND node_id = ? AND status = ?",
 			sessionID, scope.TurnID, scope.RunID, scope.StateRunID, scope.NodeID, models.WorkflowTurnQueued).
 		Updates(map[string]any{"status": models.WorkflowTurnPreparing, "active_session": sessionID})
@@ -158,7 +189,7 @@ func (s *WorkflowTurns) FailUndispatched(ctx context.Context, sessionID string, 
 // Start persists the Agent dispatch boundary. A worker with no preparation
 // may start directly from the queue. No running turn can be started twice.
 func (s *WorkflowTurns) Start(ctx context.Context, sessionID, id string) (bool, error) {
-	result := s.db.For(ctx).Model(&models.WorkflowTurn{}).
+	result := s.guardDispatch(ctx, sessionID, s.db.For(ctx).Model(&models.WorkflowTurn{})).
 		Where("id = ? AND session_id = ? AND status IN ?", id, sessionID,
 			[]models.WorkflowTurnStatus{models.WorkflowTurnPreparing, models.WorkflowTurnQueued}).
 		Updates(map[string]any{"status": models.WorkflowTurnRunning, "active_session": sessionID})
@@ -173,7 +204,7 @@ func (s *WorkflowTurns) BeginSteer(ctx context.Context, sessionID, id, claim str
 	if err != nil || claim == "" || row.SessionID != sessionID || row.Status != models.WorkflowTurnQueued || row.Result != nil {
 		return false, err
 	}
-	result := row.guard(db).Select("status", "result").Updates(models.WorkflowTurn{
+	result := s.guardDispatch(ctx, sessionID, row.guard(db)).Select("status", "result").Updates(models.WorkflowTurn{
 		Status: models.WorkflowTurnSteering, Result: &models.WorkflowTurnResult{SteerClaim: claim},
 	})
 	return result.RowsAffected != 0, result.Error

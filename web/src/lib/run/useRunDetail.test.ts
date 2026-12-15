@@ -55,7 +55,7 @@ vi.mock('@/lib/api/api', async () => {
   }
 })
 
-import { useRunDetail } from './useRunDetail'
+import { RUN_READ_TIMEOUT_MS, useRunDetail } from './useRunDetail'
 
 function stubNode(partial: Partial<WFNode> & Pick<WFNode, 'id' | 'type'>): WFNode {
   return { label: partial.id, position: { x: 0, y: 0 }, config: {}, ...partial }
@@ -255,6 +255,69 @@ describe('useRunDetail', () => {
 
     app.unmount()
     await flushPromises()
+  })
+
+  it.each([1500, 2600])('lets a %i ms poll finish across refresh ticks', async delay => {
+    vi.useFakeTimers()
+    const { detail, app } = await withRunDetail()
+    try {
+      await flushPromises()
+      const pending = deferred<Run>()
+      mocks.getRun.mockClear().mockReturnValueOnce(pending.promise)
+      await vi.advanceTimersByTimeAsync(2000)
+      const { signal } = mocks.getRun.mock.calls[0][1]
+      await vi.advanceTimersByTimeAsync(delay)
+      expect(signal.aborted).toBe(false)
+      pending.resolve({ ...sampleRun(), status: 'completed', progress: 1 })
+      await flushPromises()
+      expect(detail.run.value.status).toBe('completed')
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(mocks.getRun).toHaveBeenCalledTimes(1)
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('retries a stalled poll after its original deadline', async () => {
+    vi.useFakeTimers()
+    const { detail, app } = await withRunDetail()
+    try {
+      await flushPromises()
+      const stalled = deferred<Run>()
+      mocks.getRun.mockClear().mockReturnValueOnce(stalled.promise)
+        .mockResolvedValue({ ...sampleRun(), status: 'completed', progress: 1 })
+      await vi.advanceTimersByTimeAsync(2000)
+      const { signal } = mocks.getRun.mock.calls[0][1]
+      await vi.advanceTimersByTimeAsync(RUN_READ_TIMEOUT_MS - 1)
+      expect(signal.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(2001)
+      expect(signal.aborted).toBe(true)
+      expect(mocks.getRun).toHaveBeenCalledTimes(2)
+      expect(detail.run.value.status).toBe('completed')
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('aborts a slow poll when changing runs and ignores the old response', async () => {
+    vi.useFakeTimers()
+    const { detail, app, router } = await withRunDetail()
+    try {
+      await flushPromises()
+      const pending = deferred<Run>()
+      mocks.getRun.mockClear().mockReturnValueOnce(pending.promise)
+      await vi.advanceTimersByTimeAsync(2000)
+      const { signal } = mocks.getRun.mock.calls[0][1]
+      mocks.getRun.mockResolvedValue({ ...sampleRun(), id: 'run-2' })
+      await router.push('/runs/run-2')
+      await flushPromises()
+      expect(signal.aborted).toBe(true)
+      pending.resolve({ ...sampleRun(), status: 'cancelled' })
+      await flushPromises()
+      expect(detail.run.value).toMatchObject({ id: 'run-2', status: 'running' })
+    } finally {
+      app.unmount()
+    }
   })
 
   it.each([true, false])('shows a retryable initial-load error after recovery deadline (read honors abort: %s)', async honorsAbort => {

@@ -49,6 +49,7 @@ func TestWorkflowSessionOpensOnceAndRemembersDeliveredRequests(t *testing.T) {
 		t.Fatalf("workflow resident reservation: %d rows, %v", len(boxes), err)
 	}
 
+	bindWorkflowRun(t, solo, run.ID, id)
 	input := flowapi.WorkflowInput{
 		RunID: run.ID, StateRunID: 1, NodeID: "clarify", RequestID: "opening-message",
 		Message: models.CompositeText{Text: "start once"},
@@ -118,7 +119,8 @@ func TestWorkflowSessionRestoresQueuedInputsAndSettlesClaimedTurns(t *testing.T)
 		row, err := old.Load(id)
 		return err == nil && row.Status == models.SoloStatusRunning
 	})
-	store := chatsession.NewWorkflowTurns(db)
+	bindWorkflowRun(t, old, run.ID, id)
+	store := old.workflowTurns
 	for i, name := range []string{"already-replied", "steered", "waiting"} {
 		scope := models.WorkflowTurnScope{RunID: run.ID, StateRunID: 1, NodeID: "clarify", TurnID: name}
 		payload, err := json.Marshal(soloTurn{ID: name, Text: name, Workflow: &scope})

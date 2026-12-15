@@ -7,6 +7,8 @@ import type { SoloQueueItem } from '@/lib/solo/useSoloChat'
 
 const box = vi.hoisted(() => ({
   calls: [] as string[],
+  busy: true,
+  cancel: vi.fn(),
   send: vi.fn(async (..._args: unknown[]) => true),
   removeQueued: vi.fn(async (_id: string) => undefined),
   reorderQueued: vi.fn(async (_from: number, _to: number) => undefined),
@@ -47,7 +49,8 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     turns: ref([]),
     queued: box.queued,
     displayQueued: box.displayQueued,
-    busy: ref(true),
+    busy: ref(box.busy),
+    cancel: box.cancel,
     steerable: ref(false),
     phase: ref(''),
     link: ref('open'),
@@ -112,6 +115,8 @@ const textarea = (w: ReturnType<typeof mountPane>) => w.find('textarea').element
 
 beforeEach(() => {
   box.calls = []
+  box.busy = true
+  box.cancel.mockClear()
   box.send.mockReset()
   box.send.mockImplementation(async (text: unknown) => {
     box.calls.push(`send:${String(text)}`)
@@ -142,6 +147,18 @@ describe('SoloSessionPane queue', () => {
     expect(list[2]!.attributes('draggable')).toBe('false')
     expect(list[2]!.findAll('button')).toHaveLength(0)
     expect(list[0]!.find('[data-testid="clarify-queue-edit"]').exists()).toBe(true)
+  })
+
+  it('can stop previously acknowledged waiters while the server is recovering its queue', async () => {
+    box.busy = false
+    const w = mountPane()
+    await flushPromises()
+    await w.get('[data-testid="solo-stop"]').trigger('click')
+    expect(box.cancel).toHaveBeenCalledOnce()
+    box.queued!.value = [local]
+    await flushPromises()
+    expect(w.find('[data-testid="solo-stop"]').exists()).toBe(false)
+    w.unmount()
   })
 
   it('hides the queue panel when nothing is queued', async () => {

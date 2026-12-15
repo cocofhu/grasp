@@ -328,12 +328,22 @@ func openReadyWorkflow(t *testing.T, solo *SoloService, runID string) models.Sol
 	if err != nil {
 		t.Fatal(err)
 	}
+	bindWorkflowRun(t, solo, runID, id)
 	var row *models.SoloSession
 	waitFor(t, "workflow resident ready", func() bool {
 		row, err = solo.Load(id)
 		return err == nil && row.Status == models.SoloStatusRunning
 	})
 	return *row
+}
+
+// Mirror the engine binding the session before submitting a turn.
+func bindWorkflowRun(t *testing.T, solo *SoloService, runID, sessionID string) {
+	t.Helper()
+	binding := models.Run{SessionID: sessionID, ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "alice", NodeID: "clarify"}}
+	if err := solo.db.Model(&models.Run{ID: runID}).Select("session_id", "execution_version", "session_flow").Updates(binding).Error; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func acceptWorkflowReceipt(t *testing.T, solo *SoloService, row models.SoloSession, turnID string) {

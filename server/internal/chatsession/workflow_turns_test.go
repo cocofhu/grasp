@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	runmodule "github.com/cocofhu/grasp/internal/run"
 )
 
 func TestWorkflowTurnReceiptsPreserveQueueOrderAndFirstResult(t *testing.T) {
@@ -81,7 +82,11 @@ func openWorkflowTurnTestStore(t *testing.T) *WorkflowTurns {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	return NewWorkflowTurns(db)
+	run := models.Run{ID: "run", SessionID: "session", ExecutionVersion: models.RunExecutionSession, Status: models.RunStatusRunning, SessionFlow: &models.RunSessionFlow{Owner: "alice"}}
+	if err := db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	return NewWorkflowTurns(db).WithRunFilter(runmodule.DispatchableRuns)
 }
 
 func acceptWorkflowTurn(t *testing.T, store *WorkflowTurns, id string, visit uint) bool {

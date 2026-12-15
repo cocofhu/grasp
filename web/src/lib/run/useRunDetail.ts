@@ -391,6 +391,9 @@ async function readRunData(generation: number, signal: AbortSignal): Promise<tru
 }
 
 async function loadRun(hard = false, silent = false) {
+  // A slow read can span several polls. Keep its generation and deadline
+  // until it settles, unless navigation or an explicit refresh supersedes it.
+  if (silent && !hard && currentRead) return
   const id = runId.value
   const generation = ++runLoadGeneration
   const isCurrent = () => generation === runLoadGeneration && runId.value === id
