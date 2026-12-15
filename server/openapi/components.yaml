@@ -2376,6 +2376,10 @@ schemas:
       source:
         type: string
         description: Typically credential, project, agent, platform or system.
+  SoloTurnState:
+    type: string
+    description: A server message's queue or saved state. Absent means no evidence in this session, not authorization to resend. Unknown means recovery is pending.
+    enum: [unknown, pending, queued, active, recorded, succeeded, failed, stopped, joined, absent]
   SoloSessionView:
     type: object
     required: [id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
@@ -2409,6 +2413,10 @@ schemas:
         type: array
         items: {type: string}
         description: Delivery IDs of user replies awaiting workflow dispatch. Present on session detail reads by a workflow writer. An empty array confirms none are pending.
+      turnStates:
+        description: Present only when turnId is supplied. Keys are server user message IDs.
+        type: object
+        additionalProperties: {$ref: '#/components/schemas/SoloTurnState'}
       sandbox: {$ref: '#/components/schemas/SoloResidentView'}
       artifactRunId: {type: string}
       capabilities: {$ref: '#/components/schemas/SoloAgentCapabilities'}
@@ -2537,6 +2545,10 @@ schemas:
     type: object
     required: [waiting]
     properties:
+      admission:
+        description: Admission stage for a correlated request. The scheduler can accept a request before the queue sees it.
+        type: string
+        enum: [queue, scheduler]
       userMsgId:
         type: string
         description: Server-assigned user message ID when the request supplied a clientMessageId.

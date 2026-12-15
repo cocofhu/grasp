@@ -110,7 +110,8 @@ func TestWorkflowSessionControlsFollowCurrentVisit(t *testing.T) {
 	expected := models.WorkflowDeliveryID(r.ID, requestID)
 	for range 2 {
 		resp := hn.do(http.MethodPost, base+"/turns", map[string]any{"text": "extra requirement", "clientMessageId": clientID})
-		if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"userMsgId":"`+expected+`"`) {
+		if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"userMsgId":"`+expected+`"`) ||
+			!strings.Contains(resp.Body.String(), `"admission":"scheduler"`) {
 			t.Fatalf("automatic supplement: %d %s", resp.Code, resp.Body.String())
 		}
 	}
@@ -135,6 +136,12 @@ func TestWorkflowSessionControlsFollowCurrentVisit(t *testing.T) {
 		strings.Contains(view.Body.String(), "extra requirement") {
 		t.Fatalf("undispatched reply in session: %d %s", view.Code, view.Body.String())
 	}
+	lookup := base + "?turnId=" + expected + "&turnId=missing"
+	assertTurnStates(t, hn.do(http.MethodGet, lookup, nil), map[string]string{expected: "pending", "missing": "absent"})
+	// A stale outbox must never hide a newer receipt or add unrequested keys.
+	seedM4HTTPRows(t, hn, &models.WorkflowTurn{ID: expected, SessionID: id, RunID: r.ID, Status: models.WorkflowTurnStopped})
+	assertTurnStates(t, hn.do(http.MethodGet, lookup, nil), map[string]string{expected: "stopped", "missing": "absent"})
+	assertTurnStates(t, hn.do(http.MethodGet, base+"?turnId=missing", nil), map[string]string{"missing": "absent"})
 	// Authorization saw the old visit, but the same node is visited again
 	// before the engine can admit the reply.
 	visit("implement")

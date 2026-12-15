@@ -200,14 +200,13 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 	if !ok {
 		return
 	}
-	v, err := h.Solo.Get(c.Request.Context(), c.Param("id"), user)
+	view, err := soloflowhttp.ReadSession(c.Request.Context(), h.Solo, c.Param("id"), user, c.QueryArray("turnId"))
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	view := soloflowhttp.Session(v)
 	if access, ok := workflowchat.From(c); ok && view != nil && c.Request.Method == http.MethodGet {
-		view.WorkflowPendingIDs = access.PendingReplyIDs()
+		access.AddReplyStates(view)
 	}
 	c.JSON(http.StatusOK, view)
 }

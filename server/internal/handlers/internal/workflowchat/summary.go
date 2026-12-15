@@ -1,6 +1,9 @@
 package workflowchat
 
-import "github.com/cocofhu/grasp/internal/models"
+import (
+	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+)
 
 // SessionSummary is the run view's link to the session and current interaction.
 type SessionSummary struct {
@@ -44,4 +47,15 @@ func (a Access) PendingReplyIDs() []string {
 		}
 	}
 	return ids
+}
+
+// AddReplyStates keeps the legacy outbox list for writers. The run snapshot
+// precedes the receipt lookup, so a persisted receipt takes precedence.
+func (a Access) AddReplyStates(view *soloapi.SessionView) {
+	view.WorkflowPendingIDs = a.PendingReplyIDs()
+	for _, id := range view.WorkflowPendingIDs {
+		if view.TurnStates[id] == soloapi.TurnAbsent {
+			view.TurnStates[id] = soloapi.TurnPending
+		}
+	}
 }

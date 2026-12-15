@@ -189,6 +189,7 @@ func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, 
 	if key != "" {
 		requestID := models.WorkflowReplyRequest(access.Run.SessionFlow.VisitID, key)
 		receipt.UserMsgID = models.WorkflowDeliveryID(access.Run.ID, requestID)
+		receipt.Admission = soloflowapi.AdmissionScheduler
 	}
 	c.JSON(http.StatusOK, receipt)
 }
