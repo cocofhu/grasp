@@ -20,14 +20,7 @@ import (
 
 func TestM4SoloSocketContract(t *testing.T) {
 	hn := newHarness(t)
-	var rejectStop atomic.Bool
-	if err := hn.db.Callback().Delete().Before("gorm:delete").Register("test:fail-cancel", func(tx *gorm.DB) {
-		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && rejectStop.Swap(false) {
-			_ = tx.AddError(errors.New("temporary queue write failure"))
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
+	rejectStop := installM4SoloStopFailure(t, hn)
 	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chatter := &m4SoloSocketChatter{begin: make(chan m4SoloSocketCall, 1)}
@@ -136,20 +129,40 @@ func TestM4SoloSocketContract(t *testing.T) {
 	// Only the requester should reconnect. The original turn and both
 	// waiters must survive a rejected stop until the owner tries again.
 	rejectStop.Store(true)
-	if err := reconnected.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+	assertM4SoloCancelRetry(t, reconnected, userMsgID, func() *websocket.Conn {
+		return connect(plain, browserURI+"/chat", browserHeaders, "")
+	})
+}
+
+func installM4SoloStopFailure(t *testing.T, hn *harness) *atomic.Bool {
+	t.Helper()
+	var rejectStop atomic.Bool
+	if err := hn.db.Callback().Delete().Before("gorm:delete").Register("test:fail-cancel", func(tx *gorm.DB) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && rejectStop.Swap(false) {
+			_ = tx.AddError(errors.New("temporary queue write failure"))
+		}
+	}); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := reconnected.ReadMessage()
+	return &rejectStop
+}
+
+func assertM4SoloCancelRetry(t *testing.T, conn *websocket.Conn, userMsgID string, reconnect func() *websocket.Conn) {
+	t.Helper()
+	if err := conn.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := conn.ReadMessage()
 	var closed *websocket.CloseError
 	if !errors.As(err, &closed) || closed.Code != websocket.CloseTryAgainLater || closed.Text != "cancel failed" {
 		t.Fatalf("expected explicit cancel failure, got %v", err)
 	}
-	retry := connect(plain, browserURI+"/chat", browserHeaders, "")
+	retry := reconnect()
 	head := readM4SoloSocketFrame(t, retry)
 	if !head.Busy || head.UserMsgID != userMsgID || len(head.Items) != 2 {
 		t.Fatalf("rejected cancellation changed queue: %+v", head)
 	}
-	assertM4SoloBrowserCancel(t, retry, current.UserMsgID)
+	assertM4SoloBrowserCancel(t, retry, userMsgID)
 }
 
 func assertM4SoloBrowserCancel(t *testing.T, conn *websocket.Conn, userMsgID string) {
