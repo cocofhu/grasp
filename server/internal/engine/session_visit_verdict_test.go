@@ -16,16 +16,19 @@ import (
 )
 
 type partialReviewCase struct {
-	name              string
-	failed            bool
-	nudges, rollbacks int
+	name                             string
+	failed, missingMark, interrupted bool
+	nudges, rollbacks                int
 }
 
 func TestSessionPartialReviewVerdict(t *testing.T) {
 	for _, tc := range []partialReviewCase{
-		{"failed test cannot be replaced by a nudge", true, 2, 1},
-		{"failed test with nudges disabled", true, 0, 1},
-		{"passing test still needs the missing review", false, 2, 0},
+		{name: "failed test cannot be replaced by a nudge", failed: true, nudges: 2, rollbacks: 1},
+		{name: "failed test with nudges disabled", failed: true, rollbacks: 1},
+		{name: "passing test still needs the missing review", nudges: 2},
+		{name: "failed test without completion", failed: true, missingMark: true, nudges: 2, rollbacks: 1},
+		{name: "transport failed after writing test", failed: true, missingMark: true, interrupted: true, nudges: 2, rollbacks: 1},
+		{name: "passing test still needs completion", missingMark: true, nudges: 2},
 	} {
 		t.Run(tc.name, tc.run)
 	}
@@ -38,6 +41,7 @@ func (tc partialReviewCase) run(t *testing.T) {
 	e, db := setupEngineGraph(t, graph)
 	s := newSessionExecutionFixture()
 	e.Sessions = s
+	e.SetAutoRetryMax(1)
 	write := defaultSessionProducts(e.store, graph, s, 0)
 	var reviews []uint
 	var testID string
@@ -48,7 +52,12 @@ func (tc partialReviewCase) run(t *testing.T) {
 		reviews = append(reviews, in.StateRunID)
 		name := mcp.TestResultArtifactName
 		if len(reviews) == 1 {
-			// Successful node_complete, but review.json is missing.
+			if tc.missingMark {
+				out.Completion = nil
+				if tc.interrupted {
+					out.Status = string(models.WorkflowTurnFailed)
+				}
+			}
 			body := sessionTestProduct(tc.failed)
 			id, err := e.store.Save(in.RunID, in.NodeID, name, "json", body)
 			if err != nil {
@@ -202,6 +211,12 @@ func TestSessionNextClarificationOpensWithHandoff(t *testing.T) {
 }
 
 func TestSessionSupplementFailureRequiresFreshReviewBeforeDelivery(t *testing.T) {
+	t.Run("complete primary", func(t *testing.T) { checkSupplementFailure(t, false) })
+	t.Run("missing primary", func(t *testing.T) { checkSupplementFailure(t, true) })
+}
+
+func checkSupplementFailure(t *testing.T, missingPrimary bool) {
+	t.Helper()
 	graph := defaultWorkflowGraph(t)
 	e, db := setupEngineGraph(t, graph)
 	s := newSessionExecutionFixture()
@@ -218,6 +233,11 @@ func TestSessionSupplementFailureRequiresFreshReviewBeforeDelivery(t *testing.T)
 			if err := e.ReplyToVisit(firstReview, in.RunID, in.NodeID, "extra", "run another test", nil, nil, nil, false, false); err != nil {
 				return err
 			}
+			if missingPrimary {
+				return nil
+			}
+		} else if in.AllowCompletion && in.StateRunID == firstReview {
+			t.Error("nudged a visit that already had a failed supplemental test")
 		}
 		if in.AllowCompletion {
 			return write(in, out)

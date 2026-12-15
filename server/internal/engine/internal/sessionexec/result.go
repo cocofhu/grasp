@@ -124,10 +124,33 @@ func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, se
 	if kind == models.RunSessionTurnReply || kind == models.RunSessionTurnOpening {
 		return j, nil
 	}
-	var mark completion
-	if err := json.Unmarshal(receipt.Completion, &mark); err != nil || (mark.Status != completionSuccess && mark.Status != completionFailed) {
-		j.missing = append(j.missing, "node_complete")
+	j.readCompletion(node, receipt.Completion)
+	if j.verdict || (!j.finished && (receipt.UserStopped || receipt.NotDispatched)) {
 		return j, nil
+	}
+	// A test or review can fail before node_complete is recorded. Evaluate
+	// that revision before a nudge or transport retry can replace it.
+	products, err := e.Products(ctx, run, node)
+	if err != nil {
+		return judgement{}, err
+	}
+	for _, product := range products {
+		if !j.finished && product.Verdict == nil {
+			continue
+		}
+		if err := j.checkProduct(ctx, session, product, run.SessionFlow.Turns); err != nil {
+			return judgement{}, err
+		}
+	}
+	return j, nil
+}
+
+func (j *judgement) readCompletion(node *models.Node, data []byte) {
+	var mark completion
+	if err := json.Unmarshal(data, &mark); err != nil || (mark.Status != completionSuccess && mark.Status != completionFailed) {
+		j.outputs = make(map[string]any)
+		j.missing = append(j.missing, "node_complete")
+		return
 	}
 	j.finished, j.handoff = true, mark.Handoff
 	j.outputs = make(map[string]any, len(mark.Outputs)+4)
@@ -145,18 +168,7 @@ func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, se
 			j.failure = prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowAgentFailed, nil)
 		}
 		j.verdict = true
-		return j, nil
 	}
-	products, err := e.Products(ctx, run, node)
-	if err != nil {
-		return judgement{}, err
-	}
-	for _, product := range products {
-		if err := j.checkProduct(ctx, session, product, run.SessionFlow.Turns); err != nil {
-			return judgement{}, err
-		}
-	}
-	return j, nil
 }
 
 func (j *judgement) checkProduct(ctx context.Context, session api.Session, product Product, turns []models.RunSessionTurn) error {
@@ -164,7 +176,7 @@ func (j *judgement) checkProduct(ctx context.Context, session api.Session, produ
 	if err := j.checkRevision(ctx, session, product, primary); err != nil {
 		return err
 	}
-	if product.Verdict == nil || j.verdict || primary.ArtifactID == "" {
+	if product.Verdict == nil || j.verdict {
 		return nil
 	}
 	for _, turn := range turns {
