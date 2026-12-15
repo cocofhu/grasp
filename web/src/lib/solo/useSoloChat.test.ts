@@ -2302,6 +2302,85 @@ describe('useSoloChat', () => {
       return context
     }
 
+    it.each(['streaming', 'turn_done', 'error'])('rechecks a missed withdrawal on busy resubscribe (first turn: %s)', async state => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      try {
+        const snapshot = { type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [], echoesClientMessageId: true }
+        ws.emit({ ...snapshot, seq: 1 })
+        ws.emit({ ...acp('first'), seq: 2 })
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: next.id, admission: 'queue' })
+        await chat.send(next.text)
+        // The socket missed both the enqueue and another viewer's removal.
+        // Neither frame replays, and the original receipt timer has elapsed.
+        mocks.listSoloMessages.mockResolvedValue([completed[0]])
+        mocks.getSoloSession.mockResolvedValue(session({ busy: true }))
+        ws.onclose?.()
+        await vi.advanceTimersByTimeAsync(1500)
+        const again = FakeSocket.all[1]!
+        again.open()
+        again.emit({ ...snapshot, seq: 4 })
+        await flushPromises()
+        if (state !== 'streaming') {
+          mocks.listSoloMessages.mockResolvedValue(completed)
+          again.emit({ type: 'session', event: state, userMsgId: first.id, seq: 5, busy: false, waiting: 0, items: [] })
+          await flushPromises()
+        }
+        expect(chat.queued.value).toMatchObject([{ text: next.text, local: true }])
+        mocks.getSoloSession.mockResolvedValue(session({ busy: state === 'streaming', turnStates: { [next.id]: 'absent' } }))
+        await vi.advanceTimersByTimeAsync(1100)
+        expect(mocks.getSoloSession).toHaveBeenLastCalledWith('s1', expect.anything(), [next.id])
+        expect(chat.queued.value).toEqual([])
+        expect(chat.busy.value).toBe(state === 'streaming')
+        expect(chat.session.value).toMatchObject({ busy: state === 'streaming', waiting: 0 })
+        if (state === 'streaming') {
+          expect(chat.confirmedActiveId.value).toBe(first.id)
+          expect(chat.turns.value[1]).toMatchObject({ text: 'first', streaming: true })
+        } else expect(chat.turns.value.map(row => row.text)).toEqual(['first', 'first complete'])
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
+    it('replaces an in-flight receipt check on a busy queue update and keeps unverified receipts', async () => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      try {
+        const snapshot = { type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [] }
+        ws.emit(snapshot)
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: next.id, admission: 'queue' })
+        await chat.send(next.text)
+        mocks.getSoloSession.mockReturnValueOnce(new Promise(() => {}))
+        await vi.advanceTimersByTimeAsync(1100)
+        const signal = mocks.getSoloSession.mock.calls.at(-1)![1] as AbortSignal
+        ws.emit(snapshot)
+        expect(signal.aborted).toBe(true)
+        mocks.getSoloSession.mockResolvedValueOnce(session({ busy: true, turnStates: {} }))
+        await vi.advanceTimersByTimeAsync(1100)
+        expect(chat.queued.value).toMatchObject([{ text: next.text, local: true }])
+        mocks.getSoloSession.mockReturnValueOnce(new Promise(() => {}))
+        await vi.advanceTimersByTimeAsync(2100)
+        const retry = mocks.getSoloSession.mock.calls.at(-1)![1] as AbortSignal
+        expect(retry.aborted).toBe(false)
+        ws.onclose?.()
+        expect(retry.aborted).toBe(true)
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
+    it.each([true, false])('keeps the session busy for a server waiter after turn_done (legacy: %s)', async legacy => {
+      const { chat, app, ws } = await streamingWithQueue()
+      ws.emit({ type: 'session', event: 'turn_done', ...(legacy ? {} : { busy: false, waiting: 1, items: [next] }) })
+      await flushPromises()
+      expect(chat.queued.value).toEqual([next])
+      expect(chat.busy.value).toBe(true)
+      expect(chat.session.value).toMatchObject({ busy: true, waiting: 1 })
+      app.unmount()
+    })
+
     it.each(['turn_done', 'error'])('reconciles a queue disconnected between %s and the next turn', async event => {
       const { chat, app, ws } = await streamingWithQueue()
       ws.emit({ type: 'session', event, busy: true, items: [next], waiting: 1 })

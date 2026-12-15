@@ -401,11 +401,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
   }
 
-  function resetReceiptChecks() {
-    if (receiptTimer) clearTimeout(receiptTimer)
-    receiptTimer = undefined
-    receiptCheck?.abort()
-    receiptCheck = undefined
+  function resetSendRecovery() {
     disconnectedCheck?.abort()
     disconnectedCheck = undefined
     for (const send of uncertainSends.values()) clearTimeout(send.timeout)
@@ -892,8 +888,11 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         }
         confirmedActiveId.value = frame.busy ? serverActiveId : ''
         const merged = mergeQueue(queued.value, openSends, { items: serverItems, active: serverActiveId, busy: !!frame.busy, through })
-        if (!frame.busy && openSends.some(send => send.accepted?.admission && !send.serverId && !send.started)) scheduleReceiptCheck()
+        // A fresh snapshot supersedes the previous check. A different active
+        // turn says nothing about an unbound receipt missed while offline.
+        receiptCheck?.abort()
         missingQueuedIds = merged.missing
+        if (openSends.some(send => send.accepted?.admission && !send.serverId && !send.started)) scheduleReceiptCheck()
         queued.value = merged.items
         orderOverlay.value = null
         busy.value = !!frame.busy
@@ -931,21 +930,19 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         applyExecution(frame)
         break
       case 'turn_done':
+      case 'error': {
         applyExecution(frame)
-        endActive(undefined, !!frame.interrupted)
-        busy.value = queued.value.length > 0
+        const error = frame.event === 'error' ? frame.message || t('pages.solo.chat.turnFailed') : undefined
+        endActive(error, !!frame.interrupted)
+        // Local rows stay visible until verified, but cannot keep a finished
+        // session busy. Older terminal frames may omit the queue snapshot.
+        const waiting = frame.waiting ?? frame.items?.length
+        busy.value = !!frame.busy || (waiting == null ? queued.value.some(item => !item.local) : waiting > 0)
         patchSession({ busy: busy.value, waiting: queued.value.length })
         void refetchMessages()
         settleWaking()
         break
-      case 'error':
-        applyExecution(frame)
-        endActive(frame.message || t('pages.solo.chat.turnFailed'))
-        busy.value = queued.value.length > 0
-        patchSession({ busy: busy.value, waiting: queued.value.length })
-        void refetchMessages()
-        settleWaking()
-        break
+      }
       case 'model': {
         // Ordinary acknowledgements can arrive before a newer queued choice.
         // A runtime rollback is authoritative and invalidates older HTTP replies.
@@ -1092,10 +1089,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     sock.onclose = () => {
       flushReplay(true)
       if (ws !== sock) return
-      subscriptionCheck?.abort()
-      confirmedActiveId.value = ''
-      ws = null
-      held = null
+      detachSocket()
       if (disposed) return
       link.value = 'reconnecting'
       void refetchMessages()
@@ -1104,12 +1098,22 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     }
   }
 
-  function closeWs(intentional = true) {
+  function detachSocket() {
     subscriptionCheck?.abort()
+    // A new subscription starts its own receipt checks without inheriting
+    // the old socket's in-flight read or retry backoff.
+    if (receiptTimer) clearTimeout(receiptTimer)
+    receiptTimer = undefined
+    receiptCheck?.abort()
+    receiptCheck = undefined
     confirmedActiveId.value = ''
-    const sock = ws
     ws = null
     held = null
+  }
+
+  function closeWs(intentional = true) {
+    const sock = ws
+    detachSocket()
     if (intentional) reconnect.markIntentionalClose()
     sock?.close()
   }
@@ -1137,7 +1141,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     withdrawing.value = new Set()
     openSends.splice(0, openSends.length)
     knownServerIds.clear()
-    resetReceiptChecks()
+    resetSendRecovery()
     receiptSequence = 0
     echoesClientMessageId = false
     missingQueuedIds.clear()
@@ -1490,7 +1494,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   onBeforeUnmount(() => {
     disposed = true
-    resetReceiptChecks()
+    resetSendRecovery()
     latestPageRequest?.controller.abort()
     if (pollTimer) clearTimeout(pollTimer)
     if (stallTimer) clearTimeout(stallTimer)
