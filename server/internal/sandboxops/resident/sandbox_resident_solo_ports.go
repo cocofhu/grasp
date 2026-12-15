@@ -85,7 +85,7 @@ type soloRouteOps interface {
 type soloRecovery interface {
 	EnsureSoloRunning(context.Context, uint) error
 	RecoverSoloSandboxes(context.Context)
-	RunSoloRecovery(context.Context)
+	RunSoloRecovery(context.Context, func())
 	ReleaseVanishedSoloSandboxes(context.Context)
 	ResumeSolo(context.Context, uint) (bool, error)
 }

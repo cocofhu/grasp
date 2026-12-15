@@ -63,7 +63,7 @@ func (s *SoloService) retryDeferredRestores(sandboxID uint) {
 }
 
 func (s *SoloService) clearDeferredQueue(id string) {
-	s.runtime.ClearDeferred(id)
+	_ = s.runtime.ClearDeferred(id) // Closed sessions retry cleanup at recovery.
 }
 
 func (s *SoloService) newChat(id string) *soloChat {

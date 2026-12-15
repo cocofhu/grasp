@@ -19,7 +19,7 @@ func (p recoveryProbe) RecoverSoloSandboxes(ctx context.Context) {
 	}
 }
 
-func (p recoveryProbe) RunSoloRecovery(ctx context.Context) {
+func (p recoveryProbe) RunSoloRecovery(ctx context.Context, _ func()) {
 	if ctx.Err() != nil {
 		p.steps <- "poll canceled"
 		return
