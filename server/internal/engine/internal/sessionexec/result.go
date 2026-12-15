@@ -240,24 +240,68 @@ func (j *judgement) checkRevision(ctx context.Context, session api.Session, prod
 	return nil
 }
 
+type turnAction int
+
+const (
+	keepVisit turnAction = iota
+	rejectVerdict
+	acceptVerdict
+	stopAutomatic
+	retryDelivery
+	requestProducts
+	rejectConfirmation
+	failVisit
+)
+
+// decideResult separates the visit's decision from database writes and
+// follow-up creation. A committed verdict outranks a later interruption.
+// Only a still-authorized turn may spend the retry or nudge budget.
+func decideResult(kind models.RunSessionTurnKind, result *api.TurnResult, j judgement, retriesLeft, nudgesLeft int) turnAction {
+	switch {
+	case kind == models.RunSessionTurnReply || kind == models.RunSessionTurnOpening:
+		return keepVisit
+	case j.verdict:
+		// Requesting missing products could overwrite the failing revision.
+		return rejectVerdict
+	case j.finished && len(j.missing) == 0:
+		return acceptVerdict
+	case result.UserStopped:
+		if kind == models.RunSessionTurnAutomatic {
+			return stopAutomatic
+		}
+		// A stopped or withdrawn confirmation needs fresh authorization.
+		return keepVisit
+	case models.WorkflowTurnStatus(result.Status) != models.WorkflowTurnSucceeded:
+		if retriesLeft > 0 {
+			return retryDelivery
+		}
+	case kind == models.RunSessionTurnConfirm && result.NotDispatched:
+		// A successful local context command did not reach the Agent.
+		return keepVisit
+	case nudgesLeft > 0:
+		return requestProducts
+	}
+	if kind == models.RunSessionTurnConfirm {
+		return rejectConfirmation
+	}
+	return failVisit
+}
+
 func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *models.Node, turn models.RunSessionTurn, result *api.TurnResult, j judgement) {
 	flow := run.SessionFlow
-	if turn.Kind == models.RunSessionTurnReply || turn.Kind == models.RunSessionTurnOpening {
-		return
-	}
 	language := node.EffectiveLanguage()
-	// A nudge for another product could overwrite the failed revision in
-	// this visit. Route the failure before considering missing products.
-	if j.verdict {
+	action := decideResult(turn.Kind, result, j, e.Retries-flow.Retries, nudgeLimit(node)-flow.Nudges)
+	switch action {
+	case keepVisit:
+		return
+	case rejectVerdict:
 		visit.Outputs = j.outputs
 		if j.failure == "" {
 			j.failure = prompts.Text(language, prompts.SessionFlowAgentFailed, nil)
 		}
 		flow.Handoff = j.handoff
 		advance(run, visit, node, failOutlet, j.failure, true)
-		return
-	}
-	if j.finished && len(j.missing) == 0 {
+	case acceptVerdict:
 		// OutputMd may still contain a previous dialogue reply. Only use
 		// this turn's answer when the Agent did not specify content.
 		key := string(models.WorkflowOutputKeyContent)
@@ -269,43 +313,27 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 		visit.Error = ""
 		flow.Handoff = j.handoff
 		advance(run, visit, node, passOutlet, "", false)
-		return
-	}
-	kind := turn.Kind
-	// A committed outcome wins above. An interrupted confirmation without
-	// an outcome must be authorized again, even after a process restart.
-	if result.UserStopped {
-		if kind == models.RunSessionTurnAutomatic {
-			// An automatic visit has no human confirmation action. Leave it at
-			// the current node for an explicit retry, with no automatic rollback.
-			advance(run, visit, node, "", prompts.Text(language, prompts.StatusTurnStopped, nil), false)
-		}
-		return
-	}
-	if kind == models.RunSessionTurnConfirm && result.NotDispatched && models.WorkflowTurnStatus(result.Status) == models.WorkflowTurnSucceeded {
-		// A local context command did not authorize an Agent to finish.
-		return
-	}
-	transport := models.WorkflowTurnStatus(result.Status) != models.WorkflowTurnSucceeded
-	if transport && flow.Retries < e.Retries {
+	case stopAutomatic:
+		// Only an explicit retry can restart a stopped automatic visit.
+		advance(run, visit, node, "", prompts.Text(language, prompts.StatusTurnStopped, nil), false)
+	case retryDelivery:
 		flow.Retries++
 		appendRetry(flow, node, turn, result)
-		return
-	}
-	failure := prompts.Text(language, prompts.SessionFlowMissing, prompts.Args{"Names": strings.Join(j.missing, ", ")})
-	if transport && result.Reply != nil && result.Reply.Error != "" {
-		failure = result.Reply.Error
-	}
-	if !transport && flow.Nudges < nudgeLimit(node) {
+	case requestProducts:
 		flow.Nudges++
-		appendFollowup(flow, visit.ID, kind, failure)
-		return
+		appendFollowup(flow, visit.ID, turn.Kind, j.incompleteReason(node, result))
+	case rejectConfirmation:
+		visit.Error = j.incompleteReason(node, result)
+	case failVisit:
+		advance(run, visit, node, failOutlet, j.incompleteReason(node, result), false)
 	}
-	if kind == models.RunSessionTurnConfirm {
-		visit.Error = failure
-		return
+}
+
+func (j judgement) incompleteReason(node *models.Node, result *api.TurnResult) string {
+	if models.WorkflowTurnStatus(result.Status) != models.WorkflowTurnSucceeded && result.Reply != nil && result.Reply.Error != "" {
+		return result.Reply.Error
 	}
-	advance(run, visit, node, failOutlet, failure, false)
+	return prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowMissing, prompts.Args{"Names": strings.Join(j.missing, ", ")})
 }
 
 // Run.Branch summarizes a single repository. Keep per-repository outputs
