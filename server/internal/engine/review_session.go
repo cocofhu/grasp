@@ -230,7 +230,7 @@ func (e *Engine) newReviewSession(runID, producerID, lane, linkID string, kind m
 			return nil
 		},
 		CancelTurn: func() { e.cancelLaneProviderTurn(runID, producerID, lane) },
-		SteerTurn: func(ctx context.Context, _, it *reviewQueueItem) chatsession.SteerResult {
+		SteerTurn: func(ctx context.Context, _, it *reviewQueueItem, _ func(*reviewQueueItem) bool) chatsession.SteerResult {
 			sp, ok := e.provider.(runtime.SessionTurnSteerer)
 			if !ok || !it.joinsRunningTurn() {
 				return chatsession.SteerRejected

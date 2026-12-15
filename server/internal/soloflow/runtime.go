@@ -224,6 +224,13 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []chatsession.PendingTur
 			log.Warn().Err(err).Str("session", id).Str("turn", t.ID).Msg("solo: unreadable queued turn skipped")
 			continue
 		}
+		if q.SteerTargetID != "" {
+			// A crash can leave the intent after the running Agent consumed
+			// this input. There is no independent turn to settle or replay.
+			log.Warn().Str("session", id).Str("turn", q.ID).Str("target", q.SteerTargetID).
+				Msg("solo: skip steering with unknown delivery outcome")
+			continue
+		}
 		if t.Started {
 			settled, err := r.ports.Settle(id, q.ID)
 			if err != nil {

@@ -108,8 +108,10 @@ type Config[T any] struct {
 	// SteerTurn (optional) offers a pending item to the active turn (Steer).
 	// It runs under the transition gate and must return once ctx ends, which
 	// happens on cancel and shortly after the active turn ends; without it
-	// every steer interrupts the active turn.
-	SteerTurn func(ctx context.Context, active, item T) SteerResult
+	// every steer interrupts the active turn. A durable queue can call claim
+	// once with a marked copy of item immediately before delivery. If it
+	// returns false, do not offer the item. The session reports the error.
+	SteerTurn func(ctx context.Context, active, item T, claim func(T) bool) SteerResult
 	// ErrorExtra (optional) adds fields to the error frame for a failed turn,
 	// e.g. a machine-readable code. Its keys override message/interrupted.
 	ErrorExtra func(err error) map[string]any

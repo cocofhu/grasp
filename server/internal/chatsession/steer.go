@@ -129,18 +129,29 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 	s.mu.Unlock()
 
 	result := SteerRejected
+	var claimed bool
+	var claimErr error
 	if hasActive && s.cfg.SteerTurn != nil {
 		if turn != nil {
 			grace := steerTurnEndGrace
 			defer context.AfterFunc(turn, func() { time.AfterFunc(grace, stop) })()
 		}
-		if err := guardTurn(func() { result = s.cfg.SteerTurn(deliverCtx, active, item) }); err != nil {
+		claim := func(marked T) bool {
+			claimErr = s.claimSteer(id, marked)
+			claimed = claimErr == nil
+			return claimed
+		}
+		if err := guardTurn(func() { result = s.cfg.SteerTurn(deliverCtx, active, item, claim) }); err != nil {
 			result = SteerRejected
 		}
 	}
 
 	s.mu.Lock()
 	s.steerStop = nil
+	if claimErr != nil {
+		s.mu.Unlock()
+		return SteerOutcomeUnset, nil, claimErr
+	}
 	if result != SteerJoined && deliverCtx.Err() != nil {
 		result = SteerDeferred
 	}
@@ -154,13 +165,13 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 		}
 		return SteerOutcomeUnset, &frame, ErrNotFound
 	}
-	outcome, err := s.applySteerLocked(id, idx, item, result)
-	if err != nil {
-		frame := s.queueFrameLocked(s.hasActive)
-		s.mu.Unlock()
-		return SteerOutcomeUnset, &frame, err
+	if claimed {
+		// A handback restores the original value even if moving it to the
+		// front fails. The pump persists its start before it can execute.
+		s.queue[idx] = item
 	}
-	interrupt := hasActive && result == SteerRejected
+	outcome, err := s.applySteerLocked(id, idx, item, result)
+	interrupt := err == nil && hasActive && result == SteerRejected
 	var cancelFn context.CancelFunc
 	if interrupt {
 		s.cancelRequested = true
@@ -170,7 +181,9 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 	state := s.persistStateLocked()
 	s.mu.Unlock()
 
-	if result == SteerJoined {
+	if result == SteerJoined || (claimed && err != nil) {
+		// A failed promotion leaves the old order in place. Retry just the
+		// release so a known handback survives a transient write failure.
 		s.finishPersist(state)
 	}
 	if interrupt {
@@ -181,7 +194,31 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 			s.cfg.CancelTurn()
 		}
 	}
-	return outcome, &frame, nil
+	return outcome, &frame, err
+}
+
+// claimSteer replaces the waiter with an immutable delivery intent. Concurrent
+// queue edits now carry this intent in every snapshot until the Agent replies.
+// The transition gate keeps the active turn fixed but Remove can still win.
+func (s *Session[T]) claimSteer(id string, marked T) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx := s.indexLocked(id)
+	if idx < 0 || s.cfg.View(marked).ID != id {
+		return ErrNotFound
+	}
+	if s.cfg.Persist == nil {
+		return nil
+	}
+	next := slices.Clone(s.queue)
+	next[idx] = marked
+	if err := s.replacePendingLocked(next); err != nil {
+		return err
+	}
+	// Reserve the saved revision. The marker is private to recovery and
+	// does not need a new client frame.
+	s.revision++
+	return nil
 }
 
 // applySteerLocked removes a delivered item or commits its new position

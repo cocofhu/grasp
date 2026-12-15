@@ -33,6 +33,9 @@ type Turn struct {
 	// References were validated at send time; Solo anchors are pinned when
 	// the turn begins.
 	References []models.MessageReference `json:",omitempty"`
+	// SteerTargetID marks delivery to an active turn whose outcome might
+	// be unknown after a crash. Only the pending payload carries this copy.
+	SteerTargetID string `json:",omitempty"`
 }
 
 // joinsRunningTurn reports whether the turn is plain input the running turn
@@ -70,7 +73,7 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 		},
 		BeforeTurn: hooks.BeforeTurn,
 		CancelTurn: hooks.CancelTurn,
-		SteerTurn: func(ctx context.Context, _, q *Turn) chatsession.SteerResult {
+		SteerTurn: func(ctx context.Context, active, q *Turn, claim func(*Turn) bool) chatsession.SteerResult {
 			sid, running := hooks.SteerTarget()
 			// A turn still preparing has not reached the agent yet.
 			if !running {
@@ -79,7 +82,11 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 			if !q.joinsRunningTurn() {
 				return chatsession.SteerRejected
 			}
-			return SteerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images)
+			return steerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images, func() bool {
+				marked := *q
+				marked.SteerTargetID = active.ID
+				return claim(&marked)
+			})
 		},
 	})
 	return queue, stream
