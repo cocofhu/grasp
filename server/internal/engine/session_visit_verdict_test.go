@@ -18,14 +18,20 @@ import (
 type partialReviewCase struct {
 	name              string
 	failed            bool
+	noCompletion      bool
+	supplementOnly    bool
 	nudges, rollbacks int
 }
 
 func TestSessionPartialReviewVerdict(t *testing.T) {
 	for _, tc := range []partialReviewCase{
-		{"failed test cannot be replaced by a nudge", true, 2, 1},
-		{"failed test with nudges disabled", true, 0, 1},
-		{"passing test still needs the missing review", false, 2, 0},
+		{name: "failed test cannot be replaced by a nudge", failed: true, nudges: 2, rollbacks: 1},
+		{name: "failed test with nudges disabled", failed: true, rollbacks: 1},
+		{name: "passing test still needs the missing review", nudges: 2},
+		{name: "failed test without completion", failed: true, noCompletion: true, nudges: 2, rollbacks: 1},
+		{name: "passing test without completion", noCompletion: true, nudges: 2},
+		{name: "supplement vetoes an absent primary", supplementOnly: true, failed: true, nudges: 2, rollbacks: 1},
+		{name: "a passing supplement cannot supply the primary", supplementOnly: true, nudges: 2},
 	} {
 		t.Run(tc.name, tc.run)
 	}
@@ -38,6 +44,7 @@ func (tc partialReviewCase) run(t *testing.T) {
 	e, db := setupEngineGraph(t, graph)
 	s := newSessionExecutionFixture()
 	e.Sessions = s
+	e.SessionRecords = runmodule.NewSessionExecution(db)
 	write := defaultSessionProducts(e.store, graph, s, 0)
 	var reviews []uint
 	var testID string
@@ -45,10 +52,16 @@ func (tc partialReviewCase) run(t *testing.T) {
 		if in.NodeID != review.ID {
 			return write(in, out)
 		}
+		if tc.supplementOnly && in.AllowCompletion && len(reviews) == 0 {
+			// The primary declares success without writing a product.
+			return e.ReplyToVisit(in.StateRunID, in.RunID, in.NodeID, "extra", "test again", nil, nil, nil, false, false)
+		}
 		reviews = append(reviews, in.StateRunID)
 		name := mcp.TestResultArtifactName
 		if len(reviews) == 1 {
-			// Successful node_complete, but review.json is missing.
+			if tc.noCompletion || !in.AllowCompletion {
+				out.Completion = nil
+			}
 			body := sessionTestProduct(tc.failed)
 			id, err := e.store.Save(in.RunID, in.NodeID, name, "json", body)
 			if err != nil {

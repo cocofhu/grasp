@@ -135,6 +135,20 @@ func TestWorkflowSessionControlsFollowCurrentVisit(t *testing.T) {
 		strings.Contains(view.Body.String(), "extra requirement") {
 		t.Fatalf("undispatched reply in session: %d %s", view.Code, view.Body.String())
 	}
+	// Authorization saw the old visit, but the same node is visited again
+	// before the engine can admit the reply.
+	visit("implement")
+	hn.h.WorkflowSessionLink = func(string) (models.Run, string, error) {
+		return current, "admin", nil
+	}
+	req := httptest.NewRequest(http.MethodPost, base+"/turns", strings.NewReader(`{"text":"previous visit only"}`))
+	req.Header = hn.wsHeader()
+	req.Header.Set("X-Workflow-Visit", strconv.FormatUint(uint64(current.SessionFlow.VisitID), 10))
+	resp := httptest.NewRecorder()
+	hn.r.ServeHTTP(resp, req)
+	if resp.Code != http.StatusConflict {
+		t.Fatalf("visit changed during admission: %d %s", resp.Code, resp.Body.String())
+	}
 }
 
 func checkTargetedWorkflowStop(t *testing.T, hn *harness, base string, visit uint, calls <-chan models.WorkflowTurnScope) {

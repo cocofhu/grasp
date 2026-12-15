@@ -34,7 +34,8 @@ const expanded = reactive(new Map<string, boolean>())
 watch(() => props.run.id, () => expanded.clear())
 const presentation = computed<TurnPresentation>(() => ({
   agentLabel: activeNodeLabel(props.run),
-  revision: session.value?.transcript?.agentReady ? String(session.value.transcript.visitId) : undefined,
+  revision: session.value?.transcript?.agentReady && session.value.transcript.visitId > 0
+    ? String(session.value.transcript.visitId) : undefined,
   groups: turns => workflowGroups(props.run, turns, expanded, t),
   expand: id => expanded.set(id, true),
 }))

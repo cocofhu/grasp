@@ -11,6 +11,7 @@ async function fixture(page: Page, canWrite: boolean) {
   await installWorkspaceApiDefaults(page)
   let confirmed = false
   let visitId = 11
+  let agentReady = true
   let runSocket: WebSocketRoute | undefined
   let chat: WebSocketRoute | undefined
   const session = {
@@ -42,7 +43,7 @@ async function fixture(page: Page, canWrite: boolean) {
     trigger: 'manual', startedAt: now, durationSec: 3, progress: 20,
     workflowSession: {
       id: sessionId, canWrite, confirmNodeId: canWrite && !confirmed ? 'clarify' : undefined,
-      transcript: { nodeId: confirmed ? 'implement' : 'clarify', visitId, agentReady: true, turns: {} },
+      transcript: { nodeId: confirmed ? 'implement' : 'clarify', visitId, agentReady, turns: {} },
     },
     currentNode: { id: confirmed ? 'implement' : 'clarify', iteration: 1, kind: 'clarify', mode: 'manual', state: 'waiting_human' },
     nodes: [
@@ -83,7 +84,10 @@ async function fixture(page: Page, canWrite: boolean) {
   ] }))
   await page.route(url => url.pathname === `${sessionPath}/resources`, route => route.fulfill({ json: { runId, artifacts: [] } }))
   return { session, catalog, run, confirmed: () => confirmed, chat: () => chat,
-    setVisit: (id: number) => { visitId = id },
+    setVisit: (id: number, ready = true) => {
+      visitId = id
+      agentReady = ready
+    },
     refresh: () => runSocket?.send(JSON.stringify({ type: 'snapshot', run: run() })),
   }
 }
@@ -332,6 +336,30 @@ test('a workflow uses the Solo pane in both run pages and confirms through its c
   await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}`)
   await expect(page.getByTestId('run-detail-root').getByTestId('solo-transcript')).toContainText('Plan a workflow feature.')
   await expectOnlyPersonalSoloRow(page)
+})
+
+test('a draft waits for the next ready workflow visit through a handoff', async ({ page }) => {
+  const { setVisit, refresh } = await fixture(page, true)
+  const visits: string[] = []
+  await page.route(url => url.pathname === sessionPath + '/turns', route => {
+    visits.push(route.request().headers()['x-workflow-visit'] ?? '')
+    return route.fulfill({ json: { waiting: 1, userMsgId: 'next' } })
+  })
+  await page.goto(`/workspace-config.html?lang=en&view=/runs/${runId}/live`)
+  const composer = page.getByTestId('solo-input')
+  const send = page.getByTestId('solo-send')
+  await composer.fill('Keep this draft')
+  await expect(send).toBeEnabled()
+  setVisit(11, false)
+  refresh()
+  await expect(send).toBeDisabled()
+  await expect(composer).toHaveValue('Keep this draft')
+  expect(visits).toEqual([])
+  setVisit(12)
+  refresh()
+  await expect(send).toBeEnabled()
+  await send.click()
+  await expect.poll(() => visits).toEqual(['12'])
 })
 
 test('confirmation stays bound to the opened visit and retries reuse the same key', async ({ page }) => {

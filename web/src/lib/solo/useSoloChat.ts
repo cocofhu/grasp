@@ -190,7 +190,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   const sessionOpen = computed(() => !!session.value && (status.value === 'starting' || status.value === 'running'))
   // Establish the old message identities before accepting a new send. An old
   // same-text row from a delayed initial read must never acknowledge it.
-  const canSend = computed(() => sessionOpen.value && historyState.value === 'ready')
+  const canSend = computed(() => sessionOpen.value && historyState.value === 'ready' && (!workflowVisit || !!workflowVisit()))
   // The platform paused a running sandbox. Sending still works: the server
   // wakes the same sandbox before the turn starts.
   const sandboxPaused = computed(() => status.value === 'running' && !!session.value?.sandbox?.paused)
@@ -1150,6 +1150,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const id = sessionId.value
     const epoch = chatEpoch
     if (!id || disposed || !canSend.value || (!text.trim() && !images.length && !references.length && !annotations.length)) return false
+    // Capture the visit before changing the draft or the optimistic queue.
+    // During handoff a headerless request could reach the next Agent.
+    const visit = workflowVisit?.()
+    if (workflowVisit && !visit) return false
     actionError.value = ''
     const wakes = sandboxPaused.value && !sandboxWaking.value
     if (wakes) sandboxWaking.value = true
@@ -1191,8 +1195,8 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         ...(refs ? { references: refs.map(toReferenceInput) } : {}),
         ...(annotations.length ? { annotations } : {}),
       }
-      const receipt = workflowVisit
-        ? await transport.sendSoloTurn(id, input, workflowVisit())
+      const receipt = visit
+        ? await transport.sendSoloTurn(id, input, visit)
         : await transport.sendSoloTurn(id, input)
       if (disposed || epoch !== chatEpoch || id !== sessionId.value) return false
       send.accepted = { userMsgId: receipt?.userMsgId, sequence: ++receiptSequence }

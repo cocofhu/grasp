@@ -182,7 +182,7 @@ func (h *Handlers) workflowSoloTurn(c *gin.Context, access workflowchat.Access, 
 	}
 	if err := h.Eng.ReplyToVisit(access.Run.SessionFlow.VisitID, access.Run.ID, access.Run.SessionFlow.NodeID,
 		key, body.Text, body.Images, body.Annotations, refs, false, false); err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		writeWorkflowReplyError(c, err)
 		return
 	}
 	var receipt soloflowapi.TurnWaiting

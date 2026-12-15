@@ -65,15 +65,21 @@ func (h *Handlers) NodeReply(c *gin.Context) {
 		return
 	}
 	if err := h.Eng.ReplyToVisit(visitID, runID, nodeID, b.ClientMessageID, b.Text, b.Images, b.Annotations, refs, b.Force, b.AbortRunning); err != nil {
-		var changed *prompts.Error
-		status := http.StatusBadRequest
-		if errors.As(err, &changed) && changed.Key == prompts.SessionFlowVisitChanged {
-			status = http.StatusConflict
-		}
-		writeErrorStatus(c, status, err)
+		writeWorkflowReplyError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": string(models.NodeTurnStatusOK)})
+}
+
+// The visit can change between authorizing either reply endpoint and
+// committing the input. Return the same conflict as a stale visit header.
+func writeWorkflowReplyError(c *gin.Context, err error) {
+	var changed *prompts.Error
+	status := http.StatusBadRequest
+	if errors.As(err, &changed) && changed.Key == prompts.SessionFlowVisitChanged {
+		status = http.StatusConflict
+	}
+	writeErrorStatus(c, status, err)
 }
 
 // NodeCancel interrupts the active turn without discarding pending messages.

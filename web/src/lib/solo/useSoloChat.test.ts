@@ -137,6 +137,29 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
+  it('waits for the workflow visit before submitting a message during handoff', async () => {
+    const visit = ref<string>()
+    const { chat, app } = mountChat(() => visit.value)
+    try {
+      await flushPromises()
+      const ws = FakeSocket.all[0]!
+      ws.open()
+      await flushPromises()
+      ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [], echoesClientMessageId: true })
+      expect(chat.canSend.value).toBe(false)
+      expect(await chat.send('keep this draft')).toBe(false)
+      expect(mocks.sendSoloTurn).not.toHaveBeenCalled()
+      expect(chat.queued.value).toHaveLength(0)
+      expect(chat.turns.value).toHaveLength(0)
+      visit.value = '12'
+      expect(chat.canSend.value).toBe(true)
+      await chat.send('keep this draft')
+      expect(mocks.sendSoloTurn).toHaveBeenCalledExactlyOnceWith('s1', expect.objectContaining({ text: 'keep this draft' }), '12')
+    } finally {
+      app.unmount()
+    }
+  })
+
   it('binds workflow messages to a visit and never sends a local stop id', async () => {
     const { chat, app } = mountChat(() => '12')
     await flushPromises()
