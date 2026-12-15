@@ -2,11 +2,14 @@ package chatsession
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"reflect"
 	"sync/atomic"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 )
@@ -117,5 +120,69 @@ func TestPersisterRejectsIncompleteSnapshots(t *testing.T) {
 	saved, _, err := store.Load("solo")
 	if err != nil || len(saved["a"]) != 1 || saved["a"][0].Started || saved["a"][0].ID != valid.ID {
 		t.Fatalf("partial queue committed: %+v err=%v", saved, err)
+	}
+}
+
+// lostAckPool makes Commit return the same error after both possible outcomes.
+type lostAckPool struct {
+	*sql.DB
+	rollback bool
+}
+
+func (p *lostAckPool) BeginTx(ctx context.Context, opts *sql.TxOptions) (gorm.ConnPool, error) {
+	tx, err := p.DB.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return &lostAckTx{tx, p.rollback}, nil
+}
+
+type lostAckTx struct {
+	*sql.Tx
+	rollback bool
+}
+
+func (tx *lostAckTx) Commit() error {
+	if tx.rollback {
+		if err := tx.Rollback(); err != nil {
+			return err
+		}
+	} else if err := tx.Tx.Commit(); err != nil {
+		return err
+	}
+	return errors.New("lost commit acknowledgement")
+}
+
+func TestPendingStoreVerifiesUncertainCommit(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db = db.Session(&gorm.Session{NewDB: true, Context: t.Context()})
+	pool := &lostAckPool{DB: conn}
+	db.Statement.ConnPool = pool
+	store := NewPendingStore(db)
+	initial := []PendingTurn{{ID: "a", Payload: []byte("one")}, {ID: "b", Payload: []byte("two")}}
+	if err := store.Save("solo", "a", initial); err != nil {
+		t.Fatalf("missed committed write: %v", err)
+	}
+	pool.rollback = true
+	for _, attempt := range [][]PendingTurn{
+		nil,
+		{initial[1], initial[0]},
+		{{ID: "a", Started: true, Payload: initial[0].Payload}, initial[1]},
+		{{ID: "a", Payload: []byte("changed")}, initial[1]},
+	} {
+		if err := store.Save("solo", "a", attempt); err == nil {
+			t.Fatalf("accepted rolled-back edit: %v", attempt)
+		}
+	}
+	pool.rollback = false
+	if err := store.Clear("solo", "a"); err != nil {
+		t.Fatalf("missed committed removal: %v", err)
 	}
 }

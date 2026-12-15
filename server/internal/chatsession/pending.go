@@ -1,6 +1,7 @@
 package chatsession
 
 import (
+	"bytes"
 	"encoding/json"
 	"sort"
 	"time"
@@ -38,7 +39,8 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 	if !p.enabled() {
 		return nil
 	}
-	return p.db.Transaction(func(tx *gorm.DB) error {
+	var staged bool
+	err := p.db.Transaction(func(tx *gorm.DB) error {
 		var existing []models.ChatPendingTurn
 		if err := tx.Select("id", "created_at").Where("surface = ? AND session_key = ?", surface, key).
 			Find(&existing).Error; err != nil {
@@ -53,6 +55,7 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 			return err
 		}
 		if len(turns) == 0 {
+			staged = true
 			return nil
 		}
 		now := time.Now()
@@ -65,8 +68,34 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 			rows = append(rows, models.ChatPendingTurn{ID: t.ID, Surface: surface, SessionKey: key,
 				Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
 		}
-		return tx.Create(&rows).Error
+		if err := tx.Create(&rows).Error; err != nil {
+			return err
+		}
+		staged = true
+		return nil
 	})
+	// A failed COMMIT acknowledgement can follow a successful write. The
+	// session still serializes edits, so verify this exact snapshot before
+	// deciding whether a caller must retry.
+	if err != nil && staged && p.matches(surface, key, turns) {
+		return nil
+	}
+	return err
+}
+
+func (p *PendingStore) matches(surface, key string, turns []PendingTurn) bool {
+	var rows []models.ChatPendingTurn
+	err := p.db.Where("surface = ? AND session_key = ?", surface, key).Order("position asc").Find(&rows).Error
+	if err != nil || len(rows) != len(turns) {
+		return false
+	}
+	for i, row := range rows {
+		expected := turns[i]
+		if row.ID != expected.ID || row.Started != expected.Started || !bytes.Equal(row.Payload, expected.Payload) {
+			return false
+		}
+	}
+	return true
 }
 
 // Clear drops the stored turns of one session.
