@@ -9,9 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/file"
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/history"
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/interaction"
-	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/live"
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/outcome"
-	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/page"
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/plan"
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/preview"
 	structuredprovider "github.com/cocofhu/grasp/internal/mcp/toolreg/provider/structured"
@@ -69,16 +67,6 @@ func newToolRegistry(host *Host) *toolapi.Registry {
 		SendFile:           bindNamedTool(host.runFileTool, "send_file"),
 		UploadFileArtifact: bindNamedTool(host.runFileTool, "upload_file_artifact"),
 		SendArtifact:       bindNamedTool(host.runFileTool, "send_artifact"),
-	}))
-	registry.Register(toolapi.Page, page.Tools(page.Actions{
-		PageState:  bindNamedTool(host.runPageTool, "page_state"),
-		PageClick:  bindNamedTool(host.runPageTool, "page_click"),
-		PageInput:  bindNamedTool(host.runPageTool, "page_input"),
-		PageSelect: bindNamedTool(host.runPageTool, "page_select"),
-		PageScroll: bindNamedTool(host.runPageTool, "page_scroll"),
-	}))
-	registry.Register(toolapi.LiveUpdate, live.Tools(live.Actions{
-		LiveUpdate: bindTool(host.runLiveUpdate),
 	}))
 	return registry
 }

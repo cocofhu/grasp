@@ -5,9 +5,9 @@
   <img src="media/logo-light.svg" alt="Grasp" width="420" />
 </picture>
 
-<h3>From one sentence to an approved pull request.</h3>
+<h3>From a task description to a pull request ready for review.</h3>
 
-<p>Self-hosted workspace that runs coding agents in sandboxes, on workflows you can see,<br/>with clarification up front and human approval before anything ships.</p>
+<p>A self-hosted workspace for coding agents. Clarify the request, follow each stage on the canvas,<br/>and inspect code changes, test results and deliverables from the same conversation.</p>
 
 [![Release](https://img.shields.io/github/v/release/cocofhu/grasp?style=flat-square)](https://github.com/cocofhu/grasp/releases)
 [![License](https://img.shields.io/github/license/cocofhu/grasp?style=flat-square)](LICENSE)
@@ -35,15 +35,9 @@
 
 </div>
 
-<p align="center">
-  <a href="media/grasp-readme-video.mp4"><img src="media/grasp-readme-video-poster.webp" alt="Play the Grasp product tour" width="100%" /></a>
-</p>
+**Grasp** is a self-hosted workspace for software delivery with coding agents. Use a **workflow** for repeatable stages such as clarification, implementation, test and review, and delivery. Start a **Solo session** to explore, debug or make a one-off change. Both modes use question cards, structured artifacts and interactive previews.
 
-<p align="center"><sub>Product tour (1:06, 1080p 60 fps, no sound): one sentence in; a workflow that clarifies, implements, rolls back on failing tests and waits for your approval; any coding agent in its own sandbox; Solo, artifacts and token cost.</sub></p>
-
-**Grasp** is a self-hosted workspace for shipping software with coding agents. Describe a task in one sentence and run it as a **workflow** (a multi-step pipeline on a finite-state-machine canvas, with clarification, implementation, tests and human gates) or as a **Solo session** (one agent in its own sandbox). Either way, agents ask questions as clickable cards and hand back structured artifacts and live page previews instead of walls of text.
-
-Coding-agent CLIs do the work: **Cursor, Claude Code, Codex, CodeBuddy, Trae, OpenCode, DeepSeek Harness and Kimi Code**. Grasp adds the canvas, sandboxes (Docker, Kubernetes or E2B), approvals and history around them, on your own infrastructure under the MIT license.
+Coding-agent CLIs do the work. Grasp runs **Cursor, Claude Code, Codex, CodeBuddy, Trae, OpenCode, DeepSeek Harness and Kimi Code** in Docker, Kubernetes or E2B sandboxes and adds the canvas and run history. It runs on your infrastructure under the MIT license.
 
 <p align="center">
   <img src="media/screenshots/home.webp" alt="Grasp home: describe a task in one sentence, then run it as a workflow or a Solo session" width="100%" />
@@ -55,9 +49,9 @@ Coding-agent CLIs do the work: **Cursor, Claude Code, Codex, CodeBuddy, Trae, Op
 
 | | **Run a workflow** | **Start a Solo session** |
 | --- | --- | --- |
-| Best for | Repeatable delivery with fixed stages, tests and sign-off | Exploring, debugging, one-off changes |
-| How it runs | The FSM engine walks agent, branch and human-gate nodes along explicit `success` / `failure` / `rollback` edges; the nodes of a run share one sandbox | One agent in its own sandbox with an IDE, terminal and browser; idle sandboxes are saved and resumed on your next message |
-| You stay in control by | Answering clarification cards, approving at gates or sending work back, sharing a one-time review link with people who have no account | Answering the agent's question cards; steering a queued message into the running turn (Codex, Claude Code, CodeBuddy, OpenCode and Pi take it in place; other agents stop the turn and pick it up next) |
+| Best for | Repeatable delivery with fixed stages and checks | Exploring, debugging, one-off changes |
+| How it runs | Agents take turns in one conversation and sandbox workspace. Test failures can send work back to implementation | One agent in a sandbox with an IDE, terminal and browser. Idle sandboxes are saved and resumed on your next message |
+| You stay in control by | Answering clarification cards, annotating previews and confirming the transition to implementation. Inspect later results on the run page | Answering question cards or steering queued messages into the running turn (Codex, Claude Code, CodeBuddy, OpenCode and Pi take them in place. Other agents pick them up after stopping the current turn) |
 | Delivers | Spec, plan, page mock, test results, review and a PR / MR | Code changes, artifacts and previews in the side panel |
 
 Both modes share the same agents, credentials, artifact panel and token accounting.
@@ -67,8 +61,8 @@ Both modes share the same agents, credentials, artifact panel and token accounti
 Over the past two years I built 150+ personal projects with coding agents, and two problems kept slowing me down: **switching between projects** (which IDE is running what, and where did it stop?) and **reviewing agent output** (the actual changes and open questions buried in long chat logs). Grasp is the workspace I wanted:
 
 - **Clarify before coding.** A clarify agent asks one question at a time, with a recommended answer, then writes a spec, a plan and a clickable `page.html` mock you can annotate.
-- **Explicit, versioned workflows.** Every step and transition is on the canvas. A failed test goes back to implementation because an edge says so, not because the model remembered to.
-- **Human in the loop.** Gates pause the run until someone reads the artifacts and approves or sends the work back.
+- **Explicit, versioned workflows.** The canvas shows each stage and transition. A rollback edge determines where work returns after a failed review.
+- **Confirm the scope before coding.** Answer clarification questions, annotate the preview and confirm implementation in one conversation. Review and merge the delivered pull request under your repository's usual rules.
 - **Structured output, not prose.** Specs, plans, test results, reviews and HTML previews are versioned artifacts. A node can't finish until it submits the ones it declares as required.
 - **Your stack, your servers.** Eight agent CLIs, per-repository Git credentials, and Docker, Kubernetes or E2B sandboxes. Credentials are stored in the workspace and injected per run.
 
@@ -110,8 +104,8 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
    <img src="media/screenshots/setup-wizard.webp" alt="First-time setup wizard previewing the default workflow" width="100%" />
 
 2. **Start a run** from the home page with a single prompt, or switch to **Solo**.
-3. **Answer the clarify cards** and check the spec and page mock.
-4. **Review at the gate:** read the test results, review and diff, then approve or send it back.
+3. **Clarify the task.** Answer question cards and annotate the preview. Choose **Confirm and continue** when you are ready to start implementation.
+4. **Inspect the result.** Open the tests, review and workspace changes from the run page. With Git credentials configured, open the pull request in your Git host.
 
 <details>
 <summary><b>More setup details</b>: credentials, commands, bundled roles</summary>
@@ -137,47 +131,34 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
 
 ## How workflows work
 
-A workflow is a finite-state machine. Agents and people take part in the same run, and every transition is an edge you can see:
+The default workflow clarifies the request, implements it, runs tests and review, and delivers the result. After you confirm the scope, agents hand off in the same conversation and sandbox workspace. With Git credentials configured, delivery opens a pull request.
 
 ```mermaid
 flowchart LR
-    R([Request]) --> C[Clarify]
-    C --> SR{{Spec review<br/>gate}}
-    SR -- approve --> I[Implement]
-    SR -. rollback .-> C
-    I --> T[Test & review]
-    T -- failure --> I
-    T -- success --> H{{Human confirm<br/>gate}}
-    H -. rollback .-> I
-    H -- approve --> D[Deliver]
-    D --> PR([PR / MR])
+    R([Input]) --> C[Clarify]
+    C -- Confirm and continue --> I[Implement]
+    I --> T[Test and review]
+    T -- success --> D[Deliver]
+    T -. rollback .-> I
+    D --> O([Output])
 ```
-
-<p align="center">
-  <img src="media/screenshots/workflow-canvas.webp" alt="Feature delivery workflow on the FSM canvas" width="100%" />
-</p>
-
-<p align="center"><sub>The same workflow on the canvas. Each agent node picks a role; failure and rollback edges send work back to an earlier step.</sub></p>
 
 | Node | What it does |
 | --- | --- |
-| **Input / Output** | Where the request enters and the result leaves the workflow. |
-| **Agent** | Runs a role (backend, model, `AGENTS.md` rules and skills) in a sandbox to clarify, implement, test, review or deliver. |
-| **Human gate** | Pauses the run until someone checks the artifacts and approves, or sends the work back. |
-| **Branch** | Routes on a condition over run variables. |
-| **Set variable** | Writes values that later `when` guards and prompts can read. |
+| **Input / Output** | Accepts the run inputs and gathers the delivered artifacts. |
+| **Agent** | Runs the selected role, model and rules for one stage. |
 
-Edges are `success`, `failure` or `rollback`, optionally guarded by `when` expressions. A rollback restores the run variables saved at a checkpoint node, carries the error context back, and counts against an attempt cap. All nodes of a run share one sandbox, so the workspace and uncommitted changes carry over. Workflows are versioned and published from the canvas.
+A success edge advances the run. A rollback edge sends the review result back to the implementation agent. If the rollback limit is reached, the run fails and the initiator can see the reason in the run history. Edit and publish workflows from the canvas. Each run keeps the workflow version it started with.
 
 ## Features
 
 | Area | What you get |
 | --- | --- |
 | **Visual clarification** | One question at a time as option cards with a recommended answer; a structured spec and plan; a clickable `page.html` mock for desktop and mobile, with element annotations sent back as feedback. |
-| **FSM canvas** | Input, output, set-variable, branch, agent and human-gate nodes; `success` / `failure` / `rollback` edges, `when` guards, checkpoints, version history and publishing. |
+| **Workflow canvas** | Input, Agent and Output nodes with success and rollback edges, version history and publishing. The canvas shows node progress during a run. |
 | **Solo sessions** | A one-off agent chat with its own sandbox, IDE, terminal and browser, sharing the question cards and artifact panel with workflows. Type `@` to reference a session, GitHub issue, pull request, discussion, or a saved artifact. |
 | **Structured artifacts** | Specs, plans, test results, reviews and HTML previews submitted through Artifact MCP and versioned per run; required artifacts gate node completion. |
-| **Human gates** | Approve or rework from the run page; reviewers without an account can use a one-time share link. |
+| **Run conversation** | Workflows share Solo's conversation, preview and artifact panel. Agents hand off within the same sandbox workspace. |
 | **Git delivery** | Agents push branches and open PRs / MRs via `gh`, `glab` or SSH, with a credential per repository. |
 | **Agent Studio** | Reusable roles with a backend, model, rules and skills, grouped into teams and shared across workflows. |
 | **Observability & cost** | State timeline, node handoff notes, sandbox logs, and token / cost tracking by workflow, source and model. |
@@ -264,13 +245,13 @@ Yes, for anything an agent does: one credential for the coding tool you pick (Co
 No. Skip the Git step in the wizard and agents work inside the sandbox. Add a repository and credential when you want them to push branches and open PRs / MRs.
 
 **Workflow or Solo?**
-Use Solo to explore, debug or make a quick change. When you want every task to follow the same stages, with clarification, tests and sign-off, put it in a workflow.
+Use Solo to explore, debug or make a quick change. Use a workflow when tasks should consistently follow clarification, implementation, test and review, and delivery.
 
 **How is this different from using Cursor, Claude Code or Codex directly?**
-Grasp doesn't replace them; it runs them. Each agent node and each Solo turn is one of those CLIs in a sandbox. Grasp adds what surrounds it: which role does what, in which order, with which checks, who signs off, and a record of every artifact.
+Each workflow node or Solo turn runs one of those CLIs in a sandbox. Grasp coordinates roles, stages and test-and-review rollbacks and keeps a versioned record of the artifacts.
 
 **How is this different from Dify, n8n or Flowise?**
-Those are general-purpose AI and automation builders. Grasp is built for **software delivery with coding agents**: sandboxes with real repositories, clarification with page mocks, test-and-review loops, human gates and Git delivery.
+Grasp is built for software delivery with coding agents. It provides sandboxes with real repositories, clarification with page mockups, test-and-review loops and Git delivery.
 
 **Is it safe to expose on the internet?**
 For remote deployments, use HTTPS, configure a unique gateway key, and read [SECURITY.md](SECURITY.md) first. Report vulnerabilities privately through the security policy.

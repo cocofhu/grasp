@@ -10,12 +10,6 @@ func capsWriting(schemas ...string) *models.AgentCapabilities {
 	return c
 }
 
-func capsReviewWriting(schemas ...string) *models.AgentCapabilities {
-	c := capsWriting(schemas...)
-	c.Review = true
-	return c
-}
-
 var (
 	capsPlain   = capsWriting()
 	capsClarify = &models.AgentCapabilities{
@@ -39,22 +33,22 @@ var (
 		Writes:      []models.ProductWrite{{Schema: models.SchemaPreflight, Required: true}},
 	}
 	capsImplement = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Tools:  []string{models.ToolSetPreview, models.ToolUpdatePlanStatus},
-		Reads:  []string{"*"},
-		Writes: []models.ProductWrite{{Schema: models.SchemaImplementationResult, Required: true}},
+		Interaction: models.InteractionAuto,
+		Tools:       []string{models.ToolSetPreview, models.ToolUpdatePlanStatus},
+		Reads:       []string{"*"},
+		Writes:      []models.ProductWrite{{Schema: models.SchemaImplementationResult, Required: true}},
 	}
 	capsTestReview = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Tools: []string{models.ToolSetPreview},
-		Reads: []string{"*"},
+		Interaction: models.InteractionAuto,
+		Tools:       []string{models.ToolSetPreview},
+		Reads:       []string{"*"},
 		Writes: []models.ProductWrite{
 			{Schema: models.SchemaTestResult, Required: true}, {Schema: models.SchemaReview, Required: true},
 		},
 	}
 	capsPreview = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Tools: []string{models.ToolSetPreview},
-		Reads: []string{"*"},
+		Interaction: models.InteractionAuto,
+		Tools:       []string{models.ToolSetPreview},
+		Reads:       []string{"*"},
 	}
 )

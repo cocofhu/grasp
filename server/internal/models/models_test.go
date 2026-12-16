@@ -83,7 +83,8 @@ func TestGraphValidate(t *testing.T) {
 func TestGraphValidateNodeLimits(t *testing.T) {
 	withCfg := func(cfg map[string]any) Graph {
 		g := sampleGraph()
-		g.Nodes = append(g.Nodes, Node{ID: "a", Type: "agent", Label: "测试", Config: cfg})
+		node := g.FindNode("a")
+		node.Label, node.Config = "测试", cfg
 		return g
 	}
 	for _, cfg := range []map[string]any{
@@ -120,7 +121,7 @@ func TestValidateSuccessFanout(t *testing.T) {
 				{ID: "a", Type: "agent"},
 				{ID: "b", Type: "agent"},
 				{ID: "c", Type: "agent"},
-				{ID: "br", Type: "branch"},
+				{ID: "br", Type: "agent"},
 				{ID: "out", Type: "output"},
 			},
 			Edges: edges,
@@ -137,49 +138,15 @@ func TestValidateSuccessFanout(t *testing.T) {
 	if err := amb.Validate(); err == nil {
 		t.Fatal("expected ambiguous success fan-out error")
 	}
-	// Guarded success edges (conditional routing) are allowed.
-	guarded := base([]Edge{
+	// Agent verdicts route to success or bounded rollback.
+	verdict := base([]Edge{
 		{Source: "in", Target: "a"},
-		{Source: "a", Target: "b", When: "vars.x == 1"},
-		{Source: "a", Target: "c", When: "vars.x == 2"},
-		{Source: "b", Target: "out"},
-		{Source: "c", Target: "out"},
+		{Source: "a", Target: "br"},
+		{Source: "br", SourceHandle: "pass", Target: "out"},
+		{Source: "br", SourceHandle: "fail", Target: "a", Kind: EdgeRollback},
 	})
-	if err := guarded.Validate(); err != nil {
-		t.Fatalf("guarded fan-out should pass: %v", err)
-	}
-	// One unconditional + one guarded (else + conditional) is allowed.
-	mixed := base([]Edge{
-		{Source: "in", Target: "a"},
-		{Source: "a", Target: "b", When: "vars.x == 1"},
-		{Source: "a", Target: "c"},
-		{Source: "b", Target: "out"},
-		{Source: "c", Target: "out"},
-	})
-	if err := mixed.Validate(); err != nil {
-		t.Fatalf("mixed guarded+else fan-out should pass: %v", err)
-	}
-	// A success + a failure edge to two targets is allowed (gate pattern).
-	passFail := base([]Edge{
-		{Source: "in", Target: "a"},
-		{Source: "a", Target: "b"},
-		{Source: "a", Target: "c", Kind: EdgeFailure},
-		{Source: "b", Target: "out"},
-		{Source: "c", Target: "out"},
-	})
-	if err := passFail.Validate(); err != nil {
-		t.Fatalf("success+failure fan-out should pass: %v", err)
-	}
-	// Distinct outlets (branch cases, gate pass/fail) may each carry an edge.
-	branch := base([]Edge{
-		{Source: "in", Target: "br"},
-		{Source: "br", SourceHandle: "c1", Target: "b"},
-		{Source: "br", SourceHandle: "else", Target: "c"},
-		{Source: "b", Target: "out"},
-		{Source: "c", Target: "out"},
-	})
-	if err := branch.Validate(); err != nil {
-		t.Fatalf("per-outlet fan-out should pass: %v", err)
+	if err := verdict.Validate(); err != nil {
+		t.Fatal(err)
 	}
 	sameHandle := base([]Edge{
 		{Source: "in", Target: "br"},
@@ -197,7 +164,7 @@ func TestEdgeKindOrDefault(t *testing.T) {
 	if (Edge{}).KindOrDefault() != EdgeSuccess {
 		t.Error("empty kind default")
 	}
-	if (Edge{Kind: EdgeFailure}).KindOrDefault() != EdgeFailure {
+	if (Edge{Kind: EdgeRollback}).KindOrDefault() != EdgeRollback {
 		t.Error("explicit kind")
 	}
 }
@@ -298,5 +265,61 @@ func TestRenderAnnotationsClipsPickContext(t *testing.T) {
 	htmlLine = strings.TrimSuffix(htmlLine, "\n")
 	if n := len([]rune(htmlLine)); n != annotationHTMLMaxRunes+1 {
 		t.Fatalf("html runes=%d want %d", n, annotationHTMLMaxRunes+1)
+	}
+}
+
+func TestValidateWorkflowElements(t *testing.T) {
+	for _, node := range []NodeType{"branch", "set_var", "human_gate", "other"} {
+		if err := (Graph{Nodes: []Node{{Type: node}}}).ValidateElements(); err == nil {
+			t.Errorf("draft accepted %q", node)
+		}
+	}
+	for _, edge := range []Edge{{When: "x"}, {Kind: "failure"}, {Kind: "other"}, {Kind: EdgeRollback, MaxAttempts: -1}} {
+		if err := (Graph{Edges: []Edge{edge}}).ValidateElements(); err == nil {
+			t.Errorf("accepted %+v", edge)
+		}
+	}
+}
+
+func TestGraphRejectsContradictoryOutlets(t *testing.T) {
+	for _, edge := range []Edge{
+		{Source: "in", Kind: EdgeRollback},
+		{Source: "in", SourceHandle: "pass"},
+		{Source: "a", SourceHandle: "pass", Kind: EdgeRollback},
+		{Source: "a", SourceHandle: "fail", Kind: EdgeSuccess},
+		{Source: "a", SourceHandle: "obsolete"},
+	} {
+		g := sampleGraph()
+		edge.Target = "out"
+		g.Edges = append(g.Edges, edge)
+		if g.ValidateElements() == nil || g.Validate() == nil {
+			t.Errorf("accepted unusable outlet %+v", edge)
+		}
+	}
+	g := sampleGraph()
+	g.Edges = append(g.Edges, Edge{Source: "a", SourceHandle: "fail", Target: "a"})
+	if err := g.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	g.Edges[1].Kind = EdgeRollback
+	if g.ValidateElements() != nil || g.Validate() == nil {
+		t.Fatal("a missing success path should block publication but not drafting")
+	}
+}
+
+func TestGraphCyclesAcrossRollbackTargets(t *testing.T) {
+	g := sampleGraph()
+	g.Nodes = append(g.Nodes, Node{ID: "repair", Type: NodeTypeAgent})
+	g.Edges = append(g.Edges, Edge{Source: "repair", Target: "repair"})
+	if err := g.Validate(); err != nil {
+		t.Fatalf("disconnected draft: %v", err)
+	}
+	g.Edges = append(g.Edges, Edge{Source: "a", SourceHandle: "fail", Target: "repair", Kind: EdgeRollback, MaxAttempts: 2})
+	if g.ValidateElements() == nil || g.Validate() == nil {
+		t.Fatal("accepted a reachable loop beyond rollback")
+	}
+	g.Edges[2].Target = "a"
+	if err := g.Validate(); err != nil {
+		t.Fatalf("bounded rollback: %v", err)
 	}
 }

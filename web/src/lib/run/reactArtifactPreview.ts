@@ -4,7 +4,6 @@ import {
   findGraphNode,
   isClarifyNode,
   isPreviewNode,
-  isReviewNode,
   type CapsNode,
 } from '@/lib/shared/clarifyInteractive'
 
@@ -25,7 +24,7 @@ export const REACT_STAGE_TAB_GRID = 'grid'
 export const REACT_STAGE_TAB_NOVNC = 'novnc'
 const PREVIEW_TAB_PREFIX = 'preview:'
 
-export type ReactStageRemoteKind = 'sandbox' | 'app' | 'public' | 'off'
+export type ReactStageRemoteKind = 'sandbox' | 'app' | 'off'
 
 /** Own-node artifacts can be annotated; foreign / unnamed-own stay view-only. */
 export function isOwnNodeArtifact(artifact: Pick<Artifact, 'nodeId'> | null | undefined, nodeId?: string | null): boolean {
@@ -340,9 +339,9 @@ function writesPage(node: CapsNode): boolean {
   return !!node?.caps?.writes?.some((w) => w.schema === 'page')
 }
 
-/** Reviewed Agents with set_preview always expose the remote app tab. Clarify does not. */
+/** Auto Agents with set_preview expose the remote app tab. Clarification waits for registration. */
 export function isAppPreviewRemoteNode(node: CapsNode): boolean {
-  return isReviewNode(node) && isPreviewNode(node)
+  return node?.caps?.interaction === 'auto' && isPreviewNode(node)
 }
 
 /** Clarify only upgrades to app after set_preview registers a port/URL. */

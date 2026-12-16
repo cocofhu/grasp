@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mayDeleteRun } from '@/lib/run/runPermissions'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -182,10 +183,12 @@ const deletingRun = ref(false)
 const deleteRunError = ref('')
 
 function canCancelRun(r: Run) {
+  if (!r.workflowSession?.canWrite) return false
   return r.status === 'queued' || r.status === 'running' || r.status === 'waiting_human'
 }
 
 function canDeleteRun(r: Run) {
+  if (!mayDeleteRun(r)) return false
   return r.status === 'completed' || r.status === 'failed' || r.status === 'cancelled'
 }
 

@@ -43,7 +43,7 @@ async function setup(path = '/workflows/wf-3/edit') {
 }
 
 const cur = (id: string, kind: string, mode: string, state: string) => ({ id, name: id, iteration: 1, kind, mode, state })
-const r = (id: string, currentNode?: ReturnType<typeof cur>, status = 'running') => ({ id, title: `运行 ${id}`, workflowName: 'wf', status, currentNode })
+const r = (id: string, currentNode?: ReturnType<typeof cur>, status = 'running') => ({ id, title: `运行 ${id}`, workflowName: 'wf', workflowSession: { canWrite: true }, status, currentNode })
 const order = (w: { findAll: (s: string) => { attributes: (n: string) => string | undefined }[] }) => w.findAll('[data-testid="sidebar-recent-run"]').map((x) => x.attributes('data-run-id'))
 beforeEach(() => {
   vi.clearAllMocks()

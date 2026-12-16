@@ -133,3 +133,54 @@ func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 		t.Fatalf("tools/list descriptions = %v", described)
 	}
 }
+
+type boundWorkflowHistory struct{ conversationHistoryFake }
+
+func (*boundWorkflowHistory) CanReadConversationHistory(id string) bool { return id == "bound" }
+
+func TestWorkflowHistoryDiscoveryFollowsBinding(t *testing.T) {
+	h := NewHost(&memStore{})
+	h.SetConversationHistoryProvider(&boundWorkflowHistory{})
+	for _, id := range []string{"bound", "unbound"} {
+		token := grantScope(h, id)
+		h.SetActiveNode(id, "implement", nil, lang.EN)
+		listed := false
+		for _, tool := range h.listedTools(id) {
+			if tool["name"] == "get_history" {
+				listed = true
+			}
+		}
+		if listed != (id == "bound") {
+			t.Fatalf("listed history for %s: %v", id, listed)
+		}
+		if listed {
+			status, body := h.ServeRPC(id, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_history","arguments":{"view":"messages"}}}`))
+			if status != 200 || !strings.Contains(string(body), "current-thread") {
+				t.Fatalf("history result: %s", body)
+			}
+			calls, ack := h.SnapshotMcpCalls(id, "implement")
+			if len(calls) != 1 || !strings.HasPrefix(calls[0].Result, "[conversation body omitted:") {
+				t.Fatalf("history trace: %+v", calls)
+			}
+			ack()
+			if pending, done := h.SnapshotMcpCalls(id, "implement"); len(pending) != 0 || done != nil {
+				t.Fatal("saved calls remain buffered")
+			}
+		}
+	}
+}
+
+func TestMcpSnapshotAcknowledgesOnlySavedCalls(t *testing.T) {
+	h := NewHost(&memStore{})
+	h.recordMcpCall("r", "n", models.McpCall{Tool: "first"})
+	calls, ack := h.SnapshotMcpCalls("r", "n")
+	if len(calls) != 1 || len(h.PeekMcpCalls("r", "n")) != 1 {
+		t.Fatal("snapshot consumed pending calls")
+	}
+	h.recordMcpCall("r", "n", models.McpCall{Tool: "next"})
+	ack()
+	ack() // A repeated acknowledgement cannot consume a different prefix.
+	if left := h.TakeMcpCalls("r", "n"); len(left) != 1 || left[0].Tool != "next" {
+		t.Fatalf("uncommitted calls: %v", left)
+	}
+}

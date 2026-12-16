@@ -1061,6 +1061,7 @@ defineExpose({ fit, layout, centerOn, openCommandPalette })
       v-if="edgeEditor && editingEdge"
       :key="edgeEditor.id"
       :edge="editingEdge"
+      :source-type="props.nodes.find((node) => node.id === editingEdge?.source)?.type"
       :x="edgeEditor.x"
       :y="edgeEditor.y"
       :bounds="hostSize"

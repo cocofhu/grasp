@@ -5,6 +5,7 @@
   "paths": [
     "internal/sandbox",
     "internal/sandbox/api",
+    "internal/sandbox/api/previewbinding",
     "internal/sandbox/internal/store",
     "internal/sandbox/record",
     "internal/sandbox/schema"

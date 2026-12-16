@@ -1,15 +1,17 @@
 package httpapi
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
-	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 )
@@ -68,7 +70,7 @@ func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 	if kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindPDF || kind == models.ArtifactKindFile {
 		content = ""
 	}
-	etag := engine.ArtifactETag(content, a.SizeBytes, a.UpdatedAt)
+	etag := artifactETag(content, a.SizeBytes, a.UpdatedAt)
 	out := gin.H{
 		"id": a.ID, "runId": a.RunID, "nodeId": a.NodeID, "workflowId": a.WorkflowID, "workflowName": a.WorkflowName,
 		"name": a.Name, "kind": a.Kind, "sizeBytes": a.SizeBytes,
@@ -158,4 +160,16 @@ func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// artifactETag preserves the historical weak validator for read clients.
+func artifactETag(content string, sizeBytes int, updatedAt time.Time) string {
+	sum := sha256.Sum256([]byte(content))
+	size := int64(sizeBytes)
+	if !updatedAt.IsZero() {
+		size = updatedAt.UnixNano()
+	} else if size <= 0 {
+		size = int64(len(content))
+	}
+	return fmt.Sprintf("W/\"%d-%x\"", size, sum[:8])
 }

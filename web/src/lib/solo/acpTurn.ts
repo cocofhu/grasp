@@ -9,6 +9,8 @@ export type SoloTurn = ChatMessageMetadata & AcpReply & {
   role: 'user' | 'agent' | 'system'
   steps: ReplyStep[]
   streaming: boolean
+  /** A saved agent reply with an explicit outcome, unlike a mid-turn delivery. */
+  finalized?: boolean
   /** Agent turn: bumped each time a batch of replayed frames is applied. */
   replayBatches?: number
   images?: ClarifyImage[]
@@ -101,6 +103,7 @@ export function turnsFromMessages(messages: SoloMessage[], label: ToolLabeler, t
           turn.text = m.content
         }
       }
+      if (m.status === 'ok' || m.status === 'failed' || m.status === 'stopped') turn.finalized = true
       if (m.status && m.status !== 'ok') turn.status = m.status
       if (m.error) turn.error = m.error
       out.push(turn)

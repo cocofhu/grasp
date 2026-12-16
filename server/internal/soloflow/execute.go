@@ -3,6 +3,7 @@ package soloflow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
@@ -10,6 +11,9 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
+
+// ErrWorkflowEnded stops a worker whose run was cancelled during preparation.
+var ErrWorkflowEnded = errors.New("workflow run no longer accepts turns")
 
 // SavedTurn identifies the user row saved before preparing the resident.
 type SavedTurn struct {
@@ -48,7 +52,7 @@ type ExecutionSteps[P any] struct {
 	BuildInput        func(*Turn, []models.MessageReference, P) TurnInput
 	BeginChanges      func(context.Context, P, string) func(bool)
 	RunAgent          func(context.Context, P, TurnInput) TurnOutput
-	SaveResult        func(string, time.Time, P, TurnInput, TurnOutput)
+	SaveResult        func(string, time.Time, P, TurnInput, TurnOutput) error
 }
 
 // ExecuteTurn runs the original sequence on the worker context.
@@ -79,9 +83,11 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	}
 	out := steps.RunAgent(ctx, prep, in)
 	finishChanges(out.Err != nil || ctx.Err() != nil)
-	steps.SaveResult(q.ID, started, prep, in, out)
+	if saveErr := steps.SaveResult(q.ID, started, prep, in, out); saveErr != nil {
+		return ctx.Err() != nil || errors.Is(out.Err, ErrWorkflowEnded), saveErr
+	}
 	if out.Err != nil {
-		return ctx.Err() != nil, out.Err
+		return ctx.Err() != nil || errors.Is(out.Err, ErrWorkflowEnded), out.Err
 	}
 	return false, nil
 }
@@ -109,7 +115,7 @@ func RunAgent(ctx context.Context, sandboxID uint, in TurnInput, steps AgentStep
 
 	out.Status = models.SoloMessageStatusOK
 	switch {
-	case ctx.Err() != nil:
+	case ctx.Err() != nil || errors.Is(out.Err, ErrWorkflowEnded):
 		// An interrupted turn keeps its partial output.
 		out.Status, out.ErrorText = models.SoloMessageStatusStopped, prompts.Text(steps.Language(), prompts.StatusTurnStopped, nil)
 	case out.Err != nil:

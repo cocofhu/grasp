@@ -10,7 +10,7 @@
       "nodeMenu": "Node actions",
       "insertNode": "Insert a node on this connection",
       "deleteEdge": "Delete connection",
-      "editCondition": "Edit connection condition",
+      "editCondition": "Edit connection",
       "palette": "Node panel",
       "inspector": "Node inspector"
     },
@@ -19,13 +19,11 @@
     },
     "caps": {
       "undeclared": "No capabilities declared",
-      "review": "Review",
       "preview": "Preview",
       "writes": "Writes {list}",
       "listSep": ", ",
       "ask": "Asks people questions",
       "previewFull": "Can start an app preview",
-      "reviewFull": "Parks for human review after the run",
       "gateFull": "Leaves through Pass or Fail by verdict"
     },
     "node": {
@@ -43,7 +41,7 @@
       },
       "status": {
         "running": "Running",
-        "waiting_human": "Waiting for reply",
+        "waiting_human": "Waiting for your reply",
         "completed": "Completed",
         "failed": "Failed",
         "skipped": "Skipped",
@@ -60,9 +58,8 @@
       }
     },
     "edge": {
-      "editorTitle": "Connection condition",
-      "when": "Condition (when)",
-      "whenPlaceholder": "e.g. vars.attempt < 3; empty means always",
+      "editorTitle": "Edit connection",
+      "limit": "Maximum rollbacks",
       "kind": "Kind",
       "note": "Note",
       "notePlaceholder": "Shown on the connection",
@@ -73,7 +70,6 @@
       "search": "Search nodes or Agents",
       "agents": "Agents",
       "control": "Control",
-      "collab": "Collaboration",
       "fromTemplate": "New from template",
       "noAgents": "No Agents in this workspace yet",
       "noMatch": "No matching nodes",
@@ -175,7 +171,7 @@
       "agentBadCaps": "Agent {name} has invalid capabilities: {reason}",
       "noGoal": "No goal set",
       "staleOutlet": "Outlet \"{handle}\" no longer exists; reconnect it",
-      "duplicateFanOut": "One outlet has several unconditional connections; only the first runs"
+      "duplicateFanOut": "Keep only one connection per outcome."
     },
     "inspector": {
       "close": "Close",
@@ -192,8 +188,8 @@
       "agentPlaceholder": "Select an Agent",
       "goalPlaceholder": "What should this step achieve? Type {'{{'} to insert a variable or upstream product",
       "goalHint": "Type {'{{'} to insert a variable or upstream product",
-      "timeoutPlaceholder": "No limit",
-      "timeoutHint": "Total run time of every Agent turn on this node, excluding time spent waiting for people. Leave empty for no limit (the platform still stops a node after 24 hours).",
+      "timeoutPlaceholder": "Use platform limit",
+      "timeoutHint": "Each visit counts only time spent running Agent turns. Waiting for people, queueing and switching Agents do not count. Leave blank or enter 0 to use the platform limit, which defaults to 24 hours.",
       "nudgePlaceholder": "Default 3",
       "nudgeHint": "How many times the platform reminds the Agent to write missing products after the main turn (counted per product). 0 means no reminders: the node fails right away.",
       "interaction": "Interaction",

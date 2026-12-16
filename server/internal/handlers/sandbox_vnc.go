@@ -19,7 +19,7 @@ func (h *Handlers) SandboxVNC(c *gin.Context) {
 		return
 	}
 	h.Sbx.TouchActivity(row.ID)
-	h.serveDesktopVNC(c, row.Name, ip, h.desktopClipboardOptions(row, sessionUsername(c)))
+	h.serveDesktopVNC(c, row.Name, ip, h.desktopClipboardOptions(row, sandboxSessionUsername(c)))
 }
 
 func (h *Handlers) desktopClipboardOptions(row *sandboxapi.ConnectionRecord, username string) desktopVNCOptions {

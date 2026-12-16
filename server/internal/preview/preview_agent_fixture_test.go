@@ -7,10 +7,10 @@ import (
 
 var (
 	testReviewCaps = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Tools:  []string{models.ToolSetPreview},
-		Reads:  []string{"*"},
-		Writes: []models.ProductWrite{{Schema: models.SchemaResearch, Required: true}},
+		Interaction: models.InteractionAuto,
+		Tools:       []string{models.ToolSetPreview},
+		Reads:       []string{"*"},
+		Writes:      []models.ProductWrite{{Schema: models.SchemaResearch, Required: true}},
 	}
 	testAutoCaps = &models.AgentCapabilities{Interaction: models.InteractionAuto, Reads: []string{"*"}}
 )

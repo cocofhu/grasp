@@ -14,11 +14,15 @@ func (s *Records) SaveCurrentModelSelection(id, configuration, model, effort, ti
 	}).Error
 }
 
-func (s *Records) RememberAppliedRoute(id, configuration, model, effort, tier string) error {
-	return s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Updates(map[string]any{
+func appliedRoute(configuration, model, effort, tier string) map[string]any {
+	return map[string]any{
 		"applied_configuration_id": configuration, "applied_model_id": model, "applied_model_set": true,
 		"applied_reasoning_effort": effort, "applied_service_tier": strings.TrimSpace(tier), "model_notice": "",
-	}).Error
+	}
+}
+
+func (s *Records) RememberAppliedRoute(id, configuration, model, effort, tier string) error {
+	return s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Updates(appliedRoute(configuration, model, effort, tier)).Error
 }
 
 func (s *Records) SetModelContextPending(id string, pending bool) error {

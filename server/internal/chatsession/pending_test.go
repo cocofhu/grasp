@@ -15,7 +15,7 @@ type persisted struct {
 	states []string
 }
 
-func (p *persisted) record(active *testItem, hasActive bool, pending []*testItem) {
+func (p *persisted) record(active *testItem, hasActive bool, pending []*testItem) error {
 	ids := make([]string, 0, len(pending))
 	for _, it := range pending {
 		ids = append(ids, it.id)
@@ -27,6 +27,7 @@ func (p *persisted) record(active *testItem, hasActive bool, pending []*testItem
 	p.mu.Lock()
 	p.states = append(p.states, head+"|"+strings.Join(ids, ","))
 	p.mu.Unlock()
+	return nil
 }
 
 func (p *persisted) last() string {
@@ -116,8 +117,12 @@ func TestSessionPersistNeverRegresses(t *testing.T) {
 	s := New(Config[*testItem]{View: func(it *testItem) ItemView { return ItemView{ID: it.id} }, Persist: p.record})
 	newer := persistState[*testItem]{revision: 5, pending: []*testItem{{id: "new"}}}
 	older := persistState[*testItem]{revision: 4, pending: []*testItem{{id: "old"}}}
-	s.persist(newer)
-	s.persist(older)
+	if err := s.persist(newer); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.persist(older); err != nil {
+		t.Fatal(err)
+	}
 	if got := p.last(); got != "|new" || len(p.states) != 1 {
 		t.Fatalf("states = %q, an older state must be skipped", p.states)
 	}
@@ -135,7 +140,9 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 	}
 	store := NewPendingStore(db)
 	persist := Persister(store, "test", "k1", func(it *storedItem) string { return it.ID })
-	persist(&storedItem{ID: "a", Text: "one"}, true, []*storedItem{{ID: "b", Text: "two"}})
+	if err := persist(&storedItem{ID: "a", Text: "one"}, true, []*storedItem{{ID: "b", Text: "two"}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.Save("test", "k0", []PendingTurn{{ID: "z", Payload: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +164,9 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 	enqueued := first[1].EnqueuedAt
 
 	time.Sleep(20 * time.Millisecond)
-	persist(&storedItem{ID: "b", Text: "two"}, true, []*storedItem{{ID: "c"}})
+	if err := persist(&storedItem{ID: "b", Text: "two"}, true, []*storedItem{{ID: "c"}}); err != nil {
+		t.Fatal(err)
+	}
 	sessions, _, _ = store.Load("test")
 	again := sessions["k1"]
 	if len(again) != 2 || again[0].ID != "b" || !again[0].Started || again[1].ID != "c" {

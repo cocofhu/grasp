@@ -13,8 +13,17 @@ const (
 	OutputHandoff       = "handoff"
 	OutputHandoffSource = "handoff_source"
 
-	HandoffMaxRunes = 2000
+	HandoffMaxRunes = workflowgraph.HandoffMaxRunes
 )
+
+// VisitHandoff also reads the interim session executor's output key.
+func VisitHandoff(outputs map[string]any) string {
+	text, _ := outputs[OutputHandoff].(string)
+	if text == "" {
+		text, _ = outputs["outcome_handoff"].(string)
+	}
+	return text
+}
 
 type HandoffTarget = workflowgraph.HandoffTarget
 
@@ -32,5 +41,3 @@ type HandoffTargets = workflowgraph.HandoffTargets
 func HandoffTargetsText(l lang.Tag, targets []HandoffTarget) string {
 	return workflowgraph.HandoffTargetsText(l, targets)
 }
-
-func PassThroughNode(t NodeType) bool { return workflowgraph.PassThroughNode(t) }

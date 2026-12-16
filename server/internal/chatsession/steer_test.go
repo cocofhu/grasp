@@ -24,7 +24,7 @@ func steerSession(t *testing.T, h *harness, result SteerResult) (*Session[*testI
 	cfg := h.config()
 	cfg.Capacity = 8
 	cfg.CancelTurn = func() { cancels.Add(1) }
-	cfg.SteerTurn = func(_ context.Context, active, item *testItem) SteerResult {
+	cfg.SteerTurn = func(_ context.Context, active, item *testItem, _ func(*testItem) bool) SteerResult {
 		offered = append(offered, active.id+"<-"+item.id)
 		return result
 	}
@@ -141,7 +141,7 @@ func TestSteerPanicIsRejection(t *testing.T) {
 	h := newHarness()
 	h.hold("a")
 	cfg := h.config()
-	cfg.SteerTurn = func(context.Context, *testItem, *testItem) SteerResult { panic("boom") }
+	cfg.SteerTurn = func(context.Context, *testItem, *testItem, func(*testItem) bool) SteerResult { panic("boom") }
 	s := New(cfg)
 	_, _ = s.Enqueue(&testItem{id: "a"}, nil)
 	waitFor(t, func() bool { return s.Snapshot().Busy })
@@ -159,7 +159,7 @@ func TestSteerItemRemovedDuringDelivery(t *testing.T) {
 		gate := h.hold("a")
 		cfg := h.config()
 		var s *Session[*testItem]
-		cfg.SteerTurn = func(_ context.Context, _, item *testItem) SteerResult {
+		cfg.SteerTurn = func(_ context.Context, _, item *testItem, _ func(*testItem) bool) SteerResult {
 			_ = s.Remove(item.id)
 			return result
 		}
@@ -188,7 +188,7 @@ func TestCancelEndsAnInFlightSteer(t *testing.T) {
 		var cancels atomic.Int32
 		cfg.CancelTurn = func() { cancels.Add(1) }
 		delivering := make(chan struct{})
-		cfg.SteerTurn = func(ctx context.Context, _, _ *testItem) SteerResult {
+		cfg.SteerTurn = func(ctx context.Context, _, _ *testItem, _ func(*testItem) bool) SteerResult {
 			close(delivering)
 			<-ctx.Done()
 			return SteerRejected
@@ -242,7 +242,7 @@ func TestASteerOutlivesItsCaller(t *testing.T) {
 	cfg.Capacity = 8
 	var cancels atomic.Int32
 	cfg.CancelTurn = func() { cancels.Add(1) }
-	cfg.SteerTurn = func(ctx context.Context, _, _ *testItem) SteerResult {
+	cfg.SteerTurn = func(ctx context.Context, _, _ *testItem, _ func(*testItem) bool) SteerResult {
 		select {
 		case <-ctx.Done():
 			return SteerRejected
@@ -283,7 +283,7 @@ func TestSteerMarksTheItemPendingWhileDelivering(t *testing.T) {
 	cfg := h.config()
 	cfg.Capacity = 8
 	var seen any
-	cfg.SteerTurn = func(context.Context, *testItem, *testItem) SteerResult {
+	cfg.SteerTurn = func(context.Context, *testItem, *testItem, func(*testItem) bool) SteerResult {
 		seen = steerMark(h.last(EventQueueState)["items"], "b")
 		return SteerJoined
 	}
@@ -347,7 +347,7 @@ func TestSteerDeliveryEndsWithTheActiveTurn(t *testing.T) {
 	var cancels atomic.Int32
 	cfg.CancelTurn = func() { cancels.Add(1) }
 	delivering := make(chan struct{})
-	cfg.SteerTurn = func(ctx context.Context, _, _ *testItem) SteerResult {
+	cfg.SteerTurn = func(ctx context.Context, _, _ *testItem, _ func(*testItem) bool) SteerResult {
 		close(delivering)
 		<-ctx.Done()
 		return SteerDeclined
@@ -396,4 +396,81 @@ func TestSteerIdleSessionMovesToHead(t *testing.T) {
 	if got := pendingIDs(s); !slices.Equal(got, []string{"b", "a"}) {
 		t.Fatalf("pending = %v", got)
 	}
+}
+
+func TestSteerCannotClaimWithdrawnItem(t *testing.T) {
+	h := newHarness()
+	gate := h.hold("a")
+	cfg := h.config()
+	var s *Session[*testItem]
+	cfg.SteerTurn = func(_ context.Context, _, item *testItem, claim func(*testItem) bool) SteerResult {
+		if err := s.Remove(item.id); err != nil {
+			t.Fatal(err)
+		}
+		if claim(item) {
+			t.Fatal("withdrawn input reached delivery")
+		}
+		return SteerDeferred
+	}
+	s = New(cfg)
+	_, _ = s.Enqueue(&testItem{id: "a"}, nil)
+	waitFor(t, func() bool { return s.Snapshot().Busy })
+	_, _ = s.Enqueue(&testItem{id: "b"}, nil)
+	if _, err := s.Steer(t.Context(), "b"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("steer error = %v", err)
+	}
+	close(gate)
+	h.waitIdle(t)
+}
+
+func TestSteerClaimProtectsOnlyInFlightDelivery(t *testing.T) {
+	h := newHarness()
+	gate := h.hold("a")
+	cfg := h.config()
+	cfg.Capacity = 4
+	var fail atomic.Bool
+	cfg.Persist = func(_ *testItem, _ bool, _ []*testItem) error {
+		if fail.Load() {
+			return errors.New("store unavailable")
+		}
+		return nil
+	}
+	var s *Session[*testItem]
+	attempts := 0
+	cfg.SteerTurn = func(_ context.Context, _, item *testItem, claim func(*testItem) bool) SteerResult {
+		if !claim(&testItem{id: item.id, text: "delivery intent"}) {
+			return SteerDeferred
+		}
+		attempts++
+		if err := s.Remove(item.id); !errors.Is(err, ErrRemoveActive) {
+			t.Errorf("withdrawal during delivery: %v", err)
+		}
+		if err := s.Remove("other"); err != nil {
+			t.Errorf("unrelated withdrawal: %v", err)
+		}
+		return SteerDeclined
+	}
+	s = New(cfg)
+	for _, id := range []string{"a", "b", "other"} {
+		if _, err := s.Enqueue(&testItem{id: id, text: "original"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, func() bool { return h.last(EventTurnBegin) != nil })
+	fail.Store(true)
+	if _, err := s.Steer(t.Context(), "b"); !errors.Is(err, ErrPendingSave) || attempts != 0 || len(s.View().SteerMarks) != 0 {
+		t.Fatalf("failed claim: %v, attempts=%d", err, attempts)
+	}
+	fail.Store(false)
+	if got, err := s.Steer(t.Context(), "b"); err != nil || got != SteerOutcomeQueued || attempts != 1 {
+		t.Fatalf("retry: %q, %v, attempts=%d", got, err, attempts)
+	}
+	if pending := s.View().Pending; len(pending) != 1 || pending[0].text != "original" {
+		t.Fatalf("handback did not restore the original waiter: %+v", pending)
+	}
+	if err := s.Remove("b"); err != nil {
+		t.Fatalf("withdrawal after handback: %v", err)
+	}
+	close(gate)
+	h.waitIdle(t)
 }

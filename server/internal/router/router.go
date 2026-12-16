@@ -61,7 +61,6 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 	registerMCPAndEmbedRoutes(r, h, plugins)
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
-	registerPublicApprovalRoutes(r, h, plugins)
 	plugins.requireMounted()
 
 	// SPA fallback: serve index.html for unknown non-API paths so vue-router
@@ -185,34 +184,33 @@ func registerProjectRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
 	api.GET("/solo/sessions", h.ListSoloSessions)
 	api.POST("/solo/sessions", h.CreateSoloSession)
-	api.GET("/solo/sessions/:id", h.GetSoloSession)
-	api.PATCH("/solo/sessions/:id", h.PatchSoloSession)
-	api.DELETE("/solo/sessions/:id", h.DeleteSoloSession)
-	api.POST("/solo/sessions/:id/close", h.CloseSoloSession)
-	api.POST("/solo/sessions/:id/restart", h.RestartSoloSession)
-	api.POST("/solo/sessions/:id/stop", h.StopSoloSession)
-	api.POST("/solo/sessions/:id/resume", h.ResumeSoloSession)
-	api.POST("/solo/sessions/:id/wake", h.WakeSoloSession)
-	api.PUT("/solo/sessions/:id/keep-alive", h.SetSoloKeepAlive)
-	api.GET("/solo/sessions/:id/messages", h.ListSoloMessages)
-	api.GET("/solo/sessions/:id/resources", h.GetSoloResources)
-	api.GET("/solo/sessions/:id/changes", h.SoloWorkspaceChanges)
-	api.POST("/solo/sessions/:id/changes/refresh", h.SoloWorkspaceChanges)
-	api.GET("/solo/sessions/:id/changes/:snapshotId/files/:fileId", h.SoloWorkspaceChanges)
-	api.GET("/solo/sessions/:id/task-info", h.GetSoloTaskInfo)
-	api.POST("/solo/sessions/:id/embed-ticket", h.CreateSoloEmbedTicket)
-	api.POST("/solo/sessions/:id/preview-share", h.ManageAppPreviewShare)
-	api.DELETE("/solo/sessions/:id/preview-share", h.ManageAppPreviewShare)
-	api.GET("/solo/sessions/:id/env", h.GetSoloEnv)
-	plugins.claim(api, http.MethodGet, "/solo/sessions/:id/references/search", h.SoloReferenceScope)
 	plugins.claim(api, http.MethodGet, "/solo/references/search", h.LaunchReferenceScope)
-	api.POST("/solo/sessions/:id/model", h.SetSoloSessionModel)
-	api.POST("/solo/sessions/:id/turns", h.StartSoloTurn)
-	api.POST("/solo/sessions/:id/turns/cancel", h.CancelSoloTurn)
-	api.PUT("/solo/sessions/:id/queue", h.ReorderSoloQueue)
-	api.DELETE("/solo/sessions/:id/queue/:turnId", h.RemoveSoloQueued)
-	api.POST("/solo/sessions/:id/queue/:turnId/steer", h.SteerSoloQueued)
-	api.GET("/solo/sessions/:id/chat", h.SoloChat)
+	session := api.Group("/solo/sessions/:id", h.WorkflowSoloAccess)
+	session.GET("", h.GetSoloSession)
+	session.PATCH("", h.PatchSoloSession)
+	session.DELETE("", h.DeleteSoloSession)
+	session.POST("/close", h.CloseSoloSession)
+	session.POST("/restart", h.RestartSoloSession)
+	session.POST("/stop", h.StopSoloSession)
+	session.POST("/resume", h.ResumeSoloSession)
+	session.POST("/wake", h.WakeSoloSession)
+	session.PUT("/keep-alive", h.SetSoloKeepAlive)
+	session.GET("/messages", h.ListSoloMessages)
+	session.GET("/resources", h.GetSoloResources)
+	session.GET("/changes", h.SoloWorkspaceChanges)
+	session.POST("/changes/refresh", h.SoloWorkspaceChanges)
+	session.GET("/changes/:snapshotId/files/:fileId", h.SoloWorkspaceChanges)
+	session.GET("/task-info", h.GetSoloTaskInfo)
+	session.POST("/embed-ticket", h.CreateSoloEmbedTicket)
+	session.GET("/env", h.GetSoloEnv)
+	plugins.claim(session, http.MethodGet, "/references/search", h.SoloReferenceScope)
+	session.POST("/model", h.SetSoloSessionModel)
+	session.POST("/turns", h.StartSoloTurn)
+	session.POST("/turns/cancel", h.CancelSoloTurn)
+	session.PUT("/queue", h.ReorderSoloQueue)
+	session.DELETE("/queue/:turnId", h.RemoveSoloQueued)
+	session.POST("/queue/:turnId/steer", h.SteerSoloQueued)
+	session.GET("/chat", h.SoloChat)
 }
 
 func registerWorkflowRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
@@ -240,56 +238,35 @@ func registerWorkflowRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins 
 
 func registerRunRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
 	api.GET("/runs", h.ListRuns)
-	api.GET("/runs/:id", h.GetRun)
-	api.GET("/runs/:id/changes", h.RunWorkspaceChanges)
-	api.POST("/runs/:id/changes/refresh", h.RunWorkspaceChanges)
-	api.GET("/runs/:id/changes/:snapshotId/files/:fileId", h.RunWorkspaceChanges)
-	api.GET("/runs/:id/conversation-chain", h.ConversationChain)
-	api.DELETE("/runs/:id", h.DeleteRun)
-	api.POST("/runs/:id/cancel", h.CancelRun)
-	api.POST("/runs/:id/resume", h.ResumeRun)
-	api.PATCH("/runs/:id/priority", h.UpdateRunPriority)
-	api.PATCH("/runs/:id/title", h.UpdateRunTitle)
-	api.PUT("/runs/:id/keep-alive", h.SetRunKeepAlive)
-	api.GET("/runs/:id/variables", h.RunVariables)
+	run := api.Group("/runs/:id", h.WorkflowRunWriteAccess)
+	run.GET("", h.GetRun)
+	run.GET("/changes", h.RunWorkspaceChanges)
+	run.POST("/changes/refresh", h.RunWorkspaceChanges)
+	run.GET("/changes/:snapshotId/files/:fileId", h.RunWorkspaceChanges)
+	run.DELETE("", h.DeleteRun)
+	run.POST("/cancel", h.CancelRun)
+	run.POST("/resume", h.ResumeRun)
+	run.PATCH("/priority", h.UpdateRunPriority)
+	run.PATCH("/title", h.UpdateRunTitle)
+	run.PUT("/keep-alive", h.SetRunKeepAlive)
+	run.GET("/variables", h.RunVariables)
 	httpapi.RegisterRunArtifacts(api, h.ArtifactRouteConfig())
-	api.GET("/runs/:id/logs/export", h.ExportRunLogs)
-	api.GET("/runs/:id/llm-transcript", h.RunLlmTranscript)
-	api.GET("/runs/:id/nodes/:nodeId/events", h.NodeEvents)
-	api.GET("/runs/:id/nodes/:nodeId/dialogue", h.NodeDialogue)
-	plugins.claim(api, http.MethodGet, "/runs/:id/nodes/:nodeId/references/search", h.RunNodeReferenceScope)
-	api.GET("/runs/:id/nodes/:nodeId/sandbox-log", h.NodeSandboxLog)
-	api.GET("/runs/:id/nodes/:nodeId/sandbox", h.RunNodeSandbox)
-	api.POST("/runs/:id/nodes/:nodeId/takeover", h.TakeoverNode)
-	api.GET("/runs/:id/nodes/:nodeId/preview", h.GetNodePreview)
-	api.POST("/runs/:id/nodes/:nodeId/embed-ticket", h.CreateEmbedTicket)
-	api.POST("/runs/:id/nodes/:nodeId/preview-share", h.ManageAppPreviewShare)
-	api.DELETE("/runs/:id/nodes/:nodeId/preview-share", h.ManageAppPreviewShare)
-	api.GET("/runs/:id/nodes/:nodeId/live-sessions", h.LiveSessions)
-	api.GET("/runs/:id/nodes/:nodeId/preview-issues", h.ListPreviewIssues)
-	api.POST("/runs/:id/nodes/:nodeId/preview-issues", h.CreatePreviewIssue)
-	api.DELETE("/runs/:id/nodes/:nodeId/preview-issues/:issueId", h.DeletePreviewIssue)
-	api.POST("/runs/:id/nodes/:nodeId/decision", h.ResumeGate)
-	api.POST("/runs/:id/nodes/:nodeId/share-link", h.NodeCreateShareLink)
-	api.GET("/runs/:id/nodes/:nodeId/share-link", h.NodeGetShareLink)
-	api.POST("/runs/:id/nodes/:nodeId/share-link/regen", h.NodeRegenShareLink)
-	api.POST("/runs/:id/nodes/:nodeId/share-link/revoke", h.NodeRevokeShareLink)
-	api.GET("/runs/:id/nodes/:nodeId/model", h.GetVisitModel)
-	api.POST("/runs/:id/nodes/:nodeId/model", h.SetVisitModel)
-	api.POST("/runs/:id/nodes/:nodeId/reply", h.NodeReply)
-	api.POST("/runs/:id/nodes/:nodeId/cancel", h.NodeCancel)
-	api.POST("/runs/:id/nodes/:nodeId/queue/remove", h.NodeQueueRemove)
-	api.POST("/runs/:id/nodes/:nodeId/queue/reorder", h.NodeQueueReorder)
-	api.POST("/runs/:id/nodes/:nodeId/queue/steer", h.NodeQueueSteer)
-	api.GET("/runs/:id/nodes/:nodeId/primary-artifacts", h.ListGatePrimaryArtifacts)
-	api.PUT("/runs/:id/nodes/:nodeId/artifacts/:name", h.SaveGateArtifact)
-	api.PUT("/runs/:id/nodes/:nodeId/annotation-artifact", h.SaveAnnotationArtifact)
-	api.GET("/runs/:id/nodes/:nodeId/context", h.RunInboxContext)
-	api.GET("/runs/:id/events", h.RunEvents)
+	run.GET("/logs/export", h.ExportRunLogs)
+	run.GET("/llm-transcript", h.RunLlmTranscript)
+	run.GET("/nodes/:nodeId/events", h.NodeEvents)
+	plugins.claim(run, http.MethodGet, "/nodes/:nodeId/references/search", h.RunNodeReferenceScope)
+	run.GET("/nodes/:nodeId/sandbox-log", h.NodeSandboxLog)
+	run.GET("/nodes/:nodeId/sandbox", h.RunNodeSandbox)
+	run.GET("/nodes/:nodeId/preview", h.GetNodePreview)
+	run.GET("/nodes/:nodeId/preview-issues", h.ListPreviewIssues)
+	run.POST("/nodes/:nodeId/preview-issues", h.CreatePreviewIssue)
+	run.DELETE("/nodes/:nodeId/preview-issues/:issueId", h.DeletePreviewIssue)
+	run.POST("/nodes/:nodeId/reply", h.NodeReply)
+	run.POST("/nodes/:nodeId/cancel", h.NodeCancel)
+	run.GET("/events", h.RunEvents)
 }
 
 func registerCatalogRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
-	api.GET("/pending-nodes", h.ListGates)
 	httpapi.RegisterArtifactCatalog(api, h.ArtifactRouteConfig())
 	api.GET("/blobs/:id", h.GetBlob)
 	api.HEAD("/blobs/:id", h.GetBlob)
@@ -311,13 +288,14 @@ func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/sandboxes", h.ListSandboxes)
 	api.GET("/sandboxes/capacity", h.SandboxCapacity)
 	api.POST("/sandboxes/cleanup", h.CleanupSandboxes)
-	api.GET("/sandboxes/:id", h.GetSandbox)
-	api.POST("/sandboxes/:id/stop", h.StopSandbox)
-	api.DELETE("/sandboxes/:id", h.DestroySandbox)
-	api.GET("/sandboxes/:id/terminal", h.SandboxTerminal)
-	api.GET("/sandboxes/:id/log", h.SandboxLog)
-	api.GET("/sandboxes/:id/desktop", h.SandboxDesktopStatus)
-	api.PUT("/sandboxes/:id/desktop/control", h.SandboxDesktopControl)
+	sandbox := api.Group("/sandboxes/:id", h.WorkflowSandboxAccess)
+	sandbox.GET("", h.GetSandbox)
+	sandbox.POST("/stop", h.StopSandbox)
+	sandbox.DELETE("", h.DestroySandbox)
+	sandbox.GET("/terminal", h.SandboxTerminal)
+	sandbox.GET("/log", h.SandboxLog)
+	sandbox.GET("/desktop", h.SandboxDesktopStatus)
+	sandbox.PUT("/desktop/control", h.SandboxDesktopControl)
 }
 
 func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
@@ -331,10 +309,9 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	r.GET("/mcp/runs/:runId/references/:refId", h.MCPReferenceArtifact)
 
 	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
-	// no cf_session, which a cross-site iframe never carries). A ticket is redeemed for
-	// a run/node-bound bearer that the /public/approvals chat endpoints accept.
+	// no cf_session, which a cross-site iframe never carries). The ticket is
+	// exchanged for a bearer scoped to the drawer's run and conversation.
 	r.GET("/embed/runs/:runId/nodes/:nodeId/chat", h.EmbedChatPage)
-	r.GET("/embed/runs/:runId/nodes/:nodeId/shared-chat", h.EmbedChatPage)
 	r.GET("/embed/runs/:runId/nodes/:nodeId/artifacts", h.EmbedChatPage)
 	r.GET("/embed/runs/:runId/nodes/:nodeId/image", h.EmbedChatPage)
 	r.GET("/embed/runs/:runId/nodes/:nodeId/demo", h.EmbedChatPage)
@@ -354,11 +331,6 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	soloEmbed.GET("/artifacts", h.SoloEmbedArtifacts)
 	soloEmbed.POST("/turns", h.StartSoloTurn)
 	soloEmbed.POST("/turns/cancel", h.CancelSoloTurn)
-	embedVisit := r.Group("/embed-api/runs/:id/nodes/:nodeId", h.AuthorizeEmbedNode)
-	embedVisit.GET("/model-catalog", h.EmbedVisitModelCatalog)
-	embedVisit.GET("/model", h.GetVisitModel)
-	embedVisit.POST("/model", h.SetVisitModel)
-	plugins.claim(embedVisit, http.MethodGet, "/references/search", h.RunNodeReferenceScope)
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
@@ -394,8 +366,8 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	if h.Auth != nil {
 		sandboxRoutes.Use(h.Auth.SandboxRedirectMiddleware())
 	}
-	sandboxRoutes.Any("/sandbox/:id/*path", h.SandboxProxy)
-	sandboxRoutes.Any("/sandbox-bridge/:id/*path", h.SandboxACPProxy)
+	sandboxRoutes.Any("/sandbox/:id/*path", h.WorkflowSandboxAccess, h.SandboxProxy)
+	sandboxRoutes.Any("/sandbox-bridge/:id/*path", h.WorkflowSandboxAccess, h.SandboxACPProxy)
 
 	// Preview proxy is intentionally outside SandboxRedirectMiddleware: iframe
 	// requests cannot carry cf_session; runId+nodeId+port acts as the credential.
@@ -403,70 +375,12 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 
 	// Cooperative pick.js for IP-direct iframe preview (public static).
 	r.GET("/preview-pick.js", h.PreviewPickScript)
-	r.GET("/page-control.js", h.PageControlScript)
-	r.GET("/live-overlay.js", h.LiveOverlayScript)
 
 	// The one VNC address of a sandbox desktop (WebSocket): noVNC RFB proxy +
 	// CDP Pick/navigate control. App ports are pages on this desktop.
-	r.GET("/sandbox-vnc/:sandboxId/ws", h.SandboxVNC)
+	r.GET("/sandbox-vnc/:sandboxId/ws", h.WorkflowSandboxAccess, h.SandboxVNC)
 	// Sound of that desktop (raw PCM over WebSocket), opened next to the VNC socket.
-	r.GET("/sandbox-audio/:sandboxId/ws", h.SandboxAudio)
-}
-
-func registerPublicApprovalRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
-	// Public approval page + API (no session). Security headers + no ACAO.
-	pub := r.Group("/public/approvals")
-	pub.Use(publicGateMiddleware())
-	{
-		pub.GET("", h.PublicGateApprovalPage)
-		pub.GET("/", h.PublicGateApprovalPage)
-		pub.GET("/app", h.PublicGateApprovalPage)
-		pub.POST("/app/open", h.PublicAppPreviewOpen)
-		pub.POST("/app/session", h.PublicAppPreviewSession)
-		pub.GET("/app/model-catalog", h.PublicAppPreviewModelCatalog)
-		pub.GET("/app/model", h.PublicAppPreviewModel)
-		pub.POST("/app/model", h.PublicAppPreviewModel)
-		pub.GET("/app/main-chat", h.PublicAppPreviewMainChat)
-		pub.GET("/app/main-events", h.PublicAppPreviewMainEvents)
-		plugins.claim(pub, http.MethodGet, "/app/references/search", h.PublicAppPreviewReferenceScope)
-		pub.GET("/app/images/:messageId/:index", h.PublicAppPreviewImage)
-		pub.POST("/app/main-chat", h.PublicAppPreviewMainChat)
-		pub.POST("/app/main-chat/cancel", h.PublicAppPreviewMainCancel)
-		pub.GET("/app/guest-chat", h.PublicAppPreviewGuestChat)
-		pub.GET("/preview", h.PublicGatePreview)
-		pub.GET("/images/:index", h.PublicGateImage)
-		pub.GET("/artifacts", h.PublicGateArtifacts)
-		pub.GET("/artifacts/:name/content", h.PublicGateArtifactContent)
-		pub.GET("/upstream", h.PublicGateUpstream)
-		pub.GET("/events", h.PublicGateEvents)
-		pub.POST("/preview-ticket", h.PublicPreviewTicket)
-		pub.POST("/embed-ticket", h.PublicEmbedTicket)
-		pub.GET("/preview-vnc/ws", h.PublicPreviewVNC)
-		pub.Any("/preview-api/:ticket/*path", h.PublicPreviewAPIProxy)
-		pub.POST("/decide", h.PublicGateDecide)
-		pub.POST("/reply", h.PublicGateReply)
-		pub.GET("/live-sessions", h.PublicLiveSessions)
-		pub.POST("/live-discard-all", h.PublicLiveDiscardAll)
-		pub.POST("/cancel", h.PublicGateCancel)
-		pub.POST("/queue/remove", h.PublicGateQueueRemove)
-		pub.POST("/queue/reorder", h.PublicGateQueueReorder)
-		pub.POST("/queue/steer", h.PublicGateQueueSteer)
-		pub.OPTIONS("/preview", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/images/:index", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/artifacts", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/artifacts/:name/content", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/upstream", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/preview-ticket", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/embed-ticket", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/decide", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/reply", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/live-sessions", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/live-discard-all", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/cancel", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/queue/remove", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/queue/reorder", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		pub.OPTIONS("/queue/steer", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-	}
+	r.GET("/sandbox-audio/:sandboxId/ws", h.WorkflowSandboxAccess, h.SandboxAudio)
 }
 
 // workspaceFramingMeta tells the SPA that a framed workspace page is allowed;
@@ -553,29 +467,6 @@ func cors() gin.HandlerFunc {
 		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(204)
-			return
-		}
-		c.Next()
-	}
-}
-
-func publicGateMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		c.Header("Pragma", "no-cache")
-		c.Header("Referrer-Policy", "no-referrer")
-		c.Header("X-Content-Type-Options", "nosniff")
-		// Opaque preview-api reverse-proxy is framed by the public page (same origin).
-		// Do not apply DENY / frame-ancestors 'none' on that path.
-		if !strings.Contains(c.Request.URL.Path, "/preview-api/") {
-			c.Header("X-Frame-Options", "DENY")
-			c.Header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
-		}
-		c.Writer.Header().Del("Access-Control-Allow-Origin")
-		c.Writer.Header().Del("Access-Control-Allow-Methods")
-		c.Writer.Header().Del("Access-Control-Allow-Headers")
-		if c.Request.Method == http.MethodOptions && !strings.Contains(c.Request.URL.Path, "/preview-api/") {
-			c.AbortWithStatus(http.StatusNoContent)
 			return
 		}
 		c.Next()

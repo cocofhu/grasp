@@ -33,7 +33,7 @@ Deployment notes:
 
 ## Security notes {#security}
 
-- Access is enforced per account: Solo session owners may connect to their own session sandboxes, and admins may connect to any sandbox. Unowned sandboxes (workflows, test runs) are admin-only. Missing and unauthorized sandboxes return identical errors. Active connections close within one minute when a session is deleted or reassigned or when an account is removed, and immediately when a key is deleted. Setting `admins_only` restricts all access to admins.
+- Owners of Solo sessions and session-backed workflow runs may connect to their own sandboxes. When an API key starts a run, the key's creator owns the session. Admins may connect to any sandbox. SSH connections to workflow sessions are recorded in the run's audit log. Missing and unauthorized sandboxes return identical errors. Active connections close within one minute when a session is deleted or reassigned or when an account is removed, and immediately when a key is deleted. Setting `admins_only` restricts all access to admins.
 - The gateway terminates and re-establishes the SSH connection, so plaintext session traffic traverses Grasp. Because the platform already holds `root` privileges on every sandbox, the trust boundary does not change.
 - Only public-key authentication is accepted. Source IPs failing authentication 20 times within 5 minutes are temporarily rate-limited; unauthenticated handshakes are capped separately (64 total, 8 per source) and never consume authenticated slots.
 - Remote forwarding (`-R`), agent forwarding, and X11 forwarding are disabled. Local forwarding (`-L`), SFTP, and the channels required by VS Code and Cursor are supported.

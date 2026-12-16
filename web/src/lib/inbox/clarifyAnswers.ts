@@ -41,8 +41,7 @@ export function useQuestionDeck(questions: Ref<ReactQuestion[]>) {
   }
   const someAnswered = computed(() => questions.value.some(answered))
 
-  // Auto-pick id for a question: the recommended option, or the first as a
-  // fallback (mirrors the backend auto_var / SelectRecommendedOption rule).
+  // Apply one suggestion per question, falling back to the first option.
   function autoPickId(q: ReactQuestion): string {
     const rec = q.options.find((o) => o.recommended)
     return rec ? rec.id : (q.options[0]?.id ?? '')

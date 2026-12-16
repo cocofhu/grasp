@@ -245,6 +245,11 @@ func visible(row *storedArtifact) (api.Artifact, bool) {
 	return row.live.record, true
 }
 
+func (f *Fake) LookupContent(ctx context.Context, runID, name string) (string, bool, error) {
+	content, found := f.Get(ctx, runID, name)
+	return content, found, nil
+}
+
 func (f *Fake) GetRecord(_ context.Context, runID, name string) (api.Artifact, bool) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()

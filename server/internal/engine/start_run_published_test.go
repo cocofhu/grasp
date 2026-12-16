@@ -73,9 +73,8 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, func() bool { return eng.host.ActiveNode(run.ID) == "work" })
 	want := lang.EN
-	if got := eng.host.ActiveLanguage(run.ID); got != want {
+	if got := eng.nodeLanguageOf(run.ID, "work"); got != want {
 		t.Fatalf("active language = %q, want %q", got, want)
 	}
 	waitUntil(t, func() bool { return p.language(run.ID, "work") != "" })
@@ -93,7 +92,7 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	if got := stored.Graph.FindNode("work").Language; got != string(want) {
 		t.Fatalf("persisted language after edit = %q, want %q", got, want)
 	}
-	if got := eng.host.ActiveLanguage(run.ID); got != want {
+	if got := eng.nodeLanguageOf(run.ID, "work"); got != want {
 		t.Fatalf("active language after edit = %q, want %q", got, want)
 	}
 	newRun, err := eng.StartRun("wf", nil, "manual")
@@ -102,5 +101,38 @@ func TestRunLanguageStaysPinnedAfterAgentEdit(t *testing.T) {
 	}
 	if got := newRun.Graph.FindNode("work").Language; got != "zh-CN" {
 		t.Fatalf("new run language = %q, want zh-CN", got)
+	}
+}
+
+func TestStartRunRejectsUnusablePublishedOutlets(t *testing.T) {
+	for _, tc := range []struct {
+		node, handle string
+		kind         models.EdgeKind
+	}{
+		{"input", "", models.EdgeRollback}, {"test_review", "pass", models.EdgeRollback}, {"test_review", "fail", models.EdgeSuccess},
+	} {
+		t.Run(tc.node+tc.handle, func(t *testing.T) {
+			graph := defaultWorkflowGraph(t)
+			eng, db := setupEngineGraph(t, graph)
+			found := false
+			for i, edge := range graph.Edges {
+				if edge.Source == tc.node && edge.SourceHandle == tc.handle {
+					graph.Edges[i].Kind = tc.kind
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal("missing fixture edge")
+			}
+			requireStep(t, db.Model(&workflowtest.Version{}).Where("workflow_id = ?", "wf").Select("Graph").Updates(workflowtest.Version{Graph: graph}).Error)
+			if run, err := eng.StartRunFromPublished("wf", nil, "manual", nil, nil); err == nil || run != nil {
+				t.Fatal("launched unusable route")
+			}
+			var count int64
+			requireStep(t, db.Model(&models.Run{}).Count(&count).Error)
+			if count != 0 {
+				t.Fatal("invalid launch created a run")
+			}
+		})
 	}
 }

@@ -1,61 +1,12 @@
 package runtime
 
 import (
-	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
-
-func TestAlignServiceTierIndependentlyAndResetAtDefaultRoute(t *testing.T) {
-	tier := ""
-	posts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/login" {
-			http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "test", Path: "/"})
-			_, _ = w.Write([]byte(`{"ok":true}`))
-			return
-		}
-		if r.URL.Path == "/api/model" {
-			var body struct {
-				Model           string  `json:"model"`
-				ReasoningEffort string  `json:"reasoningEffort"`
-				ServiceTier     *string `json:"serviceTier"`
-			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Error(err)
-			}
-			if body.Model != "" || body.ReasoningEffort != "ultra" || body.ServiceTier == nil {
-				t.Errorf("speed changed model/effort or omitted explicit standard: %+v", body)
-			}
-			if body.ServiceTier != nil {
-				tier = *body.ServiceTier
-			}
-			posts++
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"selected": "", "reasoningEffort": "ultra", "serviceTier": tier})
-	}))
-	defer srv.Close()
-	host, port := splitRouteHost(t, srv.URL)
-	p := &acpProvider{}
-	sess := &reactSession{sb: &sandbox.Sandbox{Host: host, Port: port, Password: "test"}}
-	for i, want := range []string{"fast", "fast", "", ""} {
-		if err := p.alignChatSettings(context.Background(), sess, "", "ultra", want); err != nil {
-			t.Fatal(err)
-		}
-		if tier != want || posts != i/2+1 {
-			t.Fatalf("tier=%q posts=%d after request %d", tier, posts, i)
-		}
-	}
-	if chatSettingsMatch(sandbox.ChatModelSettings{}, "", "", "fast") {
-		t.Fatal("an older runtime cannot acknowledge a service tier")
-	}
-}
 
 func TestConfiguredServiceTiersFollowTheModelRoute(t *testing.T) {
 	official := modelrouting.Connection{

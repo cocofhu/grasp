@@ -3,6 +3,8 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
@@ -128,6 +130,8 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 	loggedResult := text
 	if !isErr && p.Name == string(toolNameReadArtifact) {
 		loggedResult = fmt.Sprintf("[artifact body omitted: %d bytes]", len(text))
+	} else if !isErr && p.Name == string(toolNameGetHistory) {
+		loggedResult = fmt.Sprintf("[conversation body omitted: %d bytes]", len(text))
 	} else if !isErr && p.Name == string(toolNameReadReference) {
 		loggedResult = fmt.Sprintf("[reference body omitted: %d bytes]", len(text))
 	}
@@ -154,4 +158,22 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 		auditFn(runID, h.ActiveNode(runID), p.Name, args, loggedResult, isErr)
 	}
 	return h.ok(req, toolResult(text, isErr))
+}
+
+// redactToolArgs prevents file contents and retired page-tool arguments from
+// entering the run trace, including when an old client calls an unknown tool.
+func redactToolArgs(name string, args map[string]any) map[string]any {
+	switch name {
+	case string(toolNameUploadImageArtifact), string(toolNameWriteArtifact):
+		if content, ok := args["content"].(string); ok {
+			out := maps.Clone(args)
+			out["content"] = fmt.Sprintf("[file body omitted: %d bytes]", len(content))
+			return out
+		}
+	default:
+		if strings.HasPrefix(name, "page_") {
+			return nil
+		}
+	}
+	return args
 }

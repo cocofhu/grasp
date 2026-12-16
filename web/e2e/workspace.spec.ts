@@ -151,7 +151,7 @@ test('an old integrations link opens General with the reorganized settings sideb
   await expect(sidebar.getByRole('link', { name: '常规', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(sidebar.getByRole('link', { name: '集成', exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible()
-  for (const path of ['/board', '/workflows', '/agents', '/settings/credentials', '/settings/audit']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toBeVisible()
+  for (const path of ['/runs', '/workflows', '/agents', '/settings/credentials', '/settings/audit']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toBeVisible()
   await expect(page.getByTestId('nav-settings-chrome').locator('a[href="/settings/workspace"]')).toHaveCount(0)
   for (const path of ['/assistant', '/settings/assistant', '/settings/external-mcp', '/settings/schedules', '/settings/notification-policy', '/settings/channels']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toHaveCount(0)
   await expect(page.getByTestId('nav-settings-chrome').getByRole('link', { name: '工作区信息' })).toHaveCount(0)
@@ -184,7 +184,7 @@ test('390px drawer shows recent runs without a workflow directory', async ({ pag
 
 test('settings tool links keep the settings directory until explicitly leaving it', async ({ page }) => {
   await page.goto('/workspace.html?view=/settings')
-  for (const path of ['/board', '/runs', '/workflows', '/settings/audit']) {
+  for (const path of ['/runs', '/workflows', '/settings/audit']) {
     const settings = page.getByTestId('nav-settings-chrome')
     await settings.locator(`a[href="${path}"]`).click()
     await expect(settings).toBeVisible()

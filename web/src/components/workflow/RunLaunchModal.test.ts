@@ -384,7 +384,7 @@ describe('RunLaunchModal', () => {
     expect(opts.title).toBe('修一下登录页')
     expect(opts.firstMessage).toEqual({ text: '修一下登录页', images: [] })
     expect(takeHomeApproveHandoff()).toMatchObject({ runId: 'run-msg', text: '修一下登录页' })
-    expect(routerPush).toHaveBeenCalledWith({ path: '/runs/run-msg/nodes/incoming' })
+    expect(routerPush).toHaveBeenCalledWith({ path: '/runs/run-msg/live' })
     expect(wrapper.emitted('close')).toBeTruthy()
     wrapper.unmount()
   })

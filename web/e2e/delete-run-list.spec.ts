@@ -10,6 +10,7 @@ function buildRun(id: string, status: RunStatus, name: string) {
   return {
     id,
     workflowId: 'wf-list-delete',
+    workflowSession: { canWrite: true },
     workflowName: name,
     workflowVersion: 1,
     title: name,

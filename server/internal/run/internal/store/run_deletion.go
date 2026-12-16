@@ -29,14 +29,8 @@ func (d *RunDeletion) DeleteStatesAndVariablesForRun(ctx context.Context, runID 
 	return db.Where("run_id = ?", runID).Delete(&models.RunVariable{}).Error
 }
 
-func (d *RunDeletion) DeleteGatesConversationsAndReferencesForRun(ctx context.Context, runID string) error {
-	db := d.db.For(ctx)
-	for _, row := range []any{&models.Gate{}, &models.ReactConversation{}, &RunReference{}} {
-		if err := db.Where("run_id = ?", runID).Delete(row).Error; err != nil {
-			return err
-		}
-	}
-	return nil
+func (d *RunDeletion) DeleteReferencesForRun(ctx context.Context, runID string) error {
+	return d.db.For(ctx).Where("run_id = ?", runID).Delete(&RunReference{}).Error
 }
 
 func (d *RunDeletion) LockWorkspaceOwner(ctx context.Context, runID string) error {

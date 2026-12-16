@@ -125,6 +125,9 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 
 func TestConversationHistoryRejectsForeignAndStaleScopes(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
+	if !svc.CanReadConversationHistory(sb.RunID) || svc.CanReadConversationHistory("other-run") {
+		t.Fatal("history discovery crossed a session binding")
+	}
 	if _, err := svc.ReadConversationHistory("other-run", mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("foreign run accepted")
 	}
@@ -144,6 +147,9 @@ func TestConversationHistoryRejectsForeignAndStaleScopes(t *testing.T) {
 	}
 	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.ThreadID).Update("sandbox_id", sb.ID+1).Error; err != nil {
 		t.Fatal(err)
+	}
+	if svc.CanReadConversationHistory(sb.RunID) {
+		t.Fatal("stale sandbox can still discover history")
 	}
 	if _, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("previous sandbox generation retained history access")

@@ -11,7 +11,7 @@ const { chromium } = createRequire(join(input.web, 'package.json'))('playwright'
 const workflowId = 'wf-real-backend-smoke'
 const pages = [
   '/dashboard', '/workflows', `/workflows/${workflowId}/edit`, '/runs', '/artifacts', '/solo', '/agents',
-  '/sandboxes', '/notifications', '/stats', '/board', '/settings', '/settings/projects',
+  '/sandboxes', '/notifications', '/stats', '/settings', '/settings/projects',
   '/settings/credentials', '/settings/audit', '/settings/account', '/settings/ssh-keys',
 ]
 

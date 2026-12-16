@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConversationWorkspace from '@/components/chat/ConversationWorkspace.vue'
 import ConfirmFlowOverlay from '@/components/run/ConfirmFlowOverlay.vue'
 import { provideConfirmFlowCeremony } from '@/lib/inbox/confirmFlowCeremony'
 import { ensureConversationDrawer, readArtifactPanelOpen, readRememberedPanelMode, writeArtifactPanelOpen } from '@/lib/chat/conversationDrawer'
+import { emptyComposerAction } from '@/lib/chat/emptyComposerAction'
 import { provideConversationArtifacts } from '@/lib/chat/conversationArtifacts'
 import type { ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import { isLoopbackUrl, stageLinksFor } from '@/lib/run/stageLinks'
@@ -29,6 +30,14 @@ const props = withDefaults(defineProps<{
 }>(), { scopeKey: 'review-conversation', hostConfirmFlow: true, chatOnly: false, splitDrawer: false, rememberArtifactPanel: false })
 
 const { t } = useI18n()
+// Use the conversation's live queue even before the run snapshot catches up.
+provide(emptyComposerAction, {
+  action: shallowRef(),
+  ready: computed(() => {
+    const info = props.toolbar?.sandboxInfo
+    return !props.chatOnly && !!info && !info.readonly && !info.busy && !info.queued
+  }),
+})
 const remembersPanel = () => props.rememberArtifactPanel && !props.chatOnly
 const memoryKey = () => props.panelMemoryKey || props.runId
 function rememberedPanel(): { open: boolean; mode: 'resources' | 'artifacts' | null } {

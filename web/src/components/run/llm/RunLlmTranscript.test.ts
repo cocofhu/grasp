@@ -30,13 +30,9 @@ vi.mock('@/lib/api/api', () => ({
 
 import RunLlmTranscript from './RunLlmTranscript.vue'
 import LiveLogPanel from '../LiveLogPanel.vue'
-import ClarifyChat from '../ClarifyChat.vue'
 import ChatMessageRail from '@/components/chat/ChatMessageRail.vue'
-import { clearDialogues } from '@/lib/chat/dialogueStore'
-import { endedTurn, feedDialogue, runningTurn, type RowInput } from '@/test/dialogueKit'
 
 const transcriptSrc = readFileSync(join(process.cwd(), 'src/components/run/llm/RunLlmTranscript.vue'), 'utf8')
-const chatSrc = readFileSync(join(process.cwd(), 'src/components/run/ClarifyChat.vue'), 'utf8')
 
 function run(over: Partial<Run> = {}): Run {
   return {
@@ -112,11 +108,8 @@ describe('RunLlmTranscript', () => {
     expect(transcriptSrc).not.toContain('LlmPromptBubble')
     expect(transcriptSrc).not.toContain('LlmAnswerBubble')
     expect(transcriptSrc).toContain('ClarifyMessageThread')
-    expect(transcriptSrc).toContain('ClarifyChat')
-    expect(chatSrc).toContain('ClarifyMessageThread')
-    expect(chatSrc).toContain('ChatUserMessage')
-    expect(chatSrc).toContain('ClarifyThinkingRow')
-    expect(chatSrc).not.toContain('v-for="seg in priorRows"')
+    expect(transcriptSrc).toContain('ClarifyMessageThread')
+    expect(transcriptSrc).not.toContain('<ClarifyChat')
   })
 
   it('folds the earlier auto node and keeps the open turn on the conversation timeline', async () => {
@@ -234,114 +227,6 @@ describe('RunLlmTranscript', () => {
     expect(prior.attributes('data-kind')).toBe('chat')
     expect(prior.text()).toContain('「需求分析」· 2 条消息')
     expect(prior.find('[data-testid="clarify-input"]').exists()).toBe(false)
-  })
-
-  it('shows the conversation composer only on the current conversational node', async () => {
-    llmTranscript.mockResolvedValue({
-      executions: [
-        {
-          id: 1,
-          nodeId: 'a',
-          iteration: 1,
-          status: 'completed',
-          startedAt: '2026-10-01T00:00:00Z',
-          durationSec: 6,
-          events: [
-            { t: 0, kind: 'prompt', text: '自动做完', at: '2026-10-01T00:00:01Z' },
-            { t: 1, kind: 'message', text: '完成' },
-          ],
-        },
-        {
-          id: 2,
-          nodeId: 'b',
-          iteration: 1,
-          status: 'waiting_human',
-          startedAt: '2026-10-01T00:00:20Z',
-          events: [
-            { t: 0, kind: 'prompt', text: '请确认范围', at: '2026-10-01T00:00:21Z' },
-          ],
-        },
-      ],
-    })
-    const w = mountView({
-      run: run({
-        status: 'waiting_human',
-        currentNode: { id: 'b', name: '人工审批', iteration: 1, kind: 'clarify', mode: 'manual', state: 'waiting_human' },
-        clarifyByNode: { b: { turns: [{ role: 'human', text: '请确认范围', at: '2026-10-01T00:00:21Z' }] } },
-      } as Partial<Run>),
-    })
-    await flushPromises()
-    const prior = w.get('[data-testid="clarify-prior-segment"]')
-    expect(prior.text()).toContain('「需求分析」自动执行')
-    expect(prior.find('textarea, [data-testid="clarify-input"]').exists()).toBe(false)
-    expect(w.get('[data-testid="clarify-input"]').exists()).toBe(true)
-    expect(w.findAll('[data-testid="clarify-input"]')).toHaveLength(1)
-  })
-
-  it('delivers live frames to its current conversation and connects the chat controls', async () => {
-    llmTranscript.mockResolvedValue({ executions: [{
-      id: 2, nodeId: 'b', iteration: 1, status: 'waiting_human',
-      startedAt: '2026-10-01T00:00:20Z',
-      events: [{ t: 0, kind: 'prompt', text: '请确认范围', at: '2026-10-01T00:00:21Z' }],
-    }] })
-    const w = mountView({ run: run({
-      status: 'waiting_human',
-      currentNode: { id: 'b', name: '人工审批', iteration: 1, kind: 'clarify', mode: 'manual', state: 'waiting_human' },
-      clarifyByNode: { b: { turns: [{ role: 'agent', text: '请确认范围', at: '1' }] } },
-    } as Partial<Run>) })
-    try {
-      await flushPromises()
-      const vm = w.vm as unknown as {
-        getNodeId: () => string
-        isChatReady: () => boolean
-        isSessionBusy: () => boolean
-      }
-      expect(vm.getNodeId()).toBe('b')
-      expect(vm.isChatReady()).toBe(true)
-      const rows = (reply: RowInput) => [
-        { role: 'agent' as const, text: '请确认范围', at: '1' },
-        { role: 'human' as const, text: '新的要求', at: '2', turnId: 'live-b' },
-        reply,
-      ]
-      feedDialogue('r1', 'b', {
-        busy: true,
-        rows: rows({ role: 'agent', text: '实时回复', at: '3', turnId: 'live-b', streaming: true }),
-        turns: [runningTurn('live-b', { text: '新的要求' })],
-      })
-      await flushPromises()
-      expect(w.text()).toContain('新的要求')
-      expect(w.text()).toContain('实时回复')
-      expect(vm.isSessionBusy()).toBe(true)
-      feedDialogue('r1', 'b', {
-        rows: rows({ role: 'agent', text: '实时回复', at: '3', turnId: 'live-b' }),
-        turns: [endedTurn('live-b', 'ok')],
-      })
-      await flushPromises()
-      expect(vm.isSessionBusy()).toBe(false)
-      const chat = w.getComponent(ClarifyChat)
-      chat.vm.$emit('cancel')
-      chat.vm.$emit('queue-remove', 'queued-1', 0)
-      chat.vm.$emit('queue-reorder', ['queued-2', 'queued-1'])
-      chat.vm.$emit('send', '结构化回答', [], [])
-      await flushPromises()
-      expect(reactCancel).toHaveBeenCalledWith('r1', 'b')
-      expect(reactQueueRemove).toHaveBeenCalledWith('r1', 'b', 'queued-1')
-      expect(reactQueueReorder).toHaveBeenCalledWith('r1', 'b', ['queued-2', 'queued-1'])
-      expect(reactReply).toHaveBeenCalledWith('r1', 'b', '结构化回答', [], false, [])
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      reactQueueSteer.mockRejectedValueOnce(new Error('item already handled'))
-      chat.vm.$emit('queue-steer', 'queued-2', 0)
-      await flushPromises()
-      expect(reactQueueSteer).toHaveBeenCalledWith('r1', 'b', 'queued-2')
-      expect(warn).toHaveBeenCalledWith('reactQueueSteer failed', 'item already handled')
-      warn.mockRestore()
-      chat.vm.$emit('retry-last')
-      await flushPromises()
-      expect(reactReply).toHaveBeenLastCalledWith('r1', 'b', '', [], false, [], true)
-    } finally {
-      w.unmount()
-      clearDialogues()
-    }
   })
 
   it('keeps angle brackets as text and folds a finished timeline into 用时', async () => {
@@ -473,12 +358,12 @@ describe('RunLlmTranscript', () => {
     expect(w.get('[data-testid="clarify-empty-fail"]').text()).toContain('完整对话记录加载失败')
     expect(w.get('[data-testid="clarify-empty-fail-retry"]').exists()).toBe(true)
     expect(w.text()).toContain('preview…')
-    expect(w.get('[data-testid="clarify-input"]').exists()).toBe(true)
+    expect(w.find('[data-testid="clarify-input"]').exists()).toBe(false)
     llmTranscript.mockResolvedValueOnce({ executions: [] })
     await w.get('[data-testid="clarify-empty-fail-retry"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="clarify-empty-fail"]').exists()).toBe(false)
-    expect(w.get('[data-testid="clarify-input"]').exists()).toBe(true)
+    expect(w.find('[data-testid="clarify-input"]').exists()).toBe(false)
   })
 
   it('shows the conversation empty hint when a run has no messages', async () => {

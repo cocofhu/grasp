@@ -22,15 +22,9 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "artifactEdit": {
-        "editable": false,
-        "reason": "run_ended"
-      },
       "artifacts": [],
       "attempt": 0,
       "branch": "",
-      "clarifyByNode": {},
-      "dialogueByNode": {},
       "durationSec": 32,
       "edges": null,
       "id": "run-a",
@@ -101,7 +95,6 @@
       ],
       "priority": "high",
       "progress": 1,
-      "reviewSessionGeneration": 0,
       "sandboxEnv": [],
       "startedAt": "2025-01-02T12:00:00Z",
       "status": "completed",

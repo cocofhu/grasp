@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"strings"
 
 	preview "github.com/cocofhu/grasp/internal/preview"
 
@@ -22,7 +21,7 @@ import (
 func wireArtifactMCPPersistence(host *mcp.Host, db *gorm.DB, runs *runmodule.Service, preview *preview.Service) {
 	host.SetActiveNodeSource(func(runID string) (string, *models.AgentCapabilities, lang.Tag, bool) {
 		var run models.Run
-		if err := db.Select("id", "status", "graph").First(&run, "id = ?", runID).Error; err != nil {
+		if err := db.Select("id", "status", "graph", "session_flow").First(&run, "id = ?", runID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				if _, caps, language, ok := preview.SoloMCPBinding(runID); ok {
 					return "solo", caps, language, true
@@ -30,20 +29,16 @@ func wireArtifactMCPPersistence(host *mcp.Host, db *gorm.DB, runs *runmodule.Ser
 			}
 			return "", nil, lang.Default, false
 		}
-		// Prefer the active visit. Between visits (the next node is still
-		// queued) attribute the call to the node owning the latest sandbox.
-		nodeID := runs.CurrentNodeIDs([]models.Run{run})[runID]
-		if nodeID == "" {
-			var sb models.Sandbox
-			if db.Where("run_id = ? AND purpose = ?", runID, "run").
-				Order("updated_at desc").First(&sb).Error != nil || strings.TrimSpace(sb.NodeID) == "" {
-				return "", nil, lang.Default, false
-			}
-			nodeID = sb.NodeID
+		// Resolve MCP capabilities from the durable cursor even between visits.
+		nodeID := ""
+		if run.SessionFlow != nil {
+			nodeID = run.SessionFlow.NodeID
+		} else {
+			nodeID = runs.CurrentNodeIDs([]models.Run{run})[runID]
 		}
-		if n := runmodule.EffectiveNode(db, run, nodeID); n != nil {
+		if n := run.Graph.FindNode(nodeID); n != nil {
 			return nodeID, n.Caps, n.EffectiveLanguage(), true
 		}
-		return nodeID, nil, lang.Default, true
+		return "", nil, lang.Default, false
 	})
 }

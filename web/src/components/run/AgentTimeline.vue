@@ -507,8 +507,10 @@ function onToggle(index: number, last: boolean, e: Event) {
 }
 .agent-thought-icon { flex: none; }
 .agent-thought-icon--live { color: var(--process-target); }
-.agent-thought-label { min-width: 0; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-thought-summary :deep(.thinking-busy) { flex: none; font-size: inherit; font-weight: 400; line-height: inherit; }
+/* Let the headline shrink between the fixed icon, status and chevron. */
+.agent-thought-label,
+.agent-thought-summary :deep(.thinking-sheen) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-thought-summary :deep(.thinking-busy) { font-size: inherit; font-weight: 400; line-height: inherit; }
 .agent-thought-status { flex: none; color: var(--chat-error, rgb(var(--c-err))); }
 .agent-thought-summary::-webkit-details-marker { display: none; }
 .agent-thought-summary::marker { content: none; }

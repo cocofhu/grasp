@@ -16,6 +16,10 @@ results. HTTP projects those values into the existing workspace and drawer
 responses. The stored language is preserved and defaults as before for an old
 record. Pagination keeps a turn together and breaks a same-time tie by ID.
 
+SavedTurnStates reads message identities and status for a bounded set of user message IDs in one session. This lookup is independent of the transcript page and does not load message bodies.
+
+On restart, a reply created by early file delivery may still lack a final status. Recovery stops that reply in place together with its user row, preserving the original files and leaving completed replies untouched.
+
 Solo flow owns the FIFO, its single worker and publication. It provides
 artifact delivery facts to the transcript write and calls the existing workspace
 changes cleanup on the same transaction between message and session deletion.
@@ -34,6 +38,8 @@ the authorized workspace and embedded HTTP surface.
 <!-- END GENERATED: owned tables -->
 
 ## Public API
+
+On an authorized workflow writer's session detail read, the HTTP handler projects the stable IDs of replies still waiting for dispatch as `workflowPendingIds`. An empty array confirms no such replies remain. An absent field provides no evidence of dispatch. The Solo queue's `busy` and `waiting` values describe the queue alone.
 
 Consumers read and write sessions and messages through the Solo API and record store.
 

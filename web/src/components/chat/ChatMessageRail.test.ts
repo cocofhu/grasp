@@ -320,6 +320,46 @@ describe('ChatMessageRail', () => {
     expect(currentId(missingRail)).toBe('question-6')
   })
 
+  it('tracks mounted questions through folds while keeping the full rail navigable', async () => {
+    const { scroller, targets } = conversation()
+    const wrapper = render(scroller, { trackMountedOnly: true })
+    const marks = wrapper.findAll('.chat-message-rail-mark')
+    await settle()
+    expect(currentId(wrapper)).toBe('question-1')
+
+    // Folding a group changes the rendered rows without changing IDs or scrolling.
+    targets[0]!.remove()
+    await wrapper.setProps({ items: [...messages] })
+    await settle()
+    expect(currentId(wrapper)).toBe('question-2')
+    expect(marks[0]!.classes()).not.toContain('is-visible')
+
+    targets[1]!.remove()
+    await wrapper.setProps({ items: [...messages] })
+    await settle()
+    expect(wrapper.find('[aria-current="step"], .is-visible').exists()).toBe(false)
+    expect(marks[0]!.attributes('tabindex')).toBe('0')
+    await marks[1]!.trigger('click')
+    expect(wrapper.emitted('navigate')).toEqual([['question-2']])
+  })
+
+  it('reveals the last mounted tick at the bottom even with a folded tail in an overflowing rail', async () => {
+    const { scroller, items, scroll } = threaded(3, { scrollHeight: 2000, scrollTop: 1600 }, [120], ['question-2', 'question-3'])
+    const wrapper = render(scroller, { items, trackMountedOnly: true })
+    const track = wrapper.get('[data-testid="chat-message-rail-track"]').element as HTMLElement
+    const column = { clientHeight: 20, scrollHeight: 60, scrollTop: 40 }
+    installScroll(track, column)
+    track.getBoundingClientRect = () => box(100, column.clientHeight)
+    const first = wrapper.get('[data-message-id="question-1"]').element as HTMLElement
+    first.getBoundingClientRect = () => box(100 - column.scrollTop, 18)
+    await settle()
+    expect(currentId(wrapper)).toBe('question-1')
+    expect(wrapper.findAll('.is-visible')).toHaveLength(1)
+    expect(column.scrollTop).toBe(0)
+    expect(scroll.scrollTop).toBe(1600)
+    expect(scroller.scrollTo).not.toHaveBeenCalled()
+  })
+
   it('follows a question appended while the thread stays at the bottom', async () => {
     const { scroller, items, scroll } = threaded(3, { scrollHeight: 2000, scrollTop: 1600 }, [120, 1900, 2100])
     const wrapper = render(scroller, { items })

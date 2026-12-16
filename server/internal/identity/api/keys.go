@@ -26,7 +26,7 @@ type WorkflowBearerValidator interface {
 
 type WorkflowAPIKeys interface {
 	WorkflowBearerValidator
-	Create(ctx context.Context, workflowID, name string) (CreatedKey, error)
+	Create(ctx context.Context, workflowID, name string, creator ...string) (CreatedKey, error)
 	List(ctx context.Context, workflowID string) []Key
 	Revoke(ctx context.Context, workflowID, keyID string) bool
 }

@@ -2,11 +2,29 @@
 // node's outlet ids; "" is the plain outlet (edges without a handle).
 
 import type { AgentCapabilities } from '@/lib/api/apiTypes'
-import type { WFNode } from '@/lib/shared/types'
+import type { EdgeKind, WFEdge, WFNode } from '@/lib/shared/types'
 import { isGated } from './agentCapabilities'
 
 export const PASS_OUTLET = 'pass'
 export const FAIL_OUTLET = 'fail'
+/** Old canvas graphs encoded the review rollback only in the named outlet. */
+export function outletKind(handle?: string | null): EdgeKind {
+  return handle === FAIL_OUTLET ? 'rollback' : 'success'
+}
+
+export function edgeKind(edge: WFEdge): EdgeKind {
+  return edge.kind || outletKind(edge.sourceHandle)
+}
+
+/** The executor can only follow these combinations. An old conflicting
+ * kind can be repaired without recreating an otherwise valid outlet. */
+export function edgeKindsFor(source: WFNode['type'] | undefined, handle?: string | null): EdgeKind[] {
+  if (source === 'input') return handle ? [] : ['success']
+  if (!handle) return ['success', 'rollback']
+  if (handle === PASS_OUTLET || handle === FAIL_OUTLET) return [outletKind(handle)]
+  return []
+}
+
 const ELSE_OUTLET = 'else'
 const DEFAULT_OUTLET = ''
 

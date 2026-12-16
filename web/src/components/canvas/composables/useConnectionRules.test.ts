@@ -1,3 +1,4 @@
+import { makeEdge } from './graphOps'
 import { describe, expect, it } from 'vitest'
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 import { checkAddNode, checkConnection, useConnectionRules } from './useConnectionRules'
@@ -17,6 +18,15 @@ function graph(edges: WFEdge[] = []) {
 const reason = (r: ReturnType<typeof checkConnection>) => (r.ok ? '' : r.reason)
 
 describe('connection rules', () => {
+  it('creates and replaces one rollback on the fail outlet, including old implicit edges', () => {
+    const connection = { source: 'a', sourceHandle: 'fail', target: 'b' }
+    const edge = makeEdge(graph(), connection)
+    expect(edge).toMatchObject({ ...connection, kind: 'rollback', maxAttempts: 3 })
+    for (const existing of [edge, { ...connection, id: edge.id }]) {
+      expect(checkConnection(graph([existing]), { ...connection, target: 'out' })).toEqual({ ok: true, replaces: edge.id })
+    }
+  })
+
   it('accepts a plain connection', () => {
     expect(checkConnection(graph(), { source: 'in', target: 'a' })).toEqual({ ok: true })
   })

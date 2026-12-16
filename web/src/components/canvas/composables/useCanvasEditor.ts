@@ -1,5 +1,6 @@
 import { computed, ref, type InjectionKey, type Ref } from 'vue'
 import type { WFEdge, WFNode } from '@/lib/shared/types'
+import { edgeKindsFor } from '@/lib/workflow/nodeOutlets'
 import { useCanvasHistory } from './useCanvasHistory'
 import { useCanvasClipboard } from './useCanvasClipboard'
 import { checkAddNode, checkConnection, type ConnectionAttempt, type GraphLike } from './useConnectionRules'
@@ -229,9 +230,12 @@ export function useCanvasEditor(opts: CanvasEditorOptions) {
     return true
   }
 
-  function updateEdge(id: string, patch: Partial<Pick<WFEdge, 'when' | 'kind' | 'label'>>) {
+  function updateEdge(id: string, patch: Partial<Pick<WFEdge, 'maxAttempts' | 'kind' | 'label'>>) {
     const e = graph.edges.find((x) => x.id === id)
     if (!e) return
+    const source = graph.nodes.find((node) => node.id === e.source)
+    if (patch.kind && !edgeKindsFor(source?.type, e.sourceHandle).includes(patch.kind)) return
+    if (patch.kind === 'success') delete e.maxAttempts
     for (const [k, v] of Object.entries(patch) as [keyof WFEdge, unknown][]) {
       if (v === '' || v === undefined || (k === 'kind' && v === 'success')) delete e[k]
       else (e as unknown as Record<string, unknown>)[k] = v

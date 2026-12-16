@@ -54,7 +54,7 @@ describe('NodeInspector · agent node', () => {
 
     const caps = w.find('[data-testid="inspector-capabilities"]')
     expect(caps.text()).toContain(t('nodes.capabilities.interaction.auto'))
-    expect(caps.text()).toContain(t('canvas.caps.review'))
+    expect(caps.text()).not.toContain('人工复审')
     expect(caps.text()).toContain(t('nodes.capabilities.gated'))
     expect(caps.text()).toContain(t('nodes.capabilities.readsAll'))
     const link = w.findAllComponents(RouterLinkStub).find((l) => l.attributes('data-testid') === 'inspector-studio-link')!
@@ -200,4 +200,26 @@ describe('NodeInspector · agent node', () => {
     expect(w.emitted('close')).toHaveLength(1)
     w.unmount()
   })
+})
+
+it('labels the default workflow products from live Agent declarations without persisting caps', async () => {
+  const clarify = node('agent', { agent_profile: '需求澄清' }, 'clarify', 'Clarify')
+  const review = node('agent', { agent_profile: '测试评审' }, 'test_review', 'TestReview')
+  const results = ['{{nodes.clarify.outputs.clarified_requirement}}', '{{nodes.test_review.outputs.test_result}}', '{{nodes.test_review.outputs.review}}']
+  const output = node('output', { results: [...results] })
+  const wrapper = mountInspector(output, {
+    agents: [], agentsLoaded: false, allNodes: [clarify, review, output],
+    edges: [
+      { id: 'one', source: clarify.id, target: review.id, kind: 'success' },
+      { id: 'two', source: review.id, target: output.id, kind: 'success' },
+    ],
+  })
+  await wrapper.setProps({ agents: AGENTS, agentsLoaded: true })
+  for (const [key, label] of [['clarifiedRequirement', 'Clarify'], ['testResult', 'TestReview'], ['review', 'TestReview'], ['plan', 'Clarify']]) {
+    expect(wrapper.text()).toContain(t('common.gateBodyLabels.' + key) + ' · ' + label)
+  }
+  expect(wrapper.text()).not.toContain(t('pages.workflowEditor.inspector.outputSources.customSource'))
+  expect(clarify.caps).toBeUndefined()
+  expect(output.config.results).toEqual(results)
+  wrapper.unmount()
 })

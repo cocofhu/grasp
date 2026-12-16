@@ -3,6 +3,7 @@ package chatsession
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -128,18 +129,30 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 	s.mu.Unlock()
 
 	result := SteerRejected
+	var claimed bool
+	var claimErr error
 	if hasActive && s.cfg.SteerTurn != nil {
 		if turn != nil {
 			grace := steerTurnEndGrace
 			defer context.AfterFunc(turn, func() { time.AfterFunc(grace, stop) })()
 		}
-		if err := guardTurn(func() { result = s.cfg.SteerTurn(deliverCtx, active, item) }); err != nil {
+		claim := func(marked T) bool {
+			claimErr = s.claimSteer(id, marked)
+			claimed = claimErr == nil
+			return claimed
+		}
+		if err := guardTurn(func() { result = s.cfg.SteerTurn(deliverCtx, active, item, claim) }); err != nil {
 			result = SteerRejected
 		}
 	}
 
 	s.mu.Lock()
 	s.steerStop = nil
+	s.steerClaimID = ""
+	if claimErr != nil {
+		s.mu.Unlock()
+		return SteerOutcomeUnset, nil, claimErr
+	}
 	if result != SteerJoined && deliverCtx.Err() != nil {
 		result = SteerDeferred
 	}
@@ -153,24 +166,13 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 		}
 		return SteerOutcomeUnset, &frame, ErrNotFound
 	}
-	s.queue = append(s.queue[:idx], s.queue[idx+1:]...)
-	outcome := SteerOutcomeJoined
-	switch result {
-	case SteerJoined:
-	case SteerDeclined:
-		outcome = SteerOutcomeQueued
-		s.queue = append([]T{item}, s.queue...)
-		if s.hasActive {
-			if s.steerMarks == nil {
-				s.steerMarks = map[string]SteerMark{}
-			}
-			s.steerMarks[id] = SteerMarkQueued
-		}
-	default:
-		outcome = SteerOutcomeNext
-		s.queue = append([]T{item}, s.queue...)
+	if claimed {
+		// A handback restores the original value even if moving it to the
+		// front fails. The pump persists its start before it can execute.
+		s.queue[idx] = item
 	}
-	interrupt := hasActive && result == SteerRejected
+	outcome, err := s.applySteerLocked(id, idx, item, result)
+	interrupt := err == nil && hasActive && result == SteerRejected
 	var cancelFn context.CancelFunc
 	if interrupt {
 		s.cancelRequested = true
@@ -180,7 +182,11 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 	state := s.persistStateLocked()
 	s.mu.Unlock()
 
-	s.persist(state)
+	if result == SteerJoined || (claimed && err != nil) {
+		// A failed promotion leaves the old order in place. Retry just the
+		// release so a known handback survives a transient write failure.
+		s.finishPersist(state)
+	}
 	if interrupt {
 		if cancelFn != nil {
 			cancelFn()
@@ -189,7 +195,55 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 			s.cfg.CancelTurn()
 		}
 	}
-	return outcome, &frame, nil
+	return outcome, &frame, err
+}
+
+// claimSteer replaces the waiter with an immutable delivery intent. Concurrent
+// queue edits now carry this intent in every snapshot until the Agent replies.
+// Remove can win until the claim commits under the same mutex.
+func (s *Session[T]) claimSteer(id string, marked T) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx := s.indexLocked(id)
+	if idx < 0 || s.cfg.View(marked).ID != id {
+		return ErrNotFound
+	}
+	if s.cfg.Persist != nil {
+		next := slices.Clone(s.queue)
+		next[idx] = marked
+		if err := s.replacePendingLocked(next); err != nil {
+			return err
+		}
+		// Reserve the saved revision without publishing the private marker.
+		s.revision++
+	}
+	s.steerClaimID = id
+	return nil
+}
+
+// applySteerLocked removes a delivered item or commits its new position
+// before the active turn can be interrupted.
+func (s *Session[T]) applySteerLocked(id string, idx int, item T, result SteerResult) (SteerOutcome, error) {
+	remaining := slices.Delete(slices.Clone(s.queue), idx, idx+1)
+	if result == SteerJoined {
+		// The Agent already consumed this item. Keep it out of the worker
+		// even if checkpointing this irreversible delivery needs a retry.
+		s.queue = remaining
+		return SteerOutcomeJoined, nil
+	}
+	if err := s.orderLocked(append([]T{item}, remaining...)); err != nil {
+		return SteerOutcomeUnset, err
+	}
+	if result != SteerDeclined {
+		return SteerOutcomeNext, nil
+	}
+	if s.hasActive {
+		if s.steerMarks == nil {
+			s.steerMarks = map[string]SteerMark{}
+		}
+		s.steerMarks[id] = SteerMarkQueued
+	}
+	return SteerOutcomeQueued, nil
 }
 
 func (s *Session[T]) indexLocked(id string) int {

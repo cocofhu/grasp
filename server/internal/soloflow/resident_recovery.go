@@ -211,7 +211,7 @@ func (s ResidentRecovery) RecoverSoloSandboxes(ctx context.Context) {
 	}
 }
 
-func (s ResidentRecovery) RunSoloRecovery(ctx context.Context) {
+func (s ResidentRecovery) RunSoloRecovery(ctx context.Context, retryQueues func()) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -221,6 +221,9 @@ func (s ResidentRecovery) RunSoloRecovery(ctx context.Context) {
 		case <-ticker.C:
 			s.RecoverSoloSandboxes(ctx)
 			s.ReleaseVanishedSoloSandboxes(ctx)
+			if ctx.Err() == nil {
+				retryQueues()
+			}
 		}
 	}
 }

@@ -8,16 +8,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gorilla/websocket"
+	"gorm.io/gorm"
 )
 
 func TestM4SoloSocketContract(t *testing.T) {
 	hn := newHarness(t)
+	rejectStop := installM4SoloStopFailure(t, hn)
 	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chatter := &m4SoloSocketChatter{begin: make(chan m4SoloSocketCall, 1)}
@@ -83,12 +86,14 @@ func TestM4SoloSocketContract(t *testing.T) {
 	}
 	first := connect(plain, browserURI+"/chat", browserHeaders, "")
 	initial := readM4SoloSocketFrame(t, first)
+	if initial.StreamID == "" || !initial.EchoesClientMessageID {
+		t.Fatal("missing Solo message ID capability on subscribe")
+	}
 	if initial.Event != "queue_state" || initial.Busy || initial.Status != "running" || initial.SandboxID != sandbox.ID {
 		t.Fatalf("initial Solo queue state: %+v", initial)
 	}
-	if w := hn.do(http.MethodPost, browserURI+"/turns", map[string]any{"text": "hold this turn"}); w.Code != http.StatusOK {
-		t.Fatalf("start resident turn: %d %s", w.Code, w.Body)
-	}
+	const clientMessageID = "10bfcf5e-5007-4b56-a63b-daf75771598f"
+	userMsgID := startM4SoloSocketTurn(t, hn, first, browserURI, clientMessageID)
 	var active m4SoloSocketCall
 	select {
 	case active = <-chatter.begin:
@@ -102,8 +107,12 @@ func TestM4SoloSocketContract(t *testing.T) {
 	}
 	_ = first.Close()
 	active.chunk("later")
-	reconnected := connect(plain, fmt.Sprintf("%s/chat?after=%d", browserURI, seen.Seq), browserHeaders, "")
+	assertStaleSoloCursor(t, connect(plain, fmt.Sprintf("%s/chat?after=%d&streamId=previous", browserURI, seen.Seq), browserHeaders, ""), initial.StreamID)
+	reconnected := connect(plain, fmt.Sprintf("%s/chat?after=%d&streamId=%s", browserURI, seen.Seq, initial.StreamID), browserHeaders, "")
 	current := readM4SoloSocketFrame(t, reconnected)
+	if !current.EchoesClientMessageID || current.ActiveItem.ClientMessageID != clientMessageID || current.UserMsgID != userMsgID {
+		t.Fatalf("wrong reconnect correlation: %+v", current)
+	}
 	later := readM4SoloSocketFrame(t, reconnected)
 	if current.Event != "queue_state" || !current.Busy || current.UserMsgID == "" || later.Seq != seen.Seq+1 || later.Type != "acp" || later.Data.Data.Update.Content.Text != "later" {
 		t.Fatalf("wrong head and replay: %+v and %+v", current, later)
@@ -116,16 +125,120 @@ func TestM4SoloSocketContract(t *testing.T) {
 		t.Fatalf("wrong original drawer replay: %+v and %+v", embeddedHead, embeddedTurn)
 	}
 	assertM4SoloDrawerCannotCancel(t, embedded, active.ctx)
-	if err := reconnected.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+	assertUntaggedSoloQueue(t, hn, reconnected, session.ID)
+
+	// Only the requester should reconnect. The original turn and both
+	// waiters must survive a rejected stop until the owner tries again.
+	rejectStop.Store(true)
+	assertM4SoloCancelRetry(t, reconnected, userMsgID, func() *websocket.Conn {
+		return connect(plain, browserURI+"/chat", browserHeaders, "")
+	})
+}
+
+func assertStaleSoloCursor(t *testing.T, stale *websocket.Conn, streamID string) {
+	t.Helper()
+	if head := readM4SoloSocketFrame(t, stale); head.StreamID != streamID {
+		t.Fatal("reconnect changed the active stream ID")
+	}
+	if replay := readM4SoloSocketACP(t, stale); replay.Data.Data.Update.Content.Text != "earlier later" {
+		t.Fatalf("old cursor truncated new stream: %+v", replay)
+	}
+	_ = stale.Close()
+}
+
+func installM4SoloStopFailure(t *testing.T, hn *harness) *atomic.Bool {
+	t.Helper()
+	var rejectStop atomic.Bool
+	if err := hn.db.Callback().Delete().Before("gorm:delete").Register("test:fail-cancel", func(tx *gorm.DB) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && rejectStop.Swap(false) {
+			_ = tx.AddError(errors.New("temporary queue write failure"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return &rejectStop
+}
+
+func assertM4SoloCancelRetry(t *testing.T, conn *websocket.Conn, userMsgID string, reconnect func() *websocket.Conn) {
+	t.Helper()
+	if err := conn.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := conn.ReadMessage()
+	var closed *websocket.CloseError
+	if !errors.As(err, &closed) || closed.Code != websocket.CloseTryAgainLater || closed.Text != "cancel failed" {
+		t.Fatalf("expected explicit cancel failure, got %v", err)
+	}
+	retry := reconnect()
+	head := readM4SoloSocketFrame(t, retry)
+	if !head.Busy || head.UserMsgID != userMsgID || len(head.Items) != 2 {
+		t.Fatalf("rejected cancellation changed queue: %+v", head)
+	}
+	assertM4SoloBrowserCancel(t, retry, userMsgID)
+}
+
+func assertM4SoloBrowserCancel(t *testing.T, conn *websocket.Conn, userMsgID string) {
+	t.Helper()
+	if err := conn.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
 		t.Fatal(err)
 	}
 	for {
-		terminal := readM4SoloSocketFrame(t, reconnected)
+		terminal := readM4SoloSocketFrame(t, conn)
 		if terminal.Event == "turn_done" {
-			if !terminal.Interrupted || terminal.Waiting != 0 || terminal.UserMsgID != current.UserMsgID {
+			if !terminal.Interrupted || terminal.Waiting != 0 || terminal.UserMsgID != userMsgID {
 				t.Fatalf("wrong browser terminal frame: %+v", terminal)
 			}
 			return
+		}
+	}
+}
+
+func assertUntaggedSoloQueue(t *testing.T, hn *harness, conn *websocket.Conn, id string) {
+	t.Helper()
+	w := hn.do(http.MethodPost, "/api/solo/sessions/"+id+"/turns", map[string]any{"text": "hold this turn"})
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "userMsgId") {
+		t.Fatalf("legacy submit: %d %s", w.Code, w.Body)
+	}
+	if err := hn.soloService().SendPreview(id, "admin", "hold this turn", nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		frame := readM4SoloSocketFrame(t, conn)
+		if frame.Event != "queue_state" || len(frame.Items) != 2 {
+			continue
+		}
+		legacy, preview := frame.Items[0], frame.Items[1]
+		if legacy.ID == "" || preview.ID == "" || legacy.ID == preview.ID || legacy.ClientMessageID != "" || preview.ClientMessageID != "" {
+			t.Fatalf("legacy and shared turns must have distinct server IDs and no client ID: %+v", frame)
+		}
+		return
+	}
+}
+
+func startM4SoloSocketTurn(t *testing.T, hn *harness, first *websocket.Conn, browserURI, clientMessageID string) string {
+	t.Helper()
+	if w := hn.do(http.MethodPost, browserURI+"/turns", map[string]any{"text": "invalid", "clientMessageId": "invalid"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("invalid client message ID: %d %s", w.Code, w.Body)
+	}
+	w := hn.do(http.MethodPost, browserURI+"/turns", map[string]any{"text": "hold this turn", "clientMessageId": clientMessageID})
+	if w.Code != http.StatusOK {
+		t.Fatalf("start resident turn: %d %s", w.Code, w.Body)
+	}
+	var accepted struct{ UserMsgID, Admission string }
+	if err := json.Unmarshal(w.Body.Bytes(), &accepted); err != nil || accepted.UserMsgID == "" || accepted.UserMsgID == clientMessageID || accepted.Admission != "queue" {
+		t.Fatalf("missing independent server message ID: %s", w.Body)
+	}
+	queued := readM4SoloSocketFrame(t, first)
+	if queued.Event != "queue_state" || len(queued.Items) != 1 || queued.Items[0].ClientMessageID != clientMessageID || queued.Items[0].ID != accepted.UserMsgID {
+		t.Fatalf("wrong queue correlation: %+v", queued)
+	}
+	for {
+		frame := readM4SoloSocketFrame(t, first)
+		if frame.Event == "turn_begin" {
+			if frame.Item.ClientMessageID != clientMessageID || frame.Item.ID != accepted.UserMsgID {
+				t.Fatalf("wrong turn correlation: %+v", frame)
+			}
+			return accepted.UserMsgID
 		}
 	}
 }
@@ -201,17 +314,24 @@ func assertM4SoloDrawerCannotCancel(t *testing.T, embedded *websocket.Conn, acti
 	}
 }
 
+type m4SoloSocketItem struct{ ID, ClientMessageID string }
+
 type m4SoloSocketFrame struct {
-	Seq         int
-	Type        string
-	Event       string
-	Status      string
-	SandboxID   uint
-	UserMsgID   string
-	Busy        bool
-	Interrupted bool
-	Waiting     int
-	Data        struct {
+	EchoesClientMessageID bool
+	StreamID              string
+	Items                 []m4SoloSocketItem
+	Item                  m4SoloSocketItem
+	ActiveItem            m4SoloSocketItem
+	Seq                   int
+	Type                  string
+	Event                 string
+	Status                string
+	SandboxID             uint
+	UserMsgID             string
+	Busy                  bool
+	Interrupted           bool
+	Waiting               int
+	Data                  struct {
 		Data struct {
 			Update struct{ Content struct{ Text string } }
 		}

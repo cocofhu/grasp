@@ -6,7 +6,7 @@ info:
     OpenAPI contract for selected platform endpoints and workflow-key /v1 operations.
 
     **Pagination pattern (shared):** GET /api/artifacts, GET /api/runs,
-    GET /api/pending-nodes and GET /api/workspace/audit always return the paginated
+    and GET /api/workspace/audit always return the paginated
     envelope `{ items, total, page, pageSize, hasMore }` as implemented in
     `internal/handlers/pagination.go` (`parsePagination`, `paginatedResponse`).
     Omitted `page` / `pageSize` default to `1` / `20`; `maxPageSize=100`;
@@ -45,13 +45,13 @@ tags:
     description: Run and Solo workspace snapshots and file changes
 
   - name: share
-    description: Approval shares, app previews and embed tickets
+    description: Authenticated preview tickets and embedded sessions
 
   - name: identity
     description: Installation, browser sessions, accounts, SSH public keys and workflow API keys
 
   - name: reference
-    description: Search candidates scoped to a Solo session, workflow, run or shared app
+    description: Search candidates scoped to a Solo session, workflow or run
 
   - name: sandbox
     description: Sandbox observation and admission capacity
@@ -59,13 +59,9 @@ tags:
   - name: soloflow
     description: Solo turn execution and its waiting queue
   - name: preview
-    description: Mounted preview, feedback, and Live sessions
-  - name: chatsession
-    description: Waiting turns in node and approval-gate chat sessions
+    description: Mounted previews and feedback
   - name: mcp
     description: Run-scoped Model Context Protocol transport
-  - name: pagebridge
-    description: Browser scripts for preview picking and page control
 
   - name: root
     description: Server status and local diagnostics
@@ -76,7 +72,5 @@ tags:
 
   - name: onboarding
     description: First-install workflow and Agent team provisioning
-  - name: inbox
-    description: Pending gates, clarify and review node contexts
   - name: engine
-    description: Workflow node dialogue and turn controls
+    description: Workflow clarification and turn controls

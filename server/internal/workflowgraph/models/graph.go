@@ -85,16 +85,13 @@ type EdgeKind string
 
 const (
 	EdgeSuccess  EdgeKind = "success"
-	EdgeFailure  EdgeKind = "failure"
 	EdgeRollback EdgeKind = "rollback"
 )
 
 // Edge is an FSM transition between two states.
 //
-// SourceHandle names the source node outlet the edge leaves from. Nodes with
-// named outlets (branch cases, gate agents' pass/fail, human gate actions)
-// report the taken outlet as outputs.action; the engine follows the edge whose
-// SourceHandle equals it. Edges without a handle leave the default outlet.
+// SourceHandle selects an Agent's named verdict outlet. An empty handle is
+// the default for its transition kind. When is decoded for legacy validation.
 type Edge struct {
 	ID           string   `json:"id"`
 	Source       string   `json:"source"`
@@ -107,17 +104,43 @@ type Edge struct {
 	MaxAttempts  int      `json:"maxAttempts,omitempty"`
 }
 
-// KindOrDefault returns the transition kind; an omitted kind means success.
-func (e Edge) KindOrDefault() EdgeKind {
-	if e.Kind == "" {
-		return EdgeSuccess
+const (
+	passOutlet = "pass"
+	failOutlet = "fail"
+)
+
+// The executor follows the plain success outlet on input, and either a
+// named verdict outlet or the corresponding plain fallback on an Agent.
+func (e Edge) matchesSource(source *Node) bool {
+	if source != nil && source.Type == NodeTypeInput {
+		return e.SourceHandle == "" && e.KindOrDefault() == EdgeSuccess
 	}
-	return e.Kind
+	switch e.SourceHandle {
+	case "":
+		return true
+	case passOutlet:
+		return e.KindOrDefault() == EdgeSuccess
+	case failOutlet:
+		return e.KindOrDefault() == EdgeRollback
+	default:
+		return false
+	}
 }
 
-// Variable is a workflow-level global variable definition. All run state is a
-// global variable: those with Ask=true are collected at run start (the former
-// "input fields"), the rest are engine-seeded working state mutated by set_var.
+// KindOrDefault preserves pre-session canvas graphs, which represented
+// rollback by the named fail outlet alone. Never reinterpret explicit kinds.
+func (e Edge) KindOrDefault() EdgeKind {
+	if e.Kind != "" {
+		return e.Kind
+	}
+	if e.SourceHandle == failOutlet {
+		return EdgeRollback
+	}
+	return EdgeSuccess
+}
+
+// Variable declares a workflow value. Launchers collect values marked Ask
+// and seed the remaining values from the saved definition.
 type Variable struct {
 	Name     string       `json:"name"`
 	Type     VariableType `json:"type"` // string | paragraph | number | bool | select
@@ -171,22 +194,107 @@ func (g Graph) StartNode() *Node {
 	return nil
 }
 
+// ValidateElements also applies to incomplete drafts. Keep the decoder
+// permissive so existing definitions and immutable run snapshots remain readable.
+func (g Graph) ValidateElements() error {
+	ids := make(map[string]bool, len(g.Nodes))
+	for _, n := range g.Nodes {
+		switch n.Type {
+		case NodeTypeInput, NodeTypeAgent, NodeTypeOutput:
+		default:
+			return prompts.NewError(prompts.GraphUnknownNodeType, prompts.Args{"Type": n.Type})
+		}
+		id := strings.TrimSpace(n.ID)
+		if id == "" {
+			return prompts.NewError(prompts.GraphNodeIDBlank, nil)
+		}
+		if ids[id] {
+			return prompts.NewError(prompts.GraphNodeIDDuplicate, prompts.Args{"ID": id})
+		}
+		ids[id] = true
+	}
+	for _, e := range g.Edges {
+		kind := e.KindOrDefault()
+		if e.When != "" || (kind != EdgeSuccess && kind != EdgeRollback) {
+			return prompts.NewError(prompts.GraphEdgeUnsupported, prompts.Args{"Edge": e.ID})
+		}
+		if kind == EdgeRollback && e.MaxAttempts < 0 {
+			return prompts.NewError(prompts.GraphRollbackLimitInvalid, prompts.Args{"Edge": e.ID})
+		}
+		if !e.matchesSource(g.FindNode(e.Source)) {
+			return prompts.NewError(prompts.GraphEdgeMismatch, prompts.Args{"Edge": e.ID})
+		}
+	}
+	return g.validateSuccessCycles()
+}
+
+// Consider all routes for reachability, including nodes entered only by
+// rollback. Only success edges participate in cycle detection. Removing
+// sources iteratively avoids recursion on large imported graphs.
+func (g Graph) validateSuccessCycles() error {
+	out := make(map[string][]Edge)
+	for _, edge := range g.Edges {
+		out[edge.Source] = append(out[edge.Source], edge)
+	}
+	reachable := make(map[string]bool)
+	var ids []string
+	for _, n := range g.Nodes {
+		if n.Type == NodeTypeInput {
+			reachable[n.ID] = true
+			ids = append(ids, n.ID)
+		}
+	}
+	degree := make(map[string]int)
+	for i := 0; i < len(ids); i++ {
+		for _, edge := range out[ids[i]] {
+			if !reachable[edge.Target] {
+				reachable[edge.Target] = true
+				ids = append(ids, edge.Target)
+			}
+			if edge.KindOrDefault() == EdgeSuccess {
+				degree[edge.Target]++
+			}
+		}
+	}
+	var ready []string
+	for _, id := range ids {
+		if degree[id] == 0 {
+			ready = append(ready, id)
+		}
+	}
+	for i := 0; i < len(ready); i++ {
+		for _, edge := range out[ready[i]] {
+			if edge.KindOrDefault() == EdgeSuccess {
+				degree[edge.Target]--
+				if degree[edge.Target] == 0 {
+					ready = append(ready, edge.Target)
+				}
+			}
+		}
+	}
+	if len(ready) != len(ids) {
+		return prompts.NewError(prompts.GraphSuccessCycle, nil)
+	}
+	return nil
+}
+
 // Validate enforces the structural contract for a runnable workflow: it must
 // have exactly one input node (the start) and at least one output node (the
 // end), with the input having no incoming edges and outputs no outgoing edges,
 // so the workflow always begins at the input and terminates at an output.
 func (g Graph) Validate() error {
+	if err := g.ValidateElements(); err != nil {
+		return err
+	}
 	if len(g.Nodes) == 0 {
 		return prompts.NewError(prompts.GraphEmpty, nil)
 	}
 	var inputs, outputs []Node
 	for _, n := range g.Nodes {
-		switch n.Type {
-		case NodeTypeInput:
+		if n.Type == NodeTypeInput {
 			inputs = append(inputs, n)
-		case NodeTypeOutput:
+		} else if n.Type == NodeTypeOutput {
 			outputs = append(outputs, n)
-		case NodeTypeSetVar, NodeTypeBranch, NodeTypeAgent, NodeTypeHumanGate:
 		}
 	}
 	if len(inputs) == 0 {
@@ -222,14 +330,44 @@ func (g Graph) Validate() error {
 			return err
 		}
 	}
-	return g.validateSuccessFanout()
+	if err := g.ValidateTransitions(); err != nil {
+		return err
+	}
+	return g.validateRoutes(inputs[0].ID)
+}
+
+// validateRoutes checks only reachable nodes. Detached work in progress
+// does not prevent a runnable path from ending at an output.
+func (g Graph) validateRoutes(input string) error {
+	seen := map[string]bool{input: true}
+	queue := []string{input}
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		node := g.FindNode(id)
+		if node.Type == NodeTypeOutput {
+			continue
+		}
+		success := false
+		for _, edge := range g.OutEdges(id) {
+			if !seen[edge.Target] {
+				seen[edge.Target] = true
+				queue = append(queue, edge.Target)
+			}
+			success = success || edge.KindOrDefault() == EdgeSuccess
+		}
+		if !success {
+			return prompts.NewError(prompts.GraphSuccessMissing, prompts.Args{"Node": id})
+		}
+	}
+	return nil
 }
 
 // MaxNudgeRetries bounds a node's config.nudgeRetries.
 const MaxNudgeRetries = 10
 
 // validateNodeLimits checks the run-limit knobs a node may carry: timeout
-// (node total minutes; 0 or absent = unlimited) and nudgeRetries (re-prompts
+// (Agent minutes per visit, 0 or absent uses the platform cap) and nudgeRetries (re-prompts
 // per kind, 0..MaxNudgeRetries; absent = default).
 func validateNodeLimits(n Node) error {
 	name := n.Label
@@ -257,25 +395,43 @@ func validateNodeLimits(n Node) error {
 	return nil
 }
 
-// validateSuccessFanout rejects an ambiguous success fan-out: more than one
-// unconditional (no `when` guard) success edge leaving the same outlet. The
-// FSM takes exactly one outgoing edge per node — it never forks — so two
-// guardless edges on one outlet mean only the first ever runs.
-func (g Graph) validateSuccessFanout() error {
-	type outlet struct{ source, handle string }
-	counts := map[outlet]int{}
-	for _, e := range g.Edges {
-		if e.KindOrDefault() != EdgeSuccess || strings.TrimSpace(e.When) != "" {
-			continue
+// ValidateTransitions is shared by launch and recovery. A failed review must
+// return to the reviewer before the workflow can proceed to delivery.
+func (g Graph) ValidateTransitions() error {
+	next := make(map[string]string)
+	rollbacks := make(map[string]Edge)
+	for _, edge := range g.Edges {
+		_, duplicate := next[edge.Source]
+		if edge.KindOrDefault() == EdgeRollback {
+			_, duplicate = rollbacks[edge.Source]
+			rollbacks[edge.Source] = edge
+		} else {
+			next[edge.Source] = edge.Target
 		}
-		key := outlet{e.Source, e.SourceHandle}
-		counts[key]++
-		if counts[key] > 1 {
-			name := e.Source
-			if n := g.FindNode(e.Source); n != nil && strings.TrimSpace(n.Label) != "" {
+		if duplicate {
+			name := edge.Source
+			if n := g.FindNode(name); n != nil && strings.TrimSpace(n.Label) != "" {
 				name = n.Label
 			}
 			return prompts.NewError(prompts.GraphFanoutAmbiguous, prompts.Args{"Node": name})
+		}
+	}
+	types := make(map[string]NodeType, len(g.Nodes))
+	for _, node := range g.Nodes {
+		types[node.ID] = node.Type
+	}
+	for _, edge := range rollbacks {
+		// A bounded self-retry is supported by existing snapshots. Every
+		// other target must lead back by success edges alone.
+		id := edge.Target
+		for steps := 0; id != edge.Source && id != "" && steps < len(g.Nodes); steps++ {
+			if types[id] != NodeTypeAgent {
+				break
+			}
+			id = next[id]
+		}
+		if types[edge.Source] != NodeTypeAgent || id != edge.Source {
+			return prompts.NewError(prompts.GraphEdgeMismatch, prompts.Args{"Edge": edge.ID})
 		}
 	}
 	return nil

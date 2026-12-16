@@ -9,11 +9,9 @@ import (
 	"testing"
 	"time"
 
+	runmodule "github.com/cocofhu/grasp/internal/run"
+
 	"github.com/cocofhu/grasp/internal/artifact"
-
-	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
-
-	preview "github.com/cocofhu/grasp/internal/preview"
 
 	"github.com/cocofhu/grasp/internal/workflow"
 
@@ -23,7 +21,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/project"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
 
@@ -55,7 +52,9 @@ func TestDispatcherDoesNotClaimAfterHaltReturns(t *testing.T) {
 	}
 	arts := artifact.NewLegacyService(db)
 	host := mcp.NewHost(arts)
-	eng := New(db, &fakeProvider{host: host}, host, arts, 5, ledgertest.Writer(db), modelconfig.NewConfigurations(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db), preview.NewSessions(db), previewtest.NewIssues(db, nil))
+	eng := New(db, host, arts, 5, modelconfig.NewSelection(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db))
+	eng.SessionRecords = runmodule.NewSessionExecution(db)
+	eng.Sessions = newSessionExecutionFixture()
 	eng.Start()
 	eng.SetBlobStore(blob.NewMemory())
 	cleanupEngineDB(t, eng, db)
@@ -90,7 +89,7 @@ func TestDispatcherDoesNotClaimAfterHaltReturns(t *testing.T) {
 	}
 	queue := func() {
 		if err := db.Create(&models.Run{ID: runID, WorkflowID: "w", WorkflowName: "w", Status: "queued",
-			Graph: testClarifyGraph()}).Error; err != nil {
+			ExecutionVersion: models.RunExecutionSession, Graph: testClarifyGraph()}).Error; err != nil {
 			t.Fatalf("create run: %v", err)
 		}
 	}

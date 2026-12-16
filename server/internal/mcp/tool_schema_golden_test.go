@@ -17,8 +17,6 @@ func toolSchemaSnapshot(l lang.Tag) map[string][]map[string]any {
 	return map[string][]map[string]any{
 		"artifact": artifactTools(l),
 		"file":     fileTools(l),
-		"page":     pageTools(l),
-		"live":     liveTools(l),
 	}
 }
 

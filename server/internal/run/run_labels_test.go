@@ -34,14 +34,12 @@ func TestCurrentNodeLabels(t *testing.T) {
 
 	graphWithLabels := models.Graph{Nodes: []models.Node{
 		{ID: "impl", Label: "实现"},
-		{ID: "gate", Label: "方案评审门禁"},
 		{ID: "react", Label: "澄清"},
 		{ID: "blank", Label: "   "},
 	}}
 	graphBlankOnly := models.Graph{Nodes: []models.Node{{ID: "impl", Label: "   "}}}
 
 	db.Create(&models.Run{ID: "run-running", Status: "running", Graph: graphWithLabels})
-	db.Create(&models.Run{ID: "run-gate", Status: "waiting_human", Graph: graphWithLabels})
 	db.Create(&models.Run{ID: "run-react", Status: "waiting_human", Graph: graphWithLabels})
 	db.Create(&models.Run{ID: "run-blank", Status: "running", Graph: graphBlankOnly})
 	db.Create(&models.Run{ID: "run-sandbox-fail", Status: "running", Graph: graphWithLabels})
@@ -49,7 +47,6 @@ func TestCurrentNodeLabels(t *testing.T) {
 	db.Create(&models.Run{ID: "run-queued", Status: "queued", Graph: graphWithLabels})
 
 	db.Create(&models.StateRun{RunID: "run-running", NodeID: "impl", Iteration: 1, Status: "running"})
-	db.Create(&models.Gate{RunID: "run-gate", NodeID: "gate", Title: "审批"})
 	db.Create(&models.StateRun{RunID: "run-react", NodeID: "react", Iteration: 1, Status: "waiting_human"})
 	db.Create(&models.StateRun{RunID: "run-blank", NodeID: "blank", Iteration: 1, Status: "running"})
 	db.Create(&models.StateRun{RunID: "run-sandbox-fail", NodeID: "impl", Iteration: 1, Status: "failed",
@@ -65,9 +62,6 @@ func TestCurrentNodeLabels(t *testing.T) {
 
 	if labels["run-running"] != "实现" {
 		t.Fatalf("running label: got %q", labels["run-running"])
-	}
-	if labels["run-gate"] != "方案评审门禁" {
-		t.Fatalf("gate label: got %q", labels["run-gate"])
 	}
 	if labels["run-react"] != "澄清" {
 		t.Fatalf("react label: got %q", labels["run-react"])

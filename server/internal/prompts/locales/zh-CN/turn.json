@@ -1,9 +1,5 @@
 {
   "agent_idle": "Agent 长时间没有任何活动，已被终止",
-  "clarify_open_failed": "(沙箱启动失败,无法开始澄清:{{.Detail}})",
-  "clarify_reply_failed": "(澄清回复失败:{{.Detail}})",
-  "clarify_resume_failed": "(沙箱启动失败,无法恢复澄清对话)",
-  "clarify_session_lost": "(澄清会话已失效,自动重建沙箱失败,请稍后重试)",
   "connection_lost": "沙箱连接已断开，本轮未完成",
   "cut_cause": "{{.Cause}}，本轮已中断",
   "deadline": "本轮超过时限，已中断",
@@ -11,14 +7,8 @@
   "exit_evicted": "沙箱被驱逐 {{.Message}}",
   "exit_oom": "沙箱 OOM 被杀",
   "exit_oom_limit": "沙箱 OOM 被杀({{.MB}}MiB)",
-  "model_handoff_failed": "(切换模型后交接上下文失败:{{.Detail}})",
-  "model_switch_failed": "(模型切换失败:{{.Detail}})",
   "pause_pending": "沙箱正在保存快照，请稍后重试",
-  "review_edit_failed": "(复审修改失败:{{.Detail}})",
   "sandbox_silent": "沙箱连续 {{.Watch}} 没有任何响应，本轮已中断",
   "sandbox_timeout": "沙箱回合超时，已被终止",
-  "stopped": "本轮已中断",
-  "visitor_failed": "(访客对话失败:{{.Detail}})",
-  "visitor_open_failed": "(访客会话启动失败:{{.Detail}})",
-  "visitors_full": "(同时对话的访客已满,请稍后再试)"
+  "stopped": "本轮已中断"
 }

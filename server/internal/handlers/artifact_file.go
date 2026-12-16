@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
-	"github.com/cocofhu/grasp/internal/engine"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
@@ -71,14 +70,12 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 // ArtifactRouteConfig reuses the same application dependencies and HTTP writers as the other entry points.
 func (h *Handlers) ArtifactRouteConfig() transport.Config {
 	return transport.Config{
-		Artifacts: func() api.Service { return h.Arts },
-		Run:       func(id string) (models.Run, bool) { return h.Runs.Get(id) },
-		Save: func(runID, name, content, ifMatch, actor string) (*engine.RunArtifactSaveResult, error) {
-			return h.Eng.SaveRunArtifact(runID, name, content, ifMatch, actor)
-		},
-		Actor: h.auditActorFromContext, ServeFile: h.serveArtifactFile,
-		Page:     parsePage,
-		Envelope: paginatedResponse, Attachment: contentDispositionAttachment,
+		Artifacts:     func() api.Service { return h.Arts },
+		Run:           func(id string) (models.Run, bool) { return h.Runs.Get(id) },
+		ServeFile:     h.serveArtifactFile,
+		ArtifactWrite: h.workflowArtifactWriteAccess,
+		Page:          parsePage,
+		Envelope:      paginatedResponse, Attachment: contentDispositionAttachment,
 		WriteError: writeError, WriteErrorStatus: writeErrorStatus,
 		WriteCodedError: writeCodedError, WritePublicError: writePublicError,
 		ArtifactNotFound: errArtifactRecordNotFound, RunNotFound: errRunNotFound,

@@ -5,6 +5,8 @@ import (
 	"os"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
@@ -18,6 +20,11 @@ func (s *Service) residentRoutes(records *sandboxrecords.Records, routes soloflo
 		Gateway: s.Manager, Operations: func() soloflow.RouteRuntime { return s.soloRouteRuntime },
 		Bindings: s.currentBindingFingerprints, Begin: s.beginRoute, Effective: s.effectiveAgent,
 		FindAgent: func(profile string) (agentapi.Agent, bool) { return s.skills.Get(profile) },
+		Activate: func(runID string, capabilities *models.AgentCapabilities, language lang.Tag) {
+			if s.soloScope != nil {
+				s.soloScope.ActivateSolo(runID, capabilities.Clone(), language)
+			}
+		},
 		PlatformMCP: func(row *sandboxrecord.Resident) []sandbox.MCPServerSpec {
 			return soloflow.PlatformMCP(s.mcpEndpoint, row)
 		},
@@ -31,7 +38,7 @@ func (s *Service) residentRoutes(records *sandboxrecords.Records, routes soloflo
 	}
 }
 
-func (s *Service) beginRoute(row *sandboxrecord.Resident, target string) (*soloflow.LiveRoute, func(), error) {
+func (s *Service) beginRoute(row *sandboxrecord.Resident, target string, changeAgent bool) (*soloflow.LiveRoute, func(), error) {
 	id := row.ID
 	s.mu.Lock()
 	live := s.live[id]
@@ -39,7 +46,7 @@ func (s *Service) beginRoute(row *sandboxrecord.Resident, target string) (*solof
 		s.mu.Unlock()
 		return nil, nil, fmt.Errorf("sandbox busy")
 	}
-	if target == row.ModelBindingFingerprint {
+	if !changeAgent && target == row.ModelBindingFingerprint {
 		s.mu.Unlock()
 		return nil, nil, nil
 	}
@@ -82,6 +89,7 @@ func (s *Service) beginRoute(row *sandboxrecord.Resident, target string) (*solof
 			live.acp, live.prepared, live.home = acp, launch, launch.Spec.ConfigHome
 			live.soloRouteAgent = agent
 			live.modelBindingFingerprint = fingerprint
+			live.gitBindingsFingerprint = sandbox.SpecFingerprint(sandbox.Spec{GitCredentials: launch.Spec.GitCredentials})
 			s.mu.Unlock()
 			s.codex.RegisterApplied(id, live.sb, launch.CodexCredentialID, launch.Backend, launch.Spec.ConfigRoot, launch.CodexVersion)
 			if oldHome != "" && oldHome != live.home {

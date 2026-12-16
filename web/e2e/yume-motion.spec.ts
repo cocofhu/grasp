@@ -30,7 +30,7 @@ async function attachmentSamples(character: Locator, times: number[]) {
 
 test('yume tail stays attached throughout idle, greeting, press and jump', async ({ page }) => {
   await mockLists(page)
-  await page.goto('/board.html')
+  await page.goto('/dashboard-home-chat.html')
   const character = page.getByTestId('home-yume')
   await expect(character).toBeVisible({ timeout: 30_000 })
   await page.mouse.move(0, 0)
@@ -56,7 +56,7 @@ test('yume tail stays attached throughout idle, greeting, press and jump', async
 
 test('yume tail stays visible on the dark theme and keeps its outline on the light theme', async ({ page }) => {
   await mockLists(page)
-  await page.goto('/board.html')
+  await page.goto('/dashboard-home-chat.html')
   const character = page.getByTestId('home-yume')
   await expect(character).toBeVisible({ timeout: 30_000 })
   const tailStroke = () => character.evaluate((root) => getComputedStyle(root.querySelector('.c-tail')!).stroke)
@@ -68,7 +68,7 @@ test('yume tail stays visible on the dark theme and keeps its outline on the lig
 
 test('reduced motion stops yume poses without moving its attachment or layout', async ({ page }) => {
   await mockLists(page)
-  await page.goto('/board.html')
+  await page.goto('/dashboard-home-chat.html')
   const character = page.getByTestId('home-yume')
   await expect(character).toBeVisible({ timeout: 30_000 })
   await character.hover()
