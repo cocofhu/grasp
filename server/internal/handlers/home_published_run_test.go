@@ -14,7 +14,7 @@ import (
 func TestHomeUsesPublishedSnapshotNotDraftHead(t *testing.T) {
 	hn := newHarness(t)
 
-	published := minimalGraph()
+	published := dialogueGraph()
 	published.Nodes[0].Label = "published-v1"
 	draft := minimalGraph()
 	draft.Nodes[0].Label = "draft-head"
@@ -87,6 +87,15 @@ func TestHomeUsesPublishedSnapshotNotDraftHead(t *testing.T) {
 	}
 	if pubRun.FirstMessage == nil || pubRun.FirstMessage.Text != "第一句话" {
 		t.Fatalf("first message = %+v", pubRun.FirstMessage)
+	}
+
+	// Only the published version can receive the message. The draft must
+	// still start successfully without one.
+	refused := hn.do(http.MethodPost, "/api/workflows/wf-home/runs", map[string]any{
+		"firstMessage": map[string]any{"text": "not deliverable"},
+	})
+	if refused.Code != http.StatusBadRequest || errorCode(t, refused.Body.Bytes()) != "launch_message_no_dialogue" {
+		t.Fatalf("draft without dialogue accepted a message: %d %s", refused.Code, refused.Body)
 	}
 
 	headRun := startAndLoad(t, hn, "/api/workflows/wf-home/runs", map[string]any{

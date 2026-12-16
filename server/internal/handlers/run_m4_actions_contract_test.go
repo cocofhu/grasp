@@ -15,10 +15,7 @@ func TestM4RunLaunchAndActions(t *testing.T) {
 	hn := newHarness(t)
 	if err := hn.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "m4-run-workflow", Name: "Run contract",
-		Graph: models.Graph{
-			Nodes: []models.Node{{ID: "input", Type: models.NodeTypeInput}, {ID: "output", Type: models.NodeTypeOutput}},
-			Edges: []models.Edge{{ID: "flow", Source: "input", Target: "output"}},
-		},
+		Graph: dialogueGraph(),
 	})); err != nil {
 		t.Fatal(err)
 	}
