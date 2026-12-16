@@ -70,6 +70,9 @@ Over the past two years I built 150+ personal projects with coding agents, and t
 
 Requirements: a **Linux** host with Git, Docker and Docker Compose (services use host networking).
 
+> [!WARNING]
+> **Before upgrading from 5.1**, stop all Grasp instances. Back up the database and files together and test the restore before starting 5.2. The first start cancels unfinished legacy runs and deletes old approvals, node conversations and visitor records. See the [upgrade and rollback guide](docs/dev/workflow-session-upgrade.md).
+
 ```bash
 git clone https://github.com/cocofhu/grasp.git
 cd grasp
@@ -87,7 +90,7 @@ cd grasp
 The sandbox runtime image is pulled when the first sandbox is created, or ahead of time with `./start.sh pull`.
 
 > [!IMPORTANT]
-> This release requires empty Grasp and Gateway databases and data volumes. Use `./start.sh dev -d` to try this checkout before its release images are published.
+> For a fresh install, start with empty Grasp and Gateway databases and data volumes. Use `./start.sh dev -d` to try this checkout before its release images are published.
 
 ### What you need
 
