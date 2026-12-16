@@ -357,3 +357,34 @@ func TestWorkflowReviewReadFailurePreservesFailedMark(t *testing.T) {
 		t.Fatalf("lost original failure: %+v %v", next, err)
 	}
 }
+
+func TestWorkflowEngineWritesRunErrorAfterSettlement(t *testing.T) {
+	db := persistenceDB(t)
+	if err := db.AutoMigrate(&models.WorkflowTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	runID := "workflow-review"
+	sessionID := "workflow-session"
+	if err := db.Create(&models.SoloSession{ID: sessionID, RunID: &runID, UserID: "alice"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	arts := artifact.NewLegacyService(db)
+	turns := newReviewTurns(t, db, runID, sessionID)
+	writer := &workflowArtifactWriter{Service: artifact.APIOf(arts), active: turns.ActiveScope, expect: turns.ExpectCompletion, sessions: solo.NewRecords(db)}
+	agentStore, engineStore := writer.stores()
+	startReviewReceipt(t, turns, chatsession.WorkflowReceipt{ID: "failed", SessionID: sessionID, RunID: runID, StateRunID: 1, NodeID: "review"})
+	if err := turns.Settle(ctx, sessionID, "failed", models.WorkflowTurnFailed, models.WorkflowTurnResult{}); err != nil {
+		t.Fatal(err)
+	}
+	const body = `{"error":"review failed"}`
+	if _, err := agentStore.Save(runID, "review", runmodule.RunErrorArtifactName, "json", body); err == nil {
+		t.Fatal("accepted late Agent write")
+	}
+	if _, err := engineStore.Save(runID, "review", runmodule.RunErrorArtifactName, "json", body); err != nil {
+		t.Fatal(err)
+	}
+	if content, found := arts.Get(runID, runmodule.RunErrorArtifactName); !found || content != body {
+		t.Fatalf("missing run error after settlement: %q", content)
+	}
+}

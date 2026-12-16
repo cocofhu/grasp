@@ -242,6 +242,12 @@ type workflowArtifactWriter struct {
 	host     *mcp.Host
 }
 
+// Agent deliveries require a live turn. The engine writes system artifacts
+// such as run_error.json after that turn has already settled.
+func (w *workflowArtifactWriter) stores() (agent, engine mcp.WorkflowStore) {
+	return mcp.NewArtifactStore(w), mcp.NewArtifactStore(w.Service)
+}
+
 func completionDigest(content string) string {
 	sum := sha256.Sum256([]byte(content))
 	return hex.EncodeToString(sum[:])
