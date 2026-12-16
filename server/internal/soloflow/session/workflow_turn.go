@@ -8,6 +8,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -50,6 +51,14 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 	if err != nil || !claimed {
 		return false, err
 	}
+	// Bind tools and reattachment to the same session snapshot. A read
+	// outage before reattachment says nothing about the running operation.
+	row, readErr := s.Load(c.id)
+	if !q.RecoveredAt.IsZero() && retrySessionRead(readErr) {
+		s.runtime.DeferWorkflowSettlement(c.id)
+		log.Error().Err(readErr).Str("turn", q.ID).Msg("defer workflow reattachment after session read failure")
+		return false, nil
+	}
 	defer func() {
 		if status == models.WorkflowTurnFailed && result.Error == "" {
 			result.Error = prompts.Text(language, prompts.StatusTurnPanicked, nil)
@@ -61,14 +70,17 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 			s.workflowTools.EndWorkflowTurn(q.Workflow.RunID)
 		}
 	}()
-	if rowErr := c.activateWorkflowTools(q); rowErr != nil {
-		result.Error = prompts.StoredFailureText(language, rowErr)
-		return false, rowErr
+	if readErr == nil {
+		readErr = c.activateWorkflowTools(q, row)
+	}
+	if readErr != nil {
+		result.Error = prompts.StoredFailureText(language, readErr)
+		return false, readErr
 	}
 	if q.RecoveredAt.IsZero() {
 		interrupted, err = c.executeTurn(ctx, q, &result)
 	} else {
-		interrupted, err = c.recoverWorkflowTurn(ctx, q, &result)
+		interrupted, err = c.recoverWorkflowTurn(ctx, q, row, &result)
 	}
 	switch {
 	case interrupted || ctx.Err() != nil:
@@ -84,6 +96,12 @@ func (c *soloChat) executeWorkflow(ctx context.Context, q *soloTurn) (interrupte
 		status = models.WorkflowTurnSucceeded
 	}
 	return interrupted, err
+}
+
+// A confirmed deletion is terminal. A failed query leaves ownership unknown.
+func retrySessionRead(err error) bool {
+	var coded *apperr.Error
+	return err != nil && !(errors.As(err, &coded) && coded.Code == apperr.SessionNotFound)
 }
 
 func (c *soloChat) settleWorkflowTurn(ctx context.Context, id string, status models.WorkflowTurnStatus, result models.WorkflowTurnResult) error {
@@ -221,12 +239,8 @@ func (c *soloChat) retryWorkflowWrite(ctx context.Context, scope models.Workflow
 	return false, errors.Join(cause, err)
 }
 
-func (c *soloChat) recoverWorkflowTurn(ctx context.Context, q *soloTurn, receipt *models.WorkflowTurnResult) (bool, error) {
+func (c *soloChat) recoverWorkflowTurn(ctx context.Context, q *soloTurn, row *models.SoloSession, receipt *models.WorkflowTurnResult) (bool, error) {
 	s := c.svc
-	row, err := s.RequireWorkflowSession(c.id)
-	if err != nil {
-		return false, err
-	}
 	recovery, ok := s.chat.(workflowTurnRecovery)
 	if !ok || row.SandboxID == 0 {
 		return false, prompts.NewError(prompts.StatusRestartStopped, nil)
@@ -254,13 +268,9 @@ func (c *soloChat) recoverWorkflowTurn(ctx context.Context, q *soloTurn, receipt
 	return ctx.Err() != nil, errors.Join(out.Err, saveErr)
 }
 
-func (c *soloChat) activateWorkflowTools(q *soloTurn) error {
+func (c *soloChat) activateWorkflowTools(q *soloTurn, row *models.SoloSession) error {
 	s := c.svc
-	row, err := s.RequireWorkflowSession(c.id)
-	if err != nil {
-		return err
-	}
-	if *row.RunID != q.Workflow.RunID {
+	if row.RunID == nil || *row.RunID != q.Workflow.RunID {
 		return errors.New("workflow session does not own this turn")
 	}
 	if s.workflowTools != nil {

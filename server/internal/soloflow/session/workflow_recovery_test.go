@@ -17,17 +17,60 @@ import (
 )
 
 func TestWorkflowRecoveryReattachesClaimedTurnWithoutRepeatingIt(t *testing.T) {
-	checkWorkflowReattach(t, false, 0)
+	checkWorkflowReattach(t, recoveryReadFault{})
+}
+
+type recoveryReadFault struct {
+	soloQueue, session bool
+	failures           int32
 }
 
 func TestWorkflowRecoveryReadFailures(t *testing.T) {
-	t.Run("reattach read", func(t *testing.T) { checkWorkflowReattach(t, false, 1) })
-	t.Run("deferred reattach", func(t *testing.T) { checkWorkflowReattach(t, false, 3) })
-	t.Run("solo queue read", func(t *testing.T) { checkWorkflowReattach(t, true, 1) })
-	t.Run("solo queue unavailable", func(t *testing.T) { checkWorkflowReattach(t, true, 100) })
+	for name, fault := range map[string]recoveryReadFault{
+		"session before reattach": {session: true, failures: 1},
+		"reattach read":           {failures: 1},
+		"deferred reattach":       {failures: 3},
+		"solo queue read":         {soloQueue: true, failures: 1},
+		"solo queue unavailable":  {soloQueue: true, failures: 100},
+	} {
+		t.Run(name, func(t *testing.T) { checkWorkflowReattach(t, fault) })
+	}
 }
 
-func checkWorkflowReattach(t *testing.T, soloQueue bool, failures int32) {
+func (f recoveryReadFault) inject(t *testing.T, db *gorm.DB) *atomic.Int32 {
+	t.Helper()
+	var reads atomic.Int32
+	var rechecked atomic.Bool
+	err := db.Callback().Query().Before("gorm:query").Register("interrupt-restore", func(tx *gorm.DB) {
+		switch tx.Statement.Dest.(type) {
+		case *models.WorkflowTurn:
+			rechecked.Store(true)
+			if f.soloQueue || f.session {
+				return
+			}
+		case *[]models.ChatPendingTurn:
+			if !f.soloQueue {
+				return
+			}
+		case *models.SoloSession:
+			// Target the full session load after rechecking A, not the startup scan.
+			if !f.session || !rechecked.Load() || len(tx.Statement.Selects) > 0 {
+				return
+			}
+		default:
+			return
+		}
+		if reads.Add(1) <= f.failures {
+			_ = tx.AddError(errors.New("recovery read interrupted"))
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &reads
+}
+
+func checkWorkflowReattach(t *testing.T, fault recoveryReadFault) {
 	t.Helper()
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
@@ -48,21 +91,12 @@ func checkWorkflowReattach(t *testing.T, soloQueue bool, failures int32) {
 	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
 	chat := &recoveryChat{gateChat: newGateChat(false), attached: make(chan models.WorkflowTurnScope, 2)}
 	restarted.SetChatterForTest(chat)
-	var reads atomic.Int32
-	if failures > 0 {
-		err := db.Callback().Query().Before("gorm:query").Register("interrupt-restore", func(tx *gorm.DB) {
-			_, pending := tx.Statement.Dest.(*[]models.ChatPendingTurn)
-			_, receipt := tx.Statement.Dest.(*models.WorkflowTurn)
-			if ((soloQueue && pending) || (!soloQueue && receipt)) && reads.Add(1) <= failures {
-				_ = tx.AddError(errors.New("recovery read interrupted"))
-			}
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
+	var reads *atomic.Int32
+	if fault.failures > 0 {
+		reads = fault.inject(t, db)
 	}
 	restarted.RestoreQueuedTurns()
-	if failures == 0 {
+	if reads == nil {
 		restarted.RestoreQueuedTurns()
 	} else {
 		// Allow the worker to consume the fault before polling individual receipts.
@@ -74,8 +108,8 @@ func checkWorkflowReattach(t *testing.T, soloQueue bool, failures int32) {
 		if reads.Load() == 0 {
 			t.Fatal("restore read fault was not exercised")
 		}
-		if !soloQueue {
-			checkRecoveredQueue(t, restarted, row, active, next, failures == 3)
+		if !fault.soloQueue {
+			checkRecoveredQueue(t, restarted, row, active, next, fault.failures == 3 || fault.session)
 		}
 	}
 	receipt := waitForWorkflowStatus(t, restarted, row.ID, active, models.WorkflowTurnSucceeded)
