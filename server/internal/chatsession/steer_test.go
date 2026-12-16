@@ -422,3 +422,55 @@ func TestSteerCannotClaimWithdrawnItem(t *testing.T) {
 	close(gate)
 	h.waitIdle(t)
 }
+
+func TestSteerClaimProtectsOnlyInFlightDelivery(t *testing.T) {
+	h := newHarness()
+	gate := h.hold("a")
+	cfg := h.config()
+	cfg.Capacity = 4
+	var fail atomic.Bool
+	cfg.Persist = func(_ *testItem, _ bool, _ []*testItem) error {
+		if fail.Load() {
+			return errors.New("store unavailable")
+		}
+		return nil
+	}
+	var s *Session[*testItem]
+	attempts := 0
+	cfg.SteerTurn = func(_ context.Context, _, item *testItem, claim func(*testItem) bool) SteerResult {
+		if !claim(&testItem{id: item.id, text: "delivery intent"}) {
+			return SteerDeferred
+		}
+		attempts++
+		if err := s.Remove(item.id); !errors.Is(err, ErrRemoveActive) {
+			t.Errorf("withdrawal during delivery: %v", err)
+		}
+		if err := s.Remove("other"); err != nil {
+			t.Errorf("unrelated withdrawal: %v", err)
+		}
+		return SteerDeclined
+	}
+	s = New(cfg)
+	for _, id := range []string{"a", "b", "other"} {
+		if _, err := s.Enqueue(&testItem{id: id, text: "original"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, func() bool { return h.last(EventTurnBegin) != nil })
+	fail.Store(true)
+	if _, err := s.Steer(t.Context(), "b"); !errors.Is(err, ErrPendingSave) || attempts != 0 || len(s.View().SteerMarks) != 0 {
+		t.Fatalf("failed claim: %v, attempts=%d", err, attempts)
+	}
+	fail.Store(false)
+	if got, err := s.Steer(t.Context(), "b"); err != nil || got != SteerOutcomeQueued || attempts != 1 {
+		t.Fatalf("retry: %q, %v, attempts=%d", got, err, attempts)
+	}
+	if pending := s.View().Pending; len(pending) != 1 || pending[0].text != "original" {
+		t.Fatalf("handback did not restore the original waiter: %+v", pending)
+	}
+	if err := s.Remove("b"); err != nil {
+		t.Fatalf("withdrawal after handback: %v", err)
+	}
+	close(gate)
+	h.waitIdle(t)
+}
