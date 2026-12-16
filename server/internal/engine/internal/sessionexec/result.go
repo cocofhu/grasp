@@ -130,9 +130,9 @@ func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, se
 		return j, nil
 	}
 	if !j.finished {
-		// Preserve stop and dispatch semantics when there is no committed
-		// outcome. An available review can still veto a nudge or retry.
-		if receipt.UserStopped || receipt.NotDispatched {
+		// A failed dispatch does not invalidate a supplement already
+		// delivered in this visit. Judge it before a retry can supersede it.
+		if receipt.UserStopped {
 			return j, nil
 		}
 		if len(j.products) == 0 && !slices.ContainsFunc(run.SessionFlow.Turns, func(t models.RunSessionTurn) bool {
