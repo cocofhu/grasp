@@ -154,8 +154,17 @@ func TestWorkflowHistoryDiscoveryFollowsBinding(t *testing.T) {
 			t.Fatalf("listed history for %s: %v", id, listed)
 		}
 		if listed {
-			if text, failed := h.runTool(id, token, "get_history", map[string]any{"view": "messages"}); failed {
-				t.Fatal(text)
+			status, body := h.ServeRPC(id, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_history","arguments":{"view":"messages"}}}`))
+			if status != 200 || !strings.Contains(string(body), "current-thread") {
+				t.Fatalf("history result: %s", body)
+			}
+			calls, ack := h.SnapshotMcpCalls(id, "implement")
+			if len(calls) != 1 || !strings.HasPrefix(calls[0].Result, "[conversation body omitted:") {
+				t.Fatalf("history trace: %+v", calls)
+			}
+			ack()
+			if pending, done := h.SnapshotMcpCalls(id, "implement"); len(pending) != 0 || done != nil {
+				t.Fatal("saved calls remain buffered")
 			}
 		}
 	}
@@ -170,6 +179,7 @@ func TestMcpSnapshotAcknowledgesOnlySavedCalls(t *testing.T) {
 	}
 	h.recordMcpCall("r", "n", models.McpCall{Tool: "next"})
 	ack()
+	ack() // A repeated acknowledgement cannot consume a different prefix.
 	if left := h.TakeMcpCalls("r", "n"); len(left) != 1 || left[0].Tool != "next" {
 		t.Fatalf("uncommitted calls: %v", left)
 	}

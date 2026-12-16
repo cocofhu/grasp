@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -265,8 +266,7 @@ func (e Engine) Cancel(ctx context.Context, id string) error {
 // Follow the last incoming transition, including through control nodes that
 // pass the Agent's handoff unchanged. A retry is not an incoming edge.
 func (e Engine) retryHandoff(ctx context.Context, run *models.Run, target string) (string, error) {
-	for i := len(run.Trace) - 1; i >= 0; i-- {
-		edge := run.Trace[i]
+	for _, edge := range slices.Backward(run.Trace) {
 		if edge.Event != models.TraceEventTransition || edge.To != target {
 			continue
 		}

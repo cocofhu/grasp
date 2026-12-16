@@ -39,24 +39,29 @@ func TestSessionImplementMustFinishPlan(t *testing.T) {
 			run := startAndConfirmSessionWorkflow(t, e, db)
 			waitRunStatus(t, db, run.ID, string(tc.want))
 			waitAdmissionUntil(t, func() bool { return e.ActiveDrivers() == 0 }, waitPollTimeout)
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			calls := 0
-			for _, d := range s.deliveries {
-				if d.NodeID == "implement" {
-					calls++
-					if calls > 1 && !strings.Contains(d.Message.Text, "g1") {
-						t.Fatalf("nudge missing pending goal: %s", d.Message.Text)
-					}
-				}
-				if tc.state == "pending" && (d.NodeID == "test_review" || d.NodeID == "deliver") {
-					t.Fatal("advanced with pending plan")
-				}
-			}
-			if calls != tc.calls {
-				t.Fatalf("implementation calls=%d want %d", calls, tc.calls)
-			}
+			assertPlanDeliveries(t, s, tc.state, tc.calls)
 		})
+	}
+}
+
+func assertPlanDeliveries(t *testing.T, s *sessionExecutionFixture, state string, want int) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	calls := 0
+	for _, d := range s.deliveries {
+		if d.NodeID == "implement" {
+			calls++
+			if calls > 1 && !strings.Contains(d.Message.Text, "g1") {
+				t.Fatalf("nudge missing pending goal: %s", d.Message.Text)
+			}
+		}
+		if state == "pending" && (d.NodeID == "test_review" || d.NodeID == "deliver") {
+			t.Fatal("advanced with pending plan")
+		}
+	}
+	if calls != want {
+		t.Fatalf("implementation calls=%d want %d", calls, want)
 	}
 }
 
