@@ -168,6 +168,7 @@
     "keep_alive_required": "请为 keepAlive 指定 true 或 false。",
     "kimi_code_api_key_only": "这里只接受 Kimi Code 订阅 API Key",
     "last_admin": "至少保留一名启用的管理员。",
+    "launch_message_no_dialogue": "此工作流的成功路径上没有对话节点，无法接收首条消息。请清空消息后重试。",
     "launch_model_not_clarify": "这次工作流不是从澄清对话开始，不能指定启动模型",
     "launch_model_unverifiable": "无法校验启动模型",
     "limit_invalid": "返回条数上限必须是正整数。",

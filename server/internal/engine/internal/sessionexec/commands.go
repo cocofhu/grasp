@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -228,7 +230,7 @@ func enqueueReply(run *models.Run, visit *models.StateRun, command models.RunSes
 }
 
 func (e Engine) Cancel(ctx context.Context, id string) error {
-	run, changed, err := e.Records.Edit(ctx, id, func(_ context.Context, r *models.Run, v *models.StateRun) (bool, error) {
+	run, changed, err := e.editVisit(ctx, id, func(_ context.Context, r *models.Run, v *models.StateRun) (bool, error) {
 		if r.Status == models.RunStatusCompleted {
 			return false, prompts.NewError(prompts.SessionFlowVisitChanged, nil)
 		}
@@ -261,9 +263,30 @@ func (e Engine) Cancel(ctx context.Context, id string) error {
 	return nil
 }
 
+// Follow the last incoming transition, including through control nodes that
+// pass the Agent's handoff unchanged. A retry is not an incoming edge.
+func (e Engine) retryHandoff(ctx context.Context, run *models.Run, target string) (string, error) {
+	for _, edge := range slices.Backward(run.Trace) {
+		if edge.Event != models.TraceEventTransition || edge.To != target {
+			continue
+		}
+		source := run.Graph.FindNode(edge.NodeID)
+		if source == nil || source.Type != models.NodeTypeAgent {
+			target = edge.NodeID
+			continue
+		}
+		text, failure, err := e.Records.VisitHandoff(ctx, run.ID, edge.NodeID, edge.Iteration)
+		if edge.Kind == models.EdgeRollback {
+			text = strings.TrimSpace(strings.Join([]string{text, failure}, "\n\n"))
+		}
+		return text, err
+	}
+	return "", nil
+}
+
 // Retry puts a failed or cancelled run back into admission at a fresh visit.
 func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
-	run, changed, err := e.Records.Edit(ctx, id, func(_ context.Context, r *models.Run, _ *models.StateRun) (bool, error) {
+	run, changed, err := e.Records.Edit(ctx, id, func(tx context.Context, r *models.Run, _ *models.StateRun) (bool, error) {
 		if r.Status != models.RunStatusFailed && r.Status != models.RunStatusCancelled {
 			return false, apperr.New(http.StatusConflict, apperr.ResumeStatusInvalid, "a run in status "+string(r.Status)+" cannot be resumed", map[string]any{"status": string(r.Status)})
 		}
@@ -280,6 +303,11 @@ func (e Engine) Retry(ctx context.Context, id, nodeID string) error {
 		if r.Graph.FindNode(nodeID) == nil {
 			return false, apperr.New(http.StatusBadRequest, apperr.ResumeNodeMissing, "node "+nodeID+" is not in this run's graph", map[string]any{"node": nodeID})
 		}
+		handoff, err := e.retryHandoff(tx, r, nodeID)
+		if err != nil {
+			return false, err
+		}
+		flow.Handoff = handoff
 		flow.Reopen = r.SessionID != ""
 		// Only an explicit retry after a terminal result grants a fresh
 		// rollback budget. Automatic retries and recovery keep the counters.

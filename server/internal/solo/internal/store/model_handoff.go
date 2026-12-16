@@ -12,12 +12,12 @@ func (s *Records) MarkModelHandoff(ctx context.Context, threadID string, sandbox
 		Update("model_context_pending", true).Error
 }
 
-func (s *Records) SaveAgentHandoff(ctx context.Context, threadID string, sandboxID uint, previousAgent, nextAgent string) error {
+func (s *Records) SaveAgentHandoff(ctx context.Context, threadID string, sandboxID uint, previousAgent, nextAgent, language string) error {
 	// The old profile's model choices must not be reused with the new Agent.
 	result := s.db.For(ctx).Model(&models.SoloSession{}).
 		Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", threadID, sandboxID, previousAgent, models.SoloStatusRunning).
 		Updates(map[string]any{
-			"agent_name": nextAgent, "model_context_pending": true, "model_notice": "",
+			"agent_name": nextAgent, "agent_language": language, "model_context_pending": true, "model_notice": "",
 			"initial_configuration_id": "", "initial_model_id": "",
 			"current_configuration_id": "", "current_model_id": "", "current_model_set": false,
 			"current_reasoning_effort": "", "current_service_tier": "",

@@ -193,8 +193,8 @@ func main() {
 		Service: artifactModule.API(), active: soloflow.WorkflowArtifactScope(db), sessions: solo.NewRecords(db),
 		expect: soloflow.WorkflowCompletionIntent(db),
 	}
-	artifactStore := mcp.NewArtifactStore(workflowProducts)
-	host := mcp.NewHost(artifactStore)
+	agentStore, engineStore := workflowProducts.stores()
+	host := mcp.NewHost(agentStore)
 	workflowProducts.host = host
 	host.Start()
 	// Outcome validation chain is DefaultThenRPC (see mcp.ChainedOutcomeValidator).
@@ -285,7 +285,7 @@ func main() {
 	// before the engine dispatcher starts admitting queued runs.
 	settingsSvc := workspace.NewSettingsService(db, nil, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
-	eng := engine.New(db, host, artifactStore, maxSandboxes, modelconfig.NewSelection(db), projectSvc, workflow.NewLaunchCatalog(db))
+	eng := engine.New(db, host, engineStore, maxSandboxes, modelconfig.NewSelection(db), projectSvc, workflow.NewLaunchCatalog(db))
 	eng.SetBlobStore(blobStore)
 	eng.SetDefaultVarsLookup(workspaceWorkflows.Variables)
 	eng.SetAuditRecorder(auditSvc.Record)

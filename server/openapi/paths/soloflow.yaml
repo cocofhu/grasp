@@ -9,6 +9,7 @@
     parameters:
       - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
       - {$ref: '#/components/parameters/SoloChatAfter'}
+      - {$ref: '#/components/parameters/SoloChatStreamID'}
       - {name: Origin, in: header, required: true, schema: {type: string}, description: The current Grasp origin.}
     responses:
       '101':
@@ -287,6 +288,7 @@
     parameters:
       - {$ref: '#/components/parameters/SoloQueueSessionID'}
       - {$ref: '#/components/parameters/SoloChatAfter'}
+      - {$ref: '#/components/parameters/SoloChatStreamID'}
     responses:
       '101':
         description: The Solo WebSocket was negotiated.

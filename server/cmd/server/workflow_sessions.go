@@ -95,8 +95,8 @@ func (s workflowSession) ID() string {
 	return s.id
 }
 
-func (s workflowSession) UseAgent(ctx context.Context, agent string) error {
-	return workflowSessionAdmissionError(s.solo.UseWorkflowAgent(ctx, s.id, agent))
+func (s workflowSession) UseAgent(ctx context.Context, agent string, language lang.Tag) error {
+	return workflowSessionAdmissionError(s.solo.UseWorkflowAgent(ctx, s.id, agent, language))
 }
 
 func (s workflowSession) Submit(ctx context.Context, in engineapi.Turn) (string, error) {
@@ -240,6 +240,12 @@ type workflowArtifactWriter struct {
 	expect   func(context.Context, models.WorkflowTurnScope, string) error
 	sessions *solo.Records
 	host     *mcp.Host
+}
+
+// Agent deliveries require a live turn. The engine writes system artifacts
+// such as run_error.json after that turn has already settled.
+func (w *workflowArtifactWriter) stores() (agent, engine mcp.WorkflowStore) {
+	return mcp.NewArtifactStore(w), mcp.NewArtifactStore(w.Service)
 }
 
 func completionDigest(content string) string {

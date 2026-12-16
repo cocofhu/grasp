@@ -101,8 +101,22 @@ func saveSessionVisit(tx *gorm.DB, run *models.Run, visit *models.StateRun) erro
 		return nil
 	}
 	return tx.Model(&models.StateRun{ID: visit.ID}).
-		Select("Status", "StartedAt", "SandboxReadyAt", "OutputMd", "Outputs", "Error", "DurationSec", "Usage", "UsageByModel").
+		Select("Status", "StartedAt", "SandboxReadyAt", "OutputMd", "Outputs", "Error", "DurationSec", "Usage", "UsageByModel", "McpCalls").
 		Updates(visit).Error
+}
+
+// VisitHandoff reads the exact upstream execution selected by the run trace.
+func (s *SessionExecution) VisitHandoff(ctx context.Context, runID, nodeID string, iteration int) (string, string, error) {
+	var visit models.StateRun
+	db := s.db.For(ctx).Select("outputs", "error").Where("run_id = ? AND node_id = ?", runID, nodeID)
+	if iteration > 0 {
+		db = db.Where("iteration = ?", iteration)
+	}
+	err := db.Order("iteration DESC").Take(&visit).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", "", nil
+	}
+	return models.VisitHandoff(visit.Outputs), visit.Error, err
 }
 
 // RequeueInterrupted makes the dispatcher take over runs left in flight.

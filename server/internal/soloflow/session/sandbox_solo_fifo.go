@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
@@ -67,7 +68,7 @@ func (s *SoloService) clearDeferredQueue(id string) {
 }
 
 func (s *SoloService) newChat(id string, workflow bool) *soloChat {
-	c := &soloChat{svc: s, id: id}
+	c := &soloChat{svc: s, id: id, streamID: rand.Text()}
 	hooks := soloflow.QueueHooks{
 		Execute: c.execute,
 		Publish: c.publish,
@@ -242,12 +243,17 @@ func (s *SoloService) ReorderQueued(id, user string, ids []string) error {
 
 // Subscribe streams a session: queue_state snapshot, the active turn, then
 // live frames. The returned func unsubscribes.
-func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsession.Event, func(), error) {
+func (s *SoloService) Subscribe(id, user string, afterSeq int, streamID ...string) (<-chan chatsession.Event, func(), error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return nil, nil, err
 	}
 	c := s.runtime.Acquire(id, row.RunID != nil)
+	// The sequence and session generation both restart with the process.
+	// Match the cursor against the acquired stream before filtering its replay.
+	if len(streamID) > 0 && streamID[0] != "" && streamID[0] != c.streamID {
+		afterSeq = -1
+	}
 	ch, unsub := soloflow.Subscribe(c.sess, c.stream, afterSeq, func(qs map[string]any, busy bool) {
 		c.mu.Lock()
 		if busy && c.phase != SoloPhaseIdle {
@@ -266,6 +272,7 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int) (<-chan chatsessi
 		// A client that supplied a correlation ID can distinguish its
 		// turns from untagged inputs from shared previews or older clients.
 		qs["echoesClientMessageId"] = true
+		qs["streamId"] = c.streamID
 	})
 	return ch, unsub, nil
 }

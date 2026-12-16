@@ -24,7 +24,7 @@ func (e Engine) stepAgent(ctx context.Context, run models.Run, visit models.Stat
 		return e.reopen(ctx, run, visit, node, session)
 	}
 	if !run.SessionFlow.AgentReady {
-		if err := session.UseAgent(ctx, models.AgentProfile(node.Config)); err != nil {
+		if err := session.UseAgent(ctx, models.AgentProfile(node.Config), node.EffectiveLanguage()); err != nil {
 			var coded *apperr.Error
 			if errors.As(err, &coded) && coded.Code == apperr.SandboxBusy {
 				return true, nil
@@ -161,12 +161,33 @@ func (e Engine) beginAgent(ctx context.Context, run models.Run, visit models.Sta
 	})
 }
 
+// OpeningRecipient follows the validated success path. A rollback-only node
+// may never run, and an automatic step can precede the first dialogue.
+func OpeningRecipient(graph models.Graph) *models.Node {
+	next := make(map[string]string, len(graph.Edges))
+	for _, edge := range graph.Edges {
+		if edge.KindOrDefault() == models.EdgeSuccess {
+			next[edge.Source] = edge.Target
+		}
+	}
+	for node := graph.StartNode(); node != nil && node.Type != models.NodeTypeOutput; node = graph.FindNode(next[node.ID]) {
+		if node.Type == models.NodeTypeAgent && node.Caps.Clarify() {
+			return node
+		}
+	}
+	return nil
+}
+
 func openingTurn(run models.Run, visitID uint, node *models.Node) *models.RunSessionTurn {
 	if !node.Caps.Clarify() {
 		return initialTurn(visitID, models.RunSessionTurnAutomatic, stepMessage(node))
 	}
 	if run.FirstMessage != nil && run.FirstMessageDeliveredAt == nil {
-		return initialTurn(visitID, models.RunSessionTurnOpening, *run.FirstMessage)
+		// A rollback can visit a different dialogue before the success path
+		// reaches the Agent whose inputs were validated at launch.
+		if recipient := OpeningRecipient(run.Graph); recipient != nil && recipient.ID == node.ID {
+			return initialTurn(visitID, models.RunSessionTurnOpening, *run.FirstMessage)
+		}
 	}
 	// Keep a manually started first dialogue idle. Subsequent Agents need
 	// their own task and handoff before asking the user for clarification.

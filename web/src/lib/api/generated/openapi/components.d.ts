@@ -3609,6 +3609,8 @@ export interface components {
         AuditPageNumber: number;
         /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
         AuditPageSize: number;
+        /** @description Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn. */
+        SoloChatStreamID: string;
         /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
         SoloChatAfter: number;
         /** @description The owned Solo session. */

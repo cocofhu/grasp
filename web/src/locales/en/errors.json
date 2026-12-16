@@ -168,6 +168,7 @@
     "keep_alive_required": "Specify true or false for keepAlive.",
     "kimi_code_api_key_only": "Only a Kimi Code subscription API key is accepted here.",
     "last_admin": "At least one administrator must remain active.",
+    "launch_message_no_dialogue": "No dialogue on this workflow’s success path can receive an opening message. Clear the message and try again.",
     "launch_model_not_clarify": "This workflow does not start with a clarification, so a launch model cannot be chosen.",
     "launch_model_unverifiable": "The launch model cannot be verified.",
     "limit_invalid": "The result limit must be a positive integer.",

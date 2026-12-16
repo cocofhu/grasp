@@ -229,10 +229,9 @@ func (r ResidentRoutes) routeHandoff(ops RouteRuntime, row *sandboxrecord.Reside
 	id := row.ID
 	modelFingerprint := prepared.ModelFingerprint
 	return RouteHandoff{
-		Next:         RouteBundle{Spec: prepared.Spec, Servers: prepared.MCP},
-		Previous:     RouteBundle{Spec: previous.Spec, Servers: previous.MCP},
+		Next:         RouteBundle{Language: language, Spec: prepared.Spec, Servers: prepared.MCP},
+		Previous:     RouteBundle{Language: language, Spec: previous.Spec, Servers: previous.MCP},
 		CanRestore:   rollbackAvailable,
-		Language:     func() lang.Tag { return language },
 		Sandbox:      live.Guest,
 		SwitchTool:   ops.SwitchTool,
 		Ready:        ops.Ready,
@@ -241,7 +240,7 @@ func (r ResidentRoutes) routeHandoff(ops RouteRuntime, row *sandboxrecord.Reside
 		DetachClient: live.Detach,
 		SaveRoute: func() error {
 			sb := live.Guest()
-			return r.Routes.saveRoute(id, row.ThreadID, modelFingerprint, sb.Host, sb.Port)
+			return r.Routes.saveRoute(id, row.ThreadID, modelFingerprint, sb.Host, sb.Port, string(language))
 		},
 		Install:       func(acp *sandbox.ACPClient) { live.Install(acp, prepared, &agent, modelFingerprint) },
 		RestoreClient: live.Restore,

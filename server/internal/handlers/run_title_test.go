@@ -52,10 +52,7 @@ func TestStartRunPersistsFirstMessage(t *testing.T) {
 	h := newHarness(t)
 	if err := h.h.WorkflowEdit.Save((*workflowapi.Definition)(&workflowtest.Definition{
 		ID: "wf-first", Name: "WF First",
-		Graph: models.Graph{
-			Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
-			Edges: []models.Edge{{ID: "e1", Source: "in", Target: "out"}},
-		},
+		Graph: dialogueGraph(),
 	})); err != nil {
 		t.Fatalf("save workflow: %v", err)
 	}

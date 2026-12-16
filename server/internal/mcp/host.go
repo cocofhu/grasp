@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -278,6 +279,31 @@ func (h *Host) recordMcpCall(runID, nodeID string, call models.McpCall) {
 		h.calls[runID] = map[string][]models.McpCall{}
 	}
 	h.calls[runID][nodeID] = append(h.calls[runID][nodeID], call)
+}
+
+// SnapshotMcpCalls returns a stable prefix for a visit and an acknowledgement
+// to run only after its database transaction commits. Later calls stay buffered.
+func (h *Host) SnapshotMcpCalls(runID, nodeID string) ([]models.McpCall, func()) {
+	if h == nil {
+		return nil, nil
+	}
+	calls := h.PeekMcpCalls(runID, nodeID)
+	if len(calls) == 0 {
+		return nil, nil
+	}
+	return calls, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		current := h.calls[runID][nodeID]
+		if len(current) < len(calls) || !slices.Equal(current[:len(calls)], calls) {
+			return
+		}
+		if len(current) == len(calls) {
+			delete(h.calls[runID], nodeID)
+		} else {
+			h.calls[runID][nodeID] = slices.Clone(current[len(calls):])
+		}
+	}
 }
 
 // TakeMcpCalls returns and clears the buffered tool-call trace for
@@ -660,6 +686,11 @@ func (h *Host) PlanIncomplete(runID, token string) ([]string, error) {
 	if !ok {
 		return nil, errors.New("mcp: no plan")
 	}
+	return IncompletePlanItems(content)
+}
+
+// IncompletePlanItems lists unfinished leaf goals in a stored plan.
+func IncompletePlanItems(content string) ([]string, error) {
 	var doc planDoc
 	if err := json.Unmarshal([]byte(content), &doc); err != nil {
 		return nil, err

@@ -79,8 +79,11 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
       req<SoloQueueSteered>(`${path(id)}/queue/${enc(turnId)}/steer`, { method: 'POST' }),
     reorderSoloQueue: (id: string, ids: string[]) =>
       req<SoloQueueAcknowledged>(`${path(id)}/queue`, { method: 'PUT', body: JSON.stringify({ ids } satisfies SoloQueueOrder) }),
-    soloChatWsUrl: (id: string, afterSeq?: number) =>
-      wsUrl(`${path(id)}/chat${afterSeq != null && afterSeq >= 0 ? `?after=${afterSeq}` : ''}`),
+    soloChatWsUrl: (id: string, afterSeq?: number, streamId?: string) => {
+      const url = `${path(id)}/chat`
+      if (afterSeq == null || afterSeq < 0) return wsUrl(url)
+      return wsUrl(`${url}?after=${afterSeq}${streamId ? `&streamId=${enc(streamId)}` : ''}`)
+    },
   }
 }
 

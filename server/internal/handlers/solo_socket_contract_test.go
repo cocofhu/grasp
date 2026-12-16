@@ -86,7 +86,7 @@ func TestM4SoloSocketContract(t *testing.T) {
 	}
 	first := connect(plain, browserURI+"/chat", browserHeaders, "")
 	initial := readM4SoloSocketFrame(t, first)
-	if !initial.EchoesClientMessageID {
+	if initial.StreamID == "" || !initial.EchoesClientMessageID {
 		t.Fatal("missing Solo message ID capability on subscribe")
 	}
 	if initial.Event != "queue_state" || initial.Busy || initial.Status != "running" || initial.SandboxID != sandbox.ID {
@@ -107,7 +107,8 @@ func TestM4SoloSocketContract(t *testing.T) {
 	}
 	_ = first.Close()
 	active.chunk("later")
-	reconnected := connect(plain, fmt.Sprintf("%s/chat?after=%d", browserURI, seen.Seq), browserHeaders, "")
+	assertStaleSoloCursor(t, connect(plain, fmt.Sprintf("%s/chat?after=%d&streamId=previous", browserURI, seen.Seq), browserHeaders, ""), initial.StreamID)
+	reconnected := connect(plain, fmt.Sprintf("%s/chat?after=%d&streamId=%s", browserURI, seen.Seq, initial.StreamID), browserHeaders, "")
 	current := readM4SoloSocketFrame(t, reconnected)
 	if !current.EchoesClientMessageID || current.ActiveItem.ClientMessageID != clientMessageID || current.UserMsgID != userMsgID {
 		t.Fatalf("wrong reconnect correlation: %+v", current)
@@ -132,6 +133,17 @@ func TestM4SoloSocketContract(t *testing.T) {
 	assertM4SoloCancelRetry(t, reconnected, userMsgID, func() *websocket.Conn {
 		return connect(plain, browserURI+"/chat", browserHeaders, "")
 	})
+}
+
+func assertStaleSoloCursor(t *testing.T, stale *websocket.Conn, streamID string) {
+	t.Helper()
+	if head := readM4SoloSocketFrame(t, stale); head.StreamID != streamID {
+		t.Fatal("reconnect changed the active stream ID")
+	}
+	if replay := readM4SoloSocketACP(t, stale); replay.Data.Data.Update.Content.Text != "earlier later" {
+		t.Fatalf("old cursor truncated new stream: %+v", replay)
+	}
+	_ = stale.Close()
 }
 
 func installM4SoloStopFailure(t *testing.T, hn *harness) *atomic.Bool {
@@ -306,6 +318,7 @@ type m4SoloSocketItem struct{ ID, ClientMessageID string }
 
 type m4SoloSocketFrame struct {
 	EchoesClientMessageID bool
+	StreamID              string
 	Items                 []m4SoloSocketItem
 	Item                  m4SoloSocketItem
 	ActiveItem            m4SoloSocketItem

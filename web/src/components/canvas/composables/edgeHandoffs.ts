@@ -15,7 +15,8 @@ function handoffOf(execs: NodeRun[] | undefined, iteration: number): EdgeHandoff
     if (byIndex && (byIndex.iteration == null || byIndex.iteration === iteration)) row = byIndex
   }
   if (!row) return undefined
-  const text = typeof row.outputs?.handoff === 'string' ? row.outputs.handoff.trim() : ''
+  const raw = row.outputs?.handoff || row.outputs?.outcome_handoff
+  const text = typeof raw === 'string' ? raw.trim() : ''
   if (!text) return undefined
   return { text, source: row.outputs?.handoff_source === 'platform' ? 'platform' : 'agent' }
 }

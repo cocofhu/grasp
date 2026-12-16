@@ -351,6 +351,8 @@ export interface operations {
             query?: {
                 /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
                 after?: components["parameters"]["SoloChatAfter"];
+                /** @description Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn. */
+                streamId?: components["parameters"]["SoloChatStreamID"];
             };
             header: {
                 /** @description The current Grasp origin. */
@@ -775,6 +777,8 @@ export interface operations {
             query?: {
                 /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
                 after?: components["parameters"]["SoloChatAfter"];
+                /** @description Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn. */
+                streamId?: components["parameters"]["SoloChatStreamID"];
             };
             header?: never;
             path: {

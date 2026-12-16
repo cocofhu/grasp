@@ -127,6 +127,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   let latestPageRequest: { promise: Promise<boolean>; controller: AbortController } | undefined
   // A readable first page can still be missing a reply saved before subscribe.
   const historySyncFailures = ref(0)
+  let initialRead: AbortController | undefined
   let subscriptionCheck: AbortController | undefined
   const loadError = ref('')
   const actionError = ref('')
@@ -157,6 +158,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   let lastSeq = -1
   let ackedSeq = -1
   let streamGeneration: number | undefined
+  let streamId: string | undefined
   let resyncs = 0
   let sessionGeneration = 0
   let settingsEpoch = 0
@@ -882,17 +884,18 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (subscriptionSnapshot) {
       echoesClientMessageId = frame.echoesClientMessageId === true
       sessionStateCursor.reset()
-      if (Number.isSafeInteger(frame.sessionGeneration) && frame.sessionGeneration >= 0) {
-        if (streamGeneration !== undefined && streamGeneration !== frame.sessionGeneration) {
-          // A recreated server stream starts its sequence at zero. Same-stream
-          // reconnects retain their deduplication and replay acknowledgements.
-          lastSeq = -1
-          ackedSeq = -1
-          seenSeq.clear()
-          resyncs = 0
-        }
-        streamGeneration = frame.sessionGeneration
+      const nextStream = typeof frame.streamId === 'string' ? frame.streamId : undefined
+      const generation = Number.isSafeInteger(frame.sessionGeneration) && frame.sessionGeneration >= 0 ? frame.sessionGeneration : undefined
+      if ((streamId && nextStream && nextStream !== streamId) ||
+          (generation !== undefined && streamGeneration !== undefined && generation !== streamGeneration)) {
+        // A recreated stream can reuse both sequence numbers and generation.
+        lastSeq = -1
+        ackedSeq = -1
+        seenSeq.clear()
+        resyncs = 0
       }
+      streamId = nextStream
+      streamGeneration = generation ?? streamGeneration
     }
     const seqState = noteSeq(frame, subscriptionSnapshot)
     if (seqState === 'dup') return
@@ -1021,7 +1024,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (!id || disposed) return
     const initial = link.value === 'idle'
     link.value = initial ? 'connecting' : 'reconnecting'
-    const sock = new WebSocket(transport.soloChatWsUrl(id, ackedSeq >= 0 ? ackedSeq : undefined), transport.soloChatProtocols)
+    const sock = new WebSocket(transport.soloChatWsUrl(id, ackedSeq >= 0 ? ackedSeq : undefined, streamId), transport.soloChatProtocols)
     ws = sock
     held = []
     // Paint saved messages independently of the first socket handshake.
@@ -1041,7 +1044,6 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     // its seq. They apply in batches until the first frame past the replay, so
     // a long reply neither re-renders per frame nor types itself out again.
     // A quiet pause shows what has arrived; later replay frames still batch.
-    const after = ackedSeq
     let replayThrough = -1
     let replay: any[] | null = null
     let quietTimer: ReturnType<typeof setTimeout> | undefined
@@ -1059,7 +1061,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       const seq = typeof frame?.seq === 'number' ? frame.seq : undefined
       if (firstFrame) {
         receive(frame)
-        if (frame?.type === 'session' && frame.event === 'queue_state' && frame.busy && seq !== undefined && seq > after) {
+        if (frame?.type === 'session' && frame.event === 'queue_state' && frame.busy && seq !== undefined && seq > ackedSeq) {
           replayThrough = seq
           replay = []
         }
@@ -1153,6 +1155,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   async function load() {
+    initialRead?.abort()
     executions.clear()
     if (pollTimer) clearTimeout(pollTimer)
     pollTimer = undefined
@@ -1196,6 +1199,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     lastSeq = -1
     ackedSeq = -1
     streamGeneration = undefined
+    streamId = undefined
     resyncs = 0
     seenSeq.clear()
     link.value = 'idle'
@@ -1204,15 +1208,20 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     session.value = null
     loading.value = !!id
     if (!id) return
+    const controller = new AbortController()
+    initialRead = controller
     try {
-      const v = await transport.getSoloSession(id)
+      const v = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
       if (id !== sessionId.value || generation !== sessionGeneration || disposed) return
       setSession(v)
       if (v.modelNotice) showModelNotice(v.modelNotice)
       openWs()
     } catch (e: any) {
-      if (id === sessionId.value && generation === sessionGeneration) loadError.value = String(e?.message || e)
+      if (!disposed && id === sessionId.value && generation === sessionGeneration) {
+        loadError.value = controller.signal.aborted ? t('common.loading.timeout') : String(e?.message || e)
+      }
     } finally {
+      if (initialRead === controller) initialRead = undefined
       if (id === sessionId.value && generation === sessionGeneration) loading.value = false
     }
   }
@@ -1581,6 +1590,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   onBeforeUnmount(() => {
     disposed = true
+    initialRead?.abort()
     resetSendRecovery()
     latestPageRequest?.controller.abort()
     if (pollTimer) clearTimeout(pollTimer)

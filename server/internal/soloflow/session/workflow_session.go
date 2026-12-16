@@ -210,12 +210,12 @@ func (s *SoloService) WorkflowTurnStatuses(ctx context.Context, id, runID string
 }
 
 type workflowAgentSwitcher interface {
-	UseSoloAgent(context.Context, uint, string) (bool, error)
+	UseSoloAgent(context.Context, uint, string, lang.Tag) (bool, error)
 }
 
 // UseWorkflowAgent exchanges the Agent only after every accepted delivery
 // belonging to the previous visit has settled.
-func (s *SoloService) UseWorkflowAgent(ctx context.Context, id, agent string) error {
+func (s *SoloService) UseWorkflowAgent(ctx context.Context, id, agent string, language lang.Tag) error {
 	row, err := s.RequireWorkflowSession(id)
 	if err != nil {
 		return err
@@ -250,7 +250,7 @@ func (s *SoloService) UseWorkflowAgent(ctx context.Context, id, agent string) er
 	if err := s.sbx.WaitReady(ctx, row.SandboxID, nil); err != nil {
 		return err
 	}
-	_, err = switcher.UseSoloAgent(ctx, row.SandboxID, agent)
+	_, err = switcher.UseSoloAgent(ctx, row.SandboxID, agent, language)
 	return err
 }
 

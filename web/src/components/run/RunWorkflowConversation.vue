@@ -18,11 +18,11 @@ const props = defineProps<{ run: Run }>()
 const { t } = useI18n()
 const session = computed(() => props.run.workflowSession)
 const readOnly = computed(() => session.value?.canWrite === false)
-const outcome = computed(() => {
+const outcomeKey = computed(() => {
   switch (props.run.status) {
-    case 'cancelled': return t('pages.clarify.followEndedCancelled')
-    case 'failed': return t('pages.clarify.followEndedFailed')
-    case 'completed': return t('pages.clarify.followEnded')
+    case 'cancelled': return 'pages.clarify.followEndedCancelled'
+    case 'failed': return 'pages.clarify.followEndedFailed'
+    case 'completed': return 'pages.clarify.followEnded'
     default: return ''
   }
 })
@@ -42,7 +42,7 @@ const expanded = reactive(new Map<string, boolean>())
 watch(() => props.run.id, () => expanded.clear())
 const presentation = computed<TurnPresentation>(() => ({
   agentLabel: activeNodeLabel(props.run),
-  revision: session.value?.transcript?.agentReady && session.value.transcript.visitId > 0
+  revision: !outcomeKey.value && session.value?.transcript?.agentReady && session.value.transcript.visitId > 0
     ? String(session.value.transcript.visitId) : undefined,
   groups: turns => workflowGroups(props.run, turns, expanded, t),
   expand: id => expanded.set(id, true),
@@ -109,8 +109,8 @@ const viewer = {
         </button>
       </template>
     </SoloSessionPane>
-    <p v-else-if="outcome" role="status" class="m-auto px-6 py-8 text-center text-sm text-txt2">
-      {{ outcome }}
+    <p v-else-if="outcomeKey" role="status" class="m-auto px-6 py-8 text-center text-sm text-txt2">
+      {{ t(outcomeKey) }}
     </p>
     <ArtifactLoadingPane v-else message-key="pages.runLive.loading" />
   </section>

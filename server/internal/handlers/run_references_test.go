@@ -208,10 +208,7 @@ func TestWorkflowReferenceSearchAndLaunch(t *testing.T) {
 	if err := projecttest.Create(hn.db, &projecttest.Row{ID: "p-web", Name: "web", RepoURL: "https://github.com/acme/web.git"}); err != nil {
 		t.Fatal(err)
 	}
-	hn.db.Create(&workflowtest.Definition{ID: "wf-ref", Name: "ref", Version: 1, PublishedVersion: 1, Defaults: &models.WorkflowDefaults{Repos: []models.RepoChoice{{ProjectID: "p-web"}}}, Graph: models.Graph{
-		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
-		Edges: []models.Edge{{ID: "e1", Source: "in", Target: "out"}},
-	}})
+	hn.db.Create(&workflowtest.Definition{ID: "wf-ref", Name: "ref", Version: 1, PublishedVersion: 1, Defaults: &models.WorkflowDefaults{Repos: []models.RepoChoice{{ProjectID: "p-web"}}}, Graph: dialogueGraph()})
 	hn.db.Create(&workflowtest.Definition{ID: "wf-bare", Name: "bare", Version: 1, PublishedVersion: 1})
 
 	res := hn.do(http.MethodGet, "/api/workflows/wf-ref/references/search?lane=solo", nil)

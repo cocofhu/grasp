@@ -33,7 +33,7 @@ In the default workflow, a failed test or review triggers rollback even when ano
 
 ## Variables and environment {#variables}
 
-Supply variables marked for prompting at launch. The opening message travels with the launch request. Each run has one conversation and reuses its sandbox across nodes. Progress lives in the database so the conversation can resume after an idle pause or sandbox reclamation.
+Supply variables marked for prompting at launch. The first dialogue on the success path receives the opening message. If that path has no dialogue, leave the message blank and use variables to pass requirements. Each run has one conversation and reuses its sandbox across nodes. Progress lives in the database so the conversation can resume after an idle pause or sandbox reclamation.
 
 ## Start a run {#run}
 

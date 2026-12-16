@@ -655,7 +655,7 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 	if v, err := strconv.Atoi(c.Query("after")); err == nil {
 		after = v
 	}
-	ch, unsub, err := h.Solo.Subscribe(id, user, after)
+	ch, unsub, err := h.Solo.Subscribe(id, user, after, c.Query("streamId"))
 	if err != nil {
 		writeError(c, err)
 		return

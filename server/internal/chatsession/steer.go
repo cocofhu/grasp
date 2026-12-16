@@ -148,6 +148,7 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 
 	s.mu.Lock()
 	s.steerStop = nil
+	s.steerClaimID = ""
 	if claimErr != nil {
 		s.mu.Unlock()
 		return SteerOutcomeUnset, nil, claimErr
@@ -199,7 +200,7 @@ func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *
 
 // claimSteer replaces the waiter with an immutable delivery intent. Concurrent
 // queue edits now carry this intent in every snapshot until the Agent replies.
-// The transition gate keeps the active turn fixed but Remove can still win.
+// Remove can win until the claim commits under the same mutex.
 func (s *Session[T]) claimSteer(id string, marked T) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -207,17 +208,16 @@ func (s *Session[T]) claimSteer(id string, marked T) error {
 	if idx < 0 || s.cfg.View(marked).ID != id {
 		return ErrNotFound
 	}
-	if s.cfg.Persist == nil {
-		return nil
+	if s.cfg.Persist != nil {
+		next := slices.Clone(s.queue)
+		next[idx] = marked
+		if err := s.replacePendingLocked(next); err != nil {
+			return err
+		}
+		// Reserve the saved revision without publishing the private marker.
+		s.revision++
 	}
-	next := slices.Clone(s.queue)
-	next[idx] = marked
-	if err := s.replacePendingLocked(next); err != nil {
-		return err
-	}
-	// Reserve the saved revision. The marker is private to recovery and
-	// does not need a new client frame.
-	s.revision++
+	s.steerClaimID = id
 	return nil
 }
 

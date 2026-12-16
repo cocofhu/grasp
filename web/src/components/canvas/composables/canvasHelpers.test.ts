@@ -541,6 +541,12 @@ describe('edge handoffs by visit', () => {
     { at: '7', nodeId: 'implement', event: 'enter', iteration: 2 },
   ]
 
+  it('reads the interim outcome key on earlier workflow visits', () => {
+    const saved = { ...visit('implement', 1, ''), outputs: { outcome_handoff: 'check first build' } }
+    const lists = collectEdgeHandoffs(edges, trace, { implement: [saved] })
+    expect(lists.i2t).toEqual([{ text: 'check first build', source: 'agent' }])
+  })
+
   it('keeps the previous success handoff while the source runs again, and leaves the untaken outlet empty', () => {
     const executions: Record<string, NodeRun[]> = {
       clarify: [visit('clarify', 1, '需求已对齐')],

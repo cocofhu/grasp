@@ -20,6 +20,7 @@ type partialReviewCase struct {
 	failed            bool
 	noCompletion      bool
 	supplementOnly    bool
+	notDispatched     bool
 	nudges, rollbacks int
 }
 
@@ -32,9 +33,19 @@ func TestSessionPartialReviewVerdict(t *testing.T) {
 		{name: "passing test without completion", noCompletion: true, nudges: 2},
 		{name: "supplement vetoes an absent primary", supplementOnly: true, failed: true, nudges: 2, rollbacks: 1},
 		{name: "a passing supplement cannot supply the primary", supplementOnly: true, nudges: 2},
+		{name: "failed supplement vetoes dispatch retry", supplementOnly: true, notDispatched: true, failed: true, rollbacks: 1},
+		{name: "passing supplement allows dispatch retry", supplementOnly: true, notDispatched: true},
 	} {
 		t.Run(tc.name, tc.run)
 	}
+}
+
+func (tc partialReviewCase) admitSupplement(e *Engine, in api.Turn, out *api.TurnResult) error {
+	// A supplement can be admitted before primary preparation fails.
+	if tc.notDispatched {
+		out.Status, out.Completion, out.NotDispatched = string(models.WorkflowTurnFailed), nil, true
+	}
+	return e.ReplyToVisit(in.StateRunID, in.RunID, in.NodeID, "extra", "test again", nil, nil, nil, false, false)
 }
 
 func (tc partialReviewCase) run(t *testing.T) {
@@ -42,6 +53,9 @@ func (tc partialReviewCase) run(t *testing.T) {
 	review := graph.FindNode("test_review")
 	review.Config["nudgeRetries"] = tc.nudges
 	e, db := setupEngineGraph(t, graph)
+	if tc.notDispatched {
+		e.SetAutoRetryMax(1)
+	}
 	s := newSessionExecutionFixture()
 	e.Sessions = s
 	e.SessionRecords = runmodule.NewSessionExecution(db)
@@ -53,8 +67,7 @@ func (tc partialReviewCase) run(t *testing.T) {
 			return write(in, out)
 		}
 		if tc.supplementOnly && in.AllowCompletion && len(reviews) == 0 {
-			// The primary declares success without writing a product.
-			return e.ReplyToVisit(in.StateRunID, in.RunID, in.NodeID, "extra", "test again", nil, nil, nil, false, false)
+			return tc.admitSupplement(e, in, out)
 		}
 		reviews = append(reviews, in.StateRunID)
 		name := mcp.TestResultArtifactName

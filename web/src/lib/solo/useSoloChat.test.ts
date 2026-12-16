@@ -3,6 +3,7 @@ import { createApp, defineComponent, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import common from '@/locales/zh-CN/common.json'
 import errors from '@/locales/zh-CN/errors.json'
 import pages from '@/locales/zh-CN/pages.json'
 
@@ -88,7 +89,7 @@ function mountChat(workflowVisit?: () => string | undefined) {
       },
     }),
   )
-  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...pages, ...errors } } }))
+  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages, ...errors } } }))
   app.mount(document.createElement('div'))
   return { chat, app, id }
 }
@@ -109,6 +110,72 @@ describe('useSoloChat', () => {
     mocks.listSoloMessagePage.mockImplementation(async (id: string) => ({ messages: await mocks.listSoloMessages(id), hasMore: false }))
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('recovers a missing prefix from the same finalized turn on a legacy socket', async () => {
+    vi.useFakeTimers()
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const ws = FakeSocket.all[0]!
+      ws.open()
+      await flushPromises()
+      const a = { id: 'A', text: 'task A', images: [] }
+      const snapshot = { type: 'session', event: 'queue_state', busy: true, items: [], echoesClientMessageId: true }
+      ws.emit({ ...snapshot, seq: 3, sessionGeneration: 9, revision: 8, activeItem: a })
+      ws.emit({ ...acp('reply A'), seq: 4 })
+      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B', admission: 'queue' })
+      await chat.send('task B')
+      const b = { id: 'B', text: 'task B', images: [], clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId }
+      ws.emit({ ...snapshot, seq: 5, sessionGeneration: 9, revision: 9, items: [b], activeItem: a })
+      const prior = [
+        { id: 'A', role: 'user', content: a.text },
+        { id: 'reply:A', turnId: 'A', role: 'assistant', status: 'stopped', content: 'reply A' },
+      ]
+      mocks.listSoloMessages.mockResolvedValue(prior)
+      mocks.getSoloSession.mockResolvedValue(session({ busy: true, turnStates: { B: 'active' } }))
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(1500)
+      const next = FakeSocket.all.at(-1)!
+      expect(next).not.toBe(ws)
+      const partial = [...prior, { id: 'B', role: 'user', content: b.text }]
+      mocks.listSoloMessages.mockResolvedValue(partial)
+      next.open()
+      await flushPromises()
+      // Mirror Stream.Subscribe. Only buffered events past after are replayed.
+      // Every subsequent live frame is sent, regardless of the old cursor.
+      const after = Number(new URL(next.url).searchParams.get('after') ?? -1)
+      next.emit({ ...snapshot, seq: 4, sessionGeneration: 1, revision: 3, activeItem: b })
+      if (after < 4) next.emit({ ...acp('first part '), seq: 4 })
+      next.emit({ ...acp('last part'), seq: 5 })
+      const final = [...partial, { id: 'reply:B', role: 'assistant', turnId: 'B', content: 'first part last part', status: 'ok' }]
+      mocks.listSoloMessages.mockResolvedValue(final)
+      next.emit({ type: 'session', event: 'turn_done', sessionGeneration: 1, revision: 4, seq: 6, busy: false, items: [], userMsgId: 'B' })
+      await flushPromises()
+      await chat.retryHistory()
+      expect(chat.turns.value.at(-1)?.text, next.url).toBe('first part last part')
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it('allows retry when the first metadata read ignores cancellation', async () => {
+    vi.useFakeTimers()
+    mocks.getSoloSession.mockReturnValueOnce(new Promise(() => {}))
+    const { chat, app } = mountChat()
+    try {
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(chat.loading.value).toBe(false)
+      expect(chat.loadError.value).toBe('请求超时')
+      expect(FakeSocket.all).toHaveLength(0)
+      await chat.load()
+      expect(chat.loadError.value).toBe('')
+      expect(FakeSocket.all).toHaveLength(1)
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
 
   it('targets the current workflow turn and waits for queue state before clearing busy', async () => {
     let visit = '1'
@@ -412,7 +479,10 @@ describe('useSoloChat', () => {
     }
   })
 
-  it('rebases state and replay sequence on a new subscription to a recreated server stream', async () => {
+  it.each([
+    { streamId: undefined, generation: 1 },
+    { streamId: 'new-stream', generation: 9 },
+  ])('resets replay when the server recreates the stream ($streamId, $generation)', async ({ streamId, generation }) => {
     vi.useFakeTimers()
     const { chat, app } = mountChat()
     try {
@@ -420,7 +490,7 @@ describe('useSoloChat', () => {
       const first = FakeSocket.all[0]!
       first.open()
       await flushPromises()
-      first.emit({ type: 'session', event: 'queue_state', seq: 0, sessionGeneration: 9, revision: 20, busy: false, items: [] })
+      first.emit({ type: 'session', event: 'queue_state', seq: 0, streamId: streamId && 'old-stream', sessionGeneration: 9, revision: 20, busy: false, items: [] })
       first.emit({ type: 'session', event: 'turn_begin', seq: 1, sessionGeneration: 9, revision: 21, item: { id: 'old', text: 'old', images: [] } })
       first.emit({ ...acp('old output'), seq: 2 })
       first.emit({ type: 'session', event: 'turn_done', seq: 3, sessionGeneration: 9, revision: 22 })
@@ -430,9 +500,10 @@ describe('useSoloChat', () => {
       expect(next).not.toBe(first)
       next.open()
       await flushPromises()
+      if (streamId) expect(mocks.soloChatWsUrl).toHaveBeenLastCalledWith('s1', 3, 'old-stream')
       const item = { id: 'new', text: 'new', images: [] }
-      next.emit({ type: 'session', event: 'queue_state', seq: 0, sessionGeneration: 1, revision: 1, busy: true, activeItem: item, items: [] })
-      next.emit({ type: 'session', event: 'turn_begin', seq: 1, sessionGeneration: 1, revision: 2, item })
+      next.emit({ type: 'session', event: 'queue_state', seq: 0, streamId, sessionGeneration: generation, revision: 1, busy: true, activeItem: item, items: [] })
+      next.emit({ type: 'session', event: 'turn_begin', seq: 1, sessionGeneration: generation, revision: 2, item })
       // This collides with the prior stream's ACP sequence number.
       next.emit({ ...acp('new output'), seq: 2 })
       expect(chat.busy.value).toBe(true)

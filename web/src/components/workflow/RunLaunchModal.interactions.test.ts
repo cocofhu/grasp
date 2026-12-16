@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 
-const mocks = vi.hoisted(() => ({ startRun: vi.fn(), listRunTags: vi.fn(), getWorkflow: vi.fn(), listProjects: vi.fn() }))
+const mocks = vi.hoisted(() => ({ startRun: vi.fn(), listRunTags: vi.fn(), getWorkflow: vi.fn(), listAgents: vi.fn(), listProjects: vi.fn() }))
 vi.mock('@/lib/api/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api/api')>('@/lib/api/api')
-  return { ...actual, api: { ...actual.api, startRun: mocks.startRun, listRunTags: mocks.listRunTags, getWorkflow: mocks.getWorkflow, listProjects: mocks.listProjects } }
+  return { ...actual, api: { ...actual.api, startRun: mocks.startRun, listRunTags: mocks.listRunTags, getWorkflow: mocks.getWorkflow, listAgents: mocks.listAgents, listProjects: mocks.listProjects } }
 })
 import RunLaunchModal from './RunLaunchModal.vue'
 
@@ -48,6 +48,24 @@ describe('RunLaunchModal interactions', () => {
     mocks.startRun.mockResolvedValue({ id: 'run-1' })
     mocks.getWorkflow.mockResolvedValue({ id: 'wf', name: 'Flow', nodes: [], edges: [] })
     mocks.listProjects.mockResolvedValue([])
+  })
+
+  it.each(['auto', 'clarify'])('checks the reachable %s Agent before offering a message', async (interaction) => {
+    mocks.listAgents.mockResolvedValue([{ name: 'worker', capabilities: { interaction } }])
+    mocks.getWorkflow.mockResolvedValue({
+      nodes: [
+        { id: 'in', type: 'input' },
+        { id: 'auto', type: 'agent', caps: { interaction: 'auto' } },
+        { id: 'worker', type: 'agent', config: { agent_profile: 'worker' } },
+        { id: 'detached', type: 'agent', caps: { interaction: 'clarify' } },
+        { id: 'out', type: 'output' },
+      ],
+      edges: [{ source: 'in', target: 'auto' }, { source: 'auto', target: 'worker' }, { source: 'worker', target: 'out' }],
+    })
+    const w = mountModal()
+    await flushPromises()
+    expect(w.find('[data-testid="run-launch-message"]').exists()).toBe(interaction === 'clarify')
+    w.unmount()
   })
 
   it('drives field helpers, booleans, tags and env rows', async () => {

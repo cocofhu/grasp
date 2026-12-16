@@ -23,3 +23,15 @@ var (
 	}
 	testAutoCaps = &models.AgentCapabilities{Interaction: models.InteractionAuto, Reads: []string{"*"}}
 )
+
+// dialogueGraph gives launch requests a reachable recipient for firstMessage.
+func dialogueGraph() models.Graph {
+	return models.Graph{
+		Nodes: []models.Node{
+			{ID: "in", Type: models.NodeTypeInput},
+			{ID: "ask", Type: models.NodeTypeAgent, Config: map[string]any{"agent_profile": "planner"}, Caps: testClarifyCaps.Clone()},
+			{ID: "out", Type: models.NodeTypeOutput},
+		},
+		Edges: []models.Edge{{ID: "e1", Source: "in", Target: "ask"}, {ID: "e2", Source: "ask", Target: "out"}},
+	}
+}

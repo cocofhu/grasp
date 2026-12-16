@@ -92,6 +92,9 @@ func (tc steerRecoveryCase) run(t *testing.T) {
 		t.Fatal("no offer")
 	}
 	assertStoredSteerTarget(t, solo, id, two, before.Active.ID)
+	if err := solo.RemoveQueued(id, "alice", two); err != chatsession.ErrRemoveActive {
+		t.Fatalf("withdrawing a claimed input: %v", err)
+	}
 	if before.Pending[0].SteerTargetID != "" {
 		t.Fatal("steer mutated a previously published snapshot")
 	}

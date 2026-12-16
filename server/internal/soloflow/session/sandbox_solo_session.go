@@ -149,10 +149,11 @@ type SoloService struct {
 }
 
 type soloChat struct {
-	svc    *SoloService
-	id     string
-	sess   *chatsession.Session[*soloTurn]
-	stream *chatsession.Stream
+	svc      *SoloService
+	id       string
+	sess     *chatsession.Session[*soloTurn]
+	stream   *chatsession.Stream
+	streamID string
 	// Serialize reading and publishing saved settings so concurrent viewers
 	// cannot receive an older selection after a newer one.
 	settingsMu sync.Mutex
