@@ -19,6 +19,7 @@ import (
 type Solo interface {
 	SoloSessions
 	SoloResidents
+	SoloIdlePolicy
 	SoloTranscript
 	SoloTurnQueue
 	SoloPreview
@@ -38,14 +39,18 @@ type SoloSessions interface {
 	SessionRecord(id string, user string) (soloapi.SessionRecord, error)
 }
 
+// SoloIdlePolicy reads and updates the idle policy of session sandboxes.
+type SoloIdlePolicy interface {
+	WorkflowKeepAlive(ctx context.Context, sessions map[string]string) (map[string]bool, error)
+	SetKeepAlive(ctx context.Context, id string, user string, on bool) (*session.SoloSessionView, error)
+}
+
 // SoloResidents controls and observes the sandbox used by a session.
 type SoloResidents interface {
-	WorkflowKeepAlive(ctx context.Context, sessions map[string]string) (map[string]bool, error)
 	Close(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Restart(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Resume(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	SandboxResources(id string, user string) (soloapi.SandboxResources, error)
-	SetKeepAlive(ctx context.Context, id string, user string, on bool) (*session.SoloSessionView, error)
 	Stop(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	TaskInfo(ctx context.Context, id string, user string) (reporting.SoloTaskInfo, error)
 	Wake(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
