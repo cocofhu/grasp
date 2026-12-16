@@ -178,6 +178,7 @@ const (
 	KeepAliveRequired              Code = "keep_alive_required"
 	KimiCodeAPIKeyOnly             Code = "kimi_code_api_key_only"
 	LastAdmin                      Code = "last_admin"
+	LaunchMessageNoDialogue        Code = "launch_message_no_dialogue"
 	LaunchModelNotClarify          Code = "launch_model_not_clarify"
 	LaunchModelUnverifiable        Code = "launch_model_unverifiable"
 	LimitInvalid                   Code = "limit_invalid"
@@ -518,6 +519,7 @@ var codes = []Code{
 	KeepAliveRequired,
 	KimiCodeAPIKeyOnly,
 	LastAdmin,
+	LaunchMessageNoDialogue,
 	LaunchModelNotClarify,
 	LaunchModelUnverifiable,
 	LimitInvalid,

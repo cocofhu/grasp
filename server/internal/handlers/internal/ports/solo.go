@@ -40,6 +40,7 @@ type SoloSessions interface {
 
 // SoloResidents controls and observes the sandbox used by a session.
 type SoloResidents interface {
+	WorkflowKeepAlive(ctx context.Context, sessions map[string]string) (map[string]bool, error)
 	Close(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Restart(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Resume(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
@@ -57,7 +58,7 @@ type SoloTranscript interface {
 	MessageHasAttachment(sessionID string, messageID string, ref string) bool
 	MessagePage(id string, user string, before string, limit int) (solo.MessagePage, error)
 	Transcript(id string, user string) ([]soloapi.Message, error)
-	Subscribe(id string, user string, afterSeq int) (<-chan chatsession.Event, func(), error)
+	Subscribe(id string, user string, afterSeq int, streamID ...string) (<-chan chatsession.Event, func(), error)
 }
 
 // SoloTurnQueue submits and controls the owner’s queued turns.

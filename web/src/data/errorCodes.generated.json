@@ -167,6 +167,7 @@
   "keep_alive_required",
   "kimi_code_api_key_only",
   "last_admin",
+  "launch_message_no_dialogue",
   "launch_model_not_clarify",
   "launch_model_unverifiable",
   "limit_invalid",

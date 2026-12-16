@@ -10,6 +10,26 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+// WorkflowKeepAlive reads the current idle policy for a page of bound runs.
+// Check both sides of each binding before returning any session preference.
+func (s *Records) WorkflowKeepAlive(ctx context.Context, sessions map[string]string) (map[string]bool, error) {
+	ids := make([]string, 0, len(sessions))
+	for id := range sessions {
+		ids = append(ids, id)
+	}
+	var rows []models.SoloSession
+	if err := s.db.For(ctx).Select("id", "run_id", "keep_alive").Where("id IN ?", ids).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	result := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		if row.RunID != nil && *row.RunID == sessions[row.ID] {
+			result[*row.RunID] = row.KeepAlive
+		}
+	}
+	return result, nil
+}
+
 // WorkflowSession looks up the unique session for a run.
 func (s *Records) WorkflowSession(ctx context.Context, runID string) (*models.SoloSession, error) {
 	var row models.SoloSession

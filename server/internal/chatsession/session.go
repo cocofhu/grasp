@@ -158,6 +158,8 @@ type Session[T any] struct {
 	// steerStop ends the steer delivery into the active turn, so a cancel
 	// need not wait it out at the transition gate.
 	steerStop context.CancelFunc
+	// A claimed input may already have reached the active Agent.
+	steerClaimID string
 	// steerMarks holds the SteerMark* of pending items, by item id.
 	steerMarks map[string]SteerMark
 	// liveEvents is the in-flight stream kept for reconnect seeding by
@@ -313,7 +315,7 @@ func (s *Session[T]) Remove(id string) error {
 		defer s.transitionMu.Unlock()
 	}
 	s.mu.Lock()
-	if s.hasActive && s.cfg.View(s.active).ID == id {
+	if s.steerClaimID == id || (s.hasActive && s.cfg.View(s.active).ID == id) {
 		s.mu.Unlock()
 		return ErrRemoveActive
 	}

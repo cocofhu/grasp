@@ -144,6 +144,13 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 	if err := e.snapshotCaps(&graph); err != nil {
 		return nil, err
 	}
+	var recipient *models.Node
+	if !firstMessageBlank(firstMessage) {
+		recipient = openingRecipient(graph)
+		if recipient == nil {
+			return nil, apperr.New(http.StatusBadRequest, apperr.LaunchMessageNoDialogue, "this workflow has no dialogue on its success path to receive the opening message", nil)
+		}
+	}
 	storedLaunch, err := e.normalizeLaunchModel(&graph, launch)
 	if err != nil {
 		return nil, err
@@ -195,11 +202,9 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 	if err != nil {
 		return nil, fmt.Errorf("ingest first message attachments: %w", err)
 	}
-	if firstMessage != nil && e.Sessions != nil {
-		if node := firstClarifySuccessNode(&graph); node != nil {
-			if err := e.Sessions.ValidateInput(models.AgentProfile(node.Config), engineapi.Turn{Message: *firstMessage}); err != nil {
-				return nil, err
-			}
+	if recipient != nil && e.Sessions != nil {
+		if err := e.Sessions.ValidateInput(models.AgentProfile(recipient.Config), engineapi.Turn{Message: *firstMessage}); err != nil {
+			return nil, err
 		}
 	}
 	if strings.TrimSpace(titleOverride) == "" && firstMessage != nil && firstMessage.Text == "" && len(firstMessage.References) > 0 {

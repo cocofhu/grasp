@@ -23,6 +23,32 @@ func requireStep(t *testing.T, err error) {
 	}
 }
 
+func TestOpeningMessageRequiresReachableDialogue(t *testing.T) {
+	graph := launchModelGraph()
+	graph.FindNode("predev").Caps = &models.AgentCapabilities{Interaction: models.InteractionAuto}
+	if got := openingRecipient(graph); got == nil || got.ID != "next" {
+		t.Fatalf("expected the later dialogue, got %+v", got)
+	}
+	// A detached dialogue cannot receive the opening message.
+	graph.Edges[1].Target = "output"
+	e, db := setupEngineGraph(t, graph)
+	for _, start := range []func() error{
+		func() error {
+			_, err := e.StartRunWithFirstMessage("wf", nil, "manual", "", nil, nil, "", &models.CompositeText{Text: "build this"}, LaunchChoice{Owner: "alice"})
+			return err
+		},
+		func() error {
+			_, err := e.StartRunFromPublishedWithFirstMessage("wf", nil, "manual", "", nil, nil, "", &models.CompositeText{Images: []models.PromptImage{{Ref: "blob:input"}}}, LaunchChoice{Owner: "alice"})
+			return err
+		},
+	} {
+		var issue *apperr.Error
+		if err := start(); !errors.As(err, &issue) || issue.Code != apperr.LaunchMessageNoDialogue || countRuns(t, db) != 0 {
+			t.Fatalf("invalid opening created a run or returned the wrong error: %v", err)
+		}
+	}
+}
+
 func TestSessionAutomaticInputIsPrivate(t *testing.T) {
 	db, r, s := sessionRecoveryFixture(t, models.InteractionAuto)
 	const mark = "synthetic private value"

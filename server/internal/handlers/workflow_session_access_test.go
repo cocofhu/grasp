@@ -110,9 +110,28 @@ func TestWorkflowRunSessionReaderAndAdministrator(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"keepAlive":true`) {
 		t.Fatalf("admin session controls: %d %s", w.Code, w.Body.String())
 	}
+	assertRunListKeepAlive(t, hn, runPath, workflowID)
 	var event models.AuditEvent
 	if err := hn.db.Take(&event, "run_id = ? AND action = ?", runID, models.AuditActionRunSession).Error; err != nil || event.Actor != "operator" {
 		t.Fatalf("admin edit audit: %+v (%v)", event, err)
+	}
+}
+
+func assertRunListKeepAlive(t *testing.T, hn *harness, runPath, workflowID string) {
+	t.Helper()
+	for _, on := range []bool{true, false} {
+		if w := hn.do(http.MethodPut, runPath+"/keep-alive", map[string]bool{"keepAlive": on}); w.Code != http.StatusOK {
+			t.Fatal(w.Body.String())
+		}
+		list := hn.do(http.MethodGet, "/api/runs?wf="+workflowID, nil)
+		var page struct {
+			Items []struct {
+				KeepAlive *bool `json:"keepAlive"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(list.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.Items[0].KeepAlive == nil || *page.Items[0].KeepAlive != on {
+			t.Fatalf("expected keepAlive=%t in run list: %s", on, list.Body.String())
+		}
 	}
 }
 

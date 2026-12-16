@@ -4,6 +4,13 @@ import { createSoloChatClient } from './soloClient'
 describe('createSoloChatClient.listSoloMessagePage', () => {
   const row = { id: 'm1', sessionId: 's/1', role: 'user', content: 'hi', createdAt: '' }
 
+  it('binds a replay cursor to its stream and supports legacy connections', () => {
+    const client = createSoloChatClient(vi.fn(), p => p, id => `/solo/sessions/${id}`)
+    expect(client.soloChatWsUrl('s', 0, 'a&b')).toBe('/solo/sessions/s/chat?after=0&streamId=a%26b')
+    expect(client.soloChatWsUrl('s', 4)).toBe('/solo/sessions/s/chat?after=4')
+    expect(client.soloChatWsUrl('s', -1, 'abc')).toBe('/solo/sessions/s/chat')
+  })
+
   it('reads a page of the latest or older messages', async () => {
     const req = vi.fn().mockResolvedValue({ messages: [row], hasMore: true })
     const client = createSoloChatClient(req as never, (p) => p, (id) => `/solo/sessions/${encodeURIComponent(id)}`)

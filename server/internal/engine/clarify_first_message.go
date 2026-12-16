@@ -8,6 +8,23 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+// openingRecipient follows the validated success path. A rollback-only node
+// may never run, and an automatic step can precede the first dialogue.
+func openingRecipient(graph models.Graph) *models.Node {
+	next := make(map[string]string, len(graph.Edges))
+	for _, edge := range graph.Edges {
+		if edge.KindOrDefault() == models.EdgeSuccess {
+			next[edge.Source] = edge.Target
+		}
+	}
+	for node := graph.StartNode(); node != nil && node.Type != models.NodeTypeOutput; node = graph.FindNode(next[node.ID]) {
+		if node.Type == models.NodeTypeAgent && node.Caps.Clarify() {
+			return node
+		}
+	}
+	return nil
+}
+
 // normalizeFirstMessage trims the opening message and externalizes its inline
 // image data. A blank message (no text, no images, no references) collapses to
 // nil so nothing is persisted or delivered.

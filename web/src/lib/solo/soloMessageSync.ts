@@ -151,7 +151,11 @@ export function receiptResolved(row: SoloSession, key: string, workflow = false)
 function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefined): boolean {
   if (!saved || saved.role !== 'agent') return false
   if (!live) return true
-  if (!saved.text.trim().startsWith(live.text.trim())) return false
+  const text = saved.text.trim()
+  const shown = live.text.trim()
+  // A legacy server can apply an old replay cursor to a new stream. Only
+  // the same turn's finalized reply can fill in that missing prefix.
+  if (!text.startsWith(shown) && !(saved.finalized && live.turnId && saved.turnId === live.turnId && text.endsWith(shown))) return false
   if (live.error && !(saved.error || '').includes(live.error)) return false
   if (live.status && live.status !== saved.status) return false
   const thoughts = (turn: SoloTurn) => turn.steps.flatMap((step) => step.kind === 'thought' ? [step.text] : []).join('')

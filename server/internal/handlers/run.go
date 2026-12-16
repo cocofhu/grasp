@@ -26,9 +26,7 @@ type startRunBody struct {
 	Tags     []string          `json:"tags"`
 	Env      []models.EnvEntry `json:"env"`   // optional run-scoped sandbox env snapshot
 	Title    string            `json:"title"` // optional; overrides computeRunTitle when non-blank
-	// FirstMessage is the opening chat message (text + attachments) for an
-	// clarify-first workflow. The engine delivers it into the clarify node's
-	// sandbox once that node parks, so the caller can navigate away at once.
+	// FirstMessage is delivered to the first dialogue on the success path.
 	FirstMessage *firstMessageBody `json:"firstMessage"`
 	// PublishedSnapshot selects the home-page start: execute PublishedVersion
 	// instead of the latest saved head. Editor, home, and sidebar starts omit it.
@@ -184,6 +182,30 @@ func parseRunTags(values ...string) []string {
 	return out
 }
 
+// Use the same resident policy as SetRunKeepAlive without loading individual
+// session views or changing the legacy run policy for unbound runs.
+func (h *Handlers) applyWorkflowKeepAlive(c *gin.Context, runs []models.Run) error {
+	sessions := make(map[string]string)
+	for _, r := range runs {
+		if r.ExecutionVersion == models.RunExecutionSession && r.SessionID != "" {
+			sessions[r.SessionID] = r.ID
+		}
+	}
+	if len(sessions) == 0 || h.Solo == nil {
+		return nil
+	}
+	policies, err := h.Solo.WorkflowKeepAlive(c.Request.Context(), sessions)
+	if err != nil {
+		return err
+	}
+	for i := range runs {
+		if on, ok := policies[runs[i].ID]; ok {
+			runs[i].KeepAlive = on
+		}
+	}
+	return nil
+}
+
 func (h *Handlers) ListRuns(c *gin.Context) {
 	statuses := parseRunStatuses(c.Query("status"))
 	tags := parseRunTags(append(c.QueryArray("tag"), c.Query("tag"))...)
@@ -194,6 +216,9 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 		return
 	}
 	runs, total, err := h.Runs.ListPageByTags(statuses, wf, tags, pg.Page, pg.PageSize, sort, order)
+	if err == nil {
+		err = h.applyWorkflowKeepAlive(c, runs)
+	}
 	if err != nil {
 		_ = c.Error(err)
 		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.RunReadFailed, "read run: "+err.Error(), map[string]any{"detail": err.Error()}))

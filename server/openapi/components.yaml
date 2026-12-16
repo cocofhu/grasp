@@ -747,6 +747,11 @@ parameters:
       default: 20
       minimum: 1
       maximum: 100
+  SoloChatStreamID:
+    name: streamId
+    in: query
+    schema: {type: string}
+    description: Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn.
   SoloChatAfter:
     name: after
     in: query
