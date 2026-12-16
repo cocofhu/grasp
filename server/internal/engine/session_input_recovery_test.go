@@ -26,7 +26,7 @@ func requireStep(t *testing.T, err error) {
 func TestOpeningMessageRequiresReachableDialogue(t *testing.T) {
 	graph := launchModelGraph()
 	graph.FindNode("predev").Caps = &models.AgentCapabilities{Interaction: models.InteractionAuto}
-	if got := openingRecipient(graph); got == nil || got.ID != "next" {
+	if got := sessionexec.OpeningRecipient(graph); got == nil || got.ID != "next" {
 		t.Fatalf("expected the later dialogue, got %+v", got)
 	}
 	// A detached dialogue cannot receive the opening message.

@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/database"
 	engineapi "github.com/cocofhu/grasp/internal/engine/api"
+	"github.com/cocofhu/grasp/internal/engine/internal/sessionexec"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -146,7 +147,7 @@ func (e *Engine) startRun(def workflowapi.Definition, graph models.Graph, inputs
 	}
 	var recipient *models.Node
 	if !firstMessageBlank(firstMessage) {
-		recipient = openingRecipient(graph)
+		recipient = sessionexec.OpeningRecipient(graph)
 		if recipient == nil {
 			return nil, apperr.New(http.StatusBadRequest, apperr.LaunchMessageNoDialogue, "this workflow has no dialogue on its success path to receive the opening message", nil)
 		}
