@@ -40,6 +40,14 @@ func TestSessionPartialReviewVerdict(t *testing.T) {
 	}
 }
 
+func (tc partialReviewCase) admitSupplement(e *Engine, in api.Turn, out *api.TurnResult) error {
+	// A supplement can be admitted before primary preparation fails.
+	if tc.notDispatched {
+		out.Status, out.Completion, out.NotDispatched = string(models.WorkflowTurnFailed), nil, true
+	}
+	return e.ReplyToVisit(in.StateRunID, in.RunID, in.NodeID, "extra", "test again", nil, nil, nil, false, false)
+}
+
 func (tc partialReviewCase) run(t *testing.T) {
 	graph := defaultWorkflowGraph(t)
 	review := graph.FindNode("test_review")
@@ -59,11 +67,7 @@ func (tc partialReviewCase) run(t *testing.T) {
 			return write(in, out)
 		}
 		if tc.supplementOnly && in.AllowCompletion && len(reviews) == 0 {
-			// A supplement can be admitted before primary preparation fails.
-			if tc.notDispatched {
-				out.Status, out.Completion, out.NotDispatched = string(models.WorkflowTurnFailed), nil, true
-			}
-			return e.ReplyToVisit(in.StateRunID, in.RunID, in.NodeID, "extra", "test again", nil, nil, nil, false, false)
+			return tc.admitSupplement(e, in, out)
 		}
 		reviews = append(reviews, in.StateRunID)
 		name := mcp.TestResultArtifactName
