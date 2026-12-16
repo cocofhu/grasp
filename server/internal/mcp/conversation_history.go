@@ -18,6 +18,14 @@ type ConversationHistoryProvider interface {
 	ReadConversationHistory(runID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
 }
 
+func listsConversationHistory(provider ConversationHistoryProvider, runID, node string, solo bool) bool {
+	if solo {
+		return node == models.SoloNodeID
+	}
+	bound, ok := provider.(interface{ CanReadConversationHistory(string) bool })
+	return ok && node != "" && node != syntheticScopeNodeMCP && bound.CanReadConversationHistory(runID)
+}
+
 func (h *Host) SetConversationHistoryProvider(provider ConversationHistoryProvider) {
 	h.mu.Lock()
 	h.conversationHistory = provider

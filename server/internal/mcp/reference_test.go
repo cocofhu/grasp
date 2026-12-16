@@ -133,3 +133,44 @@ func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 		t.Fatalf("tools/list descriptions = %v", described)
 	}
 }
+
+type boundWorkflowHistory struct{ conversationHistoryFake }
+
+func (*boundWorkflowHistory) CanReadConversationHistory(id string) bool { return id == "bound" }
+
+func TestWorkflowHistoryDiscoveryFollowsBinding(t *testing.T) {
+	h := NewHost(&memStore{})
+	h.SetConversationHistoryProvider(&boundWorkflowHistory{})
+	for _, id := range []string{"bound", "unbound"} {
+		token := grantScope(h, id)
+		h.SetActiveNode(id, "implement", nil, lang.EN)
+		listed := false
+		for _, tool := range h.listedTools(id) {
+			if tool["name"] == "get_history" {
+				listed = true
+			}
+		}
+		if listed != (id == "bound") {
+			t.Fatalf("listed history for %s: %v", id, listed)
+		}
+		if listed {
+			if text, failed := h.runTool(id, token, "get_history", map[string]any{"view": "messages"}); failed {
+				t.Fatal(text)
+			}
+		}
+	}
+}
+
+func TestMcpSnapshotAcknowledgesOnlySavedCalls(t *testing.T) {
+	h := NewHost(&memStore{})
+	h.recordMcpCall("r", "n", models.McpCall{Tool: "first"})
+	calls, ack := h.SnapshotMcpCalls("r", "n")
+	if len(calls) != 1 || len(h.PeekMcpCalls("r", "n")) != 1 {
+		t.Fatal("snapshot consumed pending calls")
+	}
+	h.recordMcpCall("r", "n", models.McpCall{Tool: "next"})
+	ack()
+	if left := h.TakeMcpCalls("r", "n"); len(left) != 1 || left[0].Tool != "next" {
+		t.Fatalf("uncommitted calls: %v", left)
+	}
+}

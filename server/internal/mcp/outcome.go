@@ -290,15 +290,15 @@ func (h *Host) listedTools(runID string) []map[string]any {
 		out = append(out, tool.Describe(l))
 	}
 	h.mu.RLock()
-	hasConversationHistory := h.conversationHistory != nil
+	history := h.conversationHistory
 	hasFiles := h.artifactFiles != nil
 	h.mu.RUnlock()
 	if hasFiles {
 		out = append(out, h.tools.DescribeGroup(toolapi.Files, l)...)
 	}
-	if hasConversationHistory {
+	if history != nil {
 		node := h.ActiveNode(runID)
-		if solo && node == models.SoloNodeID {
+		if listsConversationHistory(history, runID, node, solo) {
 			out = append(out, h.tools.Describe(toolapi.ToolName(toolNameGetHistory), l))
 		}
 		// Listed for every Solo run and workflow node: CLIs rarely refetch

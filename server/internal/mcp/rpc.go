@@ -130,6 +130,8 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 	loggedResult := text
 	if !isErr && p.Name == string(toolNameReadArtifact) {
 		loggedResult = fmt.Sprintf("[artifact body omitted: %d bytes]", len(text))
+	} else if !isErr && p.Name == string(toolNameGetHistory) {
+		loggedResult = fmt.Sprintf("[conversation body omitted: %d bytes]", len(text))
 	} else if !isErr && p.Name == string(toolNameReadReference) {
 		loggedResult = fmt.Sprintf("[reference body omitted: %d bytes]", len(text))
 	}
