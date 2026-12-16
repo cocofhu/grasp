@@ -10,7 +10,7 @@ vi.mock('@/lib/solo/useSoloSessions', () => ({
   useSoloSessions: () => ({ sessions: { value: [] }, remove: vi.fn() }),
 }))
 vi.mock('@/components/solo/SoloSessionPane.vue', () => ({
-  default: { template: '<div data-testid="session" />' },
+  default: { props: ['presentation'], template: '<div data-testid="session" :data-revision="presentation.revision" />' },
 }))
 
 it.each([
@@ -33,6 +33,28 @@ it.each([
     await wrapper.setProps({ run: { ...queued, status, workflowSession: { id: 's', canWrite: true } } })
     expect(wrapper.find('[data-testid="session"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain(outcome)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('keeps history but disables sending until the retried visit is ready', async () => {
+  const run = { id: 'r', status: 'failed', workflowSession: {
+    id: 's', canWrite: true, transcript: { agentReady: true, visitId: 1 },
+  } } as Run
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: messages } })
+  const wrapper = mount(RunWorkflowConversation, {
+    props: { run }, global: { plugins: [i18n], stubs: { Icon: true } },
+  })
+  const revision = () => wrapper.get('[data-testid="session"]').attributes('data-revision')
+  try {
+    expect(revision()).toBeUndefined()
+    for (const agentReady of [false, true]) {
+      await wrapper.setProps({ run: { ...run, status: 'running', workflowSession: {
+        ...run.workflowSession, transcript: { ...run.workflowSession?.transcript, visitId: 2, agentReady },
+      } } as Run })
+      expect(revision()).toBe(agentReady ? '2' : undefined)
+    }
   } finally {
     wrapper.unmount()
   }
