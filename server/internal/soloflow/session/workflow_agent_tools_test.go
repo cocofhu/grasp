@@ -95,7 +95,10 @@ func TestWorkflowAgentHandoffDelegatesToTheAttachedResident(t *testing.T) {
 	var calls []string
 	solo.sbx = workflowHandoffResident{
 		SoloResidents: solo.sbx,
-		handoff: func(id uint, agent string) (bool, error) {
+		handoff: func(id uint, agent string, language lang.Tag) (bool, error) {
+			if language != lang.EN {
+				t.Errorf("handoff language = %s", language)
+			}
 			if id != row.SandboxID {
 				t.Errorf("handoff used resident %d, want %d", id, row.SandboxID)
 			}
@@ -107,13 +110,13 @@ func TestWorkflowAgentHandoffDelegatesToTheAttachedResident(t *testing.T) {
 		},
 	}
 	row = openReadyWorkflow(t, solo, "workflow-handoff")
-	if err := solo.UseWorkflowAgent(t.Context(), row.ID, row.AgentName); err != nil || len(calls) != 0 {
+	if err := solo.UseWorkflowAgent(t.Context(), row.ID, row.AgentName, row.Language()); err != nil || len(calls) != 0 {
 		t.Fatalf("request for current Agent: %v, handoffs %q", err, calls)
 	}
-	if err := solo.UseWorkflowAgent(t.Context(), row.ID, "agentB"); !errors.Is(err, denied) {
+	if err := solo.UseWorkflowAgent(t.Context(), row.ID, "agentB", lang.EN); !errors.Is(err, denied) {
 		t.Fatalf("replacement failure: %v", err)
 	}
-	if err := solo.UseWorkflowAgent(t.Context(), row.ID, "agentB"); err != nil {
+	if err := solo.UseWorkflowAgent(t.Context(), row.ID, "agentB", lang.EN); err != nil {
 		t.Fatalf("replacement retry: %v", err)
 	}
 	if !slices.Equal(calls, []string{"agentB", "agentB"}) {
@@ -123,11 +126,11 @@ func TestWorkflowAgentHandoffDelegatesToTheAttachedResident(t *testing.T) {
 
 type workflowHandoffResident struct {
 	SoloResidents
-	handoff func(uint, string) (bool, error)
+	handoff func(uint, string, lang.Tag) (bool, error)
 }
 
-func (r workflowHandoffResident) UseSoloAgent(_ context.Context, id uint, agent string) (bool, error) {
-	return r.handoff(id, agent)
+func (r workflowHandoffResident) UseSoloAgent(_ context.Context, id uint, agent string, language lang.Tag) (bool, error) {
+	return r.handoff(id, agent, language)
 }
 
 func TestWorkflowReplyKeepsQuestionsAndFormsForItsNode(t *testing.T) {

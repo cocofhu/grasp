@@ -129,7 +129,7 @@ func characterizeRoutePersistence(t *testing.T, db *gorm.DB) {
 		}
 	}
 	saveRoute := func(id uint) error {
-		return records.saveRoute(id, threadID, "new-model", "new.example", 3002)
+		return records.saveRoute(id, threadID, "new-model", "new.example", 3002, "en")
 	}
 	checkRollback := func(step string, pending bool, markedAt time.Time) {
 		t.Helper()

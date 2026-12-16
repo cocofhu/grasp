@@ -89,7 +89,7 @@ type Sessions interface {
 
 type Session interface {
 	ID() string
-	UseAgent(ctx context.Context, agent string) error
+	UseAgent(ctx context.Context, agent string, language lang.Tag) error
 	Submit(context.Context, Turn) (turnID string, err error)
 	// Result queries persisted delivery state. Events are for progress only.
 	Result(ctx context.Context, turnID string) (*TurnResult, error)

@@ -40,7 +40,7 @@ func (r ResidentRouteRecords) markHandoff(id uint, threadID string) error {
 	return r.solo.MarkModelHandoff(context.Background(), threadID, id)
 }
 
-func (r ResidentRouteRecords) saveRoute(id uint, threadID, modelFingerprint, host string, port int) error {
+func (r ResidentRouteRecords) saveRoute(id uint, threadID, modelFingerprint, host string, port int, language string) error {
 	return r.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(tx.Statement.Context, tx)
 		if r.change != nil {
@@ -49,7 +49,7 @@ func (r ResidentRouteRecords) saveRoute(id uint, threadID, modelFingerprint, hos
 			if err := r.sandbox.SaveSoloAgentRoute(ctx, id, change); err != nil {
 				return err
 			}
-			return r.solo.SaveAgentHandoff(ctx, threadID, id, change.From, change.To)
+			return r.solo.SaveAgentHandoff(ctx, threadID, id, change.From, change.To, language)
 		}
 		if err := r.sandbox.SaveSoloRoute(ctx, id, modelFingerprint, host, port); err != nil {
 			return err

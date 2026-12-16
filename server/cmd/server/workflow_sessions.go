@@ -95,8 +95,8 @@ func (s workflowSession) ID() string {
 	return s.id
 }
 
-func (s workflowSession) UseAgent(ctx context.Context, agent string) error {
-	return workflowSessionAdmissionError(s.solo.UseWorkflowAgent(ctx, s.id, agent))
+func (s workflowSession) UseAgent(ctx context.Context, agent string, language lang.Tag) error {
+	return workflowSessionAdmissionError(s.solo.UseWorkflowAgent(ctx, s.id, agent, language))
 }
 
 func (s workflowSession) Submit(ctx context.Context, in engineapi.Turn) (string, error) {

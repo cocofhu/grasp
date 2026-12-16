@@ -24,7 +24,7 @@ func (e Engine) stepAgent(ctx context.Context, run models.Run, visit models.Stat
 		return e.reopen(ctx, run, visit, node, session)
 	}
 	if !run.SessionFlow.AgentReady {
-		if err := session.UseAgent(ctx, models.AgentProfile(node.Config)); err != nil {
+		if err := session.UseAgent(ctx, models.AgentProfile(node.Config), node.EffectiveLanguage()); err != nil {
 			var coded *apperr.Error
 			if errors.As(err, &coded) && coded.Code == apperr.SandboxBusy {
 				return true, nil

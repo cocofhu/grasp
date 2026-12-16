@@ -62,7 +62,7 @@ func TestWorkflowSessionOpensOnceAndRemembersDeliveredRequests(t *testing.T) {
 	if retry := submitWorkflowTestTurn(t, solo, id, input); retry != turn {
 		t.Fatalf("retry returned %q, want %q", retry, turn)
 	}
-	if err := solo.UseWorkflowAgent(t.Context(), id, "agentB"); err == nil {
+	if err := solo.UseWorkflowAgent(t.Context(), id, "agentB", "en"); err == nil {
 		t.Fatal("Agent changed while a workflow turn was running")
 	}
 	otherVisit := input

@@ -30,7 +30,7 @@ func TestWorkflowResidentGoneThenRestart(t *testing.T) {
 			t.Fatalf("expected unavailable session, got %v", err)
 		}
 	}
-	check(solo.UseWorkflowAgent(ctx, row.ID, row.AgentName))
+	check(solo.UseWorkflowAgent(ctx, row.ID, row.AgentName, row.Language()))
 	_, err := solo.SubmitWorkflow(ctx, row.ID, input)
 	check(err)
 	if _, err := solo.Restart(ctx, row.ID, row.UserID); err != nil {
@@ -40,7 +40,7 @@ func TestWorkflowResidentGoneThenRestart(t *testing.T) {
 		current, err := solo.Load(row.ID)
 		return err == nil && current.Status == models.SoloStatusRunning && current.SandboxID != 0 && current.SandboxID != row.SandboxID
 	})
-	if err := solo.UseWorkflowAgent(ctx, row.ID, row.AgentName); err != nil {
+	if err := solo.UseWorkflowAgent(ctx, row.ID, row.AgentName, row.Language()); err != nil {
 		t.Fatal(err)
 	}
 	turn := submitWorkflowTestTurn(t, solo, row.ID, input)

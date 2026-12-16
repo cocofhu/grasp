@@ -22,7 +22,7 @@ type agentRouteRuntime interface {
 // UseAgent replaces the Agent in a resident the caller has locked against
 // recovery and admission. Switching profiles always reconfigures the guest,
 // including when both profiles use the same coding tool and model.
-func (r ResidentRoutes) UseAgent(ctx context.Context, id uint, target string) (bool, error) {
+func (r ResidentRoutes) UseAgent(ctx context.Context, id uint, target string, language lang.Tag) (bool, error) {
 	row, err := r.Records.Get(id)
 	if err != nil || row.Purpose != models.SandboxPurposeSolo {
 		return false, prompts.NewError(prompts.StatusRouteNotRunning, nil)
@@ -69,11 +69,12 @@ func (r ResidentRoutes) UseAgent(ctx context.Context, id uint, target string) (b
 	rollback = preparedRouteSettings(rollback, appliedRouteModel(session), session.AppliedReasoningEffort, session.AppliedServiceTier)
 	nextRow := *row
 	nextRow.Profile = next.Name
+	launch.Language = language
 	prepared, err := r.Prepare(&nextRow, servers, next, launch)
 	if err != nil {
 		return false, err
 	}
-	return r.switchResidentAgent(ctx, row, live, next, session.Language(), prepared, rollback)
+	return r.switchResidentAgent(ctx, row, live, next, language, session.Language(), prepared, rollback)
 }
 
 func (r ResidentRoutes) previousResidentAgent(row *sandboxrecord.Resident, live *LiveRoute) (agentapi.Agent, error) {
@@ -87,7 +88,7 @@ func (r ResidentRoutes) previousResidentAgent(row *sandboxrecord.Resident, live 
 	return r.AppliedAgent(row, nil, r.Effective(previous))
 }
 
-func (r ResidentRoutes) switchResidentAgent(ctx context.Context, row *sandboxrecord.Resident, live *LiveRoute, next agentapi.Agent, language lang.Tag, prepared, rollback *sandboxapi.PreparedLaunch) (bool, error) {
+func (r ResidentRoutes) switchResidentAgent(ctx context.Context, row *sandboxrecord.Resident, live *LiveRoute, next agentapi.Agent, language, previousLanguage lang.Tag, prepared, rollback *sandboxapi.PreparedLaunch) (bool, error) {
 	ops, ok := r.routeRuntime().(agentRouteRuntime)
 	if !ok {
 		_ = os.RemoveAll(prepared.Spec.ConfigHome)
@@ -98,6 +99,7 @@ func (r ResidentRoutes) switchResidentAgent(ctx context.Context, row *sandboxrec
 		GitFingerprint: sandbox.SpecFingerprint(sandbox.Spec{GitCredentials: prepared.Spec.GitCredentials}),
 	}
 	handoff := r.routeHandoff(ops, row, live, next, language, prepared, rollback, true)
+	handoff.Previous.Language = previousLanguage
 	handoff.SwitchTool = ops.Reprime
 	if err := handoff.Apply(ctx); err != nil {
 		return false, err

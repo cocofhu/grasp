@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/engine/api"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
@@ -23,6 +25,7 @@ type sessionExecutionFixture struct {
 	mu         sync.Mutex
 	opens      []api.SessionSpec
 	agents     []string
+	languages  []lang.Tag
 	deliveries []api.Turn
 	receipts   map[string]*api.TurnResult
 	artifacts  map[string]string
@@ -87,10 +90,11 @@ func (f *sessionExecutionFixture) Get(_ context.Context, id string) (api.Session
 	return f, nil
 }
 
-func (f *sessionExecutionFixture) UseAgent(_ context.Context, agent string) error {
+func (f *sessionExecutionFixture) UseAgent(_ context.Context, agent string, language lang.Tag) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.agents = append(f.agents, agent)
+	f.languages = append(f.languages, language)
 	return nil
 }
 
@@ -162,6 +166,23 @@ func (f *sessionExecutionFixture) Close(context.Context) error {
 	defer f.mu.Unlock()
 	f.closed++
 	return nil
+}
+
+func TestWorkflowFrozenAgentLanguages(t *testing.T) {
+	db, run, sessions := sessionRecoveryFixture(t, models.InteractionAuto)
+	run.Graph.Nodes = append(run.Graph.Nodes, models.Node{
+		ID: "second", Type: models.NodeTypeAgent, Language: string(lang.ZH),
+		Config: map[string]any{"agent_profile": "next", "prompt": "Verify the plan"},
+		Caps:   &models.AgentCapabilities{Interaction: models.InteractionAuto},
+	})
+	run.Graph.Edges[0].Target = "second"
+	run.Graph.Edges = append(run.Graph.Edges, models.Edge{ID: "finish", Source: "second", Target: "output", Kind: models.EdgeSuccess})
+	requireStep(t, db.Select("Graph").Updates(run).Error)
+	driveRecoveredRun(t, recoveringEngine(db, sessions), run.ID)
+	assertRecoveredSessionNodes(t, db, run.ID, models.RunStatusCompleted, []string{"agent", "second", "output"})
+	if !slices.Equal(sessions.agents, []string{"fixture", "next"}) || !slices.Equal(sessions.languages, []lang.Tag{lang.EN, lang.ZH}) {
+		t.Fatalf("frozen Agent selections: %v %v", sessions.agents, sessions.languages)
+	}
 }
 
 func TestSessionDefaultWorkflowRollsBackUsingFreshReviewProducts(t *testing.T) {
