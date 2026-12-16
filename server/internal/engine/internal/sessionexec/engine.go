@@ -16,6 +16,7 @@ import (
 // Records owns the transaction that edits the run and its current visit.
 type Records interface {
 	Read(context.Context, string) (models.Run, models.StateRun, error)
+	VisitHandoff(context.Context, string, string, int) (string, string, error)
 	Edit(context.Context, string, func(context.Context, *models.Run, *models.StateRun) (bool, error)) (models.Run, bool, error)
 }
 
@@ -33,6 +34,8 @@ type Engine struct {
 	Prepare     func(models.Run, *models.Node) (models.CompositeText, error)
 	Control     func(models.Run, *models.Node) (string, map[string]any, error)
 	Products    func(context.Context, models.Run, *models.Node) ([]Product, error)
+	PendingPlan func(context.Context, string) ([]string, error)
+	VisitCalls  func(string, string) ([]models.McpCall, func())
 	Changed     func(models.Run)
 	Terminal    func(models.Run)
 	Halted      func() bool
@@ -131,8 +134,28 @@ func (e Engine) step(ctx context.Context, run models.Run, visit models.StateRun)
 	return e.stepAgent(ctx, run, visit, node)
 }
 
+// editVisit includes the MCP trace in the same write that closes a visit.
+// If the write fails the next settlement can still collect the same calls.
+func (e Engine) editVisit(ctx context.Context, id string, apply func(context.Context, *models.Run, *models.StateRun) (bool, error)) (models.Run, bool, error) {
+	var ack func()
+	run, changed, err := e.Records.Edit(ctx, id, func(tx context.Context, r *models.Run, v *models.StateRun) (bool, error) {
+		wasTerminal := v.Status.IsTerminal()
+		ok, err := apply(tx, r, v)
+		if err == nil && ok && !wasTerminal && v.Status.IsTerminal() && v.ID != 0 && e.VisitCalls != nil {
+			calls, done := e.VisitCalls(id, v.NodeID)
+			v.McpCalls = append(v.McpCalls, calls...)
+			ack = done
+		}
+		return ok, err
+	})
+	if err == nil && changed && ack != nil {
+		ack()
+	}
+	return run, changed, err
+}
+
 func (e Engine) withVisit(ctx context.Context, before models.Run, visit models.StateRun, apply func(*models.Run, *models.StateRun) (bool, error)) error {
-	after, changed, err := e.Records.Edit(ctx, before.ID, func(_ context.Context, r *models.Run, v *models.StateRun) (bool, error) {
+	after, changed, err := e.editVisit(ctx, before.ID, func(_ context.Context, r *models.Run, v *models.StateRun) (bool, error) {
 		if r.Status != models.RunStatusRunning || r.SessionFlow.NodeID != before.SessionFlow.NodeID || v.ID != visit.ID {
 			return false, nil
 		}

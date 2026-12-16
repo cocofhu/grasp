@@ -158,7 +158,7 @@ func writeStateRun(b *strings.Builder, s models.StateRun, sbxLogs []sandboxapi.A
 		b.WriteString(strings.TrimRight(s.OutputMd, "\n") + "\n")
 	}
 
-	if h, _ := s.Outputs[models.OutputHandoff].(string); strings.TrimSpace(h) != "" {
+	if h := models.VisitHandoff(s.Outputs); strings.TrimSpace(h) != "" {
 		src, _ := s.Outputs[models.OutputHandoffSource].(string)
 		if src == "" {
 			src = string(models.HandoffSourceAgent)

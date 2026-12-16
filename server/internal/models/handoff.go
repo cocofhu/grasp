@@ -16,6 +16,15 @@ const (
 	HandoffMaxRunes = workflowgraph.HandoffMaxRunes
 )
 
+// VisitHandoff also reads the interim session executor's output key.
+func VisitHandoff(outputs map[string]any) string {
+	text, _ := outputs[OutputHandoff].(string)
+	if text == "" {
+		text, _ = outputs["outcome_handoff"].(string)
+	}
+	return text
+}
+
 type HandoffTarget = workflowgraph.HandoffTarget
 
 // UpstreamHandoff is the handoff a node receives from the node that routed to it.

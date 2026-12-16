@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"hash/crc32"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,7 +51,7 @@ func (e *Engine) lockSession(id string) func() {
 func (e *Engine) sessionDriver() sessionexec.Engine {
 	return sessionexec.Engine{
 		Records: e.SessionRecords, Sessions: e.Sessions, LockSession: e.lockSession,
-		Prepare: e.sessionPrompt, Control: e.sessionControl, Products: e.sessionProducts,
+		Prepare: e.sessionPrompt, Control: e.sessionControl, Products: e.sessionProducts, PendingPlan: e.pendingPlan, VisitCalls: e.host.SnapshotMcpCalls,
 		Changed: e.sessionChanged, Terminal: e.sessionFinished, Halted: e.IsHalted,
 		Retries: int(e.autoRetryMax.Load()), HardCap: e.AgentNodeHardCap,
 	}
@@ -236,17 +238,23 @@ func (e *Engine) sessionPrompt(run models.Run, node *models.Node) (models.Compos
 	}
 	language := run.Graph.LanguageOf(node)
 	template, _ := node.Config["prompt"].(string)
-	in := models.CompositeText{Text: e.interpolate(c, template), Images: collectPromptVarImages(c, template)}
+	in := models.CompositeText{Text: e.interpolate(c, template)}
 	if handoff := run.SessionFlow.Handoff; handoff != "" {
 		in.Text += "\n\n" + prompts.Text(language, prompts.SessionFlowHandoff, prompts.Args{"Detail": handoff})
 	}
 	vars := make(map[string]string, len(c.vars))
 	if node.Caps.Clarify() {
-		for k, v := range c.vars {
+		// Clarification receives every launch variable, including those
+		// without an explicit template reference. Keep images private and ordered.
+		for _, k := range slices.Sorted(maps.Keys(c.vars)) {
+			v := c.vars[k]
+			in.Images = append(in.Images, models.ExtractImages(v)...)
 			if !models.IsBlankVar(v) {
 				vars[k] = models.VarDisplayText(v)
 			}
 		}
+	} else {
+		in.Images = collectPromptVarImages(c, template)
 	}
 	instructions := runtimeapi.Prompt{Language: language, Vars: vars, Repos: run.Repos, Targets: run.Graph.HandoffTargets(node), Caps: node.Caps}
 	in.Text += instructions.Instructions()
@@ -277,6 +285,16 @@ func (e *Engine) sessionControl(run models.Run, node *models.Node) (string, map[
 		Complete: func(_ context.Context, out nodeapi.Result) { result = out },
 	})
 	return result.Markdown, result.Outputs, nil
+}
+
+func (e *Engine) pendingPlan(ctx context.Context, runID string) ([]string, error) {
+	body, found, err := e.store.LookupContent(ctx, runID, mcp.PlanArtifactName)
+	if err != nil || !found {
+		return nil, err
+	}
+	// As in the original completion loop, a missing or unparseable plan has no enforceable leaves.
+	items, _ := mcp.IncompletePlanItems(body)
+	return items, nil
 }
 
 func (e *Engine) sessionProducts(ctx context.Context, run models.Run, node *models.Node) ([]sessionexec.Product, error) {

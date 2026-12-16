@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/engine/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -31,12 +32,12 @@ type completion struct {
 }
 
 type judgement struct {
-	outputs           map[string]any
-	products          map[string]models.RunSessionProduct
-	supplement        map[string]models.RunSessionProduct
-	handoff, failure  string
-	missing           []string
-	finished, verdict bool
+	outputs              map[string]any
+	products             map[string]models.RunSessionProduct
+	supplement           map[string]models.RunSessionProduct
+	handoff, failure     string
+	missing, pendingPlan []string
+	finished, verdict    bool
 }
 
 func (e Engine) settle(ctx context.Context, run models.Run, visit models.StateRun, node *models.Node, session api.Session, turn models.RunSessionTurn, receipt *api.TurnResult) (bool, error) {
@@ -153,6 +154,12 @@ func (e Engine) judge(ctx context.Context, run models.Run, node *models.Node, se
 			return judgement{}, err
 		}
 	}
+	if j.finished && !j.verdict && node.Caps.TracksPlanProgress() {
+		j.pendingPlan, err = e.PendingPlan(ctx, run.ID)
+		if err != nil {
+			return judgement{}, err
+		}
+	}
 	return j, nil
 }
 
@@ -167,7 +174,8 @@ func (j *judgement) readCompletion(node *models.Node, raw []byte) {
 	maps.Copy(j.outputs, mark.Outputs)
 	j.outputs["outcome_status"], j.outputs["outcome_summary"] = string(mark.Status), mark.Summary
 	if mark.Handoff != "" {
-		j.outputs["outcome_handoff"] = mark.Handoff
+		j.outputs[models.OutputHandoff] = mark.Handoff
+		j.outputs[models.OutputHandoffSource] = string(models.HandoffSourceAgent)
 	}
 	if mark.Status == completionFailed {
 		j.failure = strings.TrimSpace(mark.Error)
@@ -263,7 +271,7 @@ func decideResult(kind models.RunSessionTurnKind, result *api.TurnResult, j judg
 	case j.verdict:
 		// Requesting missing products could overwrite the failing revision.
 		return rejectVerdict
-	case j.finished && len(j.missing) == 0:
+	case j.finished && len(j.missing) == 0 && len(j.pendingPlan) == 0:
 		return acceptVerdict
 	case result.UserStopped:
 		if kind == models.RunSessionTurnAutomatic {
@@ -272,7 +280,7 @@ func decideResult(kind models.RunSessionTurnKind, result *api.TurnResult, j judg
 		// A stopped or withdrawn confirmation needs fresh authorization.
 		return keepVisit
 	case models.WorkflowTurnStatus(result.Status) != models.WorkflowTurnSucceeded:
-		if retriesLeft > 0 {
+		if retriesLeft > 0 && (result.Reply == nil || !codexoauth.IsAuthRejectionText(result.Reply.Error)) {
 			return retryDelivery
 		}
 	case kind == models.RunSessionTurnConfirm && result.NotDispatched:
@@ -332,6 +340,9 @@ func (e Engine) applyResult(run *models.Run, visit *models.StateRun, node *model
 func (j judgement) incompleteReason(node *models.Node, result *api.TurnResult) string {
 	if models.WorkflowTurnStatus(result.Status) != models.WorkflowTurnSucceeded && result.Reply != nil && result.Reply.Error != "" {
 		return result.Reply.Error
+	}
+	if len(j.pendingPlan) > 0 {
+		return models.PlanIncompleteRetryFor(node.EffectiveLanguage(), j.pendingPlan)
 	}
 	return prompts.Text(node.EffectiveLanguage(), prompts.SessionFlowMissing, prompts.Args{"Names": strings.Join(j.missing, ", ")})
 }
