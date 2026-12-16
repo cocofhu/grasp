@@ -13,6 +13,8 @@ The Docker driver is designed for a single Linux host: Grasp and the sandbox gat
 
 ## Before you start {#before}
 
+> **Before upgrading from 5.1**, stop all Grasp instances. Back up the database and files together and test the restore before starting 5.2. The first start cancels unfinished legacy runs and deletes old approvals, node conversations and visitor records. See the [upgrade and rollback guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/workflow-session-upgrade.md).
+
 - A Linux amd64 host with Git, Docker Engine, and Compose v2 installed, plus an operator account with Docker socket access.
 - A domain name, a TLS reverse proxy, and persistent disk storage with adequate capacity.
 - Grasp and the gateway use `network_mode: host`, so default ports `8080` and `8899` must be available.
@@ -40,9 +42,9 @@ openssl rand -base64 32    # GRASP_SECRETS_KEY
 Create `$grasp_deploy_dir/production.env`, replace all placeholder values, and lock permissions with `chmod 600`:
 
 ```dotenv
-GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.1.0
-SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.1.0
-SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.1.0
+GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.2.0
+SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
+SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
 GRASP_GATEWAY_PORT=8899
 SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
@@ -78,7 +80,7 @@ grasp_compose=(docker compose --project-name grasp \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
 "${grasp_compose[@]}" pull
-docker pull ghcr.io/cocofhu/universal-sandbox:5.1.0
+docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health

@@ -70,6 +70,9 @@
 
 环境要求：**Linux** 主机，已安装 Git、Docker 和 Docker Compose（服务使用 host 网络模式）。
 
+> [!WARNING]
+> **从 5.1 升级时**，请先停掉所有 Grasp 实例，并验证同一时刻备份的数据库和附件能一起恢复。5.2 首次启动会取消未完成的旧引擎运行，并删除旧审批、节点对话和访客记录。详见[升级与回滚手册](docs/dev/workflow-session-upgrade.md)。
+
 ```bash
 git clone https://github.com/cocofhu/grasp.git
 cd grasp
@@ -87,7 +90,7 @@ cd grasp
 沙箱镜像会在首次创建沙箱时拉取，也可执行 `./start.sh pull` 提前拉取。
 
 > [!IMPORTANT]
-> 当前版本需要空数据库和空数据目录。启动后执行 `./start.sh setup-code`，在网页登录页使用安装码创建首位管理员。源码栈使用 `./start.sh dev -d` 启动，再运行 `./start.sh dev setup-code`。
+> 全新安装请使用空数据库和空数据目录。启动后执行 `./start.sh setup-code`，在网页登录页使用安装码创建首位管理员。源码栈使用 `./start.sh dev -d` 启动，再运行 `./start.sh dev setup-code`。
 
 ### 你需要准备什么
 

@@ -206,7 +206,10 @@ Pushing a `v*` tag runs:
 - `publish-gateway` → `ghcr.io/cocofhu/sandbox-gateway`
 - `publish-sandbox` → `ghcr.io/cocofhu/universal-sandbox`
 
-A release is complete only when all three workflows succeed. If any job fails,
+`publish-sandbox-desktop` also builds and tests the desktop variant on top of
+the new sandbox image. Check the desktop tag before announcing it.
+
+A release is complete only when all three core workflows succeed. If any job fails,
 re-run the failed workflow via **Actions → workflow_dispatch** (e.g. re-run
 `publish-sandbox` for an existing `v*` tag).
 
@@ -215,9 +218,9 @@ set them Public under GitHub → Packages if anonymous pulls are required.
 
 Default tags used by `./start.sh` (overridable in `.env`):
 
-- `ghcr.io/cocofhu/grasp:5.1.0`
-- `ghcr.io/cocofhu/sandbox-gateway:5.1.0`
-- `ghcr.io/cocofhu/universal-sandbox:5.1.0`
+- `ghcr.io/cocofhu/grasp:5.2.0`
+- `ghcr.io/cocofhu/sandbox-gateway:5.2.0`
+- `ghcr.io/cocofhu/universal-sandbox:5.2.0`
   (one image for every `acpBackend`; `SANDBOX_IMAGE` configures it on the gateway as `SBGW_DOCKER_IMAGE` — used by release-smoke).
 
 ### release-smoke (manual; not a PR required check)
@@ -227,14 +230,14 @@ Workflow: `.github/workflows/release-smoke.yml`.
 | Trigger | Behavior |
 |---------|----------|
 | `workflow_dispatch` | Intended entry: run after digest-pinned GHCR images exist |
-| `v*` / other tags | **Not** wired on purpose — beta tags without release secrets would fail red noise |
+| `v*` / other tags | Run manually once the three versioned images are available |
 | Pull requests | **Not** triggered — do not add as a per-PR required check |
 
-The job needs repository secrets `GRASP_IMAGE`, `SANDBOX_GATEWAY_IMAGE`,
-and `SANDBOX_IMAGE` (each a digest-pinned reference such as
-`ghcr.io/...@sha256:...`). It pulls multi-GB images, runs `./release-smoke.sh`,
-and uploads `release-evidence/`. That cost is why smoke stays manual: do **not**
-run full image pulls on every PR unless a future lightweight mode exists.
+Enter the published version without the leading `v` (for example, `5.2.0`).
+The job pulls the three versioned images and resolves their digests. It
+passes those immutable references to `./release-smoke.sh` as `GRASP_IMAGE`,
+`SANDBOX_GATEWAY_IMAGE` and `SANDBOX_IMAGE`, then uploads `release-evidence/`.
+The multi-GB downloads make this a manual release check.
 
 Local equivalent after images are available:
 
