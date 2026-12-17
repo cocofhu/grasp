@@ -4,8 +4,8 @@ import { computed, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { describe, expect, it, vi } from 'vitest'
 import type { SoloTurn } from '@/lib/solo/acpTurn'
-import { turnsFromMessages } from '@/lib/solo/acpTurn'
-import type { SoloResources } from '@/lib/api/apiTypes'
+import { emptyAgentTurn, turnsFromMessages } from '@/lib/solo/acpTurn'
+import type { SoloMessage, SoloResources } from '@/lib/api/apiTypes'
 import ReactArtifactStage from '@/components/run/ReactArtifactStage.vue'
 
 const box = vi.hoisted(() => ({
@@ -372,6 +372,59 @@ describe('SoloSessionPane', () => {
       sessionState.value = { ...sessionState.value, skills: undefined }
       currentModelId.value = ''
       resetCliCatalog()
+    }
+  })
+
+  it('keeps compaction pending through queued sends, partial deliveries and interrupted replies', async () => {
+    const command = { id: 'c', sessionId: 's1', role: 'system', content: '/compact', status: 'context_compact', createdAt: '' } as const
+    const user = { ...command, id: 'u', role: 'user', content: 'continue', status: '' } as const
+    const history = (status: SoloMessage['status']) => turnsFromMessages([
+      command, user, { ...user, id: 'a', role: 'assistant', content: 'reply', status },
+    ], () => '', 'Tool')
+    turns.value = turnsFromMessages([command, user], () => '', 'Tool')
+    const wrapper = mountPane(pages)
+    const notice = () => wrapper.get('[data-context-command="compact"]')
+    try {
+      expect(notice().text()).toBe('下一轮将使用精简上下文')
+      turns.value.push(emptyAgentTurn('live:u', true))
+      await flushPromises()
+      expect(notice().text()).toBe('下一轮将使用精简上下文')
+      turns.value.at(-1)!.steps.push({ kind: 'message', text: 'reply' })
+      await flushPromises()
+      expect(notice().text()).toBe('本轮使用精简上下文')
+      turns.value.at(-1)!.streaming = false
+      await flushPromises()
+      expect(notice().text()).toBe('本轮使用精简上下文')
+      for (const status of ['', 'stopped', 'failed'] as const) {
+        turns.value = history(status)
+        await flushPromises()
+        expect(notice().text()).toBe('下一轮将使用精简上下文')
+        expect(notice().find('button').exists()).toBe(false)
+      }
+      turns.value.push(turn('u:retry', 'user', 'retry'), { ...turn('a:ok', 'agent', 'ok'), finalized: true })
+      await flushPromises()
+      expect(notice().get('[role="status"]').text()).toBe('上下文已压缩')
+    } finally {
+      wrapper.unmount()
+      turns.value = []
+    }
+  })
+
+  it('only applies the latest context command when replaying history', () => {
+    const compact = { ...turn('c1', 'system', '/compact'), contextCommand: 'compact' } as const
+    turns.value = [
+      compact, { ...compact, id: 'c2' },
+      { ...turn('new', 'system', '/new'), contextCommand: 'new' },
+      turn('u:1', 'user', 'hello'), { ...turn('a:1', 'agent', 'hi'), finalized: true },
+    ]
+    const wrapper = mountPane(pages)
+    try {
+      expect(wrapper.findAll('[data-context-command="compact"]').map(row => row.text()))
+        .toEqual(['压缩请求已被后续命令替换', '压缩请求已被后续命令替换'])
+      expect(wrapper.get('[data-context-command="new"]').text()).toContain('新对话已开始')
+    } finally {
+      wrapper.unmount()
+      turns.value = []
     }
   })
 

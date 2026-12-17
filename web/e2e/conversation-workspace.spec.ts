@@ -174,6 +174,50 @@ test('390px Solo keeps composer actions on one row and moves navigation into the
   await expect(page.getByTestId('mobile-nav-drawer')).toBeVisible()
 })
 
+for (const [width, lang] of [[390, 'zh-CN'], [320, 'en']] as const) {
+  test(`Solo keeps the context notice on one line and shows details only after success (${width}px, ${lang})`, async ({ page }) => {
+    await installWorkspaceApiDefaults(page)
+    const session = { id: 'compact', title: 'Solo', agentName: 'Demo', status: 'running' }
+    const base = { sessionId: session.id, createdAt: '2026-12-17T10:00:00Z' }
+    const messages: SoloMessage[] = [
+      { ...base, id: 'c1', role: 'system', status: 'context_compact', content: '/compact' },
+      { ...base, id: 'u1', role: 'user', content: '继续整理需求' },
+      { ...base, id: 'a1', role: 'assistant', status: 'ok', content: '已整理。' },
+      { ...base, id: 'c2', role: 'system', status: 'context_compact', content: '/compact' },
+    ]
+    await routeApi(page, '**/api/solo/sessions**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (path.endsWith('/messages')) return route.fulfill({ json: messages })
+      await route.fulfill({ json: session })
+    })
+    await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(`/workspace-config.html?lang=${lang}&view=/solo/${session.id}`)
+    const en = lang === 'en'
+    const notices = page.getByTestId('chat-context-notice')
+    await expect(notices).toHaveCount(2)
+    await expect(notices.last()).toHaveText(en ? 'Context compacts next turn' : '下一轮将使用精简上下文')
+    const applied = notices.first()
+    const status = applied.getByRole('status')
+    const toggle = applied.getByRole('button')
+    const detail = applied.getByText(en ? 'Key requirements and recent messages were kept.' : '已保留关键要求和近期对话。')
+    await expect(status).toHaveText(en ? 'Context compacted' : '上下文已压缩')
+    await expect(toggle).toHaveAccessibleName(en ? 'Show details' : '查看详情')
+    await expect(detail).toBeHidden()
+    await page.evaluate(() => document.fonts.ready)
+    const [label, button] = await Promise.all([status.boundingBox(), toggle.boundingBox()])
+    expect(Math.abs(label!.y + label!.height / 2 - button!.y - button!.height / 2)).toBeLessThan(2)
+    expect(label!.height).toBeLessThan(button!.height)
+    await toggle.click()
+    await expect(detail).toBeVisible()
+    await expect(toggle).toHaveAccessibleName(en ? 'Hide details' : '收起详情')
+    await toggle.press('Escape')
+    await expect(detail).toBeHidden()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+}
+
 test('Solo slash commands open in the composer and support keyboard and pointer selection', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
   const session = { id: 'slash-commands', title: 'Solo', agentName: 'Demo', status: 'running', skills: ['review'] }

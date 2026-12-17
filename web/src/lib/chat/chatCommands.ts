@@ -1,4 +1,5 @@
 export type ContextCommand = 'new' | 'compact'
+export type CompactState = 'pending' | 'active' | 'applied' | 'superseded'
 
 export const chatCommandIcons = { new: 'new-request', compact: 'layers', skill: 'skills' } as const
 
