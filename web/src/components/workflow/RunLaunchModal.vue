@@ -17,12 +17,13 @@ import { isCompositeFilled, normalizeCompositeSubmit } from '@/lib/shared/compos
 import { MAX_RUN_TAGS, MAX_TAG_RUNES, validateRunTag } from '@/lib/run/runTags'
 import { runTitleFromDraft } from '@/lib/run/runTitle'
 import { setHomeApproveHandoff } from '@/lib/run/homeApproveHandoff'
-import { nodeConversationPath } from '@/lib/run/nodeConversation'
+import { acceptsOpeningMessage } from '@/lib/run/clarifyFirstWorkflow'
+import { runLivePath } from '@/lib/run/recentRuns'
 import {
   type RunSandboxEnvEntry,
   validateRunSandboxEnvRows,
 } from '@/lib/run/runSandboxEnv'
-import type { ClarifyImage } from '@/lib/shared/types'
+import type { ClarifyImage, Workflow } from '@/lib/shared/types'
 import type { HomeLaunchModel } from '@/lib/run/homeLaunchModel'
 import type { Project, ReferenceInput, RepoChoice } from '@/lib/api/apiTypes'
 
@@ -87,7 +88,10 @@ const phase = ref<Phase>('form')
 const messageText = ref('')
 const messageImages = ref<ClarifyImage[]>([])
 /** The home composer passes its own first message; other entry points type it here. */
-const showMessageBox = computed(() => props.firstMessage == null)
+const acceptsMessage = ref<boolean>()
+// A slow capabilities lookup must never silently discard an existing draft.
+const showMessageBox = computed(() => props.firstMessage == null &&
+  (acceptsMessage.value !== false || !!messageText.value || messageImages.value.length > 0))
 const startError = ref('')
 const successRunId = ref('')
 const priority = ref<RunPriority>('normal')
@@ -251,8 +255,19 @@ function fieldPlaceholder(f: InputField, paragraph = false): string {
   return t('pages.runLaunch.inputPlaceholder', { key: f.key })
 }
 
+async function checkOpeningMessage(wf: Workflow, gen: number) {
+  if (gen !== reposGen || props.firstMessage != null || props.publishedSnapshot) return
+  let allowed = acceptsOpeningMessage(wf)
+  if (allowed === undefined) {
+    const agents = await api.listAgents()
+    allowed = acceptsOpeningMessage(wf, new Map(agents.map(agent => [agent.name, agent])))
+  }
+  if (gen === reposGen) acceptsMessage.value = allowed
+}
+
 async function loadRepos() {
   const gen = ++reposGen
+  acceptsMessage.value = undefined
   boundRepos.value = []
   repoProjects.value = []
   repoChoices.value = []
@@ -260,7 +275,10 @@ async function loadRepos() {
   if (!props.workflowId) return
   reposLoading.value = true
   try {
-    const [wf, projects] = await Promise.all([api.getWorkflow(props.workflowId), api.listProjects()])
+    const workflow = api.getWorkflow(props.workflowId)
+    // If metadata is unavailable the server still validates the actual run snapshot.
+    void workflow.then(wf => checkOpeningMessage(wf, gen)).catch(() => {})
+    const [wf, projects] = await Promise.all([workflow, api.listProjects()])
     if (gen !== reposGen) return
     const bound = wf.defaults?.repos ?? []
     const ids = new Set(bound.map((r) => r.projectId))
@@ -401,7 +419,7 @@ async function startRun() {
     if (ownMessage) {
       setHomeApproveHandoff({ runId: res.id, nodeId: '', text: ownText, images: ownImages })
       emit('close')
-      void router?.push({ path: nodeConversationPath(res.id) })
+      void router?.push({ path: runLivePath(res.id) })
       return
     }
     phase.value = 'success'

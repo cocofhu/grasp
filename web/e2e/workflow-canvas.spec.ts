@@ -1,10 +1,10 @@
 /**
  * Canvas acceptance on the production WorkflowEditorView / WorkflowCanvas:
- * palette drag, outlet quick-add, edge insert, undo/redo, edge condition edit,
+ * palette drag, outlet quick-add, edge insert, undo/redo, edge note edit,
  * autosave survives reload, run statuses; plus light/dark screenshots.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { CANVAS_AGENTS } from './workflow-canvas-fixtures'
 
 const SHOT = '/tmp/workflow-canvas-shots'
@@ -82,6 +82,43 @@ async function paneBox(page: Page) {
   return box
 }
 
+test('the saved canvas template routes failed review back to implementation', async ({ page }) => {
+  const store = freshStore()
+  await openEditor(page, store)
+  await startFromTemplate(page)
+  await page.getByTestId('editor-save').click()
+  await expect.poll(() => store.saves).toBe(1)
+  // The engine runs this exact topology with the built-in Agent capabilities.
+  const saved = { nodes: store.wf.nodes.map(({ id, type }) => ({ id, type })), edges: store.wf.edges }
+  const fixture = new URL('../../server/internal/engine/testdata/canvas_default.json', import.meta.url)
+  expect(saved).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
+})
+
+test('legacy graphs open for repair without offering removed elements', async ({ page }) => {
+  const store = freshStore({
+    nodes: [
+      { id: 'in', type: 'input', label: '输入', position: { x: 0, y: 0 }, config: {} },
+      { id: 'old', type: 'human_gate', label: '旧节点', position: { x: 300, y: 0 }, config: {} },
+      { id: 'end', type: 'output', label: '输出', position: { x: 600, y: 0 }, config: {} },
+    ],
+    edges: [
+      { id: 'old-edge', source: 'in', target: 'old', kind: 'failure', when: 'x' },
+      { id: 'tail', source: 'old', target: 'end' },
+    ],
+  })
+  await openEditor(page, store)
+  await expect(page.getByTestId('workflow-needs-repair')).toContainText('修改画布')
+  for (const type of ['set_var', 'branch', 'human_gate']) {
+    await expect(page.getByTestId('palette-item-type:' + type)).toHaveCount(0)
+  }
+  await page.getByTestId('canvas-node-old').click()
+  await page.getByTestId('inspector-delete').click()
+  await expect(page.getByTestId('workflow-needs-repair')).toHaveCount(0)
+  await page.getByTestId('editor-save').click()
+  await expect.poll(() => store.saves).toBe(1)
+  expect(store.wf.nodes.map((node) => node.type)).toEqual(['input', 'output'])
+})
+
 test('palette drag adds a node at the drop point', async ({ page }) => {
   await openEditor(page, freshStore())
   await page.getByTestId('empty-canvas-blank').click()
@@ -107,7 +144,7 @@ test('dragging an outlet to empty space opens quick add and connects the new nod
   await page.mouse.move(ob.x + 160, ob.y + 240, { steps: 4 })
   await page.mouse.up()
   await expect(page.getByTestId('quick-add')).toBeVisible()
-  await page.getByTestId('quick-add-item-type:set_var').click()
+  await page.getByTestId('quick-add-item-agent:交付').click()
   await expect(nodes(page)).toHaveCount(3)
   await expect(edges(page)).toHaveCount(before + 1)
 })
@@ -118,14 +155,14 @@ test('insert at edge midpoint, undo and redo', async ({ page }) => {
   await hoverEdge(page, 'e_input_clarify')
   await page.getByTestId('canvas-edge-insert').click()
   await expect(page.getByTestId('quick-add')).toBeVisible()
-  await page.getByTestId('quick-add-item-type:set_var').click()
+  await page.getByTestId('quick-add-item-agent:交付').click()
   await expect(nodes(page)).toHaveCount(6)
   await expect(edges(page)).toHaveCount(6)
-  await expect(page.locator('.vue-flow__node').filter({ hasText: '赋值' })).toHaveCount(1)
+  await expect(page.locator('.vue-flow__node').filter({ hasText: '交付' })).toHaveCount(1)
 
   await page.getByTestId('canvas-undo').click()
   await expect(nodes(page)).toHaveCount(5)
-  await expect(page.locator('.vue-flow__node').filter({ hasText: '赋值' })).toHaveCount(0)
+  await expect(page.locator('.vue-flow__node').filter({ hasText: '交付' })).toHaveCount(0)
   await page.getByTestId('canvas-redo').click()
   await expect(nodes(page)).toHaveCount(6)
   await page.keyboard.press('Control+z')
@@ -199,14 +236,16 @@ test('inspector capabilities chips do not overlap or overflow in English', async
   expect(problems.out).toEqual([])
 })
 
-test('edge condition edit saves manually and survives reload; node drag snaps to the grid', async ({ page }) => {
+test('edge note edit saves manually and survives reload; node drag snaps to the grid', async ({ page }) => {
   const store = freshStore()
   await openEditor(page, store)
   await startFromTemplate(page)
 
   await hoverEdge(page, 'e_clarify_implement')
   await page.getByTestId('canvas-edge-edit').click()
-  await page.getByTestId('edge-when-input').fill('需求已确认')
+  await expect(page.getByTestId('edge-when-input')).toHaveCount(0)
+  await expect(page.getByTestId('edge-kind-select').locator('option')).toHaveCount(2)
+  await page.getByTestId('edge-note-input').fill('需求已确认')
   await page.getByTestId('edge-done').click()
   await expect(page.getByTestId('edge-label-editor')).toHaveCount(0)
 
@@ -223,7 +262,7 @@ test('edge condition edit saves manually and survives reload; node drag snaps to
   await page.getByTestId('editor-save').click()
   await expect(page.getByTestId('editor-save-status')).toContainText('已保存', { timeout: 10_000 })
   await expect
-    .poll(() => (store.wf.edges as { id: string; when?: string }[]).find((e) => e.id === 'e_clarify_implement')?.when)
+    .poll(() => (store.wf.edges as { id: string; label?: string }[]).find((e) => e.id === 'e_clarify_implement')?.label)
     .toBe('需求已确认')
   const saved = (store.wf.nodes as { id: string; position: { x: number; y: number } }[]).find((n) => n.id === 'implement')!
   expect(saved.position.x % 8).toBe(0)
@@ -236,7 +275,7 @@ test('edge condition edit saves manually and survives reload; node drag snaps to
   const label = page.getByTestId('canvas-edge-mid-e_clarify_implement').getByTestId('canvas-edge-label')
   await expect(label).toHaveText('需求已确认')
   await label.click()
-  await expect(page.getByTestId('edge-when-input')).toHaveValue('需求已确认')
+  await expect(page.getByTestId('edge-note-input')).toHaveValue('需求已确认')
 })
 
 for (const [width, theme] of [[1440, 'light'], [1024, 'dark']] as const) {
@@ -439,7 +478,7 @@ test('clicking 交付 stays responsive through pointer moves, cancel and drop', 
   await page.getByTestId('palette-item-agent:交付').click()
   await expect(hint).toHaveCount(0)
 
-  for (const id of ['palette-item-type:branch', 'palette-item-type:human_gate']) {
+  for (const id of ['palette-item-agent:实现', 'palette-item-type:output']) {
     const before = await nodes(page).count()
     await page.getByTestId(id).click()
     await expect(hint).toBeVisible()
@@ -460,10 +499,10 @@ test('200-node graph stays responsive while dragging', async ({ page }) => {
   for (let i = 0; i < 200; i++) {
     big.nodes.push({
       id: `n${i}`,
-      type: i === 0 ? 'input' : 'set_var',
+      type: i === 0 ? 'input' : i === 199 ? 'output' : 'agent',
       label: `节点 ${i}`,
       position: { x: (i % 20) * 280, y: Math.floor(i / 20) * 120 },
-      config: i === 0 ? { variables: [] } : { assignments: [] },
+      config: i === 0 ? { variables: [] } : { agent_profile: '实现', prompt: '任务' },
     })
     if (i > 0) big.edges.push({ id: `e${i}`, source: `n${i - 1}`, target: `n${i}` })
   }
@@ -493,4 +532,47 @@ test('200-node graph stays responsive while dragging', async ({ page }) => {
   })
   console.log(`[canvas-perf] 200 nodes drag: ${fps.toFixed(1)} fps`)
   expect(fps).toBeGreaterThan(30)
+})
+
+test('input and review outlets only offer executable edge kinds', async ({ page }) => {
+  const store = freshStore()
+  await openEditor(page, store)
+  await startFromTemplate(page)
+  const outlets = [['e_input_clarify', 'success'], ['e_test_pass', 'success'], ['e_test_fail', 'rollback']] as const
+  const select = page.getByTestId('edge-kind-select')
+  const edit = async (edge: string) => {
+    await hoverEdge(page, edge)
+    await page.getByTestId(`canvas-edge-mid-${edge}`).locator('[data-testid="canvas-edge-edit"], [data-testid="canvas-edge-label"]').click()
+  }
+  for (const [edge, kind] of outlets) {
+    await edit(edge)
+    await expect(select).toHaveValue(kind)
+    await expect(select).toBeDisabled()
+    await expect(select.locator('option')).toHaveCount(1)
+    await page.getByTestId('edge-done').click()
+  }
+
+  // A stored invalid kind must remain repairable in the same editor.
+  await page.getByTestId('editor-save').click()
+  await expect.poll(() => store.saves).toBe(1)
+  for (const [edge, kind] of outlets) {
+    store.wf.edges.find((e) => e.id === edge)!.kind = kind === 'rollback' ? 'success' : 'rollback'
+  }
+  await page.reload()
+  await expect(page.getByTestId('workflow-needs-repair')).toBeVisible()
+  await expect(page.getByTestId('editor-issues')).toContainText('2 个问题')
+  for (const [edge, kind] of outlets) {
+    await edit(edge)
+    await expect(select).toBeEnabled()
+    await select.selectOption(kind)
+    await expect(select).toBeDisabled()
+    await page.getByTestId('edge-done').click()
+  }
+  await expect(page.getByTestId('workflow-needs-repair')).toHaveCount(0)
+  await expect(page.getByTestId('editor-issues')).toContainText('没有问题')
+  await page.getByTestId('editor-save').click()
+  await expect.poll(() => store.saves).toBe(2)
+  for (const [edge, kind] of outlets) {
+    expect(store.wf.edges.find((e) => e.id === edge)!.kind || 'success').toBe(kind)
+  }
 })

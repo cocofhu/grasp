@@ -25,8 +25,7 @@ const runStartSortTime = "CASE WHEN status = ? THEN created_at ELSE started_at E
 
 // defaultRunListOrder is the production default: hybrid time DESC + id DESC.
 // Queued runs use created_at; all others use started_at.
-// Claim order (Priority → remaining human_gate → FIFO) is independent — do not
-// change this clause to mirror claim (Demo s4 / clarified f7).
+// The dispatcher has an independent priority order.
 const defaultRunListOrder = runStartSortTime + " DESC, id DESC"
 
 // runListOrderBy maps whitelist sort/order to a fixed ORDER BY clause.
@@ -224,57 +223,6 @@ func (s *Service) Variables(runID string) []runapi.Variable {
 		}
 	}
 	return variables
-}
-
-// PendingGate returns the unresolved gate for a run, if any. Terminal runs
-// (completed / failed / cancelled) never surface a pending gate: once a run ends
-// any dangling gate is not actionable, so a stale row must not appear as an open
-// approval on the run detail (the engine also supersedes such gates on finish).
-// Gates whose node has already left waiting_human are also excluded.
-func (s *Service) PendingGate(runID string) (models.Gate, bool) {
-	var g models.Gate
-	if err := pendingGateScope(s.db).
-		Where("gates.run_id = ?", runID).
-		Order("gates.iteration desc, gates.id desc").First(&g).Error; err != nil {
-		return models.Gate{}, false
-	}
-	return g, true
-}
-
-// Conversation returns the react conversation the run is currently at: the
-// active (not-done) dialogue if the run is paused awaiting human input,
-// otherwise the most recent completed one. A run may accumulate several react
-// conversations (one per react node); returning the oldest would strand the
-// user on a finished dialogue while a later react node waits for a reply.
-func (s *Service) Conversation(runID string) (models.ReactConversation, bool) {
-	var conv models.ReactConversation
-	if err := s.db.Where("run_id = ? AND done = ?", runID, false).
-		Order("id desc").First(&conv).Error; err == nil {
-		return conv, true
-	}
-	if err := s.db.Where("run_id = ?", runID).Order("id desc").First(&conv).Error; err != nil {
-		return models.ReactConversation{}, false
-	}
-	return conv, true
-}
-
-// Conversations returns every react conversation accumulated by a run (one per
-// react node), so the UI can render each react node's own dialogue history
-// rather than only the run's current one.
-func (s *Service) Conversations(runID string) []models.ReactConversation {
-	var convs []models.ReactConversation
-	s.db.Where("run_id = ?", runID).Order("id asc").Find(&convs)
-	return convs
-}
-
-// LatestNodeConversation reads the last visit for a node regardless of its state.
-func (s *Service) LatestNodeConversation(runID, nodeID string) *models.ReactConversation {
-	var conversation models.ReactConversation
-	if err := s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-		Order("iteration desc, id desc").First(&conversation).Error; err != nil {
-		return nil
-	}
-	return &conversation
 }
 
 // RunTags returns every distinct run tag.

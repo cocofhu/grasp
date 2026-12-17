@@ -41,18 +41,12 @@ describe('pending attachment remove button colors', () => {
     )
   })
 
-  it('applies the shared control at the six pending-attachment sites only', () => {
+  it('applies the shared control at pending-attachment sites', () => {
     const sites = [
       {
         file: 'views/DashboardView.vue',
         radius: 'rounded',
         forbiddenRadius: ['rounded-full', 'rounded-none'],
-        click: '@click.stop="removeAttachment(ii)"',
-      },
-      {
-        file: 'components/run/ClarifyChat.vue',
-        radius: 'rounded-full',
-        forbiddenRadius: ['rounded-none'],
         click: '@click.stop="removeAttachment(ii)"',
       },
       {

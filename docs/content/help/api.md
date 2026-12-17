@@ -7,8 +7,6 @@ order: 25
 keywords: [API, /v1, API Key, Bearer, CI, 外部触发, run_id, waiting_human, 产物下载, 取消]
 ---
 
-![动画：在「访问 API」创建 Key，用 curl 启动运行并拿到 run_id，轮询状态经过 queued、running、waiting_human 到 completed，期间在 Grasp 里批准门禁，最后列出并下载产物。](/assets/help/video/api-zh.mp4)
-
 外部系统（CI、工单系统、内部平台等）可通过独立的 `/v1` 接口触发工作流。该接口与浏览器使用的 `/api` 分开鉴权，仅允许启动**已发布**的工作流版本。
 
 ## 创建 API Key {#keys}
@@ -48,7 +46,7 @@ curl -X POST "$GRASP/v1/workflows/wf_9f2/runs" \
 # {"run_id":"run_42","status":"queued"}
 
 curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42"
-# {"run_id":"run_42","status":"waiting_human","current_node":"sign-off", …}
+# {"run_id":"run_42","status":"waiting_human","current_node":"clarify", …}
 
 curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42/artifacts"
 # [{"artifact_id":"a_17","name":"spec.md","kind":"…","size_bytes":12700}]
@@ -62,13 +60,13 @@ curl -OJ -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/artifacts/a_17/downloa
 | --- | --- |
 | `queued` | 排队等待启动（例如等待沙箱容量） |
 | `running` | 正在执行，`current_node` 为当前节点 |
-| `waiting_human` | 停在人工门禁或澄清节点，等待相关人员在 Grasp 中处理 |
+| `waiting_human` | 等你回复。打开运行会话回答问题或确认流转 |
 | `completed` | 已完成 |
 | `failed` | 执行失败，`error` 字段说明原因 |
 | `cancelled` | 已取消 |
 
-外部系统通过轮询获取最新状态；遇到 `waiting_human` 时可继续等待，或通知负责人在 Grasp 的待办列表中处理。
+外部系统可以继续轮询。看到 `waiting_human` 时，请通知 API Key 的创建者打开运行会话。重新提交启动请求会创建另一次运行。旧版本历史运行只读，取消请求返回 `403`。
 
 ## 当前限制 {#limits}
 
-目前不支持 Webhook 回调、SSE 或 WebSocket 实时推送、从外部接口直接完成人工审批、OpenAPI 导出，以及跨工作流的平台级 Key。通过 API 触发的运行会在审计日志中记录为「用户 API Key」调用。
+目前不支持 Webhook 回调、SSE 或 WebSocket 实时推送、通过外部接口回复运行会话、OpenAPI 导出，以及跨工作流的平台级 Key。通过 API 触发的运行会在审计日志中记录为「用户 API Key」调用。

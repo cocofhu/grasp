@@ -111,30 +111,42 @@ func WakeSession(ctx context.Context, target SessionTarget, wake func(context.Co
 
 // CloseSteps update the owned session and clean up its original resident.
 type CloseSteps struct {
-	MarkClosed    func(time.Time)
-	CancelQueue   func()
-	ClearDeferred func()
-	Destroy       func(context.Context, uint) error
-	RecordFailure func(error)
-	AppendNotice  func(prompts.Key)
-	Publish       func()
+	MarkClosed      func(time.Time) error
+	CancelQueue     func()
+	ClearDeferred   func()
+	Destroy         func(context.Context, uint) error
+	CleanupAccepted func(uint) bool
+	RecordFailure   func(error)
+	AppendNotice    func(prompts.Key)
+	Publish         func()
 }
 
 // CloseSession settles the queue and releases the resident before publishing.
-func CloseSession(ctx context.Context, target SessionTarget, steps CloseSteps) {
-	if target.Status == models.SoloStatusClosed {
-		return
+func CloseSession(ctx context.Context, target SessionTarget, steps CloseSteps) error {
+	closing := target.Status != models.SoloStatusClosed
+	if closing {
+		if err := steps.MarkClosed(time.Now()); err != nil {
+			return err
+		}
+		steps.CancelQueue()
+		steps.ClearDeferred()
 	}
-	steps.MarkClosed(time.Now())
-	steps.CancelQueue()
-	steps.ClearDeferred()
-	if err := steps.Destroy(ctx, target.SandboxID); err != nil {
-		steps.RecordFailure(err)
-		steps.AppendNotice(prompts.StatusCloseCleaning)
-	} else {
-		steps.AppendNotice(prompts.StatusClosedReleased)
+	// A previous attempt may have closed the session without recording
+	// the sandbox cleanup intent. Retry only the idempotent release.
+	err := steps.Destroy(ctx, target.SandboxID)
+	if closing {
+		if err != nil {
+			steps.RecordFailure(err)
+			steps.AppendNotice(prompts.StatusCloseCleaning)
+		} else {
+			steps.AppendNotice(prompts.StatusClosedReleased)
+		}
+		steps.Publish()
 	}
-	steps.Publish()
+	if err != nil && steps.CleanupAccepted(target.SandboxID) {
+		return nil
+	}
+	return err
 }
 
 // RestartSteps update the retained session before opening a new resident.

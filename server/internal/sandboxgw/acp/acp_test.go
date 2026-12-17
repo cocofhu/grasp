@@ -169,6 +169,36 @@ func TestACPSendsTheToolsGenerationWithConnectAndChat(t *testing.T) {
 	}
 }
 
+func TestWorkflowToolListsReachResidentBridge(t *testing.T) {
+	frames := make(chan any, 6)
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
+		frames <- msg["mcpToolsGeneration"]
+		switch op {
+		case "connect":
+			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "resident"})
+		case "chat":
+			_ = conn.WriteJSON(doneFrame())
+		}
+	})
+	client := NewACPClient(h, p).WithPassword(testBridgePassword).WithSession("/workspace", json.RawMessage(`[{"name":"tools"}]`))
+	ctx := context.Background()
+	if err := client.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	if got := <-frames; got != float64(0) {
+		t.Fatalf("generation before first scoped chat = %v", got)
+	}
+	for _, gen := range []uint{6, 6, 7, 6, 9} {
+		if _, err := client.ChatStructured(WithTurnToolsGeneration(ctx, gen), "step", nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-frames; got != float64(gen) {
+			t.Fatalf("generation = %v, want %d", got, gen)
+		}
+	}
+}
+
 // Another request's connected frame, broadcast to every socket while this
 // connect is pending, is not its answer.
 func TestACPConnectTakesOnlyItsOwnAnswer(t *testing.T) {

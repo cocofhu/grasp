@@ -3,6 +3,8 @@ package session
 import (
 	"context"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/soloflow"
@@ -10,13 +12,26 @@ import (
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
 	sid := row.ID
-	model := chatModelID(row)
+	configuration, model := chatConfigurationID(row), chatModelID(row)
+	language := row.Language()
+	runID := ""
+	if row.RunID != nil {
+		runID = *row.RunID
+	}
 	sb, err := s.sbx.OpenSoloSandbox(ctx, soloflow.SoloSandboxOptions{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
-		Language:               row.Language(),
-		InitialConfigurationID: chatConfigurationID(row),
+		RunID: runID, Restart: row.Restarts,
+		Language:               language,
+		InitialConfigurationID: configuration,
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,
+		BeforeStart: func(sandboxID uint) error {
+			// Workflows also bind reused reservations below, guarded by the expected state.
+			if runID != "" {
+				return nil
+			}
+			return s.BindOpeningResident(sid, sandboxID, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+		},
 		OnEnv: func(sources map[string]string) {
 			s.SaveOpeningEnvironment(sid, sources)
 		},
@@ -26,7 +41,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			}
 		},
 		OnFail: func(sandboxID uint, err error) {
-			if s.MarkResidentStartFailed(sid, sandboxID, prompts.StoredFailureText(row.Language(), err)) {
+			if s.MarkResidentStartFailed(sid, sandboxID, prompts.StoredFailureText(language, err)) {
 				s.publishStatus(sid)
 			}
 		},
@@ -35,11 +50,25 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		return err
 	}
 	row.SandboxID = sb.ID
-	if err := s.BindOpeningResident(sid, sb.ID); err != nil {
-		return err
+	if runID != "" {
+		bound, err := s.BindWorkflowResident(ctx, sid, sb.ID, row.Status)
+		if err != nil || !bound {
+			return err
+		}
+		// A concurrent opener or a restarted process may have reused an
+		// already-running reservation without receiving its ready callback.
+		if current, err := s.sbx.Get(sb.ID); err == nil {
+			switch current.Status {
+			case models.SandboxStatusRunning:
+				s.MarkResidentReady(sid, sb.ID)
+			case models.SandboxStatusError:
+				s.MarkResidentStartFailed(sid, sb.ID, current.Error)
+			default:
+			}
+		}
+		return s.RememberAppliedRoute(sid, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
 	}
-	// The new container is born on this model. Later switches compare against it.
-	return s.RememberAppliedRoute(sid, chatConfigurationID(row), model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+	return nil
 }
 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {
@@ -103,7 +132,11 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 		if c := s.lookup(r.ID); c != nil {
 			c.sess.Cancel(true)
 		}
-		s.clearDeferredQueue(r.ID)
+		if r.RunID == nil {
+			s.clearDeferredQueue(r.ID)
+		} else if err := s.runtime.CancelDeferredWorkflow(context.Background(), r.ID); err != nil {
+			log.Error().Err(err).Str("session", r.ID).Msg("settle workflow after sandbox loss")
+		}
 		s.publishStatus(r.ID)
 	}
 }

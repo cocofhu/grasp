@@ -11,11 +11,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	"github.com/cocofhu/grasp/internal/handlers/internal/runview"
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugin"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
@@ -41,6 +44,17 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 	return sess.Username, true
 }
 
+// Desktop WebSockets are outside the API group. Bind their cookie before
+// checking workflow ownership. A display name fallback cannot prove login.
+func (h *Handlers) workflowSessionUser(c *gin.Context) (string, bool) {
+	if _, bound := auth.GetSession(c); !bound && h.Auth != nil {
+		if _, ok := h.Auth.RequireSession(c); !ok {
+			return "", false
+		}
+	}
+	return h.sessionUser(c)
+}
+
 func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	if h.Solo == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "solo unavailable", nil))
@@ -48,6 +62,9 @@ func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	}
 	if user := c.GetString(soloEmbedUserKey); user != "" {
 		return user, true
+	}
+	if access, ok := workflowchat.From(c); ok {
+		return access.Owner, true
 	}
 	return h.sessionUser(c)
 }
@@ -183,12 +200,15 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 	if !ok {
 		return
 	}
-	v, err := h.Solo.Get(c.Request.Context(), c.Param("id"), user)
+	view, err := soloflowhttp.ReadSession(c.Request.Context(), h.Solo, c.Param("id"), user, c.QueryArray("turnId"))
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, soloflowhttp.Session(v))
+	if access, ok := workflowchat.From(c); ok && view != nil && c.Request.Method == http.MethodGet {
+		access.AddReplyStates(view)
+	}
+	c.JSON(http.StatusOK, view)
 }
 
 func (h *Handlers) GetSoloTaskInfo(c *gin.Context) {
@@ -216,20 +236,16 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	artifacts := h.Arts.BySession(c.Request.Context(), c.Param("id"))
+	access, scoped := workflowchat.From(c)
+	if scoped {
+		sb.RunID = access.Run.ID
+	}
+	artifacts := runview.SessionArtifacts(c.Request.Context(), h.Arts, c.Param("id"), sb.RunID, scoped)
 	var preview *mcp.PreviewPort
-	if sb.RunID != "" {
-		seen := make(map[string]bool, len(artifacts))
-		for _, a := range artifacts {
-			seen[a.ID] = true
-		}
-		for _, a := range h.Arts.ByRun(c.Request.Context(), sb.RunID) {
-			if !seen[a.ID] {
-				artifacts = append(artifacts, a)
-			}
-		}
-		if sb.Running {
-			preview = h.activePreview(sb.RunID, "solo")
+	if sb.RunID != "" && sb.Running {
+		preview = h.activePreview(sb.RunID, models.SoloNodeID)
+		if preview == nil && scoped {
+			preview = h.activePreview(sb.RunID, access.Run.SessionFlow.NodeID)
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"runId": sb.RunID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
@@ -315,6 +331,10 @@ func (h *Handlers) SetSoloSessionModel(c *gin.Context) {
 
 // DeleteSoloSession handles DELETE /api/solo/sessions/:id.
 func (h *Handlers) DeleteSoloSession(c *gin.Context) {
+	if _, scoped := workflowchat.From(c); scoped {
+		writeErrorStatus(c, http.StatusConflict, prompts.NewError(prompts.SessionFlowDeleteWithRun, nil))
+		return
+	}
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
@@ -328,6 +348,14 @@ func (h *Handlers) DeleteSoloSession(c *gin.Context) {
 
 // CloseSoloSession handles POST /api/solo/sessions/:id/close.
 func (h *Handlers) CloseSoloSession(c *gin.Context) {
+	if access, scoped := workflowchat.From(c); scoped && !access.Run.Status.IsTerminal() {
+		if err := h.Eng.Cancel(access.Run.ID); err != nil {
+			writeError(c, err)
+			return
+		}
+		h.GetSoloSession(c)
+		return
+	}
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
@@ -494,24 +522,23 @@ func useReferenceScope(c *gin.Context, scope refapi.Scope, err error, fail func(
 	}))
 }
 
-type soloTurnRequest struct {
-	Text        string                   `json:"text"`
-	Images      []models.PromptImage     `json:"images"`
-	Annotations []models.ReactAnnotation `json:"annotations"`
-	References  []refapi.ReferenceInput  `json:"references"`
-	// Steer handles the turn now instead of in queue order.
-	Steer bool `json:"steer"`
-}
-
 // StartSoloTurn handles POST /api/solo/sessions/:id/turns.
 func (h *Handlers) StartSoloTurn(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
 	}
-	var body soloTurnRequest
+	var body solosession.SoloTurnInput
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
+		return
+	}
+	if !validClientMessageID(body.ClientMessageID) {
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
+		return
+	}
+	if access, scoped := workflowchat.From(c); scoped {
+		h.workflowSoloTurn(c, access, body)
 		return
 	}
 	if body.Steer {
@@ -523,12 +550,12 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
 		return
 	}
-	waiting, err := h.Solo.SendWithReferences(c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
+	result, err := h.Solo.QueueTurn(c.Param("id"), user, body)
 	if err != nil {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, soloflowapi.TurnWaiting{Waiting: waiting})
+	c.JSON(http.StatusOK, result)
 }
 
 // CancelSoloTurn handles POST /api/solo/sessions/:id/turns/cancel.
@@ -537,7 +564,12 @@ func (h *Handlers) CancelSoloTurn(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Solo.Cancel(c.Param("id"), user); err != nil {
+	if err := h.cancelSoloSessionTurn(c, c.Param("id"), user); err != nil {
+		var changed *prompts.Error
+		if errors.As(err, &changed) && changed.Key == prompts.SessionFlowVisitChanged {
+			writeErrorStatus(c, http.StatusConflict, err)
+			return
+		}
 		writeError(c, err)
 		return
 	}
@@ -593,11 +625,7 @@ func (h *Handlers) ReorderSoloQueue(c *gin.Context) {
 
 // Heartbeat so a half-open Solo socket (peer gone, TCP still open) is closed
 // and the page reconnects instead of sitting on a dead transcript.
-const (
-	soloWriteWait  = 5 * time.Second
-	soloPongWait   = 40 * time.Second
-	soloPingPeriod = 25 * time.Second
-)
+const soloWriteWait = 5 * time.Second
 
 // SoloChat is the Solo session WebSocket. It only subscribes:
 //
@@ -627,63 +655,14 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 	if v, err := strconv.Atoi(c.Query("after")); err == nil {
 		after = v
 	}
-	ch, unsub, err := h.Solo.Subscribe(id, user, after)
+	ch, unsub, err := h.Solo.Subscribe(id, user, after, c.Query("streamId"))
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	defer unsub()
-
-	conn, err := socketUpgrader.Upgrade(c.Writer, c.Request, nil)
-	if err != nil {
-		return
-	}
-	defer func() { _ = conn.Close() }()
-	if !expiresAt.IsZero() {
-		expiry := time.AfterFunc(time.Until(expiresAt), func() { _ = conn.Close() })
-		defer expiry.Stop()
-	}
-
-	_ = conn.SetReadDeadline(time.Now().Add(soloPongWait))
-	conn.SetPongHandler(func(string) error {
-		return conn.SetReadDeadline(time.Now().Add(soloPongWait))
-	})
-
-	writeDone := make(chan struct{})
-	go func() {
-		defer close(writeDone)
-		ping := h.tickers.NewTicker(soloPingPeriod)
-		defer ping.Stop()
-		pumpChatSubscription(conn, ch, func(v any) error {
-			if sandboxID != 0 {
-				frame, _ := v.(map[string]any)
-				if id, ok := frame["sandboxId"].(uint); ok && (id != sandboxID || frame["status"] != string(models.SoloStatusRunning)) {
-					return errors.New("Solo preview sandbox changed")
-				}
-			}
-			return writeChatJSON(conn, v)
-		}, ping.C, ping.Done())
-	}()
-
-	for {
-		_, data, rerr := conn.ReadMessage()
-		if rerr != nil {
-			break
-		}
-		_ = conn.SetReadDeadline(time.Now().Add(soloPongWait))
-		var m struct {
-			Type string `json:"type"`
-		}
-		if json.Unmarshal(data, &m) != nil {
-			continue
-		}
-		if m.Type == soloClientMessageCancel && expiresAt.IsZero() {
-			_ = h.Solo.Cancel(id, user)
-		}
-	}
-	// 先退订并关闭连接，再等写泵退出。阻塞中的 WriteJSON 会被 Close 打断，
-	// 不能先等 writeDone，否则慢订阅关不掉这条 socket。
-	unsub()
-	_ = conn.Close()
-	<-writeDone
+	workflowchat.Socket{
+		Upgrader: socketUpgrader, ExpiresAt: expiresAt, SandboxID: sandboxID,
+		Tickers: &h.tickers, Events: ch, Unsubscribe: unsub, Pump: pumpChatSubscription,
+		Write: writeChatJSON, Cancel: h.soloSocketCancel(c, id, user),
+	}.Serve(c)
 }

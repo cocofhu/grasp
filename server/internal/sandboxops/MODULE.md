@@ -6,23 +6,13 @@ Sandbox and execution.
 
 ## Responsibilities
 
-`cmd/server` installs `RunRegistry` in the Runtime provider. It connects the
-provider's reservation, registration, retirement, recovery and log archive
-capabilities to the same Sandbox service. The provider waits on the shared
-capacity error exposed by `sandbox/api`.
+[`resident.Service`](resident/sandbox.go) owns the live connections, activity
+counters and locks for Solo and workflow sessions. The session layer requests
+a resident, switches the Agent on that resident and reconnects it after an
+idle pause. The workflow engine reads execution progress from the Run store.
 
-[`resident.Service`](resident/sandbox.go) owns the live residents, activity
-counters and their locks. It keeps the reservation transaction, placeholder
-adoption and active-name update in their existing order. The registry calls
-the service through the operation interface in `run_registry.go`.
-
-The Sandbox log endpoint calls `ReadSandboxLog` to read a running workload
-or its archive. The gateway receives the original request context. Sandbox
-owns the record and archive lookup on the existing database connection.
-
-Run the registration contract with
-`go test ./internal/sandboxops/resident -run '^TestRunSandboxRegistryAdoptsReservedRow$'`.
-
+Sandbox log requests use the running workload or its archive. The gateway
+receives the original request context.
 
 ## Owned tables
 
@@ -34,17 +24,14 @@ None.
 
 `PreviewAgentLanguage` asks Solo for its saved language or Run for the frozen node or shared-run language. The original fallback applies when neither scope yields a language.
 
-`resident.New` builds the process-local sandbox service used by HTTP, Runtime
-and Solo. Runtime consumes the run registration and recovery ports. Solo
-consumes a resident operations interface and keeps ownership of its queue and
-dialogue.
+`resident.New` builds the service used by HTTP and the session layer.
+Solo owns the session queue and the conversation.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
 - `artifact`
-- `chatcmd`
 - `mcp`
 - `modelconfig`
 - `run`
@@ -53,7 +40,6 @@ dialogue.
 - `solo`
 - `soloflow`
 - `tokenledger`
-- `visitmodel`
 - `workspace`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
@@ -85,17 +71,6 @@ the existing Sandbox lifetime.
 
 Run `go test ./internal/sandboxops/...` from `server/`.
 
-## Isolated preview chats
-
-The preview WebSocket uses `GuestChat`. `Guest` creates, connects and closes
-the visitor's bridge chat using the existing Sandbox manager. It applies
-skills in the resident's frozen language and gives each turn temporary
-attachment storage. The Sandbox service reads the resident's home and config
-root under its existing lock and records each turn on the original owner.
-
-Run the connection, skills, attachment and attribution contracts with
-`go test ./internal/sandboxops/resident -run 'TestOpenPreviewGuest|TestPreviewGuest'`.
-
 ## Solo MCP scope
 
 `BindScope` registers the existing sandbox authorization source on the same
@@ -105,14 +80,7 @@ the Solo namespace. The Solo turn reads and clears questions followed by forms
 from that same Host.
 
 Run the scope lifetime and pending ask contracts with
-`go test ./internal/sandboxops/resident ./internal/soloflow/session -run 'TestSandboxScopes|TestDestroyRunSandboxLeavesWorkflowMCPToEngine|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.
-
-## Workflow sandbox recovery
-
-`RunRecovery` assembles the provider's recovery input from the Run's frozen
-graph, variables and latest applied visit. It uses the existing Agent and
-model lookup at the point the visit requires it. Sandbox keeps the recovery
-locks, backup record and gateway calls.
+`go test ./internal/sandboxops/resident ./internal/soloflow/session -run 'TestSandboxScopes|TestSoloReplyKeepsQuestionsRaisedThisTurn'`.
 
 ## Resident Codex logins
 
@@ -121,7 +89,7 @@ register the resident, and align and retry its turns. Sandbox publishes the
 new resident before attaching its registration. With no Hub the auth file
 still contains the token-free sandbox copy.
 
-Verify with `go test ./internal/sandboxops/... -run 'TestWorkflowColdRecovery|TestCodex|TestInstallLiveCodex|TestLiveCodex'`.
+Verify with `go test ./internal/sandboxops/... -run 'TestCodex|TestInstallLiveCodex|TestLiveCodex'`.
 
 ## Resident launch and transport
 

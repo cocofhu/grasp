@@ -10,8 +10,8 @@ func (s *Service) RecoverSoloSandboxes(ctx context.Context) {
 	s.soloResident.recovery.RecoverSoloSandboxes(ctx)
 }
 
-func (s *Service) RunSoloRecovery(ctx context.Context) {
-	s.soloResident.recovery.RunSoloRecovery(ctx)
+func (s *Service) RunSoloRecovery(ctx context.Context, retryQueues func()) {
+	s.soloResident.recovery.RunSoloRecovery(ctx, retryQueues)
 }
 
 func (s *Service) ReleaseVanishedSoloSandboxes(ctx context.Context) {

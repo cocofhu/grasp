@@ -2,16 +2,16 @@ package session
 
 import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 )
 
 func (s *SoloService) serviceTiers(agent agentapi.Agent, modelID string) []string {
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return []string{}
 	}
-	return visitmodel.ConfiguredServiceTiers(s.db, agent.ModelBinding.ConfigurationID, modelID)
+	return modelconfig.NewSelection(s.db).ConfiguredServiceTiers(agent.ModelBinding.ConfigurationID, modelID)
 }
 
 // ServiceTiers describes the session's next-turn model, including its

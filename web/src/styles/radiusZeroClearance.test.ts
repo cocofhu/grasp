@@ -199,17 +199,5 @@ describe('radius zero clearance', () => {
     for (const btn of enlarge!) {
       if (btn.includes('bg-accent')) expect(btn).toMatch(/\brounded-md\b/)
     }
-    const share = read('components/run/GateShareLinkPanel.vue')
-    for (const id of ['gate-share-create', 'gate-share-copy', 'gate-share-confirm-ok']) {
-      const btn = share.match(new RegExp(`<button[\\s\\S]*?data-testid="${id}"[\\s\\S]*?>`))?.[0]
-      expect(btn).toBeTruthy()
-      expect(btn!).toMatch(/\brounded-md\b/)
-    }
-    const pub = read('views/PublicGateApprovalView.vue')
-    for (const id of ['public-gate-upstream-enlarge', 'public-gate-upstream-retry']) {
-      const btn = pub.match(new RegExp(`<button[\\s\\S]*?data-testid="${id}"[\\s\\S]*?>`))?.[0]
-      expect(btn).toBeTruthy()
-      expect(btn!).toMatch(/\brounded-md\b/)
-    }
   })
 })

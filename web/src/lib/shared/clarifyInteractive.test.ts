@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   findGraphNode,
   isClarifyNode,
-  isInteractiveNode,
   isPreviewNode,
-  isReviewNode,
 } from './clarifyInteractive'
 import { AUTO_CAPS, CLARIFY_CAPS, IMPLEMENT_CAPS } from '@/test/capsFixtures'
 import type { WFNode } from './types'
@@ -18,19 +16,15 @@ describe('clarifyInteractive', () => {
     const impl = node('i', IMPLEMENT_CAPS)
     const auto = node('a', AUTO_CAPS)
     expect(isClarifyNode(clarify)).toBe(true)
-    expect(isReviewNode(clarify)).toBe(false)
-    expect(isInteractiveNode(clarify)).toBe(true)
     expect(isClarifyNode(impl)).toBe(false)
-    expect(isReviewNode(impl)).toBe(true)
     expect(isPreviewNode(impl)).toBe(true)
-    expect(isInteractiveNode(auto)).toBe(false)
+    expect(isClarifyNode(auto)).toBe(false)
     expect(isPreviewNode(auto)).toBe(false)
   })
 
   it('ignores caps on non-agent nodes and missing nodes', () => {
-    expect(isClarifyNode(node('h', CLARIFY_CAPS, 'human_gate'))).toBe(false)
-    expect(isInteractiveNode(null)).toBe(false)
-    expect(isReviewNode(undefined)).toBe(false)
+    expect(isClarifyNode(node('out', CLARIFY_CAPS, 'output'))).toBe(false)
+    expect(isClarifyNode(null)).toBe(false)
   })
 
   it('finds graph nodes by id', () => {

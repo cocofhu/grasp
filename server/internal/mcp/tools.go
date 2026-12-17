@@ -77,10 +77,11 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 		return "node_complete failed: " + msg, true
 	}
 	h.storeOutcome(runID, nodeID, o)
-	// Best-effort audit artifact (overwrites prior mark for this run).
+	// A session advances from the persisted revision, never the in-memory mark.
 	if _, err := h.WriteArtifact(runID, token, nodeID, NodeOutcomeArtifactName, OutcomeJSON(o), "json"); err != nil {
-		log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).
-			Msg("node_complete audit artifact write failed")
+		h.TakeOutcome(runID, nodeID)
+		log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).Msg("persist node_complete")
+		return "node_complete failed: " + h.text(runID, prompts.McpOutcomeNotAccepted, nil), true
 	}
 	if o.Status == OutcomeFailed {
 		errMsg := o.Error
@@ -97,12 +98,6 @@ func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, b
 		sum = "success"
 	}
 	return h.text(runID, prompts.McpNodeCompleteOk, prompts.Args{"Summary": sum}), false
-}
-
-// reviewAgentInReview reports whether the active node is an auto Agent
-// currently parked in its post-run review phase.
-func (h *Host) reviewAgentInReview(runID string) bool {
-	return h.ActiveCaps(runID).ReviewEnabled() && h.InReviewPhase(runID)
 }
 
 // nodeToolAllowed gates a tool by the active Agent's capabilities.

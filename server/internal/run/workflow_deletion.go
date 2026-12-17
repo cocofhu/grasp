@@ -6,6 +6,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func NewWorkflowRunDeletion(db *gorm.DB) api.WorkflowRunDeletion {
-	return store.NewWorkflowRunDeletion(db)
+// NewWorkflowRunDeletion restricts the production cascade to session runs when
+// sessionOnly is set. A full purge also removes archived records.
+func NewWorkflowRunDeletion(db *gorm.DB, sessionOnly bool) api.WorkflowRunDeletion {
+	return store.NewWorkflowRunDeletion(db, sessionOnly)
 }

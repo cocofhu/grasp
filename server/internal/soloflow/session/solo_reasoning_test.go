@@ -90,7 +90,7 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 		t.Fatalf("effort-only changed model or applied too early: %+v posts=%d err=%v", view, posts, err)
 	}
 	current, _ := solo.Require(row.ID, "alice")
-	if changed, err := solo.alignSessionModel(ctx, solo.newChat(row.ID), sandboxRow.ID, current); err != nil || !changed || posts != 1 || selected != "" || effort != "deep" {
+	if changed, err := solo.alignSessionModel(ctx, solo.newChat(row.ID, false), sandboxRow.ID, current); err != nil || !changed || posts != 1 || selected != "" || effort != "deep" {
 		t.Fatalf("negotiated effort not applied: changed=%v posts=%d pair=%s/%s err=%v", changed, posts, selected, effort, err)
 	}
 	selected = "not-configured"
@@ -416,7 +416,7 @@ func TestSoloFailedSettingsRollbackBothAndPreserveNewerChoice(t *testing.T) {
 				}
 			}
 			solo.SetModelAlignerForTest(aligner)
-			if _, err := solo.alignSessionModel(context.Background(), solo.newChat(row.ID), 1, row); err == nil {
+			if _, err := solo.alignSessionModel(context.Background(), solo.newChat(row.ID, false), 1, row); err == nil {
 				t.Fatal("rejection ignored")
 			}
 			got, _ := solo.Require(row.ID, "alice")
@@ -470,7 +470,7 @@ func TestSoloNextTurnReasoningEffort(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			changed, err := solo.alignSessionModel(context.Background(), solo.newChat(row.ID), 1, current)
+			changed, err := solo.alignSessionModel(context.Background(), solo.newChat(row.ID, false), 1, current)
 			if err != nil || changed != (tc.want != tc.saved) {
 				t.Fatalf("next turn alignment: changed=%v err=%v", changed, err)
 			}
@@ -536,7 +536,7 @@ func TestSoloLegacyNullEffortStillRollsBackModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	solo.SetModelAlignerForTest(&settingsAligner{err: errors.New("CLI rejected model")})
-	if _, err := solo.alignSessionModel(context.Background(), solo.newChat(row.ID), 1, loaded); err == nil {
+	if _, err := solo.alignSessionModel(context.Background(), solo.newChat(row.ID, false), 1, loaded); err == nil {
 		t.Fatal("rejection ignored")
 	}
 	after, _ := solo.Require(row.ID, "alice")

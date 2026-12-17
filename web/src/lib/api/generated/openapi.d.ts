@@ -7,17 +7,14 @@ import type { paths as agentcatalogPaths, operations as agentcatalogOperations }
 import type { paths as artifactPaths, operations as artifactOperations } from './openapi/artifact';
 import type { paths as auditPaths, operations as auditOperations } from './openapi/audit';
 import type { paths as browserPaths, operations as browserOperations } from './openapi/browser';
-import type { paths as chatsessionPaths, operations as chatsessionOperations } from './openapi/chatsession';
 import type { paths as credentialPaths, operations as credentialOperations } from './openapi/credential';
 import type { paths as enginePaths, operations as engineOperations } from './openapi/engine';
 import type { paths as httpPaths, operations as httpOperations } from './openapi/http';
 import type { paths as identityPaths, operations as identityOperations } from './openapi/identity';
-import type { paths as inboxPaths, operations as inboxOperations } from './openapi/inbox';
 import type { paths as mcpPaths, operations as mcpOperations } from './openapi/mcp';
 import type { paths as modelconfigPaths, operations as modelconfigOperations } from './openapi/modelconfig';
 import type { paths as notificationPaths, operations as notificationOperations } from './openapi/notification';
 import type { paths as onboardingPaths, operations as onboardingOperations } from './openapi/onboarding';
-import type { paths as pagebridgePaths, operations as pagebridgeOperations } from './openapi/pagebridge';
 import type { paths as previewPaths, operations as previewOperations } from './openapi/preview';
 import type { paths as projectPaths, operations as projectOperations } from './openapi/project';
 import type { paths as referencePaths, operations as referenceOperations } from './openapi/reference';
@@ -35,15 +32,14 @@ import type { paths as workspacechangesPaths, operations as workspacechangesOper
 
 export type { components, webhooks, $defs } from './openapi/components';
 /** Every path of the API; each module declares its own in ./openapi/<module>.d.ts. */
-export interface paths extends agentcatalogPaths, artifactPaths, auditPaths, browserPaths, chatsessionPaths, credentialPaths, enginePaths, httpPaths, identityPaths, inboxPaths, mcpPaths, modelconfigPaths, notificationPaths, onboardingPaths, pagebridgePaths, previewPaths, projectPaths, referencePaths, reportingPaths, rootPaths, runPaths, sandboxPaths, sharePaths, soloPaths, soloflowPaths, sshgatewayPaths, workflowPaths, workspacePaths, workspacechangesPaths {}
-export interface operations extends agentcatalogOperations, artifactOperations, auditOperations, browserOperations, chatsessionOperations, credentialOperations, engineOperations, httpOperations, identityOperations, inboxOperations, mcpOperations, modelconfigOperations, notificationOperations, onboardingOperations, pagebridgeOperations, previewOperations, projectOperations, referenceOperations, reportingOperations, rootOperations, runOperations, sandboxOperations, shareOperations, soloOperations, soloflowOperations, sshgatewayOperations, workflowOperations, workspaceOperations, workspacechangesOperations {}
+export interface paths extends agentcatalogPaths, artifactPaths, auditPaths, browserPaths, credentialPaths, enginePaths, httpPaths, identityPaths, mcpPaths, modelconfigPaths, notificationPaths, onboardingPaths, previewPaths, projectPaths, referencePaths, reportingPaths, rootPaths, runPaths, sandboxPaths, sharePaths, soloPaths, soloflowPaths, sshgatewayPaths, workflowPaths, workspacePaths, workspacechangesPaths {}
+export interface operations extends agentcatalogOperations, artifactOperations, auditOperations, browserOperations, credentialOperations, engineOperations, httpOperations, identityOperations, mcpOperations, modelconfigOperations, notificationOperations, onboardingOperations, previewOperations, projectOperations, referenceOperations, reportingOperations, rootOperations, runOperations, sandboxOperations, shareOperations, soloOperations, soloflowOperations, sshgatewayOperations, workflowOperations, workspaceOperations, workspacechangesOperations {}
 
 /** Additional operations declared for HTTP clients. */
 export interface additionalPaths {
     "/preview/{runId}/{nodeId}/{port}/{path}": { CONNECT: connectOperations["proxyMountedPreviewConnect"] };
     "/sandbox/{id}/{path}": { CONNECT: connectOperations["sandboxIDEProxyConnect"] };
     "/sandbox-bridge/{id}/{path}": { CONNECT: connectOperations["sandboxACPProxyConnect"] };
-    "/public/approvals/preview-api/{ticket}/{path}": { CONNECT: connectOperations["proxyPublicSharePreviewConnect"] };
 }
 export interface connectOperations {
     proxyMountedPreviewConnect: {
@@ -110,52 +106,6 @@ export interface connectOperations {
             403: components["responses"]["ArtifactCrossOrigin"];
             404: components["responses"]["SandboxTransportTextFailure"];
             502: components["responses"]["SandboxProxyUnavailable"];
-        };
-    };
-    proxyPublicSharePreviewConnect: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Time-limited API preview ticket. */
-                ticket: string;
-                /** @description Path in the upstream preview; captures remaining path segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A reserved runtime path on an active shared app returned no content. */
-            204: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    Pragma: components["headers"]["ShareNoCache"];
-                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["ShareProxyCredentialRejected"];
-            403: components["responses"]["ShareProxyLinkInactive"];
-            404: components["responses"]["ShareProxyTargetMissing"];
-            410: components["responses"]["ShareProxyPreviewGone"];
-            502: components["responses"]["ShareProxyUpstreamUnavailable"];
-            /** @description The preview service is unavailable or its health check failed. */
-            503: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    Pragma: components["headers"]["ShareNoCache"];
-                    "Referrer-Policy": components["headers"]["ShareNoReferrer"];
-                    "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                    "text/plain": string;
-                };
-            };
         };
     };
 }

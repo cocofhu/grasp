@@ -12,6 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/gin-gonic/gin"
@@ -24,9 +26,7 @@ type startRunBody struct {
 	Tags     []string          `json:"tags"`
 	Env      []models.EnvEntry `json:"env"`   // optional run-scoped sandbox env snapshot
 	Title    string            `json:"title"` // optional; overrides computeRunTitle when non-blank
-	// FirstMessage is the opening chat message (text + attachments) for an
-	// clarify-first workflow. The engine delivers it into the clarify node's
-	// sandbox once that node parks, so the caller can navigate away at once.
+	// FirstMessage is delivered to the first dialogue on the success path.
 	FirstMessage *firstMessageBody `json:"firstMessage"`
 	// PublishedSnapshot selects the home-page start: execute PublishedVersion
 	// instead of the latest saved head. Editor, home, and sidebar starts omit it.
@@ -81,26 +81,6 @@ func (h *Handlers) firstMessage(c *gin.Context, workflowID string, b *firstMessa
 	return msg, true
 }
 
-func launchChoiceFromBody(b startRunBody) engine.LaunchChoice {
-	if b.LaunchConfigurationID == nil && b.LaunchModelID == nil && b.LaunchReasoningEffort == nil && b.LaunchServiceTier == nil {
-		return engine.LaunchChoice{Repos: b.Repos}
-	}
-	choice := engine.LaunchChoice{Set: true, Repos: b.Repos}
-	if b.LaunchConfigurationID != nil {
-		choice.ConfigurationID = strings.TrimSpace(*b.LaunchConfigurationID)
-	}
-	if b.LaunchModelID != nil {
-		choice.ModelID = strings.TrimSpace(*b.LaunchModelID)
-	}
-	if b.LaunchReasoningEffort != nil {
-		choice.ReasoningEffort = strings.TrimSpace(*b.LaunchReasoningEffort)
-	}
-	if b.LaunchServiceTier != nil {
-		choice.ServiceTier = strings.TrimSpace(*b.LaunchServiceTier)
-	}
-	return choice
-}
-
 func (h *Handlers) StartRun(c *gin.Context) {
 	var b startRunBody
 	if err := c.ShouldBindJSON(&b); err != nil && !errors.Is(err, io.EOF) {
@@ -117,7 +97,11 @@ func (h *Handlers) StartRun(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	launch := launchChoiceFromBody(b)
+	launch := engine.LaunchModelChoice(b.LaunchConfigurationID, b.LaunchModelID, b.LaunchReasoningEffort, b.LaunchServiceTier)
+	launch.Repos = b.Repos
+	if actor, ok := auth.GetSession(c); ok {
+		launch.Owner = actor.Username
+	}
 	firstMessage, ok := h.firstMessage(c, c.Param("id"), b.FirstMessage)
 	if !ok {
 		return
@@ -198,6 +182,30 @@ func parseRunTags(values ...string) []string {
 	return out
 }
 
+// Use the same resident policy as SetRunKeepAlive without loading individual
+// session views or changing the legacy run policy for unbound runs.
+func (h *Handlers) applyWorkflowKeepAlive(c *gin.Context, runs []models.Run) error {
+	sessions := make(map[string]string)
+	for _, r := range runs {
+		if r.ExecutionVersion == models.RunExecutionSession && r.SessionID != "" {
+			sessions[r.SessionID] = r.ID
+		}
+	}
+	if len(sessions) == 0 || h.Solo == nil {
+		return nil
+	}
+	policies, err := h.Solo.WorkflowKeepAlive(c.Request.Context(), sessions)
+	if err != nil {
+		return err
+	}
+	for i := range runs {
+		if on, ok := policies[runs[i].ID]; ok {
+			runs[i].KeepAlive = on
+		}
+	}
+	return nil
+}
+
 func (h *Handlers) ListRuns(c *gin.Context) {
 	statuses := parseRunStatuses(c.Query("status"))
 	tags := parseRunTags(append(c.QueryArray("tag"), c.Query("tag"))...)
@@ -208,6 +216,9 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 		return
 	}
 	runs, total, err := h.Runs.ListPageByTags(statuses, wf, tags, pg.Page, pg.PageSize, sort, order)
+	if err == nil {
+		err = h.applyWorkflowKeepAlive(c, runs)
+	}
 	if err != nil {
 		_ = c.Error(err)
 		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.RunReadFailed, "read run: "+err.Error(), map[string]any{"detail": err.Error()}))
@@ -219,10 +230,13 @@ func (h *Handlers) ListRuns(c *gin.Context) {
 		ids = append(ids, r.ID)
 	}
 	exempt := h.Sbx.RunsIdleReclaimExempt(ids)
+	actor := sessionUsername(c)
+	admin := h.isWorkflowAdmin(c, actor)
 	items := make([]gin.H, 0, len(runs))
 	for _, r := range runs {
 		cn, ok := current[r.ID]
 		item := runSummaryDTO(r, cn.Name)
+		workflowchat.AddSession(c.Request.Context(), item, r, actor, admin, nil)
 		item["lastActivityAt"] = runmodule.RunLastActivity(r)
 		if ok {
 			item["currentNode"] = cn
@@ -259,7 +273,7 @@ func (h *Handlers) GetRun(c *gin.Context) {
 		writeError(c, errRunNotFound)
 		return
 	}
-	c.JSON(http.StatusOK, h.runDetailDTO(run))
+	c.JSON(http.StatusOK, h.runDetailForCaller(c, run))
 }
 
 func (h *Handlers) CancelRun(c *gin.Context) {
@@ -376,7 +390,13 @@ func (h *Handlers) SetRunKeepAlive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Sbx.SetRunKeepAlive(runID, on); err != nil {
+	var err error
+	if access, ok := workflowchat.From(c); ok && access.Run.SessionID != "" {
+		_, err = h.Solo.SetKeepAlive(c.Request.Context(), access.Run.SessionID, access.Owner, on)
+	} else {
+		err = h.Sbx.SetRunKeepAlive(runID, on)
+	}
+	if err != nil {
 		writeError(c, err)
 		return
 	}
@@ -412,32 +432,7 @@ func (h *Handlers) RunVariables(c *gin.Context) {
 	c.JSON(http.StatusOK, h.Runs.Variables(c.Param("id")))
 }
 
-// writeNodeEventsLiveReadErr returns HTTP 200 with an explicit unavailable marker
-// so browsers do not log Failed to load resource for expected transient bridge
-// failures while a live sandbox is registered. Callers distinguish this from
-// a genuine empty timeline via unavailable=true (never a silent empty success).
-func writeNodeEventsLiveReadErr(c *gin.Context, paginated bool) {
-	body := gin.H{
-		"events":      []models.AcpEvent{},
-		"live":        false,
-		"unavailable": true,
-	}
-	if paginated {
-		body["nextCursor"] = ""
-		body["hasMore"] = false
-	}
-	writeCodedError(c, apperr.New(http.StatusOK, apperr.LiveEventLogUnavailable, "live event log read failed", nil), body)
-}
-
-// NodeEvents returns a run node's agent event log. While the node is executing
-// it is read live from its sandbox (so it survives a UI refresh / re-entry);
-// once the sandbox is gone it falls back to the node's persisted final snapshot.
-// When a live sandbox is registered but the bridge read fails, the handler
-// returns HTTP 200 with unavailable=true so the UI can show a rehydrate failure
-// without polluting the browser console with 502 Failed to load resource.
-// The first (non-cursor) request also carries task (omitempty): the task
-// preview of the node's latest visit, as on the takeover conversation and
-// the run detail currentNode. Paginated requests (cursor or limit) omit it.
+// NodeEvents serves the persisted event log, including historical visits.
 func (h *Handlers) NodeEvents(c *gin.Context) {
 	runID := c.Param("id")
 	nodeID := c.Param("nodeId")
@@ -446,18 +441,9 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 		return
 	}
 	if !cp.Active {
-		ev, live, err := h.Eng.LiveNodeEvents(c.Request.Context(), runID, nodeID)
-		if err != nil {
-			_ = c.Error(err)
-			writeNodeEventsLiveReadErr(c, false)
-			return
-		}
-		out := gin.H{"events": ev, "live": live}
-		if !live {
-			out["events"] = []models.AcpEvent{}
-			if sr, ok := h.Runs.StateRun(runID, nodeID); ok {
-				out["events"] = previewPromptEvents(sr.Events)
-			}
+		out := gin.H{"events": []models.AcpEvent{}, "live": false}
+		if sr, ok := h.Runs.StateRun(runID, nodeID); ok {
+			out["events"] = previewPromptEvents(sr.Events)
 		}
 		// task: the first (non-cursor) request only; cursor pages omit it.
 		if r, ok := h.Runs.Get(runID); ok {
@@ -469,16 +455,6 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 		return
 	}
 
-	ev, next, hasMore, live, err := h.Eng.LiveNodeEventsPage(c.Request.Context(), runID, nodeID, cp.Cursor, cp.Limit)
-	if err != nil {
-		_ = c.Error(err)
-		writeNodeEventsLiveReadErr(c, true)
-		return
-	}
-	if live {
-		c.JSON(http.StatusOK, gin.H{"events": ev, "nextCursor": next, "hasMore": hasMore, "live": true})
-		return
-	}
 	if sr, ok := h.Runs.StateRun(runID, nodeID); ok {
 		ev, next, hasMore := pagePersistedEvents(previewPromptEvents(sr.Events), cp.Cursor, cp.Limit)
 		c.JSON(http.StatusOK, gin.H{"events": ev, "nextCursor": next, "hasMore": hasMore, "live": false})
@@ -487,28 +463,7 @@ func (h *Handlers) NodeEvents(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"events": []models.AcpEvent{}, "nextCursor": "", "hasMore": false, "live": false})
 }
 
-// deriveCurrentNodeState upgrades a parked manual node (waiting_human) to
-// busy while its manual session (review / takeover / clarify) has a turn
-// running in the bridge; the UI offers Stop for busy. Auto (running) and
-// stopping states are never busy.
-func deriveCurrentNodeState(cn runmodule.CurrentNode, sessionBusy func() bool) runmodule.CurrentNode {
-	if cn.Mode == models.NodeModeManual && cn.State == models.NodeStateWaitingHuman && sessionBusy() {
-		cn.State = models.NodeStateBusy
-	}
-	return cn
-}
-
-// runCurrentNodes is the single currentNode derivation shared by the run
-// list (runSummary) and the run detail: CurrentNodes plus the
-// engine-only busy upgrade of a manual session with a running turn.
+// runCurrentNodes uses durable state for list and detail views.
 func (h *Handlers) runCurrentNodes(runs []models.Run) map[string]runmodule.CurrentNode {
-	out := h.Runs.CurrentNodes(runs)
-	for id, cn := range out {
-		runID := id
-		nodeID := cn.ID
-		out[id] = deriveCurrentNodeState(cn, func() bool {
-			return h.Eng != nil && h.Eng.ManualSessionBusy(runID, nodeID)
-		})
-	}
-	return out
+	return h.Runs.CurrentNodes(runs)
 }

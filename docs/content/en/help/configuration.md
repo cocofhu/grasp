@@ -17,7 +17,7 @@ keywords: [configuration, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, pr
 | Capacity, idle reclaim, memory override, and agent inactivity | Settings → General | Applied after saving; see [General settings](/en/help/settings/) for per-field timing. |
 | Ports, database, auth, and gateway connections | Grasp YAML or server environment variables | Restart the affected service after changes. |
 | Images, templates, CPU, memory, disk, and networking | Backend-specific gateway YAML | Restart the gateway and verify with a new sandbox. |
-| Node instructions, hard duration caps, and human gates | Workflow canvas | Save and publish for subsequent runs. |
+| Node instructions, time limits and rollback limits | Workflow canvas | Save and publish changes for new runs. |
 
 Grasp reads its YAML file from `CONFIG_PATH` (default `config.yaml`), while the sandbox gateway reads `-config` or `SBGW_CONFIG`. Every deployment pairs one Grasp server configuration with one backend-specific gateway configuration.
 

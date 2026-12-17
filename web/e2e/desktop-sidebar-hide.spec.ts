@@ -14,10 +14,6 @@ async function mockApi(page: Page) {
       return
     }
     const p = new URL(route.request().url()).pathname
-    if (p.includes('/pending-nodes')) {
-      await route.fulfill({ json: { items: [], total: 0 } })
-      return
-    }
     if (p.includes('/workflows')) {
       await route.fulfill({ json: [] })
       return
@@ -47,11 +43,11 @@ async function mockApi(page: Page) {
   })
 }
 
-async function openGates(page: Page) {
+async function openWorkflowSession(page: Page) {
   await mockApi(page)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/desktop-sidebar-hide.html?start=/runs/run-1/nodes/n1')
-  await expect(page.getByTestId('page-gates')).toBeVisible({ timeout: PAGE_READY_MS })
+  await page.goto('/desktop-sidebar-hide.html?start=/runs/run-1/live')
+  await expect(page.getByTestId('page-live')).toBeVisible({ timeout: PAGE_READY_MS })
 }
 
 function sidebar(page: Page) {
@@ -130,7 +126,7 @@ test.describe('desktop sidebar hide', () => {
   test.describe.configure({ timeout: 120_000 })
 
   test('hide from brand, open from floating ball, persist, no toast', async ({ page }) => {
-    await openGates(page)
+    await openWorkflowSession(page)
     const aside = sidebar(page)
     await expect(aside).toBeVisible()
     const expandedWidth = await page.locator('main').evaluate((el) => el.getBoundingClientRect().width)
@@ -173,7 +169,7 @@ test.describe('desktop sidebar hide', () => {
     await hide.click()
     expect(await page.evaluate(() => localStorage.getItem('grasp-sidebar-hidden'))).toBe('true')
     await page.reload()
-    await expect(page.getByTestId('page-gates')).toBeVisible({ timeout: PAGE_READY_MS })
+    await expect(page.getByTestId('page-live')).toBeVisible({ timeout: PAGE_READY_MS })
     await expectSidebarCollapsed(page)
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()
   })
@@ -214,17 +210,17 @@ test.describe('desktop sidebar hide', () => {
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()
     await page.screenshot({ path: path.join(shotDir, '05-full-console-hidden-ball.png') })
 
-    await page.goto('/desktop-sidebar-hide.html?start=/runs/run-1/nodes/n1')
-    await expect(page.getByTestId('page-gates')).toBeVisible({ timeout: PAGE_READY_MS })
+    await page.goto('/desktop-sidebar-hide.html?start=/runs/run-1/live')
+    await expect(page.getByTestId('page-live')).toBeVisible({ timeout: PAGE_READY_MS })
     await expect(page.getByTestId('desktop-nav-edge-open')).toHaveCount(0)
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()
-    await page.screenshot({ path: path.join(shotDir, '06-back-to-gates-floating-ball.png') })
+    await page.screenshot({ path: path.join(shotDir, '06-back-to-session-floating-ball.png') })
   })
 
   test('mobile floating ball opens drawer; returning to desktop keeps remembered hide', async ({
     page,
   }) => {
-    await openGates(page)
+    await openWorkflowSession(page)
     await page.getByTestId('desktop-nav-hide').click()
     await expectSidebarCollapsed(page)
 

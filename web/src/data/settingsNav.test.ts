@@ -10,21 +10,18 @@ describe('workspace settings navigation', () => {
       '/sandboxes',
       '/settings/projects',
       '/settings/credentials',
-      ['/board', 'nav.groupWorkspaceTools'],
-      '/runs',
+      ['/runs', 'nav.groupWorkspaceTools'],
       '/workflows',
       '/artifacts',
       ['/notifications', 'nav.groupActivity'],
       '/settings/audit',
     ])
   })
-  it('lists run history under workspace tools right after the board', () => {
+  it('lists run history under workspace tools', () => {
     const runs = settingsNavItems.find((item) => item.to === '/runs')!
     expect(runs).toMatchObject({ icon: 'runs', labelKey: 'nav.runs' })
-    expect(runs.groupKey).toBeUndefined()
+    expect(runs.groupKey).toBe('nav.groupWorkspaceTools')
     expect(runs.exact).toBeUndefined()
-    const index = settingsNavItems.indexOf(runs)
-    expect(settingsNavItems[index - 1].to).toBe('/board')
     expect(settingsItemActive(runs, '/runs')).toBe(true)
     expect(settingsItemActive(runs, '/runs/abc')).toBe(true)
     expect(settingsItemActive(runs, '/runsx')).toBe(false)

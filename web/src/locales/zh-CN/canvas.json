@@ -10,7 +10,7 @@
       "nodeMenu": "节点操作",
       "insertNode": "在这条连线中间插入节点",
       "deleteEdge": "删除连线",
-      "editCondition": "编辑连线条件",
+      "editCondition": "编辑连线",
       "palette": "节点面板",
       "inspector": "节点检查器"
     },
@@ -19,13 +19,11 @@
     },
     "caps": {
       "undeclared": "未声明能力",
-      "review": "复审",
       "preview": "预览",
       "writes": "写 {list}",
       "listSep": "、",
       "ask": "会向人提问",
       "previewFull": "可以启动应用预览",
-      "reviewFull": "跑完后进入人工复审",
       "gateFull": "按判定走「通过」或「不通过」出口"
     },
     "node": {
@@ -43,7 +41,7 @@
       },
       "status": {
         "running": "运行中",
-        "waiting_human": "等待回复",
+        "waiting_human": "等你回复",
         "completed": "已完成",
         "failed": "失败",
         "skipped": "已跳过",
@@ -60,9 +58,8 @@
       }
     },
     "edge": {
-      "editorTitle": "连线条件",
-      "when": "条件(when)",
-      "whenPlaceholder": "例如 vars.attempt < 3,留空表示总是走这条线",
+      "editorTitle": "编辑连线",
+      "limit": "最多回退次数",
       "kind": "类型",
       "note": "备注",
       "notePlaceholder": "显示在连线上的说明",
@@ -73,7 +70,6 @@
       "search": "搜索节点或 Agent",
       "agents": "Agent",
       "control": "控制",
-      "collab": "协作",
       "fromTemplate": "从模板新建",
       "noAgents": "工作区里还没有 Agent",
       "noMatch": "没有匹配的节点",
@@ -175,7 +171,7 @@
       "agentBadCaps": "Agent {name} 的能力有误:{reason}",
       "noGoal": "未填写目标",
       "staleOutlet": "出口「{handle}」已不存在,请重新连线",
-      "duplicateFanOut": "同一个出口有多条无条件连线,只有第一条会执行"
+      "duplicateFanOut": "同一结果只能有一条连线，请删除多余的连线。"
     },
     "inspector": {
       "close": "关闭",
@@ -192,8 +188,8 @@
       "agentPlaceholder": "选择 Agent",
       "goalPlaceholder": "这一步要完成什么。输入 {'{{'} 插入变量或上游产物",
       "goalHint": "输入 {'{{'} 插入变量或上游产物",
-      "timeoutPlaceholder": "不限",
-      "timeoutHint": "本节点所有 Agent 回合的累计运行时间,不含等待人工的时间。不填表示不限(平台兜底 24 小时)。",
+      "timeoutPlaceholder": "使用平台时限",
+      "timeoutHint": "每次进入节点时重新计时，只累计 Agent 执行回合的时间。等待人工、排队和切换 Agent 不计时。留空或填 0 时使用平台时限，默认 24 小时。",
       "nudgePlaceholder": "默认 3",
       "nudgeHint": "主回合结束后产物不齐时,平台提醒 Agent 补写的最多次数(每类产物分别计数)。0 表示不提醒,直接判失败。",
       "interaction": "交互方式",

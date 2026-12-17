@@ -97,7 +97,7 @@ func (s *SoloService) publishStatus(id string) {
 	if err != nil {
 		return
 	}
-	c := s.acquire(id)
+	c := s.runtime.Acquire(id, row.RunID != nil)
 	c.stream.Session(string(SoloEventStatus), map[string]any{
 		"status": string(row.Status), "error": row.Error, "sandboxId": row.SandboxID,
 	}, chatsession.KeepNone)

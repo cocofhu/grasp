@@ -73,9 +73,6 @@ func toolAllowed(caps *models.AgentCapabilities, tool string) bool {
 // toolListed reports whether tools/list carries a tool for caps: grantable and
 // set_* tools only when allowed, every other tool always.
 func toolListed(caps *models.AgentCapabilities, tool string) bool {
-	if tool == models.ToolAskQuestion && caps.ReviewEnabled() {
-		return true
-	}
 	for _, t := range agentcapabilities.GrantableTools {
 		if t == tool {
 			return toolAllowed(caps, tool)

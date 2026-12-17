@@ -53,7 +53,7 @@ func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 	if len(extra) > 0 {
 		t.Errorf("handlers without a declaration: %s", strings.Join(extra, ", "))
 	}
-	for _, name := range append(append(toolNames(fileTools(lang.ZH)), toolNames(pageTools(lang.ZH))...), toolNames(liveTools(lang.ZH))...) {
+	for _, name := range toolNames(fileTools(lang.ZH)) {
 		if _, ok := builtinToolHandlers[name]; ok {
 			t.Errorf("tool %q has its own dispatcher and must not be registered", name)
 		}

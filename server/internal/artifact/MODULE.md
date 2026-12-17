@@ -36,6 +36,8 @@ The Lifecycle Workflow removal unit of work calls `DeleteWorkflowArtifacts` to r
 
 The Lifecycle Run removal unit of work uses the [Run deletion contract](api/run_deletion.go) to delete current artifact records for that Run. Existing revisions and delivery records remain available to their owning storage.
 
+Workflow checks use `LookupContent` to distinguish a missing optional input from a failed read.
+
 Artifacts with the same name in one run retain their original ID and advance their revision. File saving writes the payload before committing its reference. Delivery pins the artifact revision and originating turn. Repeated delivery returns the existing record.
 
 The [file-save unit of work](../sandboxops/artifact_file.go) calls the

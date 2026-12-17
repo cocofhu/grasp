@@ -23,7 +23,7 @@ Grasp has three layers. The **Grasp control plane** serves the interface, runs o
 
 ## Inside the control plane {#control-plane}
 
-- The **workflow engine** runs a workflow as a finite-state machine. Nodes are states and `success`, `failure` and `rollback` edges are transitions. The engine evaluates `when` guards, persists each node's execution and the run trace, and on rollback restores the checkpoint's variables with the error context. See [Workflows](/en/guide/workflows/).
+- The **workflow engine** moves between input, agent and output nodes along success and rollback edges. It records each visit and transition in the database. The session runs the agents in one sandbox, so the engine can resume from saved turn results after a restart.
 - **Session control** keeps one queue of pending turns per conversation and runs them in order with a single worker. A browser disconnect never fails a turn; after reconnecting, the interface is rebuilt from the server's dialogue state. Every agent conversation uses this mechanism.
 - The **agent runtime** picks the coding tool, credential and model from the agent's model group and starts that CLI in the sandbox. See [Model groups and agents](/en/help/agents-models/).
 - **Artifact MCP** is the built-in `grasp-tool` server. Each run or session gets its own endpoint and token, valid only while that run is live, so one run cannot read another run's artifacts.

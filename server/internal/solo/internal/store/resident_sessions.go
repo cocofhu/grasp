@@ -1,6 +1,10 @@
 package store
 
-import "github.com/cocofhu/grasp/internal/models"
+import (
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
+)
 
 // SessionForResident reads the session used to check resident activity.
 func (s *Records) SessionForResident(sandboxID uint) (models.SoloSession, error) {
@@ -39,9 +43,15 @@ func (s *Records) MarkResidentStartFailed(id string, sandboxID uint, message str
 	return result.RowsAffected > 0
 }
 
-func (s *Records) BindOpeningResident(id string, sandboxID uint) error {
-	return s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
-		Updates(map[string]any{"sandbox_id": sandboxID, "status": models.SoloStatusStarting, "error": ""}).Error
+// BindOpeningResident records the initial model and sandbox in one update before launch.
+func (s *Records) BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error {
+	updates := appliedRoute(configuration, model, effort, tier)
+	updates["sandbox_id"], updates["status"], updates["error"] = sandboxID, models.SoloStatusStarting, ""
+	result := s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Updates(updates)
+	if result.Error == nil && result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return result.Error
 }
 
 func (s *Records) SessionsWithResidentStatus(sandboxID uint, status models.SoloStatus) []models.SoloSession {

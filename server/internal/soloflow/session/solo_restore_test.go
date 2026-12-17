@@ -3,9 +3,13 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -143,13 +147,26 @@ func TestSoloRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T) {
 	if err := solo.runtime.PendingStore().Save(soloPendingSurface, row.ID, []chatsession.PendingTurn{{ID: "turn-unwritten", Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
+	// Lose one ordinary queue read at each startup stage.
+	var failNext atomic.Bool
+	failNext.Store(true)
+	if err := db.Callback().Query().Before("gorm:query").Register("interrupt-pending-read", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*[]models.ChatPendingTurn); ok && failNext.Swap(false) {
+			_ = tx.AddError(errors.New("pending queue unavailable"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	solo = NewSoloService(db, solo.sbx, solo.agents, solo.projects)
+	if failNext.Swap(true) {
+		t.Fatal("missing initial scan")
+	}
 	chat := newRestoreChat(true)
 	solo.SetChatterForTest(chat)
 	solo.RestoreQueuedTurns()
 	c := solo.lookup(row.ID)
-	if c == nil {
-		t.Fatal("restore did not reopen the session")
+	if c == nil || failNext.Load() {
+		t.Fatal("restore failed to reopen the session after a transient read error")
 	}
 	defer c.sess.Cancel(true)
 	waitFor(t, "unwritten turn runs", func() bool {

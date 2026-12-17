@@ -2,9 +2,8 @@ package handlers
 
 import (
 	"net/http"
-	"sort"
-	"time"
 
+	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
 )
@@ -37,75 +36,24 @@ func previewPromptEvents(events []models.AcpEvent) []models.AcpEvent {
 	return out
 }
 
-// mergeRecentTurns appends the provider's finished turns that a still-active
-// execution has not persisted yet. A turn belongs to the execution when its
-// prompt is not older than the execution start; turns already persisted are
-// recognised by their prompt timestamp.
-func mergeRecentTurns(persisted, recent []models.AcpEvent, startedAt *time.Time) []models.AcpEvent {
-	if len(recent) == 0 {
-		return persisted
-	}
-	seen := map[string]bool{}
-	for _, ev := range persisted {
-		if ev.Kind == models.AcpKindPrompt && ev.At != "" {
-			seen[ev.At] = true
-		}
-	}
-	out := persisted
-	keep := false
-	for _, ev := range recent {
-		if ev.Kind == models.AcpKindPrompt {
-			keep = !seen[ev.At] && !promptBefore(ev.At, startedAt)
-			if keep && len(out) == len(persisted) {
-				out = append([]models.AcpEvent(nil), persisted...)
-			}
-		}
-		if keep {
-			out = append(out, ev)
-		}
-	}
-	return out
-}
-
-func promptBefore(at string, startedAt *time.Time) bool {
-	if startedAt == nil {
-		return false
-	}
-	t, err := time.Parse(time.RFC3339Nano, at)
-	return err == nil && t.Before(startedAt.Truncate(time.Second))
-}
-
 // RunLlmTranscript returns every node execution of a run (oldest first) with
 // its full event log — prompts included — plus the prompts of turns still
 // streaming, for the run detail "LLM 过程" view.
 func (h *Handlers) RunLlmTranscript(c *gin.Context) {
 	runID := c.Param("id")
-	if _, ok := h.Runs.Get(runID); !ok {
+	run, ok := h.Runs.Get(runID)
+	if !ok {
 		writeError(c, errRunNotFound)
 		return
 	}
 	states := h.Runs.States(runID)
-	sort.SliceStable(states, func(i, j int) bool {
-		a, b := states[i].StartedAt, states[j].StartedAt
-		if a == nil || b == nil || a.Equal(*b) {
-			return states[i].ID < states[j].ID
-		}
-		return a.Before(*b)
-	})
-	var recent map[string][]models.AcpEvent
-	if h.Eng != nil {
-		recent = h.Eng.RecentTurns(runID)
-	}
-	latest := map[string]int{}
-	for i, s := range states {
-		latest[s.NodeID] = i
+	if err := workflowchat.LLMEvents(c.Request.Context(), run, states, h.WorkflowTranscript, h.Solo); err != nil {
+		writeError(c, err)
+		return
 	}
 	execs := make([]gin.H, 0, len(states))
-	for i, s := range states {
+	for _, s := range states {
 		events := s.Events
-		if latest[s.NodeID] == i && s.Status.IsActive() {
-			events = mergeRecentTurns(events, recent[s.NodeID], s.StartedAt)
-		}
 		ex := gin.H{
 			"id": s.ID, "nodeId": s.NodeID, "nodeType": s.NodeType, "iteration": s.Iteration,
 			"status": s.Status, "durationSec": s.DurationSec, "events": events, "mcpCalls": s.McpCalls,
@@ -125,10 +73,5 @@ func (h *Handlers) RunLlmTranscript(c *gin.Context) {
 		execs = append(execs, ex)
 	}
 	out := gin.H{"executions": execs}
-	if h.Eng != nil {
-		if inflight := h.Eng.InflightPrompts(runID); len(inflight) > 0 {
-			out["inflight"] = inflight
-		}
-	}
 	c.JSON(http.StatusOK, out)
 }

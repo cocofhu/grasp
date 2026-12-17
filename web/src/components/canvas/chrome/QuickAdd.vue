@@ -27,11 +27,10 @@ const root = ref<HTMLElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 
-const GROUPS: PaletteGroup[] = ['agent', 'control', 'collab']
+const GROUPS: PaletteGroup[] = ['agent', 'control']
 const GROUP_KEYS: Record<PaletteGroup, string> = {
   agent: 'canvas.palette.agents',
   control: 'canvas.palette.control',
-  collab: 'canvas.palette.collab',
 }
 
 const filtered = computed(() => filterPaletteItems(props.items, q.value))

@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/share/api"
 )
 
@@ -38,8 +38,6 @@ func (e *memoryEmbedding) IssueTicket(_ context.Context, claims api.EmbedClaims)
 	claims.RunID = strings.TrimSpace(claims.RunID)
 	claims.NodeID = strings.TrimSpace(claims.NodeID)
 	claims.Username = strings.TrimSpace(claims.Username)
-	claims.ShareTokenHash = strings.TrimSpace(claims.ShareTokenHash)
-	claims.Lane = strings.TrimSpace(claims.Lane)
 	claims.GraspOrigin = strings.TrimSpace(claims.GraspOrigin)
 	if claims.RunID == "" || claims.NodeID == "" || claims.GraspOrigin == "" || !hasEmbedOwner(claims) {
 		return "", time.Time{}, apperr.New(http.StatusInternalServerError, apperr.EmbedTicketFailed, "invalid embed claims", nil)
@@ -85,18 +83,6 @@ func (e *memoryEmbedding) LookupSession(_ context.Context, token string) (*api.E
 	return lookupEmbedClaims(e.sessions, token, time.Now())
 }
 
-func (e *memoryEmbedding) InvalidateShare(_ context.Context, tokenHashes ...string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for _, records := range []map[string]api.EmbedClaims{e.tickets, e.sessions} {
-		for key, claims := range records {
-			if slices.Contains(tokenHashes, claims.ShareTokenHash) {
-				delete(records, key)
-			}
-		}
-	}
-}
-
 func lookupEmbedClaims(records map[string]api.EmbedClaims, key string, now time.Time) (*api.EmbedClaims, bool) {
 	claims, ok := records[strings.TrimSpace(key)]
 	if !ok || !now.Before(claims.ExpiresAt) {
@@ -106,12 +92,5 @@ func lookupEmbedClaims(records map[string]api.EmbedClaims, key string, now time.
 }
 
 func hasEmbedOwner(claims api.EmbedClaims) bool {
-	switch claims.Kind {
-	case api.EmbedSession, api.EmbedSolo:
-		return claims.Username != ""
-	case api.EmbedShare, api.EmbedAppPreview:
-		return claims.ShareTokenHash != ""
-	default:
-		return false
-	}
+	return claims.Kind == api.EmbedSolo && claims.Username != "" && claims.NodeID == models.SoloNodeID
 }

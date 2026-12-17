@@ -1,7 +1,7 @@
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 import { isClarify, isGated, writesSchema } from '@/lib/workflow/agentCapabilities'
 import { FAIL_OUTLET, PASS_OUTLET } from '@/lib/workflow/nodeOutlets'
-import { defaultConfig } from './graphOps'
+import { defaultConfig, outletEdge } from './graphOps'
 import type { CanvasAgent, Translate } from './outlets'
 
 type Role = 'clarify' | 'implement' | 'test_review'
@@ -56,8 +56,8 @@ export function buildDefaultWorkflow(
     { id: 'e_input_clarify', source: 'input', target: 'clarify' },
     { id: 'e_clarify_implement', source: 'clarify', target: 'implement' },
     { id: 'e_implement_test', source: 'implement', target: 'test_review' },
-    { id: 'e_test_pass', source: 'test_review', sourceHandle: PASS_OUTLET, target: 'output' },
-    { id: 'e_test_fail', source: 'test_review', sourceHandle: FAIL_OUTLET, target: 'implement' },
+    outletEdge('e_test_pass', 'test_review', PASS_OUTLET, 'output'),
+    outletEdge('e_test_fail', 'test_review', FAIL_OUTLET, 'implement'),
   ]
   return { nodes, edges }
 }

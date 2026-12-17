@@ -34,16 +34,6 @@ export function isClarify(caps: Caps): boolean {
   return caps?.interaction === 'clarify'
 }
 
-/** Auto Agent that parks for human review after its run. */
-export function reviewEnabled(caps: Caps): boolean {
-  return !!caps && !isClarify(caps) && !!caps.review
-}
-
-/** Holds a human conversation at all (clarify dialogue or post-run review). */
-export function isInteractive(caps: Caps): boolean {
-  return isClarify(caps) || reviewEnabled(caps)
-}
-
 export function hasTool(caps: Caps, tool: GrantableTool | string): boolean {
   return !!caps?.tools?.includes(tool)
 }
@@ -83,7 +73,6 @@ type CapabilityIssueCode =
   | 'interaction'
   | 'tool'
   | 'clarifyNeedsAskQuestion'
-  | 'clarifyReview'
   | 'maxRounds'
   | 'unknownSchema'
   | 'duplicateSchema'
@@ -105,7 +94,6 @@ export function validateCapabilities(caps: Caps): CapabilityIssue | null {
     if (!GRANTABLE_TOOLS.includes(tool as GrantableTool)) return { code: 'tool', value: tool }
   }
   if (isClarify(caps) && !hasTool(caps, 'ask_question')) return { code: 'clarifyNeedsAskQuestion' }
-  if (isClarify(caps) && caps.review) return { code: 'clarifyReview' }
   if ((caps.maxRounds ?? 0) < 0) return { code: 'maxRounds' }
   const seen = new Set<string>()
   for (const w of caps.writes || []) {
@@ -119,7 +107,6 @@ export function validateCapabilities(caps: Caps): CapabilityIssue | null {
 /** Canonical payload: drops empty lists / false flags so dirty compare and saves stay stable. */
 export function normalizeCapabilities(caps: AgentCapabilities): AgentCapabilities {
   const out: AgentCapabilities = { interaction: caps.interaction }
-  if (caps.review && caps.interaction !== 'clarify') out.review = true
   const tools = GRANTABLE_TOOLS.filter((t) => caps.tools?.includes(t))
   const unknownTools = (caps.tools || []).filter((t) => !GRANTABLE_TOOLS.includes(t as GrantableTool))
   if (tools.length || unknownTools.length) out.tools = [...tools, ...unknownTools]
@@ -135,7 +122,6 @@ export function normalizeCapabilities(caps: AgentCapabilities): AgentCapabilitie
 
 type CapabilitySummary = {
   interaction: AgentCapabilities['interaction']
-  review: boolean
   gated: boolean
   preview: boolean
   asksHuman: boolean
@@ -150,7 +136,6 @@ export function summarizeCapabilities(caps: Caps): CapabilitySummary | null {
   if (!caps) return null
   return {
     interaction: caps.interaction,
-    review: reviewEnabled(caps),
     gated: isGated(caps),
     preview: canPreview(caps),
     asksHuman: hasTool(caps, 'ask_question') || hasTool(caps, 'ask_form'),

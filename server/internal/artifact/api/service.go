@@ -47,6 +47,7 @@ type Listing interface {
 
 // Service groups artifact operations for callers that compose the module.
 type Service interface {
+	LookupContent(ctx context.Context, runID, name string) (string, bool, error)
 	Reader
 	Catalog
 	Writer

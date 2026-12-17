@@ -1,7 +1,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NODE_DEFS as RAW_NODE_DEFS } from '@/data/nodeRegistry'
-import type { NodeType, NodeTypeDef } from '@/lib/shared/types'
+import type { NodeDefinitions, RegisteredNodeType } from '@/data/nodeRegistry'
+import type { NodeTypeDef } from '@/lib/shared/types'
 
 function safeT(t: (key: string) => string, key: string | undefined): string | undefined {
   if (!key) return undefined
@@ -45,8 +46,8 @@ export function useNodeDefs() {
 
   const NODE_DEFS = computed(() => {
     void locale.value
-    const out = {} as Record<NodeType, NodeTypeDef>
-    for (const type of Object.keys(RAW_NODE_DEFS) as NodeType[]) {
+    const out = {} as NodeDefinitions
+    for (const type of Object.keys(RAW_NODE_DEFS) as RegisteredNodeType[]) {
       out[type] = translateNodeDef(t, RAW_NODE_DEFS[type])
     }
     return out

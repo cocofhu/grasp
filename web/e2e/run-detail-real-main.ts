@@ -1,7 +1,7 @@
 import '../src/styles/global.css'
 import { createApp, h } from 'vue'
 import { createPinia } from 'pinia'
-import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { createMemoryHistory, createWebHashHistory, createRouter, RouterView } from 'vue-router'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale, setLocale } from '../src/lib/shared/locale'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
@@ -14,7 +14,7 @@ async function bootstrap() {
   await setLocale('zh-CN')
 
   const router = createRouter({
-    history: createMemoryHistory(),
+    history: location.hash ? createWebHashHistory() : createMemoryHistory(),
     routes: [
       { path: '/runs/:id', component: RunDetailView },
       { path: '/runs', component: { render: () => h('div') } },

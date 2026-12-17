@@ -10,8 +10,18 @@ type mcpStore struct {
 	service api.Service
 }
 
+// WorkflowStore also reports read failures for inputs to workflow verdicts.
+type WorkflowStore interface {
+	Store
+	LookupContent(context.Context, string, string) (string, bool, error)
+}
+
+func (s mcpStore) LookupContent(ctx context.Context, runID, name string) (string, bool, error) {
+	return s.service.LookupContent(ctx, runID, name)
+}
+
 // NewArtifactStore adapts the artifact service to MCP storage calls.
-func NewArtifactStore(service api.Service) Store {
+func NewArtifactStore(service api.Service) WorkflowStore {
 	return mcpStore{service: service}
 }
 

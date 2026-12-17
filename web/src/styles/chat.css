@@ -345,6 +345,10 @@ nav.chat-message-rail + .scroll-area {
 .chat-pane-transcript { padding: 24px 20px 32px; overflow-anchor: none; }
 .chat-pane-composer { padding-inline: 20px; }
 @container chat-pane (max-width: 640px) {
-  .chat-pane-transcript { padding: 18px 12px 24px; }
+  /* Wide code and tables scroll inside their own blocks. */
+  .chat-pane-transcript {
+    padding: 18px 12px 24px;
+    overflow-wrap: anywhere;
+  }
   .chat-pane-composer { padding-inline: 12px; }
 }

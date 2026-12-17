@@ -35,6 +35,27 @@ export function clarifyFirstNodeId(graph: GraphLike, agents?: AgentCapsLookup): 
   return target && isClarify(nodeCapabilities(target, agents)) ? target.id : null
 }
 
+/** A launch message may wait for a later dialogue, but cannot rely on a rollback. */
+export function acceptsOpeningMessage(graph: GraphLike, agents?: AgentCapsLookup): boolean | undefined {
+  const nodes = new Map(graph.nodes?.map(node => [node.id, node]))
+  const next = new Map(graph.edges?.filter(isSuccessEdge).map(edge => [edge.source, edge.target]))
+  let id = graph.nodes?.find(node => node.type === 'input')?.id
+  if (!id) return undefined
+  let unresolved = false
+  while (id && nodes.has(id)) {
+    const node = nodes.get(id)!
+    nodes.delete(id)
+    if (node.type === 'agent') {
+      const caps = nodeCapabilities(node, agents)
+      if (isClarify(caps)) return true
+      if (!caps) unresolved = true
+    }
+    if (node.type === 'output') break
+    id = next.get(id)
+  }
+  return unresolved ? undefined : false
+}
+
 /** True when the node after input (success path) is a clarify Agent. */
 export function isClarifyFirstWorkflow(graph: GraphLike, agents?: AgentCapsLookup): boolean {
   return !!clarifyFirstNodeId(graph, agents)

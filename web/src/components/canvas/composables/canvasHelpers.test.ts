@@ -541,6 +541,12 @@ describe('edge handoffs by visit', () => {
     { at: '7', nodeId: 'implement', event: 'enter', iteration: 2 },
   ]
 
+  it('reads the interim outcome key on earlier workflow visits', () => {
+    const saved = { ...visit('implement', 1, ''), outputs: { outcome_handoff: 'check first build' } }
+    const lists = collectEdgeHandoffs(edges, trace, { implement: [saved] })
+    expect(lists.i2t).toEqual([{ text: 'check first build', source: 'agent' }])
+  })
+
   it('keeps the previous success handoff while the source runs again, and leaves the untaken outlet empty', () => {
     const executions: Record<string, NodeRun[]> = {
       clarify: [visit('clarify', 1, '需求已对齐')],
@@ -660,7 +666,7 @@ describe('default template', () => {
     expect(nodes.map((n) => n.type)).toEqual(['input', 'agent', 'agent', 'agent', 'output'])
     expect(nodes[3]!.config.agent_profile).toBe('tr')
     expect(edges.find((e) => e.sourceHandle === 'pass')).toMatchObject({ source: 'test_review', target: 'output' })
-    expect(edges.find((e) => e.sourceHandle === 'fail')).toMatchObject({ source: 'test_review', target: 'implement' })
+    expect(edges.find((e) => e.sourceHandle === 'fail')).toMatchObject({ source: 'test_review', target: 'implement', kind: 'rollback', maxAttempts: 3 })
   })
 })
 
@@ -690,7 +696,7 @@ describe('graph issues', () => {
   })
 
   it('flags stale outlets, duplicate fan-out and misplaced edges', () => {
-    const nodes = [node('in', 'input'), node('in2', 'input'), node('b', 'branch', { cases: [{ id: 'c1', when: 'x' }] }), node('out', 'output')]
+    const nodes = [node('in', 'input'), node('in2', 'input'), node('b', 'agent', { agent_profile: 'tester' }), node('out', 'output')]
     const edges: WFEdge[] = [
       { id: 'e0', source: 'in', target: 'b' },
       { id: 'e1', source: 'b', sourceHandle: 'gone', target: 'out' },
@@ -723,9 +729,6 @@ describe('avatars and palette items', () => {
       'agent:impl',
       'type:input',
       'type:output',
-      'type:set_var',
-      'type:branch',
-      'type:human_gate',
     ])
     expect(filterPaletteItems(items, 'IMPL').map((i) => i.key)).toEqual(['agent:impl'])
     expect(filterPaletteItems(items, '  ')).toBe(items)

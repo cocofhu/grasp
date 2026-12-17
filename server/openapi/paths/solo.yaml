@@ -173,9 +173,24 @@
     tags:
     - solo
     summary: Read an owned Solo session
+    parameters:
+    - name: turnId
+      in: query
+      description: Repeat for each acknowledged server user message ID to reconcile independently of pagination.
+      schema:
+        type: array
+        maxItems: 32
+        items: {type: string, minLength: 1, maxLength: 191}
+      style: form
+      explode: true
     security:
     - WorkspaceSession: []
     responses:
+      '400':
+        description: Invalid turn ID or too many IDs.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
       '200':
         description: The owned Solo session and its current view.
         content:
@@ -542,9 +557,24 @@
     tags:
     - solo
     summary: Read the Solo session bound to the current drawer
+    parameters:
+    - name: turnId
+      in: query
+      description: Repeat for each acknowledged server user message ID to reconcile independently of pagination.
+      schema:
+        type: array
+        maxItems: 32
+        items: {type: string, minLength: 1, maxLength: 191}
+      style: form
+      explode: true
     security:
     - SoloEmbedBearer: []
     responses:
+      '400':
+        description: Invalid turn ID or too many IDs.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArtifactError'}
       '200':
         description: The owned Solo session and its current view.
         content:

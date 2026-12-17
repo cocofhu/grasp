@@ -50,7 +50,6 @@ watch(collapsed, (v) => {
 const GROUPS: { id: PaletteGroup; key: string }[] = [
   { id: 'agent', key: 'canvas.palette.agents' },
   { id: 'control', key: 'canvas.palette.control' },
-  { id: 'collab', key: 'canvas.palette.collab' },
 ]
 
 const filtered = computed(() => filterPaletteItems(props.items, q.value))

@@ -65,12 +65,11 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 | 目录 | 职责 |
 | --- | --- |
-| `src/views/` | 路由对应的页面：首页、Solo、工作流列表与编辑器、运行详情与实时视图、门禁收件箱、产物、Agent Studio、沙箱控制台、Token 统计、设置，以及公开审批页和嵌入视图 |
+| `src/views/` | 路由对应的页面：首页、Solo、工作流列表与编辑器、运行详情与实时视图、产物、Agent Studio、沙箱控制台、Token 统计、设置，以及公开审批页和嵌入视图 |
 | `src/components/` | 按领域拆分的组件，如 `canvas`（工作流画布）、`run`、`solo`、`chat`、`agent`、`sandbox`、`changes`、`settings`、`shell`（框架与导航）和通用 `ui` |
 | `src/lib/` | 非视图逻辑：`api` 封装后端请求，`run`、`inbox`、`chat`、`solo`、`agent`、`workspace` 等按领域放状态和转换函数，`composables` 放可复用的组合式函数 |
 | `src/data/` | 节点清单、侧栏和设置导航、MCP 预设等静态数据 |
-| `src/liveoverlay/`、`src/pagecontrol/` | 注入到应用预览页的脚本：实时变体覆盖层，以及在用户授权后执行 Agent 页面操作的执行器 |
-| `src/router/` | 路由表。公开审批页和嵌入视图标记为无需登录 |
+| `src/router/` | 注册页面路由。预览抽屉使用与登录会话绑定的短期票据 |
 | `src/locales/` | `zh-CN` 与 `en` 文案 |
 
 ## 服务端 {#server}
@@ -81,7 +80,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 | 包 | 职责 |
 | --- | --- |
-| `router` | 注册所有 HTTP 路由：`/api` 会话接口、`/v1` 外部接口、`/mcp/runs/:runId`，以及沙箱代理和公开审批路由 |
+| `router` | 注册 `/api`、`/v1`、`/mcp/runs/:runId`、沙箱代理和预览抽屉路由 |
 | `handlers` | REST 与 WebSocket 处理函数，将服务层与工作流引擎暴露为 HTTP/WebSocket 接口，返回结构与前端类型对齐 |
 | `sshgateway` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
 | `browser` | 沙箱桌面预览：连接沙箱的 CDP（`9222`）做页面选取和导航，把 websockify（`6080`）的画面经 noVNC 推给界面 |
@@ -90,34 +89,33 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 | 包 | 职责 |
 | --- | --- |
-| `engine` | 工作流有限状态机：执行节点，计算 `when` 条件，保存每个节点的执行记录和运行轨迹，失败时回滚到检查点并带上错误上下文 |
+| `engine` | 管理工作流节点、成功与回退流转及数据库中的进度。通过会话接口提交回合并查询结果 |
 | `nodereg` | 节点类型与 Agent 产物结构的唯一来源：每种节点怎样执行，每种产物怎样渲染，哪些产物带通过或失败的结论 |
 | `chatsession` | 各处 Agent 对话共用的控制器：待执行回合队列、单一执行者、取消机制以及客户端重连重建所需的控制帧。浏览器断开不会导致回合失败 |
 | `handoff` | 原生会话丢失、续接点失效或上下文被压缩时，把已保存的对话交给新的 Agent 会话。受 Token 预算限制，放不下的部分会明确列出 |
 | `chatcmd` | 平台提供的 Agent 对话命令 |
-| `runtime` | 执行 Agent 节点：按 Agent 配置的 `acpBackend` 选择后端，所有后端共用同一套 ACP 执行链路 |
-| `sandboxops` | 将 Runtime 的工作流沙箱操作接到 Sandbox 服务，并读取实时或归档沙箱日志 |
+| `runtime` | 生成 Agent 启动配置、提示词和交接内容，解析模型绑定、Codex 登录和仓库凭据 |
+| `sandboxops` | 启动、重连和回收会话沙箱，读取实时与归档日志 |
 | `mcp` | 内置 `grasp-tool` MCP 服务。每次运行或会话有独立端点和令牌，读写都限定在该运行的命名空间内 |
-| `pagebridge` | 在 Agent 回合与用户预览之间转发页面操作，维护进程内状态。命令只发给发起这一轮的用户 |
-| `soloflow` | `services/sandbox_solo*.go` 中 Solo 专用的沙箱会话编排 |
+| `soloflow` | 编排 Solo 与工作流的会话执行，串行交接 Agent 和消息队列，复用驻留沙箱 |
 | `reference` | `services/solo_reference*.go` 中跨会话、产物与凭据的 @ 引用查询 |
-| `inbox`、`reporting`、`history`、`onboarding` | `services` 中的收件箱、看板与 Token 统计、对话历史及初始化用例 |
+| `reporting`、`history`、`onboarding` | 用量统计、对话历史和初始化 |
 
 ### 领域层 {#server-domain}
 
 | 模块与当前位置 | 职责 |
 | --- | --- |
 | `identity`（`auth`、`auth/apikey`、`services`） | 安装、账号、会话、工作流 API Key 和 SSH 公钥 |
-| `share`（`gateshare`、`embed`） | 公开门禁链接、一次性随机数、预览票据及嵌入视图的会话 |
+| `share` | 为登录用户的预览抽屉签发一次性票据并管理嵌入会话 |
 | `modelconfig`（`modelrouting`、`services`）、`credential`（`services`） | 模型连接、绑定与路由；模型 API、Git、MCP 与工具共用的密钥库 |
-| `workflow`、`run`（`services`） | 工作流定义和版本，以及运行、节点记录、门禁和对话 |
+| `workflow`、`run` | 管理工作流定义和发布版本，保存运行、节点执行记录与回合收据 |
 | `solo`、`sandbox`（`services`） | Solo 会话和消息，以及沙箱状态、容量、绑定和日志 |
-| `artifact`、`preview`（`services`） | 产物记录、版本与交付，以及应用预览、问题和实时会话 |
+| `artifact`、`preview` | 管理产物版本与交付、应用预览及问题记录 |
 | `workspacechanges` | Solo 和工作流运行的工作区快照。为「更改」面板提供分支、增删行和逐文件差异 |
-| `tokenledger` | 只追加的 Token 用量账本，供统计页、看板和顶栏读取 |
+| `tokenledger` | 只追加的 Token 用量账本，供统计页和顶栏读取 |
 | `agentcatalog`、`workspace`、`project`、`audit`、`notification`（`services`） | Agent 定义、工作区与设置、项目、审计事件和通知状态 |
 
-`auth`、`gateshare` 和 `embed` 实现领域规则并管理数据表。`LiveSession` 表归 `preview`，现有写入还在 `engine/live.go`，由 #1472 迁出。
+`share` 管理 `EmbedTicket` 和 `EmbedSession`，抽屉凭据绑定当前会话。
 
 ### 平台层 {#server-foundation}
 

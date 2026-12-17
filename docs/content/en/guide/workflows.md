@@ -1,77 +1,50 @@
 ---
-title: Build, run, and review a workflow
+title: Build and run a workflow
 navTitle: Workflows
-description: Connect agent nodes and human gates on the canvas, publish a version, and review runs and artifacts.
+description: Connect agents on the canvas, clarify the task in a run session, and check the results after each review.
 section: use
 order: 20
-keywords: [workflow, canvas, node, publish, gate, approval, artifact, run]
+keywords: [workflow, canvas, node, publish, rollback, artifact, run, Solo]
 ---
-
-![Animation: a workflow run moves from request through clarify, spec review, implement and test to delivery, returning to implement on the failure edge.](/assets/help/video/workflow-en.mp4)
 
 ## Define delivery steps on the canvas {#canvas}
 
-Open an existing workflow or create one matching your team's delivery stages: use input nodes to declare requirements and launch parameters, agent nodes to configure roles and objectives, branch nodes to route test verdicts, and output nodes to collect final deliverables.
+Open or create a workflow. Connect an input, agents and an output. Save the draft and publish it for the home page and API. Each run keeps the graph it started with. Later edits apply to future runs.
 
-Insert a human gate wherever human sign-off is required. Define what reviewers inspect and which actions they can take, then reference upstream inputs or artifacts inside node instructions. Workflow-level variables are accessible across supported nodes. Save, validate the canvas, and publish a version before running it with your team.
+The default workflow takes a clarified requirement through implementation and test review. A failed review can send the work back to implementation.
 
 ## Node types {#nodes}
 
 | Node | Purpose |
 | --- | --- |
-| Input | Entry point of a run. Workflow variables marked **Ask** are filled in at launch or supplied under `inputs` via the API |
-| Agent | Runs an agent inside the sandbox; permitted actions come from its [capabilities](/en/help/agent-studio/#capabilities) |
-| Human gate | Pauses execution until a reviewer inspects artifacts and submits an action such as approve or send back |
-| Branch | Routes execution to an outlet based on conditional expressions |
-| Set variable | Writes or updates variables used by downstream conditions and prompts |
-| Output | Exit point of a run, collecting final deliverables |
+| Input | Collect the request and run parameters. |
+| Agent | Carry out a task, write the required artifacts and report the result according to the agent's [capabilities](/en/help/agent-studio/#capabilities). |
+| Output | End the run and collect the results. |
 
-A run executes one active node at a time, and all nodes share one sandbox so the working directory and uncommitted edits carry forward across stages.
+## Success and rollback edges {#edges}
 
-## Edges, outlets, and conditions {#edges}
+A success edge leads to the next step. A rollback edge leads to an earlier step that needs another attempt. The agent declares required outputs and verdict artifacts in `capabilities.writes`. The canvas uses these declarations directly.
 
-Edges come in three types: **success** (default), **failure**, and **rollback**. Branch cases, pass/fail verdicts from structured artifacts, and human gate actions are **named outlets** on a node. When a node finishes, the selected outlet is written to `outputs.action`, and the engine follows the matching edge.
-
-Each outlet allows at most one unconditional `success` edge; the engine follows a single path per transition and never forks implicitly.
-
-Edges accept optional `when` expressions. An empty condition or `default` always evaluates to true, whereas malformed syntax or missing references evaluate to **false** to prevent unintended routing. Supported forms:
-
-| Form | Example |
-| --- | --- |
-| Comparison and logic | `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `\|\|`, `+`, `-`, parentheses |
-| Variables | `vars.priority == "high"`, or the bare variable name |
-| Upstream outputs | `nodes.test.outputs.failed > 0` |
-| Gate action | `action == "approve"` |
-| Artifacts | `exists("spec.md")`, `json("report.json").coverage >= 80` |
+If an older graph contains an assignment, branch, human gate, failure edge or `when` condition, follow the prompt to edit it. Validation runs on save, publish and launch. Publish the corrected version for external callers. Public approval and preview sharing links have expired.
 
 ## Failure, rollback, and retry {#failure}
 
-When a node fails, the error message is stored in `last_error` and handled in this order:
+In the default workflow, a failed test or review triggers rollback even when another required file is missing. The workflow requests missing files only if no result has established a failure. When `test_review` reports a failed verdict, `implement` fixes the issue in the same workspace. The next review must produce fresh artifacts. Each rollback edge allows three rollbacks by default. Exhausting the limit fails the run and notifies the initiator. Select a visit in run details to inspect its results and failure reason.
 
-1. If a **rollback** edge exists, execution returns to the target node. Each rollback counts against the edge's maximum attempts limit. If the target node is marked as a **checkpoint**, Grasp restores the variable snapshot saved upon entry and carries forward any listed variables (such as `last_error`) so the next pass has failure context.
-2. Without an eligible rollback edge, the engine follows the **failure** edge.
-3. With neither edge configured, retryable faults retry in place up to `engine.node_auto_retry_max` times (default `3`).
-4. If the fault persists, the run fails.
+## Variables and environment {#variables}
 
-## Variables and node limits {#variables}
-
-- Workflow variables are global to the run: variables marked **Ask** are collected at launch, while remaining variables act as mutable state updated by set-variable nodes or agents.
-- Agent nodes accept a per-node time limit in minutes. Leaving it empty falls back to `sandbox.agent_node_hard_cap_hours` (`24` hours by default).
-- If an agent finishes without submitting required artifacts or a plan, the node issues follow-up prompts up to a configurable limit (`0`–`10`, or the default when empty).
-- When a turn produces no output or process activity for the configured **Agent inactivity timeout**, Grasp attempts one recovery before ending the turn. See [General settings](/en/help/settings/#agent-idle).
+Supply variables marked for prompting at launch. The first dialogue on the success path receives the opening message. If that path has no dialogue, leave the message blank and use variables to pass requirements. Each run has one conversation and reuses its sandbox across nodes. Progress lives in the database so the conversation can resume after an idle pause or sandbox reclamation.
 
 ## Start a run {#run}
 
-Click **Run**, enter the request, and confirm which repositories and branches to clone. Repository selection, order, and branches are locked at launch; add new repositories under [Repositories and Git access](/en/help/repositories/). To trigger runs from CI or external tooling, see [Workflow API](/en/help/api/).
+Launch from the editor, select a workflow and send a message on the home page, or use the [workflow API](/en/help/api/). Check the selected repositories and branches. Runs queue while sandbox capacity is full. The canvas tracks progress. The conversation uses the same tools as [Solo](/en/guide/solo/).
 
-Run details display live node status, inputs, and artifacts. Runs queue when sandbox capacity is full; reaching a time limit, manual cancellation, or takeover records the corresponding reason in run details.
+## Reply and continue {#review}
 
-## Review a human gate {#review}
+Answer questions, complete forms, attach images or use `@` to reference context. In a signed-in preview, pick an element to annotate. Queue a message or interrupt when supported. Choose the confirmation action once the requirements are clear. The default clarification agent produces `clarified_requirement` and `plan` before implementation begins.
 
-Open the pending item in the inbox to review the agent conversation, app preview, and artifacts, then submit a decision or continue the conversation to advance or return the step. Verify recipients and expiry before sharing a temporary approval link.
-
-Runs stay suspended while waiting for human input. An eligible E2B sandbox can save and release compute resources during the wait and resume automatically once a decision arrives, whereas Docker and Kubernetes environments stay running until explicitly stopped or cleaned up. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/#active-work).
+The initiator and administrators can control the session. Other members can view it. Grasp records administrator actions in the audit log. A `/v1` status of `waiting_human` means the conversation is waiting for your reply.
 
 ## Verify the outputs {#artifacts}
 
-After completion, inspect the output node and artifact library to confirm that test reports belong to this run and verify the final diffs and target branch. To adjust the flow for future runs, edit the canvas, save, and publish a new version.
+Check the artifacts in the conversation drawer, run details or `GET /v1/runs/{id}/artifacts`. Inspect the latest test review and delivery link. Runs created by the retired engine remain available as read-only history. The upgrade cancels unfinished legacy runs. To continue, launch a new run with a compatible graph.

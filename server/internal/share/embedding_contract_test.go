@@ -27,7 +27,7 @@ func TestEmbeddingContract(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			return share.New(db, share.RunReaders{}, nil).Embedding()
+			return share.EmbeddingFor(db)
 		})
 	})
 }

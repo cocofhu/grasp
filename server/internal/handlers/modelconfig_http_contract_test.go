@@ -22,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
@@ -220,22 +221,17 @@ func TestM4ModelconfigCatalogHTTPContract(t *testing.T) {
 func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	hn := newModelconfigHTTPHarness(t)
 	wire := newM4HTTPContract(t, hn)
-	const runID, nodeID = "model-catalog-run", "clarify"
-	seedVisitWireRun(t, hn, runID, nodeID)
-	seedDirectPreview(t, hn, runID, nodeID)
-	visitToken := redeem(t, hn, issueSessionTicket(t, hn, runID, nodeID))["token"].(string)
-	visitPath := "/embed-api/runs/" + runID + "/nodes/" + nodeID + "/model-catalog"
-	wire.record("visit_owner", hn.doEmbed(http.MethodGet, visitPath, nil, bearerHeader(visitToken)), http.StatusOK)
-	wire.record("visit_cross_node", hn.doEmbed(http.MethodGet, "/embed-api/runs/"+runID+"/nodes/no-agent/model-catalog", nil, bearerHeader(visitToken)), http.StatusUnauthorized)
-	wire.record("visit_no_token", hn.doEmbed(http.MethodGet, visitPath, nil, nil), http.StatusUnauthorized)
-
+	const visitWireAgent, visitWireGroup = "visit-planner", "visit-official"
+	seedM4HTTPRows(t, hn, &modelconfigtest.Configuration{ID: visitWireGroup, Name: "Visit official", State: modelrouting.RoutingActive, Backend: modelrouting.BackendCodex, Binding: modelrouting.Binding{Kind: modelrouting.BindingPlatform, CredentialID: "fixture-key", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"gpt-6.2-astra"}}})
+	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
+	hn.host.SetPreviewStore(hn.h.Preview.(*preview.Service))
+	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
 	const soloRun, soloID = "model-catalog-solo-run", "model-catalog-solo"
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: modelrouting.BackendCodex,
 		Capabilities: testPreviewCaps, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	var bridgeFail atomic.Bool
 	const bridgePassword = "contract-bridge-password"
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == "/api/login" {
@@ -248,10 +244,6 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 		}
 		if r.URL.Path != "/api/models" || r.URL.Query().Get("chat") != "default" {
 			t.Errorf("unexpected bridge request: %s", r.URL)
-		}
-		if bridgeFail.Load() {
-			w.WriteHeader(http.StatusBadGateway)
-			return
 		}
 		_, _ = w.Write([]byte(`{"configured":true,"default":"fixture-primary","models":[{"id":"fixture-primary","name":"Fixture model","reasoningEfforts":["high"],"serviceTiers":["fast"]}]}`))
 	}))
@@ -279,34 +271,8 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	soloToken := redeem(t, hn, parseJSON(t, issued)["ticket"].(string))["token"].(string)
 	soloPath := "/embed-api/solo/" + soloRun + "/model-catalog"
 	wire.record("solo_owner", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(soloToken)), http.StatusOK)
-	wire.record("solo_wrong_token_kind", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(visitToken)), http.StatusUnauthorized)
+	wire.record("solo_wrong_token_kind", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(parseJSON(t, issued)["ticket"].(string))), http.StatusUnauthorized)
 
-	const publicCatalog = "/public/approvals/app/model-catalog"
-	requestHeaders := map[string]string{headerShareRequest: "1", "Origin": "http://" + publicHost, headerShareToken: "invalid"}
-	wire.record("public_invalid_link", hn.doEmbed(http.MethodGet, publicCatalog, nil, requestHeaders), http.StatusGone)
-	sharePath := "/api/solo/sessions/" + soloID + "/preview-share"
-	for _, mode := range []string{models.PreviewChatMain, models.PreviewChatIsolated} {
-		body := map[string]any{"port": 18080, "chatMode": mode}
-		link := hn.do(http.MethodPost, sharePath, body)
-		if link.Code != http.StatusOK {
-			t.Fatalf("create %s link: %d %s", mode, link.Code, link.Body)
-		}
-		_, token, found := strings.Cut(parseJSON(t, link)["url"].(string), "/public/approvals/app#t=")
-		if !found || token == "" {
-			t.Fatalf("share link has no fragment token: %s", link.Body)
-		}
-		requestHeaders[headerShareToken] = token
-		wire.record("public_"+mode, hn.doEmbed(http.MethodGet, publicCatalog, nil, requestHeaders), http.StatusOK)
-		if mode == models.PreviewChatIsolated {
-			bridgeFail.Store(true)
-			wire.record("public_isolated_bridge_unavailable", hn.doEmbed(http.MethodGet, publicCatalog, nil, requestHeaders), http.StatusServiceUnavailable)
-		}
-		removed := hn.do(http.MethodDelete, sharePath, body)
-		if removed.Code != http.StatusOK {
-			t.Fatalf("revoke %s link: %d %s", mode, removed.Code, removed.Body)
-		}
-		wire.record("public_revoked_"+mode, hn.doEmbed(http.MethodGet, publicCatalog, nil, requestHeaders), http.StatusGone)
-	}
-	assertModelconfigMetadataOnly(t, wire, "fixture-key", bridgePassword, visitToken, soloToken)
+	assertModelconfigMetadataOnly(t, wire, "fixture-key", bridgePassword, soloToken)
 	wire.assertGolden("modelconfig_shared_catalog_m4_contract.json")
 }

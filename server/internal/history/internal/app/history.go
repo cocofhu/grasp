@@ -102,6 +102,12 @@ func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*m
 	return &session, nil
 }
 
+// CanReadConversationHistory checks the same live binding used by the read.
+func (s *ConversationHistoryService) CanReadConversationHistory(runID string) bool {
+	_, err := s.sessionForRun(lang.Default, runID)
+	return err == nil
+}
+
 // ReadConversationHistory reads the original message rows; no artifact or
 // secondary conversation store is created. Cursors cannot cross session scope.
 func (s *ConversationHistoryService) ReadConversationHistory(runID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {

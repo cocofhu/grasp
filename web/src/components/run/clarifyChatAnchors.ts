@@ -1,7 +1,7 @@
 import type { ClarifyTurn } from '@/lib/shared/types'
 import { lastMessageText } from '@/lib/chat/messagePreview'
 import { attachmentDisplayName } from '@/lib/shared/attachments'
-import type { ClarifyPriorSegment } from './ClarifyChat.vue'
+import type { ClarifyPriorSegment } from './clarifyPrior'
 
 type QuestionAnchor = { id: string; signature: string; identity: string }
 

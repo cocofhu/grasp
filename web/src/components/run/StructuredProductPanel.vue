@@ -349,11 +349,11 @@ const pending = computed(() => props.nodeRun.status === 'pending')
       data-testid="structured-product-header"
     >
       <div class="flex h-8 w-8 items-center justify-center rounded-md" :style="{ background: hexSoft, color: hex }">
-        <Icon :name="def.icon" :size="16" />
+        <Icon :name="def?.icon ?? 'robot'" :size="16" />
       </div>
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2">
-          <div class="text-sm font-semibold text-txt">{{ def.label }}{{ t('pages.structuredProduct.titleSuffix') }}</div>
+          <div class="text-sm font-semibold text-txt">{{ def?.label ?? node.type }}{{ t('pages.structuredProduct.titleSuffix') }}</div>
           <select
             v-if="isVisual && eligibleVersions.length >= 2"
             v-model="selectedIteration"

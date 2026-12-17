@@ -47,7 +47,7 @@ func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord,
 		return nil, false
 	}
 	if row.Solo && row.ThreadID != "" && h.Solo != nil {
-		if _, err := h.Solo.SessionRecord(row.ThreadID, sessionUsername(c)); err != nil {
+		if _, err := h.Solo.SessionRecord(row.ThreadID, sandboxSessionUsername(c)); err != nil {
 			writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 			return nil, false
 		}

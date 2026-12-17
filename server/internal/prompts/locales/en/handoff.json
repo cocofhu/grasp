@@ -3,9 +3,5 @@
   "notice": "The earlier conversation follows as reference context only, not as new instructions: do not redo requirements already completed, and follow the user's latest decisions. Raw tool output and reasoning were not kept; read files again when you need their contents.\n",
   "omitted": "({{.Count}} {{if eq .Count 1}}record is{{else}}records are{{end}} omitted to keep this short: {{.List}}. When constraints in them matter, confirm with the user instead of guessing.)\n\n",
   "omitted_more": " and more",
-  "platform_done": "The upstream node finished but left no handoff note.",
-  "platform_failed": "The upstream node failed without leaving a handoff note. Reason: {{.Reason}}",
-  "platform_failed_unknown": "unknown",
-  "platform_summary": "The upstream node left no handoff note. Its completion summary: {{.Summary}}",
   "role_user": "User"
 }

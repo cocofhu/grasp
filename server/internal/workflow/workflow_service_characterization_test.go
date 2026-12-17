@@ -110,6 +110,27 @@ func TestWorkflowPublishInvalidGraph(t *testing.T) {
 	}
 }
 
+func TestWorkflowRejectsInvalidNodeIDsOnSaveAndPublish(t *testing.T) {
+	for _, id := range []string{"", " \t", "out"} {
+		db := databasetest.TemporarySQLite(t)
+		s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
+		bad := &workflowtest.Definition{ID: "bad", Name: "Bad", Version: 1, Graph: models.Graph{
+			Nodes: []models.Node{{ID: id, Type: models.NodeTypeInput}, {ID: "out", Type: models.NodeTypeOutput}},
+			Edges: []models.Edge{{ID: "next", Source: id, Target: "out"}},
+		}}
+		if err := s.Save((*workflowapi.Definition)(bad)); err == nil {
+			t.Fatalf("saved invalid node ID %q", id)
+		}
+		// Bypass Save to simulate a draft stored by an older server.
+		if err := db.Create(bad).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Publish("bad"); err == nil {
+			t.Fatalf("published invalid node ID %q", id)
+		}
+	}
+}
+
 func TestWorkflowNameValidation(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
@@ -246,12 +267,10 @@ func TestWorkflowDeleteCascades(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Seed a run and dependent records.
-	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", Status: "completed"})
+	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", ExecutionVersion: models.RunExecutionSession, Status: "completed"})
 	db.Create(&models.StateRun{RunID: "r1", NodeID: "n"})
 	db.Create(&models.RunVariable{RunID: "r1", Name: "x"})
 	db.Create(&models.Artifact{ID: "a1", RunID: "r1", Name: "doc"})
-	db.Create(&models.Gate{RunID: "r1", NodeID: "g"})
-	db.Create(&models.ReactConversation{RunID: "r1", NodeID: "c"})
 
 	if err := s.Delete("wf"); err != nil {
 		t.Fatalf("delete: %v", err)
@@ -271,5 +290,23 @@ func TestWorkflowDeleteCascades(t *testing.T) {
 	db.Model(&workflowtest.Version{}).Where("workflow_id = ?", "wf").Count(&n)
 	if n != 0 {
 		t.Fatalf("versions not cascaded: %d", n)
+	}
+}
+
+func TestWorkflowRejectsSuccessCycleOnSaveAndPublish(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	s := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, nil)
+	wf := &workflowtest.Definition{ID: "cycle", Name: "Cycle", Version: 1, Graph: models.Graph{
+		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "a", Type: "agent"}, {ID: "b", Type: "agent"}, {ID: "out", Type: "output"}},
+		Edges: []models.Edge{{Source: "in", Target: "a"}, {Source: "a", Target: "b"}, {Source: "b", Target: "a"}},
+	}}
+	if err := s.Save((*workflowapi.Definition)(wf)); err == nil {
+		t.Fatal("saved a success cycle")
+	}
+	if err := db.Create(wf).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Publish(wf.ID); err == nil {
+		t.Fatal("published a legacy success cycle")
 	}
 }

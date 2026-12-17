@@ -10,31 +10,28 @@ import (
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
 	"github.com/cocofhu/grasp/internal/run"
 	runapi "github.com/cocofhu/grasp/internal/run/api"
-	"github.com/cocofhu/grasp/internal/sandbox"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"gorm.io/gorm"
 )
 
 type RunRemoval struct {
+	cleanup   runCleanup
 	db        database.Handle
 	runs      runapi.RunDeletion
 	artifacts artifactapi.RunDeletion
 	previews  previewapi.RunDeletion
-	sandboxes sandboxapi.RunDeletion
 	changes   changesapi.OwnerDeleter
 }
 
 // NewRunService wires Run deletion through the participating table owners.
-func NewRunService(db *gorm.DB) *run.Service {
+func NewRunService(db *gorm.DB, cleanups ...RunCleanup) *run.Service {
 	runs := run.NewRunDeletion(db)
-	removal := RunRemoval{
+	removal := RunRemoval{cleanup: newRunCleanup(db, cleanups),
 		db:        database.NewHandle(db),
 		runs:      runs,
 		artifacts: artifact.NewRunDeletion(db),
 		previews:  preview.NewRunDeletion(db),
-		sandboxes: sandbox.NewRunDeletion(db),
 		changes:   workspacechanges.NewOwnerDeletion(db, runs.LockWorkspaceOwner),
 	}
 	return run.NewWithRemoval(db, removal.RemoveRun)
@@ -42,7 +39,8 @@ func NewRunService(db *gorm.DB) *run.Service {
 
 // RemoveRun deletes a terminal Run and its related rows in their original order.
 func (r RunRemoval) RemoveRun(ctx context.Context, runID string) error {
-	return r.db.For(ctx).Transaction(func(tx *gorm.DB) error {
+	var pending []uint
+	err := r.db.For(ctx).Transaction(func(tx *gorm.DB) error {
 		txCtx := database.WithTx(tx.Statement.Context, tx)
 		if err := r.runs.RequireTerminalForDeletion(txCtx, runID); err != nil {
 			return err
@@ -53,13 +51,18 @@ func (r RunRemoval) RemoveRun(ctx context.Context, runID string) error {
 		if err := r.artifacts.DeleteCurrentArtifactsForRun(txCtx, runID); err != nil {
 			return err
 		}
-		if err := r.runs.DeleteGatesConversationsAndReferencesForRun(txCtx, runID); err != nil {
+		if err := r.runs.DeleteReferencesForRun(txCtx, runID); err != nil {
 			return err
 		}
 		if err := r.previews.DeletePreviewRecordsForRun(txCtx, runID); err != nil {
 			return err
 		}
-		if err := r.sandboxes.DeleteRunSandboxRecords(txCtx, runID); err != nil {
+		var err error
+		pending, err = r.cleanup.prepare(txCtx, []string{runID})
+		if err != nil {
+			return err
+		}
+		if err := r.cleanup.boxes.DeleteRunSandboxRecords(txCtx, runID, pending); err != nil {
 			return err
 		}
 		if err := r.changes.DeleteOwner(txCtx, changesapi.RunOwner, runID); err != nil {
@@ -67,4 +70,8 @@ func (r RunRemoval) RemoveRun(ctx context.Context, runID string) error {
 		}
 		return r.runs.DeleteRunRow(txCtx, runID)
 	})
+	if err == nil {
+		r.cleanup.release(ctx, pending)
+	}
+	return err
 }

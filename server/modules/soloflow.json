@@ -6,7 +6,8 @@
     "internal/soloflow",
     "internal/soloflow/api",
     "internal/soloflow/httpapi",
-    "internal/soloflow/session"
+    "internal/soloflow/session",
+    "internal/visitmodel"
   ],
   "routes": [
     "/api/solo/sessions/:id/chat",
@@ -40,7 +41,6 @@
     "sandbox",
     "sandboxops",
     "solo",
-    "visitmodel",
     "workspacechanges"
   ]
 }

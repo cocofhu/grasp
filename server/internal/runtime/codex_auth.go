@@ -2,22 +2,16 @@ package runtime
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -49,52 +43,6 @@ func CodexLoginRejected(detail error) error {
 		return ErrCodexLoginRejected
 	}
 	return prompts.NewError(prompts.RuntimeCodexLoginRejectedDetail, prompts.Args{"Login": ErrCodexLoginRejected, "Detail": detail})
-}
-
-// codexLoginErr is a failure that already reads as a refused login: it renders
-// as ErrCodexLoginRejected and keeps err for errors.Is.
-type codexLoginErr struct{ err error }
-
-func (e *codexLoginErr) Error() string          { return e.err.Error() }
-func (e *codexLoginErr) Text(l lang.Tag) string { return prompts.Message(l, ErrCodexLoginRejected) }
-func (e *codexLoginErr) Unwrap() []error        { return []error{ErrCodexLoginRejected, e.err} }
-
-// asCodexLoginErr makes err match ErrCodexLoginRejected; nil becomes the bare
-// sentinel.
-func asCodexLoginErr(err error) error {
-	switch {
-	case err == nil:
-		return ErrCodexLoginRejected
-	case errors.Is(err, ErrCodexLoginRejected):
-		return err
-	case codexoauth.IsRepasteText(err.Error()):
-		return &codexLoginErr{err: err}
-	default:
-		return CodexLoginRejected(err)
-	}
-}
-
-// codexTurnLoginErr returns ErrCodexLoginRejected when a finished Codex turn
-// failed because the CLI login was refused, keeping the CLI error body when it
-// says more than the re-paste message. Other turns return nil. Only the turn's
-// failure body is checked, never narration or tool output.
-func (c *acpProvider) codexTurnLoginErr(res *sandbox.ChatResult, req ...NodeReq) error {
-	if len(req) > 0 {
-		if _, connection := codexConnectionRuns.Load(c.backendKey(codexLoginKey(req[0]))); connection {
-			return nil
-		}
-	}
-	if c.backend != modelrouting.BackendCodex {
-		return nil
-	}
-	fail := chatFailure(res)
-	if fail == "" || !IsCodexAuthRejectionText(fail) {
-		return nil
-	}
-	if codexoauth.IsRepasteText(fail) {
-		return ErrCodexLoginRejected
-	}
-	return CodexLoginRejected(errors.New(fail))
 }
 
 // ValidateCodexLoginFile validates a platform-managed Codex login.
@@ -179,34 +127,6 @@ func CodexLoginCredentialForBinding(backend modelrouting.Backend, binding *model
 	return CodexLoginCredentialID(env)
 }
 
-// installCodexLogin installs the node's login copy and registers its sandbox,
-// bound once it exists, for later pushes.
-func (c *acpProvider) installCodexLogin(req NodeReq, backend modelrouting.Backend, home, body string, env map[string]string, path string) error {
-	credentialID, version, err := InstallCodexLoginCopy(context.Background(), c.opts.CodexLogins, backend, home, body, env)
-	if err != nil || credentialID == "" {
-		return err
-	}
-	c.opts.CodexLogins.Register(credentialID, c.codexHubKey(req), nil, path, version)
-	return nil
-}
-
-// registerReattachedCodexLogin re-registers a node sandbox that survived a
-// control-plane restart. Its copy version is unknown, so the first turn
-// installs the current one.
-func (c *acpProvider) registerReattachedCodexLogin(req NodeReq, sb *sandbox.Sandbox) {
-	if c.opts.CodexLogins == nil || sb == nil {
-		return
-	}
-	agentCfg := c.effectiveAgent(req)
-	backend, binding := routeBackend(req, c.backend, agentCfg.ModelBinding)
-	credentialID := CodexLoginCredentialForBinding(backend, binding, c.opts.ModelBinding)
-	if credentialID == "" {
-		return
-	}
-	path := CodexAuthPath(c.agentLayout(models.AgentProfile(req.Config), agentCfg).ConfigRoot)
-	c.opts.CodexLogins.Register(credentialID, c.codexHubKey(req), sb, path, "")
-}
-
 // mergeCodexAuthEnv drops the login-file slot and any API-key env that would
 // otherwise authenticate Codex. A missing file fails before the CLI starts.
 func mergeCodexAuthEnv(out map[string]string, requireAuth bool) (map[string]string, error) {
@@ -262,74 +182,4 @@ func CodexTurnAuthRejected(err error, errorText string, failed bool) bool {
 		}}
 	}
 	return CodexAuthRejected(err, events)
-}
-
-var codexConnectionRuns sync.Map
-
-func codexLoginKey(req NodeReq) string {
-	return req.RunID + "|" + req.NodeID
-}
-
-func (c *acpProvider) backendKey(key string) string {
-	return string(c.backend) + "|" + key
-}
-
-// codexHubKey is the hub registration of a node's sandbox. Visitor lanes and
-// parked review turns share it with the node.
-func (c *acpProvider) codexHubKey(req NodeReq) string {
-	return c.backendKey(codexLoginKey(req))
-}
-
-// unregisterCodexLogin stops pushing logins to the node's sandbox.
-func (c *acpProvider) unregisterCodexLogin(req NodeReq) {
-	c.opts.CodexLogins.Unregister(c.codexHubKey(req))
-}
-
-// settleCodexLogin ends a node attempt's login bookkeeping and marks a refused
-// login so the engine does not auto-retry the node. The sandbox file is never
-// read back: the platform alone renews the login.
-func (c *acpProvider) settleCodexLogin(req NodeReq, runErr error, events []models.AcpEvent) error {
-	c.unregisterCodexLogin(req)
-	if _, connection := codexConnectionRuns.LoadAndDelete(c.codexHubKey(req)); connection || c.backend != modelrouting.BackendCodex {
-		return runErr
-	}
-	if runErr != nil && CodexAuthRejected(runErr, events) {
-		return asCodexLoginErr(runErr)
-	}
-	return runErr
-}
-
-// codexTurn runs one chat turn of a Codex sandbox that uses the workspace
-// login. The sandbox copy is brought up to date first; a turn the CLI failed
-// because the login was refused gets the platform's renewed login and is sent
-// once more. The refusal happens before any model call, so the retry does not
-// repeat work.
-func (c *acpProvider) codexTurn(ctx context.Context, req NodeReq, send func() (*sandbox.ChatResult, error)) (*sandbox.ChatResult, error) {
-	hub := c.opts.CodexLogins
-	key := c.codexHubKey(req)
-	if !hub.Registered(key) {
-		return send()
-	}
-	if err := hub.BeforeTurn(ctx, key); err != nil {
-		return nil, fmt.Errorf("align Codex login before turn: %w", err)
-	}
-	seenVersion, seenAccess := hub.Snapshot(key)
-	res, err := send()
-	if !codexTurnRefused(res, err) || ctx.Err() != nil {
-		return res, err
-	}
-	if !hub.Recover(ctx, key, seenVersion, seenAccess) {
-		return res, err
-	}
-	log.Info().Str("run", req.RunID).Str("node", req.NodeID).Msg("Codex login renewed by the platform; retrying the turn once")
-	retried, retryErr := send()
-	return sandbox.MergeAttemptUsage(res, retried), retryErr
-}
-
-// codexTurnRefused reports a turn the CLI failed because the login was refused.
-func codexTurnRefused(res *sandbox.ChatResult, err error) bool {
-	if res == nil {
-		return err != nil && IsCodexAuthRejectionText(err.Error())
-	}
-	return CodexTurnAuthRejected(err, chatFailure(res), res.Failed)
 }

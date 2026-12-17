@@ -14,8 +14,6 @@ const (
 	Base Group = iota
 	Files
 	Conversation
-	Pages
-	Live
 )
 
 // ProviderName identifies one family of tools in the composition root.
@@ -32,8 +30,6 @@ const (
 	Preview     ProviderName = "preview"
 	Outcome     ProviderName = "outcome"
 	File        ProviderName = "file"
-	Page        ProviderName = "page"
-	LiveUpdate  ProviderName = "live"
 )
 
 // ToolName identifies an entry. Incoming protocol names can be unregistered.

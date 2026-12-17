@@ -1034,26 +1034,7 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
-  it('shows public app preview for a clarify Agent from the share preview without probing', async () => {
-    vi.mocked(api.nodePreview).mockClear()
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json', nodeId: 'approve_1' })],
-        node: CLARIFY_NODE,
-        remoteKind: 'public',
-        token: 't',
-        publicPreview: { port: 18080, kind: 'port', mode: 'vnc', directUrl: 'http://10.0.0.5:18080/' },
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(api.nodePreview).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="public-app-preview-stub"]').exists()).toBe(true)
-    await wrapper.setProps({ publicPreview: null })
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
+
 
   it('does not steal focus when a clarify preview arrives after userMoved (plan g2.2)', async () => {
     vi.useFakeTimers()
@@ -2038,6 +2019,67 @@ describe('ReactArtifactStage split drawer', () => {
   afterEach(() => {
     resetConversationDrawers()
     resetStageOpenStateForTests(':run-')
+  })
+
+  it('defers card previews and version lists until the artifact drawer opens', async () => {
+    const entry = ensureConversationDrawer('run-split')!
+    vi.mocked(api.artifactContent).mockClear()
+    vi.mocked(api.artifactVersions).mockClear()
+    const wrapper = mountSplit('resources', {
+      artifacts: [art({ id: 'demo', name: 'demo.html', kind: 'html', nodeId: 'clarify', runId: 'run-split' })],
+    })
+    try {
+      await flushPromises()
+      expect(api.artifactContent).not.toHaveBeenCalled()
+      expect(api.artifactVersions).not.toHaveBeenCalled()
+      entry.mode = 'artifacts'
+      await flushPromises()
+      expect(api.artifactContent).toHaveBeenCalledTimes(1)
+      expect(api.artifactVersions).toHaveBeenCalledTimes(1)
+      entry.mode = null
+      await flushPromises()
+      entry.mode = 'artifacts'
+      await flushPromises()
+      expect(api.artifactVersions).toHaveBeenCalledTimes(1)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps each summary with its revision when closing the drawer halfway through a refresh', async () => {
+    const entry = ensureConversationDrawer('run-split')!
+    const cards = (revision: number) => ['A', 'B'].map(id =>
+      art({ id, name: `${id}.json`, runId: 'run-split', nodeId: 'clarify', revision }))
+    let version = 1
+    let reads = 0
+    const content = vi.mocked(api.artifactContent)
+    await content.withImplementation(async (id, options) => {
+      if (version === 2 && ++reads === 2) {
+        return new Promise<never>((_, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new DOMException('Closed', 'AbortError')))
+        })
+      }
+      return art({ id, name: `${id}.json`, content: JSON.stringify({ title: `version-${id}${version}` }) })
+    }, async () => {
+      const wrapper = mountSplit('artifacts', { artifacts: cards(1) })
+      try {
+        await flushPromises()
+        expect(wrapper.text()).toContain('version-A1')
+        expect(wrapper.text()).toContain('version-B1')
+        version = 2
+        await wrapper.setProps({ artifacts: cards(2) })
+        await flushPromises()
+        expect(reads).toBe(2)
+        entry.mode = null
+        await flushPromises()
+        entry.mode = 'artifacts'
+        await flushPromises()
+        expect(wrapper.text()).toContain('version-A2')
+        expect(wrapper.text()).toContain('version-B2')
+      } finally {
+        wrapper.unmount()
+      }
+    })
   })
 
   it('opens a registered Solo app and surfaces its explicit artifact pin in the artifact drawer', async () => {

@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
 import { buildOutputSourceOptions, labelForOutputTemplate } from '@/lib/run/outputSourceOptions'
+import { copyToClipboard } from '@/lib/shared/copyToClipboard'
 import { useToast } from '@/lib/composables/useToast'
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 
@@ -36,11 +37,18 @@ const selectedSet = computed(() => new Set(selected.value))
 const dragId = ref<string | null>(null)
 const dragOverId = ref<string | null>(null)
 
+const sourceLabels = computed(() => new Map(availableOptions.value.map(({ value, label }) => [value, label])))
+
 function labelFor(template: string): string {
-  const known = labelForOutputTemplate(template, props.allNodes, props.edges, props.node.id, t)
-  const inOpts = availableOptions.value.some((o) => o.value === template)
-  if (inOpts) return known
-  return `${known} (${t('pages.workflowEditor.inspector.outputSources.customSource')})`
+  const label = sourceLabels.value.get(template)
+  if (label) return label
+  const custom = labelForOutputTemplate(template, props.allNodes, props.edges, props.node.id, t)
+  return `${custom} (${t('pages.workflowEditor.inspector.outputSources.customSource')})`
+}
+
+async function copySource(template: string) {
+  if (await copyToClipboard(template)) toast.success(t('pages.workflowEditor.inspector.outputSources.copied'))
+  else toast.error(t('pages.workflowEditor.inspector.outputSources.copyFailed'))
 }
 
 function remove(template: string) {
@@ -100,10 +108,24 @@ function onDrop(target: string) {
             :aria-label="labelFor(template)"
             @update:model-value="(on) => { if (!on) remove(template) }"
           />
-          <div class="min-w-0 flex-1">
-            <div class="truncate text-[12px] text-txt">{{ labelFor(template) }}</div>
-            <div class="truncate font-mono text-[10px] text-txt3">{{ template }}</div>
-          </div>
+          <details class="group min-w-0 flex-1" :open="!sourceLabels.has(template)">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-1 text-[12px] text-txt">
+              <span class="min-w-0 break-words">{{ sourceLabels.get(template) ?? t('pages.workflowEditor.inspector.outputSources.customSource') }}</span>
+              <Icon name="chevron-right" :size="13" class="shrink-0 text-txt3 group-open:rotate-90" />
+            </summary>
+            <div class="mt-1 flex items-start gap-1">
+              <code class="min-w-0 flex-1 cursor-text select-text whitespace-pre-wrap break-all text-[11px] text-txt2">{{ template }}</code>
+              <button
+                type="button"
+                class="shrink-0 rounded p-1 text-txt2 hover:bg-accent-dim hover:text-accent"
+                :aria-label="t('pages.workflowEditor.inspector.outputSources.copyExpression')"
+                :title="t('pages.workflowEditor.inspector.outputSources.copyExpression')"
+                @click="copySource(template)"
+              >
+                <Icon name="copy" :size="13" />
+              </button>
+            </div>
+          </details>
         </div>
       </template>
       <div v-else class="px-3 py-6 text-center text-[12px] text-txt3">

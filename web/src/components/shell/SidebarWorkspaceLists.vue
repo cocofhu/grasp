@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mayDeleteRun } from '@/lib/run/runPermissions'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
@@ -15,7 +16,6 @@ import type { Run } from '@/lib/shared/types'
 import type { SoloSession } from '@/lib/api/apiTypes'
 import { HISTORY_RUN_STATUSES } from '@/lib/inbox/sidebarRunRows'
 import { SOLO_TITLE_MAX, useSoloSessions } from '@/lib/solo/useSoloSessions'
-import { usePendingGates } from '@/lib/inbox/usePendingGates'
 import { soloErrorText } from '@/lib/solo/soloErrors'
 import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 import {
@@ -61,7 +61,6 @@ const runsFailed = ref(false)
 let runsRequest: AbortController | null = null
 const runTitle = (run: Run) => displayRunTitle(props.runTitles?.[run.id] ?? run.title) || run.workflowName || run.id
 const soloStore = useSoloSessions()
-const pendingGates = usePendingGates()
 const solos = ref<SoloSession[]>([])
 let heldSolos: SoloSession[] | null = null
 const soloTitle = (session: SoloSession) => session.title?.trim() || t('pages.solo.untitled')
@@ -131,8 +130,15 @@ const offRecentActivity = onRecentActivity(() => { if (workspaceReady.value) voi
 /** Row menu: 工作流视图 (runs only), 重命名, then 删除 below a separator. */
 const menu = ref<{ entry: HistoryEntry; x: number; y: number } | null>(null)
 const menuEl = ref<HTMLElement | null>(null)
+function canRename(entry: HistoryEntry) {
+  return entry.kind === 'solo' || entry.run.workflowSession?.canWrite === true
+}
+function canDelete(entry: HistoryEntry) {
+  return entry.kind === 'solo' || mayDeleteRun(entry.run)
+}
 function menuHeight(entry: HistoryEntry) {
-  return MENU_CHROME + (entry.kind === 'run' ? 3 : 2) * MENU_ROW_HEIGHT + MENU_SEPARATOR
+  const rows = Number(entry.kind === 'run') + Number(canRename(entry)) + Number(canDelete(entry))
+  return MENU_CHROME + rows * MENU_ROW_HEIGHT + (canDelete(entry) ? MENU_SEPARATOR : 0)
 }
 function openMenu(entry: HistoryEntry, clientX: number, clientY: number) {
   const x = Math.max(MENU_MARGIN, Math.min(clientX, window.innerWidth - MENU_WIDTH))
@@ -230,7 +236,6 @@ function patchRunTitle(id: string, title: string) {
   runs.value = apply(runs.value)
   if (heldRuns) heldRuns = apply(heldRuns)
   // props.runTitles comes from pending items and wins over run.title, so patch them too.
-  pendingGates.patchRunTitle(id, title)
 }
 function patchSolo(session: SoloSession) {
   const apply = (list: SoloSession[]) => list.map((row) => (row.id === session.id ? session : row))
@@ -457,9 +462,9 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div v-if="menu" ref="menuEl" class="recent-row-menu fixed z-[9999] min-w-[148px] rounded-lg border border-line bg-elevated py-1 shadow-card" role="menu" data-testid="sidebar-recent-menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop @click.stop @contextmenu.prevent>
         <button v-if="menu.entry.kind === 'run'" type="button" role="menuitem" class="recent-row-menu__item" data-testid="sidebar-recent-menu-workflow" @click="onMenuWorkflowView"><Icon name="workflow" :size="14" /><span>{{ t('nav.pendingWorkflowView') }}</span></button>
-        <button type="button" role="menuitem" class="recent-row-menu__item" data-testid="sidebar-recent-menu-rename" @click="onMenuRename"><Icon name="edit" :size="14" /><span>{{ t('nav.pendingRename') }}</span></button>
-        <div class="recent-row-menu__separator" role="separator" />
-        <button type="button" role="menuitem" class="recent-row-menu__item is-danger" data-testid="sidebar-recent-menu-delete" @click="onMenuDelete"><Icon name="trash" :size="14" /><span>{{ t('common.buttons.delete') }}</span></button>
+        <button v-if="canRename(menu.entry)" type="button" role="menuitem" class="recent-row-menu__item" data-testid="sidebar-recent-menu-rename" @click="onMenuRename"><Icon name="edit" :size="14" /><span>{{ t('nav.pendingRename') }}</span></button>
+        <div v-if="canDelete(menu.entry)" class="recent-row-menu__separator" role="separator" />
+        <button v-if="canDelete(menu.entry)" type="button" role="menuitem" class="recent-row-menu__item is-danger" data-testid="sidebar-recent-menu-delete" @click="onMenuDelete"><Icon name="trash" :size="14" /><span>{{ t('common.buttons.delete') }}</span></button>
       </div>
     </Teleport>
     <AppModal

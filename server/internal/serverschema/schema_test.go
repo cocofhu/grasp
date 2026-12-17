@@ -23,8 +23,6 @@ func TestTableRegistrationOrder(t *testing.T) {
     artifacts
     artifact_versions
     artifact_deliveries
-    gates
-    react_conversations
     run_references
     sandboxes
     sandbox_logs
@@ -43,10 +41,6 @@ func TestTableRegistrationOrder(t *testing.T) {
     credentials
     model_connections
     model_configurations
-    gate_share_links
-    gate_share_visitor_conversations
-    gate_share_nonces
-    gate_share_preview_tickets
     embed_tickets
     embed_sessions
     notification_reads
@@ -58,6 +52,7 @@ func TestTableRegistrationOrder(t *testing.T) {
     solo_sessions
     solo_messages
     chat_pending_turns
+    workflow_turns
     user_ssh_keys
 	`)
 	cache := &sync.Map{}

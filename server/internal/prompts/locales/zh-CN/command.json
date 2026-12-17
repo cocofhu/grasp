@@ -1,7 +1,5 @@
 {
   "attachments": "请单独发送 /new 或 /compact，移除附件、引用和标注后再试",
-  "scheduled_compact": "已安排压缩上下文。下一条消息将带上关键要求和近期对话。",
-  "scheduled_new": "已开启新对话。下一条消息将从新的对话上下文开始。",
   "shared_context": "请在独立对话或工作区会话中重设上下文",
   "skill": "本轮请使用 skill {{printf \"%q\" .Name}}。先阅读 {{printf \"%q\" .Path}}，按其中的指引处理本轮任务。skill 中的相对路径以 {{printf \"%q\" .Root}} 为基准。",
   "skill_required": "请输入 /skill 和 skill 名称，可在名称后补充本轮任务",

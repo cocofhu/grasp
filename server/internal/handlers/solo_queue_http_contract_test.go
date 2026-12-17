@@ -78,6 +78,34 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unsubscribe()
+	activeID, firstID, secondID := expectM4SoloQueueIDs(t, events)
+	assertTurnStates(t, hn.do(http.MethodGet, browser+"?turnId="+activeID+"&turnId="+firstID, nil), map[string]string{activeID: "active", firstID: "queued"})
+	contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
+	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)
+	contract.record("embed_remove_active", embedRequest(http.MethodDelete, queue+"/"+activeID, nil), 409)
+	contract.record("embed_steer_active", embedRequest(http.MethodPost, queue+"/"+activeID+"/steer", nil), 200)
+	contract.record("embed_steer_pending", embedRequest(http.MethodPost, queue+"/"+secondID+"/steer", nil), 200)
+	contract.record("embed_remove_pending", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 200)
+	assertTurnStates(t, embedRequest(http.MethodGet, "?turnId="+firstID, nil), map[string]string{firstID: "absent"})
+	contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
+
+	hn.h.Shutdown = shutdown.New(time.Minute)
+	hn.shutdownCoordinator().BeginDraining()
+	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
+	drain := response.(map[string]any)
+	grace, ok := drain["grace_remaining_seconds"].(json.Number)
+	seconds, err := grace.Int64()
+	if !ok || err != nil || seconds < 1 || seconds > 60 {
+		t.Fatalf("invalid grace remaining on drain: %#v", drain)
+	}
+	drain["grace_remaining_seconds"] = "<time remaining>"
+	contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, nil), 200)
+	expectM4SoloQueueInterrupted(t, events)
+	contract.assertGolden("solo_m4_queue_contract.json")
+}
+
+func expectM4SoloQueueIDs(t *testing.T, events <-chan chatsession.Event) (string, string, string) {
+	t.Helper()
 	var state map[string]any
 	select {
 	case event := <-events:
@@ -96,27 +124,7 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	if activeID == "" || firstID == "" || secondID == "" {
 		t.Fatalf("missing existing item identifier: %v", state)
 	}
-	contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
-	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)
-	contract.record("embed_remove_active", embedRequest(http.MethodDelete, queue+"/"+activeID, nil), 409)
-	contract.record("embed_steer_active", embedRequest(http.MethodPost, queue+"/"+activeID+"/steer", nil), 200)
-	contract.record("embed_steer_pending", embedRequest(http.MethodPost, queue+"/"+secondID+"/steer", nil), 200)
-	contract.record("embed_remove_pending", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 200)
-	contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
-
-	hn.h.Shutdown = shutdown.New(time.Minute)
-	hn.shutdownCoordinator().BeginDraining()
-	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
-	drain := response.(map[string]any)
-	grace, ok := drain["grace_remaining_seconds"].(json.Number)
-	seconds, err := grace.Int64()
-	if !ok || err != nil || seconds < 1 || seconds > 60 {
-		t.Fatalf("invalid grace remaining on drain: %#v", drain)
-	}
-	drain["grace_remaining_seconds"] = "<time remaining>"
-	contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, nil), 200)
-	expectM4SoloQueueInterrupted(t, events)
-	contract.assertGolden("solo_m4_queue_contract.json")
+	return activeID, firstID, secondID
 }
 
 func expectM4SoloQueueInterrupted(t *testing.T, events <-chan chatsession.Event) {

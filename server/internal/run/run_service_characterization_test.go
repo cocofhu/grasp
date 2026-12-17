@@ -75,8 +75,6 @@ func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 	db.Create(&models.StateRun{RunID: runID, NodeID: "n"})
 	db.Create(&models.RunVariable{RunID: runID, Name: "x"})
 	db.Create(&models.Artifact{ID: "a-cascade", RunID: runID, Name: "doc"})
-	db.Create(&models.Gate{RunID: runID, NodeID: "g"})
-	db.Create(&models.ReactConversation{RunID: runID, NodeID: "c"})
 	db.Create(&models.PreviewIssue{ID: "pi1", RunID: runID, NodeID: "preview", Body: "bug"})
 	db.Create(&models.RunPreviewPort{RunID: runID, NodeID: "preview", Port: 3000, ProxyURL: "http://x"})
 	db.Create(&models.SandboxLog{Name: "sbx-log-1", RunID: runID, NodeID: "n", Content: "log"})
@@ -95,8 +93,6 @@ func TestRunDeleteCascadesAndKeepsWorkflow(t *testing.T) {
 		{"state", func() int64 { db.Model(&models.StateRun{}).Where("run_id = ?", runID).Count(&n); return n }},
 		{"var", func() int64 { db.Model(&models.RunVariable{}).Where("run_id = ?", runID).Count(&n); return n }},
 		{"artifact", func() int64 { db.Model(&models.Artifact{}).Where("run_id = ?", runID).Count(&n); return n }},
-		{"gate", func() int64 { db.Model(&models.Gate{}).Where("run_id = ?", runID).Count(&n); return n }},
-		{"react", func() int64 { db.Model(&models.ReactConversation{}).Where("run_id = ?", runID).Count(&n); return n }},
 		{"previewIssue", func() int64 { db.Model(&models.PreviewIssue{}).Where("run_id = ?", runID).Count(&n); return n }},
 		{"previewPort", func() int64 { db.Model(&models.RunPreviewPort{}).Where("run_id = ?", runID).Count(&n); return n }},
 		{"sandboxLog", func() int64 { db.Model(&models.SandboxLog{}).Where("run_id = ?", runID).Count(&n); return n }},

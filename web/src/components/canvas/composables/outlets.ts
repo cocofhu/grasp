@@ -54,7 +54,6 @@ export function normHandle(h: string | null | undefined): string {
 export interface CapabilityFlags {
   ask: boolean
   preview: boolean
-  review: boolean
   gate: boolean
 }
 
@@ -63,7 +62,6 @@ export function capabilityFlags(caps: AgentCapabilities | null | undefined): Cap
   return {
     ask: !!s && (s.interaction === 'clarify' || s.asksHuman),
     preview: !!s?.preview,
-    review: !!s?.review,
     gate: !!s?.gated,
   }
 }
@@ -73,7 +71,6 @@ export function capabilitySummary(caps: AgentCapabilities | null | undefined, t:
   const s = summarizeCapabilities(caps)
   if (!s) return t('canvas.caps.undeclared')
   const parts = [t(`nodes.capabilities.interaction.${s.interaction}`)]
-  if (s.review) parts.push(t('canvas.caps.review'))
   if (s.preview) parts.push(t('canvas.caps.preview'))
   if (s.writes.length) parts.push(t('canvas.caps.writes', { list: s.writes.map((w) => schemaLabel(w.name, t)).join(t('canvas.caps.listSep')) }))
   return parts.join(' · ')

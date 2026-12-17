@@ -8,7 +8,7 @@ import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import { vHoverInk } from '../src/lib/shared/hoverInkDirective'
 
-// Mount the production drawer: capability fetching, ticket redemption, public
+// Mount the production drawer: ticket redemption, authenticated
 // Chat, WebSocket sessions and postMessage all follow the shipping code path.
 initLocale()
 setTheme('dark')
@@ -16,9 +16,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/embed/runs/:runId/nodes/:nodeId/chat', component: EmbedNodeChatView },
-    { path: '/embed/runs/:runId/nodes/:nodeId/shared-chat', component: EmbedNodeChatView, props: { shared: true } },
     { path: '/embed/runs/:runId/nodes/:nodeId/image', component: EmbedNodeImageView },
-    { path: '/public/approvals/app', component: () => import('../src/views/PublicAppPreviewView.vue') },
   ],
 })
 const app = createApp(RouterView).directive('hover-ink', vHoverInk).use(i18n).use(router)

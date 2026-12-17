@@ -29,16 +29,14 @@ func TestReferenceSearchHTTPContract(t *testing.T) {
 	if err := h.db.Create(&workflowtest.Definition{ID: "reference-wf", Name: "Reference workflow", Version: 1, PublishedVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
-	seedDialogueRun(h, "reference-run")
+	seedSessionReferenceRun(t, h, "reference-run")
 
 	const session = "/api/solo/sessions/current/references/search"
 	const launch = "/api/solo/references/search"
 	const workflow = "/api/workflows/reference-wf/references/search"
 	const run = "/api/runs/reference-run/nodes/react/references/search"
 	const query = "?lane=solo&q=%E7%99%BB%E5%BD%95"
-	const publicPreview = "/public/approvals/app/references/search?lane=github"
 	anonymous := map[string]string{}
-	sameOrigin := map[string]string{headerShareRequest: "1", "Origin": "http://" + publicHost}
 	cases := []struct {
 		name          string
 		path          string
@@ -60,9 +58,6 @@ func TestReferenceSearchHTTPContract(t *testing.T) {
 		{"run_search", run + query, http.StatusOK, nil},
 		{"run_node_missing", "/api/runs/reference-run/nodes/absent/references/search" + query, http.StatusNotFound, nil},
 		{"embed_session_unauthorized", "/embed-api/solo/current/references/search" + query, http.StatusUnauthorized, anonymous},
-		{"embed_run_unauthorized", "/embed-api/runs/reference-run/nodes/react/references/search" + query, http.StatusUnauthorized, anonymous},
-		{"public_preview_csrf", publicPreview, http.StatusForbidden, anonymous},
-		{"public_preview_no_share", publicPreview, http.StatusGone, sameOrigin},
 	}
 
 	responses := make(map[string]any, len(cases))

@@ -13,15 +13,15 @@ var (
 		},
 	}
 	testImplementCaps = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Tools:  []string{models.ToolSetPreview, models.ToolUpdatePlanStatus},
-		Reads:  []string{"*"},
-		Writes: []models.ProductWrite{{Schema: models.SchemaImplementationResult, Required: true}},
+		Interaction: models.InteractionAuto,
+		Tools:       []string{models.ToolSetPreview, models.ToolUpdatePlanStatus},
+		Reads:       []string{"*"},
+		Writes:      []models.ProductWrite{{Schema: models.SchemaImplementationResult, Required: true}},
 	}
 	testTestReviewCaps = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Review: true,
-		Tools: []string{models.ToolSetPreview},
-		Reads: []string{"*"},
+		Interaction: models.InteractionAuto,
+		Tools:       []string{models.ToolSetPreview},
+		Reads:       []string{"*"},
 		Writes: []models.ProductWrite{
 			{Schema: models.SchemaTestResult, Required: true}, {Schema: models.SchemaReview, Required: true},
 		},
