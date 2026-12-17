@@ -223,3 +223,18 @@ describe('MarkdownSplitEditor view modes', () => {
     wrapper.unmount()
   })
 })
+
+describe('MarkdownSplitEditor frontmatter form', () => {
+  it('keeps conditional fields when the description is edited', async () => {
+    const text = '---\ndescription: API\nglobs: "src/**/*.ts"\npaths:\n  - "src/api/**"\n---\nbody\n'
+    const wrapper = mountEditor({ modelValue: text })
+    await flushPromises()
+    await wrapper.get('.border-b.border-line.bg-elevated button').trigger('click')
+    await wrapper.get('textarea').setValue('新描述')
+    const emitted = wrapper.emitted('update:modelValue')!
+    expect(emitted[emitted.length - 1][0]).toBe(
+      '---\ndescription: "新描述"\nglobs: "src/**/*.ts"\npaths:\n  - "src/api/**"\n---\nbody\n',
+    )
+    wrapper.unmount()
+  })
+})

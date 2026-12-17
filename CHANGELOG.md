@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Agent 设置中通过表单修改规则或技能的描述、`alwaysApply`、名称时，保留 `globs`、`paths`、`allowed-tools` 等其他 frontmatter 字段和注释，不再为没有该字段的规则添加 `alwaysApply: false`；含引号的描述会正确转义。此前带 `paths` 的条件规则在保存一次后，会在 Claude Code 和 CodeBuddy 中变成常驻规则。
+
 ## 5.2.0 — 2026-12-16
 
 - **升级前请停止所有 Grasp 实例，并验证数据库和附件的同步备份可恢复。** 未结束的旧引擎运行会取消，历史运行、节点和产物保留供查阅，旧审批、节点对话和访客记录会删除。`/v1` 的 `waiting_human` 现在表示「等你回复」。详见[升级与回滚手册](docs/dev/workflow-session-upgrade.md)。
