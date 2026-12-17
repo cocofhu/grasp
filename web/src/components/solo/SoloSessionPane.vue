@@ -796,6 +796,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
               v-if="turn.contextCommand"
               :command="turn.contextCommand"
               :compact-state="compactions.get(turn.id)"
+              :compaction="turn.compaction"
             />
             <div v-else-if="turn.role === 'system'" class="solo-system">
               <span>{{ turn.text }}</span>

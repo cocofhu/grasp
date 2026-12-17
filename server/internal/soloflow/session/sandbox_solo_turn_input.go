@@ -121,6 +121,9 @@ func (s *SoloService) prepareSoloCommand(agentName string, turn *soloTurn, hasRe
 }
 
 func (c *soloChat) executeContextCommand(ctx context.Context, turn *soloTurn, started time.Time) error {
+	if turn.Command.Name == chatcmd.Compact {
+		return c.compact(ctx, turn, started)
+	}
 	return c.svc.WriteContextChange(ctx, c.id, soloapi.ContextChange{
 		TurnID: turn.ID, Text: turn.Text, Pending: turn.Command.Name, NewContext: turn.Command.Name == chatcmd.New,
 	}, started)

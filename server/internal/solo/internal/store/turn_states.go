@@ -7,11 +7,11 @@ import (
 	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
-// SavedTurnStates reads only identity and status, independent of the loaded
-// transcript page. An attachment placeholder is not a completed reply.
+// SavedTurnStates reads identity and status, plus the small control event
+// for compactions. It never loads the event histories of assistant replies.
 func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []string) (map[string]api.TurnState, error) {
 	var rows []models.SoloMessage
-	err := s.connection().WithContext(ctx).Select("id", "role", "turn_id", "status").
+	err := s.connection().WithContext(ctx).Select("id, role, turn_id, status, CASE WHEN status = ? THEN events END AS events", models.SoloMessageStatusContextCompact).
 		Where("session_id = ? AND ((role <> ? AND id IN ?) OR (role = ? AND turn_id IN ?))",
 			sessionID, models.SoloMessageRoleAssistant, ids, models.SoloMessageRoleAssistant, ids).
 		Find(&rows).Error
@@ -28,7 +28,9 @@ func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []s
 			id = row.TurnID
 		}
 		switch row.Status {
-		case models.SoloMessageStatusOK, models.SoloMessageStatusContextNew, models.SoloMessageStatusContextCompact:
+		case models.SoloMessageStatusContextCompact:
+			states[id] = compactTurnState(compactEvent(row).State)
+		case models.SoloMessageStatusOK, models.SoloMessageStatusContextNew:
 			states[id] = api.TurnSucceeded
 		case models.SoloMessageStatusFailed:
 			states[id] = api.TurnFailed
@@ -41,4 +43,20 @@ func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []s
 		}
 	}
 	return states, nil
+}
+
+func compactTurnState(state CompactionState) api.TurnState {
+	switch state {
+	case CompactFailed:
+		return api.TurnFailed
+	case CompactCancelled:
+		return api.TurnStopped
+	case CompactUnknown:
+		return api.TurnUnknown
+	case compactRunning:
+		return api.TurnActive
+	case compactSkipped, compactCompleted, compactPending, compactSuperseded, compactApplied, CompactUnsupported:
+		return api.TurnSucceeded
+	}
+	return api.TurnSucceeded // Legacy marker: the excerpt request was accepted.
 }

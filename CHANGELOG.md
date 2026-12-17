@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Solo 和沙箱控制台的 `/compact` 优先使用编码工具的原生压缩。Solo 会显示实际结果，断线后按原操作查找结果，旧版沙箱仍可使用历史摘录。
+
 - Solo 对话中的 `/compact` 改为单行分隔提示，显示精简上下文何时生效，压缩完成后可展开查看保留了哪些内容。
 - 修复 Codex 在重建 Agent 进程时可能因一次返回过多对话历史而无法恢复原会话的问题。
 

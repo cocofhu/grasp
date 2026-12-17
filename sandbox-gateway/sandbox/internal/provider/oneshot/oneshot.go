@@ -55,9 +55,10 @@ type Msg struct {
 
 // ParseResult is what a codec extracts from a single stdout line.
 type ParseResult struct {
-	Msgs      []Msg
-	SessionID string
-	Usage     map[string]provider.TokenUsage
+	Compaction *provider.Compaction
+	Msgs       []Msg
+	SessionID  string
+	Usage      map[string]provider.TokenUsage
 	// UsageIsTotal marks an authoritative per-turn snapshot. A nonempty total
 	// replaces prior streamed samples, which may use different model aliases.
 	UsageIsTotal bool
@@ -342,7 +343,7 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 	resumeID := e.sessionID
 	e.mu.Unlock()
 
-	res, err := e.runOnce(ctx, text, images, resumeID)
+	res, err := e.runOnce(ctx, text, images, resumeID, false)
 	resumeFailed := func() bool {
 		return err != nil && resumeID != "" && res.newSessionID == "" && !errors.Is(err, context.Canceled) && context.Cause(ctx) == nil
 	}
@@ -360,7 +361,7 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 			break
 		}
 		spent, spentPartial := res.usage, res.usagePartial
-		res, err = e.runOnce(ctx, text, images, resumeID)
+		res, err = e.runOnce(ctx, text, images, resumeID, false)
 		res.usage = mergeUsage(spent, res.usage)
 		res.usagePartial = res.usagePartial || spentPartial
 	}
@@ -372,7 +373,7 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 		spent := res.usage
 		spentPartial := res.usagePartial
 		log.Printf("oneshot: resume failed, retrying once with a fresh session: %v", e.safeError(err))
-		res, err = e.runOnce(ctx, text, images, "")
+		res, err = e.runOnce(ctx, text, images, "", false)
 		res.usage = mergeUsage(spent, res.usage)
 		res.usagePartial = res.usagePartial || spentPartial
 		sessionReset = res.newSessionID != "" && res.newSessionID != resumeID
@@ -433,6 +434,8 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 }
 
 type turnOutcome struct {
+	compaction   *provider.Compaction
+	terminal     bool
 	usagePartial bool
 	stopReason   string
 	usage        map[string]provider.TokenUsage
@@ -441,7 +444,7 @@ type turnOutcome struct {
 	hasText      bool
 }
 
-func (e *engine) runOnce(ctx context.Context, text string, images []provider.PromptImage, resumeID string) (turnOutcome, error) {
+func (e *engine) runOnce(ctx context.Context, text string, images []provider.PromptImage, resumeID string, compact bool) (turnOutcome, error) {
 	turnCtx, cancel := context.WithCancel(ctx)
 	e.mu.Lock()
 	e.curCancel = cancel
@@ -475,7 +478,9 @@ func (e *engine) runOnce(ctx context.Context, text string, images []provider.Pro
 		return turnOutcome{stopReason: "failed"}, err
 	}
 	if input != nil {
-		e.input.Store(input)
+		if !compact {
+			e.input.Store(input)
+		}
 		defer func() {
 			e.input.CompareAndSwap(input, nil)
 			input.close()
@@ -483,6 +488,7 @@ func (e *engine) runOnce(ctx context.Context, text string, images []provider.Pro
 	}
 
 	acc := newTurnAccumulator(e, bg, input)
+	acc.compact = compact
 	tail := &provider.OutputTail{Max: 64 * 1024}
 	var streamErr error
 	stdoutPipe := newOutPipe(proc.stdout, outputDrainGrace)

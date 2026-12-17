@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
-import { chatCommandIcons, type CompactState, type ContextCommand } from '@/lib/chat/chatCommands'
+import { chatCommandIcons, type Compaction, type CompactState, type ContextCommand } from '@/lib/chat/chatCommands'
 
-defineProps<{ command: ContextCommand; compactState?: CompactState }>()
+const props = defineProps<{ command: ContextCommand; compactState?: CompactState; compaction?: Compaction }>()
+const state = computed(() => props.compactState ?? props.compaction?.state)
+const hasDetails = computed(() => state.value === 'applied' || state.value === 'completed' || state.value === 'excerpt')
 const { t } = useI18n()
 const expanded = ref(false)
 const detailId = useId()
@@ -31,9 +33,9 @@ const detailId = useId()
             <Icon name="chevron-down" :size="11" :interactive="false" />
             <Icon name="chevron-down" :size="11" :interactive="false" />
           </span>
-          {{ t('pages.chatCommands.compact.' + (compactState ?? 'title')) }}
+          {{ t('pages.chatCommands.compact.' + (state ?? 'title')) }}
         </span>
-        <template v-if="compactState === 'applied'">
+        <template v-if="hasDetails">
           <span class="compact-dot" aria-hidden="true" />
           <button
             type="button"
@@ -48,8 +50,14 @@ const detailId = useId()
           </button>
         </template>
       </div>
-      <div v-if="compactState === 'applied'" v-show="expanded" :id="detailId" class="compact-detail">
-        <p>{{ t('pages.chatCommands.compact.detail') }}</p>
+      <div v-if="hasDetails" v-show="expanded" :id="detailId" class="compact-detail">
+        <template v-if="state === 'completed'">
+          <p>{{ t(compaction?.trimmed ? 'pages.chatCommands.compact.trimmed' : 'pages.chatCommands.compact.nativeDetail') }}</p>
+          <p v-if="compaction?.beforeTokens != null && compaction.afterTokens != null">
+            {{ t('pages.chatCommands.compact.tokens', { before: compaction.beforeTokens.toLocaleString(), after: compaction.afterTokens.toLocaleString() }) }}
+          </p>
+        </template>
+        <p v-else>{{ t(state === 'excerpt' ? 'pages.chatCommands.compact.excerptDetail' : 'pages.chatCommands.compact.detail') }}</p>
         <p>{{ t('pages.chatCommands.compact.history') }}</p>
       </div>
     </template>

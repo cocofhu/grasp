@@ -940,6 +940,9 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
         } else if (missingQueuedIds.size || (subscriptionSnapshot && reconnectThrough)) void refetchMessages()
         break
       }
+      case 'compaction':
+        void refetchMessages()
+        break
       case 'turn_begin':
         beginTurn(frame)
         confirmedActiveId.value = String(frame.item?.id || frame.userMsgId || '')

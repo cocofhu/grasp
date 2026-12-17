@@ -58,8 +58,9 @@ type session struct {
 
 // activeTurn is the running turn as seen through notifications.
 type activeTurn struct {
-	id   string
-	done chan turnEnd
+	compact, compacted bool
+	id                 string
+	done               chan turnEnd
 	// Non-nil until the turn/start reply identifies this turn and
 	// notifications received before the reply have been drained.
 	pending []notification
@@ -234,7 +235,7 @@ func (s *session) AgentPIDs() []int {
 // Capabilities: turn/steer joins the running turn; thread/resume reopens the
 // thread in a new app-server.
 func (s *session) Capabilities() provider.Capabilities {
-	return provider.Capabilities{Steer: true, Resume: true}
+	return provider.Capabilities{Steer: true, Resume: true, Compact: true}
 }
 
 // Steer appends input to the running turn (turn/steer).
@@ -242,7 +243,7 @@ func (s *session) Steer(text string) error {
 	s.mu.Lock()
 	t := s.turn
 	var id string
-	if t != nil {
+	if t != nil && !t.compact {
 		id = t.id
 	}
 	s.mu.Unlock()

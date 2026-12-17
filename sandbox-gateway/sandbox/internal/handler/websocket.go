@@ -103,7 +103,7 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 						writeWSError(bridge, conn, acp.UserFacingAny(err))
 					}
 				}
-			case "chat", "chat_command":
+			case "chat", "chat_command", "compact":
 				chatOpID, err := handleChat(bridge, payload)
 				if err != nil {
 					log.Printf("ws cid=%s oid=%s: chat failed: %v", cid, chatOpID, err)
@@ -212,14 +212,15 @@ const maxChatClientOpIDLen = 128
 // handleChat 返回最终入队使用的 opId（与客户端 opId/id 或服务端生成一致），便于与 prompt 日志 oid= 交叉检索。
 func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error) {
 	var body struct {
-		Op      string                `json:"op"`
-		Text    string                `json:"text"`
-		Action  string                `json:"action"`
-		Type    string                `json:"type"`
-		Content string                `json:"content"`
-		OpID    string                `json:"opId"`
-		ID      string                `json:"id"`
-		Images  []service.PromptImage `json:"images"`
+		Generation string                `json:"compactGeneration"`
+		Op         string                `json:"op"`
+		Text       string                `json:"text"`
+		Action     string                `json:"action"`
+		Type       string                `json:"type"`
+		Content    string                `json:"content"`
+		OpID       string                `json:"opId"`
+		ID         string                `json:"id"`
+		Images     []service.PromptImage `json:"images"`
 		// DeadlineSec overrides the bridge's total-duration limit for this turn.
 		DeadlineSec int `json:"deadlineSec"`
 		// IdleSec overrides the bridge's no-activity limit for this turn.
@@ -227,6 +228,12 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	}
 	if err := json.Unmarshal(payload, &body); err != nil {
 		return "", err
+	}
+	if body.Op == "compact" {
+		if body.Generation == "" || body.OpID == "" || len(body.OpID) > maxChatClientOpIDLen || len(body.Images) != 0 || body.Text != "" || body.Content != "" {
+			return body.OpID, errors.New("invalid compact frame")
+		}
+		return body.OpID, bridge.Compact(body.OpID, body.Generation)
 	}
 	noteToolsGeneration(bridge, payload)
 	text := strings.TrimSpace(body.Text)

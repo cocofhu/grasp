@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"backend/internal/correl"
 	"backend/internal/i18n"
 	"backend/internal/logging"
 	"backend/internal/provider"
@@ -65,6 +66,7 @@ func (b *Bridge) ConnectedPayload(p provider.Session) map[string]any {
 	}
 	b.mu.Lock()
 	resumed := b.sess == p && b.sessHistory
+	generation := b.compactGeneration
 	b.mu.Unlock()
 	// connectId names the connect a frame answers: the caller fills it in
 	// for the reply to one, broadcasts carry it empty.
@@ -93,7 +95,11 @@ func (b *Bridge) ConnectedPayload(p provider.Session) map[string]any {
 	m["serviceTiers"] = ServiceTiers(b.EffectiveModel())
 	m["chatId"] = b.id
 	caps := p.Capabilities()
-	m["capabilities"] = map[string]any{"steer": caps.Steer, "resume": caps.Resume}
+	_, compact := nativeCompactor(p)
+	m["capabilities"] = map[string]any{"steer": caps.Steer, "resume": caps.Resume, "compact": compact}
+	if compact {
+		m["compactGeneration"] = generation
+	}
 	// 协议已预留的可选 usage：仅当该会话上报用量时携带累计量，否则完全省略（帧不变）。
 	if p.ReportsUsage() {
 		if u := p.CumulativeUsage(); len(u) > 0 {
@@ -329,6 +335,7 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 		return nil, ErrChatNotFound
 	}
 	b.sess, b.reviving, b.opened = sess, false, true
+	b.compactGeneration = correl.ID()
 	b.sessHistory = spec.resumeHistory && spec.resumeID != "" && sess.SessionID() == spec.resumeID
 	b.browserUploadPending = slices.Contains(names, "chrome-devtools")
 	b.sessConfig = configStamp(sess)

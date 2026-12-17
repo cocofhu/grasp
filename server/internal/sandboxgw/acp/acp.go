@@ -225,9 +225,10 @@ type ACPClient struct {
 
 	// steerable mirrors capabilities.steer of the latest connected frame;
 	// steerWaits routes op:steer_ack to the Steer call waiting for it.
-	steerable  atomic.Bool
-	steerMu    sync.Mutex
-	steerWaits map[string]pendingSteer
+	compactGeneration atomic.Pointer[string]
+	steerable         atomic.Bool
+	steerMu           sync.Mutex
+	steerWaits        map[string]pendingSteer
 }
 
 // WithPollingTimers places reattach polling under the data-plane owner's lifecycle.

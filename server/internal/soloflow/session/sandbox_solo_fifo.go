@@ -30,7 +30,7 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID, RunID: row.RunID}, nil
 		},
 		SessionIDs:      s.SessionsUsingSandbox,
-		Settle:          s.SettleInterruptedTurn,
+		Settle:          s.settleSoloTurn,
 		Workflow:        s.workflowTurns,
 		SettleWorkflow:  s.settleInterruptedWorkflowTurn,
 		RecoverWorkflow: s.canRecoverWorkflowTurn,

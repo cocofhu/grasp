@@ -65,7 +65,7 @@ func (s *Service) restartSoloAgent(ctx context.Context, id uint) error {
 // prompt_done (nil = not reported), including failed turns. Provider failures
 // are errors even when their transport completed with prompt_done.
 func (s *Service) ChatWithTimeout(ctx context.Context, id uint, text string, images []models.PromptImage, timeout time.Duration, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
-	return s.runSoloChat(ctx, id, timeout, execution, false, func(ctx context.Context, live *liveSandbox) (*sandbox.ChatResult, error) {
+	return s.runSoloChat(ctx, id, timeout, execution, soloClaim{}, func(ctx context.Context, live *liveSandbox) (*sandbox.ChatResult, error) {
 		return live.acp.ChatStream(ctx, text, images, onEvent)
 	})
 }
@@ -74,14 +74,21 @@ func (s *Service) ChatWithTimeout(ctx context.Context, id uint, text string, ima
 // creating a replacement for a turn that belonged to the original bridge.
 func (s *Service) RecoverWorkflowTurn(ctx context.Context, id uint, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	scope := models.WorkflowTurnScopeFromContext(ctx)
-	return s.runSoloChat(ctx, id, 0, execution, true, func(ctx context.Context, live *liveSandbox) (*sandbox.ChatResult, error) {
+	return s.runSoloChat(ctx, id, 0, execution, soloClaim{replay: true}, func(ctx context.Context, live *liveSandbox) (*sandbox.ChatResult, error) {
 		reader := sandbox.NewEventLogReader(live.sb.Host, live.sb.Port, live.sb.Password)
 		return live.acp.RecoverWorkflowTurn(ctx, scope.TurnID, reader, onEvent)
 	})
 }
 
-func (s *Service) runSoloChat(ctx context.Context, id uint, timeout time.Duration, execution *models.ChatExecution, recoverOnly bool, chat func(context.Context, *liveSandbox) (*sandbox.ChatResult, error)) (*models.TokenUsage, models.TokenUsageByModel, error) {
-	ls, row, err := s.claimSoloChat(ctx, id, recoverOnly)
+// A restored workflow belongs to a run. A manual Solo control operation
+// belongs to the thread, whose artifact run has a separate random id.
+type soloClaim struct {
+	replay   bool
+	threadID string
+}
+
+func (s *Service) runSoloChat(ctx context.Context, id uint, timeout time.Duration, execution *models.ChatExecution, claim soloClaim, chat func(context.Context, *liveSandbox) (*sandbox.ChatResult, error)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	ls, row, err := s.claimSoloChat(ctx, id, claim)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -108,13 +115,13 @@ func (s *Service) runSoloChat(ctx context.Context, id uint, timeout time.Duratio
 	return s.soloChatUsageResult(chatCtx, id, ls, result, err)
 }
 
-func (s *Service) claimSoloChat(ctx context.Context, id uint, recoverOnly bool) (*liveSandbox, *sandboxrecord.Resident, error) {
+func (s *Service) claimSoloChat(ctx context.Context, id uint, claim soloClaim) (*liveSandbox, *sandboxrecord.Resident, error) {
 	unlock, err := s.lockSoloRecovery(ctx, id)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer unlock()
-	if !recoverOnly {
+	if !claim.replay {
 		if _, _, err := s.ensureRunningLocked(ctx, id); err != nil {
 			return nil, nil, err
 		}
@@ -123,7 +130,8 @@ func (s *Service) claimSoloChat(ctx context.Context, id uint, recoverOnly bool) 
 	if err != nil {
 		return nil, nil, err
 	}
-	if recoverOnly && row.RunID != models.WorkflowTurnScopeFromContext(ctx).RunID {
+	if (claim.threadID != "" && row.ThreadID != claim.threadID) ||
+		(claim.replay && claim.threadID == "" && row.RunID != models.WorkflowTurnScopeFromContext(ctx).RunID) {
 		return nil, nil, prompts.NewError(prompts.StatusRestartStopped, nil)
 	}
 	s.mu.Lock()

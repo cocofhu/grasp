@@ -93,7 +93,7 @@ func (b *Bridge) pumpPromptQueue() {
 	}
 	turnCtx, cancelCause := context.WithCancelCause(ctx)
 	cancelTurn := func() { cancelCause(context.Canceled) }
-	th := &promptTurn{cancel: cancelTurn, cancelCause: cancelCause, opID: oid, userText: item.Text, imageCount: userImageCount(item.Images), started: time.Now(), loopC: make(chan struct{}, 1)}
+	th := &promptTurn{compact: item.CompactGeneration != "" || (item.Action == UserChatCommand && strings.TrimSpace(item.Text) == "/compact"), cancel: cancelTurn, cancelCause: cancelCause, opID: oid, userText: item.Text, imageCount: userImageCount(item.Images), started: time.Now(), loopC: make(chan struct{}, 1)}
 	th.lastActivity.Store(time.Now().UnixNano())
 	b.activeTurn = th
 	b.turnMu.Unlock()
@@ -212,6 +212,10 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	// 附件不随本轮删除：后续追问和切换模型后仍需按同一路径读取。
 	text := item.Text
 	images := item.Images
+	if item.CompactGeneration != "" {
+		b.runCompact(turnCtx, p, item, oid)
+		return
+	}
 	if item.Action == UserChatCommand {
 		var handled bool
 		text, handled = b.executeChatCommand(turnCtx, p, item, oid)
@@ -481,6 +485,10 @@ func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage,
 	if action == "" {
 		action = "chat"
 	}
+	return b.enqueuePrompt(queuedPrompt{Text: t, OpID: opID, Action: action, Images: images, MaxDuration: maxDuration, IdleTimeout: idleTimeout})
+}
+
+func (b *Bridge) enqueuePrompt(item queuedPrompt) error {
 	b.enqueueMu.Lock()
 	if !b.canQueuePrompt() {
 		b.enqueueMu.Unlock()
@@ -500,7 +508,7 @@ func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage,
 		b.enqueueMu.Unlock()
 		return fmt.Errorf(i18n.F(i18n.QueueFull), MaxPromptQueueItems)
 	}
-	b.promptQueue = append(b.promptQueue, queuedPrompt{Text: t, OpID: opID, Action: action, Images: images, MaxDuration: maxDuration, IdleTimeout: idleTimeout})
+	b.promptQueue = append(b.promptQueue, item)
 	b.queueMu.Unlock()
 	b.enqueueMu.Unlock()
 	// The pump owns turnMu for its single-worker reservation. Do not keep

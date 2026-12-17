@@ -1290,7 +1290,7 @@ export class ChatView {
                 this._finishAssistantTurn();
                 this.endStream();
                 this._contextCommandOp = String(u.opId || '');
-                this.logEl.appendChild(contextCommandNotice(command));
+                this.logEl.appendChild(contextCommandNotice(command, u.compaction));
                 this.hideEmptyState();
                 this.scrollToBottom();
                 this._schedulePersist();

@@ -27,6 +27,7 @@ type session struct {
 
 	cwd, fsRoot string
 	agentID     string
+	canCompact  bool
 
 	// turnMu serializes Prompt; one turn runs on the agent at a time.
 	turnMu sync.Mutex
@@ -57,6 +58,8 @@ type activeTurn struct {
 
 // runEnd is the bridge's run_end event.
 type runEnd struct {
+	Summary      string    `json:"summary"`
+	Trimmed      bool      `json:"trimmed"`
 	Status       string    `json:"status"`
 	Usage        *sdkUsage `json:"usage"`
 	Error        string    `json:"error"`
@@ -127,6 +130,7 @@ func (s *session) open(ctx context.Context, key string, mcp map[string]any) erro
 		return err
 	}
 	var opened struct {
+		Compact     bool   `json:"compact"`
 		AgentID     string `json:"agentId"`
 		Resumed     bool   `json:"resumed"`
 		ResumeError string `json:"resumeError"`
@@ -138,6 +142,7 @@ func (s *session) open(ctx context.Context, key string, mcp map[string]any) erro
 		log.Printf("cursor: resuming agent %s failed, opening a new session: %s", s.opts.ResumeSessionID, opened.ResumeError)
 	}
 	s.agentID = opened.AgentID
+	s.canCompact = opened.Compact
 	return nil
 }
 
@@ -151,7 +156,7 @@ func (s *session) Info() provider.AgentInfo {
 }
 
 func (s *session) Capabilities() provider.Capabilities {
-	return provider.Capabilities{Steer: true, Resume: true}
+	return provider.Capabilities{Steer: true, Resume: true, Compact: s.canCompact}
 }
 
 func (s *session) ReportsUsage() bool { return true }

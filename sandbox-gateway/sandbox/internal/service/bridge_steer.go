@@ -78,6 +78,9 @@ func (b *Bridge) steer(opID, steerID, text string, images []PromptImage) (status
 	if th == nil || th.opID != opID {
 		return SteerNoTurn, ""
 	}
+	if th.compact {
+		return SteerDeclined, ""
+	}
 	b.holdPromptDone()
 	defer b.releasePromptDone()
 	err := steerer.Steer(prompt)

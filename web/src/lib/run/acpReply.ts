@@ -1,6 +1,6 @@
 import { contentText, flattenUpdate, normalizeKind, steerText } from '@/lib/run/acpUnpack'
 import { acpFailureText, appendAcpError } from '@/lib/run/acpFailure'
-import { contextSlashCommand, type ContextCommand } from '@/lib/chat/chatCommands'
+import { contextSlashCommand, readCompaction, type Compaction, type ContextCommand } from '@/lib/chat/chatCommands'
 import type { AgentPart, AgentTool } from '@/lib/shared/types'
 
 /** A reply's tool row: the shared tool shape plus the id its updates key on. */
@@ -17,6 +17,7 @@ export type AcpReply = {
   steps?: ReplyStep[]
   plan: PlanEntry[]
   contextCommand?: ContextCommand
+  compaction?: Compaction
   status?: string
   error?: string
   /** A tool, thought or steer arrived since the last reply text, which therefore starts a new paragraph. A tool update changes its row in place, so steps alone cannot tell. */
@@ -125,6 +126,7 @@ export function applyAcp(envelope: any, turn: AcpReply, label: ToolLabeler, tool
   const ev = envelope?.data ?? envelope
   if (ev?.type === 'context_command') {
     turn.contextCommand = contextSlashCommand(String(ev.command ?? ''))
+    if (turn.contextCommand === 'compact') turn.compaction = readCompaction(ev.compaction)
     return
   }
   if (ev?.type === 'user_steer') {

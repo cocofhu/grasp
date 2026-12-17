@@ -43,6 +43,7 @@ type session struct {
 
 	mu       sync.Mutex
 	turn     *activeTurn
+	compact  *compactRun
 	roles    map[string]string // message id -> role, this session only
 	parts    map[string]*partState
 	cumUsage map[string]provider.TokenUsage
@@ -179,7 +180,7 @@ func (s *session) Info() provider.AgentInfo {
 // Capabilities: input posted while a turn runs joins it at the next step,
 // and a session id continues the same conversation in a new server.
 func (s *session) Capabilities() provider.Capabilities {
-	return provider.Capabilities{Steer: true, Resume: true}
+	return provider.Capabilities{Steer: true, Resume: true, Compact: true}
 }
 
 func (s *session) ReportsUsage() bool { return true }
@@ -366,7 +367,7 @@ func (s *session) post(ctx context.Context, text, messageID string) error {
 // Cancel aborts the running turn. Prompt waits for the server to settle it.
 func (s *session) Cancel() error {
 	s.mu.Lock()
-	running := s.turn != nil
+	running := s.turn != nil || s.compact != nil
 	s.mu.Unlock()
 	if running {
 		go s.abort(context.Background(), s.id)

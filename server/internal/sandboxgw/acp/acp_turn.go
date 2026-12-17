@@ -162,6 +162,21 @@ func (c *ACPClient) belongsTo(f frame, opID string) bool {
 	return false
 }
 
+type compactRequest struct{ id, generation string }
+type compactKey struct{}
+
+// Compact sends a control frame only after the live bridge advertises it.
+// false means no native command could have run, including on legacy bridges.
+func (c *ACPClient) Compact(ctx context.Context, id string) (*ChatResult, bool, error) {
+	generation := c.compactGeneration.Load()
+	if generation == nil || id == "" {
+		return nil, false, nil
+	}
+	ctx = context.WithValue(ctx, compactKey{}, compactRequest{id: id, generation: *generation})
+	result, err := c.runTurn(ctx, "", nil, nil, nil)
+	return result, true, err
+}
+
 // runTurn sends one {op:chat} tagged with a fresh opId and aggregates the frames
 // of that turn into a ChatResult. onEvent (optional) receives the raw frames;
 // onProgress (optional) the in-progress aggregate after each frame.
@@ -184,6 +199,10 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	defer release()
 	c.drainEvents()
 	opID := turnOpID(ctx)
+	compact, requested := ctx.Value(compactKey{}).(compactRequest)
+	if requested {
+		opID = compact.id
+	}
 	c.turnOpID.Store(opID)
 	defer c.turnOpID.Store("")
 	end := &turnEnd{opID: opID, done: make(chan struct{})}
@@ -191,7 +210,9 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	defer close(end.done)
 	idle := c.agentIdle()
 	msg := chatMessage(text, images, opID)
-	if ctx.Value(userChatCommandKey{}) == true {
+	if requested {
+		msg = map[string]any{"op": "compact", "opId": opID, "compactGeneration": compact.generation}
+	} else if ctx.Value(userChatCommandKey{}) == true {
 		msg["op"] = "chat_command"
 	} else if ctx.Value(soloChatKey{}) == true {
 		msg["action"] = "solo_chat"
