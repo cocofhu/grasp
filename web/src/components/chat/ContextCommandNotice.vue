@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
-import { chatCommandIcons, type ContextCommand } from '@/lib/chat/chatCommands'
+import { chatCommandIcons, type CompactState, type ContextCommand } from '@/lib/chat/chatCommands'
 
-defineProps<{ command: ContextCommand }>()
+defineProps<{ command: ContextCommand; compactState?: CompactState }>()
 const { t } = useI18n()
+const expanded = ref(false)
+const detailId = useId()
 </script>
 
 <template>
@@ -13,13 +16,43 @@ const { t } = useI18n()
     :class="command === 'new' ? 'context-notice-new' : 'context-notice-compact'"
     :data-context-command="command"
     data-testid="chat-context-notice"
-    role="status"
   >
-    <div class="context-notice-heading">
-      <span class="context-notice-icon"><Icon :name="chatCommandIcons[command]" :size="15" :interactive="false" /></span>
-      <span>{{ t('pages.chatCommands.' + command + '.status') }}</span>
+    <div v-if="command === 'new'" role="status">
+      <div class="context-notice-heading">
+        <Icon class="context-notice-icon" :name="chatCommandIcons.new" :size="15" :interactive="false" />
+        <span>{{ t('pages.chatCommands.new.status') }}</span>
+      </div>
+      <p>{{ t('pages.chatCommands.new.detail') }}</p>
     </div>
-    <p>{{ t('pages.chatCommands.' + command + '.detail') }}</p>
+    <template v-else>
+      <div class="context-notice-heading">
+        <span class="compact-status" role="status">
+          <span class="compact-mark" aria-hidden="true">
+            <Icon name="chevron-down" :size="11" :interactive="false" />
+            <Icon name="chevron-down" :size="11" :interactive="false" />
+          </span>
+          {{ t('pages.chatCommands.compact.' + (compactState ?? 'title')) }}
+        </span>
+        <template v-if="compactState === 'applied'">
+          <span class="compact-dot" aria-hidden="true" />
+          <button
+            type="button"
+            class="compact-toggle"
+            :aria-controls="detailId"
+            :aria-expanded="expanded"
+            @click="expanded = !expanded"
+            @keydown.esc="expanded = false"
+          >
+            {{ t(expanded ? 'pages.chatCommands.compact.hideDetails' : 'pages.chatCommands.compact.showDetails') }}
+            <Icon name="chevron-down" :size="13" :interactive="false" />
+          </button>
+        </template>
+      </div>
+      <div v-if="compactState === 'applied'" v-show="expanded" :id="detailId" class="compact-detail">
+        <p>{{ t('pages.chatCommands.compact.detail') }}</p>
+        <p>{{ t('pages.chatCommands.compact.history') }}</p>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -30,32 +63,43 @@ const { t } = useI18n()
   font-size: 12px;
   line-height: 1.55;
   overflow-wrap: anywhere;
+  text-align: center;
 }
 .context-notice-heading {
   display: flex;
   align-items: center;
-  gap: 7px;
-  color: rgb(var(--c-txt));
-  font-weight: 600;
+  gap: 9px;
 }
-.context-notice-icon { display: inline-flex; flex: none; color: rgb(var(--c-accent-2)); }
-.context-notice-new { padding: 5px 0; text-align: center; }
-.context-notice-new .context-notice-heading { gap: 9px; }
-.context-notice-new .context-notice-heading::before,
-.context-notice-new .context-notice-heading::after {
+.context-notice-heading::before,
+.context-notice-heading::after {
   flex: 1;
   min-width: 10px;
   height: 1px;
   background: rgb(var(--c-line));
   content: '';
 }
+.context-notice-new { padding: 5px 0; }
+.context-notice-new .context-notice-heading { color: rgb(var(--c-txt)); font-weight: 600; }
+.context-notice-icon { flex: none; color: rgb(var(--c-accent-2)); }
 .context-notice-new p { margin-top: 4px; }
-.context-notice-compact {
-  width: fit-content;
-  padding: 8px 11px;
-  border: 1px solid rgb(var(--c-accent) / 16%);
-  border-radius: 10px;
-  background: rgb(var(--c-accent) / 6%);
+.context-notice-compact { container: compact-notice / inline-size; font-size: 13px; }
+.context-notice-compact .context-notice-heading { min-height: 32px; }
+.compact-status, .compact-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.compact-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  grid-template-rows: 7px 7px;
+  background: linear-gradient(currentColor, currentColor) center / 11px 1px no-repeat;
 }
-.context-notice-compact p { margin-inline-start: 22px; }
+.compact-mark > :last-child, .compact-toggle[aria-expanded="true"] > :last-child { transform: rotate(180deg); }
+.compact-dot { width: 3px; height: 3px; flex: none; border-radius: 50%; background: currentColor; opacity: .7; }
+.compact-toggle { gap: 3px; min-height: 32px; border-radius: 5px; white-space: nowrap; }
+.compact-toggle:hover, .compact-toggle:focus-visible { color: rgb(var(--c-txt)); }
+.compact-detail { max-width: 380px; margin: 8px auto 2px; line-height: 1.8; text-wrap: pretty; }
+@container compact-notice (max-width: 300px) {
+  .context-notice-heading { font-size: 12px; gap: 5px; }
+  .context-notice-heading::before, .context-notice-heading::after { min-width: 0; }
+  .compact-mark { display: none; }
+}
 </style>

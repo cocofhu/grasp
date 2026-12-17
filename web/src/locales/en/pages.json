@@ -2978,8 +2978,14 @@
       "compact": {
         "title": "Compact context",
         "description": "Continue with key requirements and recent messages",
-        "status": "Context compaction scheduled",
-        "detail": "The next message will carry key requirements and recent messages."
+        "pending": "Context compacts next turn",
+        "active": "Using compacted context",
+        "applied": "Context compacted",
+        "superseded": "Compaction superseded",
+        "showDetails": "Show details",
+        "hideDetails": "Hide details",
+        "detail": "Key requirements and recent messages were kept.",
+        "history": "Scroll up to read earlier messages. Your workspace files are unchanged."
       },
       "skill": {
         "title": "Use a skill",

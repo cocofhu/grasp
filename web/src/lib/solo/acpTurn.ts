@@ -1,6 +1,7 @@
 import { applyAcp, type AcpReply, type ReplyStep, type ToolLabeler } from '@/lib/run/acpReply'
 import type { ArtifactAttachment, ChatMessageMetadata, ClarifyImage, ReactAnnotation, ReactForm, ReactQuestion } from '@/lib/shared/types'
 import type { MessageReference, SoloMessage } from '@/lib/api/apiTypes'
+import type { CompactState } from '@/lib/chat/chatCommands'
 
 export type SoloTurn = ChatMessageMetadata & AcpReply & {
   files?: ArtifactAttachment[]
@@ -30,6 +31,29 @@ export type SoloTurn = ChatMessageMetadata & AcpReply & {
 export function emptyAgentTurn(id: string, streaming: boolean, startedAt?: string): SoloTurn {
   const turnId = id.startsWith('live:') && id !== 'live:pending' ? id.slice(5) : undefined
   return { id, turnId, role: 'agent', text: '', tools: [], steps: [], plan: [], streaming, startedAt }
+}
+
+/** Only a successful reply consumes the latest context command. A queued send
+ * or an empty optimistic reply doesn't mean the next turn has started. */
+export function compactStates(turns: readonly SoloTurn[]) {
+  const states = new Map<string, CompactState>()
+  let pending: string | undefined
+  for (const turn of turns) {
+    if (turn.contextCommand) {
+      if (pending) states.set(pending, 'superseded')
+      pending = turn.contextCommand === 'compact' ? turn.id : undefined
+      if (pending) states.set(pending, 'pending')
+    } else if (pending && turn.role === 'agent' && !turn.status && !turn.error) {
+      if (turn.finalized) {
+        states.set(pending, 'applied')
+        pending = undefined
+      } else if (turn.id.startsWith('live:') && (turn.execution || turn.steps.length)) {
+        // The stream closes before the saved outcome arrives. Keep the current label until then.
+        states.set(pending, 'active')
+      }
+    }
+  }
+  return states
 }
 
 function addMs(iso: string, ms?: number): string | undefined {

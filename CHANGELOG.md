@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Solo 对话中的 `/compact` 改为单行分隔提示，显示精简上下文何时生效，压缩完成后可展开查看保留了哪些内容。
 - 修复 Codex 在重建 Agent 进程时可能因一次返回过多对话历史而无法恢复原会话的问题。
 
 ## 5.2.0 — 2026-12-16

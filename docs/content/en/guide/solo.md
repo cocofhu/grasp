@@ -40,7 +40,11 @@ Send these commands on their own line in the composer:
 | `/compact` | Compacts context by restarting the coding tool's session on the next turn with a concise platform-generated excerpt, useful when long threads degrade model recall |
 | `/skill <name> [task]` | Activates the skill defined in `skills/<name>/SKILL.md` in the agent's workspace for this turn, with an optional task description |
 
-Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn and stay marked pending until that turn succeeds. External guest preview chats cannot reset context. Unknown skill names return an error; manage skills in [Agent Studio](/en/help/agent-studio/#files).
+Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn. External guest preview chats cannot reset context.
+
+After you send `/compact`, a divider says “Context compacts next turn.” When the turn starts, it changes to “Using compacted context.” After a successful turn, select **Show details** next to **Context compacted** to see what was kept. If the turn stops or fails, Solo tries again on the next turn.
+
+Unknown skill names return an error. Manage skills in [Agent Studio](/en/help/agent-studio/#files).
 
 ## Stop, restore, or close {#lifecycle}
 
