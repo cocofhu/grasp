@@ -521,6 +521,19 @@ func TestResumeUsesExistingThread(t *testing.T) {
 	}
 }
 
+func TestResumeLongThreadWithoutLoadingTurns(t *testing.T) {
+	s, rec := open(t, provider.OpenOptions{ResumeSessionID: "thread-long"})
+	if s.SessionID() != "thread-long" || s.Info().ModelID != "fake-model" {
+		t.Fatalf("resumed thread = %q, model = %q", s.SessionID(), s.Info().ModelID)
+	}
+	if res, err := prompt(t, s, nil, "hello"); err != nil || res.StopReason != "end_turn" {
+		t.Fatalf("turn after resume = %+v, err = %v", res, err)
+	}
+	if got := rec.text("agent_message_chunk"); got != "Hello" {
+		t.Fatalf("reply after resume = %q, want Hello", got)
+	}
+}
+
 // A resumed thread runs with this process's model, reasoning effort and speed
 // instead of the ones it was recorded with.
 func TestResumeAppliesTheProcessSettings(t *testing.T) {

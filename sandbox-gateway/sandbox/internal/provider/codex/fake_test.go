@@ -103,6 +103,7 @@ func runFakeAppServer() {
 				Input       []struct {
 					Text string `json:"text"`
 				} `json:"input"`
+				ExcludeTurns bool `json:"excludeTurns"`
 			} `json:"params"`
 			Result json.RawMessage `json:"result"`
 		}
@@ -136,7 +137,13 @@ func runFakeAppServer() {
 				_ = os.WriteFile(path, []byte(msg.Params.Model+" "+msg.Params.ServiceTier), 0o600)
 			}
 			f.thread = msg.Params.ThreadID
-			reply(map[string]any{"thread": map[string]any{"id": f.thread}, "model": "fake-model"})
+			thread := map[string]any{"id": f.thread}
+			if f.thread == "thread-long" && !msg.Params.ExcludeTurns {
+				// The full history exceeds the ACP reader's 4 MiB line limit.
+				item := map[string]any{"type": "agentMessage", "text": strings.Repeat("x", 4<<20)}
+				thread["turns"] = []any{map[string]any{"id": "old", "items": []any{item}}}
+			}
+			reply(map[string]any{"thread": thread, "model": "fake-model"})
 		case "config/read":
 			config := map[string]any{"model": nil, "service_tier": nil}
 			for i, arg := range os.Args {
