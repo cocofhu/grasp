@@ -162,9 +162,39 @@ func (c *ACPClient) belongsTo(f frame, opID string) bool {
 	return false
 }
 
-// runTurn sends one {op:chat} tagged with a fresh opId and aggregates the frames
-// of that turn into a ChatResult. onEvent (optional) receives the raw frames;
-// onProgress (optional) the in-progress aggregate after each frame.
+type compactRequest struct{ id, generation string }
+type compactKey struct{}
+
+// Compact sends a control frame only after the live bridge advertises it.
+// false means no native command could have run, including on legacy bridges.
+func (c *ACPClient) Compact(ctx context.Context, id string) (*ChatResult, bool, error) {
+	generation := c.compactGeneration.Load()
+	if generation == nil || id == "" {
+		return nil, false, nil
+	}
+	ctx = context.WithValue(ctx, compactKey{}, compactRequest{id: id, generation: *generation})
+	result, err := c.runTurn(ctx, "", nil, nil, nil)
+	return result, true, err
+}
+
+// turnMessage keeps control frames separate from user prompts. A replayable
+// command uses its durable operation ID instead of a new chat ID.
+func turnMessage(ctx context.Context, text string, images []models.PromptImage) (string, map[string]any) {
+	if compact, ok := ctx.Value(compactKey{}).(compactRequest); ok {
+		return compact.id, map[string]any{"op": "compact", "opId": compact.id, "compactGeneration": compact.generation}
+	}
+	id := turnOpID(ctx)
+	msg := chatMessage(text, images, id)
+	if ctx.Value(userChatCommandKey{}) == true {
+		msg["op"] = "chat_command"
+	} else if ctx.Value(soloChatKey{}) == true {
+		msg["action"] = "solo_chat"
+	}
+	return id, msg
+}
+
+// runTurn sends one frame and aggregates its events into a ChatResult.
+// onEvent receives the raw frames and onProgress the current aggregate.
 //
 // A turn that stops producing frames for the idle window, or whose ctx ends,
 // is cancelled on the bridge and the client waits for the acknowledgement so
@@ -183,19 +213,13 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	release := c.acquireReader()
 	defer release()
 	c.drainEvents()
-	opID := turnOpID(ctx)
+	opID, msg := turnMessage(ctx, text, images)
 	c.turnOpID.Store(opID)
 	defer c.turnOpID.Store("")
 	end := &turnEnd{opID: opID, done: make(chan struct{})}
 	c.turnEnd.Store(end)
 	defer close(end.done)
 	idle := c.agentIdle()
-	msg := chatMessage(text, images, opID)
-	if ctx.Value(userChatCommandKey{}) == true {
-		msg["op"] = "chat_command"
-	} else if ctx.Value(soloChatKey{}) == true {
-		msg["action"] = "solo_chat"
-	}
 	turnLimitFields(msg, ctx, idle)
 	c.chatToolsGeneration(ctx, msg)
 	if err := c.send(msg); err != nil {

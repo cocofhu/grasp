@@ -37,10 +37,20 @@ Send these commands on their own line in the composer:
 | Command | Effect |
 | --- | --- |
 | `/new` | Starts a fresh model context so subsequent turns no longer carry prior dialogue; earlier messages remain visible in the UI, and workspace files are untouched |
-| `/compact` | Compacts context by restarting the coding tool's session on the next turn with a concise platform-generated excerpt, useful when long threads degrade model recall |
+| `/compact` | Ask the coding tool to summarize the current session when supported. Other tools use a Grasp history excerpt |
 | `/skill <name> [task]` | Activates the skill defined in `skills/<name>/SKILL.md` in the agent's workspace for this turn, with an optional task description |
 
-Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn and stay marked pending until that turn succeeds. External guest preview chats cannot reset context. Unknown skill names return an error; manage skills in [Agent Studio](/en/help/agent-studio/#files).
+Send `/new` and `/compact` individually without attachments, references, or annotations. External guest preview chats cannot reset context. `/new` starts a fresh context on the next turn.
+
+Solo waits for the running task to finish before it handles `/compact`. An empty session or a pending `/new` shows **Nothing to compact**.
+
+- **Native compaction** is available in compatible Codex, OpenCode, Claude Code, CodeBuddy and local Cursor SDK sessions. The tool may make a billable model call. Once you see **Context compacted**, continue in the same session. Select **Show details** to see the method and any before and after token counts the tool reported.
+- **History excerpts** work with older sandboxes, tools without native support and sessions that need a fresh context. When you see **Context compacts next turn**, send your next message. Grasp includes selected earlier messages and shows **History excerpt used** after a successful turn. If the turn stops or fails, the excerpt stays pending.
+- **After a disconnect**, Solo looks up the original operation. If you see **Compaction outcome unknown**, Solo will not resubmit the command. A failed or cancelled native operation does not schedule an excerpt.
+
+Compaction changes what the coding tool sees next. The chat history stays available and workspace files are unaffected.
+
+Unknown skill names return an error. Manage skills in [Agent Studio](/en/help/agent-studio/#files).
 
 ## Stop, restore, or close {#lifecycle}
 

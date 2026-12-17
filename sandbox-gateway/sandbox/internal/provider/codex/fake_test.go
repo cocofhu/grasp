@@ -178,6 +178,33 @@ func runFakeAppServer() {
 			reply(map[string]any{"thread": map[string]any{"id": msg.Params.ThreadID, "status": map[string]any{"type": status}}})
 		case "model/list":
 			reply(map[string]any{"data": []any{map[string]any{"id": "fake-other"}, map[string]any{"id": "fake-default", "isDefault": true}}})
+		case "thread/compact/start":
+			if msg.Params.ThreadID != f.thread || len(msg.Params.Input) > 0 {
+				reply(nil)
+				continue
+			}
+			mode := os.Getenv("GRASP_FAKE_COMPACT")
+			if mode == "unsupported" {
+				f.send(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32601, "message": "method not found"}})
+				continue
+			}
+			f.turn = "compression"
+			f.notify("turn/started", map[string]any{"threadId": "child", "turn": map[string]any{"id": "child"}})
+			f.notify("turn/started", map[string]any{"turn": map[string]any{"id": f.turn}})
+			f.notify("item/completed", map[string]any{"turnId": "stale", "item": map[string]any{"type": "contextCompaction"}})
+			if mode == "wait" {
+				reply(map[string]any{})
+				continue
+			}
+			if mode != "missing" {
+				f.item("item/completed", map[string]any{"id": "c", "type": "contextCompaction"})
+			}
+			if mode == "failure" {
+				f.complete("failed", "HTTP 400")
+			} else {
+				f.complete("completed", "")
+			}
+			reply(map[string]any{})
 		case "turn/start":
 			f.n++
 			f.turn = fmt.Sprintf("turn-%d", f.n)

@@ -47,6 +47,7 @@ import { useToast } from '@/lib/composables/useToast'
 import { partsOf } from '@/lib/run/acpReply'
 import { useFormDraft, useQuestionDeck } from '@/lib/inbox/clarifyAnswers'
 import { useSoloChat } from '@/lib/solo/useSoloChat'
+import { compactStates } from '@/lib/solo/acpTurn'
 import { modelRouteValue } from '@/lib/agent/modelBindings'
 import { useSessionModelCatalog } from '@/lib/solo/useSessionModelCatalog'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
@@ -273,6 +274,7 @@ watch(turns, () => scrollDown(), { deep: true })
 const turnGroups = computed<TurnGroup[]>(() =>
   props.presentation?.groups(turns.value) ?? [{ id: 'chat', rows: turns.value }],
 )
+const compactions = computed(() => compactStates(turns.value))
 watch(() => props.presentation?.revision, (revision) => {
   if (revision) void chat.refreshSession()
 })
@@ -790,7 +792,12 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
           <template v-for="group in turnGroups" :key="group.id">
             <slot v-if="group.label" name="turn-group" :group="group" />
             <template v-for="turn in (group.collapsed ? [] : group.rows)" :key="turn.id">
-            <ContextCommandNotice v-if="turn.contextCommand" :command="turn.contextCommand" />
+            <ContextCommandNotice
+              v-if="turn.contextCommand"
+              :command="turn.contextCommand"
+              :compact-state="compactions.get(turn.id)"
+              :compaction="turn.compaction"
+            />
             <div v-else-if="turn.role === 'system'" class="solo-system">
               <span>{{ turn.text }}</span>
             </div>

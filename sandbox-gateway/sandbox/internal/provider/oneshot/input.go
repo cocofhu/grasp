@@ -129,7 +129,8 @@ func (t *turnInput) closeLocked() {
 // resume pointer; steering needs a codec that keeps the turn's stdin open.
 func (e *engine) Capabilities() provider.Capabilities {
 	_, steer := turnInputCodec(e.c)
-	return provider.Capabilities{Steer: steer, Resume: true}
+	c, ok := e.c.(interface{ SupportsCompact() bool })
+	return provider.Capabilities{Steer: steer, Resume: true, Compact: ok && c.SupportsCompact()}
 }
 
 // Steer writes text to the running turn's stdin.

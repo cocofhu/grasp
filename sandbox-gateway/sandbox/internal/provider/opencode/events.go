@@ -36,10 +36,12 @@ func (e *errorInfo) text() string {
 }
 
 type messageInfo struct {
-	ID       string     `json:"id"`
-	Role     string     `json:"role"`
-	ParentID string     `json:"parentID"`
-	Error    *errorInfo `json:"error"`
+	Summary  json.RawMessage `json:"summary"` // object on user messages, boolean on assistant messages
+	Tokens   *tokens         `json:"tokens"`
+	ID       string          `json:"id"`
+	Role     string          `json:"role"`
+	ParentID string          `json:"parentID"`
+	Error    *errorInfo      `json:"error"`
 	Time     struct {
 		Created int64 `json:"created"`
 	} `json:"time"`
@@ -169,6 +171,17 @@ func (s *session) onEvent(raw json.RawMessage) {
 		case "idle":
 			s.idle()
 		}
+	case "session.compacted":
+		var p struct {
+			SessionID string `json:"sessionID"`
+		}
+		if json.Unmarshal(ev.Properties, &p) == nil && p.SessionID == s.id {
+			s.mu.Lock()
+			if r := s.compact; r != nil {
+				r.observed = true
+			}
+			s.mu.Unlock()
+		}
 	case "session.idle":
 		var p struct {
 			SessionID string `json:"sessionID"`
@@ -187,6 +200,16 @@ func (s *session) onEvent(raw json.RawMessage) {
 			Error     *errorInfo `json:"error"`
 		}
 		if json.Unmarshal(ev.Properties, &p) == nil && (p.SessionID == s.id || p.SessionID == "") {
+			if p.SessionID == s.id && p.Error != nil {
+				s.mu.Lock()
+				if r := s.compact; r != nil {
+					r.state = provider.CompactFailed
+					if p.Error.Name == abortedError {
+						r.state = provider.CompactCancelled
+					}
+				}
+				s.mu.Unlock()
+			}
 			s.turnError(p.Error)
 		}
 	case "permission.asked":
@@ -207,6 +230,15 @@ func (s *session) messageUpdated(info messageInfo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.roles[info.ID] = info.Role
+	if r := s.compact; r != nil && info.Role == "assistant" && string(info.Summary) == "true" && !r.old[info.ID] {
+		if u := info.Tokens; u != nil {
+			// message.updated reports cumulative counts for this message.
+			r.usage = &provider.TokenUsage{InputTokens: u.Input, OutputTokens: u.Output + u.Reasoning, CacheReadTokens: u.Cache.Read, CacheWriteTokens: u.Cache.Write}
+		}
+		if info.Error != nil {
+			r.state = provider.CompactFailed
+		}
+	}
 	t := s.turn
 	if t == nil {
 		return
@@ -358,6 +390,12 @@ func (s *session) turnError(e *errorInfo) {
 func (s *session) idle() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if r := s.compact; r != nil && (r.observed || r.state != "") {
+		select {
+		case r.idle <- struct{}{}:
+		default:
+		}
+	}
 	if t := s.turn; t != nil {
 		t.idleSeen = true
 		s.settleLocked(t)

@@ -42,11 +42,13 @@ type Bridge struct {
 
 	mu sync.Mutex
 	// closed 在会话被 ChatManager.Delete 后置位：不再接受 WebSocket，也不再拉起 Agent。
-	closed          bool
-	sess            provider.Session
-	agentCtx        context.Context
-	agentCancel     context.CancelFunc
-	agentGeneration uint64 // guarded by mu; scopes delayed exit notifications
+	closed            bool
+	sess              provider.Session
+	agentCtx          context.Context
+	agentCancel       context.CancelFunc
+	compactGeneration string
+	compactResults    map[string]provider.Compaction // accessed only by the prompt worker
+	agentGeneration   uint64                         // guarded by mu; scopes delayed exit notifications
 	// opened: an agent of this backend process started. Until one does,
 	// connects continue the session persisted by the previous process.
 	opened bool
@@ -162,10 +164,11 @@ type Bridge struct {
 
 // queuedPrompt：入队前 InMessage 核心字段（单会话 FIFO）。
 type queuedPrompt struct {
-	Text   string            // Content
-	OpID   string            // 入站消息 id（对齐 InMessage.ID，日志 oid=）
-	Action string            // 如 chat；预留与 Router 多 action 一致
-	Images []acp.PromptImage // 图片 / 文件附件（base64）
+	CompactGeneration string            // set only by a compact frame
+	Text              string            // Content
+	OpID              string            // 入站消息 id（对齐 InMessage.ID，日志 oid=）
+	Action            string            // 如 chat；预留与 Router 多 action 一致
+	Images            []acp.PromptImage // 图片 / 文件附件（base64）
 	// MaxDuration 覆盖本回合的总时长上限（chat 帧 deadlineSec）；0 用 Bridge.turnMax。
 	MaxDuration time.Duration
 	// IdleTimeout 覆盖本回合的无动作时限（chat 帧 idleSec）；0 用 Bridge.turnIdle。
@@ -176,6 +179,7 @@ type queuedPrompt struct {
 type PromptImage = acp.PromptImage
 
 type promptTurn struct {
+	compact        bool
 	carriedUsage   map[string]provider.TokenUsage // spent before watchdog continuation; protected by turnMu
 	carriedPartial bool
 	cancel         context.CancelFunc

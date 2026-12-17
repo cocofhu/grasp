@@ -176,6 +176,8 @@ type Capabilities struct {
 	// session's SessionID continues the same native conversation, so the
 	// bridge may replace the process without losing context.
 	Resume bool
+	// Compact means manual compaction is supported on the native conversation.
+	Compact bool
 }
 
 // ConfigReader is implemented by sessions whose process reads credentials or

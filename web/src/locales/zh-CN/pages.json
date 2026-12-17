@@ -2978,8 +2978,25 @@
       "compact": {
         "title": "压缩上下文",
         "description": "带上关键要求和近期对话继续",
-        "status": "已安排压缩上下文",
-        "detail": "下一条消息将带上关键要求和近期对话。"
+        "pending": "下一轮将使用精简上下文",
+        "active": "本轮使用精简上下文",
+        "applied": "上下文已压缩",
+        "running": "正在压缩上下文",
+        "completed": "上下文已压缩",
+        "skipped": "暂无可压缩内容",
+        "failed": "上下文压缩失败",
+        "cancelled": "已停止压缩",
+        "unknown": "压缩结果待确认",
+        "excerpt": "已使用历史摘录",
+        "nativeDetail": "编码工具已在原会话中生成摘要。",
+        "trimmed": "编码工具已在原会话中裁剪历史。",
+        "tokens": "上下文用量 {before} → {after} tokens",
+        "excerptDetail": "Grasp 在新上下文中加入了部分历史消息，供编码工具继续使用。",
+        "superseded": "压缩请求已被后续命令替换",
+        "showDetails": "查看详情",
+        "hideDetails": "收起详情",
+        "detail": "已保留关键要求和近期对话。",
+        "history": "更早的消息仍可向上翻看，工作区文件不受影响。"
       },
       "skill": {
         "title": "使用技能",

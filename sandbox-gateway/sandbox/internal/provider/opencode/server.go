@@ -126,6 +126,11 @@ func isNotFound(err error) bool {
 func (s *server) call(ctx context.Context, method, path string, body, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
+	return s.request(ctx, method, path, body, out)
+}
+
+// request allows a long-running synchronous operation to supply its own deadline.
+func (s *server) request(ctx context.Context, method, path string, body, out any) error {
 	var reader io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)

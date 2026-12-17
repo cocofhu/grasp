@@ -2978,8 +2978,25 @@
       "compact": {
         "title": "Compact context",
         "description": "Continue with key requirements and recent messages",
-        "status": "Context compaction scheduled",
-        "detail": "The next message will carry key requirements and recent messages."
+        "pending": "Context compacts next turn",
+        "active": "Using compacted context",
+        "applied": "Context compacted",
+        "running": "Compacting context…",
+        "completed": "Context compacted",
+        "skipped": "Nothing to compact",
+        "failed": "Compaction failed",
+        "cancelled": "Compaction stopped",
+        "unknown": "Compaction outcome unknown",
+        "excerpt": "History excerpt used",
+        "nativeDetail": "The coding tool summarized the conversation in the same session.",
+        "trimmed": "The coding tool trimmed the history in the same session.",
+        "tokens": "Context size {before} → {after} tokens",
+        "excerptDetail": "Grasp included selected earlier messages in a fresh context.",
+        "superseded": "Compaction superseded",
+        "showDetails": "Show details",
+        "hideDetails": "Hide details",
+        "detail": "Key requirements and recent messages were kept.",
+        "history": "Scroll up to read earlier messages. Your workspace files are unchanged."
       },
       "skill": {
         "title": "Use a skill",

@@ -302,7 +302,7 @@ function onToggle(index: number, last: boolean, e: Event) {
 </script>
 
 <template>
-  <ContextCommandNotice v-if="!streaming && metadata?.contextCommand" :command="metadata.contextCommand" />
+  <ContextCommandNotice v-if="!streaming && metadata?.contextCommand" :command="metadata.contextCommand" :compaction="metadata.compaction" />
   <div v-else class="agent-timeline flex min-w-0 flex-col" data-testid="agent-timeline">
     <template v-if="settled">
       <AgentSteerBubble

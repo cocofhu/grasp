@@ -17,7 +17,16 @@ type Records = store.Records
 type (
 	UserTurn    = store.UserTurn
 	TurnResult  = store.TurnResult
+	Compaction  = store.Compaction
 	Instruction = store.Instruction
+)
+
+// Native outcomes that can be resolved by the Solo worker without a frame.
+const (
+	CompactUnsupported = store.CompactUnsupported
+	CompactFailed      = store.CompactFailed
+	CompactCancelled   = store.CompactCancelled
+	CompactUnknown     = store.CompactUnknown
 )
 
 func NewRecords(db *gorm.DB) *Records { return store.NewRecords(db) }

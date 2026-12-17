@@ -111,6 +111,7 @@ func TestSoloCommandsUseTheSameSandbox(t *testing.T) {
 		t.Fatalf("expected complete transcript and context markers, got %d messages, err = %v", len(messages), err)
 	}
 
+	checkCompact(t, messages[2], "excerpt", "applied")
 	sandbox, err := sbx.Get(sandboxID)
 	if err != nil {
 		t.Fatal(err)

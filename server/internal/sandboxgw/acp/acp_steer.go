@@ -221,14 +221,21 @@ func (c *ACPClient) recordSteerAttachments(raw []byte) []byte {
 func (c *ACPClient) observeConnected(raw []byte) {
 	var m struct {
 		Op           bridgeOp `json:"op"`
+		Generation   string   `json:"compactGeneration"`
 		Capabilities struct {
-			Steer bool `json:"steer"`
+			Compact bool `json:"compact"`
+			Steer   bool `json:"steer"`
 		} `json:"capabilities"`
 	}
 	if json.Unmarshal(raw, &m) != nil || m.Op != bridgeOpConnected {
 		return
 	}
 	c.steerable.Store(m.Capabilities.Steer)
+	if m.Capabilities.Compact && m.Generation != "" {
+		c.compactGeneration.Store(&m.Generation)
+	} else {
+		c.compactGeneration.Store(nil)
+	}
 }
 
 // observeBridgeFrame keeps client state that does not belong to any one

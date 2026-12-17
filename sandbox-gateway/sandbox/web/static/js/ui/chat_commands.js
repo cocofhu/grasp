@@ -27,17 +27,35 @@ function commandIcon(name, className, size) {
     return icon;
 }
 
-export function contextCommandNotice(command) {
+export function compactCopy(result) {
+    switch (result.state) {
+        case 'completed':
+            return {
+                status: '上下文已压缩',
+                detail: result.trimmed ? '编码工具已在原会话中裁剪历史。' : '编码工具已在原会话中生成摘要。',
+            };
+        case 'skipped': return {status: '暂无可压缩内容'};
+        case 'failed': return {status: '上下文压缩失败'};
+        case 'cancelled': return {status: '已停止压缩'};
+        default: return {status: '压缩结果待确认'};
+    }
+}
+
+export function contextCommandNotice(command, result) {
+    const copy = command === 'compact' && result ? compactCopy(result) : commands[command];
     const notice = document.createElement('div');
     notice.className = 'cc-context-notice cc-context-notice--' + command;
     notice.dataset.contextCommand = command;
     notice.setAttribute('role', 'status');
     const heading = document.createElement('div');
     heading.className = 'cc-context-heading';
-    heading.append(commandIcon(command, 'cc-context-icon', 15), commands[command].status);
-    const detail = document.createElement('p');
-    detail.textContent = commands[command].detail;
-    notice.append(heading, detail);
+    heading.append(commandIcon(command, 'cc-context-icon', 15), copy.status);
+    notice.append(heading);
+    if (copy.detail) {
+        const detail = document.createElement('p');
+        detail.textContent = copy.detail;
+        notice.append(detail);
+    }
     return notice;
 }
 

@@ -6,7 +6,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -91,10 +93,21 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	if out.Status != models.SoloMessageStatusOK {
 		db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.Status)
 	}
-	if out.UsedPreamble && out.Status == models.SoloMessageStatusOK {
-		db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Updates(map[string]any{
-			"needs_preamble": false, "model_context_pending": false, "resume_context_pending": false,
-			"session_context_pending": false, "context_reset_pending": "",
+	if out.UsedPreamble && out.Status == models.SoloMessageStatusOK && persistErr == nil {
+		persistErr = db.Transaction(func(tx *gorm.DB) error {
+			var session models.SoloSession
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("context_reset_pending").Take(&session, "id = ?", sessionID).Error; err != nil {
+				return err
+			}
+			if session.ContextResetPending == models.ContextCommandCompact {
+				if err := finishExcerpt(tx, sessionID, "", compactApplied); err != nil {
+					return err
+				}
+			}
+			return tx.Model(&models.SoloSession{}).Where("id = ?", sessionID).Updates(map[string]any{
+				"needs_preamble": false, "model_context_pending": false, "resume_context_pending": false,
+				"session_context_pending": false, "context_reset_pending": "",
+			}).Error
 		})
 	}
 	// A switch that failed on an earlier turn leaves model_notice set. Once a

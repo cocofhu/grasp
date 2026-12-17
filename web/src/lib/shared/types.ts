@@ -1,6 +1,6 @@
 import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo, TokenAccountingStatus } from '../api/apiTypes'
 import type { components } from '../api/generated/openapi'
-import type { ContextCommand } from '../chat/chatCommands'
+import type { Compaction, ContextCommand } from '../chat/chatCommands'
 
 export type AgentLanguage = 'zh-CN' | 'en'
 
@@ -498,6 +498,7 @@ export interface ChatExecution {
 /** Message-local facts shared by Solo, workflow, test and assistant chat views. */
 export interface ChatMessageMetadata {
   contextCommand?: ContextCommand
+  compaction?: Compaction
   createdAt?: string
   at?: string
   startedAt?: string
