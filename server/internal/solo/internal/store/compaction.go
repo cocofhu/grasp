@@ -6,10 +6,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solo/api"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func compactEvents(event Compaction) []json.RawMessage {
