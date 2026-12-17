@@ -94,7 +94,7 @@ function artifact(overrides: Partial<Artifact> = {}): Artifact {
 }
 
 function visualNode(): WFNode {
-  return { id: 'visual', type: 'agent', caps: writesCaps('page', { review: true }), label: '视觉', position: { x: 0, y: 0 }, config: {} }
+  return { id: 'visual', type: 'agent', caps: writesCaps('page'), label: '视觉', position: { x: 0, y: 0 }, config: {} }
 }
 
 function reactNode(): WFNode {
@@ -183,7 +183,7 @@ describe('StructuredProductPanel', () => {
   it('renders visual node HTML preview from execution snapshot', async () => {
     const node: WFNode = {
       id: 'visual',
-      type: 'agent', caps: writesCaps('page', { review: true }),
+      type: 'agent', caps: writesCaps('page'),
       label: '视觉',
       position: { x: 0, y: 0 },
       config: {},
@@ -208,7 +208,7 @@ describe('StructuredProductPanel', () => {
     })
     const node: WFNode = {
       id: 'visual',
-      type: 'agent', caps: writesCaps('page', { review: true }),
+      type: 'agent', caps: writesCaps('page'),
       label: '视觉',
       position: { x: 0, y: 0 },
       config: {},
@@ -247,7 +247,7 @@ describe('StructuredProductPanel', () => {
     })
     const node: WFNode = {
       id: 'visual',
-      type: 'agent', caps: writesCaps('page', { review: true }),
+      type: 'agent', caps: writesCaps('page'),
       label: '视觉',
       position: { x: 0, y: 0 },
       config: {},
@@ -286,7 +286,7 @@ describe('StructuredProductPanel', () => {
     })
     const node: WFNode = {
       id: 'visual',
-      type: 'agent', caps: writesCaps('page', { review: true }),
+      type: 'agent', caps: writesCaps('page'),
       label: '视觉',
       position: { x: 0, y: 0 },
       config: {},

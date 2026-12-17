@@ -103,12 +103,8 @@ export default defineConfig(({ command }) => {
         // /api). Without this, Vite dev swallows iframe requests and returns SPA HTML.
         '/preview/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true, ws: true },
         '/preview-pick.js': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true },
-        '/page-control.js': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true },
-        '/live-overlay.js': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true },
-        // Keep the two public SPA documents on Vite. Their APIs need the
-        // original Host for the share-link and ticket origin checks.
+        // The signed-in preview drawer checks the original Host when redeeming tickets.
         '/embed-api/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
-        '^/public/approvals/(?!app(?:\\?|$))': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
       },
     },
     // Mirror host/port for `vite preview` (static build) so a production-build

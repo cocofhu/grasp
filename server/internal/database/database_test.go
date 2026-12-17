@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 )
 
-var testSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+var testSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.Upgrade)
 
 func TestOpenFileInitializesSchema(t *testing.T) {
 	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "x.db"))

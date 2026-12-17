@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	"github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
@@ -18,6 +19,7 @@ import (
 type Solo interface {
 	SoloSessions
 	SoloResidents
+	SoloIdlePolicy
 	SoloTranscript
 	SoloTurnQueue
 	SoloPreview
@@ -37,13 +39,18 @@ type SoloSessions interface {
 	SessionRecord(id string, user string) (soloapi.SessionRecord, error)
 }
 
+// SoloIdlePolicy reads and updates the idle policy of session sandboxes.
+type SoloIdlePolicy interface {
+	WorkflowKeepAlive(ctx context.Context, sessions map[string]string) (map[string]bool, error)
+	SetKeepAlive(ctx context.Context, id string, user string, on bool) (*session.SoloSessionView, error)
+}
+
 // SoloResidents controls and observes the sandbox used by a session.
 type SoloResidents interface {
 	Close(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Restart(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Resume(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	SandboxResources(id string, user string) (soloapi.SandboxResources, error)
-	SetKeepAlive(ctx context.Context, id string, user string, on bool) (*session.SoloSessionView, error)
 	Stop(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	TaskInfo(ctx context.Context, id string, user string) (reporting.SoloTaskInfo, error)
 	Wake(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
@@ -51,20 +58,21 @@ type SoloResidents interface {
 
 // SoloTranscript reads a session transcript and subscribes to live updates.
 type SoloTranscript interface {
+	TurnStates(ctx context.Context, id, user string, ids []string) (map[string]soloapi.TurnState, error)
 	Env(id string, user string) ([]soloapi.EnvEntry, error)
 	MessageHasAttachment(sessionID string, messageID string, ref string) bool
 	MessagePage(id string, user string, before string, limit int) (solo.MessagePage, error)
 	Transcript(id string, user string) ([]soloapi.Message, error)
-	Subscribe(id string, user string, afterSeq int) (<-chan chatsession.Event, func(), error)
+	Subscribe(id string, user string, afterSeq int, streamID ...string) (<-chan chatsession.Event, func(), error)
 }
 
 // SoloTurnQueue submits and controls the owner’s queued turns.
 type SoloTurnQueue interface {
 	Cancel(id string, user string) error
+	QueueTurn(id, user string, input session.SoloTurnInput) (soloflowapi.TurnWaiting, error)
 	RemoveQueued(id string, user string, turnID string) error
 	ReorderQueued(id string, user string, ids []string) error
 	SendAndSteer(ctx context.Context, id string, user string, text string, images []models.PromptImage, refs []session.ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error)
-	SendWithReferences(id string, user string, text string, images []models.PromptImage, refs []session.ReferenceInput, picks ...models.ReactAnnotation) (int, error)
 	SteerQueued(ctx context.Context, id string, user string, turnID string) (chatsession.SteerOutcome, error)
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import { i18n } from '@/lib/shared/i18n'
@@ -9,7 +9,12 @@ import ArtifactFileAttachments from './ArtifactFileAttachments.vue'
 import FileTypeIcon from './FileTypeIcon.vue'
 import { withoutReference } from '@/test/plugins'
 
-beforeEach(() => { i18n.global.setLocaleMessage('zh-CN', { ...common, ...pages }) })
+beforeEach(() => {
+  i18n.global.setLocaleMessage('zh-CN', { ...common, ...pages })
+  // No layout in happy-dom. Exercise the fallback unless visibility is simulated below.
+  vi.stubGlobal('IntersectionObserver', undefined)
+})
+afterEach(() => vi.unstubAllGlobals())
 
 const files: ArtifactAttachment[] = [
   { artifactId: 'img', revision: 3, kind: 'image', name: 'Fast-透明背景.png', sizeBytes: 14029, caption: '控制面实拍' },
@@ -42,6 +47,26 @@ function dragStart(el: Element) {
 const chip = (w: ReturnType<typeof render>, index: number) => w.findAll('[data-testid="artifact-file-chip"]')[index]
 
 describe('ArtifactFileAttachments', () => {
+  it('mounts only intersecting thumbnails and disconnects observers on removal', async () => {
+    const callbacks: Array<(entries: { isIntersecting: boolean }[]) => void> = []
+    const disconnect = vi.fn()
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: typeof callbacks[number]) { callbacks.push(callback) }
+      observe() {}
+      disconnect = disconnect
+    })
+    const w = render()
+    expect(w.find('img,video').exists()).toBe(false)
+    callbacks[0]([{ isIntersecting: false }])
+    callbacks[1]([{ isIntersecting: true }])
+    await w.vm.$nextTick()
+    expect(w.find('img').exists()).toBe(false)
+    expect(w.get('video').attributes('src')).toContain('/vid/raw?revision=2')
+    expect(disconnect).toHaveBeenCalledTimes(1)
+    w.unmount()
+    expect(disconnect).toHaveBeenCalledTimes(2)
+  })
+
   it('renders every file as a chip in the given order', () => {
     const w = render()
     const chips = w.findAll('[data-testid="artifact-file-chip"]')

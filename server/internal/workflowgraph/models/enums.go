@@ -6,11 +6,11 @@ package models
 type NodeType string
 
 const (
-	NodeTypeInput     NodeType = "input"
-	NodeTypeOutput    NodeType = "output"
-	NodeTypeSetVar    NodeType = "set_var"
-	NodeTypeBranch    NodeType = "branch"
-	NodeTypeAgent     NodeType = "agent"
+	NodeTypeInput  NodeType = "input"
+	NodeTypeOutput NodeType = "output"
+	NodeTypeAgent  NodeType = "agent"
+
+	// Only the history reader interprets this value on archived visits.
 	NodeTypeHumanGate NodeType = "human_gate"
 )
 

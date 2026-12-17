@@ -3,15 +3,17 @@ import { useI18n } from 'vue-i18n'
 import Icon from '../ui/Icon.vue'
 import { fieldWhy, formInputType, type FormDraft } from '@/lib/inbox/clarifyAnswers'
 import type { ReactForm } from '@/lib/shared/types'
+import { useConversationReadOnly } from '@/lib/chat/conversationPermissions'
 
 /** ask_form round: interactive with a `draft`, otherwise the read-only history view. */
 defineProps<{ forms: ReactForm[]; draft?: FormDraft; busy?: boolean }>()
 const emit = defineEmits<{ submit: [] }>()
 const { t } = useI18n()
+const readOnly = useConversationReadOnly()
 </script>
 
 <template>
-  <div v-if="draft" class="clarify-request relative min-w-0" data-testid="clarify-form-card">
+  <div v-if="draft && !readOnly" class="clarify-request relative min-w-0" data-testid="clarify-form-card">
     <div v-for="(form, fi) in forms" :key="fi" class="mb-3 last:mb-0">
       <div v-if="form.title" class="mb-2 flex min-w-0 items-center gap-2 text-[13px] font-medium text-txt">
         <Icon name="form" :size="16" class="shrink-0 text-txt2" />

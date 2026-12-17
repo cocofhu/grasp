@@ -7,6 +7,9 @@ import pages from '@/locales/zh-CN/pages.json'
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 import OutputSourcesEditor from './OutputSourcesEditor.vue'
 
+const copy = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/shared/copyToClipboard', () => ({ copyToClipboard: copy }))
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() }))
 vi.mock('@/lib/composables/useToast', () => ({ useToast: () => toast }))
 
@@ -137,6 +140,29 @@ describe('OutputSourcesEditor', () => {
 
     expect(vm.labelFor('handwritten.md')).toContain('(')
     expect(vm.labelFor(vm.availableOptions[0].value)).not.toContain('(自定义')
+    w.unmount()
+  })
+
+  it('collapses recognized references and keeps unknown values visible and copyable', async () => {
+    const results = ['{{nodes.plan.outputs.content}}', '{{nodes.missing.outputs.x}}']
+    const node = outputNode([...results])
+    const w = mountEditor(node)
+    const [known, unknown] = w.findAll('details')
+    expect(known!.attributes('open')).toBeUndefined()
+    expect(known!.get('summary').text()).not.toContain('{{')
+    expect(unknown!.attributes('open')).toBeDefined()
+    expect(unknown!.get('code').text()).toBe(results[1])
+    copy.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    await known!.get('summary').trigger('click')
+    await known!.get('button').trigger('click')
+    await flushPromises()
+    expect(copy).toHaveBeenCalledWith(results[0])
+    expect(toast.success).toHaveBeenCalledOnce()
+    await unknown!.get('button').trigger('click')
+    await flushPromises()
+    expect(copy).toHaveBeenCalledWith(results[1])
+    expect(toast.error).toHaveBeenCalledOnce()
+    expect(node.config.results).toEqual(results)
     w.unmount()
   })
 

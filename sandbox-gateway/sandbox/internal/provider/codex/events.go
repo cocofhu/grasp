@@ -92,11 +92,8 @@ func (s *session) currentTurn(ref turnRef) *activeTurn {
 	if t == nil || (ref.ThreadID != "" && ref.ThreadID != s.threadID) {
 		return nil
 	}
-	if ref.TurnID != "" && t.id != "" && ref.TurnID != t.id {
+	if t.id == "" || (ref.TurnID != "" && ref.TurnID != t.id) {
 		return nil
-	}
-	if t.id == "" {
-		t.id = ref.TurnID
 	}
 	return t
 }
@@ -106,16 +103,40 @@ func (s *session) onNotification(raw json.RawMessage) error {
 	if err := json.Unmarshal(raw, &n); err != nil {
 		return err
 	}
-	switch n.Method {
-	case "turn/started":
-		var p struct {
-			ThreadID string `json:"threadId"`
-			Turn     struct {
-				ID string `json:"id"`
-			} `json:"turn"`
+	// A resumed thread can still report usage from its previous turn.
+	// Keep reading the pipe so that the start response can reach Prompt.
+	s.mu.Lock()
+	if t := s.turn; t != nil && t.pending != nil {
+		t.pending = append(t.pending, n)
+		s.mu.Unlock()
+		return nil
+	}
+	s.mu.Unlock()
+	s.applyNotification(n)
+	return nil
+}
+
+// bindTurn uses only the RPC response to identify the turn. Leave the
+// queue open during replay so newer events cannot overtake earlier ones.
+// Event callbacks may call back into the session, so run them unlocked.
+func (s *session) bindTurn(t *activeTurn, id string) {
+	s.mu.Lock()
+	t.id = id
+	for len(t.pending) != 0 {
+		batch := t.pending
+		t.pending = []notification{}
+		s.mu.Unlock()
+		for _, n := range batch {
+			s.applyNotification(n)
 		}
-		_ = json.Unmarshal(n.Params, &p)
-		s.currentTurn(turnRef{ThreadID: p.ThreadID, TurnID: p.Turn.ID})
+		s.mu.Lock()
+	}
+	t.pending = nil
+	s.mu.Unlock()
+}
+
+func (s *session) applyNotification(n notification) {
+	switch n.Method {
 	case "turn/completed":
 		var p struct {
 			ThreadID string `json:"threadId"`
@@ -166,7 +187,7 @@ func (s *session) onNotification(raw json.RawMessage) error {
 		_ = json.Unmarshal(n.Params, &p)
 		t := s.currentTurn(p.turnRef)
 		if t == nil || p.SummaryIndex == 0 {
-			return nil
+			return
 		}
 		s.mu.Lock()
 		streamed := t.streamed[p.ItemID]
@@ -183,7 +204,7 @@ func (s *session) onNotification(raw json.RawMessage) error {
 		_ = json.Unmarshal(n.Params, &p)
 		t := s.currentTurn(p.turnRef)
 		if t == nil || p.Delta == "" {
-			return nil
+			return
 		}
 		s.mu.Lock()
 		t.streamed[p.ItemID] = true
@@ -201,7 +222,7 @@ func (s *session) onNotification(raw json.RawMessage) error {
 		_ = json.Unmarshal(n.Params, &p)
 		t := s.currentTurn(p.turnRef)
 		if t == nil {
-			return nil
+			return
 		}
 		s.mu.Lock()
 		streamed := t.streamed[p.Item.ID]
@@ -224,7 +245,7 @@ func (s *session) onNotification(raw json.RawMessage) error {
 		}
 		_ = json.Unmarshal(n.Params, &p)
 		if s.currentTurn(p.turnRef) == nil {
-			return nil
+			return
 		}
 		entries := make([]any, 0, len(p.Plan))
 		for _, step := range p.Plan {
@@ -240,7 +261,7 @@ func (s *session) onNotification(raw json.RawMessage) error {
 		_ = json.Unmarshal(n.Params, &p)
 		if p.WillRetry {
 			log.Printf("codex: retryable error (app-server retries automatically): %s", p.Error.Message)
-			return nil
+			return
 		}
 		if t := s.currentTurn(p.turnRef); t != nil {
 			s.mu.Lock()
@@ -252,7 +273,6 @@ func (s *session) onNotification(raw json.RawMessage) error {
 		// is unaffected, so it never reaches the transcript as an error.
 		log.Printf("codex: %s %s", n.Method, truncate(string(n.Params), 300))
 	}
-	return nil
 }
 
 // trackSubagents follows the agents this thread spawned: through the collab

@@ -7,6 +7,8 @@ import type { SoloQueueItem } from '@/lib/solo/useSoloChat'
 
 const box = vi.hoisted(() => ({
   calls: [] as string[],
+  busy: true,
+  cancel: vi.fn(),
   send: vi.fn(async (..._args: unknown[]) => true),
   removeQueued: vi.fn(async (_id: string) => undefined),
   reorderQueued: vi.fn(async (_from: number, _to: number) => undefined),
@@ -47,7 +49,8 @@ vi.mock('@/lib/solo/useSoloChat', () => ({
     turns: ref([]),
     queued: box.queued,
     displayQueued: box.displayQueued,
-    busy: ref(true),
+    busy: ref(box.busy),
+    cancel: box.cancel,
     steerable: ref(false),
     phase: ref(''),
     link: ref('open'),
@@ -112,6 +115,8 @@ const textarea = (w: ReturnType<typeof mountPane>) => w.find('textarea').element
 
 beforeEach(() => {
   box.calls = []
+  box.busy = true
+  box.cancel.mockClear()
   box.send.mockReset()
   box.send.mockImplementation(async (text: unknown) => {
     box.calls.push(`send:${String(text)}`)
@@ -142,6 +147,18 @@ describe('SoloSessionPane queue', () => {
     expect(list[2]!.attributes('draggable')).toBe('false')
     expect(list[2]!.findAll('button')).toHaveLength(0)
     expect(list[0]!.find('[data-testid="clarify-queue-edit"]').exists()).toBe(true)
+  })
+
+  it('can stop previously acknowledged waiters while the server is recovering its queue', async () => {
+    box.busy = false
+    const w = mountPane()
+    await flushPromises()
+    await w.get('[data-testid="solo-stop"]').trigger('click')
+    expect(box.cancel).toHaveBeenCalledOnce()
+    box.queued!.value = [local]
+    await flushPromises()
+    expect(w.find('[data-testid="solo-stop"]').exists()).toBe(false)
+    w.unmount()
   })
 
   it('hides the queue panel when nothing is queued', async () => {
@@ -178,7 +195,7 @@ describe('SoloSessionPane queue', () => {
     expect(w.get('[data-testid="solo-preview-pick"]').text()).toBe('#headline')
     await w.find('[data-testid="solo-send"]').trigger('click')
     await flushPromises()
-    expect(box.send).toHaveBeenCalledWith('修一下 @#3', [image], [issue], [pick])
+    expect(box.send).toHaveBeenCalledWith('修一下 @#3', [image], [issue], [pick], expect.any(Object))
   })
 
   it('queues an unsent draft before withdrawing the target', async () => {
@@ -200,6 +217,50 @@ describe('SoloSessionPane queue', () => {
     await flushPromises()
     expect(box.takeQueued).not.toHaveBeenCalled()
     expect(textarea(w).value).toBe('draft first')
+  })
+
+  it.skipIf(withoutReference)('keeps the entire earlier draft available after another send and an edit', async () => {
+    const pick = { selector: '#headline', label: 'Headline' }
+    const w = mountPane()
+    await flushPromises()
+    let reject!: () => void
+    box.send.mockImplementationOnce((...args) => new Promise<boolean>(resolve => {
+      const observer = args[4] as import('@/lib/solo/useSoloChat').SoloSendObserver
+      reject = () => {
+        observer.failed('A', 'queue full', false)
+        resolve(false)
+      }
+    }))
+    const draft = w.getComponent({ name: 'ChatComposer' }).props('draft') as import('@/lib/chat/useChatComposerDraft').ChatComposerDraft
+    box.takeQueued.mockResolvedValueOnce({ ...qa, annotations: [pick] })
+    await rows(w)[1]!.find('[data-testid="clarify-queue-edit"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-testid="solo-send"]').trigger('click')
+    await w.find('textarea').setValue('B')
+    await w.get('[data-testid="solo-send"]').trigger('click')
+    await w.find('textarea').setValue('C')
+    const later = { ...image, name: 'C.png' }
+    draft.attach.attachments.value = [later]
+    reject()
+    await flushPromises()
+    const restore = w.get('[data-testid="solo-recover-draft"]')
+    expect(restore.attributes('disabled')).toBeDefined()
+    expect(textarea(w).value).toBe('C')
+    expect(draft.attach.attachments.value).toEqual([later])
+    await w.find('textarea').setValue('')
+    expect(restore.attributes('disabled')).toBeDefined()
+    draft.attach.clearAttachments()
+    await flushPromises()
+    await restore.trigger('click')
+    expect(textarea(w).value).toBe(qa.text)
+    expect(draft.mention.refs.value).toEqual([issue])
+    expect(draft.attach.attachments.value).toEqual([image])
+    expect(w.get('[data-testid="solo-preview-pick"]').text()).toBe('#headline')
+    expect(box.send).toHaveBeenCalledTimes(2)
+    await w.setProps({ sessionId: 's2' })
+    expect(w.find('[data-testid="solo-send-failure"]').exists()).toBe(false)
+    expect(textarea(w).value).toBe('')
+    w.unmount()
   })
 
   it('leaves the composer untouched when the withdrawal fails', async () => {

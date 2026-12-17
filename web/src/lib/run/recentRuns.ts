@@ -1,12 +1,6 @@
 import type { RouteLocationRaw } from 'vue-router'
-import { nodeConversationPath, nodeConversationRunId } from '@/lib/run/nodeConversation'
 import type { SoloSession } from '@/lib/api/apiTypes'
 import type { Run, RunCurrentNode } from '@/lib/shared/types'
-
-/**
- * Sidebar「最近」: rows sorted by last activity, marked with the same icons as
- * the 待审批 rows, and routed straight into the node's chat.
- */
 
 export type RecentRun = Run
 
@@ -37,15 +31,8 @@ export function enteringAutoNode(run: RecentRun): RunCurrentNode | null {
   return n
 }
 
-/**
- * A visit the user can only watch (read-only stream + Stop): an auto agent
- * that is running, or one just taken over whose auto call is still unwinding
- * (server: kind=takeover, state=stopping; the chat opens once it waits).
- */
 export function isObservableNode(n: RunCurrentNode | null | undefined): boolean {
-  if (!n) return false
-  if (n.kind === 'agent') return n.mode === 'auto' && (n.state === 'running' || n.state === 'stopping')
-  return n.kind === 'takeover' && n.state === 'stopping'
+  return n?.kind === 'agent' && n.mode === 'auto' && (n.state === 'running' || n.state === 'stopping')
 }
 
 /**
@@ -82,44 +69,19 @@ export function isWorkingWaitingRun(run: RecentRun): boolean {
 export const runLivePath = (runId: string) => `/runs/${encodeURIComponent(runId)}/live`
 export const runDetailPath = (runId: string) => `/runs/${encodeURIComponent(runId)}`
 
-const FINISHED_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled', 'canceled'])
-
-/**
- * Click target: the live conversation for an automatic process (including one
- * that has not started), the node's chat for a person, the read-only
- * conversation for a finished run, else run detail.
- * `awaitAuto` is the sidebar row already sitting in「自动过程」while the
- * snapshot has no watchable node yet — still the conversation, not detail.
- * Desktop and narrow screens share this target.
- */
+/** Every visit belongs to the same conversation, including queued runs. */
 export function recentRunTarget(
   run: RecentRun,
   filters?: { wf?: string; tag?: string },
-  options?: { awaitAuto?: boolean },
 ): RouteLocationRaw {
-  const entering = enteringAutoNode(run)
-  if (entering) return { path: runLivePath(run.id), query: { node: entering.id } }
-  const n = recentCurrentNode(run)
-  if (!n) {
-    if (options?.awaitAuto && (run.status === 'running' || run.status === 'waiting_human')) {
-      return runLivePath(run.id)
-    }
-    if (FINISHED_RUN_STATUSES.has(String(run.status))) return runLivePath(run.id)
-    return runDetailPath(run.id)
-  }
-  if (isObservableNode(n)) return { path: runLivePath(run.id), query: { node: n.id } }
-  const query: Record<string, string> = {}
-  if (filters?.wf) query.wf = filters.wf
-  if (filters?.tag) query.tag = filters.tag
-  const path = nodeConversationPath(run.id, n.id)
-  return Object.keys(query).length ? { path, query } : { path }
+  const path = runLivePath(run.id)
+  return filters?.wf || filters?.tag ? { path, query: { ...filters } } : { path }
 }
 
 type RouteLike = { path: string; query: Record<string, unknown> }
 
 export function recentRunActive(run: RecentRun, route: RouteLike): boolean {
-  if (route.path === runDetailPath(run.id) || route.path === runLivePath(run.id)) return true
-  return nodeConversationRunId(route.path) === run.id
+  return route.path === runDetailPath(run.id) || route.path === runLivePath(run.id)
 }
 
 /** Fields the row renders; an unchanged signature skips the reactive write. */

@@ -88,7 +88,7 @@ func eNodeLabel(c *execCtx, nodeID string) string {
 
 // visualNodePageName is the per-source physical copy of page.html so two visual
 // nodes in one run stay independently addressable. The logical alias page.html
-// is unchanged (Agent write_artifact + gate / single-visual fallback).
+// uses the Agent output or a single visual artifact.
 func visualNodePageName(nodeID string) string {
 	return nodeID + "." + mcp.PageArtifactName
 }

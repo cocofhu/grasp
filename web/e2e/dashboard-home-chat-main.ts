@@ -7,7 +7,6 @@ import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
 import { useAuth } from '../src/lib/composables/useAuth'
 import ToastHost from '../src/components/ui/ToastHost.vue'
 import DashboardView from '../src/views/DashboardView.vue'
-import { takeHomeApproveHandoff } from '../src/lib/run/homeApproveHandoff'
 
 installIdleScrollbar()
 
@@ -21,17 +20,13 @@ async function bootstrap() {
     routes: [
       { path: '/dashboard', component: DashboardView },
       {
-        path: '/runs/:runId/nodes/:nodeId',
+        path: '/runs/:runId/live',
         component: defineComponent({
           setup() {
             const route = useRoute()
-            const seed = takeHomeApproveHandoff()
             return () =>
-              h('div', { 'data-testid': 'gates-inbox-page' }, [
-                h('span', { 'data-testid': 'gates-query-run' }, String(route.params.runId || '')),
-                h('span', { 'data-testid': 'gates-query-node' }, String(route.params.nodeId || '')),
-                h('span', { 'data-testid': 'gates-handoff-text' }, seed?.text || ''),
-                h('span', { 'data-testid': 'gates-item-status' }, 'waiting_human'),
+              h('div', { 'data-testid': 'conversation-page' }, [
+                h('span', { 'data-testid': 'conversation-run-id' }, String(route.params.runId || '')),
               ])
           },
         }),

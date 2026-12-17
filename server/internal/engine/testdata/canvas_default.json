@@ -1,0 +1,16 @@
+{
+  "nodes": [
+    {"id": "input", "type": "input"},
+    {"id": "clarify", "type": "agent"},
+    {"id": "implement", "type": "agent"},
+    {"id": "test_review", "type": "agent"},
+    {"id": "output", "type": "output"}
+  ],
+  "edges": [
+    {"id": "e_input_clarify", "source": "input", "target": "clarify"},
+    {"id": "e_clarify_implement", "source": "clarify", "target": "implement"},
+    {"id": "e_implement_test", "source": "implement", "target": "test_review"},
+    {"id": "e_test_pass", "source": "test_review", "target": "output", "sourceHandle": "pass"},
+    {"id": "e_test_fail", "source": "test_review", "target": "implement", "sourceHandle": "fail", "kind": "rollback", "maxAttempts": 3}
+  ]
+}

@@ -19,7 +19,7 @@ function requireRegistry(components, registry) {
 // rules are off so CI can gate on errors without a huge backlog.
 export default defineConfigWithVueTs(
   {
-    ignores: ['dist/**', 'coverage/**', 'e2e/**', 'node_modules/**', 'public/page-control.js', 'public/live-overlay.js'],
+    ignores: ['dist/**', 'coverage/**', 'e2e/**', 'node_modules/**'],
   },
   pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,

@@ -10,10 +10,7 @@ func (h *Host) toolAskQuestion(runID, token string, args map[string]any) (string
 	if !h.authorize(runID, token) {
 		return "ask_question failed: " + h.message(runID, ErrUnauthorized), true
 	}
-	// Granted Agents, plus any Agent parked in its post-run review: an
-	// autonomous run has no human watching, so it must not stall on a
-	// choice that will never be surfaced.
-	if !toolAllowed(h.ActiveCaps(runID), models.ToolAskQuestion) && !h.reviewAgentInReview(runID) {
+	if !toolAllowed(h.ActiveCaps(runID), models.ToolAskQuestion) {
 		return h.text(runID, prompts.McpAskQuestionUnavailable, nil), true
 	}
 	qs := parseQuestions(args["questions"])

@@ -76,7 +76,6 @@ import {
   saveHomeComposerDraft,
   loadHomeComposerDraft,
 } from './homeComposerDraft'
-import { peekHomeApproveHandoff } from './homeApproveHandoff'
 import {
   __resetDraftIdbForTests,
   __setDraftIdbBackendForTests,
@@ -316,7 +315,7 @@ describe('useHomeApproveChat', () => {
     // The engine delivers the message once the approve node parks.
     expect(mocks.reactReply).not.toHaveBeenCalled()
     expect(mocks.push).toHaveBeenCalledWith({
-      path: '/runs/run-1/nodes/ap',
+      path: '/runs/run-1/live',
     })
   })
 
@@ -337,7 +336,7 @@ describe('useHomeApproveChat', () => {
     })
     expect(mocks.reactReply).not.toHaveBeenCalled()
     expect(mocks.push).toHaveBeenCalledWith({
-      path: '/runs/run-1/nodes/ap',
+      path: '/runs/run-1/live',
     })
   })
 
@@ -351,7 +350,7 @@ describe('useHomeApproveChat', () => {
     void chat.send()
     await flushPromises()
     expect(mocks.push).toHaveBeenCalledWith({
-      path: '/runs/run-1/nodes/ap',
+      path: '/runs/run-1/live',
     })
     expect(mocks.getRun).not.toHaveBeenCalled()
     expect(mocks.reactReply).not.toHaveBeenCalled()
@@ -367,7 +366,7 @@ describe('useHomeApproveChat', () => {
     await chat.send()
     await nextTick()
     expect(mocks.push).toHaveBeenCalledWith({
-      path: '/runs/run-1/nodes/ap',
+      path: '/runs/run-1/live',
     })
   })
 
@@ -401,10 +400,7 @@ describe('useHomeApproveChat', () => {
     resolveStart({ id: 'run-original-one', status: 'queued' })
     await sending
     expect(mocks.push).toHaveBeenLastCalledWith({
-      path: '/runs/run-original-one/nodes/ap',
-    })
-    expect(peekHomeApproveHandoff()).toEqual({
-      runId: 'run-original-one', nodeId: 'ap', text: '工作流一原始需求', images: [image],
+      path: '/runs/run-original-one/live',
     })
     expect(chat.draft.value).toBe('')
     expect(chat.attachments.value).toEqual([])
@@ -433,10 +429,7 @@ describe('useHomeApproveChat', () => {
     expect(chat.selected.value?.id).toBe('wf-lite')
     await chat.onLaunchStarted('run-launch-one')
     expect(mocks.push).toHaveBeenLastCalledWith({
-      path: '/runs/run-launch-one/nodes/ap',
-    })
-    expect(peekHomeApproveHandoff()).toEqual({
-      runId: 'run-launch-one', nodeId: 'ap', text: '由工作流一启动对话', images: [image],
+      path: '/runs/run-launch-one/live',
     })
   })
 
@@ -468,7 +461,7 @@ describe('useHomeApproveChat', () => {
       publishedSnapshot: true,
     })
     expect(mocks.push).toHaveBeenCalledWith({
-      path: '/runs/run-1/nodes/ap',
+      path: '/runs/run-1/live',
     })
   })
 
@@ -820,7 +813,7 @@ describe('useHomeApproveChat', () => {
       publishedSnapshot: true,
     })
     expect(mocks.push).toHaveBeenCalledWith({
-      path: '/runs/run-1/nodes/ap',
+      path: '/runs/run-1/live',
     })
   })
 

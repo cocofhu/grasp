@@ -24,7 +24,7 @@ describe('capabilities draft round-trip', () => {
   it('fromDraft normalizes capabilities and omits them when undeclared', () => {
     const d = hydrateStudioDraft({
       ...baseAgent,
-      capabilities: { interaction: 'clarify', review: true, tools: ['ask_question'], reads: ['*', 'plan.json'], writes: [] },
+      capabilities: { interaction: 'clarify', tools: ['ask_question'], reads: ['*', 'plan.json'], writes: [] },
     })
     expect(fromDraft(d).capabilities).toEqual({ interaction: 'clarify', tools: ['ask_question'], reads: ['*'] })
     expect(fromDraftRaw(d).capabilities).toEqual(fromDraft(d).capabilities)

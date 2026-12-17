@@ -36,11 +36,6 @@ func FindEvents(db *gorm.DB, events *[]Event) error {
 	return fixture.FindEvents(db, events)
 }
 
-// FindReports loads the receipts matching the supplied query.
-func FindReports(db *gorm.DB, reports *[]Report) error {
-	return fixture.FindReports(db, reports)
-}
-
 // CountEvents counts the events matching the supplied query.
 func CountEvents(db *gorm.DB, count *int64) error {
 	return fixture.CountEvents(db, count)

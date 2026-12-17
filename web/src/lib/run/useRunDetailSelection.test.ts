@@ -118,9 +118,7 @@ describe('useRunDetailSelection', () => {
     expect(selection.mobileMainPanel.value).toBe('timeline')
     expect(selection.timelineScrollToken.value).toBeGreaterThan(0)
 
-    selection.onNodeTabDisabledClick('gate')
-    expect(toastWarn).toHaveBeenCalled()
-
+    expect(selection.nodeTabs.value.map(tab => tab.id)).not.toContain('gate')
     app.unmount()
   })
 

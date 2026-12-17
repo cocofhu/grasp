@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -189,9 +188,6 @@ type ACPClient struct {
 	// It is independent of later edits to the Agent or its default group.
 	execution *models.ChatExecution
 
-	// chatID selects a bridge chat (/ws?chat=<id>); empty is the default chat.
-	chatID string
-
 	mu        sync.Mutex
 	conn      *websocket.Conn
 	sessionID string
@@ -291,6 +287,23 @@ func (c *ACPClient) WithIdleTimeoutFunc(f func() time.Duration) *ACPClient {
 func (c *ACPClient) WithToolsGeneration(f func() int) *ACPClient {
 	c.toolsGenFn = f
 	return c
+}
+
+type turnToolsKey struct{}
+
+// WithTurnToolsGeneration binds a tool list to one chat without mutating the
+// resident client shared with reconnects and subsequent turns.
+func WithTurnToolsGeneration(ctx context.Context, generation uint) context.Context {
+	return context.WithValue(ctx, turnToolsKey{}, generation)
+}
+
+// A scoped turn overrides the resident's default only for its own chat frame.
+func (c *ACPClient) chatToolsGeneration(ctx context.Context, msg map[string]any) {
+	if generation, ok := ctx.Value(turnToolsKey{}).(uint); ok {
+		msg["mcpToolsGeneration"] = generation
+		return
+	}
+	c.toolsGenerationField(msg)
 }
 
 // toolsGenerationField adds mcpToolsGeneration to a connect or chat frame.
@@ -396,27 +409,6 @@ func (c *ACPClient) setConnected(sessionID string) {
 	c.mu.Unlock()
 }
 
-// WithChat targets a bridge chat created via CreateChat instead of the default one.
-// ChatID is the bridge chat this client uses. Empty is the default chat.
-func (c *ACPClient) ChatID() string {
-	if c == nil {
-		return ""
-	}
-	return c.chatID
-}
-
-func (c *ACPClient) WithChat(chatID string) *ACPClient {
-	c.chatID = strings.TrimSpace(chatID)
-	return c
-}
-
-func (c *ACPClient) wsURL() string {
-	if c.chatID != "" {
-		return fmt.Sprintf("ws://%s:%d/ws?chat=%s", c.host, c.port, url.QueryEscape(c.chatID))
-	}
-	return fmt.Sprintf("ws://%s:%d/ws", c.host, c.port)
-}
-
 // acpSessionCookieName is the Set-Cookie name returned by POST /api/login.
 const acpSessionCookieName = "agentchat_session"
 
@@ -503,7 +495,7 @@ func (c *ACPClient) Connect(ctx context.Context) error {
 // dropped connection. Each call establishes a fresh WebSocket + read loop
 // (tracked by a per-dial done channel) so Connect can safely re-dial.
 func (c *ACPClient) connectOnce(ctx context.Context) error {
-	url := c.wsURL()
+	url := fmt.Sprintf("ws://%s:%d/ws", c.host, c.port)
 	c.lg.Info().Str("url", url).Msg("acp connecting")
 
 	// Unified auth: log in first and carry the session cookie on the WS
@@ -545,6 +537,11 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 	}
 	if len(c.mcpServers) > 0 {
 		connectMsg["mcpServers"] = c.mcpServers
+	}
+	// A bridge that has never seen a generation adopts its first announcement
+	// without reloading. Establish a baseline before any scoped chat can run.
+	if len(c.mcpServers) != 0 {
+		connectMsg["mcpToolsGeneration"] = 0
 	}
 	c.toolsGenerationField(connectMsg)
 	if err := c.send(connectMsg); err != nil {

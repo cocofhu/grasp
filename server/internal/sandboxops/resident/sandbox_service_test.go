@@ -143,97 +143,6 @@ func TestSandboxServiceDefaults(t *testing.T) {
 	}
 }
 
-func TestRunSandboxLifecycle(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	// Empty name is a no-op for all three.
-	s.RegisterRunRegistration(runtimeInfo(""))
-	s.RetireRunSandbox("")
-	s.UnregisterRunSandbox("")
-
-	name := "grasp-sb-run1"
-	ds.setStatus(name, "running")
-	s.RegisterRunRegistration(runtimeInfo(name))
-
-	// Row created, active (busy) in view.
-	var row models.Sandbox
-	if err := db.Where("name = ?", name).First(&row).Error; err != nil {
-		t.Fatalf("register row: %v", err)
-	}
-	if row.Purpose != "run" || row.Status != "running" {
-		t.Fatalf("row: %+v", row)
-	}
-	v := s.view(ctx, residentRecord(&row))
-	if !v.Busy {
-		t.Fatal("run sandbox should be busy while active")
-	}
-	if !s.isBusyRow(residentRecord(&row)) {
-		t.Fatal("isBusyRow should be true")
-	}
-
-	// Retire clears active flag; the deadline shows once the sweeper knows the
-	// environment is idle-reclaimable (E2B).
-	s.RetireRunSandbox(name)
-	db.Where("name = ?", name).First(&row)
-	if row.LastActiveAt == nil || s.view(ctx, residentRecord(&row)).DestroyAt != nil {
-		t.Fatal("retire should start the idle interval without guessing a deadline")
-	}
-	ds.fg.Driver = "e2b"
-	s.sweepOnce(ctx)
-	db.Where("name = ?", name).First(&row)
-	if row.Status != "running" || s.view(ctx, residentRecord(&row)).DestroyAt == nil {
-		t.Fatal("retired E2B sandbox should show the common idle deadline")
-	}
-	if s.isBusyRow(residentRecord(&row)) {
-		t.Fatal("retired sandbox no longer active")
-	}
-
-	// Unregister deletes the row.
-	s.UnregisterRunSandbox(name)
-	if err := db.Where("name = ?", name).First(&models.Sandbox{}).Error; err != gorm.ErrRecordNotFound {
-		t.Fatalf("row should be deleted, got %v", err)
-	}
-}
-
-func TestRegisterRunSandboxStampsVisitReady(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	info := runtimeInfo("grasp-sb-ready")
-	old := models.StateRun{RunID: info.RunID, NodeID: info.NodeID, Iteration: 1, Status: "completed"}
-	cur := models.StateRun{RunID: info.RunID, NodeID: info.NodeID, Iteration: 2, Status: "running"}
-	db.Create(&old)
-	db.Create(&cur)
-
-	s.RegisterRunRegistration(info)
-	db.First(&cur, cur.ID)
-	db.First(&old, old.ID)
-	if cur.SandboxReadyAt == nil || old.SandboxReadyAt != nil {
-		t.Fatalf("ready stamp: active=%v finished=%v", cur.SandboxReadyAt, old.SandboxReadyAt)
-	}
-	first := *cur.SandboxReadyAt
-
-	// A later rebuild of the same visit's sandbox keeps the first boot.
-	time.Sleep(5 * time.Millisecond)
-	again := info
-	again.Name = "grasp-sb-ready-2"
-	s.RegisterRunRegistration(again)
-	db.First(&cur, cur.ID)
-	if !cur.SandboxReadyAt.Equal(first) {
-		t.Fatalf("ready moved: %v → %v", first, cur.SandboxReadyAt)
-	}
-}
-
-func runtimeInfo(name string) runtime.RunSandboxInfo {
-	return runtime.RunSandboxInfo{
-		Name: name, Profile: "agentA", RunID: "run-" + name, NodeID: "impl",
-		Host: "127.0.0.1", ACPPort: 8765,
-	}
-}
-
 func TestSandboxListGetView(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
@@ -588,16 +497,25 @@ func TestSandboxScopesFollowSandboxRow(t *testing.T) {
 	}
 }
 
+func busyWorkflowResident(t *testing.T, s *Service, name string) models.Sandbox {
+	t.Helper()
+	row := models.Sandbox{RunID: "active-workflow", ThreadID: "session-" + name, Name: name, NodeID: models.SoloNodeID, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning}
+	if err := s.db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.live[row.ID] = &liveSandbox{busy: true}
+	s.mu.Unlock()
+	return row
+}
+
 func TestSandboxBusyGuards(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	name := "grasp-sb-busy"
-	s.RegisterRunRegistration(runtimeInfo(name)) // marks runActive
-	var row models.Sandbox
-	db.Where("name = ?", name).First(&row)
+	row := busyWorkflowResident(t, s, "grasp-sb-busy")
 	if e := s.Stop(ctx, row.ID); e == nil {
 		t.Fatal("stop busy should error")
 	}
@@ -641,14 +559,10 @@ func TestSandboxReconcileOnStartup(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	// run-purpose rows: a gone one is dropped; a live one is kept and retired
-	// with a deadline; an adopted one is kept in use with no deadline.
+	// Historical run sandboxes retain their idle interval across restarts.
 	db.Create(&models.Sandbox{Name: "grasp-sb-run", Purpose: "run", Status: "running", RunID: "rid"})
 	db.Create(&models.Sandbox{Name: "grasp-sb-run-live", Purpose: "run", Status: "running", RunID: "rid3"})
 	ds.setStatus("grasp-sb-run-live", "running")
-	past := time.Now().Add(-time.Minute)
-	db.Create(&models.Sandbox{Name: "grasp-sb-run-adopted", Purpose: "run", Status: "running", RunID: "rid4", DestroyAt: &past})
-	ds.setStatus("grasp-sb-run-adopted", "running")
 	// Rows no workflow run or Solo session owns are reclaimed, live or not.
 	db.Create(&models.Sandbox{Name: "grasp-sb-unowned", Purpose: "retired", Status: "running"})
 	ds.setStatus("grasp-sb-unowned", "running")
@@ -657,9 +571,9 @@ func TestSandboxReconcileOnStartup(t *testing.T) {
 	// orphan sandbox present on the gateway but with no DB row.
 	ds.setStatus("grasp-sb-orphan", "running")
 
-	s.ReconcileOnStartup(ctx, map[string]bool{"grasp-sb-run-adopted": true})
+	s.ReconcileOnStartup(ctx, nil)
 
-	var runLive, adopted models.Sandbox
+	var runLive models.Sandbox
 	ds.fg.Driver = "e2b"
 	if err := db.Where("name = ?", "grasp-sb-run-live").First(&runLive).Error; err == nil {
 		s.idleReclaimExempt(ctx, residentRecord(&runLive))
@@ -667,13 +581,10 @@ func TestSandboxReconcileOnStartup(t *testing.T) {
 	if err := db.Where("name = ?", "grasp-sb-run-live").First(&runLive).Error; err != nil || runLive.ModelActiveAt != nil || s.view(ctx, residentRecord(&runLive)).DestroyAt == nil {
 		t.Fatalf("live run row should keep its idle interval and deadline: err=%v row=%+v", err, runLive)
 	}
-	if err := db.Where("name = ?", "grasp-sb-run-adopted").First(&adopted).Error; err != nil || adopted.DestroyAt != nil {
-		t.Fatalf("adopted run row should be kept without deadline: err=%v destroyAt=%v", err, adopted.DestroyAt)
+	if s.isBusyRow(residentRecord(&runLive)) {
+		t.Fatal("historical sandbox acquired execution ownership")
 	}
-	if !s.isBusyRow(residentRecord(&adopted)) {
-		t.Fatal("adopted run sandbox should be marked in use")
-	}
-	if !ds.fg.Has("grasp-sb-run-live") || !ds.fg.Has("grasp-sb-run-adopted") {
+	if !ds.fg.Has("grasp-sb-run-live") {
 		t.Fatal("live run gateway sandboxes must remain")
 	}
 	if err := db.Where("name = ?", "grasp-sb-run").First(&models.Sandbox{}).Error; err != nil {
@@ -879,7 +790,7 @@ func TestSandboxCleanupAndSweepBusySkip(t *testing.T) {
 
 	// A busy run sandbox is skipped by CleanupIdle; an idle test row is destroyed.
 	busyName := "grasp-sb-busy2"
-	s.RegisterRunRegistration(runtimeInfo(busyName)) // marks runActive (busy)
+	busyWorkflowResident(t, s, busyName)
 	db.Create(&models.Sandbox{Name: "grasp-sb-idle", Purpose: models.SandboxPurposeSolo, Status: "running"})
 	ds.setStatus("grasp-sb-idle", "running")
 	destroyed, skipped := s.CleanupIdle(ctx)

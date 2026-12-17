@@ -1,21 +1,19 @@
 <script setup lang="ts">
 import { findGraphNode, isClarifyNode, isPreviewNode, type CapsNode } from '@/lib/shared/clarifyInteractive'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { workflowSessionRun } from './workflowSessionContext'
 import Icon from '@/components/ui/Icon.vue'
 import HtmlPreview from '@/components/ui/HtmlPreview.vue'
 import ArtifactPreview from '@/components/run/ArtifactPreview.vue'
 import ArtifactVersionSelect from '@/components/ui/ArtifactVersionSelect.vue'
 import NovncPreviewPanel from '@/components/run/NovncPreviewPanel.vue'
 import AppPreviewPanel from '@/components/run/AppPreviewPanel.vue'
-import PublicAppPreviewPanel from '@/components/run/PublicAppPreviewPanel.vue'
 import SandboxStageSurface from '@/components/run/SandboxStageSurface.vue'
 import SandboxPausedPlaceholder from '@/components/run/SandboxPausedPlaceholder.vue'
 import ResourceCardIllustration from '@/components/run/ResourceCardIllustration.vue'
 import StageWorkflow from '@/components/run/StageWorkflow.vue'
 import { api, type PreviewPort } from '@/lib/api/api'
-import { publicGateApi } from '@/lib/inbox/gateShareLink'
-import type { PublicPreview } from '@/lib/inbox/gateShareLink'
 import { relTime } from '@/lib/shared/format'
 import { isAbortError } from '@/lib/run/liveLogRehydrate'
 import { useToast } from '@/lib/composables/useToast'
@@ -69,10 +67,6 @@ import { useArtifactVersions } from '@/lib/run/useArtifactVersions'
 import { registerStageLinks } from '@/lib/run/stageLinks'
 import { bootLiveCount } from '@/lib/run/bootRecord'
 import { peekConversationDrawer } from '@/lib/chat/conversationDrawer'
-import { useArtifactEditor } from '@/lib/run/useArtifactEditor'
-import { editReasonKey, isEditableArtifact, resolveRunEditState } from '@/lib/run/artifactEdit'
-import type { ArtifactSavedPayload } from '@/lib/run/useArtifactPreview'
-import '@/components/run/editor/artifactEditor.css'
 
 const props = withDefaults(
   defineProps<{
@@ -90,11 +84,6 @@ const props = withDefaults(
     remoteKind?: ReactStageRemoteKind
     /** Force-hide app / sandbox remote card and tab (artifact-only embed modal). */
     hideAppPreview?: boolean
-    token?: string
-    /** Public share: the desensitized active preview (null when none). */
-    publicPreview?: PublicPreview | null
-    publicActive?: boolean
-    publicMobile?: boolean
     /** Optional sandbox supplied by a standalone conversation (Solo). */
     sandbox?: { id: number; hasCodeServer?: boolean } | null
     sandboxLoading?: boolean
@@ -108,13 +97,10 @@ const props = withDefaults(
     /** Standalone conversations fetch the active preview with their artifacts (null when none). */
     registeredPreview?: PreviewPort | null
     soloSessionId?: string
-    /** Logged-in run hosts: allow editing run artifacts from cards and tabs. */
-    editable?: boolean
     /** Live conversation busy flag from the host; null when the host has no chat. */
     sessionBusy?: boolean | null
   }>(),
   {
-    editable: false,
     sessionBusy: null,
     previewArtifact: '',
     runId: '',
@@ -124,10 +110,6 @@ const props = withDefaults(
     inlineContent: false,
     annotatable: false,
     hideAppPreview: false,
-    token: '',
-    publicPreview: null,
-    publicActive: true,
-    publicMobile: false,
     sandbox: null,
     sandboxLoading: false,
     sandboxPaused: false,
@@ -147,6 +129,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toast = useToast()
 const parentAnnotate = useReviewAnnotate()
+const workflow = inject(workflowSessionRun, undefined)
 
 function stageAnnotation(ann: ReactAnnotation) {
   if (!props.annotatable) return
@@ -195,7 +178,8 @@ const openNames = ref<string[]>(initialOpen?.openNames || [])
 const tabUnread = ref<Record<string, StageTabUnreadKind>>({})
 /** Seeded fingerprint map for clarify auto-pin; null until first observe. */
 const autoPinFingerprints = ref<ArtifactFingerprintMap | null>(null)
-const summaryThumbs = ref<Record<string, StageCardThumb>>({})
+type CachedSummary = { fingerprint: string; thumb: StageCardThumb }
+const summaryThumbs = ref<Record<string, CachedSummary>>({})
 const novncOpen = ref(!!initialOpen?.novncOpen)
 const fixedOpen = ref<string[]>([...(initialOpen?.fixedOpen || [])])
 const fixedMounted = ref<Record<string, boolean>>({})
@@ -215,7 +199,6 @@ const sandboxId = computed(() => {
 })
 /** Desktop image: a 电脑 tab shows the whole desktop in place of the browser tab. */
 const { desktopImage } = useDesktopImage(() => sandboxId.value, {
-  enabled: () => !props.token,
   refreshKey: () => bootLiveCount(props.runId, props.nodeId),
   onBrowser: () => {
     removeFixed('computer')
@@ -224,7 +207,6 @@ const { desktopImage } = useDesktopImage(() => sandboxId.value, {
 })
 let summaryThumbGen = 0
 let summaryThumbAbort: AbortController | null = null
-const summaryThumbFp: Record<string, string> = {}
 const selectedVersionIndex = ref<Record<string, number>>({})
 const versions = useArtifactVersions()
 
@@ -296,10 +278,9 @@ const effectiveRemoteKind = computed(() => {
   if (props.hideAppPreview) return 'off'
   if (props.registeredPreview) return 'app'
   if (clarifyPreview.value) {
-    if (resolvedRemoteKind.value === 'public') return props.publicPreview ? 'public' : 'off'
     return clarifyStageRemoteKind(previewRegistered.value)
   }
-  if (props.probeRegisteredPreview && previewRegistered.value && resolvedRemoteKind.value !== 'public') return 'app'
+  if (props.probeRegisteredPreview && previewRegistered.value) return 'app'
   return resolvedRemoteKind.value
 })
 
@@ -330,7 +311,7 @@ const showFixedCards = computed(() => !props.hideAppPreview)
 const showAppCard = computed(
   () =>
     showFixedCards.value &&
-    (effectiveRemoteKind.value === 'app' || effectiveRemoteKind.value === 'public'),
+    effectiveRemoteKind.value === 'app',
 )
 const showGridCards = computed(() => showFixedCards.value || gridArtifacts.value.length > 0)
 /** Fixed resources are visible and this run has no workflow artifact cards yet. */
@@ -419,79 +400,6 @@ function artifactAnnotatable(a: Artifact | null): boolean {
   return canAnnotateStageArtifact(!!props.annotatable, a, props.nodeId)
 }
 
-const artifactEditor = useArtifactEditor(() => props.runId)
-const stageEditState = computed(() =>
-  resolveRunEditState(props.run, props.sessionBusy ?? artifactEditor.sessionBusy.value),
-)
-const stageEditReason = computed(() =>
-  stageEditState.value.editable ? '' : t(editReasonKey(stageEditState.value.reason)),
-)
-/** Name whose preview should open straight into edit mode (card quick edit). */
-const quickEditName = ref('')
-const flashChipNames = ref<Record<string, boolean>>({})
-
-function stageArtifactEditable(a: Artifact | null | undefined): boolean {
-  if (!props.editable || !a || props.token || !props.runId) return false
-  const sel = selectedVersion(a)
-  if (sel && !sel.latest) return false
-  return isEditableArtifact(a)
-}
-
-function tabDirty(name: string): boolean {
-  return props.editable && artifactEditor.isDirty(name)
-}
-
-/** Leaving a tab or version drops its draft; ask first when it has edits. */
-function releaseDraft(name: string): boolean {
-  if (!props.editable || !artifactEditor.draft(name)) return true
-  if (!artifactEditor.confirmLeave([name])) return false
-  artifactEditor.discard(name)
-  return true
-}
-
-function quickEdit(a: Artifact) {
-  if (!stageEditState.value.editable || !stageArtifactEditable(a)) return
-  markUserMoved()
-  newTabOpen.value = false
-  quickEditName.value = a.name
-  activatePreview(a.name)
-}
-
-watch(
-  () => artifactEditor.focusRequest.value?.seq,
-  (seq) => {
-    const name = artifactEditor.focusRequest.value?.name
-    if (!seq || !name || !props.editable) return
-    const a = artifactByName(name)
-    if (a) quickEdit(a)
-  },
-)
-
-function onPreviewEditStart(name: string) {
-  if (quickEditName.value === name) quickEditName.value = ''
-}
-
-function onArtifactSaved(p: ArtifactSavedPayload) {
-  if (p.name in selectedVersionIndex.value) {
-    const next = { ...selectedVersionIndex.value }
-    delete next[p.name]
-    selectedVersionIndex.value = next
-  }
-  const a = artifactByName(p.name)
-  if (a?.id) void versions.ensureVersions(a.id, undefined, true)
-  if (!p.changed) return
-  flashChipNames.value = { ...flashChipNames.value, [p.name]: true }
-  setTimeout(() => {
-    const next = { ...flashChipNames.value }
-    delete next[p.name]
-    flashChipNames.value = next
-  }, 1300)
-}
-
-function cardReadonly(a: Artifact): boolean {
-  return props.editable ? !stageArtifactEditable(a) : artifactReadonly(a)
-}
-
 function artifactReadonly(a: Artifact): boolean {
   const sel = selectedVersion(a)
   if (sel && !sel.latest) return true
@@ -539,7 +447,6 @@ function resolvedArtifact(a: Artifact | null): Artifact | null {
 
 async function selectVersion(a: Artifact, choice: ArtifactVersionChoice) {
   if (!choice.available) return
-  if (!choice.latest && !releaseDraft(a.name)) return
   if (!choice.latest) {
     try {
       await versions.ensureVersionContent(a.id, choice.revision)
@@ -569,12 +476,12 @@ function metaLine(a: Artifact): string {
 }
 
 function textThumb(a: Artifact): { title: string; summary: string } | null {
-  const thumb = summaryThumbs.value[a.id]
+  const thumb = summaryThumbs.value[a.id]?.thumb
   return thumb?.kind === 'text' ? thumb : null
 }
 
 function htmlThumbContent(a: Artifact): string | null {
-  const thumb = summaryThumbs.value[a.id]
+  const thumb = summaryThumbs.value[a.id]?.thumb
   return thumb?.kind === 'html' ? thumb.html : null
 }
 
@@ -706,7 +613,6 @@ function neighborTab(closedId: string, ids: string[]): string {
 }
 
 function closePreview(name: string) {
-  if (!releaseDraft(name)) return
   markUserMoved()
   if (splitActive.value) {
     const before = splitModeTabIds()
@@ -848,6 +754,25 @@ const activePreviewName = computed(() => previewTabName(activeTab.value))
 const drawer = computed(() => peekConversationDrawer(props.runId))
 const splitActive = computed(() => !!drawer.value?.split && !props.hideAppPreview)
 const drawerMode = computed(() => (splitActive.value ? drawer.value?.mode ?? null : null))
+// A workflow starts on its registered app, or on the sandbox browser
+// while there is no app. A restored or explicitly chosen tab always wins.
+if (workflow) {
+  watch([drawerMode, sandboxId, browserPanel, showAppCard, () => props.sandboxPaused], ([mode, id, panel, app, paused]) => {
+    if (mode !== 'resources' || !id || paused || userMoved.value || !workflow.value.workflowSession?.canWrite) return
+    if (!fixedOpen.value.includes(panel)) fixedOpen.value = [...fixedOpen.value, panel]
+    fixedMounted.value = { ...fixedMounted.value, [panel]: true }
+    novncOpen.value = app
+    resourceView.value = app ? 'app' : panel
+    activeTab.value = app ? REACT_STAGE_TAB_NOVNC : panel
+  }, { immediate: true })
+}
+
+// Both tabs display the same desktop. Do not start a competing viewer
+// in an inactive workflow tab or wake a sandbox behind a closed drawer.
+function mountDesktop(tab: string) {
+  return !workflow || (drawerMode.value === 'resources' && activeTab.value === tab)
+}
+
 const showResourceCards = computed(() => showFixedCards.value && (!splitActive.value || drawerMode.value === 'resources'))
 const showArtifactCards = computed(() => !splitActive.value || drawerMode.value === 'artifacts')
 const showWorkflow = computed(
@@ -993,51 +918,47 @@ watch(
 
 watch(
   () =>
-    gridArtifacts.value
+    !showArtifactCards.value ? null : gridArtifacts.value
       .filter((a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a))
       .map((a) => artifactFingerprint(a))
       .join('|'),
-  async () => {
+  async (fingerprint) => {
     const gen = ++summaryThumbGen
     summaryThumbAbort?.abort()
+    if (fingerprint === null) return
     const ac = new AbortController()
     summaryThumbAbort = ac
     const thumbArts = gridArtifacts.value.filter(
       (a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a),
     )
-    const next: Record<string, StageCardThumb> = {}
+    // A cancelled batch must never mark a previous summary as the new revision.
+    const next: Record<string, CachedSummary> = {}
     for (const a of thumbArts) {
       const fp = artifactFingerprint(a)
+      const cached = summaryThumbs.value[a.id]
       let content: string | undefined
       if (typeof a.content === 'string') {
         content = a.content
-        summaryThumbFp[a.id] = fp
       } else if (props.inlineContent) {
         continue
-      } else if (summaryThumbFp[a.id] === fp && summaryThumbs.value[a.id] !== undefined) {
-        next[a.id] = summaryThumbs.value[a.id]
+      } else if (cached?.fingerprint === fp) {
+        next[a.id] = cached
         continue
       } else {
         try {
-          const full = props.token
-            ? await publicGateApi.artifactContent(props.token, a.name, ac.signal)
-            : await api.artifactContent(a.id, { signal: ac.signal })
+          const full = await api.artifactContent(a.id, { signal: ac.signal })
           if (gen !== summaryThumbGen) return
           content = full.content ?? ''
-          summaryThumbFp[a.id] = fp
         } catch (e) {
           if (isAbortError(e) || gen !== summaryThumbGen) return
-          if (summaryThumbs.value[a.id] !== undefined) next[a.id] = summaryThumbs.value[a.id]
+          if (cached) next[a.id] = cached
           continue
         }
       }
       const thumb = buildStageCardThumb(a, content)
-      if (thumb) next[a.id] = thumb
+      if (thumb) next[a.id] = { fingerprint: fp, thumb }
     }
     if (gen !== summaryThumbGen) return
-    for (const id of Object.keys(summaryThumbFp)) {
-      if (!thumbArts.some((a) => a.id === id)) delete summaryThumbFp[id]
-    }
     summaryThumbs.value = next
   },
   { immediate: true },
@@ -1097,7 +1018,7 @@ watch(
 watch(
   () => effectiveRemoteKind.value,
   (kind) => {
-    if (kind !== 'app' && kind !== 'public') {
+    if (kind !== 'app') {
       if (!novncOpen.value) return
       const before = closableTabIds({ includeApp: true })
       const wasActive = activeTab.value === REACT_STAGE_TAB_NOVNC
@@ -1224,7 +1145,7 @@ async function refreshNodeSandbox() {
   }
 }
 
-const stageSessionBusy = computed(() => !!(props.sessionBusy ?? artifactEditor.sessionBusy.value))
+const stageSessionBusy = computed(() => !!props.sessionBusy)
 let busyRefreshTimer: ReturnType<typeof setTimeout> | undefined
 watch(stageSessionBusy, (busy) => {
   if (busyRefreshTimer) clearTimeout(busyRefreshTimer)
@@ -1275,9 +1196,14 @@ onBeforeUnmount(() => {
   if (busyRefreshTimer) clearTimeout(busyRefreshTimer)
 })
 
+// A split drawer stays mounted while hidden. Avoid a request per artifact
+// until its cards are opened, and reuse the list across drawer toggles.
+let loadedRevisions = ''
 watch(
-  () => stageArtifacts.value.map((a) => `${a.id}:${a.revision ?? ''}`).join('|'),
-  () => {
+  () => showArtifactCards.value ? stageArtifacts.value.map((a) => `${a.id}:${a.revision ?? ''}`).join('|') : null,
+  (revisions) => {
+    if (revisions === null || revisions === loadedRevisions) return
+    loadedRevisions = revisions
     for (const a of stageArtifacts.value) {
       if (a.id) void versions.ensureVersions(a.id, undefined, true)
     }
@@ -1403,18 +1329,11 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="react-tab-close mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
-          :class="{ 'is-dirty': tabDirty(name) }"
-          :aria-label="tabDirty(name) ? `${t('pages.reactArtifactStage.closeTab')} · ${t('pages.artifactEditor.dirtyTab')}` : t('pages.reactArtifactStage.closeTab')"
-          :title="tabDirty(name) ? t('pages.artifactEditor.dirtyTab') : t('pages.reactArtifactStage.closeTab')"
+          :aria-label="t('pages.reactArtifactStage.closeTab')"
+          :title="t('pages.reactArtifactStage.closeTab')"
           :data-testid="'react-artifact-tab-close-' + name"
           @click.stop="closePreview(name)"
         >
-          <span
-            v-if="tabDirty(name)"
-            class="ed-dirty-dot react-tab-close__dot"
-            aria-hidden="true"
-            :data-testid="'react-artifact-tab-dirty-' + name"
-          />
           <Icon name="close" :size="13" class="react-tab-close__x" />
         </button>
       </div>
@@ -1612,21 +1531,6 @@ onBeforeUnmount(() => {
               data-testid="react-artifact-kind-badge"
             >{{ t('pages.reactArtifactStage.artifactBadge') }}</span>
             <span class="artifact-paper-corner" aria-hidden="true" />
-            <button
-              v-if="stageArtifactEditable(a)"
-              type="button"
-              class="artifact-card-edit"
-              :class="{ 'is-blocked': !stageEditState.editable }"
-              :aria-label="t('pages.artifactEditor.cardEdit', { name: artifactTitle(a) })"
-              :aria-disabled="!stageEditState.editable ? 'true' : undefined"
-              :title="stageEditReason || t('pages.artifactEditor.cardEdit', { name: artifactTitle(a) })"
-              :data-testid="'react-artifact-card-edit-' + a.name"
-              @click.stop="quickEdit(a)"
-              @keydown.enter.stop
-              @keydown.space.stop
-            >
-              <Icon name="edit" :size="14" aria-hidden="true" />
-            </button>
             <div
               v-if="textThumb(a)"
               class="artifact-card-summary pointer-events-none h-full overflow-hidden border-b border-line px-3 pb-2 pt-7"
@@ -1656,7 +1560,7 @@ onBeforeUnmount(() => {
             <div class="flex items-center gap-1.5">
               <div class="artifact-card-title min-w-0 truncate text-[12px] font-medium text-txt" :title="artifactTitle(a)">{{ artifactTitle(a) }}</div>
               <span
-                v-if="cardReadonly(a)"
+                v-if="artifactReadonly(a)"
                 class="shrink-0 rounded border border-line px-1 py-px text-[10px] text-txt3"
                 data-testid="react-artifact-card-readonly"
               >{{ t('pages.reactArtifactStage.readonlyBadge') }}</span>
@@ -1674,7 +1578,6 @@ onBeforeUnmount(() => {
                 menu-test-id="react-artifact-version-menu"
                 option-test-id-prefix="react-artifact-version-option-v"
                 :label-for="versionChipLabel"
-                :class="{ 'ed-chip-flash': flashChipNames[a.name] }"
                 @select="selectVersion(a, $event)"
               />
             </div>
@@ -1708,15 +1611,9 @@ onBeforeUnmount(() => {
         hide-delete
         hide-version-chip
         hide-file-row
-        :share-token="token"
         :annotatable="artifactAnnotatable(artifactByName(name))"
         :preview-active="activePreviewName === name"
-        :editable="stageArtifactEditable(artifactByName(name))"
-        :edit-state="stageEditState"
-        :start-in-edit="quickEditName === name"
         class="min-h-0 flex-1"
-        @saved="onArtifactSaved"
-        @edit-start="onPreviewEditStart"
       />
     </div>
 
@@ -1755,7 +1652,7 @@ onBeforeUnmount(() => {
       />
     </div>
     <div
-      v-if="fixedMounted.browser"
+      v-if="fixedMounted.browser && mountDesktop('browser')"
       v-show="activeTab === 'browser'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-browser"
@@ -1782,7 +1679,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div
-      v-if="fixedMounted.computer"
+      v-if="fixedMounted.computer && mountDesktop('computer')"
       v-show="activeTab === 'computer'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-computer"
@@ -1810,7 +1707,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div
-      v-if="novncOpen && showAppCard"
+      v-if="novncOpen && showAppCard && mountDesktop(REACT_STAGE_TAB_NOVNC)"
       v-show="showingNovnc"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-novnc"
@@ -1824,16 +1721,6 @@ onBeforeUnmount(() => {
         :resident-sandbox-id="sandboxId"
         fill
         :show-feedback="false"
-        @pick="onRemotePick"
-        @staged-pick="emit('stagedPick', $event)"
-      />
-      <PublicAppPreviewPanel
-        v-else-if="effectiveRemoteKind === 'public'"
-        :token="token"
-        :preview="publicPreview"
-        :active="publicActive"
-        :mobile="publicMobile"
-        fill
         @pick="onRemotePick"
         @staged-pick="emit('stagedPick', $event)"
       />
@@ -1859,52 +1746,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.artifact-card-edit {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  z-index: 2;
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--ra-line);
-  border-radius: 8px;
-  background: var(--ra-surface);
-  color: var(--ra-ink);
-  box-shadow: 0 2px 6px var(--ra-shadow);
-  opacity: 0;
-  transform: translateY(2px);
-  transition: opacity .15s ease, transform .15s var(--ra-ease);
-}
-.artifact-card:hover .artifact-card-edit,
-.artifact-card:focus-within .artifact-card-edit,
-.artifact-card-edit:focus-visible {
-  opacity: 1;
-  transform: none;
-}
-.artifact-card-edit:hover:not(.is-blocked),
-.artifact-card-edit:focus-visible {
-  border-color: var(--ra-accent);
-  color: var(--ra-accent);
-  outline: none;
-}
-.artifact-card-edit.is-blocked {
-  cursor: not-allowed;
-  color: var(--ra-muted);
-}
-@media (hover: none) {
-  .artifact-card-edit { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .artifact-card-edit { transition: none; transform: none; }
-}
-.react-tab-close.is-dirty .react-tab-close__x { display: none; }
-.react-tab-close.is-dirty:hover .react-tab-close__x,
-.react-tab-close.is-dirty:focus-visible .react-tab-close__x { display: inline-block; }
-.react-tab-close.is-dirty:hover .react-tab-close__dot,
-.react-tab-close.is-dirty:focus-visible .react-tab-close__dot { display: none; }
 .artifact-stage-surface {
   --ra-bg: light-dark(#f8f9fc, #181a21);
   --ra-surface: light-dark(#fff, #242630);

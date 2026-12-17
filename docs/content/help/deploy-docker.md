@@ -13,6 +13,8 @@ Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，
 
 ## 部署前确认 {#before}
 
+> **从 5.1 升级时**，请先停掉所有 Grasp 实例，并验证同一时刻备份的数据库和附件能一起恢复。5.2 首次启动会取消未完成的旧引擎运行，并删除旧审批、节点对话和访客记录。详见[升级与回滚手册](https://github.com/cocofhu/grasp/blob/main/docs/dev/workflow-session-upgrade.md)。
+
 - 一台 Linux amd64 主机，已安装 Git、Docker Engine 与 Compose v2，部署账号具备访问 Docker socket 的权限。
 - 已准备域名、TLS 反向代理及容量充足的持久磁盘。
 - Grasp 与沙箱网关使用 `network_mode: host`，需确保默认端口 `8080` 与 `8899` 未被占用。
@@ -40,9 +42,9 @@ openssl rand -base64 32    # GRASP_SECRETS_KEY
 编写 `$grasp_deploy_dir/production.env`，替换所有占位值后执行 `chmod 600`：
 
 ```dotenv
-GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.1.0
-SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.1.0
-SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.1.0
+GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.2.0
+SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
+SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
 GRASP_GATEWAY_PORT=8899
 SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
@@ -78,7 +80,7 @@ grasp_compose=(docker compose --project-name grasp \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
 "${grasp_compose[@]}" pull
-docker pull ghcr.io/cocofhu/universal-sandbox:5.1.0
+docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health

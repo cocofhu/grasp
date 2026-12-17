@@ -3,9 +3,8 @@ import {
   canPreview,
   declaredProducts,
   isGated,
-  isInteractive,
+  isClarify,
   normalizeCapabilities,
-  reviewEnabled,
   summarizeCapabilities,
   validateCapabilities,
 } from './agentCapabilities'
@@ -13,13 +12,12 @@ import { CLARIFY_CAPS, IMPLEMENT_CAPS, TEST_REVIEW_CAPS } from '@/test/capsFixtu
 
 describe('agentCapabilities', () => {
   it('derives behaviour flags from the three templates', () => {
-    expect(isInteractive(CLARIFY_CAPS)).toBe(true)
-    expect(reviewEnabled(CLARIFY_CAPS)).toBe(false)
-    expect(reviewEnabled(IMPLEMENT_CAPS)).toBe(true)
+    expect(isClarify(CLARIFY_CAPS)).toBe(true)
+    expect(isClarify(IMPLEMENT_CAPS)).toBe(false)
     expect(canPreview(IMPLEMENT_CAPS)).toBe(true)
     expect(isGated(IMPLEMENT_CAPS)).toBe(false)
     expect(isGated(TEST_REVIEW_CAPS)).toBe(true)
-    expect(isInteractive(null)).toBe(false)
+    expect(isClarify(null)).toBe(false)
   })
 
   it('lists declared products in order and skips unknown schemas', () => {
@@ -35,7 +33,6 @@ describe('agentCapabilities', () => {
     expect(validateCapabilities({ interaction: 'x' as never })).toEqual({ code: 'interaction', value: 'x' })
     expect(validateCapabilities({ interaction: 'auto', tools: ['rm_rf' as never] })).toEqual({ code: 'tool', value: 'rm_rf' })
     expect(validateCapabilities({ interaction: 'clarify' })).toEqual({ code: 'clarifyNeedsAskQuestion' })
-    expect(validateCapabilities({ interaction: 'clarify', tools: ['ask_question'], review: true })).toEqual({ code: 'clarifyReview' })
     expect(validateCapabilities({ interaction: 'auto', maxRounds: -1 })).toEqual({ code: 'maxRounds' })
     expect(validateCapabilities({ interaction: 'auto', writes: [{ schema: 'zzz' }] })).toEqual({ code: 'unknownSchema', value: 'zzz' })
     expect(validateCapabilities({ interaction: 'auto', writes: [{ schema: 'plan' }, { schema: 'plan' }] })).toEqual({
@@ -45,11 +42,16 @@ describe('agentCapabilities', () => {
     for (const caps of [CLARIFY_CAPS, IMPLEMENT_CAPS, TEST_REVIEW_CAPS]) expect(validateCapabilities(caps)).toBeNull()
   })
 
+  it('drops the obsolete manual review flag when an old Agent is saved', () => {
+    const archived = { ...IMPLEMENT_CAPS, review: true }
+    expect(normalizeCapabilities(archived)).toEqual(normalizeCapabilities(IMPLEMENT_CAPS))
+    expect(summarizeCapabilities(archived)).not.toHaveProperty('review')
+  })
+
   it('normalizes to a canonical payload', () => {
     expect(
       normalizeCapabilities({
         interaction: 'clarify',
-        review: true,
         tools: ['set_preview', 'ask_question'],
         reads: [' plan.json ', '', '*'],
         writes: [{ schema: 'plan', required: false }, { schema: '' }],
@@ -68,7 +70,7 @@ describe('agentCapabilities', () => {
   it('summarizes for cards and pickers', () => {
     expect(summarizeCapabilities(undefined)).toBeNull()
     const s = summarizeCapabilities(TEST_REVIEW_CAPS)!
-    expect(s).toMatchObject({ interaction: 'auto', review: true, gated: true, preview: true, asksHuman: false, readsAll: true, reads: [] })
+    expect(s).toMatchObject({ interaction: 'auto', gated: true, preview: true, asksHuman: false, readsAll: true, reads: [] })
     expect(s.writes.map((w) => w.name)).toEqual(['test_result', 'review'])
     expect(summarizeCapabilities(CLARIFY_CAPS)!.asksHuman).toBe(true)
   })

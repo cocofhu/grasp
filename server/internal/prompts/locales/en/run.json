@@ -1,9 +1,5 @@
 {
-  "context_load_failed": "Loading the run context failed: {{.Detail}}",
-  "driver_panicked": "The run driver crashed: {{.Detail}}",
   "no_start_node": "The workflow has no node to run",
-  "node_missing": "Node not found: {{.Node}}",
-  "target_missing": "The transition target is not in the graph: {{.Node}}",
   "title_images": "{{.N}} images",
   "title_with_images": "{{.Text}} · {{.N}} images"
 }

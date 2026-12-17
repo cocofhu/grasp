@@ -167,7 +167,7 @@ func TestV1CancelRun(t *testing.T) {
 	key := createAPIKey(t, hn, "wf-cancel", "k")
 	graph := minimalGraph()
 	run := models.Run{
-		ID: "run-cancel-test", WorkflowID: "wf-cancel", WorkflowName: "API WF",
+		ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in"}, ID: "run-cancel-test", WorkflowID: "wf-cancel", WorkflowName: "API WF",
 		Status: "queued", Trigger: models.TriggerAPI, Graph: graph,
 	}
 	if err := hn.db.Create(&run).Error; err != nil {

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestSetPreviewGateAndReplace(t *testing.T) {
@@ -70,6 +72,35 @@ func TestSetPreviewAllowedOnClarify(t *testing.T) {
 	}
 	if !h.HasHealthyPreview("r-clarify", "predev") {
 		t.Fatal("expected preview port registered on clarify node")
+	}
+}
+
+func TestWorkflowPreviewFollowsTheSessionAcrossNodes(t *testing.T) {
+	host := NewHost(&memStore{})
+	host.SetPreviewSandboxOps(&fakePreviewOps{name: "resident", ok: true, healthy: true, up: "http://10.0.0.1:5006"})
+	const runID = "workflow-preview"
+	token := grantScope(host, runID)
+	host.SetWorkflowPreviewScope(func(id string) bool { return id == runID })
+	host.SetActiveNode(runID, "clarify", capsClarify, "")
+	register := func(port string) {
+		response := callPreviewTool(t, host, runID, token, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"set_preview\",\"arguments\":{\"port\":"+port+"}}}")
+		if previewResultIsError(response) {
+			t.Fatalf("set_preview failed: %s", previewResultText(t, response))
+		}
+	}
+	register("5006")
+	host.SetActiveNode(runID, "implement", capsPreview, "")
+	if preview := activePreviewOrFail(t, host, runID, models.SoloNodeID); preview.Port != 5006 {
+		t.Fatalf("node switch lost the session preview: %+v", preview)
+	}
+	register("5007")
+	if preview := activePreviewOrFail(t, host, runID, models.SoloNodeID); preview.Port != 5007 || preview.SandboxName != "resident" {
+		t.Fatalf("workflow registration did not replace the session preview: %+v", preview)
+	}
+	for _, node := range []string{"clarify", "implement"} {
+		if _, ok := host.ActivePreview(runID, node); ok {
+			t.Fatalf("preview was also stored under logical node %s", node)
+		}
 	}
 }
 

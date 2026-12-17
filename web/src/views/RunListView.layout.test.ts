@@ -39,6 +39,7 @@ function run(over: Partial<Run>): Run {
     workflowId: 'wf-1',
     workflowName: 'Flow',
     workflowVersion: 3,
+    workflowSession: { canWrite: true },
     title: 'Run title',
     status: 'completed',
     trigger: 'manual',
@@ -352,6 +353,17 @@ describe('RunListView relative start time', () => {
 })
 
 describe('RunListView row ⋯ menu (cancel / delete)', () => {
+  it('hides cancel and delete for read-only members and historical records', async () => {
+    mocks.listRuns.mockResolvedValue({
+      items: [{ ...RUNNING, workflowSession: { canWrite: false } }, { ...DONE, workflowSession: undefined }], total: 2,
+    })
+    const { wrapper } = await setup()
+    expect(wrapper.text()).toContain(RUNNING.title)
+    expect(wrapper.text()).toContain(DONE.title)
+    expect(wrapper.find('[data-testid="run-more-btn"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('reveals the more button on row hover only', async () => {
     const { wrapper } = await setup()
     const row = rowOf(wrapper, '修复回归测试')

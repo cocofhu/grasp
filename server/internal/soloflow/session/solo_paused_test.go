@@ -38,7 +38,7 @@ func TestSoloTurnRetriesFailedWake(t *testing.T) {
 		f := newPausedTurnFixture(t, models.SoloStatusRunning)
 		f.gateway.SetStatus(f.row.Name, "stopped")
 		f.gateway.FailStartTimes = 1
-		id, _, err := f.solo.acquire("session").waitSandbox(context.Background())
+		id, _, err := f.solo.runtime.Acquire("session", false).waitSandbox(context.Background())
 		if err != nil {
 			t.Fatalf("first message failed on a transient wake error: %v", err)
 		}
@@ -53,7 +53,7 @@ func TestSoloTurnRetriesFailedWake(t *testing.T) {
 		f := newPausedTurnFixture(t, models.SoloStatusRunning)
 		f.gateway.SetStatus(f.row.Name, "stopped")
 		f.gateway.FailStart = true
-		if _, _, err := f.solo.acquire("session").waitSandbox(context.Background()); err == nil {
+		if _, _, err := f.solo.runtime.Acquire("session", false).waitSandbox(context.Background()); err == nil {
 			t.Fatal("turn waited forever on a sandbox that cannot resume")
 		}
 		if !f.gateway.Has(f.row.Name) {

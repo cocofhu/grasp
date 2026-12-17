@@ -151,11 +151,3 @@ func WithSkill(l lang.Tag, configRoot, name, prompt string) string {
 	instruction := prompts.Text(l, prompts.CommandSkill, prompts.Args{"Name": name, "Path": path.Join(root, "SKILL.md"), "Root": root})
 	return strings.TrimSpace(instruction + "\n\n" + prompt)
 }
-
-// Scheduled acknowledges a context command, in language l.
-func Scheduled(l lang.Tag, name string) string {
-	if name == New {
-		return prompts.Text(l, prompts.CommandScheduledNew, nil)
-	}
-	return prompts.Text(l, prompts.CommandScheduledCompact, nil)
-}

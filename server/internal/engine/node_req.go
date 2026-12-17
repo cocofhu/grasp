@@ -1,98 +1,13 @@
 package engine
 
 import (
-	"errors"
-	"fmt"
-	"net/http"
 	"regexp"
-	"sort"
 	"strings"
-	"time"
 
-	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/runtime"
-	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	"github.com/cocofhu/grasp/internal/tokenledger/usageinput"
-	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
-// checkAgentProfile verifies the referenced Agent exists before agent-class
-// execution. Empty agent_profile is allowed and skipped.
-func (e *Engine) checkAgentProfile(c *execCtx, node *models.Node) error {
-	if e == nil || node == nil || node.Config == nil {
-		return nil
-	}
-	profile := models.AgentProfile(node.Config)
-	if profile == "" {
-		return nil
-	}
-	label := strings.TrimSpace(node.Label)
-	if label == "" {
-		label = node.ID
-	}
-
-	if e.skills == nil {
-		return nil
-	}
-	if _, ok := e.skills.Get(profile); !ok {
-		return prompts.APIError(http.StatusConflict, prompts.ErrorsNodeAgentDeleted, prompts.Args{"Node": label, "Agent": profile})
-	}
-	return nil
-}
-
-func (e *Engine) nodeReq(c *execCtx, node *models.Node) runtime.NodeReq {
-	cfg := map[string]any{}
-	for k, v := range node.Config {
-		cfg[k] = v
-	}
-	if p, ok := cfg["prompt"].(string); ok {
-		cfg["prompt"] = e.interpolate(c, p)
-	}
-
-	language := node.EffectiveLanguage()
-	e.host.SetActiveNode(c.run.ID, node.ID, node.Caps, language)
-	// A restarted process lost the in-memory revision baseline. Reload it
-	// before the provider decides whether this visit already wrote its products.
-	e.ensureArtifactVisit(c, node)
-
-	// ClearOutcome is intentionally NOT called here: same-visit react multi-round
-	// replies rebuild NodeReq via this helper and must keep a legal Host mark.
-	// New visit/iteration clears in startNodeRun; sandbox retries clear in
-	// ReactOpen / runAgentOnce.
-	promptImages := collectPromptVarImages(c, promptScanTemplates(node.Config)...)
-	if node.Caps.Clarify() {
-		promptImages = collectAllVarImages(c)
-	}
-	req := runtime.NodeReq{RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName,
-		Token: c.token, NodeID: node.ID, NodeType: string(node.Type), Config: cfg, Vars: c.vars,
-		Repos: c.run.Repos, Caps: node.Caps, Language: language, PromptImages: promptImages, WorkspaceChangeIteration: c.iter[node.ID]}
-
-	req.KeepAliveForReview = node.Caps.ReviewEnabled() || e.hasDownstreamReactGate(c, node)
-	if node.Type == models.NodeTypeAgent {
-		req.Downstream = c.graph.HandoffTargets(node)
-		req.UpstreamHandoff = e.upstreamHandoff(c, node)
-	}
-	req.LiveTurn = new(false)
-	return req
-}
-
 var varsRefRE = regexp.MustCompile(`\{\{\s*vars\.(\w+)\s*\}\}`)
-
-// promptScanTemplates lists config fields that may contain {{vars.xxx}} refs and
-// drive first-turn prompt image attachment collection.
-func promptScanTemplates(cfg map[string]any) []string {
-	var out []string
-	if p, ok := cfg["prompt"].(string); ok {
-		out = append(out, p)
-	}
-	if bt, ok := cfg["body_template"].(string); ok {
-		out = append(out, bt)
-	}
-	return out
-}
 
 // collectPromptVarImages scans templates for {{vars.xxx}} refs and merges the
 // referenced variables' images in first-seen order (deduped by var name).
@@ -117,26 +32,13 @@ func collectPromptVarImages(c *execCtx, templates ...string) []models.PromptImag
 	return out
 }
 
-func collectAllVarImages(c *execCtx) []models.PromptImage {
-	names := make([]string, 0, len(c.vars))
-	for name := range c.vars {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	var out []models.PromptImage
-	for _, name := range names {
-		out = append(out, models.ExtractImages(c.vars[name])...)
-	}
-	return out
-}
-
 // interpolate resolves {{vars.x}} / {{nodes.x.outputs.y}} references in a
 // template string. Unknown refs render empty.
 func (e *Engine) interpolate(c *execCtx, tmpl string) string {
 	if tmpl == "" {
 		return ""
 	}
-	return interpolateWith(e.evalContext(c, nil), tmpl)
+	return interpolateWith(e.evalContext(c), tmpl)
 }
 
 // interpolateWith expands every {{expr}} of tmpl against ec.
@@ -163,184 +65,6 @@ func interpolateWith(ec EvalContext, tmpl string) string {
 			}
 		}
 		out = out[:i] + repl + out[i+j+2:]
-	}
-	return out
-}
-
-func (e *Engine) saveState(c *execCtx, node *models.Node, o nodeOutcome) {
-	status := o.status
-	if status == models.NodeRunStatusPaused {
-		status = models.NodeRunStatusWaitingHuman
-	}
-
-	iter := c.iter[node.ID]
-	if iter < 1 {
-		iter = 1
-	}
-	var sr models.StateRun
-	now := time.Now()
-	err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", c.run.ID, node.ID, iter).First(&sr).Error
-	if err != nil {
-		sr = models.StateRun{RunID: c.run.ID, NodeID: node.ID, NodeType: node.Type, Iteration: iter, StartedAt: &now}
-	}
-
-	// Ledger first: tokens were spent even when the guards below drop a late
-	// outcome for an already-terminal execution.
-	ledgerStatus := usageinput.StatusFromNode(o.status)
-	if sr.Status == models.NodeRunStatusCancelled || sr.Status == models.NodeRunStatusFailed {
-		ledgerStatus = usageinput.StatusFromNode(sr.Status)
-	}
-	usageinput.RecordWorkflow(e.ledger, ledgerapi.Entry{
-		RunID: c.run.ID, WorkflowID: c.run.WorkflowID, WorkflowName: c.run.WorkflowName, RunTitle: c.run.Title,
-		NodeID: node.ID, NodeType: string(node.Type), Phase: ledgerapi.PhaseProduction, Status: ledgerStatus,
-	}, o.usage, o.usageByModel)
-
-	if status == models.NodeRunStatusWaitingHuman &&
-		(sr.Status == models.NodeRunStatusCompleted || sr.Status == models.NodeRunStatusFailed || sr.Status == models.NodeRunStatusCancelled) {
-		return
-	}
-
-	if (sr.Status == models.NodeRunStatusCancelled || sr.Status == models.NodeRunStatusFailed) &&
-		(status == models.NodeRunStatusCompleted || status == models.NodeRunStatusRunning || status == models.NodeRunStatusWaitingHuman || status == models.NodeRunStatusPaused) {
-		return
-	}
-	sr.Status = status
-	sr.OutputMd = o.outputMd
-	if o.outputs != nil {
-		sr.Outputs = o.outputs
-	}
-
-	snap := map[string]any{}
-	for k, v := range c.vars {
-		snap[k] = blob.StripDataInValue(v)
-	}
-	sr.VarsSnapshot = snap
-
-	if calls := e.host.TakeMcpCalls(c.run.ID, node.ID); len(calls) > 0 {
-		sr.McpCalls = append(sr.McpCalls, calls...)
-	}
-	if len(o.events) > 0 {
-		sr.Events = o.events
-	}
-
-	if o.usage != nil {
-		sr.Usage = models.AddTokenUsage(sr.Usage, o.usage)
-	}
-	if o.usageByModel != nil {
-		sr.UsageByModel = models.AddTokenUsageByModel(sr.UsageByModel, o.usageByModel)
-	}
-	if o.execution != nil {
-		sr.Execution = o.execution
-	}
-	sr.Error = o.err
-	sr.Attempt = c.run.Attempt
-	if sr.StartedAt != nil {
-		sr.DurationSec = int(now.Sub(*sr.StartedAt).Seconds())
-	}
-	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), c.run.ID, "save state_run")
-	e.touchActivity(c.run.ID, true)
-	e.dialogueNodeEvent(c.run.ID, node.ID)
-}
-
-// flushMcpCalls appends the buffered built-in MCP tool-call trace onto a node's
-// latest StateRun without ending the execution. Used between react turns (which
-// pause without a saveState) so each round's tool calls land on the timeline as
-// they happen rather than being stranded in the buffer until completion.
-func (e *Engine) flushMcpCalls(runID, nodeID string) {
-	e.flushMcpCallsAt(runID, nodeID, 0)
-}
-
-// flushMcpCallsAt is flushMcpCalls pinned to one visit (iteration > 0), for a
-// turn that may finish after a newer visit started; 0 means the latest.
-func (e *Engine) flushMcpCallsAt(runID, nodeID string, iteration int) {
-	calls := e.host.TakeMcpCalls(runID, nodeID)
-	if len(calls) == 0 {
-		return
-	}
-	var sr models.StateRun
-	if err := e.stateRunAt(runID, nodeID, iteration, &sr); err != nil {
-		log.Warn().Str("run_id", runID).Str("node_id", nodeID).Err(err).Msg("flushMcpCalls: no state_run to attach calls to")
-		return
-	}
-	sr.McpCalls = append(sr.McpCalls, calls...)
-	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), runID, "flush mcp calls")
-}
-
-// flushTokenUsage merges a react mid-turn token delta onto the latest StateRun
-// without ending the execution (paired with flushMcpCalls while the node stays
-// paused).
-func (e *Engine) flushTokenUsage(runID, nodeID string, delta *models.TokenUsage, byModel models.TokenUsageByModel) {
-	e.flushTokenUsageAt(runID, nodeID, 0, delta, byModel)
-}
-
-// flushTokenUsageAt is flushTokenUsage pinned to one visit (iteration > 0);
-// 0 means the latest.
-func (e *Engine) flushTokenUsageAt(runID, nodeID string, iteration int, delta *models.TokenUsage, byModel models.TokenUsageByModel) {
-	if delta == nil && byModel == nil {
-		return
-	}
-	var sr models.StateRun
-	if err := e.stateRunAt(runID, nodeID, iteration, &sr); err != nil {
-		log.Warn().Str("run_id", runID).Str("node_id", nodeID).Err(err).Msg("flushTokenUsage: no state_run to attach usage to")
-		usageinput.RecordWorkflow(e.ledger, ledgerapi.Entry{
-			RunID: runID, NodeID: nodeID, Phase: ledgerapi.PhaseInteractive,
-		}, delta, byModel)
-		return
-	}
-	usageinput.RecordWorkflow(e.ledger, ledgerapi.Entry{
-		RunID: runID, NodeID: nodeID, NodeType: string(sr.NodeType), Phase: ledgerapi.PhaseInteractive,
-		Status: usageinput.StatusFromNode(sr.Status),
-	}, delta, byModel)
-	sr.Usage = models.AddTokenUsage(sr.Usage, delta)
-	sr.UsageByModel = models.AddTokenUsageByModel(sr.UsageByModel, byModel)
-	logDB(e.db.Omit(stateRunTakeoverCols...).Save(&sr), runID, "flush token usage")
-}
-
-// stateRunAt loads the node's StateRun for iteration, or the latest one when
-// iteration <= 0 or that visit has no row (legacy data).
-func (e *Engine) stateRunAt(runID, nodeID string, iteration int, sr *models.StateRun) error {
-	if iteration > 0 {
-		err := e.db.Where("run_id = ? AND node_id = ? AND iteration = ?", runID, nodeID, iteration).
-			Order("id desc").First(sr).Error
-		if err == nil || !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-	}
-	return e.db.Where("run_id = ? AND node_id = ?", runID, nodeID).
-		Order("iteration desc, id desc").First(sr).Error
-}
-
-func str(v any) string {
-	if v == nil {
-		return ""
-	}
-	return fmt.Sprint(v)
-}
-
-func parseActions(v any) []models.GateAction {
-	var out []models.GateAction
-	arr, _ := v.([]any)
-	for _, a := range arr {
-		m, ok := a.(map[string]any)
-		if !ok {
-			continue
-		}
-		reqForm, _ := m["requireForm"].(bool)
-		out = append(out, models.GateAction{ID: str(m["id"]), Label: str(m["label"]), RequireForm: reqForm})
-	}
-	return out
-}
-
-func parseForm(v any) []models.GateField {
-	var out []models.GateField
-	arr, _ := v.([]any)
-	for _, a := range arr {
-		m, ok := a.(map[string]any)
-		if !ok {
-			continue
-		}
-		req, _ := m["required"].(bool)
-		out = append(out, models.GateField{Key: str(m["key"]), Label: str(m["label"]), Required: req})
 	}
 	return out
 }

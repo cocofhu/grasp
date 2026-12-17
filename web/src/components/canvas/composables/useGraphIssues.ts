@@ -1,6 +1,6 @@
 import type { WFEdge, WFNode } from '@/lib/shared/types'
 import { capabilityIssueKey, validateCapabilities } from '@/lib/workflow/agentCapabilities'
-import { isKnownNodeType } from '@/lib/workflow/graphValidation'
+import { draftIssue, isKnownNodeType, missingSuccess, transitionIssues } from '@/lib/workflow/graphValidation'
 import { isNodeOutlet } from '@/lib/workflow/nodeOutlets'
 import { agentLookup, findAgent, normHandle, type CanvasAgent, type Translate } from './outlets'
 
@@ -27,12 +27,11 @@ export function collectGraphIssues(
   if (!nodes.some((n) => n.type === 'output')) issues.push({ message: t('canvas.issues.missingOutput') })
   for (const extra of inputs.slice(1)) issues.push({ nodeId: extra.id, message: t('canvas.issues.tooManyInputs') })
 
-  const plainCount = new Map<string, number>()
-  for (const e of edges) {
-    if ((e.kind && e.kind !== 'success') || String(e.when ?? '').trim()) continue
-    const key = `${e.source}\u0000${normHandle(e.sourceHandle)}`
-    plainCount.set(key, (plainCount.get(key) ?? 0) + 1)
-  }
+  // An incompatible outlet cannot take part in an executable cycle.
+  const issue = draftIssue(graph)
+  if (issue === 'pages.workflowEditor.graphErrors.successCycle') issues.push({ message: t(issue) })
+  const orphan = inputs.length === 1 ? missingSuccess(graph, inputs[0]!.id) : undefined
+  const transitions = transitionIssues(graph)
 
   for (const n of nodes) {
     const add = (key: string, named?: Record<string, unknown>) => issues.push({ nodeId: n.id, message: t(key, named) })
@@ -42,6 +41,9 @@ export function collectGraphIssues(
     }
     const incoming = edges.filter((e) => e.target === n.id)
     const outgoing = edges.filter((e) => e.source === n.id)
+    const invalid = draftIssue({ nodes: [n], edges: outgoing })
+    if (invalid) add(invalid)
+    else if (orphan === n.id) add('pages.workflowEditor.graphErrors.successMissing', { label: n.label || n.id })
     if (n.type === 'input' && incoming.length) add('canvas.issues.inputHasIncoming')
     if (n.type === 'output' && outgoing.length) add('canvas.issues.outputHasOutgoing')
     if (n.type !== 'input' && !incoming.length) add('canvas.issues.unreachable')
@@ -67,8 +69,9 @@ export function collectGraphIssues(
       }
       for (const h of stale) add('canvas.issues.staleOutlet', { handle: h })
     }
-    const dup = [...plainCount].filter(([k, c]) => c > 1 && k.startsWith(`${n.id}\u0000`))
-    if (dup.length) add('canvas.issues.duplicateFanOut')
+    const problem = transitions.get(n.id)
+    if (problem === 'duplicate') add('canvas.issues.duplicateFanOut')
+    if (!invalid && problem === 'rollback') add('pages.workflowEditor.graphErrors.rollbackTarget', { label: n.label || n.id })
   }
   return issues
 }

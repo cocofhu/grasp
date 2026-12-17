@@ -1,4 +1,5 @@
 import { computed, type Ref } from 'vue'
+import { edgeKind, outletKind } from '@/lib/workflow/nodeOutlets'
 import { MarkerType } from '@vue-flow/core'
 import type { NodeRunStatus, NodeType, WFEdge, WFNode } from '@/lib/shared/types'
 import { flowFingerprint, pruneFlowCache, reuseFlowElement, type FlowNodeCacheEntry } from '@/lib/run/workflowCanvasFlow'
@@ -236,7 +237,7 @@ export function useFlowElements(inp: FlowInputs) {
     for (const e of inp.edges()) {
       if (!ids.has(e.source) || !ids.has(e.target)) continue
       const handle = normHandle(e.sourceHandle)
-      const kind = e.kind || 'success'
+      const kind = edgeKind(e)
       const tone: CanvasEdgeData['tone'] =
         handle === 'pass' ? 'ok' : handle === 'fail' || kind === 'failure' ? 'err' : 'default'
       const when = String(e.when ?? '').trim()
@@ -254,7 +255,7 @@ export function useFlowElements(inp: FlowInputs) {
         editable: !readonly,
         sourceLabel: label.get(e.source) || e.source,
         targetLabel: label.get(e.target) || e.target,
-        replacing: !!conn && conn.source === e.source && conn.sourceHandle === handle && !when && kind === 'success',
+        replacing: !!conn && conn.source === e.source && conn.sourceHandle === handle && !when && kind === outletKind(handle),
         ...(backLane !== undefined ? { backLane } : {}),
         ...(handoffs ? { handoffs, handoff: handoffs[handoffs.length - 1] } : {}),
       }

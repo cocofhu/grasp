@@ -13,15 +13,15 @@ import (
 
 // RouteBundle describes one prepared tool environment for an existing resident.
 type RouteBundle struct {
-	Spec    sandboxgw.Spec
-	Servers []sandboxgw.MCPServerSpec
+	Language lang.Tag
+	Spec     sandboxgw.Spec
+	Servers  []sandboxgw.MCPServerSpec
 }
 
 // RouteHandoff switches the tool while using the resident owner's original state and locks.
 type RouteHandoff struct {
 	Next, Previous RouteBundle
 	CanRestore     bool
-	Language       func() lang.Tag
 	Sandbox        func() *sandboxgw.Sandbox
 
 	SwitchTool func(context.Context, *sandboxgw.Sandbox, sandboxgw.Spec, []string) error
@@ -68,7 +68,7 @@ func (r RouteHandoff) apply(ctx context.Context, target, old RouteBundle) (*sand
 	if err := r.Ready(ctx, r.Sandbox()); err != nil {
 		return nil, err
 	}
-	acp, err := r.Connect(ctx, r.Sandbox(), target.Servers, r.Language())
+	acp, err := r.Connect(ctx, r.Sandbox(), target.Servers, target.Language)
 	if err != nil {
 		return nil, err
 	}

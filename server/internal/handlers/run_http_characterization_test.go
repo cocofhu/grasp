@@ -1,13 +1,10 @@
 package handlers_test
 
 import (
-	"encoding/json"
 	"net/http"
-	"strconv"
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -40,21 +37,21 @@ func TestM4RunHTTPContract(t *testing.T) {
 	c.request("list_filtered_page_one", http.MethodGet, filtered+"&page=1", nil, http.StatusOK)
 	c.request("list_filtered_page_two", http.MethodGet, filtered+"&page=2", nil, http.StatusOK)
 	c.request("list_filtered_empty_page", http.MethodGet, filtered+"&page=3", nil, http.StatusOK)
-	before := chatsession.CurrentSessionGeneration()
-	detail, ok := c.request("get_iterations", http.MethodGet, run, nil, http.StatusOK).(map[string]any)
-	if !ok {
-		t.Fatal("run detail is not a JSON object")
+	detail := c.request("get_iterations", http.MethodGet, run, nil, http.StatusOK).(map[string]any)
+	if _, present := detail["reviewSessionGeneration"]; present {
+		t.Fatal("legacy review generation returned")
 	}
-	raw, ok := detail["reviewSessionGeneration"].(json.Number)
-	generation, err := strconv.ParseUint(string(raw), 10, 64)
-	after := chatsession.CurrentSessionGeneration()
-	if !ok || err != nil || generation < before || generation > after {
-		t.Fatalf("review session generation = %#v, watermark during request [%d, %d]", detail["reviewSessionGeneration"], before, after)
-	}
-	// Earlier requests can advance the process-wide watermark.
-	detail["reviewSessionGeneration"] = json.Number("0")
 	c.request("get_missing", http.MethodGet, runs+"/missing", nil, http.StatusNotFound)
 	c.request("variables", http.MethodGet, run+"/variables", nil, http.StatusOK)
+	// The historical GET contract has no session. Exercise the write contract
+	// in a separate workspace, with a session owned by the signed-in actor.
+	hn = newHarness(t)
+	seedM4HTTPRows(t, hn, &models.Run{
+		ID: "run-a", WorkflowID: "m4-workflow", Status: models.RunStatusCompleted,
+		Title: "Original title", Priority: 3, StartedAt: stamp,
+		ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"},
+	})
+	c.harness = hn
 	c.request("title_required", http.MethodPatch, run+"/title", map[string]string{"title": "   "}, http.StatusBadRequest)
 	c.request("priority_terminal", http.MethodPatch, run+"/priority", map[string]string{"priority": "low"}, http.StatusBadRequest)
 	c.request("title_update", http.MethodPatch, run+"/title", map[string]string{"title": "  Revised title  "}, http.StatusOK)

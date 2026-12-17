@@ -22,6 +22,7 @@ type WorkflowAPIKey struct {
 	Name       string     `json:"name"`
 	KeyPrefix  string     `json:"keyPrefix"` // masked display suffix (last 4 chars)
 	KeyHash    string     `json:"-"`
+	CreatedBy  string     `gorm:"size:32" json:"-"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
 }

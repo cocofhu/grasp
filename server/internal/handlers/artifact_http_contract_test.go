@@ -115,7 +115,7 @@ func TestArtifactNativeContracts(t *testing.T) {
 	stamp := artifactContractStamp
 	requireArtifactContract(t, hn.do(http.MethodGet, "/api/artifacts/tree", nil), "tree_empty", http.StatusOK)
 	seedArtifactContractRows(t, hn,
-		&models.Run{ID: "artifact-contract-run", Title: "Contract Run", WorkflowID: "wf-art", Status: models.RunStatusCompleted, StartedAt: stamp},
+		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "artifact-contract-run", Title: "Contract Run", WorkflowID: "wf-art", Status: models.RunStatusCompleted, StartedAt: stamp},
 		&models.Artifact{ID: "contract-report", RunID: "artifact-contract-run", NodeID: "source", WorkflowID: "wf-art", WorkflowName: "Contract Workflow", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: "%PDF-1.7\n", MimeType: "application/pdf", SizeBytes: 9, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour), Revision: 2},
 		&models.Artifact{ID: "contract-notes", RunID: "solo-contract", SessionID: "fixture-session", NodeID: "solo", Name: "notes.txt", Kind: models.ArtifactKindText, Content: "notes", SizeBytes: 5, CreatedAt: stamp.Add(time.Second), UpdatedAt: stamp.Add(time.Second)},
 		&models.ArtifactVersion{ArtifactID: "contract-report", RunID: "artifact-contract-run", NodeID: "prior", Revision: 1, Kind: models.ArtifactKindPDF, Content: "%PDF-1.5\n", SizeBytes: 9, CreatedAt: stamp},
@@ -245,64 +245,5 @@ func assertArtifactReadMode(t *testing.T, hn *harness, base, mode, payload, dige
 				}
 			}
 		})
-	}
-}
-
-func TestArtifactPublicContracts(t *testing.T) {
-	hn := newHarness(t)
-	runID := "run-public-contract"
-	seedInboxReview(t, hn, runID, "research", false)
-	stamp := artifactContractStamp
-	seedArtifactContractRows(t, hn, &models.Artifact{ID: "shared-contract", RunID: runID, WorkflowID: "private-to-run", NodeID: "research", Name: "notes.txt", Kind: models.ArtifactKindText, Content: "review notes", SizeBytes: 12, CreatedAt: stamp, UpdatedAt: stamp})
-	share := func(node string) map[string]string {
-		w := hn.do(http.MethodPost, "/api/runs/"+runID+"/nodes/"+node+"/share-link", map[string]any{"permissionPreset": "full", "ttlTier": "8h"})
-		if w.Code != http.StatusOK {
-			t.Fatalf("issue share: %d %s", w.Code, w.Body)
-		}
-		_, token, ok := strings.Cut(parseJSON(t, w)["url"].(string), "#t=")
-		if !ok || token == "" {
-			t.Fatal("share response has no token")
-		}
-		return map[string]string{headerShareToken: token}
-	}
-	root := "/public/approvals/artifacts"
-	content := root + "/notes.txt/content"
-	review, gate := share("research"), share("hg-r")
-	for _, tc := range []struct {
-		name, path string
-		headers    map[string]string
-		status     int
-	}{
-		{"public_list", root, review, http.StatusOK},
-		{"public_content", content, review, http.StatusOK},
-		{"public_invalid", root, nil, http.StatusOK},
-		{"public_invalid", content, nil, http.StatusOK},
-		{"public_review_required", root, gate, http.StatusForbidden},
-		{"public_not_found", root + "/missing.txt/content", review, http.StatusNotFound},
-	} {
-		w := hn.doPublic(http.MethodGet, tc.path, nil, tc.headers)
-		requireArtifactContract(t, w, tc.name, tc.status)
-		if tc.name == "public_content" && w.Header().Get("ETag") != parseJSON(t, w)["etag"] {
-			t.Fatalf("public content ETag disagrees with body: %v %s", w.Header(), w.Body)
-		}
-	}
-	for _, path := range []string{root, content} {
-		w := hn.doPublic(http.MethodOptions, path, nil, map[string]string{
-			"Origin": "https://example.test", "Access-Control-Request-Method": http.MethodGet,
-		})
-		if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
-			t.Fatalf("OPTIONS %s = %d %s", path, w.Code, w.Body)
-		}
-		for header, want := range map[string]string{
-			"Access-Control-Allow-Origin": "", "Access-Control-Allow-Methods": "", "Access-Control-Allow-Headers": "",
-			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
-		} {
-			if got := w.Header().Get(header); got != want {
-				t.Fatalf("OPTIONS %s %s = %q, want %q", path, header, got, want)
-			}
-		}
-		if !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
-			t.Fatalf("OPTIONS %s did not set frame CSP: %v", path, w.Header())
-		}
 	}
 }

@@ -2,11 +2,8 @@ name: release-smoke
 
 # Digest-pinned clean-Linux smoke.
 # Trigger: workflow_dispatch only (Actions → release-smoke → Run workflow).
-# Intentionally NOT on push tags: beta/v* tags without release secrets would fail.
-# Intentionally NOT on pull_request: pulls multi-GB digest images via secrets
-# GRASP_IMAGE / SANDBOX_GATEWAY_IMAGE / SANDBOX_IMAGE — do not make this a
-# per-PR required check. Optional weekly/nightly schedule is a future maintainer
-# choice, not a merge gate.
+# Wait until all three versioned images have been published. The job pulls
+# multi-GB images and resolves the tags to digests before testing them.
 # Local: export the three digest refs, then ./release-smoke.sh (see CONTRIBUTING).
 on:
   workflow_dispatch:
@@ -14,7 +11,7 @@ on:
       version:
         description: Published image version, without the leading v
         required: true
-        default: 5.1.0
+        default: 5.2.0
 
 permissions:
   contents: read

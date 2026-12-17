@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { edgeKind, edgeKindsFor } from '@/lib/workflow/nodeOutlets'
 import Icon from '../../ui/Icon.vue'
-import type { EdgeKind, WFEdge } from '@/lib/shared/types'
+import type { EdgeKind, WFEdge, WFNode } from '@/lib/shared/types'
 
 const props = defineProps<{
   edge: WFEdge
+  sourceType?: WFNode['type']
   /** Anchor in host-relative pixels. */
   x: number
   y: number
@@ -13,16 +15,17 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'update', patch: Partial<Pick<WFEdge, 'when' | 'kind' | 'label'>>): void
+  (e: 'update', patch: Partial<Pick<WFEdge, 'maxAttempts' | 'kind' | 'label'>>): void
   (e: 'delete'): void
   (e: 'close'): void
 }>()
 
 const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
-const whenInput = ref<HTMLInputElement | null>(null)
+const kindInput = ref<HTMLSelectElement | null>(null)
 
-const KINDS: EdgeKind[] = ['success', 'failure', 'rollback']
+const kinds = computed(() => edgeKindsFor(props.sourceType, props.edge.sourceHandle))
+const current = computed(() => edgeKind(props.edge))
 
 const WIDTH = 300
 const HEIGHT = 250
@@ -33,13 +36,21 @@ const style = computed(() => {
   return { left: `${left}px`, top: `${top}px`, width: `${WIDTH}px` }
 })
 
+function updateLimit(input: HTMLInputElement) {
+  if (Number.isSafeInteger(input.valueAsNumber) && input.valueAsNumber > 0) {
+    emit('update', { maxAttempts: input.valueAsNumber })
+  } else {
+    input.value = String(props.edge.maxAttempts || 3)
+  }
+}
+
 function onDocDown(ev: MouseEvent) {
   if (root.value && !root.value.contains(ev.target as Node)) emit('close')
 }
 onMounted(async () => {
   document.addEventListener('mousedown', onDocDown, true)
   await nextTick()
-  whenInput.value?.focus()
+  kindInput.value?.focus()
 })
 onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true))
 </script>
@@ -60,27 +71,32 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true)
         <Icon name="close" :size="13" />
       </button>
     </div>
-    <label class="mb-1 block text-[11px] text-txt3" for="edge-when">{{ t('canvas.edge.when') }}</label>
-    <input
-      id="edge-when"
-      ref="whenInput"
-      class="input mb-2 font-mono text-[12px]"
-      :value="edge.when || ''"
-      :placeholder="t('canvas.edge.whenPlaceholder')"
-      data-testid="edge-when-input"
-      @input="emit('update', { when: ($event.target as HTMLInputElement).value })"
-      @keydown.enter.prevent="emit('close')"
-    />
     <label class="mb-1 block text-[11px] text-txt3" for="edge-kind">{{ t('canvas.edge.kind') }}</label>
     <select
       id="edge-kind"
+      ref="kindInput"
       class="input mb-2 text-[12px]"
-      :value="edge.kind || 'success'"
+      :value="current"
+      :disabled="!kinds.length || (kinds.length === 1 && kinds[0] === current)"
       data-testid="edge-kind-select"
       @change="emit('update', { kind: ($event.target as HTMLSelectElement).value as EdgeKind })"
     >
-      <option v-for="k in KINDS" :key="k" :value="k">{{ t(`common.edgeKinds.${k}.label`) }}</option>
+      <option v-if="!kinds.includes(current)" :value="current" disabled>{{ t(`common.edgeKinds.${current}.label`) }}</option>
+      <option v-for="k in kinds" :key="k" :value="k">{{ t(`common.edgeKinds.${k}.label`) }}</option>
     </select>
+    <template v-if="edgeKind(edge) === 'rollback'">
+      <label class="mb-1 block text-[11px] text-txt3" for="edge-limit">{{ t('canvas.edge.limit') }}</label>
+      <input
+        id="edge-limit"
+        type="number"
+        min="1"
+        step="1"
+        class="input mb-2 text-[12px]"
+        data-testid="edge-limit-input"
+        :value="edge.maxAttempts || 3"
+        @change="updateLimit($event.target as HTMLInputElement)"
+      />
+    </template>
     <label class="mb-1 block text-[11px] text-txt3" for="edge-note">{{ t('canvas.edge.note') }}</label>
     <input
       id="edge-note"

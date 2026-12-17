@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
 	"gorm.io/gorm"
 )
 
@@ -19,8 +18,8 @@ func TestM4SandboxArchiveRecordContract(t *testing.T) {
 	service := newSandboxService(t, db, docker)
 
 	const run, first, second = "archived-run", "archive-box-a", "archive-box-b"
-	if archived, note := service.ArchiveRunSandboxLogs(ctx, run); archived != 0 || note != prompts.RunFailureLogNoSandbox {
-		t.Fatalf("without records: archived=%d note=%q", archived, note)
+	if logs := service.RunSandboxLogs(run); len(logs) != 0 {
+		t.Fatalf("unexpected prior archives: %v", logs)
 	}
 	if _, err := service.ReadSandboxArchivedLog(first); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("missing archive error = %v", err)
@@ -34,14 +33,20 @@ func TestM4SandboxArchiveRecordContract(t *testing.T) {
 	}
 	docker.setStatus(first, "running")
 	docker.setStatus(second, "running")
-	if archived, note := service.ArchiveRunSandboxLogs(ctx, run); archived != 0 || note != prompts.RunFailureLogEmpty {
-		t.Fatalf("without output: archived=%d note=%q", archived, note)
+	capture := func() {
+		service.archiveLog(ctx, first)
+		service.archiveLog(ctx, second)
+	}
+	capture()
+	if logs := service.RunSandboxLogs(run); len(logs) != 0 {
+		t.Fatalf("empty output overwrote archives: %v", logs)
 	}
 
 	docker.fg.SetLogs(first, "first archived output\n")
 	docker.fg.SetLogs(second, "second archived output\n")
-	if archived, note := service.ArchiveRunSandboxLogs(ctx, run); archived != 2 || note != "" {
-		t.Fatalf("with output: archived=%d note=%q", archived, note)
+	capture()
+	if got := len(service.RunSandboxLogs(run)); got != 2 {
+		t.Fatalf("expected two archives, got %d", got)
 	}
 	logs := service.RunSandboxLogs(run)
 	if len(logs) != 2 || logs[0].Name != first || logs[0].Profile != "alpha" ||
@@ -54,8 +59,9 @@ func TestM4SandboxArchiveRecordContract(t *testing.T) {
 	// archive visible even when the guest has already exited.
 	docker.fg.SetLogs(second, " \n")
 	docker.fg.SetLogs(first, strings.Repeat("界", 100_000)+"final line\n")
-	if archived, note := service.ArchiveRunSandboxLogs(ctx, run); archived != 2 || note != "" {
-		t.Fatalf("archive replacement: archived=%d note=%q", archived, note)
+	capture()
+	if got := len(service.RunSandboxLogs(run)); got != 2 {
+		t.Fatalf("expected two archives, got %d", got)
 	}
 	trimmed, err := service.ReadSandboxArchivedLog(first)
 	const lastLine, marker = "final line\n", "…(truncated)…\n"
@@ -72,8 +78,9 @@ func TestM4SandboxArchiveRecordContract(t *testing.T) {
 	}
 
 	docker.fg.FailLogs = true
-	if archived, note := service.ArchiveRunSandboxLogs(ctx, run); archived != 2 || note != "" {
-		t.Fatalf("gateway outage with prior archives: archived=%d note=%q", archived, note)
+	capture()
+	if got := len(service.RunSandboxLogs(run)); got != 2 {
+		t.Fatalf("expected two archives, got %d", got)
 	}
 	if output, err := service.ReadSandboxArchivedLog(first); err != nil || output != trimmed {
 		t.Fatalf("gateway outage overwrote the prior sandbox archive")

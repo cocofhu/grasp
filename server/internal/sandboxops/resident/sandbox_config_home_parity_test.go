@@ -102,18 +102,22 @@ func TestResidentConfigHomeImportsAgentsMD(t *testing.T) {
 			agent.AcpBackend = backend
 
 			launched, rebuilt := launchAndReconnectConfigHomes(t, s, agent, nil, lang.ZH)
-			for _, home := range []string{launched, rebuilt} {
-				for _, name := range []string{"CLAUDE.md", "CODEBUDDY.md"} {
-					b, err := os.ReadFile(filepath.Join(home, name))
-					switch {
-					case name == memory && (err != nil || string(b) != "@AGENTS.md\n"):
-						t.Fatalf("%s = %q, %v; want the AGENTS.md import", name, b, err)
-					case name != memory && !os.IsNotExist(err):
-						t.Fatalf("%s written for %s: %q, %v", name, backend, b, err)
-					}
-				}
-			}
+			assertAgentsImport(t, launched, memory)
+			assertAgentsImport(t, rebuilt, memory)
 		})
+	}
+}
+
+func assertAgentsImport(t *testing.T, home, memory string) {
+	t.Helper()
+	for _, name := range []string{"CLAUDE.md", "CODEBUDDY.md"} {
+		b, err := os.ReadFile(filepath.Join(home, name))
+		switch {
+		case name == memory && (err != nil || string(b) != "@AGENTS.md\n"):
+			t.Fatalf("%s = %q, %v; want the AGENTS.md import", name, b, err)
+		case name != memory && !os.IsNotExist(err):
+			t.Fatalf("unexpected %s: %q, %v", name, b, err)
+		}
 	}
 }
 

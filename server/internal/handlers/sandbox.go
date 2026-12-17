@@ -310,7 +310,7 @@ func (h *Handlers) SandboxACPProxy(c *gin.Context) {
 				return
 			}
 		}
-		if !h.canWriteSandboxClipboard(row, sessionUsername(c)) {
+		if !h.canWriteSandboxClipboard(row, sandboxSessionUsername(c)) {
 			c.String(http.StatusNotFound, "sandbox not found")
 			return
 		}

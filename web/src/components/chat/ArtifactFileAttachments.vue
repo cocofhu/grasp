@@ -6,6 +6,7 @@ import { api } from '@/lib/api/api'
 import { fileBadge, sizeLabel } from '@/lib/shared/artifactBadge'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
+import LazyMedia from '@/components/ui/LazyMedia.vue'
 import ArtifactFilePreview from '@/components/run/ArtifactFilePreview.vue'
 import FileTypeIcon from './FileTypeIcon.vue'
 import { startReferenceDrag } from '@/lib/solo/referenceDrag'
@@ -57,30 +58,32 @@ function imageStyle(file: ArtifactAttachment) {
         @click="selected = file"
       >
         <span class="flex h-9 w-9 shrink-0 items-center justify-center" data-testid="artifact-file-chip-icon">
-          <span v-if="thumbKind(file) === 'image'" class="artifact-chip__thumb artifact-chip__thumb--image" aria-hidden="true">
-            <img
-              :src="api.artifactRawUrl(file.artifactId, file.revision)"
-              alt=""
-              draggable="false"
-              loading="lazy"
-              decoding="async"
-              class="h-full w-full object-contain"
-              :style="imageStyle(file)"
-              @load="onImageLoad(file, $event)"
-              @error="failed.add(keyOf(file))"
-            >
-          </span>
-          <span v-else-if="thumbKind(file) === 'video'" class="artifact-chip__thumb artifact-chip__thumb--video" aria-hidden="true">
-            <video
-              :src="api.artifactRawUrl(file.artifactId, file.revision)"
-              preload="metadata"
-              muted
-              playsinline
-              tabindex="-1"
-              class="h-full w-full object-cover"
-              @error="failed.add(keyOf(file))"
-            />
-            <span class="artifact-chip__play"><svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg></span>
+          <span v-if="thumbKind(file)" class="artifact-chip__thumb" :class="`artifact-chip__thumb--${file.kind}`" aria-hidden="true">
+            <LazyMedia>
+              <img
+                v-if="file.kind === 'image'"
+                :src="api.artifactRawUrl(file.artifactId, file.revision)"
+                alt=""
+                draggable="false"
+                loading="lazy"
+                decoding="async"
+                class="h-full w-full object-contain"
+                :style="imageStyle(file)"
+                @load="onImageLoad(file, $event)"
+                @error="failed.add(keyOf(file))"
+              >
+              <video
+                v-else
+                :src="api.artifactRawUrl(file.artifactId, file.revision)"
+                preload="metadata"
+                muted
+                playsinline
+                tabindex="-1"
+                class="h-full w-full object-cover"
+                @error="failed.add(keyOf(file))"
+              />
+            </LazyMedia>
+            <span v-if="file.kind === 'video'" class="artifact-chip__play"><svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg></span>
           </span>
           <FileTypeIcon v-else v-bind="fileBadge(file)" />
         </span>

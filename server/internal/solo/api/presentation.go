@@ -42,9 +42,11 @@ type SessionRecord struct {
 // SessionView augments the saved record with the session's current runtime view.
 type SessionView struct {
 	SessionRecord
+	TurnStates map[string]TurnState `json:"turnStates,omitempty"`
 
 	Busy                   bool                                 `json:"busy"`
 	Waiting                int                                  `json:"waiting"`
+	WorkflowPendingIDs     []string                             `json:"workflowPendingIds,omitzero"`
 	Sandbox                *SandboxView                         `json:"sandbox,omitempty"`
 	ArtifactRunID          string                               `json:"artifactRunId,omitempty"`
 	Capabilities           *agentcapabilities.AgentCapabilities `json:"capabilities,omitempty"`

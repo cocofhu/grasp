@@ -17,6 +17,7 @@ function buildRun(status: string) {
     id: RUN_ID,
     workflowId: WF_ID,
     workflowName: '删除验收工作流',
+    workflowSession: { id: 'session-delete', canWrite: true },
     workflowVersion: 1,
     status,
     trigger: 'manual',
@@ -52,7 +53,7 @@ function buildRun(status: string) {
   }
 }
 
-async function openRunDetail(page: Page, status: string, onDelete?: () => void) {
+async function openRunDetail(page: Page, status: string, onDelete?: () => void, hash = '') {
   await page.setViewportSize({ width: 1280, height: 900 })
 
   await page.route('**/api/**', async (route) => {
@@ -91,7 +92,7 @@ async function openRunDetail(page: Page, status: string, onDelete?: () => void) 
     await route.fulfill({ status: 404, json: { error: 'not mocked' } })
   })
 
-  await page.goto('/run-detail-real.html')
+  await page.goto('/run-detail-real.html' + hash)
   await expect(page.getByTestId('run-detail-root')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('delete-run-btn')).toBeVisible()
 }
@@ -130,6 +131,45 @@ test.describe('DeleteRun UI acceptance', () => {
     await expect(page.getByTestId('run-detail-root')).toHaveCount(0)
     await page.screenshot({ path: '/tmp/delete-run-completed-after.png', fullPage: true })
   })
+
+  for (const status of [503, 200]) {
+    test(`leaves the previous run open after back navigation and a delayed DELETE ${status}`, async ({ page }) => {
+      const deletes: string[] = []
+      await openRunDetail(page, 'completed', () => deletes.push(RUN_ID), '#/runs/' + RUN_ID)
+      let release!: () => void
+      const delay = new Promise<void>(resolve => { release = resolve })
+      const other = 'run-other-e2e'
+      await page.route(`**/api/runs/${other}*`, async route => {
+        if (route.request().method() === 'DELETE') {
+          deletes.push(other)
+          await delay
+          return route.fulfill({ status, json: status === 200 ? { status: 'deleted' } : { error: 'unavailable' } })
+        }
+        return route.fulfill({ json: { ...buildRun('completed'), id: other, workflowName: '另一条工作流' } })
+      })
+      const loaded = page.waitForResponse(`**/api/runs/${other}*`)
+      await page.evaluate(id => { location.hash = '/runs/' + id }, other)
+      await loaded
+      await expect(page.getByRole('heading', { name: 'Run #other-e2e' })).toBeVisible()
+      await page.getByTestId('delete-run-btn').click()
+      const response = page.waitForResponse(r => r.request().method() === 'DELETE')
+      await page.getByTestId('confirm-delete-run-btn').click()
+      await expect.poll(() => deletes).toEqual([other])
+      const previous = page.waitForResponse(`**/api/runs/${RUN_ID}*`)
+      await page.goBack()
+      await previous
+      await expect(page.getByRole('heading', { name: 'Run #responsive-e2e' })).toBeVisible()
+      await expect(page.getByTestId('delete-run-btn')).toBeEnabled()
+      release()
+      await (await response).finished()
+      await expect(page.getByTestId('confirm-delete-run-btn')).toHaveCount(0)
+      await page.getByTestId('delete-run-btn').click()
+      await expect(page.getByText('确认删除该次运行？')).toBeVisible()
+      await expect(page.getByText('unavailable')).toHaveCount(0)
+      await expect(page).toHaveURL(new RegExp(RUN_ID + '$'))
+      expect(deletes).toEqual([other])
+    })
+  }
 
   test('running: delete disabled with active hint', async ({ page }) => {
     await openRunDetail(page, 'running')

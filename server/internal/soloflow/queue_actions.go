@@ -13,7 +13,7 @@ import (
 type QueueActions struct {
 	RequireOwner  func(id, user string) error
 	Lookup        func(id string) *chatsession.Session[*Turn]
-	ClearDeferred func(id string)
+	ClearDeferred func(id string) error
 }
 
 // Cancel stops the active turn and drops queued ones, including deferred turns.
@@ -21,10 +21,16 @@ func (q QueueActions) Cancel(id, user string) error {
 	if err := q.RequireOwner(id, user); err != nil {
 		return err
 	}
-	if queue := q.Lookup(id); queue != nil {
-		queue.Cancel(true)
+	// Check deferred work before looking up the worker. A restore completing
+	// during cancellation can otherwise escape both checks.
+	if err := q.ClearDeferred(id); err != nil {
+		return err
 	}
-	q.ClearDeferred(id)
+	if queue := q.Lookup(id); queue != nil {
+		if err := queue.CancelChecked(true); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -33,8 +39,10 @@ func (q QueueActions) CancelPreview(id, user, turnID string) error {
 	if err := q.RequireOwner(id, user); err != nil {
 		return err
 	}
-	if queue := q.Lookup(id); queue != nil && queue.CancelActive(turnID, true) {
-		return nil
+	if queue := q.Lookup(id); queue != nil {
+		if cancelled, err := queue.CancelActiveChecked(turnID, true); cancelled || err != nil {
+			return err
+		}
 	}
 	return apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil)
 }

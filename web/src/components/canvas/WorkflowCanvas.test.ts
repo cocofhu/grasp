@@ -220,12 +220,12 @@ describe('WorkflowCanvas · edit mode', () => {
     Object.assign(ev, {
       clientX: 500,
       clientY: 300,
-      dataTransfer: { types: [PALETTE_MIME], getData: () => JSON.stringify({ type: 'branch' }) },
+      dataTransfer: { types: [PALETTE_MIME], getData: () => JSON.stringify({ type: 'output' }) },
     })
     w.find('[data-testid="workflow-canvas"]').element.dispatchEvent(ev)
     await flushPromises()
     const added = editor.graph.nodes.at(-1)!
-    expect(added.type).toBe('branch')
+    expect(added.type).toBe('output')
     expect(added.position!.x % 8).toBe(0)
     expect(editor.selectedNodeIds.value).toEqual([added.id])
   })
@@ -237,12 +237,12 @@ describe('WorkflowCanvas · edit mode', () => {
     Object.assign(ev, {
       clientX: 440,
       clientY: 40,
-      dataTransfer: { types: [PALETTE_MIME], getData: () => JSON.stringify({ type: 'set_var' }) },
+      dataTransfer: { types: [PALETTE_MIME], getData: () => JSON.stringify({ type: 'output' }) },
     })
     w.find('[data-testid="workflow-canvas"]').element.dispatchEvent(ev)
     await flushPromises()
     const added = editor.graph.nodes.at(-1)!
-    expect(added.type).toBe('set_var')
+    expect(added.type).toBe('output')
     expect(overlapsAny(added, editor.graph.nodes)).toBe(false)
   })
 
@@ -259,7 +259,7 @@ describe('WorkflowCanvas · edit mode', () => {
   it('places a palette node where the canvas is clicked, with a ghost preview and hint', async () => {
     const editor = makeEditor()
     const w = mountCanvas({ nodes: editor.graph.nodes, edges: editor.graph.edges, editor })
-    editor.togglePlacing({ type: 'branch' })
+    editor.togglePlacing({ type: 'output' })
     await flushPromises()
     expect(w.find('[data-testid="canvas-place-hint"]').exists()).toBe(true)
     expect(w.find('[data-testid="canvas-place-ghost"]').exists()).toBe(false)
@@ -268,13 +268,13 @@ describe('WorkflowCanvas · edit mode', () => {
     await flushPromises()
     const ghost = w.find('[data-testid="canvas-place-ghost"]')
     expect(ghost.exists()).toBe(true)
-    expect(ghost.text()).toBe(t('nodes.branch.label'))
+    expect(ghost.text()).toBe(t('nodes.output.label'))
     const pane = w.find('.vue-flow').element
     pane.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 500, clientY: 300 }))
     pane.dispatchEvent(pointer('click', 500, 300))
     await flushPromises()
     const added = editor.graph.nodes.at(-1)!
-    expect(added.type).toBe('branch')
+    expect(added.type).toBe('output')
     expect(added.position).toEqual({ x: 400, y: 272 })
     expect(editor.placing.value).toBeNull()
     expect(w.emitted('pane-click')).toBeUndefined()
@@ -284,17 +284,17 @@ describe('WorkflowCanvas · edit mode', () => {
   it('nudges a placed node off occupied space and keeps placing with Shift', async () => {
     const editor = makeEditor()
     const w = mountCanvas({ nodes: editor.graph.nodes, edges: editor.graph.edges, editor })
+    editor.togglePlacing({ type: 'input' })
     editor.togglePlacing({ type: 'output' })
-    editor.togglePlacing({ type: 'set_var' })
     await flushPromises()
     const pane = w.find('.vue-flow').element
     pane.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 440, clientY: 40 }))
     pane.dispatchEvent(pointer('click', 440, 40, { shiftKey: true }))
     await flushPromises()
     const added = editor.graph.nodes.at(-1)!
-    expect(added.type).toBe('set_var')
+    expect(added.type).toBe('output')
     expect(overlapsAny(added, editor.graph.nodes)).toBe(false)
-    expect(editor.placing.value).toEqual({ type: 'set_var' })
+    expect(editor.placing.value).toEqual({ type: 'output' })
   })
 
   it('stays responsive while placing an Agent through continuous pointer moves', async () => {
@@ -382,20 +382,20 @@ describe('WorkflowCanvas · edit mode', () => {
     Object.defineProperty(w.element, 'offsetParent', { configurable: true, get: () => document.body })
     const pane = w.find('.vue-flow').element
 
-    editor.togglePlacing({ type: 'branch' })
+    editor.togglePlacing({ type: 'output' })
     pane.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 300 }))
     pane.dispatchEvent(pointer('click', 300, 300))
     expect(editor.graph.nodes).toHaveLength(3)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
     expect(editor.placing.value).toBeNull()
 
-    editor.togglePlacing({ type: 'branch' })
+    editor.togglePlacing({ type: 'output' })
     const ctx = pointer('contextmenu', 300, 300)
     pane.dispatchEvent(ctx)
     expect(ctx.defaultPrevented).toBe(true)
     expect(editor.placing.value).toBeNull()
 
-    editor.togglePlacing({ type: 'branch' })
+    editor.togglePlacing({ type: 'output' })
     await flushPromises()
     await w.find('[data-testid="canvas-place-cancel"]').trigger('click')
     expect(editor.placing.value).toBeNull()

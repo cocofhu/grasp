@@ -1,7 +1,5 @@
 {
   "attachments": "Send /new or /compact on its own, without attachments, references or annotations",
-  "scheduled_compact": "Context compaction is scheduled. The next message carries the key requirements and recent dialogue.",
-  "scheduled_new": "Started a new conversation. The next message starts from a fresh context.",
   "shared_context": "Reset the context in a separate conversation or a workspace session",
   "skill": "Use the skill {{printf \"%q\" .Name}} for this turn. Read {{printf \"%q\" .Path}} first and handle this turn's task by its guidance. Relative paths in the skill are relative to {{printf \"%q\" .Root}}.",
   "skill_required": "Type /skill and a skill name; you may add this turn's task after the name",

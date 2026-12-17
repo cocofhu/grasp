@@ -37,7 +37,11 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 	if block := s.renderReferenceBlock(l, refs); block != "" {
 		prompt = block + "\n\n" + prompt
 	}
-	in := soloflow.TurnInput{Images: q.Images}
+	if q.Instruction != "" {
+		prompt = q.Instruction + "\n\n" + prompt
+	}
+	// Variable attachments belong to the instruction, not the visible transcript.
+	in := soloflow.TurnInput{Images: slices.Concat(q.InstructionImages, q.Images)}
 	if q.Command.Name == chatcmd.Skill {
 		configRoot, err := s.skillConfigRoot(prep)
 		if err != nil {
@@ -67,7 +71,7 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 		var history []models.PromptImage
 		pre, history, in.Err = s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, row.ContextResetPending == chatcmd.Compact)
 		if len(history) > 0 {
-			in.Images = append(slices.Clone(q.Images), history...)
+			in.Images = append(in.Images, history...)
 		}
 		if in.Err != nil {
 			s.RecordSoloPromptFailure(q.ID, prompts.StoredFailureText(l, in.Err))

@@ -199,7 +199,7 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 	aligner := &recordAligner{}
 	solo.SetModelAlignerForTest(aligner)
 	current, _ := solo.Require(row.ID, "alice")
-	changed, err := solo.alignSessionModel(ctx, solo.newChat(row.ID), 0, current)
+	changed, err := solo.alignSessionModel(ctx, solo.newChat(row.ID, false), 0, current)
 	if err != nil || !changed || aligner.count() != 1 {
 		t.Fatalf("group-qualified alignment: changed=%v calls=%d err=%v", changed, aligner.count(), err)
 	}

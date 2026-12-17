@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -109,7 +110,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 	} else if s.validateSessionReasoningEffort(ctx, row, agent, stored, effort) != nil {
 		effort = ""
 	}
-	serviceTier, err := visitmodel.ResolveServiceTier(row.CurrentServiceTier, requestedServiceTier, s.serviceTiers(agent, stored))
+	serviceTier, err := modelapi.ResolveServiceTier(row.CurrentServiceTier, requestedServiceTier, s.serviceTiers(agent, stored))
 	if err != nil {
 		return nil, err
 	}
@@ -370,7 +371,7 @@ func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandbo
 			c.stream.Session(string(SoloEventModel), map[string]any{
 				"currentConfigurationId": appliedConfiguration, "currentModelId": applied, "currentModelSet": true, "reasoningEffort": appliedEffort,
 				"serviceTier":  appliedTier,
-				"serviceTiers": visitmodel.ConfiguredServiceTiers(s.db, appliedConfiguration, applied),
+				"serviceTiers": modelconfig.NewSelection(s.db).ConfiguredServiceTiers(appliedConfiguration, applied),
 				"modelNotice":  string(apperr.ModelSwitchFailed), "error": "model switch failed; previous settings were restored",
 			}, chatsession.KeepNone)
 		}

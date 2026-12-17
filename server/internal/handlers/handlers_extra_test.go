@@ -159,7 +159,7 @@ func TestResumeRunEndpoint(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
 	h.db.Create(&models.Run{
-		ID: "r-failed", Status: "failed", StartedAt: now,
+		ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in"}, ID: "r-failed", Status: "failed", StartedAt: now,
 		Graph: models.Graph{Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}}},
 	})
 	if w := h.do("POST", "/api/runs/r-failed/resume", map[string]string{"nodeId": "in"}); w.Code != 200 {

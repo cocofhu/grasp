@@ -1,11 +1,11 @@
 package chatsession
 
 import (
+	"bytes"
 	"encoding/json"
 	"sort"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -39,7 +39,8 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 	if !p.enabled() {
 		return nil
 	}
-	return p.db.Transaction(func(tx *gorm.DB) error {
+	var staged bool
+	err := p.db.Transaction(func(tx *gorm.DB) error {
 		var existing []models.ChatPendingTurn
 		if err := tx.Select("id", "created_at").Where("surface = ? AND session_key = ?", surface, key).
 			Find(&existing).Error; err != nil {
@@ -54,6 +55,7 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 			return err
 		}
 		if len(turns) == 0 {
+			staged = true
 			return nil
 		}
 		now := time.Now()
@@ -66,8 +68,34 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 			rows = append(rows, models.ChatPendingTurn{ID: t.ID, Surface: surface, SessionKey: key,
 				Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
 		}
-		return tx.Create(&rows).Error
+		if err := tx.Create(&rows).Error; err != nil {
+			return err
+		}
+		staged = true
+		return nil
 	})
+	// A failed COMMIT acknowledgement can follow a successful write. The
+	// session still serializes edits, so verify this exact snapshot before
+	// deciding whether a caller must retry.
+	if err != nil && staged && p.matches(surface, key, turns) {
+		return nil
+	}
+	return err
+}
+
+func (p *PendingStore) matches(surface, key string, turns []PendingTurn) bool {
+	var rows []models.ChatPendingTurn
+	err := p.db.Where("surface = ? AND session_key = ?", surface, key).Order("position asc").Find(&rows).Error
+	if err != nil || len(rows) != len(turns) {
+		return false
+	}
+	for i, row := range rows {
+		expected := turns[i]
+		if row.ID != expected.ID || row.Started != expected.Started || !bytes.Equal(row.Payload, expected.Payload) {
+			return false
+		}
+	}
+	return true
 }
 
 // Clear drops the stored turns of one session.
@@ -107,31 +135,32 @@ func (p *PendingStore) Load(surface string) (map[string][]PendingTurn, []string,
 	return out, keys, nil
 }
 
-// Persister adapts a store to Config.Persist for one session. Items are
-// stored as their JSON encoding; a failed write is logged and the session
-// keeps running from memory.
-func Persister[T any](p *PendingStore, surface, key string, id func(T) string) func(active T, hasActive bool, pending []T) {
+// Persister builds complete FIFO snapshots. A failed encoding must never
+// replace the durable queue with a partial list.
+func Persister[T any](p *PendingStore, surface, key string, id func(T) string) func(T, bool, []T) error {
 	if !p.enabled() {
 		return nil
 	}
-	return func(active T, hasActive bool, pending []T) {
+	return func(active T, hasActive bool, pending []T) error {
 		turns := make([]PendingTurn, 0, len(pending)+1)
-		add := func(item T, started bool) {
+		add := func(item T, started bool) error {
 			payload, err := json.Marshal(item)
 			if err != nil {
-				log.Warn().Err(err).Str("surface", surface).Str("session", key).Msg("chat pending turn encode failed")
-				return
+				return err
 			}
 			turns = append(turns, PendingTurn{ID: id(item), Started: started, Payload: payload})
+			return nil
 		}
 		if hasActive {
-			add(active, true)
+			if err := add(active, true); err != nil {
+				return err
+			}
 		}
 		for _, item := range pending {
-			add(item, false)
+			if err := add(item, false); err != nil {
+				return err
+			}
 		}
-		if err := p.Save(surface, key, turns); err != nil {
-			log.Warn().Err(err).Str("surface", surface).Str("session", key).Msg("chat pending turns save failed")
-		}
+		return p.Save(surface, key, turns)
 	}
 }

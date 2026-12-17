@@ -14,7 +14,7 @@ import (
 func TestHomeUsesPublishedSnapshotNotDraftHead(t *testing.T) {
 	hn := newHarness(t)
 
-	published := minimalGraph()
+	published := dialogueGraph()
 	published.Nodes[0].Label = "published-v1"
 	draft := minimalGraph()
 	draft.Nodes[0].Label = "draft-head"
@@ -89,13 +89,7 @@ func TestHomeUsesPublishedSnapshotNotDraftHead(t *testing.T) {
 		t.Fatalf("first message = %+v", pubRun.FirstMessage)
 	}
 
-	headRun := startAndLoad(t, hn, "/api/workflows/wf-home/runs", map[string]any{
-		"inputs":  map[string]any{},
-		"trigger": "manual",
-	})
-	if headRun.WorkflowVersion != 2 || headRun.Graph.Nodes[0].Label != "draft-head" || headRun.WorkflowName != "草稿名" {
-		t.Fatalf("editor run version=%d label=%q name=%q", headRun.WorkflowVersion, headRun.Graph.Nodes[0].Label, headRun.WorkflowName)
-	}
+	assertDraftLaunchWithoutDialogue(t, hn)
 
 	rejected := hn.do(http.MethodPost, "/api/workflows/wf-never/runs", map[string]any{
 		"publishedSnapshot": true,
@@ -119,6 +113,26 @@ func TestHomeUsesPublishedSnapshotNotDraftHead(t *testing.T) {
 	after := decodeWorkflow(t, hn.do(http.MethodGet, "/api/workflows/wf-home", nil))
 	if after.Status != "published" || after.PublishedSnapshot == nil || after.PublishedSnapshot.Version != 2 || after.PublishedSnapshot.Name != "草稿名" {
 		t.Fatalf("after publish: %+v snap=%+v", after, after.PublishedSnapshot)
+	}
+}
+
+func assertDraftLaunchWithoutDialogue(t *testing.T, hn *harness) {
+	t.Helper()
+	// Only the published version can receive the message. The draft must
+	// still start successfully without one.
+	refused := hn.do(http.MethodPost, "/api/workflows/wf-home/runs", map[string]any{
+		"firstMessage": map[string]any{"text": "not deliverable"},
+	})
+	if refused.Code != http.StatusBadRequest || errorCode(t, refused.Body.Bytes()) != "launch_message_no_dialogue" {
+		t.Fatalf("draft without dialogue accepted a message: %d %s", refused.Code, refused.Body)
+	}
+
+	headRun := startAndLoad(t, hn, "/api/workflows/wf-home/runs", map[string]any{
+		"inputs":  map[string]any{},
+		"trigger": "manual",
+	})
+	if headRun.WorkflowVersion != 2 || headRun.Graph.Nodes[0].Label != "draft-head" || headRun.WorkflowName != "草稿名" {
+		t.Fatalf("editor run version=%d label=%q name=%q", headRun.WorkflowVersion, headRun.Graph.Nodes[0].Label, headRun.WorkflowName)
 	}
 }
 

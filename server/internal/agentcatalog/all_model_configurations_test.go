@@ -17,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -113,16 +112,12 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	if agent.ModelBinding.ConfigurationID != primary.ID || !agent.ModelBinding.AllConfigurations || string(agent.AcpBackend) != string(primary.Backend) {
 		t.Fatal("execution changed the Agent's default binding")
 	}
-	if err := db.Create(&models.ReactConversation{RunID: "all-run", NodeID: "all-node", Iteration: 1}).Error; err != nil {
-		t.Fatal(err)
+	selection := modelconfig.NewSelection(db)
+	cfg, model, _, backend, err := selection.Accept(agent.ModelBinding, later.ID, "composer-fast", "")
+	if err != nil || cfg != later.ID || model != "composer-fast" || backend != later.Backend {
+		t.Fatalf("launch failed for later group: %s %s %s %v", cfg, model, backend, err)
 	}
-	auxiliary, empty := "composer-fast", ""
-	choice, err := visitmodel.New(db).Set(agent, "all-run", "all-node", 1, &later.ID, &auxiliary, &empty, nil)
-	if err != nil || choice.CurrentConfigurationID != later.ID || choice.CurrentModelID != auxiliary || string(choice.Backend) != string(later.Backend) {
-		t.Fatalf("workflow visit cannot use a later dynamic group: %+v %v", choice, err)
-	}
-	invalid := "outside-model"
-	if _, err := visitmodel.New(db).Set(agent, "all-run", "all-node", 1, &later.ID, &invalid, nil, nil); err == nil {
+	if _, _, _, _, err := selection.Accept(agent.ModelBinding, later.ID, "outside-model", ""); err == nil {
 		t.Fatal("all groups expanded a group's own configured models")
 	}
 	if err := credentials.Revoke(key.ID); err != nil {
@@ -151,13 +146,9 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		if _, err := visitmodel.SelectConfiguration(db, agent, id); err == nil {
 			t.Fatalf("unavailable dynamic group was selectable: %s", id)
 		}
-		if _, err := visitmodel.New(db).Set(agent, "all-run", "all-node", 1, &id, &empty, nil, nil); err == nil {
+		if _, _, _, _, err := selection.Accept(agent.ModelBinding, id, "", ""); err == nil {
 			t.Fatalf("workflow accepted unavailable dynamic group: %s", id)
 		}
-	}
-	stored, err := visitmodel.New(db).Get("all-run", "all-node", 1)
-	if err != nil || stored.CurrentConfigurationID != choice.CurrentConfigurationID || stored.CurrentModelID != choice.CurrentModelID {
-		t.Fatalf("rejected dynamic selection changed visit choice: %+v %v", stored, err)
 	}
 	if err := configurations.Delete(primary.ID); err != nil {
 		t.Fatal(err)

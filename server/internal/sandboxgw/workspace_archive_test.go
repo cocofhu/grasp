@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
 )
 
 func TestWorkspaceArchiveCommands(t *testing.T) {
@@ -171,5 +173,40 @@ func TestGatewayDriverAndStop(t *testing.T) {
 	srv.Close()
 	if _, err := m.RecoveryKind(context.Background(), "sb-1"); err == nil {
 		t.Fatal("unreachable gateway reported e2b")
+	}
+}
+
+func TestArchiveWorkspaceSSHRejectsPartialOutput(t *testing.T) {
+	payload := bytes.Repeat([]byte{0x1f, 0x8b, 0, 0xff}, 32<<10)
+	for _, tc := range []struct {
+		name   string
+		status uint32
+	}{
+		{"complete", 0}, {"interrupted", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			creds := startSSHOutputServer(t, func(ch ssh.Channel, command string, _ []byte) uint32 {
+				if !strings.Contains(command, "-czf") || !strings.Contains(command, "/root/workspace") {
+					t.Errorf("unexpected command %q", command)
+				}
+				if _, err := ch.Write(payload); err != nil {
+					t.Error(err)
+				}
+				_, _ = io.WriteString(ch.Stderr(), "tar diagnostic")
+				return tc.status
+			})
+			sb := &Sandbox{WorkspaceDir: "/root/workspace", SSHHost: creds.host, SSHPort: creds.port}
+			rc, err := sb.ArchiveWorkspace(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, readErr := io.ReadAll(rc)
+			if err := rc.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(data, payload) || (readErr != nil) != (tc.status != 0) {
+				t.Fatalf("received %d bytes, read error %v for exit %d", len(data), readErr, tc.status)
+			}
+		})
 	}
 }

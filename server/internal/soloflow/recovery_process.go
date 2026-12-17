@@ -8,7 +8,7 @@ import (
 
 type residentRecovery interface {
 	RecoverSoloSandboxes(context.Context)
-	RunSoloRecovery(context.Context)
+	RunSoloRecovery(context.Context, func())
 }
 
 // RecoveryProcess restores resident Solo sessions and keeps checking their guests.
@@ -28,7 +28,7 @@ func (p *RecoveryProcess) Start(ctx context.Context) {
 		if ctx.Err() == nil {
 			p.restore()
 		}
-		p.residents.RunSoloRecovery(ctx)
+		p.residents.RunSoloRecovery(ctx, p.restore)
 	})
 }
 

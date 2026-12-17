@@ -7,8 +7,6 @@ order: 25
 keywords: [API, /v1, API key, Bearer, CI, external trigger, run_id, waiting_human, artifact download, cancel]
 ---
 
-![Animation: create a key under API access, start a run with curl and get a run_id, poll the status through queued, running, waiting_human, and completed while a gate is approved in Grasp, then list and download artifacts.](/assets/help/video/api-en.mp4)
-
 External systems such as CI pipelines, ticketing tools, and internal portals can start workflows through the standalone `/v1` API. It authenticates separately from the browser `/api` endpoints and triggers **published** versions only.
 
 ## Create an API key {#keys}
@@ -48,7 +46,7 @@ curl -X POST "$GRASP/v1/workflows/wf_9f2/runs" \
 # {"run_id":"run_42","status":"queued"}
 
 curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42"
-# {"run_id":"run_42","status":"waiting_human","current_node":"sign-off", …}
+# {"run_id":"run_42","status":"waiting_human","current_node":"clarify", …}
 
 curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42/artifacts"
 # [{"artifact_id":"a_17","name":"spec.md","kind":"…","size_bytes":12700}]
@@ -62,13 +60,13 @@ curl -OJ -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/artifacts/a_17/downloa
 | --- | --- |
 | `queued` | Waiting to start, for example for sandbox capacity |
 | `running` | Actively executing; `current_node` identifies the active node |
-| `waiting_human` | Paused at a human gate or clarification node awaiting action in Grasp |
+| `waiting_human` | Waiting for your reply. Answer questions or confirm the next step in the run conversation. |
 | `completed` | Completed |
 | `failed` | Failed; `error` explains the cause |
 | `cancelled` | Cancelled |
 
-Poll the run status until completion. When a run enters `waiting_human`, continue polling or notify an approver to resolve it in Grasp's inbox.
+Keep polling and notify the API key creator to open the conversation when the status is `waiting_human`. A new launch request creates another run. The cancellation endpoint returns `403` for read-only historical runs.
 
 ## Current limitations {#limits}
 
-Webhook callbacks, SSE or WebSocket event streams, external approval completion, OpenAPI export, and cross-workflow platform keys are not yet supported. Runs triggered via `/v1` are recorded in the audit log with the user API key as caller.
+Webhook callbacks, SSE or WebSocket event streams, conversation replies via the external API, OpenAPI export, and cross-workflow platform keys are not yet supported. Runs triggered via `/v1` are recorded in the audit log with the user API key as caller.
